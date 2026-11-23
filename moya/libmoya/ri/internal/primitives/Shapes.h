@@ -17,6 +17,7 @@
 #include <api/rib/requests/SubdivisionMesh.h>
 #include <api/rib/requests/Torus.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/ri/internal/Warnings.h>
 
 #include <cstdint>
 #include <string>
@@ -24,9 +25,8 @@
 #include <vector>
 
 #include "Shape.h"
-#include "Warnings.h"
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 /**
  * The shape of each RI primitive request: the scene kind it becomes, and its parameters as that
@@ -100,4 +100,4 @@ class Shapes final {
         const std::vector<std::pair<std::string, scene::Value>> & dimensions);
 };
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

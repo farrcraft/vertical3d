@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/ri/internal/DocumentReader.h>
+#include <moya/libmoya/ri/internal/shading/DocumentReader.h>
 
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/scene/Declaration.h>
@@ -27,7 +27,7 @@
 
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::shading {
 
 namespace {
 
@@ -146,4 +146,4 @@ void DocumentReader::connect(const scene::Handle & from, const scene::Handle & t
     }
 }
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::shading

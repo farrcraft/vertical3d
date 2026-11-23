@@ -95,7 +95,7 @@ what each changes here.
 | [2](#step-2--the-transformation) | The transformation | `moya/libmoya/ri` | — | done |
 | [3](#step-3--the-outputs) | The outputs | `moya/libmoya/ri` | — | done |
 | [4](#step-4--the-options-and-the-camera) | The options and the camera | `moya/libmoya/ri` | — | done |
-| [5](#step-5--the-attribute-state-and-its-materials) | The attribute state and its materials | `moya/libmoya/ri` | — | open |
+| [5](#step-5--the-attribute-state-and-its-materials) | The attribute state and its materials | `moya/libmoya/ri` | — | done |
 | [6](#step-6--the-handlers-private-implementation) | The handler's private implementation | `moya/libmoya/ri` | 0260 | open |
 | [7](#step-7--the-session) | The session | `moya/libmoya/integrate` | 0260 | open |
 | [8](#step-8--moyas-other-headers) | moya's other headers | `moya/libmoya/{accel,geometry,light,texture}` | 0260 | open |
@@ -246,6 +246,18 @@ suite pass unchanged, and the step is clean at the verify preset and at every ga
   each problem once, as the other requests do.
 
 **Tests:** a case that a repeated unknown projection is logged once.
+
+**Done.** `internal::Attributes` and `internal::Shader` are headers of their own, and
+`Attributes::lightName()` names a light for `LightSource`, `AreaLightSource` and `Light`.
+`internal::Materials` makes a state's material and its shader nodes, and one `displace()` sets the
+displacement in both of its branches. `Materials::reshade()` is the rule that a change of shading
+starts a new slot, and `Color`, `Opacity`, `Surface`, `Pattern`, `Bxdf`, `Displacement` and
+`WorldBegin` call it. One `inWorld()` reports a primitive, a light or an object outside the world,
+each once. `Projection` and `MakeTexture`'s wrap modes and filter now warn through `Warnings`,
+once each. `MakeTexture`'s error, a texture that cannot be made, stays an error each time. The
+case `moya_sceneclient_a_projection_asked_for_again_is_logged_once_test` failed on the handler
+before, logging twice, and `Heard` counts the lines that hold a text for it. moya's eleven ctest
+parts and the editor's suite pass, and the step is clean at the verify preset and at every gate.
 
 ### Step 6 — The handler's private implementation
 

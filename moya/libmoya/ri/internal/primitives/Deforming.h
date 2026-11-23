@@ -21,6 +21,7 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/ri/internal/Warnings.h>
 
 #include <map>
 #include <string>
@@ -29,9 +30,8 @@
 #include <boost/shared_ptr.hpp>
 
 #include "Shape.h"
-#include "Warnings.h"
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 /**
  * A deforming primitive: one repeated inside a motion block. The first pose makes a prototype,
@@ -89,4 +89,4 @@ class Deforming final : public v3d::rib::Handler {
     std::map<std::string, std::vector<scene::Value>> samples_;
 };
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

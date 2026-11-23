@@ -24,7 +24,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 namespace {
 
@@ -134,4 +134,4 @@ void declare(scene::Scene * scene, const scene::Handle & object, const v3d::rib:
     }
 }
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

@@ -34,13 +34,12 @@
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
 #include <api/type/Checked.h>
-#include <moya/libmoya/ri/internal/Document.h>
-#include <moya/libmoya/ri/internal/Network.h>
-#include <moya/libmoya/ri/internal/Primvars.h>
+#include <moya/libmoya/ri/internal/shading/Network.h>
+#include <moya/libmoya/ri/internal/primitives/Primvars.h>
 #include <moya/libmoya/ri/internal/Sampled.h>
-#include <moya/libmoya/ri/internal/Shape.h>
-#include <moya/libmoya/ri/internal/Shapes.h>
-#include <moya/libmoya/ri/internal/Volumes.h>
+#include <moya/libmoya/ri/internal/primitives/Shape.h>
+#include <moya/libmoya/ri/internal/primitives/Shapes.h>
+#include <moya/libmoya/ri/internal/primitives/Volumes.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kind.h>
@@ -62,7 +61,6 @@
 #include <utility>
 #include <vector>
 
-#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/geometric.hpp>
@@ -77,7 +75,7 @@ namespace v3d::moya::ri {
 
 SceneClient::SceneClient(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger) :
     scene_(scene), logger_(logger), warnings_(logger), frame_(&scene, &warnings_, logger), outputs_(&scene), made_(&scene),
-    lights_(&scene, &made_, &warnings_, logger), deformations_(&scene, &warnings_, logger, current_.basis) {
+    materials_(&scene, &made_, &warnings_), lights_(&scene, &made_, &warnings_, logger), deformations_(&scene, &warnings_, logger, current_.basis) {
 }
 
 void SceneClient::frame(const std::function<void()> & committed) {
@@ -174,11 +172,13 @@ void SceneClient::makeTexture(const v3d::rib::requests::MakeTexture & request, c
     texture::Making making;
     for (const auto & [given, wrap] : { std::pair { &request.swrap, &making.swrap }, std::pair { &request.twrap, &making.twrap } }) {
         if (!texture::wrapNamed(*given, wrap)) {
-            logger_->get()->warn("MakeTexture's wrap mode {} is not one RI names, so {} is made with black", *given, request.texture);
+            warnings_.once("texture wrap " + *given + " " + request.texture,
+                "MakeTexture's wrap mode " + *given + " is not one RI names, so " + request.texture + " is made with black");
         }
     }
     if (!v3d::rib::filterNamed(request.filter, &making.filter)) {
-        logger_->get()->warn("MakeTexture's filter {} is not one RI names, so {} is made with the box", request.filter, request.texture);
+        warnings_.once("texture filter " + request.filter + " " + request.texture,
+            "MakeTexture's filter " + request.filter + " is not one RI names, so " + request.texture + " is made with the box");
     }
     making.width = glm::vec2(request.swidth, request.twidth);
     if (parameters.has("colorspace")) {
@@ -206,7 +206,7 @@ void SceneClient::worldBegin() {
     lights_.clear();
     objects_.clear();
     current_.lights.clear();
-    current_.material = boost::make_shared<scene::Handle>();
+    internal::shading::Materials::reshade(&current_);
     worldAttributes_ = attributes_.size();
     world_ = true;
 }
@@ -338,15 +338,16 @@ std::string SceneClient::nameFor(const std::string & kind, const std::string & r
     return made_.name(kind, request, current_.name);
 }
 
-bool SceneClient::inWorld() {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the thing, then what becomes of it
+bool SceneClient::inWorld(const std::string & thing, const std::string & outcome) {
     if (!world_) {
-        warnings_.once("outside", "a primitive outside WorldBegin and WorldEnd is not drawn");
+        warnings_.once(thing + " outside", thing + " outside WorldBegin and WorldEnd " + outcome);
     }
     return world_;
 }
 
-void SceneClient::place(const internal::Shape & shape) {
-    if (!inWorld()) {
+void SceneClient::place(const internal::primitives::Shape & shape) {
+    if (!inWorld("a primitive", "is not drawn")) {
         return;
     }
     const scene::Handle prototype = made_.make(shape.kind, nameFor(shape.kind, shape.request));
@@ -363,7 +364,7 @@ void SceneClient::place(const internal::Shape & shape) {
     for (const scene::Declaration & declared : kind.parameters) {
         except.insert(declared.name);
     }
-    internal::declare(&scene_, prototype, shape.primvars, except, false);
+    internal::primitives::declare(&scene_, prototype, shape.primvars, except, false);
 
     // the first pose of a deforming primitive, whose later poses add samples to it
     if (transformations_.inMotion()) {
@@ -390,65 +391,12 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
         // an object's geometry takes the material in force where the object is placed
         scene_.set(placed, "group", scene::Value::handle(current_.group));
     } else {
-        scene_.set(placed, "material", scene::Value::handle(material()));
+        scene_.set(placed, "material", scene::Value::handle(materials_.material(current_)));
     }
     if (lit) {
         lights_.lit(placed, current_.lights);
     }
     return placed;
-}
-
-scene::Handle SceneClient::shaderNode(const Shader & shader, const std::string & name) {
-    const scene::Handle node = made_.make("shader", name);
-    scene_.set(node, "shader", scene::Value::string(shader.name));
-    scene_.set(node, "language", scene::Value::string("ri"));
-    internal::declare(&scene_, node, shader.parameters, { "shader", "language" }, true);
-    return node;
-}
-
-scene::Handle SceneClient::material() {
-    if (current_.material->valid()) {
-        return *current_.material;
-    }
-    const bool networked = std::ranges::any_of(current_.network, [](const internal::Network::Node & node) {
-        return node.bxdf;
-    });
-    std::optional<internal::Terminals> networkMade;
-    if (networked) {
-        internal::Network network(&scene_, &made_, &warnings_, current_.network);
-        networkMade = network.terminals(current_.surface.name);
-    }
-    if (networkMade) {
-        const scene::Handle made = made_.make("material", made_.unique("material", "material"));
-        if (networkMade->surface) {
-            scene_.set(made, "surface", scene::Value::handle(*networkMade->surface));
-        }
-        if (networkMade->displacement) {
-            scene_.set(made, "displacement", scene::Value::handle(*networkMade->displacement));
-        } else if (!current_.displacement.name.empty()) {
-            scene_.set(made, "displacement", scene::Value::handle(shaderNode(current_.displacement, made_.unique("shader", current_.displacement.name))));
-        }
-        if (networkMade->volume) {
-            scene_.set(made, "volume", scene::Value::handle(*networkMade->volume));
-        }
-        *current_.material = made;
-        return made;
-    }
-    // a material and its nodes are named after the surface shader, whatever geometry made them
-    const scene::Handle surface = shaderNode(current_.surface, made_.unique("shader", current_.surface.name));
-    for (const auto & [input, value] : { std::pair { "Cs", current_.colour }, std::pair { "Os", current_.opacity } }) {
-        if (!current_.surface.parameters.has(input)) {
-            scene_.declare(surface, scene::Declaration { .name = input, .type = scene::Type::Colour, .fallback = scene::Value::colour(value) });
-        }
-    }
-    const scene::Handle made = made_.make("material", made_.unique("material", current_.surface.name));
-    scene_.set(made, "surface", scene::Value::handle(surface));
-    if (!current_.displacement.name.empty()) {
-        const scene::Handle displacement = shaderNode(current_.displacement, made_.unique("shader", current_.displacement.name));
-        scene_.set(made, "displacement", scene::Value::handle(displacement));
-    }
-    *current_.material = made;
-    return made;
 }
 
 void SceneClient::coordinateSystem(const std::string & space) {
@@ -463,12 +411,12 @@ void SceneClient::coordSysTransform(const std::string & space) {
 
 void SceneClient::color(const glm::vec3 & value) {
     current_.colour = value;
-    current_.material = boost::make_shared<scene::Handle>();
+    internal::shading::Materials::reshade(&current_);
 }
 
 void SceneClient::opacity(const glm::vec3 & value) {
     current_.opacity = value;
-    current_.material = boost::make_shared<scene::Handle>();
+    internal::shading::Materials::reshade(&current_);
 }
 
 void SceneClient::sides(int count) {
@@ -488,44 +436,43 @@ void SceneClient::surface(const std::string & name, const v3d::rib::ParameterLis
     if (name.empty()) {
         return;
     }
-    current_.surface = Shader { .name = name, .parameters = parameters };
+    current_.surface = internal::shading::Shader { .name = name, .parameters = parameters };
     current_.network.clear();
-    current_.material = boost::make_shared<scene::Handle>();
+    internal::shading::Materials::reshade(&current_);
 }
 
 void SceneClient::pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     if (request.type.empty()) {
         return;
     }
-    current_.network.push_back(internal::Network::Node { .request = request, .parameters = parameters, .bxdf = false });
-    current_.material = boost::make_shared<scene::Handle>();
+    current_.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = false });
+    internal::shading::Materials::reshade(&current_);
 }
 
 void SceneClient::bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     if (request.type.empty()) {
         return;
     }
-    current_.network.push_back(internal::Network::Node { .request = request, .parameters = parameters, .bxdf = true });
-    current_.material = boost::make_shared<scene::Handle>();
+    current_.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = true });
+    internal::shading::Materials::reshade(&current_);
 }
 
 void SceneClient::displacement(const std::string & name, const v3d::rib::ParameterList & parameters) {
     if (name.empty()) {
         return;
     }
-    current_.displacement = Shader { .name = name, .parameters = parameters };
-    current_.material = boost::make_shared<scene::Handle>();
+    current_.displacement = internal::shading::Shader { .name = name, .parameters = parameters };
+    internal::shading::Materials::reshade(&current_);
 }
 
 void SceneClient::lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
     if (request.shader.empty()) {
         return;
     }
-    if (!world_) {
-        warnings_.once("light outside", "a light outside WorldBegin and WorldEnd makes no light");
+    if (!inWorld("a light", "makes no light")) {
         return;
     }
-    const std::string name = current_.name.empty() ? "light " + request.handle : current_.name;
+    const std::string name = current_.lightName(request.handle);
     if (lights_.source(request, parameters, name, transformations_.current())) {
         current_.lights.insert(request.handle);
     }
@@ -542,20 +489,19 @@ void SceneClient::areaLightSource(const v3d::rib::requests::LightSource & reques
         current_.area.reset();
         return;
     }
-    current_.area = Shader { .name = current_.name.empty() ? "light " + request.handle : current_.name, .parameters = parameters, .light = request.shader };
+    current_.area = internal::shading::Shader { .name = current_.lightName(request.handle), .parameters = parameters, .light = request.shader };
 }
 
 void SceneClient::light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
     if (request.shader.empty()) {
         return;
     }
-    if (!world_) {
-        warnings_.once("light outside", "a light outside WorldBegin and WorldEnd makes no light");
+    if (!inWorld("a light", "makes no light")) {
         return;
     }
-    const std::string name = current_.name.empty() ? "light " + request.handle : current_.name;
+    const std::string name = current_.lightName(request.handle);
     if (request.shader == "PxrMeshLight") {
-        current_.area = Shader { .name = name, .parameters = parameters, .light = request.shader };
+        current_.area = internal::shading::Shader { .name = name, .parameters = parameters, .light = request.shader };
         return;
     }
     if (lights_.renderman(request, parameters, name, transformations_.current())) {
@@ -579,57 +525,57 @@ v3d::rib::Handler* SceneClient::deformation() {
 }
 
 void SceneClient::polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::polygon(vertices, parameters));
+    place(internal::primitives::Shapes::polygon(vertices, parameters));
 }
 
 void SceneClient::pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::mesh(request, parameters));
+    place(internal::primitives::Shapes::mesh(request, parameters));
 }
 
 void SceneClient::sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::sphere(request, parameters));
+    place(internal::primitives::Shapes::sphere(request, parameters));
 }
 
 void SceneClient::curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::curves(request, parameters, current_.basis));
+    place(internal::primitives::Shapes::curves(request, parameters, current_.basis));
 }
 
 void SceneClient::points(unsigned int count, const v3d::rib::ParameterList & parameters) {
     (void)count;
-    place(internal::Shapes::points(parameters));
+    place(internal::primitives::Shapes::points(parameters));
 }
 
 void SceneClient::cone(const v3d::rib::requests::Cone & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::cone(request, parameters));
+    place(internal::primitives::Shapes::cone(request, parameters));
 }
 
 void SceneClient::cylinder(const v3d::rib::requests::Cylinder & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::cylinder(request, parameters));
+    place(internal::primitives::Shapes::cylinder(request, parameters));
 }
 
 void SceneClient::hyperboloid(const v3d::rib::requests::Hyperboloid & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::hyperboloid(request, parameters));
+    place(internal::primitives::Shapes::hyperboloid(request, parameters));
 }
 
 void SceneClient::paraboloid(const v3d::rib::requests::Paraboloid & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::paraboloid(request, parameters));
+    place(internal::primitives::Shapes::paraboloid(request, parameters));
 }
 
 void SceneClient::disk(const v3d::rib::requests::Disk & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::disk(request, parameters));
+    place(internal::primitives::Shapes::disk(request, parameters));
 }
 
 void SceneClient::torus(const v3d::rib::requests::Torus & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::torus(request, parameters));
+    place(internal::primitives::Shapes::torus(request, parameters));
 }
 
 void SceneClient::subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::Shapes::subdivision(request, parameters, &warnings_));
+    place(internal::primitives::Shapes::subdivision(request, parameters, &warnings_));
 }
 
 void SceneClient::volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) {
-    const std::optional<internal::Grids> grids = internal::openVdbGrids(request, parameters, &warnings_);
-    if (!grids || !inWorld()) {
+    const std::optional<internal::primitives::Grids> grids = internal::primitives::openVdbGrids(request, parameters, &warnings_);
+    if (!grids || !inWorld("a primitive", "is not drawn")) {
         return;
     }
     std::vector<scene::Handle> fields;
@@ -639,14 +585,12 @@ void SceneClient::volume(const v3d::rib::requests::Volume & request, const v3d::
         scene_.set(field, "fieldName", scene::Value::string(name));
         fields.push_back(field);
     }
-    place(internal::Shape { .kind = "volume", .request = "Volume",
+    place(internal::primitives::Shape { .kind = "volume", .request = "Volume",
         .parameters = { { "fields", scene::Value::handles(fields) }, { "fieldNames", scene::Value::strings(grids->names) } } });
 }
 
 void SceneClient::objectBegin(const std::string & handle) {
-    if (!world_) {
-        warnings_.once("object outside", "an object outside WorldBegin and WorldEnd is not kept");
-    }
+    inWorld("an object", "is not kept");
     current_.transformation = transformations_.current();
     attributes_.push_back(current_);
     const scene::Handle group = made_.make("group", made_.unique("group", current_.name.empty() ? "object " + handle : current_.name));

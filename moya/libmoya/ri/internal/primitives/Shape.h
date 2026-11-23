@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 /**
  * A primitive as the scene holds it: its kind, the request that made it, its parameters, and
@@ -28,4 +28,4 @@ struct Shape {
     std::set<std::string> taken{};
 };
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

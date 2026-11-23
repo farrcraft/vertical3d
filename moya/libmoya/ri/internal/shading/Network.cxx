@@ -3,12 +3,12 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/ri/internal/Network.h>
+#include <moya/libmoya/ri/internal/shading/Network.h>
 
 #include <moya/libmoya/material/Library.h>
-#include <moya/libmoya/ri/internal/Document.h>
+#include <moya/libmoya/ri/internal/shading/Document.h>
 #include <moya/libmoya/ri/internal/Objects.h>
-#include <moya/libmoya/ri/internal/Primvars.h>
+#include <moya/libmoya/ri/internal/primitives/Primvars.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::shading {
 
 namespace {
 
@@ -60,8 +60,8 @@ std::optional<Terminals> Network::terminals(const std::string & surface) {
     Terminals out{};
     if (surfaceAt && nodes_[*surfaceAt].request.type == "materialx") {
         const Node & document = nodes_[*surfaceAt];
-        const std::optional<scene::Value> file = valueOf(document.parameters, "file");
-        const std::optional<scene::Value> named = valueOf(document.parameters, "material");
+        const std::optional<scene::Value> file = primitives::valueOf(document.parameters, "file");
+        const std::optional<scene::Value> named = primitives::valueOf(document.parameters, "material");
         const std::string path = file && !file->stringArray().empty() ? file->stringArray().front() : std::string();
         const std::string chosen = named && !named->stringArray().empty() ? named->stringArray().front() : std::string();
         std::string reason;
@@ -159,7 +159,7 @@ void Network::inputsOf(const scene::Handle & made, const std::string & name, con
             scene_->set(connection, "output", scene::Value::string(output));
         }
     }
-    declare(scene_, made, request.parameters, constants, true);
+    primitives::declare(scene_, made, request.parameters, constants, true);
 }
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::shading

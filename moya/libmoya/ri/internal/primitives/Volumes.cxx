@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/ri/internal/Volumes.h>
+#include <moya/libmoya/ri/internal/primitives/Volumes.h>
 
 #include <api/rib/Declaration.h>
 #include <api/rib/Parameters.h>
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 namespace {
 
@@ -64,4 +64,4 @@ std::optional<Grids> openVdbGrids(const v3d::rib::requests::Volume & request, co
     return out;
 }
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

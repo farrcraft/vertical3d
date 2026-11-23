@@ -16,8 +16,9 @@
 #include <api/rib/requests/Sphere.h>
 #include <api/rib/requests/SubdivisionMesh.h>
 #include <api/rib/requests/Torus.h>
-#include <moya/libmoya/ri/internal/Primvars.h>
+#include <moya/libmoya/ri/internal/primitives/Primvars.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/ri/internal/Warnings.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -30,9 +31,8 @@
 #include <glm/vec3.hpp>
 
 #include "Shape.h"
-#include "Warnings.h"
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 namespace {
 
@@ -227,4 +227,4 @@ Shape Shapes::torus(const v3d::rib::requests::Torus & request, const ParameterLi
         { "phimax", scene::Value::number(request.phimax) }, { "thetamax", scene::Value::number(request.thetamax) } });
 }
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

@@ -18,7 +18,7 @@
 
 #include <boost/filesystem/path.hpp>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::shading {
 
 /**
  * Makes the nodes of a MaterialX document in a scene, as documentMaterial() says, each once.
@@ -58,4 +58,4 @@ class DocumentReader final {
     std::map<std::string, scene::Handle> nodes_;
 };
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::shading

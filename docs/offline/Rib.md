@@ -147,7 +147,7 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   that repeats the filter does. Any other sample filter is logged and changes nothing.
 - **A light's `"string lightGroup"` names its light group**, on RI's `LightSource` and on
   RenderMan's `Light`.
-- **A projection other than perspective or orthographic** is logged and changes nothing.
+- **A projection other than perspective or orthographic** is logged once and changes nothing.
 - **`WorldEnd` commits the frame**, and calls the function the client's `frame()` was given, where
   the scene's owner applies the batch. A file of several frames is a scene that changes between
   commits.
@@ -327,9 +327,11 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   camera requests, the hider, the display filter and the imager, and places the camera at
   `WorldBegin`. `Warnings` logs each case once, and each parameter a request does not read.
   `Lights` makes the lights and records what each lit.
-  `Objects` makes the world's objects and names them. `Network` makes a material's terminals
-  from the `Pattern` and `Bxdf` requests in force, and `openVdbGrids()` gives the grids an
-  OpenVDB `Volume` reads.
+  `Objects` makes the world's objects and names them. `Attributes` is the state `AttributeBegin`
+  saves, and `Materials` makes the material a state gives its geometry. A change of the state's
+  shading gives it a material slot of its own, so the states that shared the old slot keep its
+  material. `Network` makes a material's terminals from the `Pattern` and `Bxdf` requests in
+  force, and `openVdbGrids()` gives the grids an OpenVDB `Volume` reads.
 - **`moya --scene`** reads a file through the client and prints the scene's description after
   each frame, in place of rendering it.
 

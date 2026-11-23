@@ -91,7 +91,7 @@ void Frame::cropWindow(const v3d::rib::requests::CropWindow & request) {
 
 void Frame::projection(const std::string & name, const v3d::rib::ParameterList & parameters) {
     if (name != "perspective" && name != "orthographic") {
-        logger_->get()->warn("moya's camera is perspective or orthographic, so Projection \"{}\" changes nothing", name);
+        warnings_->once("projection " + name, "moya's camera is perspective or orthographic, so Projection \"" + name + "\" changes nothing");
         return;
     }
     scene_->set(camera_, "projection", scene::Value::string(name));

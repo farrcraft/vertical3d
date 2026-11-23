@@ -9,6 +9,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
@@ -36,6 +37,14 @@ class Heard {
 
     Heard(const Heard &) = delete;
     Heard & operator=(const Heard &) = delete;
+
+    /** How many lines logged so far hold the text. **/
+    std::size_t times(const std::string & text) const {
+        const std::vector<std::string> lines = sink_->last_formatted();
+        return static_cast<std::size_t>(std::count_if(lines.begin(), lines.end(), [&text](const std::string & line) {
+            return line.find(text) != std::string::npos;
+        }));
+    }
 
     /**
      * Whether a line logged so far holds the text.

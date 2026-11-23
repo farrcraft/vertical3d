@@ -19,6 +19,7 @@
 #include <moya/libmoya/scene/Value.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <sstream>
 #include <string>
@@ -55,11 +56,15 @@ class Read final {
         std::istringstream stream(source);
         BOOST_REQUIRE(reader.read(stream, &client));
         warned_ = heard.said("changes nothing") || heard.said("not in order");
+        projections_ = heard.times("Projection \"");
     }
 
     const scene::Scene & scene() const { return scene_; }
     const std::vector<std::int32_t> & frames() const { return frames_; }
     bool warned() const { return warned_; }
+
+    /** How many lines the read logged about a projection. **/
+    std::size_t projections() const { return projections_; }
 
     const scene::Value & value(const std::string & kind, const std::string & name, const std::string & parameter) const {
         return scene_.value(*scene_.find(kind, name), parameter);
@@ -70,6 +75,7 @@ class Read final {
     boost::shared_ptr<v3d::log::Logger> logger_;
     std::vector<std::int32_t> frames_;
     bool warned_ { false };
+    std::size_t projections_ { 0 };
 };
 
 BOOST_AUTO_TEST_CASE(moya_sceneclient_the_options_and_camera_follow_the_frames_requests_test) {
@@ -131,6 +137,15 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_another_projection_changes_nothing_test) {
     const Read read("Projection \"fisheye\"\nWorldBegin\nWorldEnd\n");
     BOOST_TEST((read.value("camera", "camera", "projection") == scene::Value::string("orthographic")));
     BOOST_TEST(read.warned());
+}
+
+// a projection moya does not draw is logged once, however many frames ask for it
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_projection_asked_for_again_is_logged_once_test) {
+    const Read read(
+        "FrameBegin 1\nProjection \"fisheye\"\nWorldBegin\nWorldEnd\nFrameEnd\n"
+        "FrameBegin 2\nProjection \"fisheye\"\nWorldBegin\nWorldEnd\nFrameEnd\n");
+    BOOST_TEST(read.frames().size() == 2U);
+    BOOST_TEST(read.projections() == 1U);
 }
 
 BOOST_AUTO_TEST_CASE(moya_sceneclient_the_camera_holds_camera_to_world_test) {

@@ -23,6 +23,7 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/ri/internal/Warnings.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -34,9 +35,8 @@
 
 #include "Shape.h"
 #include "Shapes.h"
-#include "Warnings.h"
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 namespace {
 
@@ -148,4 +148,4 @@ void Deforming::subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & requ
     add(Shapes::subdivision(request, parameters, warnings_));
 }
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

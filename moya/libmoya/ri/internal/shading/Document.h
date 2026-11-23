@@ -12,7 +12,7 @@
 #include <optional>
 #include <string>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::shading {
 
 /** A material's terminal nodes: its surface, displacement and volume, each if it has one. **/
 struct Terminals {
@@ -43,4 +43,4 @@ struct Terminals {
 std::optional<Terminals> documentMaterial(scene::Scene & scene, Objects & made, const std::string & file, const std::string & material,
     std::string & reason);
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::shading

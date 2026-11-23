@@ -7,7 +7,7 @@
 
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/ShadingNode.h>
-#include <moya/libmoya/ri/internal/Document.h>
+#include <moya/libmoya/ri/internal/shading/Document.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::shading {
 
 /**
  * Makes the material of RenderMan's shading network in the scene: a shader node of language
@@ -88,4 +88,4 @@ class Network final {
     std::map<std::size_t, scene::Handle> nodesMade_;
 };
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::shading

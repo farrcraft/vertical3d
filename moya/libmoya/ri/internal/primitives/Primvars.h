@@ -17,7 +17,7 @@
 #include <set>
 #include <string>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 /**
  * A RIB parameter's values as a scene value of its declared type. An integer arrives as floats
@@ -42,4 +42,4 @@ scene::Interpolation interpolationOf(v3d::rib::Declaration::Storage storage);
 void declare(scene::Scene * scene, const scene::Handle & object, const v3d::rib::ParameterList & parameters,
     const std::set<std::string> & except, bool constant);
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::primitives {
 
 /** The file a volume reads, and the grids in it, each read by its own name. **/
 struct Grids {
@@ -32,4 +32,4 @@ struct Grids {
  **/
 std::optional<Grids> openVdbGrids(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters, Warnings * warnings);
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::primitives

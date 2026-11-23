@@ -32,14 +32,14 @@
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
 #include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/ri/internal/Deforming.h>
+#include <moya/libmoya/ri/internal/Attributes.h>
+#include <moya/libmoya/ri/internal/primitives/Deforming.h>
 #include <moya/libmoya/ri/internal/Frame.h>
 #include <moya/libmoya/ri/internal/Lights.h>
-#include <moya/libmoya/ri/internal/Network.h>
+#include <moya/libmoya/ri/internal/shading/Materials.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/ri/internal/Outputs.h>
-#include <moya/libmoya/ri/internal/Sampled.h>
-#include <moya/libmoya/ri/internal/Shape.h>
+#include <moya/libmoya/ri/internal/primitives/Shape.h>
 #include <moya/libmoya/ri/internal/Transformations.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -50,11 +50,9 @@
 #include <functional>
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
-#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
@@ -157,7 +155,7 @@ class SceneClient final : public v3d::rib::Handler {
     void cropWindow(const v3d::rib::requests::CropWindow & request) override;
     /**
      * `"perspective"` or `"orthographic"`, with a perspective one's `"fov"`. Another projection
-     * is logged and changes nothing.
+     * is logged once and changes nothing.
      **/
     void projection(const std::string & name, const v3d::rib::ParameterList & parameters) override;
     void clipping(const v3d::rib::requests::Clipping & request) override;
@@ -232,8 +230,8 @@ class SceneClient final : public v3d::rib::Handler {
     /**
      * Makes the texture file at once, as texture::make() does, in the colour space the
      * parameter `"string colorspace"` names, or the image's own. A wrap mode or filter RI does
-     * not name is logged, and the texture is made with black or the box. A texture that cannot
-     * be made is logged, and the file reads on.
+     * not name is logged once for each texture, and the texture is made with black or the box.
+     * A texture that cannot be made is logged, and the file reads on.
      **/
     void makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) override;
 
@@ -322,65 +320,16 @@ class SceneClient final : public v3d::rib::Handler {
 
  private:
     /**
-     * A shader as a request names it. An area light's name is the light's, and its light is
-     * the shader that made it.
+     * Whether the requests are inside the world. A request outside it is logged once for each
+     * thing it would make, with what then becomes of the thing.
      **/
-    struct Shader {
-        std::string name{};
-        v3d::rib::ParameterList parameters{};
-        std::string light{};
-    };
-
-    /** What AttributeBegin saves and AttributeEnd restores. **/
-    struct Attributes {
-        /**
-         * The current transformation when the state was saved. While the state is current,
-         * transformations_ holds it.
-         **/
-        internal::Sampled transformation{};
-        std::string name{};
-        glm::vec3 colour { 1.0F };
-        glm::vec3 opacity { 1.0F };
-        Shader surface { .name = "defaultsurface" };
-        Shader displacement{};
-
-        /** Whether an instance is two-sided, as RI's Sides says. **/
-        bool twoSided { true };
-
-        /** How far a displacement may move a subdivision surface's points, in object space. **/
-        float displacementBound { 0.0F };
-
-        /** Which medium fills the space where closed surfaces overlap, RenderMan's priority. **/
-        std::int32_t priority { 0 };
-
-        /** The Pattern and Bxdf requests in force, in the order they came. **/
-        std::vector<internal::Network::Node> network{};
-
-        /**
-         * The material the state above makes, or none until a geometry needs it. AttributeBegin
-         * shares the slot, so a material made inside a block is the one its parent's state
-         * makes too. A change of shading gives the state a slot of its own.
-         **/
-        boost::shared_ptr<scene::Handle> material { boost::make_shared<scene::Handle>() };
-
-        /** The lights that are on, by handle, and the area light the geometry after it makes. **/
-        std::set<std::string> lights{};
-        std::optional<Shader> area{};
-
-        std::string basis { "bezier" };
-
-        /** The group an object's geometry goes in, or none in the world. **/
-        scene::Handle group{};
-    };
-
-    /** Whether the requests are inside the world. A primitive outside it is logged once. **/
-    bool inWorld();
+    bool inWorld(const std::string & thing, const std::string & outcome);
 
     /**
      * Make a shape's prototype and an instance of it at the current state. A primitive outside
      * the world is logged once and makes nothing.
      **/
-    void place(const internal::Shape & shape);
+    void place(const internal::primitives::Shape & shape);
 
     /** An instance of a prototype at the current state, lit by the lights that are on. **/
     scene::Handle instance(const scene::Handle & prototype, const std::string & name, bool lit);
@@ -391,12 +340,6 @@ class SceneClient final : public v3d::rib::Handler {
      * is logged.
      **/
     void displacementBound(const v3d::rib::ParameterList & parameters);
-
-    /** The material of the current attribute state, made when there is none. **/
-    scene::Handle material();
-
-    /** A shader node of a request's shader, language and parameters. **/
-    scene::Handle shaderNode(const Shader & shader, const std::string & name);
 
     /** A name for a new object of a kind: the attribute state's, or the request's and a count. **/
     std::string nameFor(const std::string & kind, const std::string & request);
@@ -412,19 +355,20 @@ class SceneClient final : public v3d::rib::Handler {
 
     internal::Outputs outputs_;
 
-    Attributes current_;
-    std::vector<Attributes> attributes_;
+    internal::Attributes current_;
+    std::vector<internal::Attributes> attributes_;
     // how deep the attribute stack was at WorldBegin, which WorldEnd unwinds it to
     std::size_t worldAttributes_ { 0 };
     internal::Transformations transformations_;
 
     bool world_ { false };
     internal::Objects made_;
+    internal::shading::Materials materials_;
     internal::Lights lights_;
     std::map<std::string, scene::Handle> objects_;
 
     /** Takes the later poses of a deforming primitive. **/
-    internal::Deforming deformations_;
+    internal::primitives::Deforming deformations_;
 };
 
 };  // namespace v3d::moya::ri

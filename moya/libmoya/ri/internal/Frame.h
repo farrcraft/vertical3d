@@ -56,7 +56,7 @@ class Frame final {
 
     /**
      * `"perspective"` or `"orthographic"`, with a perspective one's `"fov"`. Another projection
-     * is logged and changes nothing.
+     * is logged once and changes nothing.
      **/
     void projection(const std::string & name, const v3d::rib::ParameterList & parameters);
     void clipping(const v3d::rib::requests::Clipping & request);

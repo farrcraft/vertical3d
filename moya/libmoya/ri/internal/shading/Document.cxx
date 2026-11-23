@@ -3,11 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/ri/internal/Document.h>
+#include <moya/libmoya/ri/internal/shading/Document.h>
 
 #include <moya/libmoya/material/Documents.h>
 #include <moya/libmoya/material/Library.h>
-#include <moya/libmoya/ri/internal/DocumentReader.h>
+#include <moya/libmoya/ri/internal/shading/DocumentReader.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <MaterialXCore/Document.h>
@@ -20,7 +20,7 @@
 
 #include <boost/filesystem/path.hpp>
 
-namespace v3d::moya::ri::internal {
+namespace v3d::moya::ri::internal::shading {
 
 namespace mx = MaterialX;
 
@@ -69,4 +69,4 @@ std::optional<Terminals> documentMaterial(scene::Scene & scene, Objects & made, 
     return out;
 }
 
-};  // namespace v3d::moya::ri::internal
+};  // namespace v3d::moya::ri::internal::shading
