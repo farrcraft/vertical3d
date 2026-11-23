@@ -19,6 +19,7 @@ import {
     dropArgument,
     dropArgumentHolding,
     dropCall,
+    dropCalls,
     dropSource,
     missingDependencies,
     missingExpressions,
@@ -155,6 +156,12 @@ test('failsfirst drops a call that spans lines and holds parentheses', () => {
     assert.equal(dropCall(text, 2, 'V3D_HELPER'), 'a(x)\n\nb(y)\n');
     assert.equal(dropCall(text, 1, 'v3d_helper'), null);
     assert.equal(dropCall(text, 9, 'v3d_helper'), null);
+});
+
+test('failsfirst drops every call to a command, and leaves a text without one alone', () => {
+    const text = 'v3d_helper(a)\nb(y)\n  v3d_helper(c\n    d)\n# v3d_helper(e)\n';
+    assert.equal(dropCalls(text, 'v3d_helper'), '\nb(y)\n  \n# v3d_helper(e)\n');
+    assert.equal(dropCalls('b(y)\n', 'v3d_helper'), null);
 });
 
 test('failsfirst reads each link to a target a failed configure cannot find', () => {

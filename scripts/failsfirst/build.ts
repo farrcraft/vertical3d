@@ -11,7 +11,7 @@ import { ROOT, isTestPath } from '../lib/tree.ts';
 import {
     dropArgument,
     dropArgumentHolding,
-    dropCall,
+    dropCalls,
     dropSource,
     listedSources,
     missingDependencies,
@@ -19,6 +19,7 @@ import {
     missingLinks,
     missingSources,
     sourceOf,
+    testLists,
     unknownCommands,
 } from './cmake.ts';
 import { runLogged, tail } from './environment.ts';
@@ -27,11 +28,11 @@ import { type Case, type Drop, type Env, FAILS_TO_BUILD, NOT_RUN } from './types
 // Configures the worktree. A source the configure cannot find is dropped from each head list that
 // names it and resolves to a file the worktree lacks, and the configure runs again. A list in
 // another directory that spells the name the same way names a different file, and keeps it. The
-// drops are added to dropped, marked with whether the change added the source. A call in a
-// tests/ CMakeLists.txt that the configure reports as an unknown command is removed. A target the
-// change added outside tests/ is removed where a tests/ CMakeLists.txt links it or depends on it,
-// and an argument there whose generator expression names it is removed too. The configure then
-// runs again.
+// drops are added to dropped, marked with whether the change added the source. A command the
+// configure reports as unknown is removed from every tests/ CMakeLists.txt that calls it. A
+// target the change added outside tests/ is removed where a tests/ CMakeLists.txt links it or
+// depends on it, and an argument there whose generator expression names it is removed too. The
+// configure then runs again.
 export function configure(
     worktree: string,
     build: string,
@@ -97,7 +98,7 @@ export function configure(
         // a head tests/CMakeLists.txt can call a helper the change added outside tests/, link a
         // package it added, or depend on a tool it added and name the tool's file. Each is
         // removed, and the suite then fails to build against the base if it needs what it named
-        progress = repairTests(worktree, output) || progress;
+        progress = repairTests(worktree, output, head) || progress;
         if (!progress || attempt >= 10) {
             throw new GateError('the worktree did not configure:\n' + tail(output));
         }
@@ -125,11 +126,16 @@ function rewriteTest(worktree: string, file: string, rewrite: (text: string) => 
 // That is a call to an unknown command, a link to a target no package defines, a dependency on a
 // target that does not exist, or an argument whose generator expression names one. True when
 // anything was removed.
-function repairTests(worktree: string, output: string): boolean {
+function repairTests(worktree: string, output: string, head: string): boolean {
     let progress = false;
-    for (const { file, line, command } of unknownCommands(output)) {
-        const drop = (text: string): string | null => dropCall(text, line, command);
-        progress = rewriteTest(worktree, file, drop, `the call to ${command}`, 'the base has no such command') || progress;
+    // a configure stops at the first unknown command, so every call to it is dropped from every
+    // tests/ CMakeLists.txt at once, rather than one call for each configure
+    const commands = new Set(unknownCommands(output).map(({ command }) => command));
+    for (const command of commands) {
+        const drop = (text: string): string | null => dropCalls(text, command);
+        for (const file of testLists(head)) {
+            progress = rewriteTest(worktree, file, drop, `every call to ${command}`, 'the base has no such command') || progress;
+        }
     }
     for (const { file, line, target } of missingLinks(output)) {
         const drop = (text: string): string | null => dropArgument(text, line, 'target_link_libraries', target);

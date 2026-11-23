@@ -27,6 +27,13 @@ export function sourceOf(directory: string, entry: string): string | null {
 
 // Every source named by a v3d_add_test list at the revision, with its suite and the directory
 // of the tests/CMakeLists.txt that names it. A source two suites name appears once for each.
+// Every tests/ CMakeLists.txt a revision holds, by its path in the tree.
+export function testLists(revision: string): string[] {
+    return git(['ls-tree', '-r', '-z', '--name-only', revision])
+        .stdout.split('\0')
+        .filter((file) => path.posix.basename(file) === 'CMakeLists.txt' && isTestPath(file));
+}
+
 export function listedSources(revision: string): ListedSource[] {
     const listed: ListedSource[] = [];
     const files = git(['ls-tree', '-r', '-z', '--name-only', revision]).stdout.split('\0');
@@ -136,6 +143,27 @@ export function missingExpressions(output: string): MissingExpression[] {
 export function dropCall(text: string, line: number, command: string): string | null {
     const span = callSpan(text, line, command);
     return span === null ? null : text.slice(0, span.start) + text.slice(span.end);
+}
+
+// The text with every call to command removed, or null when it holds none. A call is one whose
+// line starts with the command and its open parenthesis. The calls are removed from the last up,
+// so each one's line is where the text before it left it.
+export function dropCalls(text: string, command: string): string | null {
+    const starts = new RegExp(`^\\s*${escapeRegExp(command)}\\s*\\(`, 'i');
+    const lines = text
+        .split('\n')
+        .flatMap((line, index) => (starts.test(line) ? [index + 1] : []))
+        .toReversed();
+    let out = text;
+    let dropped = false;
+    for (const line of lines) {
+        const next = dropCall(out, line, command);
+        if (next !== null) {
+            out = next;
+            dropped = true;
+        }
+    }
+    return dropped ? out : null;
 }
 
 // The text with one item removed from the arguments of the call to command that starts on the
