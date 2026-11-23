@@ -67,7 +67,7 @@ names its slice, and the same id is used in the sections below.
 | MS-D1 | `moya/libmoya/ri/SceneClient.cxx:359` | **re-read.** A second `PxrCryptomatte` of one layer creates a second channel of the same name, and `Scene::create` throws. A multi-frame RIB that repeats the filter stops moya. |
 | MS-D2 | `moya/libmoya/ri/SceneClient.cxx:299` | A `DisplayChannel` that redeclares a channel removes the old one, but an output still names it. `Outputs.cxx:124` and `Programs.cxx:166` then read the removed handle and throw. |
 | MS-D3 | `moya/libmoya/ri/SceneClient.cxx:294` | `DisplayChannel` reads the declaration's type by a list of its own. `colour` makes a channel of one component, where `rib::Declaration` reads three. |
-| MS-D4 | `moya/libmoya/ri/internal/Deforming.h:42` | `Deforming` has no `volume()`. A `Volume` repeated in a motion block drops its later pose, with no warning. |
+| MS-D4 | `moya/libmoya/ri/internal/primitives/Deforming.h:42` | `Deforming` has no `volume()`. A `Volume` repeated in a motion block drops its later pose, with no warning. |
 | MS-D5 | `moya/libmoya/ri/internal/Lights.cxx:135` | A handle that failed once stays in `unmade_` when a later light reuses it. `Illuminate` on that handle is then ignored. |
 | MS-D6 | `api/rib/Reader.cxx:646` | A lexer error inside a request's arguments is reported as its consequence, such as "expected a quoted string", not its cause. |
 | MS-D7 | `api/rib/internal/Primitives.cxx:81` | The reader counts vertices from `Pz`, which moya's client never reads. `Polygon "Pz"` becomes a mesh over no points, refused with a confusing message. |

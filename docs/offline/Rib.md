@@ -318,7 +318,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **`MakeTexture` makes the texture file at once**, as [Textures.md](Textures.md#making-a-texture)
   says, with the request's wrap modes, filter and widths and its `"string colorspace"`. A
   texture that cannot be made is logged, and the file reads on.
-- **The client's jobs are classes of their own**, in `moya/libmoya/ri/internal`. `Shapes`
+- **The client's jobs are classes of their own**, in `moya/libmoya/ri/internal`, with the shading
+  classes in its `shading/` and the primitives' in its `primitives/`. `Shapes`
   turns each primitive request into a scene kind and its parameters. `Deforming` takes a
   deforming primitive's later poses. `Outputs` makes the outputs and channels from `Display`,
   `DisplayChannel` and `PxrCryptomatte`, and reports what it refuses. `Transformations` holds

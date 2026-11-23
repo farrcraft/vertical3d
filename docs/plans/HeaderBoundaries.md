@@ -33,9 +33,9 @@ against the internal headers, from outside the directory:
 | `api/ui/paint/CurveText.h` | `PlacedEffect` | diorama's `Renderer.h` |
 
 **Nothing has leaked yet.** Every chain ends at a dependency its library already links PUBLIC.
-MaterialX stays behind `ri/internal/DocumentReader.h`, which no public header reaches. The risk
-is the next PRIVATE dependency an internal header takes: the configure's visibility check skips
-`internal/`, so nothing would report it.
+MaterialX stays behind `ri/internal/shading/DocumentReader.h`, which no public header reaches.
+The risk is the next PRIVATE dependency an internal header takes: the configure's visibility
+check skips `internal/`, so nothing would report it.
 
 **Some of these are already half done.** `texture/Cache.h` forward-declares `internal::Opened`
 and holds it by pointer. `CurveText.h` names `PlacedEffect` only as a reference parameter of a
@@ -256,7 +256,14 @@ starts a new slot, and `Color`, `Opacity`, `Surface`, `Pattern`, `Bxdf`, `Displa
 each once. `Projection` and `MakeTexture`'s wrap modes and filter now warn through `Warnings`,
 once each. `MakeTexture`'s error, a texture that cannot be made, stays an error each time. The
 case `moya_sceneclient_a_projection_asked_for_again_is_logged_once_test` failed on the handler
-before, logging twice, and `Heard` counts the lines that hold a text for it. moya's eleven ctest
+before, logging twice, and `Heard` counts the lines that hold a text for it.
+
+The new headers took `ri/internal/` to 18, past the limit of 15, so it is split by purpose.
+`shading/` holds `Materials`, `Network`, `Shader`, `Document` and `DocumentReader`, in the
+namespace `ri::internal::shading`. `primitives/` holds `Shape`, `Shapes`, `Deforming`, `Primvars`
+and `Volumes`, in `ri::internal::primitives`. The name is not `geometry`, which would hide moya's
+own `geometry` namespace from the code in `ri::internal`. Eight headers stay in `ri/internal/`,
+and step 6's state makes nine. moya's eleven ctest
 parts and the editor's suite pass, and the step is clean at the verify preset and at every gate.
 
 ### Step 6 — The handler's private implementation
