@@ -323,7 +323,9 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   deforming primitive's later poses. `Outputs` makes the outputs and channels from `Display`,
   `DisplayChannel` and `PxrCryptomatte`, and reports what it refuses. `Transformations` holds
   the current transformation, the stack `TransformBegin` saves it on, an open motion block and
-  the named coordinate systems.
+  the named coordinate systems. `Frame` makes the options and the camera, takes the options and
+  camera requests, the hider, the display filter and the imager, and places the camera at
+  `WorldBegin`. `Warnings` logs each case once, and each parameter a request does not read.
   `Lights` makes the lights and records what each lit.
   `Objects` makes the world's objects and names them. `Network` makes a material's terminals
   from the `Pattern` and `Bxdf` requests in force, and `openVdbGrids()` gives the grids an

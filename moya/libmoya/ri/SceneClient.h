@@ -33,6 +33,7 @@
 #include <api/rib/requests/Volume.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/ri/internal/Deforming.h>
+#include <moya/libmoya/ri/internal/Frame.h>
 #include <moya/libmoya/ri/internal/Lights.h>
 #include <moya/libmoya/ri/internal/Network.h>
 #include <moya/libmoya/ri/internal/Objects.h>
@@ -320,27 +321,6 @@ class SceneClient final : public v3d::rib::Handler {
     void objectInstance(const std::string & handle) override;
 
  private:
-    /** RI's default picture, which a side of zero in a Format asks for. **/
-    static constexpr int kWidth = 320;
-    static constexpr int kHeight = 240;
-
-    /** Sets the options' background to a colour parameter, black when it is not given. **/
-    void background(const v3d::rib::ParameterList & parameters, const std::string & colour);
-
-    /** A search path as RI gives it, with each `&` replaced by the path it replaces. **/
-    static std::string searchPath(const std::string & given, const std::string & previous);
-
-    /** Whether a number is at least the least given, and at most the most an integer holds. **/
-    static bool inIntegers(float value, float least);
-
-    /**
-     * Logs once each parameter of a request that is not among those read, keyed by the request,
-     * its name and the parameter's name, so the same parameter is logged once however often
-     * it comes.
-     **/
-    void unread(const std::string & request, const std::string & name, const v3d::rib::ParameterList & parameters,
-        const std::set<std::string> & read);
-
     /**
      * A shader as a request names it. An area light's name is the light's, and its light is
      * the shader that made it.
@@ -425,21 +405,11 @@ class SceneClient final : public v3d::rib::Handler {
     boost::shared_ptr<v3d::log::Logger> logger_;
     std::function<void()> committed_;
     internal::Warnings warnings_;
-
-    /** The texture search path the options hold, which a new one's `&` stands for. **/
-    std::string textureSearchPath_;
-
-    /** The shader search path the options hold, which a new one's `&` stands for. **/
-    std::string shaderSearchPath_;
+    internal::Frame frame_;
 
     /** The built-in colour configuration textures are made in, made with the first texture. **/
     std::optional<colour::Config> colours_;
 
-    /** The size resolution() set, which a Format does not change. **/
-    std::optional<glm::ivec2> resolution_;
-
-    scene::Handle options_;
-    scene::Handle camera_;
     internal::Outputs outputs_;
 
     Attributes current_;

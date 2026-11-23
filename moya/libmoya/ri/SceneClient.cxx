@@ -57,7 +57,6 @@
 #include <optional>
 #include <exception>
 #include <functional>
-#include <limits>
 #include <set>
 #include <string>
 #include <utility>
@@ -77,54 +76,8 @@
 namespace v3d::moya::ri {
 
 SceneClient::SceneClient(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger) :
-    scene_(scene), logger_(logger), warnings_(logger), outputs_(&scene), made_(&scene), lights_(&scene, &made_, &warnings_, logger),
-    deformations_(&scene, &warnings_, logger, current_.basis) {
-    options_ = scene_.create("options", "options");
-    camera_ = scene_.create("camera", "camera");
-    scene_.set(options_, "camera", scene::Value::handle(camera_));
-}
-
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path given, then the path it replaces
-std::string SceneClient::searchPath(const std::string & given, const std::string & previous) {
-    std::string path;
-    for (const char letter : given) {
-        if (letter == '&') {
-            path += previous;
-        } else {
-            path += letter;
-        }
-    }
-    return path;
-}
-
-bool SceneClient::inIntegers(float value, float least) {
-    return value >= least && value <= static_cast<float>(std::numeric_limits<std::int32_t>::max());
-}
-
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the request, then its name
-void SceneClient::unread(const std::string & request, const std::string & name, const v3d::rib::ParameterList & parameters,
-    const std::set<std::string> & read) {
-    for (const std::string & parameter : parameters.names()) {
-        if (read.contains(parameter)) {
-            continue;
-        }
-        std::string named = request;
-        if (!name.empty()) {
-            named.append(" \"").append(name).append("\"");
-        }
-        std::string key = named;
-        key.append(" ").append(parameter);
-        std::string message = named;
-        message.append("'s \"").append(parameter).append("\" is not read, so it changes nothing");
-        warnings_.once(key, message);
-    }
-}
-
-void SceneClient::hider(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    if (name != "raytrace" && name != "hidden") {
-        warnings_.once("hider " + name, "moya renders by path tracing alone, so Hider \"" + name + "\" changes nothing");
-    }
-    unread("Hider", name, parameters, {});
+    scene_(scene), logger_(logger), warnings_(logger), frame_(&scene, &warnings_, logger), outputs_(&scene), made_(&scene),
+    lights_(&scene, &made_, &warnings_, logger), deformations_(&scene, &warnings_, logger, current_.basis) {
 }
 
 void SceneClient::frame(const std::function<void()> & committed) {
@@ -132,76 +85,55 @@ void SceneClient::frame(const std::function<void()> & committed) {
 }
 
 bool SceneClient::resolution(int width, int height) {
-    if (!v3d::rib::resolution(static_cast<float>(width)) || !v3d::rib::resolution(static_cast<float>(height))) {
-        return false;
-    }
-    resolution_ = glm::ivec2(width, height);
-    scene_.set(options_, "resolution", scene::Value::integers({ width, height }));
-    return true;
+    return frame_.resolution(width, height);
 }
 
 void SceneClient::format(const v3d::rib::requests::Format & request) {
-    if (!resolution_) {
-        const int width = request.width == 0 ? kWidth : static_cast<int>(request.width);
-        const int height = request.height == 0 ? kHeight : static_cast<int>(request.height);
-        scene_.set(options_, "resolution", scene::Value::integers({ width, height }));
-    }
-    scene_.set(options_, "pixelAspect", scene::Value::number(request.pixelAspect));
+    frame_.format(request);
 }
 
 void SceneClient::frameAspectRatio(float aspect) {
-    scene_.set(options_, "frameAspect", scene::Value::number(aspect));
+    frame_.frameAspectRatio(aspect);
 }
 
 void SceneClient::screenWindow(const v3d::rib::requests::ScreenWindow & request) {
-    scene_.set(camera_, "screen", scene::Value::floats({ request.left, request.right, request.bottom, request.top }));
+    frame_.screenWindow(request);
 }
 
 void SceneClient::cropWindow(const v3d::rib::requests::CropWindow & request) {
-    scene_.set(options_, "crop", scene::Value::floats({ request.xmin, request.xmax, request.ymin, request.ymax }));
+    frame_.cropWindow(request);
 }
 
 void SceneClient::projection(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    if (name != "perspective" && name != "orthographic") {
-        logger_->get()->warn("moya's camera is perspective or orthographic, so Projection \"{}\" changes nothing", name);
-        return;
-    }
-    scene_.set(camera_, "projection", scene::Value::string(name));
-    if (parameters.has("fov")) {
-        scene_.set(camera_, "fov", scene::Value::number(parameters.number("fov", 0.0F)));
-    }
+    frame_.projection(name, parameters);
 }
 
 void SceneClient::clipping(const v3d::rib::requests::Clipping & request) {
-    scene_.set(camera_, "near", scene::Value::number(request.hither));
-    scene_.set(camera_, "far", scene::Value::number(request.yon));
+    frame_.clipping(request);
 }
 
 void SceneClient::depthOfField(const v3d::rib::requests::DepthOfField & request) {
-    scene_.set(camera_, "fstop", scene::Value::number(request.fstop));
-    scene_.set(camera_, "focalLength", scene::Value::number(request.focalLength));
-    scene_.set(camera_, "focalDistance", scene::Value::number(request.focalDistance));
+    frame_.depthOfField(request);
 }
 
 void SceneClient::shutter(const v3d::rib::requests::Shutter & request) {
-    scene_.set(camera_, "shutter", scene::Value::floats({ request.open, request.close }));
+    frame_.shutter(request);
 }
 
 void SceneClient::pixelSamples(const glm::uvec2 & samples) {
-    scene_.set(options_, "samples", scene::Value::integer(static_cast<std::int32_t>(samples.x * samples.y)));
+    frame_.pixelSamples(samples);
 }
 
 void SceneClient::pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) {
-    scene_.set(options_, "filter", scene::Value::string(v3d::rib::filterName(filter)));
-    scene_.set(options_, "filterWidth", scene::Value::floats({ xwidth, ywidth }));
+    frame_.pixelFilter(filter, xwidth, ywidth);
 }
 
 void SceneClient::pixelVariance(float variation) {
-    scene_.set(options_, "noiseThreshold", scene::Value::number(variation));
+    frame_.pixelVariance(variation);
 }
 
 void SceneClient::display(const v3d::rib::requests::Display & request, const v3d::rib::ParameterList & parameters) {
-    unread("Display", "", parameters, {});
+    warnings_.unread("Display", "", parameters, {});
     outputs_.display(request);
 }
 
@@ -213,31 +145,11 @@ void SceneClient::displayChannel(const v3d::rib::requests::DisplayChannel & requ
 }
 
 void SceneClient::displayFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
-    if (request.type != "PxrBackgroundDisplayFilter") {
-        warnings_.once("display filter " + request.type, "moya runs no display filter " + request.type + ", so it changes nothing");
-        return;
-    }
-    background(parameters, "backgroundColor");
+    frame_.displayFilter(request, parameters);
 }
 
 void SceneClient::imager(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    if (name.empty()) {
-        return;
-    }
-    if (name != "background") {
-        warnings_.once("imager " + name, "moya runs no imager " + name + ", so it changes nothing");
-        return;
-    }
-    background(parameters, "background");
-}
-
-void SceneClient::background(const v3d::rib::ParameterList & parameters, const std::string & colour) {
-    glm::vec3 given(0.0F);
-    if (parameters.has(colour) && parameters.floats(colour).size() >= 3U) {
-        const std::vector<float> & floats = parameters.floats(colour);
-        given = glm::vec3 { floats[0], floats[1], floats[2] };
-    }
-    scene_.set(options_, "background", scene::Value::colours({ given }));
+    frame_.imager(name, parameters);
 }
 
 void SceneClient::sampleFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
@@ -251,43 +163,11 @@ void SceneClient::sampleFilter(const v3d::rib::requests::ShadingNode & request, 
 }
 
 void SceneClient::option(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    static const std::map<std::string, std::set<std::string>> kRead { { "searchpath", { "texture", "shader" } },
-        { "moya", { "denoise", "deepTolerance" } }, { "limits", { "texturememory", "bucketsize", "gridsize" } }, { "trace", { "maxdepth" } } };
-    const auto read = kRead.find(name);
-    unread("Option", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
+    frame_.option(name, parameters);
+}
 
-    if (name == "trace" && parameters.has("maxdepth")) {
-        const float depth = parameters.number("maxdepth", 0.0F);
-        if (!inIntegers(depth, 0.0F)) {
-            warnings_.once("maxdepth", "Option \"trace\" \"maxdepth\" has to be from 0 to the most an integer holds, so it changes nothing");
-        } else {
-            // checked: within an integer's range, as the test above holds it
-            scene_.set(options_, "maxDepth", scene::Value::integer(static_cast<std::int32_t>(depth)));
-        }
-    }
-    if (name == "searchpath" && parameters.has("texture")) {
-        textureSearchPath_ = searchPath(parameters.string("texture"), textureSearchPath_);
-        scene_.set(options_, "textureSearchPath", scene::Value::string(textureSearchPath_));
-    }
-    if (name == "searchpath" && parameters.has("shader")) {
-        shaderSearchPath_ = searchPath(parameters.string("shader"), shaderSearchPath_);
-        scene_.set(options_, "shaderSearchPath", scene::Value::string(shaderSearchPath_));
-    }
-    if (name == "moya" && parameters.has("denoise")) {
-        scene_.set(options_, "denoise", scene::Value::integer(parameters.number("denoise", 0.0F) != 0.0F ? 1 : 0));
-    }
-    if (name == "moya" && parameters.has("deepTolerance")) {
-        scene_.set(options_, "deepTolerance", scene::Value::number(parameters.number("deepTolerance", 0.0F)));
-    }
-    if (name == "limits" && parameters.has("texturememory")) {
-        const float kilobytes = parameters.number("texturememory", 0.0F);
-        if (!inIntegers(kilobytes, 1.0F)) {
-            warnings_.once("texturememory", "Option \"limits\" \"texturememory\" has to be from 1 to the most an integer holds, so it changes nothing");
-            return;
-        }
-        // checked: within an integer's range, as the test above holds it
-        scene_.set(options_, "textureMemory", scene::Value::integer(static_cast<std::int32_t>(kilobytes)));
-    }
+void SceneClient::hider(const std::string & name, const v3d::rib::ParameterList & parameters) {
+    frame_.hider(name, parameters);
 }
 
 void SceneClient::makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) {
@@ -315,11 +195,11 @@ void SceneClient::makeTexture(const v3d::rib::requests::MakeTexture & request, c
 }
 
 void SceneClient::frameBegin(int frame) {
-    scene_.set(options_, "frame", scene::Value::integer(frame));
+    frame_.frameBegin(frame);
 }
 
 void SceneClient::worldBegin() {
-    transformations_.worldBegin().set(&scene_, camera_, "transform", logger_);
+    frame_.worldBegin(transformations_.worldBegin());
 
     // a new world replaces everything the world before it made
     made_.clear();
@@ -414,7 +294,7 @@ void SceneClient::attribute(const std::string & name, const v3d::rib::ParameterL
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
         { "shade", { "intersectpriority" } } };
     const auto read = kRead.find(name);
-    unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
+    warnings_.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
     if (name == "identifier" && parameters.has("name")) {
         current_.name = parameters.string("name");

@@ -94,7 +94,7 @@ what each changes here.
 | [1](#step-1--the-record-internal-headers) | The record: internal headers | `docs/adr` | **0260** | accepted |
 | [2](#step-2--the-transformation) | The transformation | `moya/libmoya/ri` | — | done |
 | [3](#step-3--the-outputs) | The outputs | `moya/libmoya/ri` | — | done |
-| [4](#step-4--the-options-and-the-camera) | The options and the camera | `moya/libmoya/ri` | — | open |
+| [4](#step-4--the-options-and-the-camera) | The options and the camera | `moya/libmoya/ri` | — | done |
 | [5](#step-5--the-attribute-state-and-its-materials) | The attribute state and its materials | `moya/libmoya/ri` | — | open |
 | [6](#step-6--the-handlers-private-implementation) | The handler's private implementation | `moya/libmoya/ri` | 0260 | open |
 | [7](#step-7--the-session) | The session | `moya/libmoya/integrate` | 0260 | open |
@@ -219,6 +219,18 @@ and the step is clean at the verify preset and at every gate.
 
 `MakeTexture` stays in the handler. It writes a file and sets no scene object, so it belongs to no
 job above.
+
+**Done.** `ri::internal::Frame` makes the `options` and `camera` objects, and holds the size
+`resolution()` set and the two search paths. It takes `Format`, `FrameAspectRatio`,
+`ScreenWindow`, `CropWindow`, `Projection`, `Clipping`, `DepthOfField`, `Shutter`, the three pixel
+requests, `Option`, `Hider`, `FrameBegin`, the display filter and the imager. `worldBegin()` places
+the camera at the transformation `Transformations::worldBegin()` returns. The logging of a
+request's unread parameters moved from the handler to `Warnings::unread()`, since `Frame`'s
+`Option` and `Hider` log through it as the handler's `Display` and `Attribute` do. The handler's
+sixteen requests of the frame and its `resolution()` forward to `Frame`. Its five members of the
+frame, the two constants of RI's default picture and its four helpers are gone, and its source
+is 120 lines shorter. moya's eleven ctest parts and the editor's
+suite pass unchanged, and the step is clean at the verify preset and at every gate.
 
 ### Step 5 — The attribute state and its materials
 

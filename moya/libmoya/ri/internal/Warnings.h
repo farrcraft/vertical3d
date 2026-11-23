@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/rib/Parameters.h>
 
 #include <set>
 #include <string>
@@ -21,6 +22,14 @@ class Warnings final {
 
     /** Log a message, unless one was already logged under the same key. **/
     void once(const std::string & key, const std::string & message);
+
+    /**
+     * Log once each parameter of a request that is not among those read, keyed by the request,
+     * its name and the parameter's name, so the same parameter is logged once however often it
+     * comes.
+     **/
+    void unread(const std::string & request, const std::string & name, const v3d::rib::ParameterList & parameters,
+        const std::set<std::string> & read);
 
  private:
     boost::shared_ptr<v3d::log::Logger> logger_;
