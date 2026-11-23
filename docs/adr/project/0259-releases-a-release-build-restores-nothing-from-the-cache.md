@@ -3,6 +3,7 @@
 **Status**: accepted
 **Date**: 2026-11-21
 **Tags**: releases, ci
+**Documented in**: [CI.md](../../contributing/CI.md#the-caches), [Releasing.md](../../contributing/Releasing.md#what-the-workflow-does)
 
 ## Context
 

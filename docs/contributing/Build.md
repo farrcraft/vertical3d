@@ -143,7 +143,7 @@ Windows and fail there. It has two jobs, each a matrix, which build in the same 
   the job runs each on a runner of its own. `libraries` builds the libraries and runs their
   suites, `moya` builds moya and runs its suite, `rgb` does the same for moya's RGB build, and
   `fuzz` builds the fuzz targets alone and fuzzes each. The four install the same packages, and
-  only `libraries` saves them to the cache.
+  only `libraries` saves them to the cache. [CI.md](CI.md#the-jobs) lists each job's time.
 - **Both build with Clang 20, the oldest Clang the tree supports.** A newer Clang accepts code an
   older one rejects, so the oldest catches a feature that a consumer's compiler lacks. Apple's
   Clang trails the LLVM releases, and Clang 20 is the nearest to it. Clang 18 fails on

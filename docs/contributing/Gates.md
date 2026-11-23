@@ -56,7 +56,7 @@ The gates that read added lines compare against a base:
   with a message.
 
 The same workflow's job `workflows` audits the workflows with zizmor and actionlint, as
-[Linting.md](Linting.md#ci) describes.
+[CI.md](CI.md#how-the-workflows-are-checked) describes.
 
 `notices.ts` runs in [ctest.yml](../../.github/workflows/ctest.yml) instead, after the Debug
 build's configure, because it reads that build's vcpkg install.

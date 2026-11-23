@@ -108,13 +108,10 @@ request, with these steps added:
    release from the tag. Its notes are the changelog's section, and a candidate is marked as a
    pre-release.
 
-**A release restores nothing from the cache, and saves nothing to it.** Any run on `main` can
-write the cache, so a release that restored it would ship what that run wrote. Each of
-release.yml's jobs sets `cache-mode: none`, which GitHub enforces with the job's cache token,
-whichever action asks. Every package is built from source and every tool fetched from its
-release. A release therefore takes hours, and the Windows jobs have six hours on a tag.
-[scheduled.yml](../../.github/workflows/scheduled.yml) builds and tests the same way each Monday,
-so a package that stops building from source is found before a release is.
+**A release restores nothing from the cache, and saves nothing to it.** Every package is built
+from source and every tool fetched from its release, so a release takes hours. The scheduled run
+builds the same way each Monday, so a package that stops building from source is found before a
+release is. [CI.md](CI.md#the-caches) says why, and how it is enforced.
 
 ## Signing
 

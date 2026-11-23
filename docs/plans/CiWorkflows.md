@@ -108,7 +108,7 @@ the options before the record is drafted.
 | [8](#step-8--checks-by-event) | Checks by event | `.github/workflows` | 0257 | in progress |
 | [9](#step-9--the-workflows-audited) | The workflows audited | `.github`, `.pre-commit-config.yaml` | 0258, 0259 | in progress |
 | [10](#step-10--required-checks) | Required checks | the repository's settings | 0257 | open |
-| [11](#step-11--the-documents) | The documents | `docs` | — | open |
+| [11](#step-11--the-documents) | The documents | `docs` | — | in progress |
 
 ## What blocks what
 
@@ -474,3 +474,20 @@ release is its first run.
   [Linting.md](../contributing/Linting.md)** link to it, and lose what it now states.
 * **ADR-0173 and ADR-0174** are amended where step 1 moved their checks.
 * **Each record's `Documented in` line** names the page that states its rule.
+
+**In progress.** [CI.md](../contributing/CI.md) states what runs on each event, each job's time
+from the run of `4c1cc9a0` and its limit, what each cache holds and who saves it, the scheduled
+run, and how the workflows are checked. The summary, the contributing index and `CLAUDE.md` list
+it.
+
+* **Linting.md** loses its rules for pins, permissions and the audits, and links to it.
+* **Testing.md** keeps the suites and the fuzz targets, and links to it for the jobs and the
+  scheduled run. **Releasing.md** keeps the rule that a release restores nothing, and links to
+  it for why. **Gates.md** and **Build.md** link to it.
+* **ADR-0173 is not amended.** Step 1 kept every check on pull requests, so the sanitized suites
+  did not move. ADR-0174 was already amended by ADR-0257 for the scheduled fuzzing.
+* **ADR-0257, ADR-0258 and ADR-0259** name CI.md in their `Documented in` lines, and ADR-0174
+  names it beside Testing.md.
+
+The step is done once the cold build's time is known from the first scheduled run, and CI.md
+states it.

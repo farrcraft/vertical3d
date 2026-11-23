@@ -37,13 +37,10 @@ To run one test case, run the suite's executable directly with Boost.Test's `--r
 out/build/x64-Debug/api/image/tests/v3dtest_image.exe --run_test=compare_identical_test
 ```
 
-CI runs every suite in [.github/workflows/ctest.yml](../../.github/workflows/ctest.yml) on each
-pull request and on each push to `main`, once in a Debug build and once in a Release build, on
-runners of their own. [.github/workflows/portable.yml](../../.github/workflows/portable.yml)
-builds the whole tree on Linux with Clang and with GCC, and runs every suite there too: the
-device suites on lavapipe, and the window suites on a virtual display. It also runs the suites of
-the libraries that need neither a window nor a device under the sanitizers.
-[Build.md](Build.md#building-off-msvc) says how.
+CI runs every suite on each pull request and on each push to `main`: in a Debug and a Release
+build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
+[CI.md](CI.md#the-jobs) lists the jobs and how long each takes, and
+[Build.md](Build.md#building-off-msvc) says how the Linux builds are made.
 
 ## How the suites are organised
 
@@ -345,16 +342,13 @@ under the job's work directory, and `FUZZ_SECONDS` changes the time.
 `scripts\portable.cmd` runs the same script locally and keeps its work in a Docker volume, so
 each local run carries on from the corpus of the last.
 
-**A scheduled run fuzzes each target for 90 minutes**, twice a week, in
-[scheduled.yml](../../.github/workflows/scheduled.yml)'s `fuzz` job. It starts from the corpus
-the last scheduled run kept in the Actions cache, and saves what it finds there. GitHub evicts a
-cache entry nobody reads for seven days, which twice a week stays clear of.
+**A scheduled run fuzzes each target for 90 minutes**, twice a week, from the corpus the last one
+kept. [CI.md](CI.md#the-scheduled-run) describes the run.
 
 **A failure keeps the input that caused it**, and the other targets are still fuzzed. libFuzzer
 writes the input under the work directory's `crashes/`, named for the target and `crash-<hash>`,
-and prints it in the log. A scheduled run that fails opens an issue that holds the input in
-base64, or comments on the one already open. Fix the parser, then add the input to the library's
-suite as a test case that fails without the fix.
+and prints it in the log. A scheduled run that fails puts the input in the issue it opens. Fix
+the parser, then add the input to the library's suite as a test case that fails without the fix.
 
 **A new parser of a file format gets a target.** Write `api/<lib>/tests/fuzz/<Format>Fuzzer.cxx`,
 and register it in the suite's `CMakeLists.txt`:
