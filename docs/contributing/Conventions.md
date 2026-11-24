@@ -80,13 +80,25 @@ Background: [ADR-0048](../adr/project/0048-includes-name-headers-from-the-reposi
   directory above them. `api/font/internal/` holds the FreeType handles that `face/`, `text/`,
   `glyph/` and `texture/` all use. A header that one subdirectory uses goes in that
   subdirectory's own `internal/`.
+- **A header outside `internal/` never includes a header under it**, quoted or from the root.
+  Every file that includes it would compile against the internal header, and reach what that
+  header links PRIVATE. A class whose members are of internal types keeps them in one struct
+  under `internal/`, held by a `std::unique_ptr`. Its destructor is declared in the header and
+  defined in the source file, where the struct is complete, and it is not copied unless it
+  defines a copy of its own. A type the class names only by pointer, by reference or as the
+  element of a `std::vector` member is forward-declared instead, again with the destructor in
+  the source file. A type that the library's users name is not internal, and moves out of
+  `internal/`.
 - A typedef or an enum goes in the header of the class that gives it meaning.
 - When splitting leaves a family of headers that are only used together, such as an AST's node
   types or an app's ECS components, put them in a subdirectory of their own.
 - A header under `tests/` that fixtures share is exempt, as a test file is from the rules below.
 - `scripts/filelocal.ts` reports a header that defines a second class, struct or union at
   namespace scope. An enum, a forward declaration and an explicit specialization, such as of
-  `std::hash`, are not counted.
+  `std::hash`, are not counted. It also reports a header outside `internal/` and `tests/` that
+  includes one under `internal/`.
+
+Background: [ADR-0260](../adr/project/0260-code-a-public-header-never-includes-an-internal-one.md)
 
 ### What a source file keeps to itself
 

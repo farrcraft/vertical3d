@@ -24,6 +24,11 @@
  *   internal-include     an include of a header under an internal/ directory, from a file
  *                        outside the directory that holds that internal/. Such a header belongs
  *                        to its library's own sources and tests.
+ *   public-internal-include
+ *                        an include of a header under an internal/ directory, quoted or from the
+ *                        root, in a header outside every internal/ directory. Every file that
+ *                        includes the header would compile against the internal one. A header
+ *                        under tests is exempt.
  *   second-class-in-header
  *                        a class, struct or union defined at namespace scope in a header that
  *                        already defines one, from Conventions.md "One class per header". An
@@ -57,6 +62,7 @@ export type Rule =
     | 'anonymous-late'
     | 'after-function'
     | 'internal-include'
+    | 'public-internal-include'
     | 'second-class-in-header';
 
 /** One report, and the line it is on. */
@@ -90,6 +96,19 @@ export function kindOf(file: string, externs: ReadonlySet<string> = new Set()): 
 export function mayInclude(file: string, header: string): boolean {
     const at = header.lastIndexOf('/internal/');
     return at < 0 || file.startsWith(header.slice(0, at + 1));
+}
+
+/** Whether a path from the root is under an internal/ directory. */
+export function isInternal(file: string): boolean {
+    return file.startsWith('internal/') || file.includes('/internal/');
+}
+
+/**
+ * The path from the root of a header a file includes: a root-relative include as it is written,
+ * and a quoted one from the file's own directory.
+ */
+export function includedPath(file: string, header: string, quoted: boolean): string {
+    return quoted ? path.posix.normalize(path.posix.join(path.posix.dirname(file), header)) : header;
 }
 
 /** Every name that an extern declaration in a header's text declares. */
@@ -250,6 +269,22 @@ class Walk {
         const header = /^\s*#\s*include\s*<([^>]+)>/.exec(raw)?.[1];
         if (header !== undefined && !mayInclude(this.kind.path, header)) {
             this.add(line, 'internal-include', `${header} is internal to its library, and this file is outside it`);
+        }
+        // a header outside internal/ hands what it includes to every file that includes it
+        const quoted = /^\s*#\s*include\s*"([^"]+)"/.exec(raw)?.[1];
+        const included = header ?? quoted;
+        if (
+            included !== undefined &&
+            !this.kind.source &&
+            !this.kind.test &&
+            !isInternal(this.kind.path) &&
+            isInternal(includedPath(this.kind.path, included, quoted !== undefined))
+        ) {
+            this.add(
+                line,
+                'public-internal-include',
+                `${included} is internal, so every file that includes this header would compile against it`,
+            );
         }
     }
 

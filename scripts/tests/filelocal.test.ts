@@ -257,6 +257,19 @@ test('filelocal reports an internal header included from outside its library', (
     assert.deepEqual(check('api/interchange/Gltf.cxx', lines), ['1: internal-include']);
 });
 
+test('filelocal reports an internal header included from a header outside internal/', () => {
+    const rooted = ['#include <api/rib/internal/Operands.h>'];
+    const quoted = ['#include "internal/Operands.h"'];
+    assert.deepEqual(check('api/rib/Reader.h', rooted), ['1: public-internal-include']);
+    assert.deepEqual(check('api/rib/Reader.h', quoted), ['1: public-internal-include']);
+    assert.deepEqual(check('api/rib/sub/Reader.h', ['#include "../internal/Operands.h"']), ['1: public-internal-include']);
+    assert.deepEqual(check('api/rib/Reader.cxx', rooted), []);
+    assert.deepEqual(check('api/rib/internal/Primitives.h', rooted), []);
+    assert.deepEqual(check('api/rib/internal/Primitives.h', ['#include "Operands.h"']), []);
+    assert.deepEqual(check('api/rib/tests/Fixture.h', rooted), []);
+    assert.deepEqual(check('api/rib/Reader.h', ['#include "Lexer.h"', '#include <api/rib/Token.h>']), []);
+});
+
 test('filelocal ignores comments, literals and preprocessor lines', () => {
     assert.deepEqual(
         check(SOURCE, [
