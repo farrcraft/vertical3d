@@ -54,7 +54,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [2](#step-2--the-record-who-pauses-a-game) | The record: who pauses a game | `docs/adr` | A2 | open |
 | [3](#step-3--the-record-who-registers-the-media-loaders) | The record: who registers the media loaders | `docs/adr` | A6 | open |
 | [4](#step-4--the-record-the-editors-path-into-moyas-scene) | The record: the editor's path into moya's scene | `docs/adr` | EV2 | open |
-| [5](#step-5--runs-that-end-and-work-that-is-lost) | Runs that end, and work that is lost | `api/render`, `vertical3d/src` | R-D1, EA-D1, EA-D3 | open |
+| [5](#step-5--runs-that-end-and-work-that-is-lost) | Runs that end, and work that is lost | `api/render`, `vertical3d/src` | R-D1, EA-D1, EA-D3 | done |
 | [6](#step-6--wrong-pictures) | Wrong pictures | `moya/libmoya` | MR-D1, MK-D1 to MK-D5 | open |
 | [7](#step-7--picking) | Picking | `vertical3d/src` | EV-D1 to EV-D3, EV-D5 | open |
 | [8](#step-8--windows-and-the-device) | Windows and the device | `api/render`, `demos/voxel`, `vertical3d/src/view` | R-D2 to R-D4, A-D1 | open |
@@ -65,7 +65,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | open |
 | [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | open |
 | [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | open |
-| [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R10, R12, R13 | open |
+| [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | open |
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | open |
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | open |
 | [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | open |
@@ -204,6 +204,15 @@ export (EV2). Each RI feature then has three implementations.
 * **EA-D1.** A failed save posts a notice and a refusal, and a script's save fails with it. The
   whole of EA3 waits for step 12.
 
+**State: done.** `Ring::turns()` is the frame turn, and now changes on a submit as well as on a
+begin and a skip, so a holder no longer has to check `frame()` beside it. `LitScene`,
+`StreamRing`, `FrameUniforms` and `Lit::object` check it. `FrameUniforms::begin()` is gone, so
+`Headless::draw` no longer adds a camera slot each draw. `Ring::begin()` changes the turn and
+resets `Timings` itself, so `Timings` has nothing to check. For EA-D3 the script waits
+for the recovery answer: not offering recovery would leave the autosave to be removed by the
+script's first save, and so loses work in one order. A failed save, Save As or Save answer is
+refused.
+
 ### Step 6 — Wrong pictures
 
 * **MR-D1 and MR1.** The integrator's parameters are built in one place, and the profiled variant
@@ -340,8 +349,8 @@ engine/README.md's account of failures is rewritten to the record.
   GLSL.
 * **R6.** Renderers take a narrow struct of services, and `DeviceContext` stops including them.
 * **R7.** One growable per-frame buffer.
-* **R8, R9 and R10.** `Pass::reset` clears every per-frame field; `Lit::object` checks the frame
-  turn; and every texture registers through `Textures`.
+* **R8 and R10.** `Pass::reset` clears every per-frame field, and every texture registers
+  through `Textures`. R9, `Lit::object` checking the frame turn, was done in step 5.
 * **R12 and R13.** The inline barrier moves to `Barriers.h`, and `Recorder::check` refuses a
   pipeline whose formats the pass cannot attach.
 

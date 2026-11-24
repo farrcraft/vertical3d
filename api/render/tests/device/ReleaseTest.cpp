@@ -13,6 +13,7 @@
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/vulkan/frame/DepthBuffer.h>
+#include <api/render/realtime/vulkan/frame/FrameUniforms.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
@@ -506,6 +507,27 @@ BOOST_AUTO_TEST_CASE(a_claim_on_the_next_slot_starts_from_its_front) {
     BOOST_CHECK(next.vertices != nullptr);
     BOOST_CHECK_EQUAL(stream.held(), 2U);
     headless.context->ring()->waitIdle();
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * Each pass of a frame writes its camera into a slot of its own. A test or a tool records frames
+ * without a window. Each of those frames starts again from its first slot, as a window's frame
+ * does, so the slots held do not grow with the number of frames recorded.
+ **/
+BOOST_AUTO_TEST_CASE(camera_slots_do_not_grow_with_frames_recorded) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::render::realtime::vulkan::frame::FrameUniforms> uniforms = headless.context->frameUniforms();
+    const v3d::render::realtime::vulkan::frame::FrameUniforms::Camera camera;
+
+    for (int frame = 0; frame < 12; ++frame) {
+        VkCommandBuffer commands = headless.context->ring()->begin();
+        BOOST_REQUIRE(uniforms->write(camera) != VK_NULL_HANDLE);
+        BOOST_REQUIRE(uniforms->write(camera) != VK_NULL_HANDLE);
+        headless.submit(commands);
+    }
+    headless.context->ring()->waitIdle();
+    BOOST_CHECK_EQUAL(uniforms->held(), 2U * headless.context->ring()->framesInFlight());
     BOOST_CHECK(headless.silent());
 }
 

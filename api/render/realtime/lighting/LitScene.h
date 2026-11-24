@@ -189,7 +189,7 @@ class LitScene final {
     boost::shared_ptr<log::Logger> logger_;
     boost::shared_ptr<resource::Textures> textures_;
     boost::shared_ptr<vulkan::frame::Ring> ring_;
-    /** the ring's recording() when the scene was last drawn, which a second draw is refused at **/
+    /** the ring's frame turn when the scene was last drawn, which a second draw is refused at **/
     std::optional<uint64_t> drawn_;
     boost::shared_ptr<frame::RenderTarget> scene_;
     boost::shared_ptr<frame::RenderTarget> map_;  /**< null for a scene with no shadow **/

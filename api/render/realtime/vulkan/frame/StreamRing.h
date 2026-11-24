@@ -26,8 +26,8 @@ namespace v3d::render::realtime::vulkan::frame {
  *
  * Each claim() takes the next vertex and index buffer pair from the set of the frame being
  * recorded. A frame holds as many pairs as it has claimed. The Ring identifies the frame. The
- * first claim after the Ring begins, begins again, skips or advances starts from the front of
- * the set, so nothing has to signal the end of a frame. A renderer that an app creates reuses
+ * first claim after the Ring's frame turn changes starts from the front of the set, so nothing
+ * has to signal the end of a frame. A renderer that an app creates reuses
  * its buffers the same way as one the engine holds.
  *
  * When content outgrows a buffer, the buffer is replaced by one doubled in size until it fits.
@@ -84,7 +84,6 @@ class StreamRing final {
     std::vector<std::vector<Geometry>> slots_;  /**< a set of geometry per frame in flight, grown as a frame claims more **/
     std::size_t cursor_ = 0;                    /**< how far into the current frame's set the claims have got **/
     uint64_t counted_ = std::numeric_limits<uint64_t>::max();  /**< the Ring's turns() when cursor_ was last reset **/
-    uint32_t countedFrame_ = std::numeric_limits<uint32_t>::max();  /**< the Ring's frame() when cursor_ was last reset **/
 };
 
 };  // namespace v3d::render::realtime::vulkan::frame

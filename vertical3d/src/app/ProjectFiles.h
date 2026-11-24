@@ -41,10 +41,20 @@ class ProjectFiles final {
 
     /**
      * Offer to recover the project's autosave, when it holds changes no save kept.
+     * @param answered runs once the offer is answered, whichever way, or dismissed. It does not
+     *        run when nothing is asked.
+     * @return whether the offer was made
      **/
-    void offerRecovery() const;
+    bool offerRecovery(const std::function<void()>& answered = {}) const;
 
  private:
+    /**
+     * Write the document to its project. A save that fails is refused, so the user sees it and
+     * a script that saved stops there.
+     * @return whether the project was written
+     **/
+    bool save() const;
+
     /**
      * Choose a project to read over the document, or a name to write it under.
      **/

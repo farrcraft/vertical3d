@@ -68,6 +68,14 @@ that section to its version, and the section becomes the release's notes.
 ### Fixed
 
 - The API reference describes each namespace, where it showed the copyright notice.
+- diorama no longer ends when its window is restored from minimised, or when vsync is toggled.
+- A lit scene's object added in a frame that wrote no scene is refused, rather than added to an
+  earlier frame's scene.
+- A frame recorded without a window no longer adds a camera slot each time it is drawn.
+- The editor refuses a save that fails, with a notice naming where the project was to go. A
+  script that saves stops there.
+- The editor's startup script runs after the offer to recover an autosave is answered, so
+  Recover no longer replaces what the script did.
 
 ## [0.1.0] - 2026-11-06
 

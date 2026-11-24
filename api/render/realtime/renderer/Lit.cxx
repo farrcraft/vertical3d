@@ -358,6 +358,7 @@ VkDescriptorSet Lit::scene(const lighting::SceneUniforms& uniforms, const resour
     ring_->waitFrame();
     Slot& written = slot();
     current_ = &written;
+    written_ = ring_->turns();
     written.count = 0;
     written.buffer->write(&uniforms, sizeof(uniforms));
     if (!palette.empty()) {
@@ -394,8 +395,8 @@ VkDescriptorSet Lit::scene(const lighting::SceneUniforms& uniforms, const resour
 /**
  **/
 uint32_t Lit::object(const Object& object) {
-    if (current_ == nullptr) {
-        throw std::runtime_error("Lit::object before any scene: a frame writes its scene first");
+    if (current_ == nullptr || written_ != ring_->turns()) {
+        throw std::runtime_error("Lit::object before this frame's scene: a frame writes its scene first");
     }
     const VkDeviceSize offset = static_cast<VkDeviceSize>(current_->count) * sizeof(Object);
     // growing keeps what the frame has added so far, which its draws already name by index

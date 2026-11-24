@@ -197,11 +197,11 @@ class Lit final {
         const std::vector<glm::mat4>& palette = {});
 
     /**
-     * Add an object to the scene the last call to scene() wrote. A draw of it names the index
-     * returned as its first instance.
+     * Add an object to the scene this frame's call to scene() wrote. A draw of it names the
+     * index returned as its first instance.
      *
      * @return the object's index in the frame's object buffer
-     * @throw std::runtime_error if scene() has not been called
+     * @throw std::runtime_error if scene() has not been called in the ring's frame turn
      **/
     uint32_t object(const Object& object);
 
@@ -299,6 +299,7 @@ class Lit final {
     boost::shared_ptr<vulkan::pipeline::DescriptorPool> scenes_;
     std::vector<Slot> slots_;
     Slot* current_ = nullptr;   /**< the slot the last scene() wrote **/
+    uint64_t written_ = 0;      /**< the ring's frame turn when scene() last wrote, which object() adds to only in that turn **/
     /**
      * A shadow map of one layer cleared to the far plane, which a scene with no shadow map
      * reads, so that nothing is in shadow

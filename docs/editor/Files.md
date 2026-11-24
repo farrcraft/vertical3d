@@ -201,6 +201,9 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 - **Save** (Ctrl+S, or File > Save) writes to the current project without asking.
 - **Save As** (File > Save As) shows the chooser in save mode. The name typed is a new project
   directory, which must not exist yet. A successful write makes it the current project.
+- **A save that fails is refused**, Save, Save As and the Save answer alike. The notice names
+  where the project was to go, the log says why, and a script that saved stops there. The
+  project stays dirty.
 
 The chooser is `ui::shell::FileChooser`. It drives the `chooser` container laid out in
 `data/vgui.json`: a file list, a name box, and Accept and Cancel buttons. Those send
@@ -219,7 +222,8 @@ last autosave.
 - **Recovery is offered** when the recovery database is newer than the scene's document, or
   has no document beside it: after a project is opened, and at startup for the default
   project. Recover reads it into the scene and leaves the project dirty, because the document
-  does not hold it. Discard removes it.
+  does not hold it. Discard removes it. A startup script waits for the answer, as
+  [Scripting](Scripting.md) says.
 
 **The dirty flag.** The project is dirty when the history is anywhere but where it was at the last
 save or open. The window caption names the project directory, and ends in ` *` when it is dirty.

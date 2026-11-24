@@ -127,10 +127,13 @@ and binds it once every command is registered.
   they said, then the value it came to, or the problem it stopped on as `line:column` and the
   message. Every line runs in the scope the lines before it left.
 - **A startup script** is the file the command line names after `--script`.
-  `Scripting::startup()` runs it once, at the end of the controller's `start()`, in the scope
-  the console's lines share. A missing file name, a file that cannot be read, and a script that
-  stops on a problem are logged, and `start()` fails. The editor then does not open on a scene
-  the script did not finish. The command line is read as
+  `Scripting::startup()` runs it once, in the scope the console's lines share. It runs at the
+  end of the controller's `start()`, unless recovery is offered then. In that case it runs once
+  the offer is answered or dismissed, on the scene the answer leaves, so a Recover cannot replace
+  what the script did. A missing file name, a file that cannot be read, and a script that stops
+  on a problem are logged. A script run from `start()` then makes `start()` fail, and one run
+  after the answer quits the editor. Either way the editor does not stay open on a scene the
+  script did not finish. The command line is read as
   [api/engine/Lifecycle.md](../api/engine/Lifecycle.md#the-command-line) describes, and the
   editor reads `--script` from what the engine leaves.
 

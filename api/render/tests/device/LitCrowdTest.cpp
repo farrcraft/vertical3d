@@ -20,6 +20,7 @@
 #include <api/render/realtime/lighting/Settings.h>
 #include <api/render/realtime/lighting/Shadow.h>
 #include <api/render/realtime/vulkan/frame/DepthBuffer.h>
+#include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/renderer/Lit.h>
@@ -445,6 +446,24 @@ BOOST_AUTO_TEST_CASE(an_object_added_before_any_scene_is_refused) {
         Lit::Spec{.colour = colourFormat,
             .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
             .shadow = VK_FORMAT_UNDEFINED});
+    BOOST_CHECK_THROW(lit.object(Lit::Object()), std::runtime_error);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * An object belongs to the scene of its own frame. One added in a frame that wrote no scene is
+ * refused, rather than added to the scene an earlier frame wrote, which the device may still be
+ * reading.
+ **/
+BOOST_AUTO_TEST_CASE(an_object_added_in_a_frame_with_no_scene_is_refused) {
+    const v3d::test::Headless headless(colourFormat, width, height);
+    Lit lit(*headless.context,
+        Lit::Spec{.colour = colourFormat,
+            .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
+            .shadow = VK_FORMAT_UNDEFINED});
+    lit.scene(v3d::render::realtime::lighting::SceneUniforms());
+    BOOST_CHECK_NO_THROW(lit.object(Lit::Object()));
+    headless.context->ring()->skip();
     BOOST_CHECK_THROW(lit.object(Lit::Object()), std::runtime_error);
     BOOST_CHECK(headless.silent());
 }

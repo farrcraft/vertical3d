@@ -286,8 +286,6 @@ void WindowRenderer::renderFrame() {
     }
 
     const boost::shared_ptr<vulkan::frame::FrameUniforms> uniforms = context_->frameUniforms();
-    // the slots of the frame about to be recorded are free - acquire() waited on its fence
-    uniforms->begin(context_->ring()->frame());
 
     frame::Recorder::record(acquisition.commands, *frame_, target, *context_->resources(), uniforms.get(),
         &context_->ring()->timings());

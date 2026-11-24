@@ -209,9 +209,16 @@ bool Controller::start() {
     logger()->get()->info("{} with {} areas", context_.layout->name(), context_.layout->areas().size());
 
     // the editor starts on the default project without reading it, so an autosave a crash left
-    // there is the one way back to that session's work
-    files_.offerRecovery();
-    return scripting_.startup(launch(), *logger());
+    // there is the one way back to that session's work. A startup script waits for the answer
+    // and works on the scene it leaves, so a Recover cannot replace what the script did. Once the
+    // editor is open, a script that stops on a problem quits it rather than leaving it open on
+    // a scene the script did not finish.
+    const bool asked = files_.offerRecovery([this]() {
+        if (!scripting_.startup(launch(), *logger())) {
+            quit();
+        }
+    });
+    return asked || scripting_.startup(launch(), *logger());
 }
 
 /**

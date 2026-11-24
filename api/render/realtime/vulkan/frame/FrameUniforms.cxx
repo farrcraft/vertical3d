@@ -12,6 +12,7 @@
 
 #include "Ring.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -38,8 +39,7 @@ set(VK_NULL_HANDLE) {
  **/
 FrameUniforms::FrameUniforms(const boost::shared_ptr<device::Device>& device, const boost::shared_ptr<Ring>& ring) :
     device_(device),
-    frame_(0),
-    cursor_(0) {
+    ring_(ring) {
     VkDescriptorSetLayoutBinding camera{};
     camera.binding = 0;
     camera.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -88,19 +88,14 @@ VkDescriptorSetLayout FrameUniforms::layout() const noexcept {
 
 /**
  **/
-void FrameUniforms::begin(uint32_t frame) noexcept {
-    frame_ = frame;
-    cursor_ = 0;
-}
-
-/**
- **/
 VkDescriptorSet FrameUniforms::write(const Camera& camera) {
-    if (frame_ >= slots_.size()) {
-        return VK_NULL_HANDLE;
+    // a new frame turn is a new frame, or an abandoned one begun again, and writes from the front
+    if (ring_->turns() != counted_) {
+        counted_ = ring_->turns();
+        cursor_ = 0;
     }
 
-    std::vector<Slot>& ring = slots_[frame_];
+    std::vector<Slot>& ring = slots_[ring_->frame() % slots_.size()];
     if (cursor_ >= ring.size()) {
         ring.push_back(addSlot());
     }
@@ -110,6 +105,16 @@ VkDescriptorSet FrameUniforms::write(const Camera& camera) {
 
     slot.buffer->write(&camera, sizeof(camera));
     return slot.set;
+}
+
+/**
+ **/
+std::size_t FrameUniforms::held() const noexcept {
+    std::size_t count = 0;
+    for (const std::vector<Slot>& frame : slots_) {
+        count += frame.size();
+    }
+    return count;
 }
 
 };  // namespace v3d::render::realtime::vulkan::frame

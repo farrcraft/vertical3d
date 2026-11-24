@@ -124,10 +124,10 @@ frame::Pass* LitScene::draw(frame::Frame* frame, frame::Pass* into, const entt::
         throw std::runtime_error("The lit scene " + name_ + " has a shadow map of " + std::to_string(map_->layers()) +
             " layers, and a frame named " + std::to_string(cascades->count) + " cascades");
     }
-    if (drawn_ == ring_->recording()) {
+    if (drawn_ == ring_->turns()) {
         throw std::runtime_error("The lit scene " + name_ + " was drawn into this frame already");
     }
-    drawn_ = ring_->recording();
+    drawn_ = ring_->turns();
 
     // the scene is written first, because every draw below adds its object to it
     const float texel = map_ ? 1.0F / static_cast<float>(map_->extent().width) : 1.0F;

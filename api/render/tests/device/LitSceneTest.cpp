@@ -28,6 +28,7 @@
 #include <api/render/realtime/component/Particles.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/vulkan/frame/DepthBuffer.h>
+#include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/renderer/Lit.h>
@@ -228,10 +229,11 @@ boost::shared_ptr<v3d::image::Image> drawShadowed(v3d::test::Headless* headless,
         return boost::shared_ptr<v3d::image::Image>();
     }
     const glm::mat4 light = lighting::shadowLight(settings.light, *bounds);
-    VkDescriptorSet scene = lit.scene(lighting::pack(settings, light, 1.0F / mapSize),
-        headless->context->textures()->depthTexture(*map));
 
     for (int drawn = 1; ; drawn++) {
+        // each frame writes its own scene, which its objects are added to
+        VkDescriptorSet scene = lit.scene(lighting::pack(settings, light, 1.0F / mapSize),
+            headless->context->textures()->depthTexture(*map));
         // the lit pass is made first, as an engine's colour pass is, and reads the map, so the
         // frame records the shadow pass ahead of it
         Frame frame;
@@ -1123,6 +1125,30 @@ BOOST_AUTO_TEST_CASE(a_lit_scene_is_drawn_once_a_frame) {
     again->target(stage.output);
     BOOST_CHECK_NO_THROW(scene.draw(&next, again.get(), stage.registry, stage.meshes, stage.shot(std::monostate())));
     BOOST_REQUIRE(headless.picture(next, *stage.output, "data_out/lit_scene_next.png"));
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * A frame that is skipped, because there was no image to draw into, is never begun. The scene
+ * drawn into it can be drawn into the next frame, as when a window is restored from minimised.
+ **/
+BOOST_AUTO_TEST_CASE(a_lit_scene_is_drawn_after_a_skipped_frame) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const Stage stage(&headless);
+    LitScene scene(*headless.context, LitScene::Spec{.width = width, .height = height, .output = colourFormat,
+        .shadowTexels = 0});
+
+    Frame skipped;
+    const boost::shared_ptr<Pass> into = skipped.pass("grade");
+    into->target(stage.output);
+    scene.draw(&skipped, into.get(), stage.registry, stage.meshes, stage.shot(std::monostate()));
+    headless.context->ring()->skip();
+
+    Frame next;
+    const boost::shared_ptr<Pass> again = next.pass("grade");
+    again->target(stage.output);
+    BOOST_CHECK_NO_THROW(scene.draw(&next, again.get(), stage.registry, stage.meshes, stage.shot(std::monostate())));
+    BOOST_REQUIRE(headless.picture(next, *stage.output, "data_out/lit_scene_after_skip.png"));
     BOOST_CHECK(headless.silent());
 }
 

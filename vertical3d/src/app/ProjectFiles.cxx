@@ -33,7 +33,7 @@ ProjectFiles::ProjectFiles(const Context& context, WorkspaceSwitcher* workspaces
 void ProjectFiles::registerCommands(CommandTable* table) const {
     const Context& context = context_;
     table->press("project::load", [this]() { open(); });
-    table->script("project::save", [&context]() { context.document->save(); });
+    table->script("project::save", [this]() { save(); });
     table->press("project::saveAs", [this]() { saveAs(); });
     table->press("project::chooser::pick", [&context]() { context.chooser->pick(); });
     table->press("project::chooser::accept", [&context]() { context.chooser->accept(); });
@@ -56,9 +56,9 @@ void ProjectFiles::askBeforeDiscarding(const std::function<void()>& proceed) con
         return;
     }
     context.prompt->open("Save the changes to " + context.document->project()->directory().filename().string() + "?", {
-        { "Save", [&context, proceed]() {
+        { "Save", [this, proceed]() {
             // a project that could not be written still has changes to lose
-            if (context.document->save()) {
+            if (save()) {
                 proceed();
             }
         } },
@@ -73,18 +73,34 @@ void ProjectFiles::askBeforeDiscarding(const std::function<void()>& proceed) con
 
 /**
  **/
-void ProjectFiles::offerRecovery() const {
+bool ProjectFiles::offerRecovery(const std::function<void()>& answered) const {
     const Context& context = context_;
     if (!context.document->recoverable() || !context.prompt) {
-        return;
+        return false;
     }
+    const std::function<void()> after = answered ? answered : []() {};
     context.prompt->open("Recover the unsaved changes to " + context.document->project()->directory().filename().string() + "?", {
-        { "Recover", [&context]() {
+        { "Recover", [&context, after]() {
             context.transformTool->cancel();
             context.document->recover();
+            after();
         } },
-        { "Discard", [&context]() { context.document->discardRecovery(); } }
-    }, {});
+        { "Discard", [&context, after]() {
+            context.document->discardRecovery();
+            after();
+        } }
+    }, after);
+    return true;
+}
+
+/**
+ **/
+bool ProjectFiles::save() const {
+    if (context_.document->save()) {
+        return true;
+    }
+    context_.refuse("The project could not be saved to " + context_.document->project()->directory().generic_string());
+    return false;
 }
 
 /**
@@ -112,9 +128,11 @@ void ProjectFiles::saveAs() const {
     // the name typed is the new project's directory, so no extension is added to it
     context_.chooser->open(v3d::ui::shell::FileChooser::Mode::Save, context_.document->project()->directory().parent_path(), {},
         [this](const boost::filesystem::path& chosen) {
-            if (context_.document->saveAs(chosen)) {
-                workspaces_->projectChanged();
+            if (!context_.document->saveAs(chosen)) {
+                context_.refuse("The project could not be saved to " + chosen.generic_string());
+                return;
             }
+            workspaces_->projectChanged();
         });
 }
 
