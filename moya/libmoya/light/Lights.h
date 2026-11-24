@@ -11,14 +11,12 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/light/Lights.h>
 #include <moya/libmoya/kernel/surface/Material.h>
-#include <moya/libmoya/light/internal/Making.h>
-#include <moya/libmoya/light/internal/Profiles.h>
-#include <moya/libmoya/light/internal/Textures.h>
 #include <moya/libmoya/light/Shading.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -30,6 +28,10 @@ class Logger;
 
 /** The scene's lights, made ready for the integrator. Host code. **/
 namespace v3d::moya::light {
+
+namespace internal {
+struct Kept;
+};  // namespace internal
 
 /**
  * The scene's lights, in a device's memory as the integrator reads them: the lights with a shape
@@ -129,6 +131,9 @@ class Lights final {
      * them. The logger may be null.
      **/
     Lights(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
+    Lights(const Lights &) = delete;
+    Lights & operator=(const Lights &) = delete;
+    ~Lights();
 
     /**
      * Brings the lights up to the scene's version, from the prototypes gathered from that version
@@ -174,11 +179,8 @@ class Lights final {
     device::Device & device_;
     const colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
-    internal::Textures read_;
-    internal::Profiles shapes_;
-
-    /** Each light of the scene as it was made, by its index. **/
-    std::map<std::uint32_t, internal::Made> made_;
+    /** The textures and the profiles the lights read, and each light as it was made. **/
+    std::unique_ptr<internal::Kept> kept_;
 
     /** What the last update read, which the next compares against. **/
     std::uint64_t version_ { 0 };

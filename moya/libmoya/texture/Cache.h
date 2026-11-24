@@ -6,16 +6,13 @@
 #pragma once
 
 #include <moya/libmoya/kernel/texture/Texture.h>
-#include <moya/libmoya/texture/internal/Tile.h>
-#include <moya/libmoya/texture/internal/TileKey.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <list>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -24,6 +21,9 @@ namespace v3d::moya::texture {
 
 namespace internal {
 struct Opened;
+struct Tile;
+struct TileKey;
+struct Tiles;
 };  // namespace internal
 
 /**
@@ -42,6 +42,7 @@ class Cache final {
     explicit Cache(std::size_t bytes);
     Cache(const Cache &) = delete;
     Cache & operator=(const Cache &) = delete;
+    ~Cache();
 
     /**
      * Opens a texture file, a tiled OpenEXR file of every level rounded down, as texture::make()
@@ -98,8 +99,7 @@ class Cache final {
     std::vector<kernel::texture::Texture> textures_;
 
     mutable std::mutex mutex_;
-    std::unordered_map<internal::TileKey, internal::Tile, internal::TileKey::Hash> tiles_;
-    std::list<internal::TileKey> used_;
+    std::unique_ptr<internal::Tiles> tiles_;
     std::size_t held_ { 0 };
     std::uint64_t loads_ { 0 };
     std::set<std::string> failures_;

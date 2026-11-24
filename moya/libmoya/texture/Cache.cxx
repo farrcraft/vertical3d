@@ -10,6 +10,7 @@
 #include <moya/libmoya/texture/internal/Opened.h>
 #include <moya/libmoya/texture/internal/Tile.h>
 #include <moya/libmoya/texture/internal/TileKey.h>
+#include <moya/libmoya/texture/internal/Tiles.h>
 #include <Imath/ImathBox.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfFrameBuffer.h>
@@ -22,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -59,8 +61,10 @@ std::vector<std::string> channelsOf(const Imf::Header & header, const std::strin
 
 };  // namespace
 
-Cache::Cache(std::size_t bytes) : limit_(bytes) {
+Cache::Cache(std::size_t bytes) : limit_(bytes), tiles_(std::make_unique<internal::Tiles>()) {
 }
+
+Cache::~Cache() = default;
 
 std::uint32_t Cache::open(const std::string & path) {
     auto opened = boost::make_shared<internal::Opened>();
@@ -109,14 +113,14 @@ void Cache::close(std::uint32_t texture) {
     const std::scoped_lock lock(mutex_);
     files_.at(texture).reset();
     textures_.at(texture) = kernel::texture::Texture {};
-    for (auto it = tiles_.begin(); it != tiles_.end();) {
+    for (auto it = tiles_->held.begin(); it != tiles_->held.end();) {
         if (it->first.texture != texture) {
             ++it;
             continue;
         }
         held_ -= it->second.texels.size() * sizeof(float);
-        used_.erase(it->second.used);
-        it = tiles_.erase(it);
+        tiles_->used.erase(it->second.used);
+        it = tiles_->held.erase(it);
     }
 }
 
@@ -140,8 +144,8 @@ void Cache::read(std::uint32_t texture, std::uint32_t level, std::uint32_t colum
     const std::uint32_t down = row % opened.tileHeight;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
-        const auto found = tiles_.find(key);
-        if (found != tiles_.end()) {
+        const auto found = tiles_->held.find(key);
+        if (found != tiles_->held.end()) {
             copyOut(found->second, across, down, out);
             return;
         }
@@ -149,25 +153,25 @@ void Cache::read(std::uint32_t texture, std::uint32_t level, std::uint32_t colum
     internal::Tile loaded = load(key);
     const std::lock_guard<std::mutex> lock(mutex_);
     ++loads_;
-    auto found = tiles_.find(key);
-    if (found == tiles_.end()) {
+    auto found = tiles_->held.find(key);
+    if (found == tiles_->held.end()) {
         // another thread may have loaded the same tile meanwhile, and its copy is kept
         held_ += loaded.texels.size() * sizeof(float);
-        used_.push_front(key);
-        loaded.used = used_.begin();
-        found = tiles_.emplace(key, std::move(loaded)).first;
-        while (held_ > limit_ && used_.size() > 1U) {
-            const auto dropped = tiles_.find(used_.back());
+        tiles_->used.push_front(key);
+        loaded.used = tiles_->used.begin();
+        found = tiles_->held.emplace(key, std::move(loaded)).first;
+        while (held_ > limit_ && tiles_->used.size() > 1U) {
+            const auto dropped = tiles_->held.find(tiles_->used.back());
             held_ -= dropped->second.texels.size() * sizeof(float);
-            tiles_.erase(dropped);
-            used_.pop_back();
+            tiles_->held.erase(dropped);
+            tiles_->used.pop_back();
         }
     }
     copyOut(found->second, across, down, out);
 }
 
 void Cache::copyOut(internal::Tile & tile, std::uint32_t column, std::uint32_t row, float * out) {
-    used_.splice(used_.begin(), used_, tile.used);
+    tiles_->used.splice(tiles_->used.begin(), tiles_->used, tile.used);
     const float * const texel = &tile.texels[((static_cast<std::size_t>(row) * tile.width) + column) * kHeld];
     std::copy(texel, texel + kHeld, out);
 }

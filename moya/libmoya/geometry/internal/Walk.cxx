@@ -16,6 +16,7 @@
 #include <moya/libmoya/geometry/internal/Displace.h>
 #include <moya/libmoya/geometry/internal/LightShapes.h>
 #include <moya/libmoya/geometry/internal/Piece.h>
+#include <moya/libmoya/geometry/internal/Pieces.h>
 #include <moya/libmoya/geometry/internal/Primvars.h>
 #include <moya/libmoya/geometry/Motion.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -180,7 +181,7 @@ Walk::Walk(const scene::Scene & scene, const boost::shared_ptr<log::Logger> & lo
         cache_->made_.clear();
         // a cached geometry holds only the primvars that were read when it was made
         if (cache_->primvarNames_ != programs_.names()) {
-            cache_->pieces_.clear();
+            cache_->pieces_->byIndex.clear();
             cache_->primvarNames_ = programs_.names();
         }
     }
@@ -196,7 +197,7 @@ Prototypes Walk::take() {
     cutSurfaces();
     placeVolumes();
     if (cache_ != nullptr) {
-        std::erase_if(cache_->pieces_, [&](const auto & held) { return !placed_.contains(held.first); });
+        std::erase_if(cache_->pieces_->byIndex, [&](const auto & held) { return !placed_.contains(held.first); });
         std::erase_if(cache_->grids_, [&](const auto & held) { return !gridIndex_.contains(held.first); });
     }
     return std::move(prototypes_);
@@ -318,8 +319,8 @@ void Walk::lights() {
 std::uint32_t Walk::lightShape(const scene::Handle & handle) {
     placed_.insert(handle.index);
     if (cache_ != nullptr) {
-        const auto held = cache_->pieces_.find(handle.index);
-        if (held != cache_->pieces_.end()) {
+        const auto held = cache_->pieces_->byIndex.find(handle.index);
+        if (held != cache_->pieces_->byIndex.end()) {
             const auto index = static_cast<std::uint32_t>(prototypes_.geometries.size());
             prototypes_.geometries.push_back(place(held->second));
             return index;
@@ -329,7 +330,7 @@ std::uint32_t Walk::lightShape(const scene::Handle & handle) {
     const auto index = static_cast<std::uint32_t>(prototypes_.geometries.size());
     prototypes_.geometries.push_back(internal::lightShape(scene_, handle, prototypes_));
     if (cache_ != nullptr) {
-        cache_->pieces_.insert_or_assign(handle.index, pieceOf(index, mark));
+        cache_->pieces_->byIndex.insert_or_assign(handle.index, pieceOf(index, mark));
         cache_->made_.insert(handle.index);
     }
     return index;
@@ -404,8 +405,8 @@ std::optional<std::uint32_t> Walk::geometry(const scene::Handle & handle, const 
         return subdivision(handle);
     }
     if (cache_ != nullptr) {
-        const auto held = cache_->pieces_.find(handle.index);
-        if (held != cache_->pieces_.end()) {
+        const auto held = cache_->pieces_->byIndex.find(handle.index);
+        if (held != cache_->pieces_->byIndex.end()) {
             const auto index = static_cast<std::uint32_t>(prototypes_.geometries.size());
             prototypes_.geometries.push_back(place(held->second));
             geometryIndex_.emplace(handle.index, index);
@@ -434,7 +435,7 @@ std::optional<std::uint32_t> Walk::geometry(const scene::Handle & handle, const 
     prototypes_.geometries[*out].id = handle.index;
     placed_.insert(handle.index);
     if (cache_ != nullptr) {
-        cache_->pieces_.insert_or_assign(handle.index, pieceOf(*out, mark));
+        cache_->pieces_->byIndex.insert_or_assign(handle.index, pieceOf(*out, mark));
         cache_->made_.insert(handle.index);
     }
     return out;
@@ -649,8 +650,8 @@ std::optional<std::uint32_t> Walk::subdivision(const scene::Handle & handle) {
     const std::size_t count = scene_.samples(handle, "P").values.front().size();
     std::optional<subdivision::Surface> surface;
     if (cache_ != nullptr) {
-        const auto held = cache_->pieces_.find(handle.index);
-        if (held != cache_->pieces_.end()) {
+        const auto held = cache_->pieces_->byIndex.find(handle.index);
+        if (held != cache_->pieces_->byIndex.end()) {
             surface = held->second.surface;
         }
     }
@@ -684,8 +685,8 @@ void Walk::cutSurfaces() {
         const std::vector<float> measure = dicingOf(camera, edgeLength, placement.transform);
         const std::string print = fingerprintOf(displacement);
         if (cache_ != nullptr) {
-            const auto held = cache_->pieces_.find(uncut.handle.index);
-            if (held != cache_->pieces_.end() && held->second.made && held->second.dicing == measure && held->second.displaced == print) {
+            const auto held = cache_->pieces_->byIndex.find(uncut.handle.index);
+            if (held != cache_->pieces_->byIndex.end() && held->second.made && held->second.dicing == measure && held->second.displaced == print) {
                 prototypes_.geometries[uncut.index] = place(held->second);
                 continue;
             }
@@ -731,7 +732,7 @@ void Walk::cutSurfaces() {
             piece.surface = uncut.surface;
             piece.dicing = measure;
             piece.displaced = print;
-            cache_->pieces_.insert_or_assign(uncut.handle.index, std::move(piece));
+            cache_->pieces_->byIndex.insert_or_assign(uncut.handle.index, std::move(piece));
             cache_->made_.insert(uncut.handle.index);
         }
     }

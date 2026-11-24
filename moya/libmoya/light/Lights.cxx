@@ -37,6 +37,7 @@
 #include <moya/libmoya/light/internal/Emitters.h>
 #include <moya/libmoya/light/internal/Gathered.h>
 #include <moya/libmoya/light/internal/Glowing.h>
+#include <moya/libmoya/light/internal/Kept.h>
 #include <moya/libmoya/light/internal/Linking.h>
 #include <moya/libmoya/light/internal/Making.h>
 #include <moya/libmoya/light/internal/Profiles.h>
@@ -57,6 +58,7 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -583,8 +585,10 @@ Lights::Lights(device::Device & device, const scene::Scene & scene, const geomet
 }
 
 Lights::Lights(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger)
-    : device_(device), config_(config), logger_(logger), read_(config, logger), shapes_(logger) {
+    : device_(device), config_(config), logger_(logger), kept_(std::make_unique<internal::Kept>(config, logger)) {
 }
+
+Lights::~Lights() = default;
 
 void Lights::update(const scene::Scene & scene, const geometry::Prototypes & prototypes, const Shading & shading, float reach) {
     madeLights_.clear();
@@ -597,14 +601,14 @@ void Lights::update(const scene::Scene & scene, const geometry::Prototypes & pro
     // which can change what the gather makes
     bool quiet = built_;
     if (built_ && shutter) {
-        made_.clear();
+        kept_->made.clear();
     }
     if (built_) {
         for (const scene::Change & change : scene.changes(version_)) {
             const std::string & kind = scene.schema().kind(change.handle.kind).name;
             quiet = quiet && among(kQuietKinds, kind) && kind != "options";
             if (among(kLightKinds, kind)) {
-                made_.erase(change.handle.index);
+                kept_->made.erase(change.handle.index);
                 stale = true;
             } else if ((linking || linked_ || volumes || volumes_) && !among(kQuietKinds, kind)) {
                 stale = true;
@@ -639,8 +643,8 @@ void Lights::update(const scene::Scene & scene, const geometry::Prototypes & pro
 bool Lights::make(const scene::Scene & scene, const geometry::Prototypes & prototypes) {
     std::map<std::uint32_t, internal::Made> made;
     const auto keep = [&](const scene::Handle & handle, const auto & build) {
-        const auto held = made_.find(handle.index);
-        if (held != made_.end() && held->second.handle == handle) {
+        const auto held = kept_->made.find(handle.index);
+        if (held != kept_->made.end() && held->second.handle == handle) {
             made.emplace(handle.index, held->second);
             return;
         }
@@ -648,22 +652,22 @@ bool Lights::make(const scene::Scene & scene, const geometry::Prototypes & proto
         madeLights_.push_back(handle.index);
     };
     for (const geometry::ShapedLight & shaped : prototypes.lights) {
-        keep(shaped.handle, [&] { return internal::shapedLight(scene, prototypes, shaped, config_, read_, shapes_); });
+        keep(shaped.handle, [&] { return internal::shapedLight(scene, prototypes, shaped, config_, kept_->read, kept_->shapes); });
     }
     for (const scene::Handle & handle : unshaped(scene)) {
         keep(handle, [&] {
-            return scene.schema().kind(handle.kind).name == "sphereLight" ? internal::pointLight(scene, handle, prototypes.open, config_, shapes_)
+            return scene.schema().kind(handle.kind).name == "sphereLight" ? internal::pointLight(scene, handle, prototypes.open, config_, kept_->shapes)
                                                                            : internal::distantLight(scene, handle, config_);
         });
     }
     for (const scene::Handle & handle : sorted(scene.objects("domeLight"))) {
-        keep(handle, [&] { return internal::domeLight(scene, handle, config_, read_); });
+        keep(handle, [&] { return internal::domeLight(scene, handle, config_, kept_->read); });
     }
     for (const scene::Handle & handle : sorted(scene.objects("meshLight"))) {
         keep(handle, [&] { return internal::meshLight(scene, handle, config_); });
     }
-    const bool changed = !madeLights_.empty() || made.size() != made_.size();
-    made_ = std::move(made);
+    const bool changed = !madeLights_.empty() || made.size() != kept_->made.size();
+    kept_->made = std::move(made);
     return changed;
 }
 
@@ -708,11 +712,11 @@ void Lights::place(const scene::Scene & scene, const geometry::Prototypes & prot
     std::uint32_t most = 0;
     for (const geometry::ShapedLight & shaped : prototypes.lights) {
         const geometry::Instance & instance = prototypes.instances[shaped.instance];
-        add(made_.at(shaped.handle.index), instance);
+        add(kept_->made.at(shaped.handle.index), instance);
         most = std::max(most, instance.id + 1U);
     }
     for (const scene::Handle & handle : unshaped(scene)) {
-        const internal::Made & made = made_.at(handle.index);
+        const internal::Made & made = kept_->made.at(handle.index);
         if (made.light.shape == kernel::light::Shape::Distant && made.light.size.x > 0.0F) {
             distant.push_back(static_cast<std::uint32_t>(lights.size()));
         }
@@ -720,19 +724,19 @@ void Lights::place(const scene::Scene & scene, const geometry::Prototypes & prot
     }
     for (const scene::Handle & handle : sorted(scene.objects("domeLight"))) {
         domes.push_back(static_cast<std::uint32_t>(lights.size()));
-        add(made_.at(handle.index), internal::placement(scene, handle));
+        add(kept_->made.at(handle.index), internal::placement(scene, handle));
     }
     // each light reads its image and its profile at its place among those the lights read
-    const internal::Textures::Packed images = read_.pack(imageUses);
+    const internal::Textures::Packed images = kept_->read.pack(imageUses);
     for (std::size_t use = 0; use < imaged.size(); ++use) {
         kernel::light::Light & light = lights[imaged[use]];
         light.image = light.image == kernel::geometry::kNoPrimitive ? light.image : images.places[use];
     }
-    const internal::Profiles::Packed profiles = shapes_.pack(profileUses);
+    const internal::Profiles::Packed profiles = kept_->shapes.pack(profileUses);
     for (std::size_t use = 0; use < profiled.size(); ++use) {
         lights[profiled[use]].profile = static_cast<std::uint32_t>(use);
     }
-    meshLights(scene, prototypes, materials, named, made_, logger_, all);
+    meshLights(scene, prototypes, materials, named, kept_->made, logger_, all);
     volumeLights(prototypes, shading, all);
     labels_ = labelled(scene, all.handles, lights);
     const internal::Linking links = internal::linking(scene, prototypes, all.handles, lights);

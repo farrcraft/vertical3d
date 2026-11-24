@@ -5,13 +5,13 @@
 
 #pragma once
 
-#include <moya/libmoya/geometry/internal/Piece.h>
 #include <moya/libmoya/material/Compile.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/volume/Grid.h>
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -22,6 +22,7 @@
 namespace v3d::moya::geometry {
 
 namespace internal {
+struct Pieces;
 class Programs;
 class Walk;
 };  // namespace internal
@@ -45,15 +46,16 @@ class Walk;
  **/
 class Cache final {
  public:
+    Cache();
+    Cache(const Cache &) = delete;
+    Cache & operator=(const Cache &) = delete;
+    ~Cache();
+
     /**
      * Forgets the geometry or the grid at an index of the scene, so that the next gather makes or
      * reads it again.
      **/
-    void forget(std::uint32_t index) {
-        pieces_.erase(index);
-        grids_.erase(index);
-        forgotten_.insert(index);
-    }
+    void forget(std::uint32_t index);
 
     /** The scene's indices of the geometries the last gather made, not placed from the cache. **/
     const std::set<std::uint32_t> & made() const {
@@ -82,7 +84,7 @@ class Cache final {
         std::optional<material::Compiled> volume;
     };
 
-    std::map<std::uint32_t, internal::Piece> pieces_;
+    std::unique_ptr<internal::Pieces> pieces_;
     std::set<std::uint32_t> made_;
 
     /** Each grid a field read, by the scene's index of its field. **/

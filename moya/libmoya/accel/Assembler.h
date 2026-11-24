@@ -6,14 +6,13 @@
 #pragma once
 
 #include <moya/libmoya/accel/Assembly.h>
-#include <moya/libmoya/accel/internal/Part.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/Cache.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <cstdint>
-#include <map>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -24,6 +23,10 @@ class Logger;
 };  // namespace v3d::log
 
 namespace v3d::moya::accel {
+
+namespace internal {
+struct Hierarchies;
+};  // namespace internal
 
 /**
  * The hierarchies of a scene's prototypes, kept up to date as the scene changes. It keeps the
@@ -40,6 +43,9 @@ namespace v3d::moya::accel {
 class Assembler final {
  public:
     Assembler(device::CpuDevice & device, const boost::shared_ptr<log::Logger> & logger);
+    Assembler(const Assembler &) = delete;
+    Assembler & operator=(const Assembler &) = delete;
+    ~Assembler();
 
     /** Brings the hierarchies up to the scene's version. The first update builds all of them. **/
     void update(const scene::Scene & scene);
@@ -75,12 +81,6 @@ class Assembler final {
     }
 
  private:
-    /** A group's hierarchy, and the scene's indices of the instances it was built over. **/
-    struct Held {
-        internal::Part part;
-        std::vector<std::uint32_t> members;
-    };
-
     device::CpuDevice & device_;
     boost::shared_ptr<log::Logger> logger_;
     geometry::Cache cache_;
@@ -89,9 +89,8 @@ class Assembler final {
     std::uint64_t version_ { 0 };
     bool built_ { false };
 
-    /** The hierarchy of each geometry, and of each group and the world, by the scene's index. **/
-    std::map<std::uint32_t, internal::Part> geometryParts_;
-    std::map<std::uint32_t, Held> groupParts_;
+    /** The hierarchy of each geometry, and of each group and the world. **/
+    std::unique_ptr<internal::Hierarchies> parts_;
 
     std::vector<std::uint32_t> builtGeometries_;
     std::vector<std::uint32_t> builtGroups_;
