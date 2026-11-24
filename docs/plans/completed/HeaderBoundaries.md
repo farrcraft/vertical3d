@@ -7,7 +7,7 @@ header names nothing of moya's but the scene.
 
 The plan follows one record:
 
-* [ADR-0260](../adr/project/0260-code-a-public-header-never-includes-an-internal-one.md): a
+* [ADR-0260](../../adr/project/0260-code-a-public-header-never-includes-an-internal-one.md): a
   public header never includes an internal one. A class keeps internal state behind a pointer to
   a private implementation, and a type a public header holds by value moves out of `internal/`.
   It is accepted.
@@ -73,7 +73,7 @@ request logs once through `internal::Warnings`.
 **The other open plan does not change it.** EditorScripting reads `SceneClient`'s handling of
 `ObjectBegin` and changes the editor's export, not the handler.
 
-**The design review found more in the same code.** [DesignReview.md](../audits/DesignReview.md)
+**The design review found more in the same code.** [DesignReview.md](../../audits/DesignReview.md)
 lists three defects in the outputs this plan moves (MS-D1 to MS-D3). It also finds that the
 editor's `render::SceneTranslator` repeats the handler's mapping by hand (EV2), and that
 `Session` does too many jobs for a private implementation alone to fix (MR3). Steps 3 and 7 say
@@ -99,9 +99,9 @@ what each changes here.
 | [6](#step-6--the-handlers-private-implementation) | The handler's private implementation | `moya/libmoya/ri` | 0260 | done |
 | [7](#step-7--the-session) | The session | `moya/libmoya/integrate` | 0260 | done |
 | [8](#step-8--moyas-other-headers) | moya's other headers | `moya/libmoya/{accel,geometry,light,texture}` | 0260 | done |
-| [9](#step-9--the-api-headers) | The api headers | `api/rib`, `api/ui/paint` | 0260 | open |
-| [10](#step-10--the-gate-and-the-rule) | The gate and the rule | `scripts`, `docs/contributing` | 0260 | open |
-| [11](#step-11--the-documents) | The documents | `docs` | — | open |
+| [9](#step-9--the-api-headers) | The api headers | `api/rib`, `api/ui/paint` | 0260 | done |
+| [10](#step-10--the-gate-and-the-rule) | The gate and the rule | `scripts`, `docs/contributing` | 0260 | done |
+| [11](#step-11--the-documents) | The documents | `docs` | — | done |
 
 ## What blocks what
 
@@ -157,7 +157,7 @@ what a class with internal state holds instead.
   the reference.
 
 **Accepted** as
-[ADR-0260](../adr/project/0260-code-a-public-header-never-includes-an-internal-one.md):
+[ADR-0260](../../adr/project/0260-code-a-public-header-never-includes-an-internal-one.md):
 internal headers stay internal. A pointer to a private implementation is the means, a forward
 declaration where it is enough, and a type held by value in a public header moves out.
 
@@ -352,6 +352,15 @@ editor's suite pass, and the step is clean at the verify preset and at every gat
 * **The configure's visibility check then sees what each of these includes**, since none reaches
   an internal header.
 
+**Done.** `rib::Reader` holds its `internal::Operands` by one `std::unique_ptr`, with its
+destructor in its source, and is no longer copied. `CurveText.h` and `TextRenderer.h`
+forward-declare `internal::PlacedEffect`. A `std::vector` may be declared over a type not yet
+complete, so each keeps its vector of effects as it was, and defines its destructor in its source,
+where the type is complete. `CurveText` is no longer copied. Neither the pointer nor the
+allocation the step weighed reaches the paint classes, so their code is unchanged and diorama's
+frame was not measured. No header outside `internal/` in the tree includes one under it. Every
+ctest part passes, and the step is clean at the verify preset and at every gate.
+
 ### Step 10 — The gate and the rule
 
 * **`scripts/filelocal.ts` reports a header outside `internal/` that includes one under it**, as
@@ -365,8 +374,44 @@ editor's suite pass, and the step is clean at the verify preset and at every gat
 
 **Tests:** the gate's cases, and the tree clean at it.
 
+**Done.** `scripts/filelocal.ts` reports `public-internal-include`: a header outside every
+`internal/` and `tests/` directory that includes a header under `internal/`, from the root or
+quoted, with a quoted include read from the header's own directory. Its case in
+`scripts/tests/filelocal.test.ts` covers both forms, a `../` path, a source file, an internal
+header and a test header. The gate reports the `Reader.h` committed before step 9, and the tree
+is clean at it. Conventions.md states the rule in "One class per header" and ends the section
+with `Background: ADR-0260`. The comment in `cmake/v3dApiLibraries.cmake` is true as written,
+and is unchanged.
+
 ### Step 11 — The documents
 
 * **docs/offline/README.md and Rib.md** name the parts of moya's reader the handler passes
   requests to.
 * **The record's status** is set, and this plan moves to `completed/` with an outcome.
+
+**Done.** README.md's entry for the scene client names the jobs it passes requests to, and links
+to Rib.md, which names each class and says that `State` holds them behind one pointer.
+ADR-0260 was accepted in step 1, and its status stands.
+
+---
+
+## Outcome
+
+Closed 2026-11-23. No header outside an `internal/` directory includes one under it, and
+`scripts/filelocal.ts` reports one that does. `ri::SceneClient` passes each request to a class
+of moya's reader that does that job: the frame, the outputs, the transformations, the attribute
+state and its materials, the lights, the objects and the shapes. Its header names moya's scene
+and nothing else of moya's. `integrate::Session`, the texture and geometry caches, the assembler,
+the lights and RIB's reader hold their internal state behind one pointer each. The two paint
+headers forward-declare the effect they hold.
+
+- **What turned out differently.** Step 7 put all of `Session`'s state behind its pointer, not
+  only its seven members of internal types. Its header otherwise still included `accel` and
+  `light`, whose headers reached internal ones until step 8, and DesignDebt's split of `Session`
+  can now happen without touching it. Step 9 kept `PlacedEffect` internal. Its two users hold it
+  in a `std::vector`, which takes a type not yet complete, so a forward declaration was enough
+  and neither a pointer nor a move out of `internal/` was needed. That made one include in
+  TextRenderer.cpp invisible to clang-tidy's include-cleaner, and Linting.md says when such an
+  include is kept.
+- **What was left open.** Nothing. The split of `Session` (MR3) and the translator's use of the
+  handler's parts (EV2) are steps of DesignDebt.

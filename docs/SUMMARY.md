@@ -394,7 +394,6 @@
   - [CI Workflows](plans/CiWorkflows.md)
   - [Design Debt](plans/DesignDebt.md)
   - [Editor Scripting](plans/EditorScripting.md)
-  - [Header Boundaries](plans/HeaderBoundaries.md)
 - [Roadmaps](roadmap/README.md)
   - [Editor Scripting](roadmap/EditorScripting.md)
   - [Moya Rebuild](roadmap/MoyaRebuild.md)

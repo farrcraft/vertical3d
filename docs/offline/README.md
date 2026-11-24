@@ -47,7 +47,10 @@ therefore run in CI on machines with no GPU.
   request.
 - **Handler**: `rib::Handler`, a C++ interface with one virtual method per request.
 - **Scene client**: `moya::ri::SceneClient`, the handler moya implements. It keeps RI's
-  graphics state, the current transformation and attributes, and fills the scene from it.
+  graphics state, the current transformation and attributes, and fills the scene from it. It
+  passes each request to the part of moya's reader that does that job: the frame, the outputs,
+  the transformations, the attribute state and its materials, the lights, the objects or the
+  shapes. [Rib.md](Rib.md#the-scene-client) names each part.
 - **Scene**: `moya::scene::Scene`, the retained scene moya renders. It holds objects of declared
   kinds by handle, and records each change as a version.
 - **Prototype and instance**: a prototype is a geometry or a group. An instance places a

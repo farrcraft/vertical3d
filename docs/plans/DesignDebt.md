@@ -7,8 +7,8 @@ failure is reported by one stated rule. The editor's classes that grew with ever
 split by job, and the tree has one text stack.
 
 The plan works off the review's list, and names each item by the review's id. It follows
-[HeaderBoundaries](HeaderBoundaries.md), which splits `ri::SceneClient` and puts internal state
-behind private implementations. Where the two touch the same code, this plan waits for that one.
+[HeaderBoundaries](completed/HeaderBoundaries.md), which split `ri::SceneClient` by job and put
+internal state behind private implementations.
 
 ---
 
@@ -30,7 +30,7 @@ The review is the survey. Its verdict, in short:
   shaping, eviction, colour glyphs and decorations. Nothing outside its own tests uses it. The one
   thing only it has is coverage of three channels for subpixel displays.
 
-MS-D1 to MS-D3 are fixed by step 3 of HeaderBoundaries, which moves the code they are in.
+MS-D1 to MS-D3 were fixed by step 3 of HeaderBoundaries, which moved the code they are in.
 
 ## Decisions
 
@@ -98,9 +98,9 @@ The records in steps 1 to 4 and the defects in steps 5 to 11 depend on nothing, 
 any order. The defects go first because each removes a fault a user can meet. Each later step
 works on code a defect step has already fixed, so the two do not collide. Step 13 follows step 6,
 which already joins the two copies of light sampling. Step 16 follows steps 5 and 8, which make
-the frame-turn id and the one kind of window it builds on. Step 21 needs the record and
-HeaderBoundaries' split of the handler, whose parts it reuses. Step 15 needs HeaderBoundaries step
-7, so the session is split behind its private implementation. Step 24 depends on nothing.
+the frame-turn id and the one kind of window it builds on. Step 21 needs the record, and reuses
+the parts HeaderBoundaries split the handler into. Step 15 splits the session behind the private
+implementation HeaderBoundaries gave it. Step 24 depends on nothing.
 
 ## How every step is verified
 
@@ -183,7 +183,7 @@ export (EV2). Each RI feature then has three implementations.
 
 **The options:**
 
-* **One mapping that both call.** The parts of the RIB handler that HeaderBoundaries splits out
+* **One mapping that both call.** The parts of the RIB handler that HeaderBoundaries split out
   take values, not requests, and the translator calls them. Each rule lives once, in moya.
 * **The translator replays its RIB through the handler.** The editor writes RI calls straight into
   a `SceneClient`, and its scene is diffed against the last. Each rule lives once, and the
@@ -319,7 +319,7 @@ engine/README.md's account of failures is rewritten to the record.
 ### Step 15 — moya's structure
 
 * **MR3.** `Session` splits into a structure builder, a film owner and a picture maker, behind the
-  private implementation HeaderBoundaries step 7 gives it. One-shot and edited sessions are two
+  private implementation HeaderBoundaries step 7 gave it. One-shot and edited sessions are two
   strategies of the builder.
 * **MR4.** One threading model. The editor's delegate uses the session's own thread, or the
   session's thread is removed.

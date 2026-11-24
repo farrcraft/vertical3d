@@ -321,20 +321,19 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **The client's jobs are classes of their own**, in `moya/libmoya/ri/internal`, with the shading
   classes in its `shading/` and the primitives' in its `primitives/`. `State` holds them and RI's
   graphics state, and `SceneClient` holds the state by one pointer, so `SceneClient.h` includes
-  no header of `internal/`. `Shapes`
-  turns each primitive request into a scene kind and its parameters. `Deforming` takes a
-  deforming primitive's later poses. `Outputs` makes the outputs and channels from `Display`,
-  `DisplayChannel` and `PxrCryptomatte`, and reports what it refuses. `Transformations` holds
-  the current transformation, the stack `TransformBegin` saves it on, an open motion block and
-  the named coordinate systems. `Frame` makes the options and the camera, takes the options and
-  camera requests, the hider, the display filter and the imager, and places the camera at
-  `WorldBegin`. `Warnings` logs each case once, and each parameter a request does not read.
-  `Lights` makes the lights and records what each lit.
-  `Objects` makes the world's objects and names them. `Attributes` is the state `AttributeBegin`
-  saves, and `Materials` makes the material a state gives its geometry. A change of the state's
-  shading gives it a material slot of its own, so the states that shared the old slot keep its
-  material. `Network` makes a material's terminals from the `Pattern` and `Bxdf` requests in
-  force, and `openVdbGrids()` gives the grids an OpenVDB `Volume` reads.
+  no header of `internal/`. `Shapes` turns each primitive request into a scene kind and its
+  parameters. `Deforming` takes a deforming primitive's later poses. `Outputs` makes the outputs
+  and channels from `Display`, `DisplayChannel` and `PxrCryptomatte`, and reports what it
+  refuses. `Transformations` holds the current transformation, the stack `TransformBegin` saves
+  it on, an open motion block and the named coordinate systems. `Frame` makes the options and the
+  camera, takes the options and camera requests, the hider, the display filter and the imager,
+  and places the camera at `WorldBegin`. `Warnings` logs each case once, and each parameter a
+  request does not read. `Lights` makes the lights and records what each lit. `Objects` makes the
+  world's objects and names them. `Attributes` is the state `AttributeBegin` saves, and
+  `Materials` makes the material a state gives its geometry. A change of the state's shading
+  gives it a material slot of its own, so the states that shared the old slot keep its material.
+  `Network` makes a material's terminals from the `Pattern` and `Bxdf` requests in force, and
+  `openVdbGrids()` gives the grids an OpenVDB `Volume` reads.
 - **`moya --scene`** reads a file through the client and prints the scene's description after
   each frame, in place of rendering it.
 
