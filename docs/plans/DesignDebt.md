@@ -323,15 +323,44 @@ takes each vertex of a geometry once, as the first mesh on it places it.
 
 ### Step 12 — Failures reported by the record
 
-Each library and app is brought in line with step 1's record:
+Each library and app is brought in line with
+[ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md). A failure on good
+use returns `std::expected`, a broken precondition throws, and the log only describes. The
+libraries move in the order of their dependencies, so each one moves after those it calls already
+return values. Each part is one commit.
 
-* **A7**, in the api.
-* **EA3**, in the editor's commands and the script's refusals.
-* **EV8**, in the store and the project.
-* **MS6**, in the RIB reader and moya's handler.
-* **MR2**'s error half, in moya's option reads.
+* **12a. The error type.** One type in `api/type` carries a failure: a reason a person can read,
+  and the place in the input where there is one. Every call that can fail on good use returns
+  `std::expected` of it and is `[[nodiscard]]`. Types.md states the type.
+* **12b. The gate.** A gate reports, in the lines a change adds, a `std::string*` out-parameter
+  that carries a problem, and a function that returns false or null on a path that logs an error.
+  Gates.md lists it.
+* **12c. The leaves.** brep's and curve's problem strings, grid's refusals, script's
+  `Result`, asset's and image's null-and-log loads, and the input checks in animation's
+  constructors that throw today (A7).
+* **12d. interchange, interchange_usd and asset_media.** `Imported::problem` becomes the error,
+  and what cgltf and OpenUSD throw is caught at the library's edge.
+* **12e. font, audio, window, event and engine.** Their null-and-log loads return the error.
+  engine/README.md's account of failures is rewritten to the record.
+* **12f. render.** A `VkResult` a correct caller can meet, such as memory running out, a lost
+  device or a surface out of date, becomes a value at the device's edge. A throw that guards the
+  renderer's own contract stays a throw.
+* **12g. ui.** A document that fails to load or to apply returns its reason.
+* **12h. rib and moya's scene.** A handler returns its refusal, and the reader stops there and
+  reports it with its line (MS6). The scene's checks of input become values, and its checks of
+  its own preconditions stay throws. An option read returns the error its kind names (MR2's
+  error half), and `moya.cxx` reports the reader's error.
+* **12i. moya's other libraries:** output, texture, film, geometry and integrate. What
+  MaterialX, OpenVDB and `boost::filesystem` throw is caught at moya's edges.
+* **12j. The editor's store and project.** A read or a write returns the codec's error, and the
+  document says what failed (EV8).
+* **12k. The editor's commands and scripts.** A command returns its outcome, and
+  `CommandTable::run` takes it rather than reading the journal. `document::Outcome` becomes the
+  error type, and a script sees a failed command as an error (EA3).
 
-engine/README.md's account of failures is rewritten to the record.
+**Tests:** each part adds a case that a failure's reason reaches the caller, and the case fails
+or fails to build before the part. A throw that becomes a value changes its callers' suites only
+where they expected the throw. Every other suite passes unchanged.
 
 ### Step 13 — The kernel's copies
 
