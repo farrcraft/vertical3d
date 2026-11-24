@@ -302,6 +302,7 @@
     - [ADR-0133: Input: the most specific chord wins a key](adr/engine/0133-input-the-most-specific-chord-wins-a-key.md)
     - [ADR-0163: Apps: a picture is taken by the app from its command line](adr/engine/0163-apps-a-picture-is-taken-by-the-app-from-its-command-line.md)
     - [ADR-0262: Loop: the engine holds a game's pause](adr/engine/0262-loop-the-engine-holds-a-games-pause.md)
+    - [ADR-0263: Assets: an app registers the loaders it uses](adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
     - [ADR-0012: Camera: projection targets Vulkan clip space](adr/scene/0012-camera-projection-targets-vulkan-clip-space.md)
     - [ADR-0029: Grid: 8-way movement, symmetric line of sight](adr/scene/0029-grid-8-way-movement-symmetric-line-of-sight.md)
     - [ADR-0030: Models: one interleaved array](adr/scene/0030-models-one-interleaved-array.md)

@@ -87,6 +87,7 @@ reported, so the table lists only tags in use.
 | [0163](engine/0163-apps-a-picture-is-taken-by-the-app-from-its-command-line.md) | Apps: a picture is taken by the app from its command line |
 | [0220](editor/0220-editor-a-headless-run-is-a-console-program-of-its-own.md) | Editor: a headless run is a console program of its own |
 | [0262](engine/0262-loop-the-engine-holds-a-games-pause.md) | Loop: the engine holds a game's pause |
+| [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
 
 ### assets
 
@@ -95,6 +96,7 @@ reported, so the table lists only tags in use.
 | [0079](engine/0079-assets-loaders-are-registered.md) | Assets: loaders are registered |
 | [0118](engine/0118-assets-a-loader-is-keyed-by-the-kind-it-produces.md) | Assets: a loader is keyed by the kind it produces |
 | [0119](engine/0119-assets-an-apps-document-list-is-an-asset-manifest.md) | Assets: an app's document list is an asset manifest |
+| [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
 
 ### audio
 
@@ -129,6 +131,7 @@ reported, so the table lists only tags in use.
 | [0240](offline/0240-offline-rib-is-a-library-of-its-own.md) | Offline: RIB is a library of its own |
 | [0245](offline/0245-offline-grids-are-held-as-nanovdb-on-every-device.md) | Offline: grids are held as NanoVDB on every device |
 | [0260](project/0260-code-a-public-header-never-includes-an-internal-one.md) | Code: a public header never includes an internal one |
+| [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
 
 ### camera
 

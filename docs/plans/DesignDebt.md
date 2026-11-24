@@ -38,7 +38,7 @@ MS-D1 to MS-D3 were fixed by step 3 of HeaderBoundaries, which moved the code th
 |---|---|---|
 | [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md) | How a failure is reported: thrown, returned in a value, or logged | [1](#step-1--the-record-how-a-failure-is-reported) |
 | [ADR-0262](../adr/engine/0262-loop-the-engine-holds-a-games-pause.md) | Who pauses a game: the engine or the game | [2](#step-2--the-record-who-pauses-a-game) |
-| — | Who registers the media loaders | [3](#step-3--the-record-who-registers-the-media-loaders) |
+| [ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Who registers the media loaders | [3](#step-3--the-record-who-registers-the-media-loaders) |
 | — | How the editor's scene reaches moya's | [4](#step-4--the-record-the-editors-path-into-moyas-scene) |
 
 Each record step researches how established projects make the choice, and the owner chooses among
@@ -52,7 +52,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 |---|---|---|---|---|
 | [1](#step-1--the-record-how-a-failure-is-reported) | The record: how a failure is reported | `docs/adr` | X3 | done |
 | [2](#step-2--the-record-who-pauses-a-game) | The record: who pauses a game | `docs/adr` | A2 | done |
-| [3](#step-3--the-record-who-registers-the-media-loaders) | The record: who registers the media loaders | `docs/adr` | A6 | open |
+| [3](#step-3--the-record-who-registers-the-media-loaders) | The record: who registers the media loaders | `docs/adr` | A6 | done |
 | [4](#step-4--the-record-the-editors-path-into-moyas-scene) | The record: the editor's path into moya's scene | `docs/adr` | EV2 | open |
 | [5](#step-5--runs-that-end-and-work-that-is-lost) | Runs that end, and work that is lost | `api/render`, `vertical3d/src` | R-D1, EA-D1, EA-D3 | done |
 | [6](#step-6--wrong-pictures) | Wrong pictures | `moya/libmoya` | MR-D1, MK-D1 to MK-D5 | done |
@@ -184,6 +184,11 @@ something above it does (A6).
   only the engine gets none, and registers what it reads.
 * **Each app.** An app registers the loaders it uses, as an app that uses SDL_image links it
   itself. Godot registers each format's loader in the module that brings it.
+
+**State: done.**
+[ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
+chooses the third option. An app calls the `registerLoaders()` of each kind it reads, and a
+manager asked for an extension with no loader returns an error that names it.
 
 ### Step 4 — The record: the editor's path into moya's scene
 
@@ -486,7 +491,12 @@ repeats today live once. `SceneTranslatorTest` keeps passing.
 
 ### Step 23 — The api's edges
 
-* **A6.** The media loaders are registered as step 3's record decides.
+* **A6.** Each app registers the loaders it reads, as
+  [ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
+  decides. engine stops linking `asset_media`, and the editor and the demos call
+  `asset::media::registerLoaders()` where they read pictures or models. A manager asked for an
+  extension with no loader returns an error naming it. Assets.md's Loaders section states the
+  rule.
 * **A4.** `image::Factory` lists the kinds it reads and writes, and the asset loaders and
   imagetool read the list.
 * **A11 and A12.** One glTF preamble, in `interchange`. The checked JSON reads and `readFile` move
