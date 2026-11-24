@@ -57,8 +57,11 @@ as [Integrator.md](Integrator.md#surfaces-that-are-cut-out) says.
 
 - **A traversal asks the filter about every hit on a surface whose material is cut out.** It
   counts every other hit without asking, and may ask about those too.
-- **A traversal asks about a primitive at most once for each ray**, so a filter that gathers sees
-  each surface once.
+- **A traversal asks about the places beyond one the filter refuses.** A ray that passes the near
+  side of a cut-out sphere, quadric or curve is asked about its far side, so the far side shows
+  and casts its shadow. `primitive::nearestAccepted()` holds the rule, and both traversals call it.
+- **A traversal asks about each place on a primitive at most once for each ray**, so a filter that
+  gathers sees each surface the ray crosses once.
 
 Background: [ADR-0204](../adr/offline/0204-offline-stages-take-their-traversal-as-a-type.md)
 

@@ -65,7 +65,6 @@
 #include <moya/libmoya/kernel/integrate/Expressions.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/FirstHit.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Inputs.h>  // IWYU pragma: keep
-#include <moya/libmoya/kernel/integrate/Keeping.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/LightSamples.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Collided.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Collisions.h>  // IWYU pragma: keep
@@ -75,8 +74,10 @@
 #include <moya/libmoya/kernel/integrate/media/Glowing.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Media.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Tracking.h>  // IWYU pragma: keep
-#include <moya/libmoya/kernel/integrate/Opacity.h>  // IWYU pragma: keep
-#include <moya/libmoya/kernel/integrate/Passing.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/opacity/Keeping.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/opacity/Opacity.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/opacity/Passing.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/PathInputs.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Paths.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/PathState.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Readings.h>  // IWYU pragma: keep

@@ -245,6 +245,30 @@ BOOST_AUTO_TEST_CASE(moya_layering_openpbrs_limits_are_its_lobes_test) {
     BOOST_TEST(asDiffuse.count == 1U);
 }
 
+// a surface's coat and specular layer reflect by their index relative to the medium outside, so a
+// black surface of the outside medium's index reflects nothing, coated or not
+BOOST_AUTO_TEST_CASE(moya_layering_a_surface_of_the_outside_index_reflects_nothing_test) {
+    const glm::vec3 outgoing = towards(0.7F, 0.4F);
+    kernel::surface::OpenPbr bare = greySurface(0.0F, 0.3F, 0.0F);
+    bare.specularIor = 1.5F;
+    kernel::surface::OpenPbr coated = bare;
+    coated.coatWeight = 1.0F;
+    coated.coatRoughness = 0.3F;
+    coated.coatIor = 1.5F;
+    for (const kernel::surface::OpenPbr & surface : { bare, coated }) {
+        BOOST_TEST_CONTEXT("coat " << surface.coatWeight) {
+            bsdf::Bsdf inWater = shaded();
+            inWater.outside = 1.5F;
+            bsdf::Layering::add(inWater, surface, colour::acescgTable(), wavelengths(), outgoing.z);
+            std::uint32_t seed = 347;
+            for (int i = 0; i < 50; ++i) {
+                const glm::vec3 incoming = towards(0.05F + (0.95F * next(seed)), 6.2831853F * next(seed));
+                BOOST_TEST(inWater.evaluate(outgoing, incoming)[0] < 1.0e-6F);
+            }
+        }
+    }
+}
+
 // a white OpenPBR surface keeps all its energy, coated or not, metal or not, at every angle. A grey
 // base reflects what each layer's albedo lets through to it, and the coat's darkening only darkens
 BOOST_AUTO_TEST_CASE(moya_layering_a_white_furnace_keeps_each_layers_energy_test) {

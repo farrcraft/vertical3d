@@ -36,8 +36,10 @@ struct EveryHit {
  * from every pixel at once.
  *
  * A traversal asks the filter about every hit on a surface whose material is cut out, and counts
- * every other hit without asking. It may ask about those too. It asks about a primitive at most
- * once for each ray, so that a filter that gathers sees each surface once.
+ * every other hit without asking. It may ask about those too. Where the filter refuses a place on
+ * a primitive, it asks about the primitive's places beyond it, so a ray sees the far side of a cut
+ * out sphere. It asks about each place on a primitive at most once for each ray, so that a filter
+ * that gathers sees each surface the ray crosses once.
  **/
 template <typename T>
 concept Traversal = requires(const T & traversal, const Ray & ray, EveryHit & filter) {

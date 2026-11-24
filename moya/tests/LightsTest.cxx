@@ -1113,6 +1113,28 @@ BOOST_AUTO_TEST_CASE(moya_lights_each_strategy_gives_one_picture_of_a_varied_dom
     BOOST_TEST(both.value > 0.5F);
 }
 
+// a dome stretched twice as far along y as along x and z draws its directions by their density in
+// the world, so light samples and BSDF samples give one picture of it
+BOOST_AUTO_TEST_CASE(moya_lights_a_stretched_dome_gives_one_picture_by_each_strategy_test) {
+    std::vector<glm::vec3> texels;
+    for (std::uint32_t row = 0; row < 16U; ++row) {
+        for (std::uint32_t column = 0; column < 32U; ++column) {
+            const bool patch = column >= 2U && column < 6U && row >= 5U && row < 9U;
+            texels.push_back(glm::vec3 { 0.2F + (0.05F * static_cast<float>(row)), 0.3F, 0.1F } + glm::vec3 { patch ? 20.0F : 0.0F });
+        }
+    }
+    const std::string path = imageFile("stretched", 32, 16, texels);
+    const auto lit = [&](const char * strategy) {
+        scene::Scene scene(scene::kinds());
+        litPlane(scene, strategy, 256, 0.25F);
+        scene.set(sky(scene, path), "transform", scene::Value::matrix(glm::scale(glm::mat4(1.0F), glm::vec3 { 1.0F, 2.0F, 1.0F })));
+        return film::mean(rendered(scene), { 0, 0 }, { kSide, kSide });
+    };
+    const film::Estimate bsdf = lit("bsdf");
+    BOOST_TEST(film::sigmas(lit("light"), bsdf) < 3.0F);
+    BOOST_TEST(film::sigmas(lit("mis"), bsdf) < 3.0F);
+}
+
 // a dome reads its image in latitude and longitude. A format of another layout, or a file that
 // says it is a cube map, lights nothing, though latitude and longitude light the same image
 BOOST_AUTO_TEST_CASE(moya_lights_a_dome_of_another_layout_emits_nothing_test) {

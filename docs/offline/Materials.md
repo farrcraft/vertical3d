@@ -610,18 +610,19 @@ surface keeps its energy. The whole is not reciprocal, though each lobe but fuzz
 - **The fuzz**, of its weight, tinted by its colour, lies over everything. What lies below takes
   one less its weight times its albedo, untinted.
 - **The coat**, of its weight, is a `Specular` reflection of its own roughness, anisotropy and
-  index, in the coat's frame. What lies below takes one less the coat's weight, plus its weight
-  times one less its albedo, times the coat's colour and its darkening. Its albedo and its
-  darkening are taken at the coat's cosine, and every other layer's at the frame's.
+  index, in the coat's frame. Its index is relative to the medium outside the surface, and its
+  reciprocal where that falls below one. What lies below takes one less the coat's weight, plus
+  its weight times one less its albedo, times the coat's colour and its darkening. Its albedo and
+  its darkening are taken at the coat's cosine, and every other layer's at the frame's.
 - **The coat roughens the layers below it.** Their roughness becomes the fourth root of its fourth
   power plus twice the coat's, at most one, mixed in by the coat's weight.
 - **The coat darkens the base** as OpenPBR gives it: one less K, over one less the base's albedo
   times K, mixed in by `coatDarkening`. K is the share of light the coat reflects back down. For a
   smooth base it is Fresnel's factor inside the coat, at the angle light refracts to. For a rough
-  base it is one less the mean a smooth interface transmits over the coat's index squared. The two
-  are mixed by the base's roughness, which is one for the diffuse base. The base's albedo is its
-  diffuse colour mixed with the subsurface colour by the subsurface weight, or its metal's colour
-  mixed in by the metalness.
+  base it is one less the mean a smooth interface transmits over the coat's relative index
+  squared. The two are mixed by the base's roughness, which is one for the diffuse base. The base's
+  albedo is its diffuse colour mixed with the subsurface colour by the subsurface weight, or its
+  metal's colour mixed in by the metalness.
 - **The metal**, of the base's metalness, is a `Conductor` of the base's colour times its weight,
   with the specular colour as its F82 tint, scaled by the specular weight.
 - **The rest is a dielectric.** Its index is the specular index with its reflectance at normal
@@ -632,11 +633,11 @@ surface keeps its energy. The whole is not reciprocal, though each lobe but fuzz
   medium inside takes over that depth, as [the medium inside a glass](#the-medium-inside-a-glass)
   says.
 - **The opaque rest** is a `Specular` reflection over the diffuse base, tinted by the specular
-  colour. Its index is relative to the coat's, mixed in by the coat's weight, and its reciprocal
-  where that falls below one. The diffuse base is an `OrenNayar` lobe of `baseDiffuseRoughness`,
-  its colour the base colour times its weight. It takes one less the specular layer's albedo,
-  which is the table's reflection alone plus what the compensation returns, and one less the
-  subsurface weight.
+  colour. Its index is relative to the medium over it: the medium outside the surface, mixed
+  towards the coat by the coat's weight. It is the reciprocal where that falls below one. The
+  diffuse base is an `OrenNayar` lobe of `baseDiffuseRoughness`, its colour the base colour times
+  its weight. It takes one less the specular layer's albedo, which is the table's reflection alone
+  plus what the compensation returns, and one less the subsurface weight.
 - **The subsurface**, of its weight, takes the rest of the diffuse base's share. On a surface that
   is not thin-walled it takes that share of the opaque rest's `Specular` reflection too, as a
   `Dielectric` that walks. That dielectric has the specular layer's roughness and index, relative

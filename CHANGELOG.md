@@ -76,6 +76,15 @@ that section to its version, and the section becomes the release's notes.
   script that saves stops there.
 - The editor's startup script runs after the offer to recover an autosave is answered, so
   Recover no longer replaces what the script did.
+- moya's adaptive sampling stops pixels in a profiled render, as it does in one that is not.
+- A glossy, specular or transmitted bounce in moya past the diffuse depth limit is lit by light
+  samples, where it came out too dark.
+- The far side of a cut-out sphere, quadric or curve in moya is seen, and casts its shadow,
+  with fog in the scene or without.
+- An OpenPBR coat and specular layer in moya reflect by their index relative to the medium
+  outside, so a surface under water reflects as much as it should.
+- A dome light in moya scaled differently along each axis, or sheared, lights the scene alike
+  by every sampling strategy.
 
 ## [0.1.0] - 2026-11-06
 

@@ -451,6 +451,20 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_counted_render_counts_its_rays_test) {
     BOOST_TEST(profiled.traversal < 1.0);
 }
 
+// a counted render sampled adaptively stops each pixel after the samples an uncounted one takes,
+// and gives the same picture
+BOOST_AUTO_TEST_CASE(moya_paths_a_counted_render_stops_where_an_uncounted_one_does_test) {
+    scene::Scene scene(scene::kinds());
+    buildSphereOnPlane(scene, 128, 3, kThreshold);
+    CpuDevice device;
+    const film::Snapshot plain = integrate::render(device, scene, {}, colour::Config());
+    integrate::Profile profiled { .counted = true };
+    const film::Snapshot counted = integrate::render(device, scene, {}, colour::Config(), {}, &profiled);
+    BOOST_TEST(plain.count(0, 0) < 128U);
+    BOOST_TEST(counted.samples == plain.samples, boost::test_tools::per_element());
+    BOOST_TEST(sameBytes(plain, counted));
+}
+
 // the settings are the options', each depth held to zero or more
 BOOST_AUTO_TEST_CASE(moya_paths_the_settings_are_the_options_test) {
     scene::Scene scene(scene::kinds());
@@ -547,6 +561,26 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_white_metal_sphere_in_a_white_furnace_is_white
     const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config());
     const film::Furthest furthest = film::furthest(snapshot, [](const glm::uvec2 &) { return 1.0F; });
     BOOST_TEST(furthest.sigmas < 5.0F);
+    BOOST_TEST(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 1.0F, boost::test_tools::tolerance(0.01F));
+}
+
+// a glossy bounce takes its light sample whatever the diffuse limit, so the white rough metal
+// sphere under the white dome is white with no diffuse bounce allowed
+BOOST_AUTO_TEST_CASE(moya_paths_a_glossy_bounce_past_the_diffuse_limit_is_lit_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle options = framed(scene, 64);
+    scene.set(options, "glossyDepth", scene::Value::integer(12));
+    scene.set(options, "diffuseDepth", scene::Value::integer(0));
+    const scene::Handle placed = ball(scene, "ball", 1.0F, glm::mat4(1.0F));
+    scene.set(placed, "material", scene::Value::handle(greyMaterial(scene, "metal", 1.0F)));
+    scene.commit();
+    scene.apply();
+    geometry::Prototypes prototypes = geometry::gather(scene, {});
+    BOOST_TEST_REQUIRE(prototypes.materials.size() == 1U);
+    closured(prototypes, 1.0F).closures[0] =
+        kernel::surface::MaterialClosure { .model = kernel::bsdf::Model::Conductor, .scale = 1.0F, .roughness = 0.7F, .anisotropy = 0.0F, .tint = glm::vec3 { 1.0F } };
+    CpuDevice device;
+    const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config());
     BOOST_TEST(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 1.0F, boost::test_tools::tolerance(0.01F));
 }
 

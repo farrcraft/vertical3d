@@ -63,6 +63,18 @@ MOYA_KERNEL inline glm::vec3 domeLocal(const glm::mat4 & toWorld, const glm::vec
     return glm::normalize(glm::inverse(glm::mat3(toWorld)) * towards);
 }
 
+/**
+ * How much a dome's transformation to the world stretches solid angle about a unit direction in
+ * its own space: the solid angle in the world over the solid angle it came from. It is one under a
+ * turn or a scale alike along every axis. A density by solid angle in the dome's own space becomes
+ * one in the world when it is divided by it.
+ **/
+MOYA_KERNEL inline float domeStretch(const glm::mat4 & toWorld, const glm::vec3 & local) {
+    const glm::mat3 linear(toWorld);
+    const float length = glm::length(linear * local);
+    return std::fabs(glm::determinant(linear)) / (length * length * length);
+}
+
 /** The radiance the dome light at a place sends along a unit direction to it in the world. **/
 MOYA_KERNEL inline spectrum::SampledSpectrum domeRadiance(const Lights & lights, std::uint32_t place, const glm::mat4 & toWorld, const glm::vec3 & towards,
     const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths) {
@@ -81,7 +93,8 @@ MOYA_KERNEL inline glm::uvec2 waysOf(const Image & image, bool compensated) {
 
 /**
  * A direction to the dome light at a place, drawn from two random numbers, by the way its image is
- * drawn: compensated or not. Its point lies a unit along the direction.
+ * drawn: compensated or not. Its point lies a unit along the direction. A dome of an image draws
+ * its direction in its own space, and its density is by solid angle in the world.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point drawn from, then the numbers
 MOYA_KERNEL inline LightSample domeSample(const Lights & lights, std::uint32_t place, const glm::mat4 & toWorld, const glm::vec3 & from, const glm::vec2 & u,
@@ -118,7 +131,7 @@ MOYA_KERNEL inline LightSample domeSample(const Lights & lights, std::uint32_t p
     }
     out.incoming = glm::normalize(glm::mat3(toWorld) * local);
     out.point = from + out.incoming;
-    out.density = rowChance * columnChance * static_cast<float>(image.width * image.height) / (kTwicePiSquared * cosine);
+    out.density = rowChance * columnChance * static_cast<float>(image.width * image.height) / (kTwicePiSquared * cosine * domeStretch(toWorld, local));
     return out;
 }
 
@@ -142,7 +155,7 @@ MOYA_KERNEL inline float domeDensity(const Lights & lights, std::uint32_t place,
     const std::uint32_t row = Lights::cellOf(at.y, image.height);
     const std::uint32_t column = Lights::cellOf(at.x, image.width);
     const float chance = Lights::chanceIn(lights.sums, ways.x, image.height, row) * Lights::chanceIn(lights.sums, ways.y + (row * image.width), image.width, column);
-    return chance * static_cast<float>(image.width * image.height) / (kTwicePiSquared * cosine);
+    return chance * static_cast<float>(image.width * image.height) / (kTwicePiSquared * cosine * domeStretch(toWorld, local));
 }
 
 };  // namespace v3d::moya::kernel::light

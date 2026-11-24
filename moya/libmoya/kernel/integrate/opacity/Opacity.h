@@ -18,7 +18,9 @@
 #include <cmath>
 #include <cstdint>
 
-namespace v3d::moya::kernel::integrate {
+#include <glm/common.hpp>
+
+namespace v3d::moya::kernel::integrate::opacity {
 
 /** How far a hash is shifted down to leave the 24 bits a float in [0, 1) holds. **/
 inline constexpr std::uint32_t kHashToFloat = 40;
@@ -53,17 +55,19 @@ MOYA_KERNEL float opacityAt(const surface::Surfaces & surfaces, const X & textur
 }
 
 /**
- * A number in [0, 1) for a hit, from a draw of the sample and the primitive the hit met, with the
- * chain of instances that placed it. Two surfaces along one ray take numbers apart from each
- * other, and a primitive met twice takes the same one.
+ * A number in [0, 1) for a hit, from a draw of the sample, the primitive the hit met and the place
+ * on it, with the chain of instances that placed it. Two surfaces along one ray take numbers
+ * apart from each other, as do the near and the far side of one primitive. A place met twice
+ * takes the same one.
  **/
 MOYA_KERNEL inline float hashed(float draw, const geometry::Hit & hit) {
     const auto bits = static_cast<std::uint64_t>(draw * kFloatSteps);
     std::uint64_t value = sample::mix(bits ^ (static_cast<std::uint64_t>(hit.primitive) << 32U));
+    value = sample::mix(value ^ ((static_cast<std::uint64_t>(glm::floatBitsToUint(hit.uv.x)) << 32U) | glm::floatBitsToUint(hit.uv.y)));
     for (std::uint32_t level = 0; level < hit.depth && level < geometry::kInstanceDepth; ++level) {
         value = sample::mix(value ^ hit.instances[level]);
     }
     return static_cast<float>(value >> kHashToFloat) * kFloatStep;
 }
 
-};  // namespace v3d::moya::kernel::integrate
+};  // namespace v3d::moya::kernel::integrate::opacity

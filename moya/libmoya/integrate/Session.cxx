@@ -45,6 +45,7 @@
 #include <moya/libmoya/integrate/internal/TrailSteps.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
+#include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
 #include <moya/libmoya/light/Lights.h>
 #include <moya/libmoya/light/Shading.h>
@@ -128,6 +129,38 @@ float reach(const accel::LinearBox & bounds) {
     accel::Box all = bounds.start;
     all.grow(bounds.end);
     return all.empty() ? 0.0F : 0.5F * glm::length(all.upper - all.lower);
+}
+
+/**
+ * The integrator's parameters for a pass of a session's film: the session's scene, camera,
+ * sampler and records, and the samples from first, count of them, in runs of run. It throws
+ * std::logic_error for a session that has not built them.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the first sample, its count, then the run
+device::cpu::PathParams pathsOf(const internal::State & state, const kernel::film::Pixels & pixels, std::uint32_t first, std::uint32_t count, std::uint32_t run) {
+    if (!state.filter || !state.sampler || !state.surfaces || !state.volumes || !state.lights || !state.firstHits || !state.trail || !state.lightPaths ||
+        !state.records || !state.tracing || !state.textures) {
+        throw std::logic_error(kUnbuilt);
+    }
+    return device::cpu::PathParams { kernel::integrate::PathInputs { .pixels = pixels,
+                                         .filter = state.filter->view(),
+                                         .camera = state.camera,
+                                         .sampler = *state.sampler,
+                                         .surfaces = state.surfaces->view(),
+                                         .volumes = state.volumes->view(),
+                                         .lights = state.lights->view(),
+                                         .table = colour::acescgTable(),
+                                         .albedos = material::ggxAlbedos(),
+                                         .settings = state.settings,
+                                         .first = first,
+                                         .count = count,
+                                         .run = run,
+                                         .firstHits = state.firstHits->view(),
+                                         .features = state.firstHits->features(),
+                                         .trail = state.trail->view(),
+                                         .expressions = state.lightPaths->view(),
+                                         .covered = state.records->view() },
+        state.tracing->hierarchy(), state.textures->view() };
 }
 
 };  // namespace
@@ -437,26 +470,7 @@ bool Session::sample(std::uint32_t samples, std::uint32_t run, const std::functi
         throw std::logic_error(kUnbuilt);
     }
     const auto launch = [&](const kernel::film::Pixels & pixels) {
-        const device::cpu::PathParams params { .pixels = pixels,
-            .filter = state_->filter->view(),
-            .camera = state_->camera,
-            .sampler = *state_->sampler,
-            .traversal = state_->tracing->hierarchy(),
-            .textures = state_->textures->view(),
-            .surfaces = state_->surfaces->view(),
-            .volumes = state_->volumes->view(),
-            .lights = state_->lights->view(),
-            .table = colour::acescgTable(),
-            .albedos = material::ggxAlbedos(),
-            .settings = state_->settings,
-            .first = state_->first,
-            .count = samples,
-            .run = run,
-            .firstHits = state_->firstHits->view(),
-            .features = state_->firstHits->features(),
-            .trail = state_->trail->view(),
-            .expressions = state_->lightPaths->view(),
-            .covered = state_->records->view() };
+        const device::cpu::PathParams params = pathsOf(*state_, pixels, state_->first, samples, run);
         if (state_->tallies) {
             return device_.launch(state_->window.size.x, state_->window.size.y, device::cpu::ProfileParams { .paths = params, .tallies = state_->tallies->view() },
                 device_.module().profiled, during);
@@ -490,26 +504,14 @@ bool Session::coarse(const std::function<bool()> & during) {
     const kernel::sample::ZSobol sampler(1, (state_->image + (block - 1U)) / block, 0, state_->frame, low);
     bool ran = true;
     film.pass([&](const kernel::film::Pixels & pixels) {
-        const device::cpu::PathParams params { .pixels = pixels,
-            .filter = state_->filter->view(),
-            .camera = camera,
-            .sampler = sampler,
-            .traversal = state_->tracing->hierarchy(),
-            .textures = state_->textures->view(),
-            .surfaces = state_->surfaces->view(),
-            .volumes = state_->volumes->view(),
-            .lights = state_->lights->view(),
-            .table = colour::acescgTable(),
-            .albedos = material::ggxAlbedos(),
-            .settings = state_->settings,
-            .first = 0,
-            .count = 1,
-            .run = 1,
-            .firstHits = hits.view(),
-            .features = hits.features(),
-            .trail = trail.view(),
-            .expressions = paths.view(),
-            .covered = records.view() };
+        device::cpu::PathParams params = pathsOf(*state_, pixels, 0, 1, 1);
+        params.camera = camera;
+        params.sampler = sampler;
+        params.firstHits = hits.view();
+        params.features = hits.features();
+        params.trail = trail.view();
+        params.expressions = paths.view();
+        params.covered = records.view();
         ran = device_.launch(size.x, size.y, params, device_.module().paths, during);
     });
     if (!ran) {

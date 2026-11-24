@@ -43,6 +43,9 @@ enum class Form : std::uint8_t {
     FlatCubicCurves
 };
 
+/** The most places along one ray a primitive can be met at that nearestAccepted() offers. **/
+inline constexpr std::uint32_t kMostPlaces = 8;
+
 /** A quadric between two of its samples, each dimension interpolated linearly. **/
 MOYA_KERNEL inline Quadric mixed(const Quadric & from, const Quadric & to, float along) {
     const auto mix = [along](float start, float finish) {
@@ -520,6 +523,37 @@ MOYA_KERNEL inline glm::vec3 quadricNormal(const Quadric & quadric, const glm::v
         }
     }
     return glm::vec3 { 0.0F, 0.0F, 1.0F };
+}
+
+
+/** Whether a ray meets a primitive of a form at one place at most: a triangle or a flat point. **/
+MOYA_KERNEL inline bool metOnce(Form form) {
+    return form == Form::Triangles || form == Form::FlatPoints;
+}
+
+/**
+ * The nearest place in [start, end) where a ray meets a primitive of a form and a test accepts the
+ * hit, and whether there is one. meets(start, end, hit) finds the nearest place in an interval, and
+ * accepts(hit) is asked about each place in turn, nearest first. After a refused place the search
+ * goes on just past it, so the far side of a quadric, a round point or a curve is asked about too.
+ * Each place is asked about once, and at most kMostPlaces are.
+ **/
+template <typename M, typename A>
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the interval's start, then its end
+MOYA_KERNEL bool nearestAccepted(Form form, float start, float end, const M & meets, const A & accepts, ShapeHit & hit) {
+    for (std::uint32_t place = 0; place < kMostPlaces; ++place) {
+        if (!meets(start, end, hit)) {
+            return false;
+        }
+        if (accepts(hit)) {
+            return true;
+        }
+        if (metOnce(form)) {
+            return false;
+        }
+        start = std::nextafter(hit.distance, end);
+    }
+    return false;
 }
 
 };  // namespace v3d::moya::kernel::geometry::primitive

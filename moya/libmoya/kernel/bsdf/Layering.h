@@ -54,9 +54,9 @@ struct Layering {
      * - **The fuzz**, of its weight, tinted by its colour, lies over everything. What lies below
      *   takes one less its weight times its albedo, untinted.
      * - **The coat**, of its weight, is a specular reflection of its own roughness and index, in
-     *   the coat's frame. What
-     *   lies below takes one less its weight, and its weight times one less its albedo, its colour
-     *   and its darkening.
+     *   the coat's frame. Its index is relative to that of the medium outside, which the BSDF
+     *   holds. What lies below takes one less its weight, and its weight times one less its
+     *   albedo, its colour and its darkening.
      * - **The coat roughens the layers below it.** Their roughness becomes the fourth root of its
      *   fourth power plus twice the coat's, at most one, mixed in by the coat's weight.
      * - **The metal**, of the base's metalness, is a conductor of the base's colour and the
@@ -68,9 +68,10 @@ struct Layering {
      *   transmission colour, which the medium inside takes over that depth. Its index is relative
      *   to that of the medium outside, which the BSDF holds.
      * - **The opaque rest** is a specular reflection over the diffuse base, its index relative to
-     *   the coat's where the coat lies over it. The diffuse base is an Oren-Nayar lobe of the
-     *   base's roughness, its colour the base colour times its weight. It takes one less the
-     *   specular layer's albedo, and one less the subsurface weight.
+     *   the medium over it: the medium outside, mixed towards the coat by the coat's weight. The
+     *   diffuse base is an Oren-Nayar lobe of the base's roughness, its colour the base colour
+     *   times its weight. It takes one less the specular layer's albedo, and one less the
+     *   subsurface weight.
      * - **The subsurface**, of its weight, takes the rest of the diffuse base's share.
      * - **On a surface that is not thin-walled**, the subsurface takes the same share of the
      *   opaque rest's specular reflection too. It is a dielectric that walks, of the specular
@@ -94,6 +95,7 @@ struct Layering {
         const float metal = unit(surface.baseMetalness);
         const float transmission = unit(surface.transmissionWeight);
         const float coatIor = std::fmax(surface.coatIor, 1.0F);
+        const float coatRelative = relative(coatIor, coatIor, 0.0F, bsdf.outside);
         const glm::vec3 base = surface.baseWeight * surface.baseColour;
         const float subsurface = unit(surface.subsurfaceWeight);
         const bool thin = surface.thinWalled != 0U;
@@ -116,23 +118,23 @@ struct Layering {
             below = spectrum::SampledSpectrum(1.0F - (fuzz * scattering::Fuzz::albedo(cosine, layer.roughness)));
         }
         const scattering::ThinFilm film { .thickness = std::fmax(surface.thinFilmThickness, 0.0F) * kNanometres,
-            .ior = relative(std::fmax(surface.thinFilmIor, 1.0F), coatIor, coat) };
+            .ior = relative(std::fmax(surface.thinFilmIor, 1.0F), coatIor, coat, bsdf.outside) };
         const float filmWeight = unit(surface.thinFilmWeight);
         if (coat > 0.0F) {
             Closure layer;
             layer.model = Model::Specular;
             layer.weight = spectrum::SampledSpectrum(coat);
             layer.alpha = scattering::Ggx::alphas(unit(surface.coatRoughness), unit(surface.coatAnisotropy));
-            layer.ior = coatIor;
+            layer.ior = coatRelative;
             layer.coated = true;
             bsdf.add(layer);
             const float coatRoughness = unit(surface.coatRoughness);
             const float roughened = std::fmin(1.0F, std::pow(std::pow(roughness, 4.0F) + (2.0F * std::pow(coatRoughness, 4.0F)), 0.25F));
             roughness += (roughened - roughness) * coat;
-            const float reflected = scattering::Specular::albedo(bsdf.albedos, coatCosine, std::sqrt(layer.alpha.x * layer.alpha.y), coatIor);
+            const float reflected = scattering::Specular::albedo(bsdf.albedos, coatCosine, std::sqrt(layer.alpha.x * layer.alpha.y), coatRelative);
             const spectrum::SampledSpectrum lowest = mix(estimated * (1.0F - transmission), metallic, metal);
             const float baseRoughness = roughness + ((1.0F - roughness) * (1.0F - metal) * (1.0F - transmission));
-            const spectrum::SampledSpectrum darkened = darkening(bsdf.albedos, lowest, coatIor, baseRoughness, coatCosine, unit(surface.coatDarkening));
+            const spectrum::SampledSpectrum darkened = darkening(bsdf.albedos, lowest, coatRelative, baseRoughness, coatCosine, unit(surface.coatDarkening));
             below *= spectrum::SampledSpectrum(1.0F - coat) + (spectrum::reflectance(table, surface.coatColour, wavelengths) * darkened * (coat * (1.0F - reflected)));
         }
         const glm::vec2 alpha = scattering::Ggx::alphas(roughness, unit(surface.specularAnisotropy));
@@ -170,7 +172,7 @@ struct Layering {
         specular.model = Model::Specular;
         specular.weight = opaque * (1.0F - walked);
         specular.alpha = alpha;
-        specular.ior = relative(ior, coatIor, coat);
+        specular.ior = relative(ior, coatIor, coat, bsdf.outside);
         specular.colour = specularColour;
         specular.film = film;
         specular.filmWeight = filmWeight;
@@ -246,12 +248,13 @@ struct Layering {
     }
 
     /**
-     * The index of the specular layer relative to the medium over it: over the coat's index mixed
-     * in by its weight. Below one, it is taken as its reciprocal, as the interface reflects alike.
+     * The index of a layer relative to the medium over it: over the index of the medium outside,
+     * mixed towards the coat's by the coat's weight. Below one, it is taken as its reciprocal, as
+     * the interface reflects alike.
      **/
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the index, the coat's, then its weight
-    MOYA_KERNEL static float relative(float ior, float coatIor, float coat) {
-        const float out = ior / (1.0F + ((coatIor - 1.0F) * coat));
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the indices, then the weight
+    MOYA_KERNEL static float relative(float ior, float coatIor, float coat, float outside) {
+        const float out = ior / (outside + ((coatIor - outside) * coat));
         return out < 1.0F ? 1.0F / out : out;
     }
 

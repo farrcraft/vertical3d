@@ -40,6 +40,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
+#include "Staged.h"
 #include "Tracing.h"
 
 namespace v3d::moya::tracing {
@@ -353,6 +354,61 @@ BOOST_AUTO_TEST_CASE(moya_opacity_a_cut_out_mesh_holds_each_triangle_once_test) 
             }
         }
     }
+}
+
+
+/** A sphere of a radius about a centre, placed with a material, seen by camera rays or not. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the radius, then the centre
+scene::Handle ballOf(scene::Scene & scene, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material, bool seen) {
+    const scene::Handle sphere = scene.create("sphere", name);
+    scene.set(sphere, "radius", scene::Value::number(radius));
+    scene.set(sphere, "zmin", scene::Value::number(-radius));
+    scene.set(sphere, "zmax", scene::Value::number(radius));
+    const scene::Handle out = instanced(scene, name, sphere, {}, moved(centre.x, centre.y, centre.z));
+    scene.set(out, "material", scene::Value::handle(material));
+    scene.set(out, "camera", scene::Value::integer(seen ? 1 : 0));
+    return out;
+}
+
+// a camera ray that passes the near side of a sphere of half opacity meets its far side, which it
+// passes half the time too. A quarter of the rays through the sphere's middle pass it
+BOOST_AUTO_TEST_CASE(moya_opacity_a_ray_through_a_cut_out_sphere_meets_its_far_side_test) {
+    scene::Scene scene(scene::kinds());
+    framed(scene, 64);
+    ballOf(scene, "ball", 1.0F, glm::vec3 { 0.0F }, materialOf(scene, "half", blackSurface(scene, "half", 0.5F)), true);
+    scene.commit();
+    scene.apply();
+    CpuDevice device;
+    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    BOOST_TEST(meanAlpha(snapshot, 12, 20) == 0.75F, boost::test_tools::tolerance(0.05F));
+}
+
+// a shadow ray through a sphere of half opacity passes each of its sides by half, so a quarter of a
+// distant light reaches the floor under the sphere's middle. Fog the ray never reaches changes
+// nothing
+BOOST_AUTO_TEST_CASE(moya_opacity_a_cut_out_spheres_shadow_is_the_same_in_fog_test) {
+    const auto shaded = [](bool fogged) {
+        Staged staged(1, 64);
+        staged.made.set(staged.options, "lightSampling", scene::Value::string("light"));
+        const scene::Handle white = staged.material("white", { { "base_color", scene::Value::colour(glm::vec3 { 1.0F }) }, { "specular_weight", scene::Value::number(0.0F) } });
+        staged.quad("floor", { { -2.0F, -2.0F, 0.0F }, { 2.0F, -2.0F, 0.0F }, { 2.0F, 2.0F, 0.0F }, { -2.0F, 2.0F, 0.0F } }, white);
+        ballOf(staged.made, "ball", 0.5F, glm::vec3 { 0.0F, 0.0F, -1.0F }, materialOf(staged.made, "half", blackSurface(staged.made, "half", 0.5F)), false);
+        const scene::Handle sun = staged.light("distantLight", "sun", "");
+        staged.made.set(sun, "angle", scene::Value::number(0.0F));
+        staged.made.set(sun, "transform", scene::Value::matrix(glm::rotate(glm::mat4(1.0F), glm::radians(180.0F), glm::vec3 { 1.0F, 0.0F, 0.0F })));
+        if (fogged) {
+            // behind the floor, where no ray goes
+            staged.fog("fog", 1.0F, glm::vec3 { 0.0F, 0.0F, 10.0F }, glm::vec3 { 0.5F }, glm::vec3 { 0.5F }, 0.0F);
+        }
+        const film::Snapshot snapshot = staged.render(nullptr);
+        // the sphere's shadow is a disk of half a unit, four pixels across its middle
+        const float lit = film::mean(snapshot, { 0, 0 }, { 2, 2 }).value;
+        return film::mean(snapshot, { 6, 6 }, { 10, 10 }).value / lit;
+    };
+    const float clear = shaded(false);
+    const float fogged = shaded(true);
+    BOOST_TEST(clear == 0.25F, boost::test_tools::tolerance(0.01F));
+    BOOST_TEST(fogged == clear, boost::test_tools::tolerance(0.01F));
 }
 
 };  // namespace

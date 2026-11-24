@@ -7,7 +7,7 @@
 
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
-#include <moya/libmoya/kernel/integrate/Opacity.h>
+#include <moya/libmoya/kernel/integrate/opacity/Opacity.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
@@ -18,7 +18,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 
-namespace v3d::moya::kernel::integrate {
+namespace v3d::moya::kernel::integrate::opacity {
 
 /**
  * The filter of a camera or an indirect ray: it keeps a hit with a chance of the surface's
@@ -57,4 +57,4 @@ struct Keeping {
     }
 };
 
-};  // namespace v3d::moya::kernel::integrate
+};  // namespace v3d::moya::kernel::integrate::opacity

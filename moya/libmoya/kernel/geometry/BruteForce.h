@@ -25,7 +25,7 @@ namespace v3d::moya::kernel::geometry {
 /**
  * The traversal that tests every placed primitive for every ray. It is slow, and it is the
  * reference every other traversal is compared with. A run hidden from the ray's kind is passed
- * over. It asks the filter about every hit, and each primitive is tested once.
+ * over. It asks the filter about every hit, and about each place on a primitive at most once.
  **/
 struct BruteForce {
     Placed placed;
@@ -35,10 +35,11 @@ struct BruteForce {
         Hit out;
         out.time = ray.time;
         float end = ray.end;
-        visit(ray, [&](const Hit & hit) {
+        visit(ray, false, [&](const Hit & hit) {
             if (hit.distance < end && filter.counts(hit)) {
                 end = hit.distance;
                 out = hit;
+                return true;
             }
             return false;
         });
@@ -47,7 +48,7 @@ struct BruteForce {
 
     template <typename F>
     MOYA_KERNEL bool any(const Ray & ray, F & filter) const {
-        return visit(ray, [&](const Hit & hit) {
+        return visit(ray, true, [&](const Hit & hit) {
             return filter.counts(hit);
         });
     }
@@ -69,11 +70,15 @@ struct BruteForce {
     }
 
     /**
-     * Offers each hit within the ray's whole interval to a visitor, in the order the runs hold
-     * them, until the visitor says to stop. Whether it stopped.
+     * Offers the hits within the ray's whole interval to a visitor, primitive by primitive in the
+     * order the runs hold them, and each primitive's places nearest first, as nearestAccepted()
+     * offers them. The visitor says whether it accepts a hit, and no place on a primitive past an
+     * accepted one is offered. With first, the visit stops at the first hit accepted. Whether one
+     * was.
      **/
     template <typename V>
-    MOYA_KERNEL bool visit(const Ray & ray, V && visitor) const {
+    MOYA_KERNEL bool visit(const Ray & ray, bool first, V && visitor) const {
+        bool accepted = false;
         const primitive::Shear shear = primitive::Shear::of(ray);
         for (std::uint32_t run = 0; run < placed.placements.size; ++run) {
             const Placement & placement = placed.placements[run];
@@ -86,7 +91,10 @@ struct BruteForce {
                 if (primitive::intersectTriangle(shear, placed.points[at * 3U], placed.points[(at * 3U) + 1U], placed.points[(at * 3U) + 2U],
                         ray.start, ray.end, hit) &&
                     visitor(hitOn(placement, i, hit.distance, hit.uv, ray.time))) {
-                    return true;
+                    accepted = true;
+                    if (first) {
+                        return true;
+                    }
                 }
             }
         }
@@ -97,13 +105,22 @@ struct BruteForce {
             }
             const Ray local = shapes.into(ray);
             for (std::uint32_t i = 0; i < shapes.placement.count; ++i) {
+                const auto meets = [&](float start, float end, primitive::ShapeHit & out) {
+                    return placed.meetsShape(shapes, i, local, start, end, out);
+                };
+                const auto accepts = [&](const primitive::ShapeHit & found) {
+                    return visitor(hitOn(shapes.placement, i, found.distance, found.uv, ray.time));
+                };
                 primitive::ShapeHit hit;
-                if (placed.meetsShape(shapes, i, local, ray.start, ray.end, hit) && visitor(hitOn(shapes.placement, i, hit.distance, hit.uv, ray.time))) {
-                    return true;
+                if (primitive::nearestAccepted(shapes.form, ray.start, ray.end, meets, accepts, hit)) {
+                    accepted = true;
+                    if (first) {
+                        return true;
+                    }
                 }
             }
         }
-        return false;
+        return accepted;
     }
 };
 

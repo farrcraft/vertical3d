@@ -198,6 +198,9 @@ image where it has one. `normalize` is not read, as UsdLux says of a dome.
   2 pi^2 times the cosine of its latitude for each unit of the image's area, so its density by
   solid angle is its density over the image over that. A way that gives nothing to draw by is
   drawn in proportion to solid angle alone.
+- **The density is by solid angle in the world.** A direction is drawn in the dome's own space and
+  turned into the world by its `transform`. A scale that differs by axis, or a shear, stretches
+  solid angle, so the density is divided by how much `domeStretch()` says it stretches there.
 - **Multiple importance sampling draws by Karlik and others' compensation.** A second way of
   drawing takes the image's average luminance over the sphere off each texel, held to zero or more.
   Light samples under `mis` draw by it, since BSDF samples find the dim directions it leaves out.

@@ -167,7 +167,12 @@ met where a ray that leaves the scene lies inside its cone. The options'
   sample that meets one, are weighed by the chance of the light, times the chance of the
   triangle, times the point's density on the triangle.
 - **A bounce that a depth limit refuses draws no light sample.** A shading point at `maxDepth`
-  bounces, or at the diffuse limit, draws none, since the BSDF's sample there would end the path.
+  bounces draws none. Below it, each closure gathers the light sample only while its own kind of
+  bounce towards the light is within that kind's limit, since the BSDF's sample of that bounce
+  would end the path. A glossy lobe past the diffuse limit is still lit.
+- **A light sample is drawn one way at a surface and in a medium.** `sampledLight()` picks the
+  light, draws its point, weighs it and gathers it. A surface gives it the value of each closure
+  and its shadow ray, and a medium its phase function and its own.
 - **A dome light is met by every ray that leaves the scene**, and camera rays see it. Its light
   sample is drawn by its image's compensated way under `mis`, and by its other way under
   `light`, as [Lights.md](Lights.md#dome-lights) says, so each strategy draws by the density it
@@ -184,14 +189,17 @@ passes any number of them in one traversal, with no limit on how many.
 
 - **The opacity at a hit** is what the material's program gives there, read with its images at
   their finest level, held to between zero and one. A material whose program does not give it
-  holds a constant one. A surface whose material is not cut out is opaque. `opacityAt()` gives it.
+  holds a constant one. A surface whose material is not cut out is opaque.
+  `opacity::opacityAt()` gives it.
 - **A camera or an indirect ray keeps a hit with a chance of its opacity**, and passes through
-  it otherwise. `Keeping` decides by a number hashed from the bounce's own draw, the primitive and
-  its chain of instances. Each surface along a ray takes a number apart from the others, and the
-  picture is the same on every run. A kept hit is shaded in full, so on average the surface shows
-  in the share its opacity gives.
-- **A shadow ray carries one minus the opacity of each surface it meets.** `Passing` multiplies
-  them, and stops the traversal once nothing passes. The light sample gathers what passes, so a
+  it otherwise. `opacity::Keeping` decides by a number hashed from the bounce's own draw, the
+  primitive, the place on it and its chain of instances. Each surface along a ray takes a number
+  apart from the others, the near and far sides of one primitive too, and the picture is the same
+  on every run. A kept hit is shaded in full, so on average the surface shows in the share its
+  opacity gives.
+- **A shadow ray carries one minus the opacity of each surface it meets.** `opacity::Passing`
+  multiplies them, and stops the traversal once nothing passes. A sphere's near and far sides are
+  two surfaces, with media in the scene or without. The light sample gathers what passes, so a
   shadow through a half-opaque surface is smooth rather than drawn at random.
 - **A light with a shadow link** passes through what casts none of its shadows, as
   [Lights.md](Lights.md#light-linking) says, and carries one minus the opacity of each surface

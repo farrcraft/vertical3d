@@ -5,9 +5,11 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/geometry/Cone.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
+#include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
@@ -97,6 +99,51 @@ namespace v3d::moya::kernel::integrate {
 /** The bounces a path's depth limits count: all of them but its walks' events. **/
 MOYA_KERNEL inline std::uint32_t depthOf(const PathState & state) {
     return MOYA_PATH(state, bounces) - MOYA_PATH(state, subsurfaceBounces);
+}
+
+/** The depth limit of a kind of bounce. **/
+MOYA_KERNEL inline std::uint32_t limitOf(const Settings & settings, bsdf::Lobe lobe) {
+    switch (lobe) {
+        case bsdf::Lobe::Diffuse:
+            return settings.diffuseDepth;
+        case bsdf::Lobe::Glossy:
+            return settings.glossyDepth;
+        case bsdf::Lobe::Specular:
+            return settings.specularDepth;
+        case bsdf::Lobe::Transmission:
+            return settings.transmissionDepth;
+    }
+    return settings.diffuseDepth;
+}
+
+/** A path's count of the bounces of a kind, which the path may change when it is not const. **/
+template <typename S>
+MOYA_KERNEL auto & bouncesOf(S & state, bsdf::Lobe lobe) {
+    switch (lobe) {
+        case bsdf::Lobe::Diffuse:
+            return MOYA_PATH(state, diffuseBounces);
+        case bsdf::Lobe::Glossy:
+            return MOYA_PATH(state, glossyBounces);
+        case bsdf::Lobe::Specular:
+            return MOYA_PATH(state, specularBounces);
+        case bsdf::Lobe::Transmission:
+            return MOYA_PATH(state, transmissionBounces);
+    }
+    return MOYA_PATH(state, diffuseBounces);
+}
+
+/** Whether a bounce of a kind stays within that kind's depth limit. **/
+MOYA_KERNEL inline bool within(const Settings & settings, bsdf::Lobe lobe, const PathState & state) {
+    return bouncesOf(state, lobe) < limitOf(settings, lobe);
+}
+
+/** Whether a bounce of a kind stays within that kind's depth limit, and counts it. **/
+MOYA_KERNEL inline bool counted(const Settings & settings, bsdf::Lobe lobe, PathState & state) {
+    if (!within(settings, lobe, state)) {
+        return false;
+    }
+    ++bouncesOf(state, lobe);
+    return true;
 }
 
 };  // namespace v3d::moya::kernel::integrate

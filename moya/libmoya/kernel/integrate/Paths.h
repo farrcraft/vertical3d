@@ -17,10 +17,10 @@
 #include <moya/libmoya/kernel/integrate/Dimensions.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
-#include <moya/libmoya/kernel/integrate/Keeping.h>
 #include <moya/libmoya/kernel/integrate/LightSamples.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
 #include <moya/libmoya/kernel/integrate/media/Tracking.h>
+#include <moya/libmoya/kernel/integrate/opacity/Keeping.h>
 #include <moya/libmoya/kernel/integrate/PathState.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/Launch.h>
@@ -74,33 +74,6 @@ MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, s
     MOYA_PATH(state, expression) = 0U;
     MOYA_PATH(state, media) = paths.surfaces.media != 0U ? around(paths, MOYA_PATH(state, ray)) : media::Media {};
     advance(paths, state, Event {});
-}
-
-/** Whether a bounce of a kind stays within that kind's depth limit, and counts it. **/
-MOYA_KERNEL inline bool counted(const Settings & settings, bsdf::Lobe lobe, PathState & state) {
-    std::uint32_t * count = &MOYA_PATH(state, diffuseBounces);
-    std::uint32_t limit = settings.diffuseDepth;
-    switch (lobe) {
-        case bsdf::Lobe::Diffuse:
-            break;
-        case bsdf::Lobe::Glossy:
-            count = &MOYA_PATH(state, glossyBounces);
-            limit = settings.glossyDepth;
-            break;
-        case bsdf::Lobe::Specular:
-            count = &MOYA_PATH(state, specularBounces);
-            limit = settings.specularDepth;
-            break;
-        case bsdf::Lobe::Transmission:
-            count = &MOYA_PATH(state, transmissionBounces);
-            limit = settings.transmissionDepth;
-            break;
-    }
-    if (*count >= limit) {
-        return false;
-    }
-    ++*count;
-    return true;
 }
 
 /**
@@ -387,7 +360,7 @@ MOYA_KERNEL void trace(const Paths<T, X> & paths, PathState & state) {
     std::uint32_t collisions = 0;
     for (;;) {
         const geometry::Ray & ray = MOYA_PATH(state, ray);
-        const Keeping<X> filter { .surfaces = paths.surfaces,
+        const opacity::Keeping<X> filter { .surfaces = paths.surfaces,
             .textures = paths.textures,
             .ray = ray,
             .sampler = paths.sampler,

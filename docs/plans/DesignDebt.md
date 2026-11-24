@@ -55,7 +55,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [3](#step-3--the-record-who-registers-the-media-loaders) | The record: who registers the media loaders | `docs/adr` | A6 | open |
 | [4](#step-4--the-record-the-editors-path-into-moyas-scene) | The record: the editor's path into moya's scene | `docs/adr` | EV2 | open |
 | [5](#step-5--runs-that-end-and-work-that-is-lost) | Runs that end, and work that is lost | `api/render`, `vertical3d/src` | R-D1, EA-D1, EA-D3 | done |
-| [6](#step-6--wrong-pictures) | Wrong pictures | `moya/libmoya` | MR-D1, MK-D1 to MK-D5 | open |
+| [6](#step-6--wrong-pictures) | Wrong pictures | `moya/libmoya` | MR-D1, MK-D1 to MK-D5 | done |
 | [7](#step-7--picking) | Picking | `vertical3d/src` | EV-D1 to EV-D3, EV-D5 | open |
 | [8](#step-8--windows-and-the-device) | Windows and the device | `api/render`, `demos/voxel`, `vertical3d/src/view` | R-D2 to R-D4, A-D1 | open |
 | [9](#step-9--the-uis-held-items-and-menus) | The ui's held items and menus | `api/ui` | U-D1 to U-D6 | open |
@@ -227,6 +227,24 @@ refused.
 
 **Tests:** the reference renders and the oracle pass, each case fails first, and `moya/bench` is
 recorded.
+
+**State: done.** The integrator's parameters are `PathInputs`, which `Paths` extends with its
+traversal and texture access. The profiled entry point copies them whole, and `Session` builds
+them in one function. Light sampling at a surface and in a medium is one routine,
+`sampledLight()`, and each closure checks its own kind's depth limit, through `within()` beside
+`counted()` in PathState.h. MK-D2 and MK-D3 had one cause: a traversal offered each primitive to
+its filter once, at its nearest place. `primitive::nearestAccepted()` now offers the places beyond
+a refused one, and both traversals call it. `Keeping` hashes the place on the primitive too, so a
+sphere's far side draws apart from its near side. A shadow ray then takes each side a ray
+crosses once, with media or without, as a camera ray does. MK-D4 is confirmed: the
+coat and the opaque specular layer took their index against air. MK-D5 is confirmed, 95 sigmas
+apart: the dome's density is now divided by `domeStretch()`. The cut-out filters moved to
+`integrate/opacity/` to keep `integrate/` within the header limit. `compositing-denoise` changed
+by MK-D1 alone and `compositing-deep` by the cut-out fix, and both references were rendered again.
+`moya_bench` ran at AVX2, six times before and four after. In Msamples a second, the lit room
+went from 1.437 to 1.401, the textured room 0.287 to 0.289, fog 0.293 to 0.285, subsurface 0.776
+to 0.796 and hair 1.115 to 1.091. Coherent rays over the small triangles went from 11.3 to 10.8
+Mrays a second. Every change lies within the spread of the runs.
 
 ### Step 7 — Picking
 

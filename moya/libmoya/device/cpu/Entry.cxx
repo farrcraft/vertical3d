@@ -32,6 +32,7 @@
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
+#include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/integrate/Paths.h>
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
@@ -144,7 +145,7 @@ kernel::geometry::Ray into(const Traversal & traversal, const Instance & instanc
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the geometry, then the primitive
 bool meets(const Traversal & traversal, const kernel::geometry::primitive::Shear & shear, std::uint32_t geometry, std::uint32_t primitive,
-    const kernel::geometry::Ray & ray, float end, kernel::geometry::primitive::ShapeHit & hit) {
+    const kernel::geometry::Ray & ray, float start, float end, kernel::geometry::primitive::ShapeHit & hit) {
     const Geometry & held = traversal.geometries[geometry];
     const glm::vec3 * points = traversal.points.data;
     const float * times = traversal.times.data;
@@ -153,7 +154,7 @@ bool meets(const Traversal & traversal, const kernel::geometry::primitive::Shear
             kernel::geometry::primitive::TriangleHit triangle;
             if (!kernel::geometry::primitive::intersectTriangle(shear, kernel::geometry::sampleAt(held.points, points, times, primitive * 3U, ray.time),
                     kernel::geometry::sampleAt(held.points, points, times, (primitive * 3U) + 1U, ray.time),
-                    kernel::geometry::sampleAt(held.points, points, times, (primitive * 3U) + 2U, ray.time), ray.start, end, triangle)) {
+                    kernel::geometry::sampleAt(held.points, points, times, (primitive * 3U) + 2U, ray.time), start, end, triangle)) {
                 return false;
             }
             hit.distance = triangle.distance;
@@ -164,12 +165,12 @@ bool meets(const Traversal & traversal, const kernel::geometry::primitive::Shear
         case kernel::geometry::primitive::Form::FlatPoints: {
             const glm::vec3 centre = kernel::geometry::sampleAt(held.points, points, times, primitive, ray.time);
             const float radius = 0.5F * kernel::geometry::sampleAt(held.widths, traversal.widths.data, times, primitive, ray.time);
-            return held.form == kernel::geometry::primitive::Form::RoundPoints ? kernel::geometry::primitive::intersectSphere(centre, radius, ray, ray.start, end, hit) :
-                                                                      kernel::geometry::primitive::intersectFacing(centre, radius, ray, ray.start, end, hit);
+            return held.form == kernel::geometry::primitive::Form::RoundPoints ? kernel::geometry::primitive::intersectSphere(centre, radius, ray, start, end, hit) :
+                                                                      kernel::geometry::primitive::intersectFacing(centre, radius, ray, start, end, hit);
         }
         case kernel::geometry::primitive::Form::Quadric:
             return kernel::geometry::primitive::intersectQuadric(kernel::geometry::primitive::sampledQuadric(held.quadric, traversal.quadrics.data, times, ray.time), ray,
-                ray.start, end, hit);
+                start, end, hit);
         case kernel::geometry::primitive::Form::RoundLinearCurves:
         case kernel::geometry::primitive::Form::FlatLinearCurves:
         case kernel::geometry::primitive::Form::RoundCubicCurves:
@@ -180,10 +181,29 @@ bool meets(const Traversal & traversal, const kernel::geometry::primitive::Shear
                 controls[control] = kernel::geometry::sampleAt(held.controls, traversal.controls.data, times, (primitive * count) + control, ray.time);
             }
             const bool closes = traversal.ends[held.ends + primitive] != 0U;
-            return kernel::geometry::primitive::intersectCurve(held.form, controls, closes, ray, ray.start, end, hit);
+            return kernel::geometry::primitive::intersectCurve(held.form, controls, closes, ray, start, end, hit);
         }
     }
     return false;
+}
+
+/**
+ * Whether a ray meets a primitive of a geometry within [ray.start, end) at a place the search
+ * counts, and the nearest such place. A place the search refuses is passed, and the primitive's
+ * places beyond it are asked about, as nearestAccepted() says.
+ **/
+template <typename F>
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the geometry, then the primitive
+bool meetsCounted(internal::Search<F> & search, const kernel::geometry::primitive::Shear & shear, std::uint32_t geometry, std::uint32_t primitive,
+    const kernel::geometry::Ray & ray, float end, kernel::geometry::primitive::ShapeHit & hit, kernel::geometry::Hit & counted) {
+    const auto meetsFrom = [&](float from, float to, kernel::geometry::primitive::ShapeHit & out) {
+        return meets(search.traversal, shear, geometry, primitive, ray, from, to, out);
+    };
+    const auto accepts = [&](const kernel::geometry::primitive::ShapeHit & found) {
+        counted = search.hitOn(primitive, found.distance, found.uv);
+        return search.counts(counted);
+    };
+    return kernel::geometry::primitive::nearestAccepted(search.traversal.geometries[geometry].form, ray.start, end, meetsFrom, accepts, hit);
 }
 
 /** A node as it stands at a time: a still one as it is, and a moving one interpolated. **/
@@ -222,11 +242,8 @@ void nearestInGeometry(internal::Search<F> & search, const kernel::geometry::pri
     for (std::uint32_t index = 0; index < node.count[slot]; ++index) {
         const std::uint32_t primitive = search.traversal.references[leaf + index];
         kernel::geometry::primitive::ShapeHit hit;
-        if (!meets(search.traversal, shear, geometry, primitive, ray, search.closest, hit)) {
-            continue;
-        }
-        const kernel::geometry::Hit candidate = search.hitOn(primitive, hit.distance, hit.uv);
-        if (!search.counts(candidate)) {
+        kernel::geometry::Hit candidate;
+        if (!meetsCounted(search, shear, geometry, primitive, ray, search.closest, hit, candidate)) {
             continue;
         }
         search.closest = hit.distance;
@@ -310,7 +327,8 @@ bool anyInLeaf(internal::Search<F> & search, const Instance & entered, const ker
         const std::uint32_t reference = search.traversal.references[leaf + index];
         if (entered.geometry != kGroup) {
             kernel::geometry::primitive::ShapeHit hit;
-            if (meets(search.traversal, shear, entered.geometry, reference, ray, ray.end, hit) && search.counts(search.hitOn(reference, hit.distance, hit.uv))) {
+            kernel::geometry::Hit counted;
+            if (meetsCounted(search, shear, entered.geometry, reference, ray, ray.end, hit, counted)) {
                 return true;
             }
             continue;
@@ -369,25 +387,9 @@ bool anyFrom(internal::Search<F> & search, const Instance & entered, const kerne
 void profiledPaths(const ProfileParams & params, kernel::Item item) {
     const PathParams & from = params.paths;
     Tally & tally = params.tallies[(item.y * from.pixels.width) + item.x];
-    const kernel::integrate::Paths<Profiled, ProfiledTextures> paths { .pixels = from.pixels,
-        .filter = from.filter,
-        .camera = from.camera,
-        .sampler = from.sampler,
-        .traversal = Profiled { .traversal = from.traversal, .tally = &tally },
-        .textures = ProfiledTextures { .catalog = from.textures.catalog, .textures = from.textures, .tally = &tally },
-        .surfaces = from.surfaces,
-        .volumes = from.volumes,
-        .lights = from.lights,
-        .table = from.table,
-        .albedos = from.albedos,
-        .settings = from.settings,
-        .first = from.first,
-        .count = from.count,
-        .firstHits = from.firstHits,
-        .features = from.features,
-        .trail = from.trail,
-        .expressions = from.expressions,
-        .covered = from.covered };
+    const kernel::integrate::Paths<Profiled, ProfiledTextures> paths { static_cast<const kernel::integrate::PathInputs &>(from),
+        Profiled { .traversal = from.traversal, .tally = &tally },
+        ProfiledTextures { .catalog = from.textures.catalog, .textures = from.textures, .tally = &tally } };
     const std::uint64_t start = __rdtsc();
     kernel::integrate::paths(paths, item);
     tally.whole += __rdtsc() - start;
