@@ -96,7 +96,7 @@ what each changes here.
 | [3](#step-3--the-outputs) | The outputs | `moya/libmoya/ri` | — | done |
 | [4](#step-4--the-options-and-the-camera) | The options and the camera | `moya/libmoya/ri` | — | done |
 | [5](#step-5--the-attribute-state-and-its-materials) | The attribute state and its materials | `moya/libmoya/ri` | — | done |
-| [6](#step-6--the-handlers-private-implementation) | The handler's private implementation | `moya/libmoya/ri` | 0260 | open |
+| [6](#step-6--the-handlers-private-implementation) | The handler's private implementation | `moya/libmoya/ri` | 0260 | done |
 | [7](#step-7--the-session) | The session | `moya/libmoya/integrate` | 0260 | open |
 | [8](#step-8--moyas-other-headers) | moya's other headers | `moya/libmoya/{accel,geometry,light,texture}` | 0260 | open |
 | [9](#step-9--the-api-headers) | The api headers | `api/rib`, `api/ui/paint` | 0260 | open |
@@ -275,6 +275,17 @@ parts and the editor's suite pass, and the step is clean at the verify preset an
 * **The class comment stays on `SceneClient`.** It states what moya does with each request, and a
   reader of the reference needs that. Each internal class's comment states the rule that
   class keeps.
+
+**Done.** `ri::internal::State` holds the warnings, the frame, the colour configuration, the
+outputs, the attribute state and its stack, the transformations, the objects and their names, the
+materials, the lights and the deformations. It makes them in the order the handler did, so the
+options and the camera are still the scene's first objects. `SceneClient` keeps the scene, the
+logger and the function each commit calls, and holds the state by a `std::unique_ptr`, destroyed
+in its source where the state is complete. `SceneClient.h` includes the RIB requests, the log,
+the scene's handle and the scene, and no header under `internal/`. It forward-declares the state
+and `Shape`, which its private `place()` takes by reference. The whole tree builds, moya's eleven
+ctest parts and the editor's suite pass, and the step is clean at the verify preset and at every
+gate.
 
 ### Step 7 — The session
 

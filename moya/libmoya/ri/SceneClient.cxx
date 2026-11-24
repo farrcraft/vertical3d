@@ -34,6 +34,17 @@
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
 #include <api/type/Checked.h>
+#include <moya/libmoya/ri/internal/Attributes.h>
+#include <moya/libmoya/ri/internal/Frame.h>
+#include <moya/libmoya/ri/internal/Lights.h>
+#include <moya/libmoya/ri/internal/Objects.h>
+#include <moya/libmoya/ri/internal/Outputs.h>
+#include <moya/libmoya/ri/internal/State.h>
+#include <moya/libmoya/ri/internal/Transformations.h>
+#include <moya/libmoya/ri/internal/Warnings.h>
+#include <moya/libmoya/ri/internal/primitives/Deforming.h>
+#include <moya/libmoya/ri/internal/shading/Materials.h>
+#include <moya/libmoya/ri/internal/shading/Shader.h>
 #include <moya/libmoya/ri/internal/shading/Network.h>
 #include <moya/libmoya/ri/internal/primitives/Primvars.h>
 #include <moya/libmoya/ri/internal/Sampled.h>
@@ -53,6 +64,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <exception>
 #include <functional>
@@ -74,110 +86,112 @@
 namespace v3d::moya::ri {
 
 SceneClient::SceneClient(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger) :
-    scene_(scene), logger_(logger), warnings_(logger), frame_(&scene, &warnings_, logger), outputs_(&scene), made_(&scene),
-    materials_(&scene, &made_, &warnings_), lights_(&scene, &made_, &warnings_, logger), deformations_(&scene, &warnings_, logger, current_.basis) {
+    scene_(scene), logger_(logger), state_(std::make_unique<internal::State>(&scene, logger)) {
 }
+
+// the state's type is complete here, where its pointer is destroyed
+SceneClient::~SceneClient() = default;
 
 void SceneClient::frame(const std::function<void()> & committed) {
     committed_ = committed;
 }
 
 bool SceneClient::resolution(int width, int height) {
-    return frame_.resolution(width, height);
+    return state_->frame.resolution(width, height);
 }
 
 void SceneClient::format(const v3d::rib::requests::Format & request) {
-    frame_.format(request);
+    state_->frame.format(request);
 }
 
 void SceneClient::frameAspectRatio(float aspect) {
-    frame_.frameAspectRatio(aspect);
+    state_->frame.frameAspectRatio(aspect);
 }
 
 void SceneClient::screenWindow(const v3d::rib::requests::ScreenWindow & request) {
-    frame_.screenWindow(request);
+    state_->frame.screenWindow(request);
 }
 
 void SceneClient::cropWindow(const v3d::rib::requests::CropWindow & request) {
-    frame_.cropWindow(request);
+    state_->frame.cropWindow(request);
 }
 
 void SceneClient::projection(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    frame_.projection(name, parameters);
+    state_->frame.projection(name, parameters);
 }
 
 void SceneClient::clipping(const v3d::rib::requests::Clipping & request) {
-    frame_.clipping(request);
+    state_->frame.clipping(request);
 }
 
 void SceneClient::depthOfField(const v3d::rib::requests::DepthOfField & request) {
-    frame_.depthOfField(request);
+    state_->frame.depthOfField(request);
 }
 
 void SceneClient::shutter(const v3d::rib::requests::Shutter & request) {
-    frame_.shutter(request);
+    state_->frame.shutter(request);
 }
 
 void SceneClient::pixelSamples(const glm::uvec2 & samples) {
-    frame_.pixelSamples(samples);
+    state_->frame.pixelSamples(samples);
 }
 
 void SceneClient::pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) {
-    frame_.pixelFilter(filter, xwidth, ywidth);
+    state_->frame.pixelFilter(filter, xwidth, ywidth);
 }
 
 void SceneClient::pixelVariance(float variation) {
-    frame_.pixelVariance(variation);
+    state_->frame.pixelVariance(variation);
 }
 
 void SceneClient::display(const v3d::rib::requests::Display & request, const v3d::rib::ParameterList & parameters) {
-    warnings_.unread("Display", "", parameters, {});
-    outputs_.display(request);
+    state_->warnings.unread("Display", "", parameters, {});
+    state_->outputs.display(request);
 }
 
 void SceneClient::displayChannel(const v3d::rib::requests::DisplayChannel & request,
     const v3d::rib::ParameterList & parameters) {
-    if (!outputs_.declare(request, parameters)) {
-        warnings_.once("display channel", "a DisplayChannel that declares no name makes no channel");
+    if (!state_->outputs.declare(request, parameters)) {
+        state_->warnings.once("display channel", "a DisplayChannel that declares no name makes no channel");
     }
 }
 
 void SceneClient::displayFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
-    frame_.displayFilter(request, parameters);
+    state_->frame.displayFilter(request, parameters);
 }
 
 void SceneClient::imager(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    frame_.imager(name, parameters);
+    state_->frame.imager(name, parameters);
 }
 
 void SceneClient::sampleFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     if (request.type != "PxrCryptomatte") {
-        warnings_.once("sample filter " + request.type, "the sample filter " + request.type + " is not one moya reads, so it changes nothing");
+        state_->warnings.once("sample filter " + request.type, "the sample filter " + request.type + " is not one moya reads, so it changes nothing");
         return;
     }
-    if (!outputs_.cryptomatte(parameters)) {
-        warnings_.once("cryptomatte layer", "a PxrCryptomatte layer other than Name, Material or Path makes no output");
+    if (!state_->outputs.cryptomatte(parameters)) {
+        state_->warnings.once("cryptomatte layer", "a PxrCryptomatte layer other than Name, Material or Path makes no output");
     }
 }
 
 void SceneClient::option(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    frame_.option(name, parameters);
+    state_->frame.option(name, parameters);
 }
 
 void SceneClient::hider(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    frame_.hider(name, parameters);
+    state_->frame.hider(name, parameters);
 }
 
 void SceneClient::makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) {
     texture::Making making;
     for (const auto & [given, wrap] : { std::pair { &request.swrap, &making.swrap }, std::pair { &request.twrap, &making.twrap } }) {
         if (!texture::wrapNamed(*given, wrap)) {
-            warnings_.once("texture wrap " + *given + " " + request.texture,
+            state_->warnings.once("texture wrap " + *given + " " + request.texture,
                 "MakeTexture's wrap mode " + *given + " is not one RI names, so " + request.texture + " is made with black");
         }
     }
     if (!v3d::rib::filterNamed(request.filter, &making.filter)) {
-        warnings_.once("texture filter " + request.filter + " " + request.texture,
+        state_->warnings.once("texture filter " + request.filter + " " + request.texture,
             "MakeTexture's filter " + request.filter + " is not one RI names, so " + request.texture + " is made with the box");
     }
     making.width = glm::vec2(request.swidth, request.twidth);
@@ -185,42 +199,42 @@ void SceneClient::makeTexture(const v3d::rib::requests::MakeTexture & request, c
         making.colourSpace = parameters.string("colorspace");
     }
     try {
-        if (!colours_) {
-            colours_.emplace();
+        if (!state_->colours) {
+            state_->colours.emplace();
         }
-        texture::make(request.picture, request.texture, making, *colours_, logger_);
+        texture::make(request.picture, request.texture, making, *state_->colours, logger_);
     } catch (const std::exception & error) {
         logger_->get()->error("the texture {} cannot be made from {}: {}", request.texture, request.picture, error.what());
     }
 }
 
 void SceneClient::frameBegin(int frame) {
-    frame_.frameBegin(frame);
+    state_->frame.frameBegin(frame);
 }
 
 void SceneClient::worldBegin() {
-    frame_.worldBegin(transformations_.worldBegin());
+    state_->frame.worldBegin(state_->transformations.worldBegin());
 
     // a new world replaces everything the world before it made
-    made_.clear();
-    lights_.clear();
-    objects_.clear();
-    current_.lights.clear();
-    internal::shading::Materials::reshade(&current_);
-    worldAttributes_ = attributes_.size();
-    world_ = true;
+    state_->made.clear();
+    state_->lights.clear();
+    state_->objects.clear();
+    state_->current.lights.clear();
+    internal::shading::Materials::reshade(&state_->current);
+    state_->worldAttributes = state_->attributes.size();
+    state_->world = true;
 }
 
 void SceneClient::worldEnd() {
     // a block the world opened ends with it, so no object of this world reaches the next
-    if (attributes_.size() > worldAttributes_) {
-        warnings_.once("open at WorldEnd", "an AttributeBegin or ObjectBegin left open at WorldEnd ends there");
-        current_ = attributes_[worldAttributes_];
-        transformations_.restore(current_.transformation);
-        attributes_.erase(attributes_.begin() + static_cast<std::ptrdiff_t>(worldAttributes_), attributes_.end());
+    if (state_->attributes.size() > state_->worldAttributes) {
+        state_->warnings.once("open at WorldEnd", "an AttributeBegin or ObjectBegin left open at WorldEnd ends there");
+        state_->current = state_->attributes[state_->worldAttributes];
+        state_->transformations.restore(state_->current.transformation);
+        state_->attributes.erase(state_->attributes.begin() + static_cast<std::ptrdiff_t>(state_->worldAttributes), state_->attributes.end());
     }
-    lights_.finish();
-    world_ = false;
+    state_->lights.finish();
+    state_->world = false;
     scene_.commit();
     if (committed_) {
         committed_();
@@ -228,65 +242,65 @@ void SceneClient::worldEnd() {
 }
 
 void SceneClient::attributeBegin() {
-    current_.transformation = transformations_.current();
-    attributes_.push_back(current_);
+    state_->current.transformation = state_->transformations.current();
+    state_->attributes.push_back(state_->current);
 }
 
 void SceneClient::attributeEnd() {
-    if (attributes_.empty()) {
+    if (state_->attributes.empty()) {
         return;
     }
-    current_ = attributes_.back();
-    attributes_.pop_back();
-    transformations_.restore(current_.transformation);
+    state_->current = state_->attributes.back();
+    state_->attributes.pop_back();
+    state_->transformations.restore(state_->current.transformation);
 }
 
 void SceneClient::transformBegin() {
-    transformations_.push();
+    state_->transformations.push();
 }
 
 void SceneClient::transformEnd() {
-    transformations_.pop();
+    state_->transformations.pop();
 }
 
 void SceneClient::identity() {
-    transformations_.replace(glm::mat4(1.0F));
+    state_->transformations.replace(glm::mat4(1.0F));
 }
 
 void SceneClient::transform(const glm::mat4x4 & matrix) {  // NOLINT(build/include_what_you_use)
-    transformations_.replace(matrix);
+    state_->transformations.replace(matrix);
 }
 
 void SceneClient::concatTransform(const glm::mat4x4 & matrix) {
-    transformations_.concat(matrix);
+    state_->transformations.concat(matrix);
 }
 
 void SceneClient::translate(float dx, float dy, float dz) {
-    transformations_.concat(glm::translate(glm::mat4(1.0F), glm::vec3(dx, dy, dz)));
+    state_->transformations.concat(glm::translate(glm::mat4(1.0F), glm::vec3(dx, dy, dz)));
 }
 
 // RiRotate takes its angle in degrees and glm takes radians
 void SceneClient::rotate(float angle, const glm::vec3 & axis) {
-    transformations_.concat(glm::rotate(glm::mat4(1.0F), glm::radians(angle), axis));
+    state_->transformations.concat(glm::rotate(glm::mat4(1.0F), glm::radians(angle), axis));
 }
 
 void SceneClient::scale(float sx, float sy, float sz) {
-    transformations_.concat(glm::scale(glm::mat4(1.0F), glm::vec3(sx, sy, sz)));
+    state_->transformations.concat(glm::scale(glm::mat4(1.0F), glm::vec3(sx, sy, sz)));
 }
 
 void SceneClient::motionBegin(const std::vector<float> & times) {
-    transformations_.motionBegin(times);
-    deformations_.clear();
+    state_->transformations.motionBegin(times);
+    state_->deformations.clear();
 }
 
 void SceneClient::motionEnd() {
-    if (!transformations_.inMotion()) {
+    if (!state_->transformations.inMotion()) {
         return;
     }
     // a deforming primitive's poses become samples of its prototype, one at each of the block's
     // times
-    deformations_.end(transformations_.times());
-    transformations_.motionEnd();
+    state_->deformations.end(state_->transformations.times());
+    state_->transformations.motionEnd();
 }
 
 void SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
@@ -294,10 +308,10 @@ void SceneClient::attribute(const std::string & name, const v3d::rib::ParameterL
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
         { "shade", { "intersectpriority" } } };
     const auto read = kRead.find(name);
-    warnings_.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
+    state_->warnings.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
     if (name == "identifier" && parameters.has("name")) {
-        current_.name = parameters.string("name");
+        state_->current.name = parameters.string("name");
     }
     if (name == "displacementbound" && parameters.has("sphere")) {
         displacementBound(parameters);
@@ -306,9 +320,10 @@ void SceneClient::attribute(const std::string & name, const v3d::rib::ParameterL
         const float given = parameters.number("intersectpriority", 0.0F);
         const std::optional<std::int32_t> priority = v3d::type::toInteger(given, {.minimum = -2000000000, .maximum = 2000000000});
         if (!priority) {
-            warnings_.once("priority " + std::to_string(given), "an intersection priority of " + std::to_string(given) + " is beyond what an integer holds, and is not used");
+            state_->warnings.once("priority " + std::to_string(given),
+                "an intersection priority of " + std::to_string(given) + " is beyond what an integer holds, and is not used");
         } else {
-            current_.priority = *priority;
+            state_->current.priority = *priority;
         }
     }
 }
@@ -316,7 +331,7 @@ void SceneClient::attribute(const std::string & name, const v3d::rib::ParameterL
 void SceneClient::displacementBound(const v3d::rib::ParameterList & parameters) {
     const float radius = parameters.number("sphere", 0.0F);
     if (!std::isfinite(radius) || radius < 0.0F) {
-        warnings_.once("bound " + std::to_string(radius), "a displacement bound of " + std::to_string(radius) + " is not a distance, and is not used");
+        state_->warnings.once("bound " + std::to_string(radius), "a displacement bound of " + std::to_string(radius) + " is not a distance, and is not used");
         return;
     }
     // the bound is stated in object space or the space it names, and a subdivision surface holds
@@ -324,38 +339,38 @@ void SceneClient::displacementBound(const v3d::rib::ParameterList & parameters) 
     // bound still holds the surface
     const std::vector<std::string> & named = parameters.strings("coordinatesystem");
     const std::string space = named.empty() ? std::string("object") : named.front();
-    const glm::mat4 & object = transformations_.current().matrices.front();
-    std::optional<glm::mat4> toWorld = transformations_.toWorld(space);
+    const glm::mat4 & object = state_->transformations.current().matrices.front();
+    std::optional<glm::mat4> toWorld = state_->transformations.toWorld(space);
     if (!toWorld) {
-        warnings_.once("bound space " + space, "the displacement bound's space \"" + space + "\" was not named, so object space is used");
+        state_->warnings.once("bound space " + space, "the displacement bound's space \"" + space + "\" was not named, so object space is used");
         toWorld = object;
     }
     const glm::mat3 linear(glm::inverse(object) * *toWorld);
-    current_.displacementBound = radius * std::max({ glm::length(linear[0]), glm::length(linear[1]), glm::length(linear[2]) });
+    state_->current.displacementBound = radius * std::max({ glm::length(linear[0]), glm::length(linear[1]), glm::length(linear[2]) });
 }
 
 std::string SceneClient::nameFor(const std::string & kind, const std::string & request) {
-    return made_.name(kind, request, current_.name);
+    return state_->made.name(kind, request, state_->current.name);
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the thing, then what becomes of it
 bool SceneClient::inWorld(const std::string & thing, const std::string & outcome) {
-    if (!world_) {
-        warnings_.once(thing + " outside", thing + " outside WorldBegin and WorldEnd " + outcome);
+    if (!state_->world) {
+        state_->warnings.once(thing + " outside", thing + " outside WorldBegin and WorldEnd " + outcome);
     }
-    return world_;
+    return state_->world;
 }
 
 void SceneClient::place(const internal::primitives::Shape & shape) {
     if (!inWorld("a primitive", "is not drawn")) {
         return;
     }
-    const scene::Handle prototype = made_.make(shape.kind, nameFor(shape.kind, shape.request));
+    const scene::Handle prototype = state_->made.make(shape.kind, nameFor(shape.kind, shape.request));
     for (const auto & [name, value] : shape.parameters) {
         scene_.set(prototype, name, value);
     }
     if (shape.kind == "subdivision") {
-        scene_.set(prototype, "displacementBound", scene::Value::number(current_.displacementBound));
+        scene_.set(prototype, "displacementBound", scene::Value::number(state_->current.displacementBound));
     }
 
     // the request's other parameters are primvars, unless the kind holds one of the name
@@ -367,102 +382,102 @@ void SceneClient::place(const internal::primitives::Shape & shape) {
     internal::primitives::declare(&scene_, prototype, shape.primvars, except, false);
 
     // the first pose of a deforming primitive, whose later poses add samples to it
-    if (transformations_.inMotion()) {
-        deformations_.begin(prototype, shape);
+    if (state_->transformations.inMotion()) {
+        state_->deformations.begin(prototype, shape);
     }
 
-    const bool inObject = current_.group.valid();
+    const bool inObject = state_->current.group.valid();
     instance(prototype, nameFor("instance", shape.request), !inObject);
 
-    if (current_.area && !inObject) {
-        lights_.glow(prototype, current_.area->light, current_.area->name, current_.area->parameters, transformations_.current());
+    if (state_->current.area && !inObject) {
+        state_->lights.glow(prototype, state_->current.area->light, state_->current.area->name, state_->current.area->parameters, state_->transformations.current());
     }
 }
 
 scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::string & name, bool lit) {
-    const scene::Handle placed = made_.make("instance", name);
+    const scene::Handle placed = state_->made.make("instance", name);
     scene_.set(placed, "prototype", scene::Value::handle(prototype));
-    transformations_.current().set(&scene_, placed, "transform", logger_);
-    scene_.set(placed, "doubleSided", scene::Value::integer(current_.twoSided ? 1 : 0));
-    if (current_.priority != 0) {
-        scene_.set(placed, "priority", scene::Value::integer(current_.priority));
+    state_->transformations.current().set(&scene_, placed, "transform", logger_);
+    scene_.set(placed, "doubleSided", scene::Value::integer(state_->current.twoSided ? 1 : 0));
+    if (state_->current.priority != 0) {
+        scene_.set(placed, "priority", scene::Value::integer(state_->current.priority));
     }
-    if (current_.group.valid()) {
+    if (state_->current.group.valid()) {
         // an object's geometry takes the material in force where the object is placed
-        scene_.set(placed, "group", scene::Value::handle(current_.group));
+        scene_.set(placed, "group", scene::Value::handle(state_->current.group));
     } else {
-        scene_.set(placed, "material", scene::Value::handle(materials_.material(current_)));
+        scene_.set(placed, "material", scene::Value::handle(state_->materials.material(state_->current)));
     }
     if (lit) {
-        lights_.lit(placed, current_.lights);
+        state_->lights.lit(placed, state_->current.lights);
     }
     return placed;
 }
 
 void SceneClient::coordinateSystem(const std::string & space) {
-    transformations_.name(space);
+    state_->transformations.name(space);
 }
 
 void SceneClient::coordSysTransform(const std::string & space) {
-    if (!transformations_.use(space)) {
-        warnings_.once("space " + space, "the space \"" + space + "\" was not named, so CoordSysTransform changes nothing");
+    if (!state_->transformations.use(space)) {
+        state_->warnings.once("space " + space, "the space \"" + space + "\" was not named, so CoordSysTransform changes nothing");
     }
 }
 
 void SceneClient::color(const glm::vec3 & value) {
-    current_.colour = value;
-    internal::shading::Materials::reshade(&current_);
+    state_->current.colour = value;
+    internal::shading::Materials::reshade(&state_->current);
 }
 
 void SceneClient::opacity(const glm::vec3 & value) {
-    current_.opacity = value;
-    internal::shading::Materials::reshade(&current_);
+    state_->current.opacity = value;
+    internal::shading::Materials::reshade(&state_->current);
 }
 
 void SceneClient::sides(int count) {
-    current_.twoSided = count == 2;
+    state_->current.twoSided = count == 2;
 }
 
 void SceneClient::basis(const v3d::rib::requests::Basis & request) {
     std::string name = v3d::rib::basisName(request.v);
     if (name.empty()) {
-        warnings_.once("basis", "moya's curves take a basis RI names, so a basis of its own numbers is taken as bezier");
+        state_->warnings.once("basis", "moya's curves take a basis RI names, so a basis of its own numbers is taken as bezier");
         name = "bezier";
     }
-    current_.basis = name;
+    state_->current.basis = name;
 }
 
 void SceneClient::surface(const std::string & name, const v3d::rib::ParameterList & parameters) {
     if (name.empty()) {
         return;
     }
-    current_.surface = internal::shading::Shader { .name = name, .parameters = parameters };
-    current_.network.clear();
-    internal::shading::Materials::reshade(&current_);
+    state_->current.surface = internal::shading::Shader { .name = name, .parameters = parameters };
+    state_->current.network.clear();
+    internal::shading::Materials::reshade(&state_->current);
 }
 
 void SceneClient::pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     if (request.type.empty()) {
         return;
     }
-    current_.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = false });
-    internal::shading::Materials::reshade(&current_);
+    state_->current.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = false });
+    internal::shading::Materials::reshade(&state_->current);
 }
 
 void SceneClient::bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     if (request.type.empty()) {
         return;
     }
-    current_.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = true });
-    internal::shading::Materials::reshade(&current_);
+    state_->current.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = true });
+    internal::shading::Materials::reshade(&state_->current);
 }
 
 void SceneClient::displacement(const std::string & name, const v3d::rib::ParameterList & parameters) {
     if (name.empty()) {
         return;
     }
-    current_.displacement = internal::shading::Shader { .name = name, .parameters = parameters };
-    internal::shading::Materials::reshade(&current_);
+    state_->current.displacement = internal::shading::Shader { .name = name, .parameters = parameters };
+    internal::shading::Materials::reshade(&state_->current);
 }
 
 void SceneClient::lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
@@ -472,24 +487,24 @@ void SceneClient::lightSource(const v3d::rib::requests::LightSource & request, c
     if (!inWorld("a light", "makes no light")) {
         return;
     }
-    const std::string name = current_.lightName(request.handle);
-    if (lights_.source(request, parameters, name, transformations_.current())) {
-        current_.lights.insert(request.handle);
+    const std::string name = state_->current.lightName(request.handle);
+    if (state_->lights.source(request, parameters, name, state_->transformations.current())) {
+        state_->current.lights.insert(request.handle);
     }
 }
 
 void SceneClient::areaLightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
     if (request.shader.empty()) {
-        current_.area.reset();
+        state_->current.area.reset();
         return;
     }
     if (request.shader != "arealight") {
         // another area light is a shader written for RI, which moya does not run
-        warnings_.once("area light " + request.shader, "moya runs no area light shader \"" + request.shader + "\", so it changes nothing");
-        current_.area.reset();
+        state_->warnings.once("area light " + request.shader, "moya runs no area light shader \"" + request.shader + "\", so it changes nothing");
+        state_->current.area.reset();
         return;
     }
-    current_.area = internal::shading::Shader { .name = current_.lightName(request.handle), .parameters = parameters, .light = request.shader };
+    state_->current.area = internal::shading::Shader { .name = state_->current.lightName(request.handle), .parameters = parameters, .light = request.shader };
 }
 
 void SceneClient::light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
@@ -499,29 +514,29 @@ void SceneClient::light(const v3d::rib::requests::LightSource & request, const v
     if (!inWorld("a light", "makes no light")) {
         return;
     }
-    const std::string name = current_.lightName(request.handle);
+    const std::string name = state_->current.lightName(request.handle);
     if (request.shader == "PxrMeshLight") {
-        current_.area = internal::shading::Shader { .name = name, .parameters = parameters, .light = request.shader };
+        state_->current.area = internal::shading::Shader { .name = name, .parameters = parameters, .light = request.shader };
         return;
     }
-    if (lights_.renderman(request, parameters, name, transformations_.current())) {
-        current_.lights.insert(request.handle);
+    if (state_->lights.renderman(request, parameters, name, state_->transformations.current())) {
+        state_->current.lights.insert(request.handle);
     }
 }
 
 void SceneClient::illuminate(const std::string & handle, bool on) {
-    if (!lights_.named(handle)) {
+    if (!state_->lights.named(handle)) {
         return;
     }
     if (on) {
-        current_.lights.insert(handle);
+        state_->current.lights.insert(handle);
     } else {
-        current_.lights.erase(handle);
+        state_->current.lights.erase(handle);
     }
 }
 
 v3d::rib::Handler* SceneClient::deformation() {
-    return &deformations_;
+    return &state_->deformations;
 }
 
 void SceneClient::polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) {
@@ -537,7 +552,7 @@ void SceneClient::sphere(const v3d::rib::requests::Sphere & request, const v3d::
 }
 
 void SceneClient::curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::curves(request, parameters, current_.basis));
+    place(internal::primitives::Shapes::curves(request, parameters, state_->current.basis));
 }
 
 void SceneClient::points(unsigned int count, const v3d::rib::ParameterList & parameters) {
@@ -570,17 +585,17 @@ void SceneClient::torus(const v3d::rib::requests::Torus & request, const v3d::ri
 }
 
 void SceneClient::subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::subdivision(request, parameters, &warnings_));
+    place(internal::primitives::Shapes::subdivision(request, parameters, &state_->warnings));
 }
 
 void SceneClient::volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) {
-    const std::optional<internal::primitives::Grids> grids = internal::primitives::openVdbGrids(request, parameters, &warnings_);
+    const std::optional<internal::primitives::Grids> grids = internal::primitives::openVdbGrids(request, parameters, &state_->warnings);
     if (!grids || !inWorld("a primitive", "is not drawn")) {
         return;
     }
     std::vector<scene::Handle> fields;
     for (const std::string & name : grids->names) {
-        const scene::Handle field = made_.make("openVDBAsset", made_.unique("openVDBAsset", name));
+        const scene::Handle field = state_->made.make("openVDBAsset", state_->made.unique("openVDBAsset", name));
         scene_.set(field, "filePath", scene::Value::string(grids->file));
         scene_.set(field, "fieldName", scene::Value::string(name));
         fields.push_back(field);
@@ -591,30 +606,30 @@ void SceneClient::volume(const v3d::rib::requests::Volume & request, const v3d::
 
 void SceneClient::objectBegin(const std::string & handle) {
     inWorld("an object", "is not kept");
-    current_.transformation = transformations_.current();
-    attributes_.push_back(current_);
-    const scene::Handle group = made_.make("group", made_.unique("group", current_.name.empty() ? "object " + handle : current_.name));
-    objects_[handle] = group;
-    transformations_.reset();
-    current_.group = group;
+    state_->current.transformation = state_->transformations.current();
+    state_->attributes.push_back(state_->current);
+    const scene::Handle group = state_->made.make("group", state_->made.unique("group", state_->current.name.empty() ? "object " + handle : state_->current.name));
+    state_->objects[handle] = group;
+    state_->transformations.reset();
+    state_->current.group = group;
 }
 
 void SceneClient::objectEnd() {
-    if (attributes_.empty() || !current_.group.valid()) {
+    if (state_->attributes.empty() || !state_->current.group.valid()) {
         return;
     }
-    current_ = attributes_.back();
-    attributes_.pop_back();
-    transformations_.restore(current_.transformation);
+    state_->current = state_->attributes.back();
+    state_->attributes.pop_back();
+    state_->transformations.restore(state_->current.transformation);
 }
 
 void SceneClient::objectInstance(const std::string & handle) {
-    const auto found = objects_.find(handle);
-    if (found == objects_.end()) {
-        warnings_.once("object " + handle, "ObjectInstance names the object " + handle + ", which no ObjectBegin made");
+    const auto found = state_->objects.find(handle);
+    if (found == state_->objects.end()) {
+        state_->warnings.once("object " + handle, "ObjectInstance names the object " + handle + ", which no ObjectBegin made");
         return;
     }
-    instance(found->second, nameFor("instance", "object " + handle), !current_.group.valid());
+    instance(found->second, nameFor("instance", "object " + handle), !state_->current.group.valid());
 }
 
 };  // namespace v3d::moya::ri

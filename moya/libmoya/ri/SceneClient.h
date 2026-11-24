@@ -31,25 +31,11 @@
 #include <api/rib/requests/SubdivisionMesh.h>
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/ri/internal/Attributes.h>
-#include <moya/libmoya/ri/internal/primitives/Deforming.h>
-#include <moya/libmoya/ri/internal/Frame.h>
-#include <moya/libmoya/ri/internal/Lights.h>
-#include <moya/libmoya/ri/internal/shading/Materials.h>
-#include <moya/libmoya/ri/internal/Objects.h>
-#include <moya/libmoya/ri/internal/Outputs.h>
-#include <moya/libmoya/ri/internal/primitives/Shape.h>
-#include <moya/libmoya/ri/internal/Transformations.h>
-#include <moya/libmoya/ri/internal/Warnings.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 
-#include <cstddef>
-#include <cstdint>
 #include <functional>
-#include <map>
-#include <optional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -59,6 +45,14 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::ri {
+
+namespace internal {
+struct State;
+};  // namespace internal
+
+namespace internal::primitives {
+struct Shape;
+};  // namespace internal::primitives
 
 /**
  * Fills moya's retained scene from RI requests. It keeps RI's graphics state, and creates and
@@ -137,6 +131,7 @@ class SceneClient final : public v3d::rib::Handler {
     SceneClient(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger);
     SceneClient(const SceneClient &) = delete;
     SceneClient & operator=(const SceneClient &) = delete;
+    ~SceneClient() override;
 
     /** What is called after each frame is committed. An empty function calls nothing. **/
     void frame(const std::function<void()> & committed);
@@ -347,28 +342,9 @@ class SceneClient final : public v3d::rib::Handler {
     scene::Scene & scene_;
     boost::shared_ptr<v3d::log::Logger> logger_;
     std::function<void()> committed_;
-    internal::Warnings warnings_;
-    internal::Frame frame_;
 
-    /** The built-in colour configuration textures are made in, made with the first texture. **/
-    std::optional<colour::Config> colours_;
-
-    internal::Outputs outputs_;
-
-    internal::Attributes current_;
-    std::vector<internal::Attributes> attributes_;
-    // how deep the attribute stack was at WorldBegin, which WorldEnd unwinds it to
-    std::size_t worldAttributes_ { 0 };
-    internal::Transformations transformations_;
-
-    bool world_ { false };
-    internal::Objects made_;
-    internal::shading::Materials materials_;
-    internal::Lights lights_;
-    std::map<std::string, scene::Handle> objects_;
-
-    /** Takes the later poses of a deforming primitive. **/
-    internal::primitives::Deforming deformations_;
+    /** RI's graphics state, and the parts that make each kind of request's scene objects. **/
+    std::unique_ptr<internal::State> state_;
 };
 
 };  // namespace v3d::moya::ri
