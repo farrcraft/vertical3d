@@ -39,7 +39,7 @@ MS-D1 to MS-D3 were fixed by step 3 of HeaderBoundaries, which moved the code th
 | [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md) | How a failure is reported: thrown, returned in a value, or logged | [1](#step-1--the-record-how-a-failure-is-reported) |
 | [ADR-0262](../adr/engine/0262-loop-the-engine-holds-a-games-pause.md) | Who pauses a game: the engine or the game | [2](#step-2--the-record-who-pauses-a-game) |
 | [ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Who registers the media loaders | [3](#step-3--the-record-who-registers-the-media-loaders) |
-| — | How the editor's scene reaches moya's | [4](#step-4--the-record-the-editors-path-into-moyas-scene) |
+| [ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | How the editor's scene reaches moya's | [4](#step-4--the-record-the-editors-path-into-moyas-scene) |
 
 Each record step researches how established projects make the choice, and the owner chooses among
 the options before the record is drafted. Its number is taken when it is drafted.
@@ -53,7 +53,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [1](#step-1--the-record-how-a-failure-is-reported) | The record: how a failure is reported | `docs/adr` | X3 | done |
 | [2](#step-2--the-record-who-pauses-a-game) | The record: who pauses a game | `docs/adr` | A2 | done |
 | [3](#step-3--the-record-who-registers-the-media-loaders) | The record: who registers the media loaders | `docs/adr` | A6 | done |
-| [4](#step-4--the-record-the-editors-path-into-moyas-scene) | The record: the editor's path into moya's scene | `docs/adr` | EV2 | open |
+| [4](#step-4--the-record-the-editors-path-into-moyas-scene) | The record: the editor's path into moya's scene | `docs/adr` | EV2 | done |
 | [5](#step-5--runs-that-end-and-work-that-is-lost) | Runs that end, and work that is lost | `api/render`, `vertical3d/src` | R-D1, EA-D1, EA-D3 | done |
 | [6](#step-6--wrong-pictures) | Wrong pictures | `moya/libmoya` | MR-D1, MK-D1 to MK-D5 | done |
 | [7](#step-7--picking) | Picking | `vertical3d/src` | EV-D1 to EV-D3, EV-D5 | done |
@@ -206,6 +206,12 @@ export (EV2). Each RI feature then has three implementations.
 * **The editor translates on its own, kept in step by a test.** Blender's Cycles syncs from
   Blender's scene by code of its own, apart from any exporter. RenderMan for Maya translates
   Maya's scene directly, not through RIB. `SceneTranslatorTest` pins the two paths together.
+
+**State: done.**
+[ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
+chooses a fourth option. Each client keeps its own walk, and moya offers typed builders for the
+ideas every client writes: lights, a camera from a lens, an output from a file name, a mesh and
+curves. The RIB client, the translator and a later Hydra delegate call them.
 
 ### Step 5 — Runs that end, and work that is lost
 
@@ -472,8 +478,21 @@ where they expected the throw. Every other suite passes unchanged.
 
 ### Step 21 — The editor's path into moya's scene
 
-`render::SceneTranslator` reaches moya's scene by the path step 4's record chooses. The rules it
-repeats today live once. `SceneTranslatorTest` keeps passing.
+moya gains the builders
+[ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
+decides, and the RIB client and `render::SceneTranslator` both call them.
+
+* **The builders.** A point, spot and distant light each come from their terms, and a camera
+  from a lens. The options come from a size and a sample count, an output from a file name, and a
+  mesh and curves from their points. offline/Scene.md gains a section that states them.
+* **The RIB client** calls them from `Lights`, `Frame`, `Outputs` and `Shapes`, and its suites
+  and moya's reference renders pass unchanged.
+* **The translator** calls them in place of its own mapping. Its walk and its diff stay its own.
+* **The editor's copies.** The mesh triangulation and the curve runs that the RIB exporter and
+  the translator each write become one helper in `vertical3d/src/render`.
+
+**Tests:** `SceneTranslatorTest` and the delegate's picture test pass unchanged, and each builder
+has a case of its own.
 
 ### Step 22 — Games
 

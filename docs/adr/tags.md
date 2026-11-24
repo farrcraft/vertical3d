@@ -253,6 +253,7 @@ reported, so the table lists only tags in use.
 | [0254](offline/0254-offline-first-pictures-are-coarse-then-passes-grow.md) | Offline: first pictures are coarse, then passes grow |
 | [0255](offline/0255-offline-each-picture-is-denoised-once-it-holds-enough-samples.md) | Offline: each picture is denoised once it holds enough samples |
 | [0256](editor/0256-editor-a-rendered-view-has-its-own-session-and-raster-depth.md) | Editor: a rendered view has its own session and raster depth |
+| [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 
 ### files
 
@@ -314,6 +315,7 @@ reported, so the table lists only tags in use.
 | [0242](offline/0242-offline-media-follow-usdvols-volumes-and-fields.md) | Offline: media follow UsdVol's volumes and fields |
 | [0243](offline/0243-offline-nested-media-are-resolved-by-instance-priority.md) | Offline: nested media are resolved by instance priority |
 | [0247](offline/0247-offline-hair-scatters-by-chiangs-model.md) | Offline: hair scatters by Chiang's model |
+| [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 
 ### lighting
 
@@ -461,6 +463,7 @@ reported, so the table lists only tags in use.
 | [0254](offline/0254-offline-first-pictures-are-coarse-then-passes-grow.md) | Offline: first pictures are coarse, then passes grow |
 | [0255](offline/0255-offline-each-picture-is-denoised-once-it-holds-enough-samples.md) | Offline: each picture is denoised once it holds enough samples |
 | [0256](editor/0256-editor-a-rendered-view-has-its-own-session-and-raster-depth.md) | Editor: a rendered view has its own session and raster depth |
+| [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 
 ### particles
 

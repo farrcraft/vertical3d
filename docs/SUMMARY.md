@@ -264,6 +264,7 @@
     - [ADR-0253: Offline: a render is a session that takes edits between passes](adr/offline/0253-offline-a-render-is-a-session-that-takes-edits-between-passes.md)
     - [ADR-0254: Offline: first pictures are coarse, then passes grow](adr/offline/0254-offline-first-pictures-are-coarse-then-passes-grow.md)
     - [ADR-0255: Offline: each picture is denoised once it holds enough samples](adr/offline/0255-offline-each-picture-is-denoised-once-it-holds-enough-samples.md)
+    - [ADR-0264: Offline: each client walks its source into shared builders](adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)
