@@ -86,6 +86,7 @@ reported, so the table lists only tags in use.
 | [0117](engine/0117-apps-the-game-shell-is-an-object-an-app-holds.md) | Apps: the game shell is an object an app holds |
 | [0163](engine/0163-apps-a-picture-is-taken-by-the-app-from-its-command-line.md) | Apps: a picture is taken by the app from its command line |
 | [0220](editor/0220-editor-a-headless-run-is-a-console-program-of-its-own.md) | Editor: a headless run is a console program of its own |
+| [0262](engine/0262-loop-the-engine-holds-a-games-pause.md) | Loop: the engine holds a game's pause |
 
 ### assets
 
@@ -289,6 +290,7 @@ reported, so the table lists only tags in use.
 | [0081](engine/0081-input-key-events-and-commands-are-separate.md) | Input: key events and commands are separate |
 | [0090](engine/0090-input-commands-are-handled-through-one-registry.md) | Input: commands are handled through one registry |
 | [0133](engine/0133-input-the-most-specific-chord-wins-a-key.md) | Input: the most specific chord wins a key |
+| [0262](engine/0262-loop-the-engine-holds-a-games-pause.md) | Loop: the engine holds a game's pause |
 
 ### interchange
 
@@ -345,6 +347,7 @@ reported, so the table lists only tags in use.
 | ADR | Decision |
 |---|---|
 | [0032](engine/0032-loop-fixed-step-simulation-variable-rate-rendering.md) | Loop: fixed-step simulation, variable-rate rendering |
+| [0262](engine/0262-loop-the-engine-holds-a-games-pause.md) | Loop: the engine holds a game's pause |
 
 ### memory
 
@@ -545,6 +548,7 @@ reported, so the table lists only tags in use.
 | ADR | Decision |
 |---|---|
 | [0130](ui/0130-shell-games-share-one-designed-shell-with-their-own-accent.md) | Shell: games share one designed shell with their own accent |
+| [0262](engine/0262-loop-the-engine-holds-a-games-pause.md) | Loop: the engine holds a game's pause |
 
 ### skinning
 

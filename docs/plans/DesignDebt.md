@@ -37,7 +37,7 @@ MS-D1 to MS-D3 were fixed by step 3 of HeaderBoundaries, which moved the code th
 | ADR | Decides | Step |
 |---|---|---|
 | [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md) | How a failure is reported: thrown, returned in a value, or logged | [1](#step-1--the-record-how-a-failure-is-reported) |
-| — | Who pauses a game: the engine or the game | [2](#step-2--the-record-who-pauses-a-game) |
+| [ADR-0262](../adr/engine/0262-loop-the-engine-holds-a-games-pause.md) | Who pauses a game: the engine or the game | [2](#step-2--the-record-who-pauses-a-game) |
 | — | Who registers the media loaders | [3](#step-3--the-record-who-registers-the-media-loaders) |
 | — | How the editor's scene reaches moya's | [4](#step-4--the-record-the-editors-path-into-moyas-scene) |
 
@@ -51,7 +51,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | | What | Where | Review | State |
 |---|---|---|---|---|
 | [1](#step-1--the-record-how-a-failure-is-reported) | The record: how a failure is reported | `docs/adr` | X3 | done |
-| [2](#step-2--the-record-who-pauses-a-game) | The record: who pauses a game | `docs/adr` | A2 | open |
+| [2](#step-2--the-record-who-pauses-a-game) | The record: who pauses a game | `docs/adr` | A2 | done |
 | [3](#step-3--the-record-who-registers-the-media-loaders) | The record: who registers the media loaders | `docs/adr` | A6 | open |
 | [4](#step-4--the-record-the-editors-path-into-moyas-scene) | The record: the editor's path into moya's scene | `docs/adr` | EV2 | open |
 | [5](#step-5--runs-that-end-and-work-that-is-lost) | Runs that end, and work that is lost | `api/render`, `vertical3d/src` | R-D1, EA-D1, EA-D3 | done |
@@ -165,6 +165,11 @@ says it runs while paused. Five demos write the rule by hand today, and two have
   zero themselves.
 
 The record also settles whether the isometric controller's rotation (A1) pauses with the game.
+
+**State: done.** [ADR-0262](../adr/engine/0262-loop-the-engine-holds-a-games-pause.md)
+chooses the first option. The engine holds the pause and the shell's menu sets it. While it is
+set, the loop skips `simulate()`, and the registry drops each command not registered to run while
+paused, except a release. The isometric controller's rotation pauses with the game.
 
 ### Step 3 — The record: who registers the media loaders
 
@@ -467,9 +472,14 @@ repeats today live once. `SceneTranslatorTest` keeps passing.
 
 ### Step 22 — Games
 
-* **A2.** Pause as step 2's record decides, and the five demos drop their own.
+* **A2.** The engine holds the pause, as
+  [ADR-0262](../adr/engine/0262-loop-the-engine-holds-a-games-pause.md) decides.
+  `simulate()` is skipped and the registry drops a command not registered to run while paused,
+  except a release. The menu's commands run while paused. The five demos drop their own pause,
+  and keep only the pointer and their audio buses in the shell's `Suspend`. Loop.md gains a
+  section that states the rule, and Input.md and Shell.md follow it.
 * **A1.** The isometric controller registers its commands in the engine's registry, as ADR-0090
-  decides.
+  decides, so its rotation pauses with the game.
 * **A3.** One end of a frame and one release, in the shell, so the order lives once.
 * **A8 and A9.** tetris and voxel take a `type::Random`. The audio player is started and stopped
   in one place.
