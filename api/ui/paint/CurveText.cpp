@@ -67,6 +67,8 @@ CurveText::CurveText(CurvePages pages, GlyphPages fields) :
     picturePages_(std::move(fields)) {
 }
 
+CurveText::~CurveText() = default;
+
 /**
  **/
 void CurveText::beginFrame() {

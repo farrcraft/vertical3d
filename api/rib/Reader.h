@@ -6,10 +6,10 @@
 #pragma once
 
 #include <api/log/Logger.h>
-#include <api/rib/internal/Operands.h>
 
 #include <cstdint>
 #include <iosfwd>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -26,6 +26,10 @@
  **/
 namespace v3d::rib {
 
+namespace internal {
+class Operands;
+};  // namespace internal
+
 /**
  * Reads an ASCII RIB stream and calls a handler for each request.
  *
@@ -40,6 +44,9 @@ namespace v3d::rib {
 class Reader final {
  public:
     explicit Reader(const boost::shared_ptr<v3d::log::Logger> & logger);
+    Reader(const Reader &) = delete;
+    Reader & operator=(const Reader &) = delete;
+    ~Reader();
 
     /**
      * @param path the file to read
@@ -111,7 +118,7 @@ class Reader final {
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     /** Reads each request's arguments, and holds what the stream declared and what stopped it. **/
-    internal::Operands operands_;
+    std::unique_ptr<internal::Operands> operands_;
     std::vector<std::string> unrecognised_;
     std::vector<std::string> unsupported_;
     /** The requests and filters already reported, so each is reported once. **/

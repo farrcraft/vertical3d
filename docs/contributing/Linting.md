@@ -139,7 +139,10 @@ symbol. It checks the tree's own headers and the standard library's. Two pragmas
   provides. `api/engine/Main.h` exports `Application.h`, so an app's `main` that calls `run<T>`
   uses `Main.h`.
 - `// IWYU pragma: keep` keeps an include the check finds unused. A source file that exists only
-  to compile its header on its own keeps that include this way.
+  to compile its header on its own keeps that include this way. A class may hold a `std::vector`
+  of a type its header only forward-declares. Its source file then keeps that type's header even
+  when it never names the type, because the destructor needs the type complete. The check does
+  not see that use.
 
 Each `tests` directory has a `.clang-tidy` of its own. It inherits the root file and turns off
 `readability-magic-numbers`, because a test's literal is the value it expects. A new tests

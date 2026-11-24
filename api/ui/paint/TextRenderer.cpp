@@ -23,6 +23,7 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/paint/internal/EffectQuad.h>
+#include <api/ui/paint/internal/PlacedEffect.h>  // IWYU pragma: keep
 
 #include "GlyphPages.h"
 #include "Text.h"
@@ -140,6 +141,8 @@ TextRenderer::TextRenderer(const boost::shared_ptr<v3d::asset::Manager>& assetMa
     }
     chain_->add(emoji);
 }
+
+TextRenderer::~TextRenderer() = default;
 
 /**
  **/

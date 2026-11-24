@@ -23,6 +23,7 @@
 #include <ios>
 #include <istream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -34,8 +35,10 @@
 
 namespace v3d::rib {
 
-Reader::Reader(const boost::shared_ptr<v3d::log::Logger> & logger) : logger_(logger), operands_(logger) {
+Reader::Reader(const boost::shared_ptr<v3d::log::Logger> & logger) : logger_(logger), operands_(std::make_unique<internal::Operands>(logger)) {
 }
+
+Reader::~Reader() = default;
 
 void Reader::skipArguments(Lexer * lexer) {
     for (;;) {
@@ -64,7 +67,7 @@ Reader::Result Reader::namedRequest(const std::string & name, Lexer * lexer, Han
         }
         std::string first;
         ParameterList list;
-        if (!operands_.text(lexer, &first) || !operands_.parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->parameters(lexer, 1, &list)) {
             return Result::Failed;
         }
         (handler->*entry.forward)(first, list);
@@ -84,24 +87,24 @@ Reader::Result Reader::optionRequest(const std::string & name, Lexer * lexer, Ha
     std::string second;
 
     if (name == "version") {
-        if (!operands_.number(lexer, &arg1)) {
+        if (!operands_->number(lexer, &arg1)) {
             return Result::Failed;
         }
         handler->version(arg1);
         return Result::Handled;
     }
     if (name == "Declare") {
-        if (!operands_.text(lexer, &first) || !operands_.text(lexer, &second)) {
+        if (!operands_->text(lexer, &first) || !operands_->text(lexer, &second)) {
             return Result::Failed;
         }
-        if (!operands_.declare({.name = first, .type = second})) {
+        if (!operands_->declare({.name = first, .type = second})) {
             logger_->get()->warn("RIB declaration of '{}' does not name a type", first);
         }
         handler->declare({.name = first, .type = second});
         return Result::Handled;
     }
     if (name == "Format") {
-        if (!operands_.number(lexer, &arg1) || !operands_.number(lexer, &arg2) || !operands_.number(lexer, &arg3)) {
+        if (!operands_->number(lexer, &arg1) || !operands_->number(lexer, &arg2) || !operands_->number(lexer, &arg3)) {
             return Result::Failed;
         }
         // a side that formatSide() refuses skips the request. A side of zero or less arrives
@@ -129,28 +132,28 @@ Reader::Result Reader::cameraRequest(const std::string & name, Lexer * lexer, Ha
     float arg4 = 0.0F;
 
     if (name == "FrameAspectRatio") {
-        if (!operands_.number(lexer, &arg1)) {
+        if (!operands_->number(lexer, &arg1)) {
             return Result::Failed;
         }
         handler->frameAspectRatio(arg1);
         return Result::Handled;
     }
     if (name == "ScreenWindow") {
-        if (!operands_.number(lexer, &arg1) || !operands_.number(lexer, &arg2) || !operands_.number(lexer, &arg3) || !operands_.number(lexer, &arg4)) {
+        if (!operands_->number(lexer, &arg1) || !operands_->number(lexer, &arg2) || !operands_->number(lexer, &arg3) || !operands_->number(lexer, &arg4)) {
             return Result::Failed;
         }
         handler->screenWindow({.left = arg1, .right = arg2, .bottom = arg3, .top = arg4});
         return Result::Handled;
     }
     if (name == "CropWindow") {
-        if (!operands_.number(lexer, &arg1) || !operands_.number(lexer, &arg2) || !operands_.number(lexer, &arg3) || !operands_.number(lexer, &arg4)) {
+        if (!operands_->number(lexer, &arg1) || !operands_->number(lexer, &arg2) || !operands_->number(lexer, &arg3) || !operands_->number(lexer, &arg4)) {
             return Result::Failed;
         }
         handler->cropWindow({.xmin = arg1, .xmax = arg2, .ymin = arg3, .ymax = arg4});
         return Result::Handled;
     }
     if (name == "Clipping") {
-        if (!operands_.number(lexer, &arg1) || !operands_.number(lexer, &arg2)) {
+        if (!operands_->number(lexer, &arg1) || !operands_->number(lexer, &arg2)) {
             return Result::Failed;
         }
         handler->clipping({.hither = arg1, .yon = arg2});
@@ -170,38 +173,38 @@ Reader::Result Reader::displayRequest(const std::string & name, Lexer * lexer, H
     ParameterList list;
 
     if (name == "Display") {
-        if (!operands_.text(lexer, &first) || !operands_.text(lexer, &second) || !operands_.text(lexer, &third)) {
+        if (!operands_->text(lexer, &first) || !operands_->text(lexer, &second) || !operands_->text(lexer, &third)) {
             return Result::Failed;
         }
-        if (!operands_.parameters(lexer, 1, &list)) {
+        if (!operands_->parameters(lexer, 1, &list)) {
             return Result::Failed;
         }
         handler->display({.name = first, .type = second, .mode = third}, list);
         return Result::Handled;
     }
     if (name == "DisplayChannel") {
-        if (!operands_.text(lexer, &first) || !operands_.parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->parameters(lexer, 1, &list)) {
             return Result::Failed;
         }
         handler->displayChannel({ .declaration = first }, list);
         return Result::Handled;
     }
     if (name == "SampleFilter") {
-        if (!operands_.text(lexer, &first) || !operands_.handle(lexer, &second) || !operands_.parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->handle(lexer, &second) || !operands_->parameters(lexer, 1, &list)) {
             return Result::Failed;
         }
         handler->sampleFilter({ .type = first, .handle = second }, list);
         return Result::Handled;
     }
     if (name == "DisplayFilter") {
-        if (!operands_.text(lexer, &first) || !operands_.handle(lexer, &second) || !operands_.parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->handle(lexer, &second) || !operands_->parameters(lexer, 1, &list)) {
             return Result::Failed;
         }
         handler->displayFilter({ .type = first, .handle = second }, list);
         return Result::Handled;
     }
     if (name == "FrameBegin") {
-        if (!operands_.number(lexer, &arg1)) {
+        if (!operands_->number(lexer, &arg1)) {
             return Result::Failed;
         }
         const std::optional<int32_t> frame = v3d::type::toInteger(arg1, {.minimum = -2000000000, .maximum = 2000000000});
@@ -233,14 +236,14 @@ Reader::Result Reader::lensRequest(const std::string & name, Lexer * lexer, Hand
             handler->depthOfField({.fstop = std::numeric_limits<float>::infinity(), .focalLength = 0.0F, .focalDistance = 0.0F});
             return Result::Handled;
         }
-        if (!operands_.number(lexer, &arg1) || !operands_.number(lexer, &arg2) || !operands_.number(lexer, &arg3)) {
+        if (!operands_->number(lexer, &arg1) || !operands_->number(lexer, &arg2) || !operands_->number(lexer, &arg3)) {
             return Result::Failed;
         }
         handler->depthOfField({.fstop = arg1, .focalLength = arg2, .focalDistance = arg3});
         return Result::Handled;
     }
     if (name == "Shutter") {
-        if (!operands_.number(lexer, &arg1) || !operands_.number(lexer, &arg2)) {
+        if (!operands_->number(lexer, &arg1) || !operands_->number(lexer, &arg2)) {
             return Result::Failed;
         }
         handler->shutter({.open = arg1, .close = arg2});
@@ -258,14 +261,14 @@ Reader::Result Reader::sampleRequest(const std::string & name, Lexer * lexer, Ha
     std::string first;
 
     if (name == "PixelSamples") {
-        if (!operands_.number(lexer, &arg1) || !operands_.number(lexer, &arg2)) {
+        if (!operands_->number(lexer, &arg1) || !operands_->number(lexer, &arg2)) {
             return Result::Failed;
         }
         handler->pixelSamples(glm::uvec2(sampleCount(arg1), sampleCount(arg2)));
         return Result::Handled;
     }
     if (name == "PixelFilter") {
-        if (!operands_.text(lexer, &first) || !operands_.number(lexer, &arg1) || !operands_.number(lexer, &arg2)) {
+        if (!operands_->text(lexer, &first) || !operands_->number(lexer, &arg1) || !operands_->number(lexer, &arg2)) {
             return Result::Failed;
         }
         Filter filter = Filter::Gaussian;
@@ -285,7 +288,7 @@ Reader::Result Reader::sampleRequest(const std::string & name, Lexer * lexer, Ha
         return Result::Handled;
     }
     if (name == "PixelVariance") {
-        if (!operands_.number(lexer, &arg1)) {
+        if (!operands_->number(lexer, &arg1)) {
             return Result::Failed;
         }
         handler->pixelVariance(arg1);
@@ -340,35 +343,35 @@ Reader::Result Reader::transformRequest(const std::string & name, Lexer * lexer,
         return Result::Handled;
     }
     if (name == "Transform") {
-        if (!operands_.matrix(lexer, &transformation)) {
+        if (!operands_->matrix(lexer, &transformation)) {
             return Result::Failed;
         }
         handler->transform(transformation);
         return Result::Handled;
     }
     if (name == "ConcatTransform") {
-        if (!operands_.matrix(lexer, &transformation)) {
+        if (!operands_->matrix(lexer, &transformation)) {
             return Result::Failed;
         }
         handler->concatTransform(transformation);
         return Result::Handled;
     }
     if (name == "Translate") {
-        if (!operands_.numbers(lexer, 3, &triple)) {
+        if (!operands_->numbers(lexer, 3, &triple)) {
             return Result::Failed;
         }
         handler->translate(triple[0], triple[1], triple[2]);
         return Result::Handled;
     }
     if (name == "Rotate") {
-        if (!operands_.numbers(lexer, 4, &triple)) {
+        if (!operands_->numbers(lexer, 4, &triple)) {
             return Result::Failed;
         }
         handler->rotate(triple[0], glm::vec3(triple[1], triple[2], triple[3]));
         return Result::Handled;
     }
     if (name == "Scale") {
-        if (!operands_.numbers(lexer, 3, &triple)) {
+        if (!operands_->numbers(lexer, 3, &triple)) {
             return Result::Failed;
         }
         handler->scale(triple[0], triple[1], triple[2]);
@@ -376,7 +379,7 @@ Reader::Result Reader::transformRequest(const std::string & name, Lexer * lexer,
     }
     if (name == "CoordinateSystem" || name == "CoordSysTransform") {
         std::string space;
-        if (!operands_.text(lexer, &space)) {
+        if (!operands_->text(lexer, &space)) {
             return Result::Failed;
         }
         if (name == "CoordinateSystem") {
@@ -397,7 +400,7 @@ Reader::Result Reader::motionRequest(const std::string & name, Lexer * lexer, Ha
         std::vector<float> times;
         const Token open = lexer->next();
         if (open.kind() != Kind::ARRAY_BEGIN) {
-            operands_.fail("expected '['", open);
+            operands_->fail("expected '['", open);
             return Result::Failed;
         }
         while (lexer->peek().kind() == Kind::NUMBER) {
@@ -405,7 +408,7 @@ Reader::Result Reader::motionRequest(const std::string & name, Lexer * lexer, Ha
         }
         const Token close = lexer->next();
         if (close.kind() != Kind::ARRAY_END) {
-            operands_.fail("expected ']'", close);
+            operands_->fail("expected ']'", close);
             return Result::Failed;
         }
         motion_ = true;
@@ -429,28 +432,28 @@ Reader::Result Reader::attributeRequest(const std::string & name, Lexer * lexer,
     std::vector<float> triple;
 
     if (name == "Color") {
-        if (!operands_.numbers(lexer, 3, &triple)) {
+        if (!operands_->numbers(lexer, 3, &triple)) {
             return Result::Failed;
         }
         handler->color(glm::vec3(triple[0], triple[1], triple[2]));
         return Result::Handled;
     }
     if (name == "Opacity") {
-        if (!operands_.numbers(lexer, 3, &triple)) {
+        if (!operands_->numbers(lexer, 3, &triple)) {
             return Result::Failed;
         }
         handler->opacity(glm::vec3(triple[0], triple[1], triple[2]));
         return Result::Handled;
     }
     if (name == "ShadingRate") {
-        if (!operands_.number(lexer, &arg1)) {
+        if (!operands_->number(lexer, &arg1)) {
             return Result::Failed;
         }
         handler->shadingRate(arg1);
         return Result::Handled;
     }
     if (name == "Sides") {
-        if (!operands_.number(lexer, &arg1)) {
+        if (!operands_->number(lexer, &arg1)) {
             return Result::Failed;
         }
         const std::optional<int32_t> count = v3d::type::toInteger(arg1, {.minimum = 1, .maximum = 2});
@@ -463,7 +466,7 @@ Reader::Result Reader::attributeRequest(const std::string & name, Lexer * lexer,
     }
     if (name == "Basis") {
         requests::Basis request;
-        if (!operands_.basis(lexer, &request.u, &request.ustep) || !operands_.basis(lexer, &request.v, &request.vstep)) {
+        if (!operands_->basis(lexer, &request.u, &request.ustep) || !operands_->basis(lexer, &request.v, &request.vstep)) {
             return Result::Failed;
         }
         handler->basis(request);
@@ -482,7 +485,7 @@ Reader::Result Reader::networkRequest(const std::string & name, Lexer * lexer, H
     std::string type;
     std::string handle;
     ParameterList list;
-    if (!operands_.text(lexer, &type) || !operands_.handle(lexer, &handle) || !operands_.parameters(lexer, 1, &list)) {
+    if (!operands_->text(lexer, &type) || !operands_->handle(lexer, &handle) || !operands_->parameters(lexer, 1, &list)) {
         return Result::Failed;
     }
     if (name == "Pattern") {
@@ -502,10 +505,10 @@ Reader::Result Reader::shaderRequest(const std::string & name, Lexer * lexer, Ha
     ParameterList list;
 
     if (name == "LightSource" || name == "AreaLightSource" || name == "Light") {
-        if (!operands_.text(lexer, &first) || !operands_.handle(lexer, &second)) {
+        if (!operands_->text(lexer, &first) || !operands_->handle(lexer, &second)) {
             return Result::Failed;
         }
-        if (!operands_.parameters(lexer, 1, &list)) {
+        if (!operands_->parameters(lexer, 1, &list)) {
             return Result::Failed;
         }
         if (name == "AreaLightSource") {
@@ -519,7 +522,7 @@ Reader::Result Reader::shaderRequest(const std::string & name, Lexer * lexer, Ha
     }
     if (name == "Illuminate") {
         float on = 0.0F;
-        if (!operands_.handle(lexer, &first) || !operands_.number(lexer, &on)) {
+        if (!operands_->handle(lexer, &first) || !operands_->number(lexer, &on)) {
             return Result::Failed;
         }
         handler->illuminate(first, on != 0.0F);
@@ -531,8 +534,8 @@ Reader::Result Reader::shaderRequest(const std::string & name, Lexer * lexer, Ha
         std::string filter;
         float swidth = 0.0F;
         float twidth = 0.0F;
-        if (!operands_.text(lexer, &first) || !operands_.text(lexer, &second) || !operands_.text(lexer, &swrap) || !operands_.text(lexer, &twrap) ||
-            !operands_.text(lexer, &filter) || !operands_.number(lexer, &swidth) || !operands_.number(lexer, &twidth) || !operands_.parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->text(lexer, &second) || !operands_->text(lexer, &swrap) || !operands_->text(lexer, &twrap) ||
+            !operands_->text(lexer, &filter) || !operands_->number(lexer, &swidth) || !operands_->number(lexer, &twidth) || !operands_->parameters(lexer, 1, &list)) {
             return Result::Failed;
         }
         handler->makeTexture({.picture = first, .texture = second, .swrap = swrap, .twrap = twrap, .filter = filter, .swidth = swidth, .twidth = twidth}, list);
@@ -547,7 +550,7 @@ Reader::Result Reader::shaderRequest(const std::string & name, Lexer * lexer, Ha
 Reader::Result Reader::objectRequest(const std::string & name, Lexer * lexer, Handler * handler) {
     if (name == "ObjectBegin" || name == "ObjectInstance") {
         std::string value;
-        if (!operands_.handle(lexer, &value)) {
+        if (!operands_->handle(lexer, &value)) {
             return Result::Failed;
         }
         if (name == "ObjectBegin") {
@@ -568,7 +571,7 @@ Reader::Result Reader::primitiveRequest(const std::string & name, Lexer * lexer,
     if (!internal::Primitives::recognises(name)) {
         return Result::Unhandled;
     }
-    internal::Primitives primitives(&operands_);
+    internal::Primitives primitives(operands_.get());
     return primitives.read(name, lexer, handler) ? Result::Handled : Result::Failed;
 }
 
@@ -620,7 +623,7 @@ bool Reader::request(const std::string & name, Lexer * lexer, Handler * handler)
 }
 
 bool Reader::read(std::istream & stream, Handler * handler) {
-    operands_.reset();
+    operands_->reset();
     unrecognised_.clear();
     unsupported_.clear();
     reported_.clear();
@@ -634,7 +637,7 @@ bool Reader::read(std::istream & stream, Handler * handler) {
             break;
         }
         if (token.kind() != Kind::IDENTIFIER) {
-            operands_.fail("expected a request", token);
+            operands_->fail("expected a request", token);
             break;
         }
         if (!request(token.text(), &lexer, handler)) {
@@ -643,14 +646,14 @@ bool Reader::read(std::istream & stream, Handler * handler) {
     }
 
     if (!lexer.error().empty()) {
-        operands_.stop(lexer.error());
+        operands_->stop(lexer.error());
     }
 
     for (const std::string & name : unrecognised_) {
         logger_->get()->warn("RIB request '{}' is not implemented and was skipped", name);
     }
-    if (!operands_.error().empty()) {
-        logger_->get()->error("RIB parse failed - {}", operands_.error());
+    if (!operands_->error().empty()) {
+        logger_->get()->error("RIB parse failed - {}", operands_->error());
         return false;
     }
     return true;
@@ -661,16 +664,16 @@ bool Reader::read(const std::string & path, Handler * handler) {
     // binary or gzipped RIB. The lexer treats a carriage return as whitespace.
     std::ifstream file(path.c_str(), std::ios::binary);
     if (!file.is_open()) {
-        operands_.reset();
-        operands_.stop("could not open '" + path + "'");
-        logger_->get()->error("RIB read failed - {}", operands_.error());
+        operands_->reset();
+        operands_->stop("could not open '" + path + "'");
+        logger_->get()->error("RIB read failed - {}", operands_->error());
         return false;
     }
     return read(file, handler);
 }
 
 const std::string & Reader::error() const {
-    return operands_.error();
+    return operands_->error();
 }
 
 const std::vector<std::string> & Reader::unrecognised() const {

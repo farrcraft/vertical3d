@@ -13,7 +13,6 @@
 #include <api/font/text/style/Style.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
-#include <api/ui/paint/internal/PlacedEffect.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +31,10 @@
 #include <glm/vec4.hpp>
 
 namespace v3d::ui::paint {
+
+namespace internal {
+struct PlacedEffect;
+};  // namespace internal
 
 /**
  * One typeface in two weights, and the text drawn with it.
@@ -151,6 +154,7 @@ class TextRenderer {
 
     TextRenderer(const TextRenderer&) = delete;
     TextRenderer& operator=(const TextRenderer&) = delete;
+    ~TextRenderer();
 
     /**
      * Whether the regular face was loaded. Nothing is measured or drawn when it was not.

@@ -11,7 +11,6 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/canvas/DepthOrder.h>
 #include <api/render/realtime/canvas/World.h>
-#include <api/ui/paint/internal/PlacedEffect.h>
 
 #include <array>
 #include <cstdint>
@@ -26,6 +25,10 @@
 #include <glm/vec4.hpp>
 
 namespace v3d::ui::paint {
+
+namespace internal {
+struct PlacedEffect;
+};  // namespace internal
 
 /**
  * Text drawn from its glyphs' curves, sharp at any size and under any transform: scaled,
@@ -62,6 +65,9 @@ class CurveText final {
      *        on the device
      **/
     CurveText(CurvePages pages, GlyphPages fields);
+    CurveText(const CurveText&) = delete;
+    CurveText& operator=(const CurveText&) = delete;
+    ~CurveText();
 
     /**
      * Start a frame. A field drawn in the frame before may now make room for another.
