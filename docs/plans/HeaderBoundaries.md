@@ -97,7 +97,7 @@ what each changes here.
 | [4](#step-4--the-options-and-the-camera) | The options and the camera | `moya/libmoya/ri` | — | done |
 | [5](#step-5--the-attribute-state-and-its-materials) | The attribute state and its materials | `moya/libmoya/ri` | — | done |
 | [6](#step-6--the-handlers-private-implementation) | The handler's private implementation | `moya/libmoya/ri` | 0260 | done |
-| [7](#step-7--the-session) | The session | `moya/libmoya/integrate` | 0260 | open |
+| [7](#step-7--the-session) | The session | `moya/libmoya/integrate` | 0260 | done |
 | [8](#step-8--moyas-other-headers) | moya's other headers | `moya/libmoya/{accel,geometry,light,texture}` | 0260 | open |
 | [9](#step-9--the-api-headers) | The api headers | `api/rib`, `api/ui/paint` | 0260 | open |
 | [10](#step-10--the-gate-and-the-rule) | The gate and the rule | `scripts`, `docs/contributing` | 0260 | open |
@@ -298,6 +298,19 @@ gate.
 * **`render/MoyaDelegate.h` in the editor then reaches no moya internal header.**
 
 **Tests:** `moya/bench` before and after, and `SessionTest` unchanged.
+
+**Done.** `integrate::internal::State` holds all that `Session` built or keeps between calls: the
+structures, the film and what reads it, how pictures are made, the thread and the counts of the
+version. The film's readers are still declared after the film, so they are destroyed first.
+`Session` keeps what it was given and holds the state by one `std::unique_ptr`, so the split MR3
+asks for happens behind it. Its four counts are no longer inline. `Session.h` includes no
+internal header, and no header of `accel` or `light`, so the editor's `render/MoyaDelegate.h`
+reaches neither moya's internal headers nor step 8's. In `x64-Release`, with nothing else running,
+the lit room ran at 1.118 and 1.151 Msamples/s at sse42 and avx2 before, and 1.029 and 1.117
+after. The room with outputs ran at 1.062 and 1.119 before, and 1.323 and 1.426 after. Both are
+within this machine's noise between runs. The painted room's first picture from nothing took 2819
+and 2616 ms before, and 1923 and 2108 after. moya's eleven ctest parts and the editor's suite
+pass, and the step is clean at the verify preset and at every gate.
 
 ### Step 8 — moya's other headers
 

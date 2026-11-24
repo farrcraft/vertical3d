@@ -5,51 +5,21 @@
 
 #pragma once
 
-#include <moya/libmoya/accel/Assembler.h>
-#include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
-#include <moya/libmoya/denoise/Denoiser.h>
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/film/Channel.h>
-#include <moya/libmoya/film/Film.h>
-#include <moya/libmoya/film/Filter.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
-#include <moya/libmoya/geometry/Surfaces.h>
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/integrate/Picture.h>
 #include <moya/libmoya/integrate/Pictures.h>
 #include <moya/libmoya/integrate/Profile.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/integrate/Trails.h>
-#include <moya/libmoya/integrate/internal/Crop.h>
-#include <moya/libmoya/integrate/internal/FirstHits.h>
-#include <moya/libmoya/integrate/internal/Kept.h>
-#include <moya/libmoya/integrate/internal/LightPaths.h>
-#include <moya/libmoya/integrate/internal/Records.h>
-#include <moya/libmoya/integrate/internal/Tallies.h>
-#include <moya/libmoya/integrate/internal/TrailSteps.h>
-#include <moya/libmoya/kernel/camera/Camera.h>
-#include <moya/libmoya/kernel/integrate/Settings.h>
-#include <moya/libmoya/kernel/sample/ZSobol.h>
-#include <moya/libmoya/light/Lights.h>
-#include <moya/libmoya/output/Channel.h>
 #include <moya/libmoya/scene/Scene.h>
-#include <moya/libmoya/texture/Textures.h>
-#include <moya/libmoya/view/Tracing.h>
-#include <moya/libmoya/volume/Volumes.h>
 
-#include <atomic>
-#include <chrono>
-#include <condition_variable>
 #include <cstdint>
-#include <exception>
 #include <functional>
-#include <mutex>
-#include <optional>
-#include <thread>
-#include <vector>
+#include <memory>
 
 #include <boost/shared_ptr.hpp>
 
@@ -58,6 +28,10 @@ class Logger;
 };  // namespace v3d::log
 
 namespace v3d::moya::integrate {
+
+namespace internal {
+struct State;
+};  // namespace internal
 
 /**
  * A render of a scene that takes the edits clients commit to it while it renders. It keeps every
@@ -161,24 +135,16 @@ class Session final {
     void resume();
 
     /** The scene's version the session renders. **/
-    std::uint64_t version() const {
-        return version_;
-    }
+    std::uint64_t version() const;
 
     /** The passes the film holds, counted from the version that last started it. **/
-    std::uint32_t passes() const {
-        return done_;
-    }
+    std::uint32_t passes() const;
 
     /** Whether the last build made a new film, in place of emptying the one before. **/
-    bool madeFilm() const {
-        return madeFilm_;
-    }
+    bool madeFilm() const;
 
     /** What the last build rebuilt, and the seconds each structure took. **/
-    const Built & lastBuild() const {
-        return lastBuild_;
-    }
+    const Built & lastBuild() const;
 
     /**
      * Runs passes on a thread of the session's until stop(). Once advance() runs no pass, the
@@ -283,96 +249,8 @@ class Session final {
     Profile * profile_ { nullptr };
     Trails * trails_ { nullptr };
 
-    /** The prototypes given, which an assembly is built over once, or an assembler. **/
-    std::optional<geometry::Prototypes> given_;
-    std::optional<accel::Assembly> assembly_;
-    std::optional<accel::Assembler> assembler_;
-
-    std::optional<view::Tracing> tracing_;
-    std::optional<geometry::Surfaces> surfaces_;
-    std::optional<volume::Volumes> volumes_;
-    std::optional<texture::Textures> textures_;
-    std::optional<light::Lights> lights_;
-    std::optional<film::Filter> filter_;
-    std::optional<kernel::sample::ZSobol> sampler_;
-    std::vector<output::Channel> outputs_;
-
-    // what reads the film is declared after it, so that it is destroyed first
-    std::optional<film::Film> film_;
-    std::optional<internal::FirstHits> firstHits_;
-    std::optional<internal::LightPaths> lightPaths_;
-    std::optional<internal::Kept> kept_;
-    std::optional<internal::Records> records_;
-    std::optional<internal::Tallies> tallies_;
-    std::optional<internal::TrailSteps> trail_;
-
-    /** The lock the checkpoints' stop is asked in. **/
-    std::mutex asking_;
-
-    /** How pictures are made, and the transform to their display. **/
-    std::optional<Pictures> pictures_;
-    std::optional<colour::Transform> display_;
-    std::optional<denoise::Denoiser> denoiser_;
-
-    /** The session's thread, and what it shares with the threads that call it. **/
-    std::thread thread_;
-    std::mutex mutex_;
-    std::condition_variable woken_;
-    std::exception_ptr failed_;
-
-    std::uint64_t version_ { 0 };
-    std::uint64_t print_ { 0 };
-    double passing_ { 0.0 };
-    std::chrono::steady_clock::time_point last_ {};
-
-    /** When the last picture was made. **/
-    std::chrono::steady_clock::time_point pictured_ {};
-
-    kernel::camera::Camera camera_ {};
-    glm::uvec2 image_ { 0U };
-    internal::Window window_ {};
-    kernel::integrate::Settings settings_ {};
-    float threshold_ { 0.0F };
-    std::uint32_t least_ { 0 };
-    std::uint32_t done_ { 0 };
-    std::uint32_t written_ { 0 };
-    std::uint32_t first_ { 0 };
-
-    /** The frame the sampler is seeded from. **/
-    std::uint32_t frame_ { 0 };
-
-    /** The side of the next coarse pass's blocks, or one once none is left. **/
-    std::uint32_t block_ { 1 };
-
-    bool built_ { false };
-    bool madeFilm_ { false };
-    // what the last build rebuilt, and the seconds each structure took
-    Built lastBuild_;
-    bool ended_ { false };
-
-    /** Whether the checkpoints' stop answered true in this pass. **/
-    bool asked_ { false };
-
-    /** Whether no picture shows this version yet. **/
-    bool fresh_ { false };
-
-    /** Whether the film holds samples that no picture shows. **/
-    bool unseen_ { false };
-
-    /** Whether the last picture is the last of its version. **/
-    bool settled_ { false };
-
-    /** Set by edited(), and taken by the next apply. **/
-    std::atomic<bool> edited_ { false };
-
-    /** Set while stop() waits for the session's thread, which drops the pass in progress. **/
-    std::atomic<bool> quitting_ { false };
-
-    /** What the session's thread shares with the threads that call it, under the mutex. **/
-    bool running_ { false };
-    bool quit_ { false };
-    bool idle_ { false };
-    bool told_ { false };
+    /** What the session builds, renders and shares with its thread. **/
+    std::unique_ptr<internal::State> state_;
 };
 
 };  // namespace v3d::moya::integrate

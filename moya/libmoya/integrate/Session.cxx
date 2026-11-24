@@ -40,6 +40,7 @@
 #include <moya/libmoya/integrate/internal/LightPaths.h>
 #include <moya/libmoya/integrate/internal/Options.h>
 #include <moya/libmoya/integrate/internal/Records.h>
+#include <moya/libmoya/integrate/internal/State.h>
 #include <moya/libmoya/integrate/internal/Tallies.h>
 #include <moya/libmoya/integrate/internal/TrailSteps.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
@@ -65,6 +66,7 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -138,11 +140,12 @@ Session::Session(device::CpuDevice & device, scene::Scene & scene, const boost::
 
 Session::Session(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes * prototypes,
     const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails) :
-    device_(device), scene_(scene), logger_(logger), config_(config), checkpoints_(checkpoints), profile_(profile), trails_(trails) {
+    device_(device), scene_(scene), logger_(logger), config_(config), checkpoints_(checkpoints), profile_(profile), trails_(trails),
+    state_(std::make_unique<internal::State>()) {
     if (prototypes != nullptr) {
-        given_.emplace(*prototypes);
+        state_->given.emplace(*prototypes);
     } else {
-        assembler_.emplace(device, logger);
+        state_->assembler.emplace(device, logger);
     }
 }
 
@@ -157,24 +160,40 @@ Session::~Session() {
     }
 }
 
+std::uint64_t Session::version() const {
+    return state_->version;
+}
+
+std::uint32_t Session::passes() const {
+    return state_->done;
+}
+
+bool Session::madeFilm() const {
+    return state_->madeFilm;
+}
+
+const Built & Session::lastBuild() const {
+    return state_->lastBuild;
+}
+
 void Session::edited() {
-    edited_.store(true);
-    const std::scoped_lock lock(mutex_);
-    told_ = true;
-    woken_.notify_all();
+    state_->edited.store(true);
+    const std::scoped_lock lock(state_->mutex);
+    state_->told = true;
+    state_->woken.notify_all();
 }
 
 const geometry::Prototypes & Session::prototypes() const {
-    return assembler_ ? assembler_->prototypes() : *given_;
+    return state_->assembler ? state_->assembler->prototypes() : *state_->given;
 }
 
 void Session::refresh() {
     if (edits_ != nullptr) {
         // an edit said after this is applied by the next refresh, and drops the next pass
-        edited_.store(false);
+        state_->edited.store(false);
         edits_->apply();
     }
-    if (!built_ || scene_.version() != version_) {
+    if (!state_->built || scene_.version() != state_->version) {
         build();
     }
 }
@@ -192,297 +211,297 @@ void Session::build() {
     buildScene(&record, lap);
     buildFilm();
     record.film = lap();
-    if (!lights_ || !volumes_) {
+    if (!state_->lights || !state_->volumes) {
         throw std::logic_error(kUnbuilt);
     }
-    if (assembler_) {
-        record.geometries = assembler_->builtGeometries().size();
-        record.groups = assembler_->builtGroups().size();
-        record.compiled = assembler_->compiledMaterials().size();
+    if (state_->assembler) {
+        record.geometries = state_->assembler->builtGeometries().size();
+        record.groups = state_->assembler->builtGroups().size();
+        record.compiled = state_->assembler->compiledMaterials().size();
     }
-    record.madeLights = lights_->madeLights().size();
-    record.tree = lights_->builtTree();
-    record.laidOut = volumes_->laidOut();
-    record.madeFilm = madeFilm_;
-    lastBuild_ = record;
+    record.madeLights = state_->lights->madeLights().size();
+    record.tree = state_->lights->builtTree();
+    record.laidOut = state_->volumes->laidOut();
+    record.madeFilm = state_->madeFilm;
+    state_->lastBuild = record;
 }
 
 void Session::buildScene(Built * record, const std::function<double()> & lap) {
-    if (assembler_) {
-        assembler_->update(scene_);
-    } else if (!assembly_) {
-        assembly_.emplace(accel::assemble(device_, *given_));
+    if (state_->assembler) {
+        state_->assembler->update(scene_);
+    } else if (!state_->assembly) {
+        state_->assembly.emplace(accel::assemble(device_, *state_->given));
     }
     const geometry::Prototypes & made = prototypes();
-    const accel::Assembly & assembly = assembler_ ? assembler_->assembly() : *assembly_;
-    tracing_.reset();
-    tracing_.emplace(device_, made, assembly);
+    const accel::Assembly & assembly = state_->assembler ? state_->assembler->assembly() : *state_->assembly;
+    state_->tracing.reset();
+    state_->tracing.emplace(device_, made, assembly);
     record->geometry = lap();
     // the surfaces are made from the prototypes alone, so a version whose edits touched only
     // cameras, and gathered no geometry, group or material anew, keeps them
-    const std::vector<scene::Change> changed = built_ ? scene_.changes(version_) : std::vector<scene::Change> {};
+    const std::vector<scene::Change> changed = state_->built ? scene_.changes(state_->version) : std::vector<scene::Change> {};
     const auto only = [&](const char * kind) {
         const std::optional<std::uint32_t> index = scene_.schema().find(kind);
-        return built_ && index && std::all_of(changed.begin(), changed.end(), [&](const scene::Change & each) { return each.handle.kind == *index; });
+        return state_->built && index && std::all_of(changed.begin(), changed.end(), [&](const scene::Change & each) { return each.handle.kind == *index; });
     };
-    const bool gatheredNothing = !assembler_ ||
-        (assembler_->builtGeometries().empty() && assembler_->builtGroups().empty() && assembler_->compiledMaterials().empty());
-    record->madeSurfaces = !surfaces_ || !gatheredNothing || (assembler_ && !only("camera"));
+    const bool gatheredNothing = !state_->assembler ||
+        (state_->assembler->builtGeometries().empty() && state_->assembler->builtGroups().empty() && state_->assembler->compiledMaterials().empty());
+    record->madeSurfaces = !state_->surfaces || !gatheredNothing || (state_->assembler && !only("camera"));
     if (record->madeSurfaces) {
-        surfaces_.reset();
-        surfaces_.emplace(device_, made, config_);
+        state_->surfaces.reset();
+        state_->surfaces.emplace(device_, made, config_);
     }
     record->surfaces = lap();
-    if (volumes_) {
-        volumes_->update(device_, made);
+    if (state_->volumes) {
+        state_->volumes->update(device_, made);
     } else {
-        volumes_.emplace(device_, made);
+        state_->volumes.emplace(device_, made);
     }
     record->volumes = lap();
     const texture::Options options = texture::optionsOf(scene_);
-    if (textures_ && textures_->options() == options) {
-        textures_->update(device_, made.images);
+    if (state_->textures && state_->textures->options() == options) {
+        state_->textures->update(device_, made.images);
     } else {
-        textures_.reset();
-        textures_.emplace(device_, made.images, options, config_, logger_);
+        state_->textures.reset();
+        state_->textures.emplace(device_, made.images, options, config_, logger_);
     }
     record->textures = lap();
-    const light::Shading shading { .surfaces = surfaces_->view(), .textures = textures_->view(), .volumes = volumes_->view() };
-    if (!lights_) {
-        lights_.emplace(device_, config_, logger_);
+    const light::Shading shading { .surfaces = state_->surfaces->view(), .textures = state_->textures->view(), .volumes = state_->volumes->view() };
+    if (!state_->lights) {
+        state_->lights.emplace(device_, config_, logger_);
     }
-    lights_->update(scene_, made, shading, reach(assembly.bounds));
+    state_->lights->update(scene_, made, shading, reach(assembly.bounds));
     record->lights = lap();
     // the pixel filter is made from the options alone
     const std::optional<std::uint32_t> optionsKind = scene_.schema().find("options");
-    record->madeFilter = !filter_ || !built_ || !optionsKind ||
+    record->madeFilter = !state_->filter || !state_->built || !optionsKind ||
         std::any_of(changed.begin(), changed.end(), [&](const scene::Change & each) { return each.handle.kind == *optionsKind; });
     if (record->madeFilter) {
-        filterInto(filter_, device_, scene_);
+        filterInto(state_->filter, device_, scene_);
     }
     record->filter = lap();
 }
 
 void Session::buildFilm() {
-    if (!lights_) {
+    if (!state_->lights) {
         throw std::logic_error(kUnbuilt);
     }
     const geometry::Prototypes & made = prototypes();
-    camera_ = camera::fromScene(scene_);
-    image_ = glm::uvec2 { static_cast<std::uint32_t>(camera_.resolution.x), static_cast<std::uint32_t>(camera_.resolution.y) };
-    window_ = internal::windowOf(internal::option(scene_, "crop").floatArray(), image_, logger_);
+    state_->camera = camera::fromScene(scene_);
+    state_->image = glm::uvec2 { static_cast<std::uint32_t>(state_->camera.resolution.x), static_cast<std::uint32_t>(state_->camera.resolution.y) };
+    state_->window = internal::windowOf(internal::option(scene_, "crop").floatArray(), state_->image, logger_);
     // the film holds the window's pixels alone
-    const glm::uvec2 resolution = window_.size;
-    frame_ = internal::count(scene_, "frame");
-    sampler_.emplace(std::max(internal::count(scene_, "samples"), 1U), image_, 0, frame_, window_.origin);
-    settings_ = settingsOf(scene_);
-    threshold_ = internal::option(scene_, "noiseThreshold").floatArray().front();
-    least_ = internal::count(scene_, "minSamples");
+    const glm::uvec2 resolution = state_->window.size;
+    state_->frame = internal::count(scene_, "frame");
+    state_->sampler.emplace(std::max(internal::count(scene_, "samples"), 1U), state_->image, 0, state_->frame, state_->window.origin);
+    state_->settings = settingsOf(scene_);
+    state_->threshold = internal::option(scene_, "noiseThreshold").floatArray().front();
+    state_->least = internal::count(scene_, "minSamples");
     const std::vector<film::Channel> channels = output::filmChannelsOf(scene_);
 
     // what reads the film goes before it does
-    firstHits_.reset();
-    lightPaths_.reset();
-    madeFilm_ = !film_ || film_->resolution() != resolution || film_->channels() != channels;
-    if (madeFilm_) {
-        film_.reset();
-        film_.emplace(device_, resolution, channels);
+    state_->firstHits.reset();
+    state_->lightPaths.reset();
+    state_->madeFilm = !state_->film || state_->film->resolution() != resolution || state_->film->channels() != channels;
+    if (state_->madeFilm) {
+        state_->film.reset();
+        state_->film.emplace(device_, resolution, channels);
     } else {
-        film_->clear();
+        state_->film->clear();
     }
-    outputs_ = output::channelsOf(scene_);
-    firstHits_.emplace(device_, outputs_, *film_, made.primvarNames, logger_);
-    lightPaths_.emplace(device_, outputs_, *film_, lights_->labels(), logger_);
-    kept_.reset();
-    kept_.emplace(internal::Kept { .coverage = internal::Coverage(resolution, outputs_, scene_, made),
+    state_->outputs = output::channelsOf(scene_);
+    state_->firstHits.emplace(device_, state_->outputs, *state_->film, made.primvarNames, logger_);
+    state_->lightPaths.emplace(device_, state_->outputs, *state_->film, state_->lights->labels(), logger_);
+    state_->kept.reset();
+    state_->kept.emplace(internal::Kept { .coverage = internal::Coverage(resolution, state_->outputs, scene_, made),
         .deep = internal::Deep(resolution, deepened(scene_), internal::option(scene_, "deepTolerance").floatArray().front(), scene_, made) });
-    records_.reset();
-    records_.emplace(device_, resolution, kSamplesPerPass, !kept_->coverage.none() || !kept_->deep.none());
-    tallies_.reset();
+    state_->records.reset();
+    state_->records.emplace(device_, resolution, kSamplesPerPass, !state_->kept->coverage.none() || !state_->kept->deep.none());
+    state_->tallies.reset();
     if (profile_ != nullptr && profile_->counted) {
-        tallies_.emplace(device_, resolution);
+        state_->tallies.emplace(device_, resolution);
     }
-    trail_.reset();
-    trail_.emplace(device_, resolution, trails_ != nullptr);
+    state_->trail.reset();
+    state_->trail.emplace(device_, resolution, trails_ != nullptr);
 
-    print_ = checkpoints_.path.empty() ? 0U : fingerprint(scene_, channels);
-    done_ = !built_ && checkpoints_.resume ? resumed(checkpoints_.path, channels, print_, *film_, *kept_) : 0U;
-    written_ = done_;
-    last_ = std::chrono::steady_clock::now();
-    first_ = static_cast<std::uint32_t>(std::min<std::uint64_t>(std::uint64_t { done_ } * kSamplesPerPass, sampler_->samplesPerPixel()));
-    ended_ = false;
+    state_->print = checkpoints_.path.empty() ? 0U : fingerprint(scene_, channels);
+    state_->done = !state_->built && checkpoints_.resume ? resumed(checkpoints_.path, channels, state_->print, *state_->film, *state_->kept) : 0U;
+    state_->written = state_->done;
+    state_->last = std::chrono::steady_clock::now();
+    state_->first = static_cast<std::uint32_t>(std::min<std::uint64_t>(std::uint64_t { state_->done } * kSamplesPerPass, state_->sampler->samplesPerPixel()));
+    state_->ended = false;
     // the first coarse pass's blocks are the least power of two that makes the film coarse enough
-    block_ = 1U;
+    state_->block = 1U;
     const std::uint32_t longer = std::max(resolution.x, resolution.y);
-    while (pictures_ && pictures_->coarsest != 0U && (longer + block_ - 1U) / block_ > pictures_->coarsest) {
-        block_ *= 2U;
+    while (state_->pictures && state_->pictures->coarsest != 0U && (longer + state_->block - 1U) / state_->block > state_->pictures->coarsest) {
+        state_->block *= 2U;
     }
-    fresh_ = true;
-    unseen_ = done_ != 0U;
-    settled_ = false;
-    version_ = scene_.version();
-    built_ = true;
+    state_->fresh = true;
+    state_->unseen = state_->done != 0U;
+    state_->settled = false;
+    state_->version = scene_.version();
+    state_->built = true;
     if (edits_ != nullptr) {
-        edits_->forget(version_);
+        edits_->forget(state_->version);
     }
 }
 
 bool Session::stopping() {
-    if (edited_.load() || quitting_.load()) {
+    if (state_->edited.load() || state_->quitting.load()) {
         return true;
     }
     if (!checkpoints_.stop) {
         return false;
     }
-    const std::scoped_lock lock(asking_);
-    asked_ = asked_ || checkpoints_.stop(done_);
-    return asked_;
+    const std::scoped_lock lock(state_->asking);
+    state_->asked = state_->asked || checkpoints_.stop(state_->done);
+    return state_->asked;
 }
 
 bool Session::advance() {
     refresh();
-    if (!sampler_ || !film_ || !kept_ || !records_) {
+    if (!state_->sampler || !state_->film || !state_->kept || !state_->records) {
         throw std::logic_error(kUnbuilt);
     }
-    film::Film & film = *film_;
-    internal::Kept & kept = *kept_;
-    const internal::Records & records = *records_;
-    if (ended_) {
+    film::Film & film = *state_->film;
+    internal::Kept & kept = *state_->kept;
+    const internal::Records & records = *state_->records;
+    if (state_->ended) {
         return false;
     }
-    const std::uint32_t total = sampler_->samplesPerPixel();
+    const std::uint32_t total = state_->sampler->samplesPerPixel();
     const std::uint32_t run = std::min(kSamplesPerPass, total);
     // a pass only adds samples that the noise check after the pass before it left sampling, and
     // the check runs once the film holds whole passes. A resumed render repeats the check the
     // render it continues made before this pass
-    if (first_ >= total || (checkpoints_.stop && checkpoints_.stop(done_)) ||
-        (first_ != 0 && first_ % run == 0 && threshold_ > 0.0F && first_ >= least_ && film.converge(threshold_) == 0U)) {
+    if (state_->first >= total || (checkpoints_.stop && checkpoints_.stop(state_->done)) ||
+        (state_->first != 0 && state_->first % run == 0 && state_->threshold > 0.0F && state_->first >= state_->least && film.converge(state_->threshold) == 0U)) {
         close();
         return false;
     }
 
     // an edit, a stop of the thread and the checkpoints' stop are asked before each tile
-    asked_ = false;
+    state_->asked = false;
     std::function<bool()> during;
     if (checkpoints_.stop || edits_ != nullptr) {
         during = [this] { return stopping(); };
     }
     // an edit or a stop of the thread drops a pass, and the next advance goes on
     const auto dropped = [this] {
-        if (asked_) {
+        if (state_->asked) {
             close();
         }
-        return !asked_;
+        return !state_->asked;
     };
-    if (block_ > 1U) {
+    if (state_->block > 1U) {
         if (!coarse(during)) {
             return dropped();
         }
-        block_ /= 2U;
+        state_->block /= 2U;
         return true;
     }
 
     // a session that makes pictures doubles the samples the film holds with each pass, until it
     // holds a whole pass
-    const std::uint32_t samples = std::min(pictures_ && first_ < run ? std::max(first_, 1U) : run, total - first_);
+    const std::uint32_t samples = std::min(state_->pictures && state_->first < run ? std::max(state_->first, 1U) : run, total - state_->first);
     const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
     if (!sample(samples, run, during)) {
         return dropped();
     }
     kept.add(records.taken(samples), samples);
-    ++done_;
-    first_ += samples;
-    unseen_ = true;
+    ++state_->done;
+    state_->first += samples;
+    state_->unseen = true;
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-    passing_ += std::chrono::duration<double>(now - began).count();
-    if (!checkpoints_.path.empty() && first_ % run == 0 && std::chrono::duration<double>(now - last_).count() >= checkpoints_.interval) {
-        output::writeCheckpoint(checkpoints_.path, stateOf(film, kept, first_ / run), print_);
-        written_ = done_;
-        last_ = now;
+    state_->passing += std::chrono::duration<double>(now - began).count();
+    if (!checkpoints_.path.empty() && state_->first % run == 0 && std::chrono::duration<double>(now - state_->last).count() >= checkpoints_.interval) {
+        output::writeCheckpoint(checkpoints_.path, stateOf(film, kept, state_->first / run), state_->print);
+        state_->written = state_->done;
+        state_->last = now;
     }
-    pictured(fresh_ || first_ >= total, first_ >= total);
+    pictured(state_->fresh || state_->first >= total, state_->first >= total);
     return true;
 }
 
 void Session::close() {
-    ended_ = true;
+    state_->ended = true;
     written();
     // the version ends on a picture of every sample, denoised as a batch render is
-    if (first_ != 0U && (unseen_ || (denoiser_ && !settled_))) {
+    if (state_->first != 0U && (state_->unseen || (state_->denoiser && !state_->settled))) {
         pictured(true, true);
     }
 }
 
 bool Session::sample(std::uint32_t samples, std::uint32_t run, const std::function<bool()> & during) {
-    if (!film_) {
+    if (!state_->film) {
         throw std::logic_error(kUnbuilt);
     }
     const auto launch = [&](const kernel::film::Pixels & pixels) {
         const device::cpu::PathParams params { .pixels = pixels,
-            .filter = filter_->view(),
-            .camera = camera_,
-            .sampler = *sampler_,
-            .traversal = tracing_->hierarchy(),
-            .textures = textures_->view(),
-            .surfaces = surfaces_->view(),
-            .volumes = volumes_->view(),
-            .lights = lights_->view(),
+            .filter = state_->filter->view(),
+            .camera = state_->camera,
+            .sampler = *state_->sampler,
+            .traversal = state_->tracing->hierarchy(),
+            .textures = state_->textures->view(),
+            .surfaces = state_->surfaces->view(),
+            .volumes = state_->volumes->view(),
+            .lights = state_->lights->view(),
             .table = colour::acescgTable(),
             .albedos = material::ggxAlbedos(),
-            .settings = settings_,
-            .first = first_,
+            .settings = state_->settings,
+            .first = state_->first,
             .count = samples,
             .run = run,
-            .firstHits = firstHits_->view(),
-            .features = firstHits_->features(),
-            .trail = trail_->view(),
-            .expressions = lightPaths_->view(),
-            .covered = records_->view() };
-        if (tallies_) {
-            return device_.launch(window_.size.x, window_.size.y, device::cpu::ProfileParams { .paths = params, .tallies = tallies_->view() },
+            .firstHits = state_->firstHits->view(),
+            .features = state_->firstHits->features(),
+            .trail = state_->trail->view(),
+            .expressions = state_->lightPaths->view(),
+            .covered = state_->records->view() };
+        if (state_->tallies) {
+            return device_.launch(state_->window.size.x, state_->window.size.y, device::cpu::ProfileParams { .paths = params, .tallies = state_->tallies->view() },
                 device_.module().profiled, during);
         }
-        return device_.launch(window_.size.x, window_.size.y, params, device_.module().paths, during);
+        return device_.launch(state_->window.size.x, state_->window.size.y, params, device_.module().paths, during);
     };
     // a session that cannot stop keeps no copy of the film to go back to
     if (!during) {
-        film_->pass([&](const kernel::film::Pixels & pixels) { launch(pixels); });
+        state_->film->pass([&](const kernel::film::Pixels & pixels) { launch(pixels); });
         return true;
     }
-    return film_->attempt(launch);
+    return state_->film->attempt(launch);
 }
 
 bool Session::coarse(const std::function<bool()> & during) {
-    if (!lights_ || !sampler_ || !display_) {
+    if (!state_->lights || !state_->sampler || !state_->display) {
         throw std::logic_error(kUnbuilt);
     }
     // the blocks the window covers, of a grid that starts at the image's top left
-    const std::uint32_t block = block_;
-    const glm::uvec2 low = window_.origin / block;
-    const glm::uvec2 high = (window_.origin + window_.size + (block - 1U)) / block;
+    const std::uint32_t block = state_->block;
+    const glm::uvec2 low = state_->window.origin / block;
+    const glm::uvec2 high = (state_->window.origin + state_->window.size + (block - 1U)) / block;
     const glm::uvec2 size = high - low;
     film::Film film(device_, size, {});
     const internal::FirstHits hits(device_, {}, film, prototypes().primvarNames, logger_);
-    const internal::LightPaths paths(device_, {}, film, lights_->labels(), logger_);
+    const internal::LightPaths paths(device_, {}, film, state_->lights->labels(), logger_);
     const internal::Records records(device_, size, 1, false);
     const internal::TrailSteps trail(device_, size, false);
-    kernel::camera::Camera camera = camera_;
+    kernel::camera::Camera camera = state_->camera;
     camera.resolution /= static_cast<float>(block);
-    const kernel::sample::ZSobol sampler(1, (image_ + (block - 1U)) / block, 0, frame_, low);
+    const kernel::sample::ZSobol sampler(1, (state_->image + (block - 1U)) / block, 0, state_->frame, low);
     bool ran = true;
     film.pass([&](const kernel::film::Pixels & pixels) {
         const device::cpu::PathParams params { .pixels = pixels,
-            .filter = filter_->view(),
+            .filter = state_->filter->view(),
             .camera = camera,
             .sampler = sampler,
-            .traversal = tracing_->hierarchy(),
-            .textures = textures_->view(),
-            .surfaces = surfaces_->view(),
-            .volumes = volumes_->view(),
-            .lights = lights_->view(),
+            .traversal = state_->tracing->hierarchy(),
+            .textures = state_->textures->view(),
+            .surfaces = state_->surfaces->view(),
+            .volumes = state_->volumes->view(),
+            .lights = state_->lights->view(),
             .table = colour::acescgTable(),
             .albedos = material::ggxAlbedos(),
-            .settings = settings_,
+            .settings = state_->settings,
             .first = 0,
             .count = 1,
             .run = 1,
@@ -498,14 +517,20 @@ bool Session::coarse(const std::function<bool()> & during) {
     }
 
     // each pixel of the picture takes the colour of the block it is in
-    const std::vector<std::uint8_t> blocks = output::displayed(film.snapshot(), *display_);
-    Picture out { .version = version_, .samples = 1, .total = sampler_->samplesPerPixel(), .block = block, .resolution = window_.size, .image = image_, .origin = window_.origin };
-    out.rgb.resize(static_cast<std::size_t>(window_.size.x) * window_.size.y * 3U);
-    for (std::uint32_t y = 0; y < window_.size.y; ++y) {
-        const std::size_t row = ((window_.origin.y + y) / block) - low.y;
-        for (std::uint32_t x = 0; x < window_.size.x; ++x) {
-            const std::size_t from = ((row * size.x) + ((window_.origin.x + x) / block) - low.x) * 3U;
-            const std::size_t to = ((static_cast<std::size_t>(y) * window_.size.x) + x) * 3U;
+    const std::vector<std::uint8_t> blocks = output::displayed(film.snapshot(), *state_->display);
+    Picture out { .version = state_->version,
+        .samples = 1,
+        .total = state_->sampler->samplesPerPixel(),
+        .block = block,
+        .resolution = state_->window.size,
+        .image = state_->image,
+        .origin = state_->window.origin };
+    out.rgb.resize(static_cast<std::size_t>(state_->window.size.x) * state_->window.size.y * 3U);
+    for (std::uint32_t y = 0; y < state_->window.size.y; ++y) {
+        const std::size_t row = ((state_->window.origin.y + y) / block) - low.y;
+        for (std::uint32_t x = 0; x < state_->window.size.x; ++x) {
+            const std::size_t from = ((row * size.x) + ((state_->window.origin.x + x) / block) - low.x) * 3U;
+            const std::size_t to = ((static_cast<std::size_t>(y) * state_->window.size.x) + x) * 3U;
             std::copy_n(blocks.begin() + static_cast<std::ptrdiff_t>(from), 3, out.rgb.begin() + static_cast<std::ptrdiff_t>(to));
         }
     }
@@ -514,180 +539,180 @@ bool Session::coarse(const std::function<bool()> & during) {
 }
 
 void Session::pictured(bool forced, bool last) {
-    if (!pictures_ || (!forced && std::chrono::duration<double>(std::chrono::steady_clock::now() - pictured_).count() < pictures_->interval)) {
+    if (!state_->pictures || (!forced && std::chrono::duration<double>(std::chrono::steady_clock::now() - state_->pictured).count() < state_->pictures->interval)) {
         return;
     }
-    if (!film_ || !sampler_ || !display_) {
+    if (!state_->film || !state_->sampler || !state_->display) {
         throw std::logic_error(kUnbuilt);
     }
-    const film::Snapshot snapshot = film_->snapshot();
-    Picture out { .version = version_,
-        .samples = first_,
-        .total = sampler_->samplesPerPixel(),
+    const film::Snapshot snapshot = state_->film->snapshot();
+    Picture out { .version = state_->version,
+        .samples = state_->first,
+        .total = state_->sampler->samplesPerPixel(),
         .block = 1,
-        .resolution = window_.size,
-        .image = image_,
-        .origin = window_.origin,
-        .rgb = output::displayed(snapshot, *display_) };
-    if (denoiser_ && (last || first_ >= pictures_->denoiseFrom)) {
-        const film::Snapshot denoised { .resolution = snapshot.resolution, .stride = 3, .values = denoiser_->beauty(snapshot, outputs_, !last) };
-        out.denoised = output::displayed(denoised, *display_);
+        .resolution = state_->window.size,
+        .image = state_->image,
+        .origin = state_->window.origin,
+        .rgb = output::displayed(snapshot, *state_->display) };
+    if (state_->denoiser && (last || state_->first >= state_->pictures->denoiseFrom)) {
+        const film::Snapshot denoised { .resolution = snapshot.resolution, .stride = 3, .values = state_->denoiser->beauty(snapshot, state_->outputs, !last) };
+        out.denoised = output::displayed(denoised, *state_->display);
     }
-    if (pictures_->guides) {
-        const std::optional<std::uint32_t> albedo = output::guideOf(snapshot, outputs_, "albedo");
-        const std::optional<std::uint32_t> normal = output::guideOf(snapshot, outputs_, "denoisingNormal");
+    if (state_->pictures->guides) {
+        const std::optional<std::uint32_t> albedo = output::guideOf(snapshot, state_->outputs, "albedo");
+        const std::optional<std::uint32_t> normal = output::guideOf(snapshot, state_->outputs, "denoisingNormal");
         if (albedo && normal) {
-            out.albedo = output::displayed(snapshot, *albedo, *display_);
+            out.albedo = output::displayed(snapshot, *albedo, *state_->display);
             out.normal = output::directions(snapshot, *normal);
         }
     }
-    unseen_ = false;
-    settled_ = last;
+    state_->unseen = false;
+    state_->settled = last;
     shown(out);
 }
 
 void Session::shown(const Picture & picture) {
-    if (!pictures_) {
+    if (!state_->pictures) {
         throw std::logic_error(kUnbuilt);
     }
-    fresh_ = false;
-    if (pictures_->shown) {
-        pictures_->shown(picture);
+    state_->fresh = false;
+    if (state_->pictures->shown) {
+        state_->pictures->shown(picture);
     }
-    pictured_ = std::chrono::steady_clock::now();
+    state_->pictured = std::chrono::steady_clock::now();
 }
 
 void Session::show(const Pictures & pictures) {
     const std::string display = pictures.display.empty() ? config_.defaultDisplay() : pictures.display;
-    display_.emplace(config_.display(display, pictures.view.empty() ? config_.defaultView(display) : pictures.view));
-    pictures_ = pictures;
-    denoiser_.reset();
+    state_->display.emplace(config_.display(display, pictures.view.empty() ? config_.defaultView(display) : pictures.view));
+    state_->pictures = pictures;
+    state_->denoiser.reset();
     if (pictures.denoised) {
-        denoiser_.emplace(logger_);
+        state_->denoiser.emplace(logger_);
     }
 }
 
 void Session::again() {
-    if (!pictures_ || first_ == 0U) {
+    if (!state_->pictures || state_->first == 0U) {
         return;
     }
-    pictured(true, ended_);
+    pictured(true, state_->ended);
 }
 
 void Session::resume() {
-    ended_ = false;
+    state_->ended = false;
 }
 
 void Session::written() {
-    if (!sampler_ || !film_ || !kept_) {
+    if (!state_->sampler || !state_->film || !state_->kept) {
         throw std::logic_error(kUnbuilt);
     }
-    const std::uint32_t run = std::min(kSamplesPerPass, sampler_->samplesPerPixel());
-    if (!checkpoints_.path.empty() && written_ != done_ && first_ % run == 0) {
-        output::writeCheckpoint(checkpoints_.path, stateOf(*film_, *kept_, first_ / run), print_);
-        written_ = done_;
+    const std::uint32_t run = std::min(kSamplesPerPass, state_->sampler->samplesPerPixel());
+    if (!checkpoints_.path.empty() && state_->written != state_->done && state_->first % run == 0) {
+        output::writeCheckpoint(checkpoints_.path, stateOf(*state_->film, *state_->kept, state_->first / run), state_->print);
+        state_->written = state_->done;
     }
 }
 
 void Session::finish() {
-    if (!kept_ || !trail_ || !lights_ || !textures_) {
+    if (!state_->kept || !state_->trail || !state_->lights || !state_->textures) {
         throw std::logic_error(kUnbuilt);
     }
     if (profile_ != nullptr) {
-        profile_->seconds = passing_;
-        profile_->coverage = kept_->coverageSeconds;
-        profile_->deep = kept_->deepSeconds;
-        if (tallies_) {
-            tallies_->into(*profile_);
+        profile_->seconds = state_->passing;
+        profile_->coverage = state_->kept->coverageSeconds;
+        profile_->deep = state_->kept->deepSeconds;
+        if (state_->tallies) {
+            state_->tallies->into(*profile_);
         }
     }
     if (trails_ != nullptr) {
-        trail_->into(*trails_, lights_->labels());
+        state_->trail->into(*trails_, state_->lights->labels());
     }
-    textures_->report();
+    state_->textures->report();
 }
 
 film::Snapshot Session::picture() const {
-    if (!built_ || !film_ || !kept_) {
+    if (!state_->built || !state_->film || !state_->kept) {
         throw std::logic_error("a render session's picture before its first advance");
     }
-    film::Snapshot out = film_->snapshot();
-    kept_->coverage.into(out);
-    kept_->deep.into(out);
-    denoise::denoise(out, outputs_, output::denoisesBeauty(scene_), logger_);
-    out.origin = window_.origin;
-    out.image = image_;
+    film::Snapshot out = state_->film->snapshot();
+    state_->kept->coverage.into(out);
+    state_->kept->deep.into(out);
+    denoise::denoise(out, state_->outputs, output::denoisesBeauty(scene_), logger_);
+    out.origin = state_->window.origin;
+    out.image = state_->image;
     return out;
 }
 
 void Session::start() {
-    const std::scoped_lock lock(mutex_);
-    if (running_) {
+    const std::scoped_lock lock(state_->mutex);
+    if (state_->running) {
         return;
     }
-    running_ = true;
-    quit_ = false;
-    idle_ = false;
-    failed_ = nullptr;
-    thread_ = std::thread([this] {
+    state_->running = true;
+    state_->quit = false;
+    state_->idle = false;
+    state_->failed = nullptr;
+    state_->thread = std::thread([this] {
         for (;;) {
             {
-                const std::scoped_lock held(mutex_);
-                if (quit_) {
+                const std::scoped_lock held(state_->mutex);
+                if (state_->quit) {
                     return;
                 }
-                told_ = false;
+                state_->told = false;
             }
             bool more = false;
             try {
                 more = advance();
             } catch (...) {
-                const std::scoped_lock held(mutex_);
-                failed_ = std::current_exception();
-                idle_ = true;
-                woken_.notify_all();
+                const std::scoped_lock held(state_->mutex);
+                state_->failed = std::current_exception();
+                state_->idle = true;
+                state_->woken.notify_all();
                 return;
             }
             if (!more) {
-                std::unique_lock held(mutex_);
-                idle_ = true;
-                woken_.notify_all();
-                woken_.wait(held, [this] { return quit_ || told_; });
-                idle_ = false;
+                std::unique_lock held(state_->mutex);
+                state_->idle = true;
+                state_->woken.notify_all();
+                state_->woken.wait(held, [this] { return state_->quit || state_->told; });
+                state_->idle = false;
             }
         }
     });
 }
 
 void Session::wait() {
-    std::unique_lock lock(mutex_);
-    woken_.wait(lock, [this] { return !running_ || failed_ || (idle_ && !told_); });
-    if (failed_) {
-        std::rethrow_exception(failed_);
+    std::unique_lock lock(state_->mutex);
+    state_->woken.wait(lock, [this] { return !state_->running || state_->failed || (state_->idle && !state_->told); });
+    if (state_->failed) {
+        std::rethrow_exception(state_->failed);
     }
 }
 
 void Session::stop() {
     {
-        const std::scoped_lock lock(mutex_);
-        if (!running_) {
+        const std::scoped_lock lock(state_->mutex);
+        if (!state_->running) {
             return;
         }
-        quit_ = true;
-        woken_.notify_all();
+        state_->quit = true;
+        state_->woken.notify_all();
     }
-    quitting_.store(true);
-    thread_.join();
-    quitting_.store(false);
+    state_->quitting.store(true);
+    state_->thread.join();
+    state_->quitting.store(false);
     std::exception_ptr failed;
     {
-        const std::scoped_lock lock(mutex_);
-        running_ = false;
-        quit_ = false;
-        idle_ = false;
-        failed = failed_;
-        failed_ = nullptr;
-        woken_.notify_all();
+        const std::scoped_lock lock(state_->mutex);
+        state_->running = false;
+        state_->quit = false;
+        state_->idle = false;
+        failed = state_->failed;
+        state_->failed = nullptr;
+        state_->woken.notify_all();
     }
     if (failed) {
         std::rethrow_exception(failed);
