@@ -10,13 +10,13 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
-#include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/script/Text.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/AreaLayout.h>
+#include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <algorithm>
@@ -185,7 +185,7 @@ std::optional<scene::Items> Context::items(script::Arguments* arguments, std::st
 /**
  **/
 v3d::type::camera::Profile Context::shot() const {
-    return render::shotFrom(*document->scene(), pointer->activeView()->camera()->profile());
+    return view::shot(*document->scene(), *pointer->activeView());
 }
 
 /**

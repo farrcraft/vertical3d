@@ -85,6 +85,14 @@ that section to its version, and the section becomes the release's notes.
   outside, so a surface under water reflects as much as it should.
 - A dome light in moya scaled differently along each axis, or sheared, lights the scene alike
   by every sampling strategy.
+- A click in the editor picks the nearer of a mesh and a light, camera or group glyph under it,
+  where a glyph in front of a mesh could lose to it.
+- A view of the editor picks nothing it does not draw: a kind it hides, a curve's handles or the
+  manipulator's when it hides handles, or the camera it looks through.
+- A render from a view through a scene camera takes the camera's lens, where it took the wider
+  lens the view framed it with.
+- A vertex selected in two meshes that share a geometry, as an import makes of two nodes on one
+  mesh, moves once.
 
 ## [0.1.0] - 2026-11-06
 

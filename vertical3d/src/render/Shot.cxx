@@ -16,20 +16,12 @@
 #include <vertical3d/src/scene/Scene.h>
 
 #include <ostream>
-#include <vector>
 
 #include "RIBExportVisitor.h"
 
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::render {
-
-/**
- **/
-v3d::type::camera::Profile shotFrom(const scene::Scene& scene, const v3d::type::camera::Profile& view) {
-    const std::vector<boost::shared_ptr<scene::item::Camera>> cameras = scene.selected<scene::item::Camera>();
-    return cameras.size() == 1 ? shotFrom(scene.evaluate(), cameras.front(), view) : view;
-}
 
 /**
  **/

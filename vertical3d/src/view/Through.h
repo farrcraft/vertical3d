@@ -57,6 +57,15 @@ Framed framed(const scene::item::Camera::Lens& lens, const glm::mat4& world, con
 boost::shared_ptr<scene::item::Camera> lookedThrough(const scene::Scene& scene, const ViewPort::Through& through);
 
 /**
+ * The camera a render from a view is seen through: the one scene camera that is selected, else
+ * the scene camera the view looks through, else the view's own camera. A scene camera is taken
+ * with its own lens, never the lens a view widens to frame it.
+ *
+ * The profile keeps the view's size and pixel aspect, which a render replaces with the picture's.
+ **/
+v3d::type::camera::Profile shot(const scene::Scene& scene, const ViewPort& view);
+
+/**
  * Set a view from the scene camera it looks through, framed to the render's picture, and named
  * for the camera. A view that names a camera the scene no longer holds is freed where it is. A
  * view that follows the scene's camera, in a scene with none, keeps its own camera until one is

@@ -140,6 +140,15 @@ class Transform final : public Tool {
     manipulator::Screen screen() const;
 
     /**
+     * Which handle of the target is under a point, if the view draws handles at all. Every
+     * press, hover and question of whether the tool takes a point asks here.
+     *
+     * @return whether a handle is under the point
+     **/
+    bool grab(const manipulator::Manipulator& current, const manipulator::Target& target, const glm::vec2& position,
+        manipulator::Manipulator::Axis* axis) const;
+
+    /**
      * Record the gesture that has just ended, if it moved anything. Every path out of a
      * drag, a release or a mode change, comes through here. A change that reached the mesh
      * but not the stack could not be undone.

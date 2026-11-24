@@ -56,7 +56,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [4](#step-4--the-record-the-editors-path-into-moyas-scene) | The record: the editor's path into moya's scene | `docs/adr` | EV2 | open |
 | [5](#step-5--runs-that-end-and-work-that-is-lost) | Runs that end, and work that is lost | `api/render`, `vertical3d/src` | R-D1, EA-D1, EA-D3 | done |
 | [6](#step-6--wrong-pictures) | Wrong pictures | `moya/libmoya` | MR-D1, MK-D1 to MK-D5 | done |
-| [7](#step-7--picking) | Picking | `vertical3d/src` | EV-D1 to EV-D3, EV-D5 | open |
+| [7](#step-7--picking) | Picking | `vertical3d/src` | EV-D1 to EV-D3, EV-D5 | done |
 | [8](#step-8--windows-and-the-device) | Windows and the device | `api/render`, `demos/voxel`, `vertical3d/src/view` | R-D2 to R-D4, A-D1 | open |
 | [9](#step-9--the-uis-held-items-and-menus) | The ui's held items and menus | `api/ui` | U-D1 to U-D6 | open |
 | [10](#step-10--moyas-and-ribs-other-defects) | moya's and rib's other defects | `moya`, `api/rib` | MS-D4 to MS-D7, MR-D2 to MR-D5 | open |
@@ -256,6 +256,18 @@ Mrays a second. Every change lies within the spread of the runs.
 * **EV-D3.** One rule says which camera a render takes. The render view, the RIB export and the
   batch all call it, and it never takes the view's widened profile.
 * **EV-D5.** Confirmed first, with two items on one geometry.
+
+**State: done.** Every candidate offers its depth in the view, a mesh at the point the ray meets
+it, so a glyph and a mesh compare fairly in either projection. `ViewPort::Visible`, from
+`ViewPort::visible()`, says what a view draws from its flags and the camera it looks through.
+`WireframeVisitor`, the picker, the transform tool's one `grab()` and the renderer ask it, so a
+hidden kind, a hidden handle and the camera looked through are not picked. Groups and curves are
+now drawn in a view that hides meshes, cameras and lights together, as they were already picked.
+`view::shot()` beside `lookedThrough()` is the one rule for a render's camera: the selected
+camera, else the camera the view looks through with its own lens, else the view. The render, the
+export and the batch take it through `Context::shot()`, and `render::shotFrom(scene, view)` is
+gone. EV-D5 is confirmed: an import gives two nodes on one mesh one `BRep`. A component target
+takes each vertex of a geometry once, as the first mesh on it places it.
 
 ### Step 8 — Windows and the device
 

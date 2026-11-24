@@ -551,12 +551,13 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         view->grid().colours(grid);
         // a view through a scene camera shows it as the scene stands this frame
         view::follow(scene, view.get());
-        view->draw(scene, &canvases->scenes[index], select_ ? select_->mask() : selection::SelectMask::Object);
+        const selection::SelectMask mask = select_ ? select_->mask() : selection::SelectMask::Object;
+        view->draw(scene, &canvases->scenes[index], mask);
         // the handles go to a canvas of their own because they are an overlay, drawn in a
         // second pass that does not depth test. On the scene's canvas a handle would be in
         // the depth tested pass, where the grid's axis lines lie in the same plane and hide it
         canvases->handles[index].clear();
-        if (manipulator && view->shows(view::ViewPort::SHOW_HANDLE)) {
+        if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);
         }
 
@@ -596,7 +597,7 @@ void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& vie
     // against the depth of the scene the picture shows
     const bool rendered = view.display().shading == view::Shading::Rendered;
     const auto found = rendered ? pictures_.find(view.name()) : pictures_.end();
-    if (shaded_ && view.shows(view::ViewPort::SHOW_MESH)) {
+    if (shaded_ && view.visible().meshes) {
         view::ViewPort::Display surfaces = view.display();
         if (found != pictures_.end()) {
             surfaces = { .shading = view::Shading::Flat, .cull = view::ViewPort::Cull::None };

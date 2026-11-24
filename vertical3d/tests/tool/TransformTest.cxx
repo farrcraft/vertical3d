@@ -339,6 +339,27 @@ BOOST_AUTO_TEST_CASE(transform_tool_takes_a_press_on_a_handle_test) {
     BOOST_CHECK(!transform->takes(glm::vec2(centre.x + 45.0F, centre.y)));
 }
 
+/**
+ * A view that hides handles has none to press, hover or drag.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_hidden_handles_test) {
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    cube->selected(true);
+    scene->add(cube);
+
+    const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
+    transform->activate("translate");
+    transform->view()->show(v3d::editor::view::ViewPort::SHOW_HANDLE, false);
+
+    const glm::vec2 handle(centre.x + 45.0F, centre.y);
+    BOOST_CHECK(!transform->takes(handle));
+    transform->button(1, true, handle);
+    BOOST_CHECK(!transform->dragging());
+    transform->motion(glm::vec2(handle.x + 40.0F, handle.y));
+    BOOST_CHECK_SMALL(cube->translation().x, 0.001F);
+}
+
 BOOST_AUTO_TEST_CASE(transform_tool_mode_change_test) {
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());

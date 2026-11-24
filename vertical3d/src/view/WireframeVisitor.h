@@ -16,7 +16,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Visitor.h>
 
-#include <cstdint>
+#include "ViewPort.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec3.hpp>
@@ -26,8 +26,8 @@ namespace v3d::editor::view {
 
 /**
  * Draws a scene in lines, onto one line canvas: every mesh as a wireframe, every curve through
- * its evaluated points, and every camera, light and group as its glyph. Which kinds are drawn is
- * chosen when the visitor is made, and a group and a curve are always drawn.
+ * its evaluated points, and every camera, light and group as its glyph. It draws what the
+ * ViewPort::Visible it is made with says a view draws.
  *
  * A mesh is drawn through its world matrix, so the canvas carries the placement, not the
  * geometry. Each edge is drawn once, by the half edge ownsEdge() picks. A glyph is drawn
@@ -45,29 +45,6 @@ namespace v3d::editor::view {
 class WireframeVisitor final : public scene::Visitor {
  public:
     /**
-     * Which kinds of item are drawn. A kind left out is skipped.
-     **/
-    struct Shown {
-        bool meshes = true;
-        bool cameras = true;
-        bool lights = true;
-        /**
-         * Whether a selected curve item shows its control points.
-         **/
-        bool controls = false;
-        /**
-         * Whether a selected curve item that shows its control points shows its Bezier
-         * handles as well.
-         **/
-        bool handles = false;
-        /**
-         * The document id of the scene camera the view looks through, which it does not draw,
-         * or 0 for none.
-         **/
-        std::int64_t through = 0;
-    };
-
-    /**
      * Draw every kind.
      *
      * @param canvas where the segments are appended. Nothing is cleared
@@ -75,11 +52,11 @@ class WireframeVisitor final : public scene::Visitor {
     explicit WireframeVisitor(v3d::render::realtime::canvas::Line* canvas);
 
     /**
-     * Draw the kinds shown.
+     * Draw what a view draws.
      *
      * @param components which parts of each mesh and curve to draw as selected, or null for none
      **/
-    WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, const Shown& shown,
+    WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, const ViewPort::Visible& visible,
         const scene::item::Components* components = nullptr);
 
     /**
@@ -142,7 +119,7 @@ class WireframeVisitor final : public scene::Visitor {
     void controls(const scene::item::Curve& item);
 
     v3d::render::realtime::canvas::Line* canvas_;
-    Shown shown_;
+    ViewPort::Visible visible_;
     const scene::item::Components* components_;
     glm::vec4 wire_;
     glm::vec4 glyph_;

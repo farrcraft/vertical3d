@@ -187,6 +187,13 @@ manipulator::Screen Transform::screen() const {
 
 /**
  **/
+bool Transform::grab(const manipulator::Manipulator& current, const manipulator::Target& target, const glm::vec2& position,
+    manipulator::Manipulator::Axis* axis) const {
+    return !target.empty() && view_->visible(mask_).manipulator && current.grab(target, screen(), position, axis);
+}
+
+/**
+ **/
 manipulator::Target Transform::target() const {
     if (dragging_) {
         return dragged_;
@@ -212,7 +219,7 @@ bool Transform::takes(const glm::vec2& position) const {
     }
     const manipulator::Target target = this->target();
     manipulator::Manipulator::Axis axis = manipulator::Manipulator::Axis::None;
-    return !target.empty() && current->grab(target, screen(), position, &axis);
+    return grab(*current, target, position, &axis);
 }
 
 /**
@@ -307,7 +314,7 @@ void Transform::hover(const glm::vec2& position) {
 
     const manipulator::Target target = this->target();
     manipulator::Manipulator::Axis axis = manipulator::Manipulator::Axis::None;
-    if (target.empty() || !current->grab(target, screen(), position, &axis)) {
+    if (!grab(*current, target, position, &axis)) {
         current->active(false);
         return;
     }
@@ -360,7 +367,7 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
     }
 
     manipulator::Manipulator::Axis axis = manipulator::Manipulator::Axis::None;
-    if (!current->grab(target, screen(), position, &axis)) {
+    if (!grab(*current, target, position, &axis)) {
         // no handle under the cursor, so the press is not this tool's
         current->active(false);
         return;

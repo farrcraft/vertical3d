@@ -19,6 +19,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/view/Glyphs.h>
+#include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/src/view/WireframeVisitor.h>
 
 #include <cmath>
@@ -117,7 +118,7 @@ BOOST_AUTO_TEST_CASE(wireframe_selection_colour_test) {
     mesh->selected(false);
     v3d::editor::scene::item::Components picked;
     picked.select(mesh->id(), v3d::editor::scene::item::Component::Edge, 0, true);
-    v3d::editor::view::WireframeVisitor selecting(&canvas, v3d::editor::view::WireframeVisitor::Shown{}, &picked);
+    v3d::editor::view::WireframeVisitor selecting(&canvas, v3d::editor::view::ViewPort::Visible{}, &picked);
     selecting.visit(mesh, at(mesh));
 
     // one edge selected out of four, and the other three keep the unselected colour
@@ -137,7 +138,7 @@ BOOST_AUTO_TEST_CASE(wireframe_selection_colour_test) {
 BOOST_AUTO_TEST_CASE(wireframe_selected_face_is_outlined_test) {
     v3d::render::realtime::canvas::Line canvas;
     v3d::editor::scene::item::Components picked;
-    v3d::editor::view::WireframeVisitor wireframe(&canvas, v3d::editor::view::WireframeVisitor::Shown{}, &picked);
+    v3d::editor::view::WireframeVisitor wireframe(&canvas, v3d::editor::view::ViewPort::Visible{}, &picked);
 
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
     wireframe.visit(cube, at(cube));
@@ -215,7 +216,7 @@ BOOST_AUTO_TEST_CASE(wireframe_shown_kinds_test) {
     scene.add(boost::make_shared<v3d::editor::scene::item::Light>());
 
     // a quad of four segments, a camera of eleven, a point light of three
-    const auto drawn = [&scene](const v3d::editor::view::WireframeVisitor::Shown& shown) {
+    const auto drawn = [&scene](const v3d::editor::view::ViewPort::Visible& shown) {
         v3d::render::realtime::canvas::Line canvas;
         v3d::editor::view::WireframeVisitor wireframe(&canvas, shown);
         scene.accept(&wireframe);

@@ -161,6 +161,8 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
     Target target;
     target.components_ = true;
     scene::Items curves;
+    // the vertices already taken from each geometry, which another mesh on it must not move again
+    std::map<const v3d::brep::BRep*, std::vector<v3d::brep::Index>> taken;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
         const boost::shared_ptr<scene::item::Mesh> mesh = as<scene::item::Mesh>(item);
         if (!mesh) {
@@ -170,6 +172,10 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
             continue;
         }
         std::vector<v3d::brep::Index> vertices = selectedVertices(*mesh, kind, components);
+        std::vector<v3d::brep::Index>& before = taken[mesh->geometry().get()];
+        std::erase_if(vertices, [&before](v3d::brep::Index vertex) { return std::binary_search(before.begin(), before.end(), vertex); });
+        before.insert(before.end(), vertices.begin(), vertices.end());
+        std::sort(before.begin(), before.end());
         if (vertices.empty()) {
             continue;
         }

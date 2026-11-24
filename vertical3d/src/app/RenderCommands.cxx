@@ -32,8 +32,8 @@ void RenderCommands::registerCommands(CommandTable* table) const {
     table->script("render::stop", [&context]() { context.renderView->stop(); });
     table->script("render::settings", [&context]() { context.show(control::RenderSettingsEditor::KIND); });
     table->script("render::batch", [&context]() {
-        context.atView("a batch with no scene camera is seen", [&context](const v3d::type::camera::Profile& view) {
-            context.report(context.renderView->batch(context.document->scene().get(), view, context.document->project()->directory() / "renders"));
+        context.atView("a batch with no scene camera is seen", [&context](const v3d::type::camera::Profile&) {
+            context.report(context.renderView->batch(context.document->scene().get(), context.shot(), context.document->project()->directory() / "renders"));
         });
     });
 }

@@ -17,25 +17,32 @@ What a click tests depends on the select mask:
 
 | Mask | Test | Winner |
 |---|---|---|
-| Object, Mesh, Face, on a mesh | The ray against a triangle fan over each face | Nearest along the ray |
+| Object, Mesh, Face, on a mesh | The ray against a triangle fan over each face | Nearest to the camera |
 | Vertex, Edge | Each vertex or edge projected to the screen; within 5 pixels of the cursor counts | Nearest to the camera |
 | Vertex, Handle, on a curve | Each control point, or each Bezier handle, projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Object, Light, Camera, on a light or a camera | Each segment of its glyph projected to the screen; within 5 pixels counts | Nearest to the camera |
 
 Vertices, edges and glyphs are drawn one pixel wide and have no area, so they are found by
-screen distance instead of by the ray. A ray distance and a screen depth are compared as they
-are, so under the object mask a mesh and a glyph at one point compete on a rough footing.
+screen distance instead of by the ray. Every candidate is measured by its depth in the view, from
+0 at the near plane to 1 at the far one. A mesh is measured where the ray meets it, and a segment
+at its point nearest the cursor. A mesh and a glyph under one click are therefore compared
+fairly, in a perspective view and an orthographic one.
 
 Rules the picker follows:
 
 - The ray is moved into each mesh's own space by the inverse of the mesh's matrix. The
-  geometry is not moved. `Ray::transformed()` does not renormalise the direction, so distances
-  found in different meshes stay comparable.
+  geometry is not moved. `Ray::transformed()` does not renormalise the direction, so a distance
+  along it is the same distance along the world ray, and gives the hit's place in the world.
 - A mesh whose bounding box the ray misses is skipped.
 - A face is split into a fan from its first vertex. This is only correct for planar convex
   faces.
 - Picking tests geometry, not pixels. A mesh hidden behind another is still hit if the ray
   reaches it.
+- A click picks only what the view draws. `ViewPort::visible()` returns a `ViewPort::Visible` from
+  the view's display flags and the camera it looks through, and drawing, the picker and the
+  transform tool all ask it. A view that hides lights picks no light, and one that hides handles
+  picks no curve handle and grabs no manipulator handle. A view through a scene camera never
+  picks that camera.
 - The view's camera matrices are rebuilt before the cast, so a pick does not depend on a frame
   having been drawn since the camera moved.
 
@@ -180,7 +187,9 @@ whole items it is the selected items of the kinds the mask takes, and a manipula
 transforms. A light mask therefore moves the selected lights and leaves a selected mesh where it
 is. A camera or a light ignores its scale. In a component mode it is the
 distinct vertices of the selected components: one for a vertex, two for an edge, and the loop of
-a face. A vertex shared by two selected components moves once. On a curve it is the selected
+a face. A vertex shared by two selected components moves once. Two meshes can share one geometry,
+as an import makes of two nodes on one mesh. A vertex both of them select moves once, as the
+first of them places it. On a curve it is the selected
 control points under Vertex, and the selected handles under Handle. A component target may span
 every selected object, meshes and curves together, and with no component selected there are no
 handles.

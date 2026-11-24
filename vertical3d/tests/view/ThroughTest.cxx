@@ -136,6 +136,33 @@ BOOST_AUTO_TEST_CASE(a_view_follows_its_camera) {
     BOOST_CHECK_EQUAL(waiting->camera()->profile().name(), "Perspective");
 }
 
+/**
+ * A render from a view through a scene camera, with no camera selected, takes the camera's own
+ * lens and not the lens the view widened to frame it. One selected camera wins over the view's,
+ * and a free view renders through itself.
+ **/
+BOOST_AUTO_TEST_CASE(a_render_takes_the_lens_of_the_camera_looked_through) {
+    const Shot shot;
+    v3d::editor::scene::item::Camera::Lens lens;
+    lens.fov = 40.0F;
+    shot.second->lens(lens);
+    const boost::shared_ptr<ViewPort> view = sized(400.0F, 400.0F);
+    view->through({ .camera = shot.second->documentId(), .scene = false, .locked = false });
+    v3d::editor::view::follow(*shot.scene, view.get());
+    BOOST_REQUIRE_GT(view->camera()->profile().fov(), 41.0F);
+
+    const v3d::type::camera::Profile through = v3d::editor::view::shot(*shot.scene, *view);
+    BOOST_CHECK_CLOSE(through.fov(), 40.0F, 0.01F);
+    BOOST_CHECK(through.eye() == glm::vec3(0.0F, 2.0F, -5.0F));
+
+    shot.first->selected(true);
+    BOOST_CHECK(v3d::editor::view::shot(*shot.scene, *view).eye() == glm::vec3(0.0F));
+
+    const boost::shared_ptr<ViewPort> free = sized(400.0F, 400.0F);
+    shot.first->selected(false);
+    BOOST_CHECK_CLOSE(v3d::editor::view::shot(*shot.scene, *free).fov(), 50.0F, 0.01F);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

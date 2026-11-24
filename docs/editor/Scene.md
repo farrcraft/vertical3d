@@ -591,7 +591,9 @@ removed too, and is made again after the new view's, so the ui is always drawn l
 **Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT` and
 `SHOW_HANDLE` all start on. The show commands (`view::show::grid`, `mesh`, `camera`, `light` and
 `handle`) toggle them on the *active view*, which is the view under the cursor. `SHOW_HANDLE`
-covers both the manipulator's handles and a selected curve's Bezier handles.
+covers both the manipulator's handles and a selected curve's Bezier handles. Groups and curves
+are always drawn. `ViewPort::visible()` turns the flags into a `ViewPort::Visible`, which says what
+the view draws and so what a click in it can pick.
 
 **Glyphs.** A camera or a light is drawn in lines, in its own space, on the scene canvas. A glyph
 is placed by its item's translation and rotation, and not its scale. It is `GLYPH_LENGTH` (one

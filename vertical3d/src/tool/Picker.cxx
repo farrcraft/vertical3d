@@ -143,6 +143,7 @@ bool Picker::begin(const view::ViewPort& view, selection::SelectMask mask) {
     viewport_[1] = static_cast<int>(region.y);
     viewport_[2] = static_cast<int>(region.z);
     viewport_[3] = static_cast<int>(region.w);
+    visible_ = view.visible(mask);
 
     // the camera as it stands, not as it was last drawn: a click can arrive after a
     // camera move and before the next frame
@@ -155,7 +156,7 @@ bool Picker::begin(const view::ViewPort& view, selection::SelectMask mask) {
 /**
  **/
 void Picker::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) {
-    if (!item || camera_ == nullptr) {
+    if (!item || camera_ == nullptr || !visible_.item(*item)) {
         return;
     }
 
@@ -197,7 +198,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene
 /**
  **/
 void Picker::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) {
-    if (!camera || camera_ == nullptr || !takes(mask_, scene::item::Item::Kind::Camera)) {
+    if (!camera || camera_ == nullptr || !visible_.item(*camera) || !takes(mask_, scene::item::Item::Kind::Camera)) {
         return;
     }
     v3d::render::realtime::canvas::Line drawn;
@@ -208,7 +209,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Camera>& camera, const s
 /**
  **/
 void Picker::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) {
-    if (!light || camera_ == nullptr || !takes(mask_, scene::item::Item::Kind::Light)) {
+    if (!light || camera_ == nullptr || !visible_.item(*light) || !takes(mask_, scene::item::Item::Kind::Light)) {
         return;
     }
     v3d::render::realtime::canvas::Line drawn;
@@ -219,7 +220,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Light>& light, const sce
 /**
  **/
 void Picker::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) {
-    if (!group || camera_ == nullptr || !takes(mask_, scene::item::Item::Kind::Group)) {
+    if (!group || camera_ == nullptr || !visible_.item(*group) || !takes(mask_, scene::item::Item::Kind::Group)) {
         return;
     }
     v3d::render::realtime::canvas::Line drawn;
@@ -230,12 +231,13 @@ void Picker::visit(const boost::shared_ptr<scene::item::Group>& group, const sce
 /**
  **/
 void Picker::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) {
-    if (!curve || camera_ == nullptr) {
+    if (!curve || camera_ == nullptr || !visible_.item(*curve)) {
         return;
     }
     if (mask_ == selection::SelectMask::Vertex || mask_ == selection::SelectMask::Handle) {
         // as with a mesh, the curve has to be selected before any of its parts may be
-        if (curve->selected()) {
+        const bool shown = mask_ == selection::SelectMask::Vertex ? visible_.controls : visible_.handles;
+        if (curve->selected() && shown) {
             model_ = placed.world;
             current_ = curve->id();
             const v3d::curve::Curves& geometry = *curve->geometry();
@@ -281,7 +283,8 @@ void Picker::lines(const scene::item::Item& item, const glm::mat4& model, const 
         }
         const float along = closest(start, end, cursor_);
         if (glm::distance(start + (end - start) * along, cursor_) <= tolerance_) {
-            offer({.item = current_, .component = 0, .distance = startDepth + ((endDepth - startDepth) * along)});
+            // a depth is affine in screen space, so it is interpolated there
+            offer({.item = current_, .component = 0, .depth = startDepth + ((endDepth - startDepth) * along)});
         }
     }
 }
@@ -304,7 +307,7 @@ void Picker::points(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& p
         glm::vec2 position;
         float depth = 0.0F;
         if (screen(point, &position, &depth) && glm::distance(position, cursor_) <= tolerance_) {
-            offer({.item = current_, .component = part, .distance = depth});
+            offer({.item = current_, .component = part, .depth = depth});
         }
     }
 }
@@ -312,8 +315,8 @@ void Picker::points(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& p
 /**
  **/
 void Picker::surface(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
-    // transformed() does not renormalise, so this distance is the same number it would
-    // be in world space and hits on differently scaled meshes stay comparable
+    // transformed() does not renormalise, so a distance along this ray is the same distance
+    // along the world ray, which gives the hit's place in the world
     const v3d::type::geometry::Ray local = ray_.transformed(glm::inverse(model_));
 
     float distance = 0.0F;
@@ -341,7 +344,8 @@ void Picker::surface(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
                 continue;
             }
             if (local.intersects(first, edge->from, edge->to, &distance)) {
-                offer({.item = current_, .component = face, .distance = distance});
+                const glm::vec3 world = ray_.origin() + (ray_.direction() * distance);
+                offer({.item = current_, .component = face, .depth = camera_->project(world, viewport_)[2]});
             }
         }
     }
@@ -364,7 +368,7 @@ void Picker::vertices(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
         if (glm::distance(position, cursor_) > tolerance_) {
             continue;
         }
-        offer({.item = current_, .component = index, .distance = depth});
+        offer({.item = current_, .component = index, .depth = depth});
     }
 }
 
@@ -400,7 +404,7 @@ void Picker::edges(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
             if (glm::distance(start + (end - start) * along, cursor_) > tolerance_) {
                 continue;
             }
-            offer({.item = current_, .component = loop[index], .distance = startDepth + ((endDepth - startDepth) * along)});
+            offer({.item = current_, .component = loop[index], .depth = startDepth + ((endDepth - startDepth) * along)});
         }
     }
 }
@@ -536,10 +540,10 @@ bool Picker::screen(const glm::vec3& point, glm::vec2* position, float* depth) c
 /**
  **/
 void Picker::offer(const Candidate& candidate) {
-    if (hit_.valid && candidate.distance >= nearest_) {
+    if (hit_.valid && candidate.depth >= nearest_) {
         return;
     }
-    nearest_ = candidate.distance;
+    nearest_ = candidate.depth;
     hit_.valid = true;
     hit_.item = candidate.item;
     hit_.component = candidate.component;

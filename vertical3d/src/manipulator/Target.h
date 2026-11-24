@@ -100,9 +100,10 @@ class Target final {
     /**
      * The parts the selected components of one kind move, in every mesh and curve of the set.
      * An edge brings its two vertices and a face every vertex of its loop. A vertex shared by
-     * two selected components is in the target once. The Vertex mask brings a curve's selected
-     * control points, and the Handle mask its selected handles. Items of other kinds bring
-     * nothing.
+     * two selected components is in the target once. A vertex that two meshes on one geometry
+     * both select is in it once too, and moves as the first of them places it. The Vertex mask
+     * brings a curve's selected control points, and the Handle mask its selected handles. Items
+     * of other kinds bring nothing.
      *
      * @param components which parts of each item are selected
      * @param evaluation where the items are

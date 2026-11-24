@@ -20,14 +20,6 @@
 namespace v3d::editor::render {
 
 /**
- * The camera a render of the scene is seen through: the one scene camera that is selected, or
- * the view when there is not exactly one.
- *
- * @param view the active view's camera, whose picture size and aspect a scene camera takes
- **/
-v3d::type::camera::Profile shotFrom(const scene::Scene& scene, const v3d::type::camera::Profile& view);
-
-/**
  * The camera a scene camera is, with the placement and the lens an evaluation of its scene
  * found.
  **/

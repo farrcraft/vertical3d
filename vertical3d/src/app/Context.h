@@ -129,7 +129,7 @@ struct Context final {
     std::optional<scene::Items> items(script::Arguments* arguments, std::string_view parameter, const std::string& what) const;
 
     /**
-     * The camera a render sees through: the one selected scene camera, or the active view.
+     * The camera a render sees through, as view::shot() chooses it from the active view.
      **/
     v3d::type::camera::Profile shot() const;
 

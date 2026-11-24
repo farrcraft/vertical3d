@@ -466,4 +466,28 @@ BOOST_AUTO_TEST_CASE(target_meshes_and_curves_test) {
     BOOST_CHECK_EQUAL(target.curves().size(), 1U);
 }
 
+/**
+ * Two meshes on one geometry, as an import makes of two nodes on one mesh, with the same vertex
+ * selected in each. The vertex moves once, as the first mesh places it.
+ **/
+BOOST_AUTO_TEST_CASE(target_shared_geometry_test) {
+    const boost::shared_ptr<v3d::brep::BRep> geometry = v3d::brep::cube();
+    const boost::shared_ptr<Mesh> first = boost::make_shared<Mesh>(geometry);
+    const boost::shared_ptr<Mesh> second = boost::make_shared<Mesh>(geometry);
+    second->translation(glm::vec3(4.0F, 0.0F, 0.0F));
+    const v3d::brep::Index vertex = corner(*geometry, glm::vec3(0.5F, 0.5F, 0.5F));
+    v3d::editor::scene::item::Components picked;
+    picked.select(first->id(), v3d::editor::scene::item::Component::Vertex, vertex, true);
+    picked.select(second->id(), v3d::editor::scene::item::Component::Vertex, vertex, true);
+
+    Target target = Target::components({first, second}, SelectMask::Vertex, picked, unparented<Mesh>({first, second}));
+    BOOST_CHECK_EQUAL(target.parts().size(), 1U);
+    BOOST_CHECK_SMALL(glm::distance(target.pivot(), glm::vec3(0.5F, 0.5F, 0.5F)), 0.0001F);
+
+    v3d::editor::manipulator::Motion motion;
+    motion.offset = glm::vec3(1.0F, 0.0F, 0.0F);
+    target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    BOOST_CHECK_SMALL(glm::distance(geometry->vertex(vertex)->point(), glm::vec3(1.5F, 0.5F, 0.5F)), 0.0001F);
+}
+
 };  // namespace

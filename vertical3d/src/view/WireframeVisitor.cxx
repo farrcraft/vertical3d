@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "Glyphs.h"
+#include "ViewPort.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/common.hpp>
@@ -49,15 +50,15 @@ float WireframeVisitor::markerSize(const glm::vec3& extent, float scale) {
 /**
  **/
 WireframeVisitor::WireframeVisitor(v3d::render::realtime::canvas::Line* canvas) :
-    WireframeVisitor(canvas, Shown{}) {
+    WireframeVisitor(canvas, ViewPort::Visible{}) {
 }
 
 /**
  **/
-WireframeVisitor::WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, const Shown& shown,
+WireframeVisitor::WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, const ViewPort::Visible& visible,
     const scene::item::Components* components) :
     canvas_(canvas),
-    shown_(shown),
+    visible_(visible),
     components_(components),
     wire_(wire),
     glyph_(glyph),
@@ -68,7 +69,7 @@ WireframeVisitor::WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, 
 /**
  **/
 void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) {
-    if (canvas_ == nullptr || !item || !shown_.meshes) {
+    if (canvas_ == nullptr || !item || !visible_.item(*item)) {
         return;
     }
 
@@ -122,8 +123,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
 /**
  **/
 void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) {
-    // a view through a camera would see the camera's own glyph from inside
-    if (canvas_ == nullptr || !camera || !shown_.cameras || (shown_.through != 0 && camera->documentId() == shown_.through)) {
+    if (canvas_ == nullptr || !camera || !visible_.item(*camera)) {
         return;
     }
     canvas_->push();
@@ -135,7 +135,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Camera>& camer
 /**
  **/
 void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) {
-    if (canvas_ == nullptr || !light || !shown_.lights) {
+    if (canvas_ == nullptr || !light || !visible_.item(*light)) {
         return;
     }
     canvas_->push();
@@ -147,7 +147,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Light>& light,
 /**
  **/
 void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) {
-    if (canvas_ == nullptr || !group) {
+    if (canvas_ == nullptr || !group || !visible_.item(*group)) {
         return;
     }
     canvas_->push();
@@ -159,13 +159,13 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Group>& group,
 /**
  **/
 void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) {
-    if (canvas_ == nullptr || !curve) {
+    if (canvas_ == nullptr || !curve || !visible_.item(*curve)) {
         return;
     }
     canvas_->push();
     canvas_->transform(placed.world);
     drawCurves(*curve->geometry(), curve->selected() ? object_ : wire_, canvas_);
-    if (shown_.controls && curve->selected()) {
+    if (visible_.controls && curve->selected()) {
         controls(*curve);
     }
     canvas_->pop();
@@ -180,7 +180,7 @@ void WireframeVisitor::controls(const scene::item::Curve& item) {
         return;
     }
     const std::vector<std::pair<v3d::brep::Index, glm::vec3>> handles =
-        shown_.handles ? scene::item::handlePoints(curves) : std::vector<std::pair<v3d::brep::Index, glm::vec3>>{};
+        visible_.handles ? scene::item::handlePoints(curves) : std::vector<std::pair<v3d::brep::Index, glm::vec3>>{};
 
     glm::vec3 low = points.front().second;
     glm::vec3 high = low;

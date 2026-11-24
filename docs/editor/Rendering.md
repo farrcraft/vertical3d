@@ -95,8 +95,11 @@ Background: [ADR-0106](../adr/editor/0106-editor-a-renderer-interface-for-intera
 
 ## What is rendered
 
-The camera is the one selected scene camera, or the active view when there is not exactly one.
-`shotFrom()` in `src/render/Shot.h` picks it, and `shoot()` sends the scene from it to a RIB
+The camera is the one selected scene camera. When there is not exactly one, it is the scene
+camera the active view looks through, else the active view's own camera. `view::shot()` in
+`src/view/Through.h` picks it, for a render, the RIB export and a batch. A scene camera is taken
+with its own lens, never the wider lens a view gives it to frame the picture. `shoot()` in
+`src/render/Shot.h` sends the scene from the camera to a RIB
 handler as the settings say. `writeShot()` is `shoot()` into a `rib::Writer`, which makes a RIB
 file of it for a batch and for the export. The camera takes the picture's size and frame aspect
 from the settings, so the picture is not stretched to the shape of the view. `shotCamera()`
