@@ -390,6 +390,7 @@
     - [ADR-0258: CI: workflows are audited by zizmor and actionlint](adr/project/0258-ci-workflows-are-audited-by-zizmor-and-actionlint.md)
     - [ADR-0259: Releases: a release build restores nothing from the cache](adr/project/0259-releases-a-release-build-restores-nothing-from-the-cache.md)
     - [ADR-0260: Code: a public header never includes an internal one](adr/project/0260-code-a-public-header-never-includes-an-internal-one.md)
+    - [ADR-0261: Code: expected failures are values, bugs throw](adr/project/0261-code-expected-failures-are-values-bugs-throw.md)
 - [Plans](plans/README.md)
   - [CI Workflows](plans/CiWorkflows.md)
   - [Design Debt](plans/DesignDebt.md)

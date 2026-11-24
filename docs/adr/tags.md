@@ -159,6 +159,7 @@ reported, so the table lists only tags in use.
 | [0212](offline/0212-offline-the-path-state-is-declared-once-laid-out-per-device.md) | Offline: the path state is declared once, laid out per device |
 | [0229](offline/0229-offline-stages-take-their-texture-access-as-a-type.md) | Offline: stages take their texture access as a type |
 | [0260](project/0260-code-a-public-header-never-includes-an-internal-one.md) | Code: a public header never includes an internal one |
+| [0261](project/0261-code-expected-failures-are-values-bugs-throw.md) | Code: expected failures are values, bugs throw |
 
 ### colour
 

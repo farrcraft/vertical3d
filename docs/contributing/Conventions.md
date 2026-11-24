@@ -409,6 +409,31 @@ than the enumerators need, whether it is the implicit `int` or a type that was n
 - An enum used as an id, such as `audio::Voice`, takes values the enumerators do not list. Its
   base is as wide as the ids, and a `NOLINTNEXTLINE(performance-enum-size)` says so.
 
+## Failures
+
+A failure is one of two kinds, and each is reported one way.
+
+- **A failure on good use returns a value.** Bad input, a missing file, a full disk and a device
+  or a process that refuses are failures a correct caller meets. The call returns
+  `std::expected`, and the error says what failed and why, in words a person can read, with the
+  place in the input where there is one. The function is `[[nodiscard]]`, so a caller cannot drop
+  it unread. A caller that cannot handle the error returns it to its own caller.
+- **A broken precondition throws.** An index out of range, a null where none is allowed, or a call
+  made in the wrong state is a bug in the caller. It throws `std::invalid_argument`,
+  `std::out_of_range` or `std::logic_error`. An app catches it at its edge, reports it, and keeps
+  the work it holds.
+- **The log describes.** A failure may be logged where it happens, but the log is never the only
+  place its reason goes.
+- **A library catches what its dependencies throw**, at its own edge, and returns it as a value or
+  throws it as a broken precondition, by which kind it is.
+- **The kernel uses values alone.** It builds without exceptions.
+
+A RIB handler that refuses a request returns the reason, and the reader stops there and reports
+it with the place in the file. A command the editor runs returns its outcome, and a script sees a
+failed command as an error.
+
+Background: [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md)
+
 ## Boundary input
 
 A value from a file, the command line or a caller goes through the checked helpers before it is

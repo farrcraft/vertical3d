@@ -36,7 +36,7 @@ MS-D1 to MS-D3 were fixed by step 3 of HeaderBoundaries, which moved the code th
 
 | ADR | Decides | Step |
 |---|---|---|
-| — | How a failure is reported: thrown, returned in a value, or logged | [1](#step-1--the-record-how-a-failure-is-reported) |
+| [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md) | How a failure is reported: thrown, returned in a value, or logged | [1](#step-1--the-record-how-a-failure-is-reported) |
 | — | Who pauses a game: the engine or the game | [2](#step-2--the-record-who-pauses-a-game) |
 | — | Who registers the media loaders | [3](#step-3--the-record-who-registers-the-media-loaders) |
 | — | How the editor's scene reaches moya's | [4](#step-4--the-record-the-editors-path-into-moyas-scene) |
@@ -50,7 +50,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 
 | | What | Where | Review | State |
 |---|---|---|---|---|
-| [1](#step-1--the-record-how-a-failure-is-reported) | The record: how a failure is reported | `docs/adr` | X3 | open |
+| [1](#step-1--the-record-how-a-failure-is-reported) | The record: how a failure is reported | `docs/adr` | X3 | done |
 | [2](#step-2--the-record-who-pauses-a-game) | The record: who pauses a game | `docs/adr` | A2 | open |
 | [3](#step-3--the-record-who-registers-the-media-loaders) | The record: who registers the media loaders | `docs/adr` | A6 | open |
 | [4](#step-4--the-record-the-editors-path-into-moyas-scene) | The record: the editor's path into moya's scene | `docs/adr` | EV2 | open |
@@ -143,6 +143,11 @@ library and app.
 
 The record also settles whether a handler may throw through the RIB reader (MS6), and what a
 script sees of a command that failed (EA3).
+
+**State: done.** [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md)
+chooses the first option. A failure on good use returns `std::expected`, a broken precondition
+throws, and the log only describes. A RIB handler returns its refusal, and a command returns its
+outcome. Conventions.md states the rule.
 
 ### Step 2 — The record: who pauses a game
 
