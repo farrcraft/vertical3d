@@ -11,7 +11,10 @@ An app on the game engine has its `shell::Shell` build the screen, through
 `present(renderer, options)`. [engine/Shell.md](../engine/Shell.md) covers it. A `Screen`
 builds:
 
-- the `TextRenderer`, whose glyph pages reach the device through the `WindowRenderer`'s textures
+- the `TextRenderer`, whose glyph pages reach the device through the `WindowRenderer`'s textures.
+  The pages hold the textures weakly, so an app may keep the text renderer, or a `paint::Type`
+  over it, past the renderer's `shutdown()` without keeping the device and the window's surface.
+  Once the device is gone, no page is made, written or released
 - the `ComponentRenderer` over that text
 - a `StatisticsOverlay`, unless `Options::statistics` is false
 - an `Immediate` layer, if `Options::immediate` is true

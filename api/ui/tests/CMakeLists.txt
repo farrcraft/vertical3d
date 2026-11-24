@@ -87,3 +87,24 @@ set_tests_properties(ui_device PROPERTIES SKIP_RETURN_CODE 77)
 
 # The text is drawn from the faces in the shared data directory.
 v3d_add_shared_data(v3dtest_ui_device)
+
+# The cases that need a window to present to, through the render window suite's fixture. Where
+# no window can be made, or nothing can present to it, the binary exits with 77.
+v3d_add_test(ui_window
+	"window/TestMain.cpp"
+	"window/ScreenTest.cpp"
+
+	"../../render/tests/window/Windowed.cpp")
+
+target_link_libraries(v3dtest_ui_window PRIVATE
+	v3dlib_ui
+	v3dlib_render
+	v3dlib_window
+	v3dlib_asset
+	v3dlib_log
+	Boost::filesystem
+	${SDL3_LIBRARIES})
+set_tests_properties(ui_window PROPERTIES SKIP_RETURN_CODE 77)
+
+# The screen's text is set in the shared data directory's faces.
+v3d_add_shared_data(v3dtest_ui_window)

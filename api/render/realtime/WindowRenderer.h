@@ -228,10 +228,10 @@ class WindowRenderer final {
     static constexpr glm::vec4 DEFAULT_CLEAR_COLOUR{0.06F, 0.07F, 0.10F, 1.0F};
 
     /**
-     * Record each other window's frame into the image it gave the frame, with the frame's
+     * Record the frame of the window that gave an image into that image, with the frame's
      * commands.
      **/
-    void recordOutputs(const vulkan::frame::Presenter::Acquisition& acquisition, vulkan::frame::FrameUniforms* uniforms);
+    void record(VkCommandBuffer commands, const vulkan::frame::Presenter::Taken& taken, vulkan::frame::FrameUniforms* uniforms);
 
     /**
      * Drop what the frame collected, whether or not the frame was recorded.

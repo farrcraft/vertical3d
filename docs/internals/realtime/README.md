@@ -74,8 +74,9 @@ with.
   destructor calls `Ring::drain()`, which waits for the device and runs every pending
   retirement. A retired object may hold the ring itself, as a mesh does through its uploader, so
   the ring cannot be left to run them in its own destructor.
-- `WindowContext` declares the `Presenter` last, so it is destroyed first. Nothing else may go while
-  a frame it submitted is in flight.
+- `WindowContext` waits for the device in its destructor, and declares the `Presenter` before the
+  windows it presents to. The presenter is then the last to hold each window's chain, and its
+  destructor waits for the device again before the chains' semaphores go.
 - `Device` resets its `memory::Allocator` explicitly in its destructor body, before
   `vkDestroyDevice`. A suballocator frees its blocks against the device, which must still exist.
 

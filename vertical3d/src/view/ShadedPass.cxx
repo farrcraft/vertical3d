@@ -67,13 +67,15 @@ VkPolygonMode polygon(ViewPort::Fill fill) {
 /**
  **/
 ShadedPass::ShadedPass(const boost::shared_ptr<v3d::render::realtime::DeviceContext>& context) :
-    context_(context),
+    device_(context->device()),
+    uploader_(context->uploader()),
+    ring_(context->ring()),
     nonSolid_(context->device()->nonSolidFill()) {
     for (const std::size_t side : { FRONT, BACK }) {
         for (const ViewPort::Fill fill : { ViewPort::Fill::Points, ViewPort::Fill::Lines, ViewPort::Fill::Fill }) {
             // a fill the device cannot draw is drawn filled, so its pipeline is the filled one
             const VkPolygonMode mode = nonSolid_ ? polygon(fill) : VK_POLYGON_MODE_FILL;
-            v3d::render::realtime::vulkan::pipeline::Builder builder(context_->device());
+            v3d::render::realtime::vulkan::pipeline::Builder builder(device_);
             builder.name(side == FRONT ? "editor-shaded-front" : "editor-shaded-back")
                 .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
                 .shader(VK_SHADER_STAGE_FRAGMENT_BIT, fragmentShader, sizeof(fragmentShader))
@@ -87,11 +89,11 @@ ShadedPass::ShadedPass(const boost::shared_ptr<v3d::render::realtime::DeviceCont
                 .depth(true, true)
                 .depthBias(true)
                 .blend(false)
-                .set(context_->frameUniforms()->layout())
+                .set(context->frameUniforms()->layout())
                 .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(Object)})
-                .colourFormat(context_->colourFormat())
-                .depthFormat(context_->depthFormat());
-            pipelines_[side][static_cast<std::size_t>(fill)] = context_->resources()->add(builder.build(context_->pipelineCache()));
+                .colourFormat(context->colourFormat())
+                .depthFormat(context->depthFormat());
+            pipelines_[side][static_cast<std::size_t>(fill)] = context->resources()->add(builder.build(context->pipelineCache()));
         }
     }
 }
@@ -170,7 +172,7 @@ const ShadedPass::Upload* ShadedPass::upload(const boost::shared_ptr<v3d::brep::
         vertices.push_back({ .position = triangles.positions[index], .normal = triangles.normals[index] });
     }
     built_++;
-    upload.mesh = boost::make_shared<v3d::render::realtime::resource::Mesh>(context_->device(), context_->uploader(),
+    upload.mesh = boost::make_shared<v3d::render::realtime::resource::Mesh>(device_, uploader_,
         std::as_bytes(std::span<const Vertex>(vertices)), static_cast<std::uint32_t>(vertices.size()),
         std::span<const std::uint32_t>(triangles.indices));
     return &upload;
@@ -216,7 +218,7 @@ void ShadedPass::retire(Upload* upload) {
     }
     // a frame still in flight may read the buffers, so they go when the ring says it is safe
     boost::shared_ptr<v3d::render::realtime::resource::Mesh> mesh = std::move(upload->mesh);
-    context_->ring()->retire([mesh]() mutable { mesh.reset(); });
+    ring_->retire([mesh]() mutable { mesh.reset(); });
 }
 
 };  // namespace v3d::editor::view

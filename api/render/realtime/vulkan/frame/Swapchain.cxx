@@ -85,6 +85,16 @@ bool Swapchain::valid() const noexcept {
 
 /**
  **/
+bool Swapchain::roomFor(uint32_t width, uint32_t height) const {
+    VkSurfaceCapabilitiesKHR capabilities{};
+    const VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device_->physical(), surface_->handle(), &capabilities);
+    device::check(result, "Unable to read the vulkan surface capabilities");
+    const VkExtent2D extent = chooseExtent(capabilities, width, height);
+    return extent.width > 0 && extent.height > 0;
+}
+
+/**
+ **/
 VkSwapchainKHR Swapchain::handle() const noexcept {
     return swapchain_;
 }

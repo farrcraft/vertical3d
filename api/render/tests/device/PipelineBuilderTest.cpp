@@ -3,6 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/vulkan/pipeline/Cache.h>
 #include <api/render/realtime/vulkan/pipeline/Pipeline.h>
@@ -18,6 +20,7 @@
 
 #include "Headless.h"
 
+using v3d::render::realtime::resource::Resources;
 using v3d::render::realtime::vulkan::pipeline::Builder;
 using v3d::render::realtime::vulkan::pipeline::Cache;
 using v3d::render::realtime::vulkan::pipeline::Pipeline;
@@ -319,6 +322,33 @@ BOOST_AUTO_TEST_CASE(one_layout_the_caller_owns_serves_every_pipeline_given_it) 
 
     vkDestroyPipeline(headless.device->handle(), second.pipeline, nullptr);
     vkDestroyPipeline(headless.device->handle(), first.pipeline, nullptr);
+    vkDestroyPipelineLayout(headless.device->handle(), mine, nullptr);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * Pipelines built with a layout the caller owns are registered and destroyed with the
+ * resources, and the layout is left to the caller. Destroying it after the resources are gone
+ * is then its one destruction.
+ **/
+BOOST_AUTO_TEST_CASE(registered_pipelines_leave_a_layout_the_caller_owns) {
+    const v3d::test::Headless headless(colourFormat, width, height);
+
+    const boost::shared_ptr<Cache> cache = boost::make_shared<Cache>(headless.device);
+
+    VkPipelineLayoutCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    VkPipelineLayout mine = VK_NULL_HANDLE;
+    BOOST_REQUIRE_EQUAL(vkCreatePipelineLayout(headless.device->handle(), &info, nullptr, &mine), VK_SUCCESS);
+    {
+        Resources resources(headless.device, headless.context->ring());
+        for (const VkPrimitiveTopology topology : {VK_PRIMITIVE_TOPOLOGY_LINE_LIST, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST}) {
+            Builder builder(headless.device);
+            describe(&builder);
+            builder.layout(mine).topology(topology).colourFormat(colourFormat);
+            resources.add(builder.build(cache));
+        }
+    }
     vkDestroyPipelineLayout(headless.device->handle(), mine, nullptr);
     BOOST_CHECK(headless.silent());
 }

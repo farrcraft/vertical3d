@@ -23,15 +23,17 @@ namespace v3d::render::realtime {
 /**
  * The 3D render context: a DeviceContext that draws into a window.
  *
- * DeviceContext owns everything that needs only a device. WindowContext owns what needs the
- * surface: the swapchain and the Presenter. It also keeps DeviceContext's description of the
- * destination in step with the swapchain, which is recreated whenever the window changes size.
+ * DeviceContext owns everything that needs only a device. WindowContext owns what needs a
+ * surface: a swapchain for each window and the Presenter. Its own window and every window
+ * attached to it are presented alike, and each is recreated when it changes size. It also keeps
+ * DeviceContext's description of the destination in step with its own window's swapchain.
  **/
 class WindowContext : public DeviceContext {
  public:
     /**
-     * Another window the context presents to beside its own. It has a surface and a swapchain
-     * of its own, in the format of the context's, and is presented in the context's frames.
+     * A window the context presents to: its own, or another attached to it. Each has a surface
+     * and a swapchain of its own, in the format of the context's, and is presented in the
+     * context's frames.
      **/
     class Attached final {
      public:
@@ -45,12 +47,18 @@ class WindowContext : public DeviceContext {
          **/
         boost::shared_ptr<vulkan::frame::Swapchain> swapchain() const noexcept;
 
+        /**
+         * @return its swapchain as the Presenter joined it, which names the window's image in
+         *         a frame's acquisition
+         **/
+        boost::shared_ptr<vulkan::frame::Presenter::Chain> chain() const noexcept;
+
      private:
         friend class WindowContext;
 
         boost::shared_ptr<v3d::window::Window> window_;
         boost::shared_ptr<vulkan::frame::Swapchain> swapchain_;
-        boost::shared_ptr<vulkan::frame::Presenter::Joined> joined_;
+        boost::shared_ptr<vulkan::frame::Presenter::Chain> chain_;
     };
 
     /**
@@ -72,7 +80,12 @@ class WindowContext : public DeviceContext {
     ~WindowContext() override;
 
     /**
-     * @return the swapchain presented to the window
+     * @return the context's own window, which it was built for
+     **/
+    boost::shared_ptr<Attached> own() const noexcept;
+
+    /**
+     * @return the swapchain presented to the context's own window
      **/
     boost::shared_ptr<vulkan::frame::Swapchain> swapchain() const;
 
@@ -82,14 +95,10 @@ class WindowContext : public DeviceContext {
     boost::shared_ptr<vulkan::frame::Presenter> presenter() const;
 
     /**
-     * Recreate the swapchain at the window's current size, and everything sized by it. Call
-     * it when the Presenter returns OutOfDate.
-     **/
-    void resize();
-
-    /**
-     * Ask for a different present mode, and recreate the swapchain to take it, as resize()
-     * does. swapchain()->presenting() then says which mode was granted.
+     * Ask for a different present mode for the context's own window, and recreate its swapchain
+     * to take it, as refresh() does. swapchain()->presenting() then says which mode was granted.
+     * A swapchain that holds an image for a frame not yet presented is recreated by the refresh
+     * after that frame.
      **/
     void present(frame::Present present);
 
@@ -109,10 +118,16 @@ class WindowContext : public DeviceContext {
     void detach(const boost::shared_ptr<Attached>& attached);
 
     /**
-     * Recreate another window's swapchain at its current size when it no longer matches its
-     * surface, or when it had no area and the window has one again.
+     * Recreate a window's swapchain at its current size when it no longer matches its surface,
+     * or when it had no area and the surface has one again. A swapchain that holds an image for
+     * a frame not yet presented is left until that frame is.
      **/
     void refresh(const boost::shared_ptr<Attached>& attached);
+
+    /**
+     * refresh() every window the context presents to, its own among them.
+     **/
+    void refresh();
 
  private:
     /**
@@ -128,12 +143,17 @@ class WindowContext : public DeviceContext {
     static boost::shared_ptr<vulkan::device::Device> deviceFor(const boost::shared_ptr<v3d::log::Logger>& logger,
         const boost::shared_ptr<v3d::window::Window>& window, vulkan::memory::Allocator::Kind allocations);
 
-    boost::shared_ptr<v3d::window::Window> window_;
-    boost::shared_ptr<vulkan::frame::Swapchain> swapchain_;
-    // declared last, so it is destroyed first. Its destructor waits for the device, so
+    /**
+     * Join a window's swapchain to the Presenter.
+     **/
+    boost::shared_ptr<Attached> join(const boost::shared_ptr<v3d::window::Window>& window,
+        const boost::shared_ptr<vulkan::frame::Swapchain>& swapchain);
+
+    // declared first, so it is destroyed last. Its destructor waits for the device, so
     // nothing else is destroyed while a frame it submitted is in flight
     boost::shared_ptr<vulkan::frame::Presenter> presenter_;
     // declared after the presenter, so each is let go of before the presenter goes
+    boost::shared_ptr<Attached> own_;
     std::vector<boost::shared_ptr<Attached>> attached_;
 };
 };  // namespace v3d::render::realtime

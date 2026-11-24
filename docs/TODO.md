@@ -57,12 +57,6 @@ run on `moya_scene*` or `moya_sceneclient*` ends with the debug heap reporting 1
 render of a RIB file, `moya_foundation_a_colour_chart_renders_its_reference_test`, reports none,
 so it is something an edited `scene::Scene` allocates and never frees.
 
-[] **Validation: the editor and voxel leave a surface when they quit.** Closing either app, or
-ending it with `--capture`, prints `VUID-vkDestroyInstance-instance-00629` with one
-`VkSurfaceKHR` not destroyed. The layer writes it to standard output as the instance is
-destroyed, after the log is closed, so `v3d.log` shows nothing. Pong, tetris, odyssey and
-diorama destroy their surface.
-
 [] **Semantics: a uniform parameter on a mesh is read as one value.** `rib::Declaration::elements`
 gives one element to a uniform parameter whatever the primitive. RenderMan gives a uniform
 parameter one value per face of a polygon mesh or subdivision mesh, so a uniform array passed to

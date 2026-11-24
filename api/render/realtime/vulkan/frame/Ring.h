@@ -173,9 +173,8 @@ class Ring final {
      * this way is not counted a second time. Once a new frame is begun, whatever was retired
      * framesInFlight frames ago is destroyed.
      *
-     * Only the Ring recovers this way. A swapchain image already acquired for the abandoned
-     * frame, and the semaphore its acquire signalled, are not given back, so a presenting app
-     * that catches a recording failure cannot keep drawing.
+     * A swapchain image already acquired for the abandoned frame stays held by the Presenter,
+     * which gives it to the frame begun again.
      *
      * @return the buffer to record into
      * @throw std::runtime_error if the fence or the buffer cannot be made ready

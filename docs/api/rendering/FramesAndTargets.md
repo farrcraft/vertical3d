@@ -269,7 +269,10 @@ renderer_->close(output);                              // before the window is d
 - **Close a window before it is destroyed.** `close()` waits for the device. `shutdown()` closes
   every window still open.
 - A window that is minimized, or whose swapchain goes out of date, sits out the frames until it
-  is rebuilt, and the other windows go on.
+  is rebuilt, and the other windows go on. The renderer's own window is one of them: while it is
+  minimized, the windows `open()` opened are still drawn.
+- **A frame that throws while it is recorded** can be followed by another. The next
+  `renderFrame()` draws into the images the failed one acquired.
 
 ## Vsync
 

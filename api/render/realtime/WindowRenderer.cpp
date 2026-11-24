@@ -25,6 +25,8 @@
 #include "WindowContext.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -243,69 +245,40 @@ void WindowRenderer::renderFrame() {
     const boost::shared_ptr<vulkan::frame::Presenter> presenter = context_->presenter();
 
     vulkan::frame::Presenter::Acquisition acquisition;
-    const vulkan::frame::Presenter::Status status = presenter->acquire(&acquisition);
-
-    if (status == vulkan::frame::Presenter::Status::OutOfDate) {
-        // the window changed size since the last present. Recreate the swapchain, and draw
-        // into it next frame
-        context_->resize();
+    if (presenter->acquire(&acquisition) == vulkan::frame::Presenter::Status::Skip) {
+        // no window has an image to draw into, as when every one is minimized or each is being
+        // recreated at a new size
         context_->ring()->skip();
         endFrame();
         return;
-    }
-
-    if (status == vulkan::frame::Presenter::Status::Skip) {
-        // there is no swapchain, because the window had no area when the swapchain was last
-        // created. Once the window has an area again, as when it is restored from minimized,
-        // recreate the swapchain
-        if (window_ && window_->width() > 0 && window_->height() > 0) {
-            context_->resize();
-        }
-        context_->ring()->skip();
-        endFrame();
-        return;
-    }
-
-    const boost::shared_ptr<vulkan::frame::Swapchain> swapchain = context_->swapchain();
-
-    frame::Recorder::Target target;
-    target.image = swapchain->images()[acquisition.image];
-    target.view = swapchain->views()[acquisition.image];
-    target.extent = swapchain->extent();
-    target.format = swapchain->format();
-
-    // the depth buffer is allocated the first frame a pass asks for one, so an app that
-    // never depth tests never pays for a full screen image it does not read
-    if (frame_->swapchainDepth()) {
-        const boost::shared_ptr<vulkan::frame::DepthBuffer> buffer = context_->depth();
-        if (buffer->valid()) {
-            target.depthImage = buffer->image();
-            target.depthView = buffer->view();
-            target.depthFormat = buffer->format();
-        }
     }
 
     const boost::shared_ptr<vulkan::frame::FrameUniforms> uniforms = context_->frameUniforms();
-
-    frame::Recorder::record(acquisition.commands, *frame_, target, *context_->resources(), uniforms.get(),
-        &context_->ring()->timings());
-    recordOutputs(acquisition, uniforms.get());
+    const boost::shared_ptr<WindowContext::Attached> own = context_->own();
+    std::optional<uint32_t> ownImage;
+    for (const vulkan::frame::Presenter::Taken& taken : acquisition.taken) {
+        if (taken.chain == own->chain()) {
+            ownImage = taken.image;
+        }
+        record(acquisition.commands, taken, uniforms.get());
+    }
 
     // a swapchain recreated since the request may have lost TRANSFER_SRC, and Capture throws
-    // for that
-    const bool capturing = !capturePath_.empty() && swapchain->copyable();
-    if (!capturePath_.empty() && !capturing) {
+    // for that. A frame that does not draw the renderer's own window keeps the request
+    const boost::shared_ptr<vulkan::frame::Swapchain> swapchain = own->swapchain();
+    const bool capturing = !capturePath_.empty() && ownImage && swapchain->copyable();
+    if (!capturePath_.empty() && ownImage && !capturing) {
         logger_->get()->error("Cannot capture a frame to {}: the swapchain images cannot be copied out of", capturePath_);
         capturePath_.clear();
     }
     if (capturing) {
         // after Recorder::record, which leaves the image in PRESENT_SRC as the copy expects
-        capture_->record(acquisition.commands, *swapchain, acquisition.image);
+        capture_->record(acquisition.commands, *swapchain, *ownImage);
     }
 
-    // present() submits even when it returns OutOfDate, so a capture recorded into the frame
-    // is written either way
-    const bool outOfDate = presenter->present(acquisition) == vulkan::frame::Presenter::Status::OutOfDate;
+    // present() submits even when a swapchain is out of date, so a capture recorded into the
+    // frame is written either way
+    presenter->present(acquisition);
 
     if (capturing) {
         context_->ring()->waitIdle();
@@ -315,31 +288,38 @@ void WindowRenderer::renderFrame() {
         capturePath_.clear();
     }
 
-    if (outOfDate) {
-        context_->resize();
-    }
-
     endFrame();
 }
 
 /**
  **/
-void WindowRenderer::recordOutputs(const vulkan::frame::Presenter::Acquisition& acquisition, vulkan::frame::FrameUniforms* uniforms) {
-    for (const vulkan::frame::Presenter::Taken& taken : acquisition.joined) {
+void WindowRenderer::record(VkCommandBuffer commands, const vulkan::frame::Presenter::Taken& taken, vulkan::frame::FrameUniforms* uniforms) {
+    const vulkan::frame::Swapchain& chain = *taken.chain->swapchain();
+    frame::Recorder::Target target;
+    target.image = chain.images()[taken.image];
+    target.view = chain.views()[taken.image];
+    target.extent = chain.extent();
+    target.format = chain.format();
+
+    boost::shared_ptr<frame::Frame> frame;
+    boost::shared_ptr<vulkan::frame::DepthBuffer> depth;
+    if (taken.chain == context_->own()->chain()) {
+        frame = frame_;
+        // the depth buffer is allocated the first frame a pass asks for one, so an app that
+        // never depth tests never pays for a full screen image it does not read
+        if (frame->swapchainDepth()) {
+            depth = context_->depth();
+        }
+    } else {
         const auto opened = std::ranges::find_if(outputs_, [&taken](const boost::shared_ptr<Output>& output) {
-            return output->attached_->swapchain() == taken.joined->swapchain();
+            return output->attached_->chain() == taken.chain;
         });
         if (opened == outputs_.end()) {
-            continue;
+            return;
         }
         Output& output = **opened;
-        const vulkan::frame::Swapchain& chain = *taken.joined->swapchain();
-        frame::Recorder::Target target;
-        target.image = chain.images()[taken.image];
-        target.view = chain.views()[taken.image];
-        target.extent = chain.extent();
-        target.format = chain.format();
-        if (output.frame_->swapchainDepth()) {
+        frame = output.frame_;
+        if (frame->swapchainDepth()) {
             const VkExtent2D& had = output.depth_ ? output.depth_->extent() : VkExtent2D{ 0, 0 };
             if (had.width != target.extent.width || had.height != target.extent.height) {
                 // a frame in flight may still be testing against the old one
@@ -347,15 +327,15 @@ void WindowRenderer::recordOutputs(const vulkan::frame::Presenter::Acquisition& 
                 output.depth_ = boost::make_shared<vulkan::frame::DepthBuffer>(context_->device(), target.extent.width, target.extent.height);
                 context_->ring()->retire([outgrown]() {});
             }
-            if (output.depth_->valid()) {
-                target.depthImage = output.depth_->image();
-                target.depthView = output.depth_->view();
-                target.depthFormat = output.depth_->format();
-            }
+            depth = output.depth_;
         }
-        frame::Recorder::record(acquisition.commands, *output.frame_, target, *context_->resources(), uniforms,
-            &context_->ring()->timings());
     }
+    if (depth && depth->valid()) {
+        target.depthImage = depth->image();
+        target.depthView = depth->view();
+        target.depthFormat = depth->format();
+    }
+    frame::Recorder::record(commands, *frame, target, *context_->resources(), uniforms, &context_->ring()->timings());
 }
 
 /**
@@ -364,10 +344,10 @@ void WindowRenderer::endFrame() {
     frame_->reset();
     for (const boost::shared_ptr<Output>& output : outputs_) {
         output->frame_->reset();
-        // a window whose swapchain went out of date, or that has an area again, is drawn into
-        // a new swapchain from the next frame
-        context_->refresh(output->attached_);
     }
+    // a window whose swapchain went out of date, or that has an area again, is drawn into a
+    // new swapchain from the next frame
+    context_->refresh();
 }
 
 };  // namespace v3d::render::realtime

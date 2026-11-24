@@ -55,7 +55,7 @@ class Resources final {
     Resources& operator=(const Resources&) = delete;
 
     /**
-     * Take ownership of a pipeline and its layout.
+     * Take ownership of a pipeline, and of its layout when the pipeline owns it.
      **/
     PipelineHandle add(const vulkan::pipeline::Pipeline& pipeline);
 

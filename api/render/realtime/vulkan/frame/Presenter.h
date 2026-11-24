@@ -11,6 +11,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "Ring.h"
@@ -21,23 +22,29 @@
 namespace v3d::render::realtime::vulkan::frame {
 
 /**
- * Takes each frame through acquire, record, submit and present, and owns the semaphores that
- * order those steps.
+ * Takes each frame through acquire, record, submit and present, for every swapchain joined to
+ * it, and owns the semaphores that order those steps.
  *
- * Each frame in the Ring has a semaphore that signals when its swapchain image is ready to draw
- * into. Each swapchain image has a semaphore that signals when drawing into it has finished.
- * The second kind is per image because a present waits on it, and a present is for one image.
- * The Ring also works without a Presenter, for drawing offscreen.
+ * Every swapchain is joined as a Chain, and every Chain is treated alike. A frame acquires an
+ * image of each Chain that has one to give, records into all of them with one command buffer,
+ * and presents them with one submission and one present. A Chain with no image to give, as for
+ * a minimized window, is left out of that frame, and the others are drawn without it. A frame
+ * is skipped only when no Chain gives an image.
+ *
+ * Each Chain has a semaphore per frame in the Ring, which signals when its image is ready to
+ * draw into, and a semaphore per swapchain image, which signals when drawing into it has
+ * finished. The second kind is per image because a present waits on it, and a present is for
+ * one image. The Ring also works without a Presenter, for drawing offscreen.
  *
  * present() submits the frame's commands. That submit signals the Ring's fence for the frame.
  *
- * Another window's swapchain can be joined to the Presenter. A joined swapchain is acquired,
- * drawn and presented in each of the Presenter's frames, with the same command buffer, one
- * submission and one present. A joined swapchain that has no image to give is left out of that
- * frame, and its own window is drawn without it.
+ * An image acquired and not presented, because recording the frame threw, stays held by its
+ * Chain. The next acquire() gives the held image again, rather than acquiring on a semaphore
+ * whose signal is still pending.
  *
- * The Presenter never recreates the swapchain. When acquire() or present() returns OutOfDate,
- * the caller recreates the swapchain at the window's new size, then calls reset().
+ * The Presenter never recreates a swapchain. A Chain whose swapchain no longer matches its
+ * surface says so through stale(). Its owner recreates the swapchain at the window's new size,
+ * then calls the Chain's reset().
  **/
 class Presenter final {
  public:
@@ -45,26 +52,23 @@ class Presenter final {
      * What acquire() left the caller with.
      **/
     enum class Status : std::uint8_t {
-        Ready,       /**< there is an image to draw into **/
-        Skip,        /**< there is no image to draw into, as for a minimized window **/
-        OutOfDate    /**< the swapchain does not match the surface and has to be recreated **/
+        Ready,  /**< at least one Chain gave an image to draw into **/
+        Skip    /**< no Chain gave an image, as when every window is minimized **/
     };
 
     /**
-     * Another window's swapchain, presented in the Presenter's frames, and the semaphores that
-     * order its steps. It keeps a semaphore per frame in flight and one per image, as the
-     * Presenter does for its own.
+     * A swapchain presented in the Presenter's frames, and the semaphores that order its steps.
      **/
-    class Joined final {
+    class Chain final {
      public:
         /**
          * @throw std::runtime_error if its semaphores cannot be made
          **/
-        Joined(const boost::shared_ptr<device::Device>& device, const boost::shared_ptr<Swapchain>& swapchain, uint32_t framesInFlight);
-        ~Joined();
+        Chain(const boost::shared_ptr<device::Device>& device, const boost::shared_ptr<Swapchain>& swapchain, uint32_t framesInFlight);
+        ~Chain();
 
-        Joined(const Joined&) = delete;
-        Joined& operator=(const Joined&) = delete;
+        Chain(const Chain&) = delete;
+        Chain& operator=(const Chain&) = delete;
 
         /**
          * @return the swapchain presented
@@ -78,7 +82,19 @@ class Presenter final {
         bool stale() const noexcept;
 
         /**
+         * Mark the swapchain to be recreated, as for a new present mode.
+         **/
+        void outdate() noexcept;
+
+        /**
+         * @return whether the Chain holds an image acquired and not yet presented. Its swapchain
+         *         cannot be recreated until the image is presented
+         **/
+        bool holding() const noexcept;
+
+        /**
          * Recreate the per-image semaphores after the swapchain is recreated.
+         * @throw std::logic_error while holding()
          **/
         void reset();
 
@@ -92,35 +108,35 @@ class Presenter final {
         boost::shared_ptr<Swapchain> swapchain_;
         std::vector<VkSemaphore> imageAvailable_;
         std::vector<VkSemaphore> renderFinished_;
+        /**< the image acquired and not yet presented, and the slot of the semaphore it signals **/
+        std::optional<uint32_t> held_;
+        uint32_t heldSlot_;
         bool stale_;
     };
 
     /**
-     * An image a joined swapchain gave a frame.
+     * An image a Chain gave a frame.
      **/
     struct Taken {
-        boost::shared_ptr<Joined> joined;
+        boost::shared_ptr<Chain> chain;
         uint32_t image;  /**< index into that swapchain's images and views **/
     };
 
     /**
-     * The image a frame was given, and the buffer its commands are recorded into.
+     * The images a frame was given, and the buffer its commands are recorded into.
      **/
     struct Acquisition {
         Acquisition() noexcept;
 
-        uint32_t image;           /**< index into the swapchain's images and views **/
-        VkCommandBuffer commands; /**< begun and ready to record into **/
-        std::vector<Taken> joined;  /**< the images each joined swapchain that had one gave **/
+        VkCommandBuffer commands;  /**< begun and ready to record into **/
+        std::vector<Taken> taken;  /**< the image each Chain that had one gave, in the order joined **/
     };
 
     /**
      * @param logger
-     * @param swapchain the swapchain to acquire images from
      * @param ring the frames in flight. Its device presents.
      **/
-    Presenter(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::shared_ptr<Swapchain>& swapchain,
-        const boost::shared_ptr<Ring>& ring);
+    Presenter(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::shared_ptr<Ring>& ring);
 
     /**
      **/
@@ -130,38 +146,32 @@ class Presenter final {
     Presenter& operator=(const Presenter&) = delete;
 
     /**
-     * Join another window's swapchain, to be presented in each frame from the next.
+     * Join a swapchain, to be presented in each frame from the next.
      * @throw std::runtime_error if its semaphores cannot be made
      **/
-    boost::shared_ptr<Joined> join(const boost::shared_ptr<Swapchain>& swapchain);
+    boost::shared_ptr<Chain> join(const boost::shared_ptr<Swapchain>& swapchain);
 
     /**
-     * Stop presenting a joined swapchain. It waits for the device, so no submission still uses
-     * the swapchain's semaphores when they go.
+     * Stop presenting a swapchain. It waits for the device, so no submission still uses the
+     * swapchain's semaphores when they go.
      **/
-    void leave(const boost::shared_ptr<Joined>& joined);
+    void leave(const boost::shared_ptr<Chain>& chain);
 
     /**
-     * Wait for the frame's previous submission to finish, acquire the next swapchain image and
-     * an image of each joined swapchain that has one, and begin the frame's command buffer.
+     * Wait for the frame's previous submission to finish, take an image of each Chain that has
+     * one, and begin the frame's command buffer. A Chain whose acquire finds it out of date is
+     * marked stale and left out.
      * @param acquisition filled in when the status is Ready
-     * @throw std::runtime_error if the device fails. An out-of-date swapchain returns OutOfDate.
+     * @throw std::runtime_error if the device fails
      **/
     Status acquire(Acquisition* acquisition);
 
     /**
-     * End the command buffer, submit it, and present the image it drew into and each joined
-     * image. A joined swapchain whose present finds it out of date is marked stale.
-     * @return OutOfDate when the swapchain must be recreated before the next frame
-     * @throw std::runtime_error if the submission fails
+     * End the command buffer, submit it, and present each image taken. A Chain whose present
+     * finds it out of date or suboptimal is marked stale.
+     * @throw std::runtime_error if the submission or the present fails
      **/
-    Status present(const Acquisition& acquisition);
-
-    /**
-     * Recreate the per-image semaphores. Call after recreating the swapchain, because the new
-     * swapchain may hold a different number of images.
-     **/
-    void reset();
+    void present(const Acquisition& acquisition);
 
     /**
      * @return the Ring. Anything that keeps one resource per frame in flight indexes it by
@@ -171,26 +181,14 @@ class Presenter final {
 
  private:
     /**
+     * @return the image the Chain gives this frame, or nothing when it has none
      **/
-    void createSync();
-
-    /**
-     **/
-    void destroyImageSync() noexcept;
-
-    /**
-     * Destroy every semaphore, for the destructor and for a constructor that threw.
-     **/
-    void destroySync() noexcept;
+    std::optional<uint32_t> take(Chain* chain);
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<device::Device> device_;
-    boost::shared_ptr<Swapchain> swapchain_;
     boost::shared_ptr<Ring> ring_;
-    std::vector<VkSemaphore> imageAvailable_;
-    std::vector<VkSemaphore> renderFinished_;
-    std::vector<boost::shared_ptr<Joined>> joined_;
-    bool suboptimal_;
+    std::vector<boost::shared_ptr<Chain>> chains_;
 };
 
 };  // namespace v3d::render::realtime::vulkan::frame

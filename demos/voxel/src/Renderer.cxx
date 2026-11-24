@@ -7,6 +7,7 @@
 
 #include <api/log/Logger.h>
 #include <api/render/realtime/frame/DrawItem.h>
+#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/canvas/Canvas.h>
@@ -110,19 +111,19 @@ Renderer::Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_p
     engine_.initialize(window);
     engine_.clearColour(sky);
 
-    context_ = engine_.context();
-    if (!context_) {
+    const boost::shared_ptr<v3d::render::realtime::DeviceContext> context = engine_.context();
+    if (!context) {
         throw std::runtime_error("The voxel renderer needs a device to build its pipeline against, and the window renderer did not start");
     }
 
-    createLayout();
-    createUniforms();
-    createPipeline();
-    meshes_ = boost::make_shared<ChunkMeshPool>([ring = context_->ring()](std::function<void()> destroy) {
+    createLayout(*context);
+    createUniforms(*context);
+    createPipeline(*context);
+    meshes_ = boost::make_shared<ChunkMeshPool>([ring = context->ring()](std::function<void()> destroy) {
         ring->retire(std::move(destroy));
     });
     builder_ = boost::make_shared<MeshBuilder>(scene_->chunks(),
-        ChunkMeshBuilder(context_->device(), context_->uploader()));
+        ChunkMeshBuilder(context->device(), context->uploader()));
 
     v3d::ui::shell::Screen::Options options = v3d::shell::Shell::game();
     // the frame time is in the debug readout, so there is no overlay to draw it
@@ -140,7 +141,7 @@ Renderer::~Renderer() = default;
 
 /**
  **/
-void Renderer::createLayout() {
+void Renderer::createLayout(const v3d::render::realtime::DeviceContext& context) {
     VkDescriptorSetLayoutBinding block{};
     block.binding = 0;
     block.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -149,13 +150,13 @@ void Renderer::createLayout() {
     block.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
 
     // one set, for the one material every chunk in the world draws with
-    scenePool_ = boost::make_shared<v3d::render::realtime::vulkan::pipeline::DescriptorPool>(context_->device(),
-        context_->ring(), std::vector<VkDescriptorSetLayoutBinding>{block}, 1, "voxel scene");
+    scenePool_ = boost::make_shared<v3d::render::realtime::vulkan::pipeline::DescriptorPool>(context.device(),
+        context.ring(), std::vector<VkDescriptorSetLayoutBinding>{block}, 1, "voxel scene");
 }
 
 /**
  **/
-void Renderer::createUniforms() {
+void Renderer::createUniforms(const v3d::render::realtime::DeviceContext& context) {
     SceneUniforms uniforms{};
     uniforms.lightPosition = sunPosition;
     uniforms.ambient = ambientLight;
@@ -170,7 +171,7 @@ void Renderer::createUniforms() {
     }
 
     uniforms_ = boost::make_shared<v3d::render::realtime::vulkan::memory::DeviceBuffer>(
-        context_->device(), context_->uploader(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, &uniforms, sizeof(uniforms));
+        context.device(), context.uploader(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, &uniforms, sizeof(uniforms));
 
     VkDescriptorSet set = scenePool_->allocate();
 
@@ -186,18 +187,18 @@ void Renderer::createUniforms() {
     write.descriptorCount = 1;
     write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     write.pBufferInfo = &buffer;
-    vkUpdateDescriptorSets(context_->device()->handle(), 1, &write, 0, nullptr);
+    vkUpdateDescriptorSets(context.device()->handle(), 1, &write, 0, nullptr);
 
     // a material here is a descriptor set and no texture, which is all the recorder binds
     v3d::render::realtime::resource::Material material;
     material.set = set;
-    material_ = context_->resources()->add(material);
+    material_ = context.resources()->add(material);
 }
 
 /**
  **/
-void Renderer::createPipeline() {
-    v3d::render::realtime::vulkan::pipeline::Builder builder(context_->device());
+void Renderer::createPipeline(const v3d::render::realtime::DeviceContext& context) {
+    v3d::render::realtime::vulkan::pipeline::Builder builder(context.device());
     builder.name("voxel-terrain")
         .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
         .shader(VK_SHADER_STAGE_FRAGMENT_BIT, fragmentShader, sizeof(fragmentShader))
@@ -210,13 +211,13 @@ void Renderer::createPipeline() {
         .depth(true, true)
         // terrain is opaque, and blending it would cost bandwidth on every fragment of it
         .blend(false)
-        .set(context_->frameUniforms()->layout())
+        .set(context.frameUniforms()->layout())
         .set(scenePool_->layout())
         .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT, .size = sizeof(glm::vec4)})
-        .colourFormat(context_->colourFormat())
-        .depthFormat(context_->depthFormat());
+        .colourFormat(context.colourFormat())
+        .depthFormat(context.depthFormat());
 
-    pipeline_ = context_->resources()->add(builder.build(context_->pipelineCache()));
+    pipeline_ = context.resources()->add(builder.build(context.pipelineCache()));
 }
 
 /**
@@ -353,5 +354,11 @@ void Renderer::debug(bool status) {
 /**
  **/
 void Renderer::shutdown() {
+    // each of these holds the device, and through it the window's surface. Released here, a
+    // mesh is retired through the ring, which the window renderer drains as it shuts down
+    builder_.reset();
+    meshes_.reset();
+    uniforms_.reset();
+    scenePool_.reset();
     engine_.shutdown();
 }

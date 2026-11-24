@@ -24,6 +24,11 @@ struct Pipeline final {
 
     VkPipeline pipeline;
     VkPipelineLayout layout;
+    /**
+     * Whether the layout was built with the pipeline, and goes with it. A layout the caller
+     * gave the builder is the caller's, and serves other pipelines too.
+     **/
+    bool ownsLayout;
     VkShaderStageFlags pushStages;  /**< which stages the layout declared push constants for **/
     bool scene;                     /**< whether the layout declares a set 2, where a pass binds its scene **/
     bool biased;                    /**< whether depth bias is dynamic state, set per pass **/

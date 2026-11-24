@@ -33,6 +33,7 @@
 #include <utility>
 
 #include <boost/make_shared.hpp>
+#include <boost/weak_ptr.hpp>
 #include <glm/vec2.hpp>
 
 namespace v3d::ui::shell {
@@ -52,21 +53,27 @@ Screen::Screen(v3d::render::realtime::WindowRenderer* engine, const boost::share
     }
 
     // the glyph pages are textures on the device, and these three are the only lines here that
-    // need one
-    const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = engine != nullptr ? engine->textures() : nullptr;
+    // need one. They hold the textures weakly, because an app may keep the text renderer past
+    // the renderer's shutdown, and the textures hold the device and the window's surface. Once
+    // the device is gone, a page is neither made, written nor released
+    boost::weak_ptr<v3d::render::realtime::resource::Textures> textures;
+    if (engine != nullptr) {
+        textures = engine->textures();
+    }
     paint::GlyphPages pages(
         [textures](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels) {
-            return textures ? textures->texture(pixels, side, side, channels) : v3d::render::realtime::resource::TextureHandle();
+            const boost::shared_ptr<v3d::render::realtime::resource::Textures> held = textures.lock();
+            return held ? held->texture(pixels, side, side, channels) : v3d::render::realtime::resource::TextureHandle();
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
             std::uint32_t channels) {
-            if (textures) {
-                textures->update(page, at, { .data = pixels, .width = size.x, .height = size.y, .channels = channels });
+            if (const boost::shared_ptr<v3d::render::realtime::resource::Textures> held = textures.lock()) {
+                held->update(page, at, { .data = pixels, .width = size.x, .height = size.y, .channels = channels });
             }
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page) {
-            if (textures) {
-                textures->release(page);
+            if (const boost::shared_ptr<v3d::render::realtime::resource::Textures> held = textures.lock()) {
+                held->release(page);
             }
         });
     text_ = options_.text ? options_.text : boost::make_shared<paint::TextRenderer>(assets, logger, std::move(pages));

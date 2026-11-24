@@ -10,6 +10,9 @@
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/resource/Mesh.h>
+#include <api/render/realtime/vulkan/device/Device.h>
+#include <api/render/realtime/vulkan/frame/Ring.h>
+#include <api/render/realtime/vulkan/memory/Uploader.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <array>
@@ -145,7 +148,11 @@ class ShadedPass final {
      **/
     void retire(Upload* upload);
 
-    boost::shared_ptr<v3d::render::realtime::DeviceContext> context_;
+    // what an upload is made on and retired through. The context is not held, so the pass
+    // keeps none of the context's other services alive
+    boost::shared_ptr<v3d::render::realtime::vulkan::device::Device> device_;
+    boost::shared_ptr<v3d::render::realtime::vulkan::memory::Uploader> uploader_;
+    boost::shared_ptr<v3d::render::realtime::vulkan::frame::Ring> ring_;
     // by side, front then back, and by fill, in the order ViewPort::Fill names them
     std::array<std::array<v3d::render::realtime::resource::PipelineHandle, 3>, 2> pipelines_;
     bool nonSolid_;

@@ -39,7 +39,7 @@ Resources::~Resources() {
         if (pipeline.pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, pipeline.pipeline, nullptr);
         }
-        if (pipeline.layout != VK_NULL_HANDLE) {
+        if (pipeline.layout != VK_NULL_HANDLE && pipeline.ownsLayout) {
             vkDestroyPipelineLayout(device, pipeline.layout, nullptr);
         }
     });

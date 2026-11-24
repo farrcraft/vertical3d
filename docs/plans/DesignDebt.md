@@ -57,7 +57,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [5](#step-5--runs-that-end-and-work-that-is-lost) | Runs that end, and work that is lost | `api/render`, `vertical3d/src` | R-D1, EA-D1, EA-D3 | done |
 | [6](#step-6--wrong-pictures) | Wrong pictures | `moya/libmoya` | MR-D1, MK-D1 to MK-D5 | done |
 | [7](#step-7--picking) | Picking | `vertical3d/src` | EV-D1 to EV-D3, EV-D5 | done |
-| [8](#step-8--windows-and-the-device) | Windows and the device | `api/render`, `demos/voxel`, `vertical3d/src/view` | R-D2 to R-D4, A-D1 | open |
+| [8](#step-8--windows-and-the-device) | Windows and the device | `api/render`, `api/ui/shell`, `demos/voxel`, `vertical3d/src/view` | R-D2 to R-D4, A-D1 | done |
 | [9](#step-9--the-uis-held-items-and-menus) | The ui's held items and menus | `api/ui` | U-D1 to U-D6 | open |
 | [10](#step-10--moyas-and-ribs-other-defects) | moya's and rib's other defects | `moya`, `api/rib` | MS-D4 to MS-D7, MR-D2 to MR-D5 | open |
 | [11](#step-11--the-editors-and-the-engines-other-defects) | The editor's and the engine's other defects | `vertical3d/src`, `api/engine`, `api/log` | EA-D2, EA-D4, EV-D4, EV-D6, EV-D7, A-D2, A-D3 | open |
@@ -299,6 +299,21 @@ takes each vertex of a geometry once, as the first mesh on it places it.
 * **A-D1 and R11.** voxel's renderer and the editor's `ShadedPass` hold the services they use, not
   the device context. The TODO entry on a surface left at quit is closed when validation on both
   apps reports none.
+
+**State: done.** Every window is a `Presenter::Chain`, the context's own among them, and
+`acquire()` takes an image of each chain that has one. A frame is skipped only when none does, so
+a minimised window skips only itself. `WindowContext::refresh()` rebuilds any window's swapchain,
+and `Swapchain::roomFor()` asks the surface whether it has an area, so a minimised window is not
+rebuilt every frame. R-D4 is confirmed: the layer reported an acquire on a semaphore still
+signalled. A chain now holds an image acquired and not presented, and the next frame presents it.
+A pipeline built on a caller's layout marks it borrowed, and `Resources` destroys only the layouts
+its pipelines own. A-D1 is confirmed for voxel: its descriptor pool, palette buffer, mesh pool and
+mesh builder held the device, and its surface, past `shutdown()`. Its renderer now releases them
+there, and keeps no context. The editor's cause was elsewhere. Its panels keep `paint::Type`s
+past shutdown, and the screen's glyph pages held the textures, and through them the device. The
+pages now hold the textures weakly. `ShadedPass` holds the device, uploader and ring it uses
+rather than the context. With validation on, neither app leaves a surface when it quits, and the
+TODO entry is gone.
 
 ### Step 9 — The ui's held items and menus
 
