@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <api/log/Logger.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Snapshot.h>
 
@@ -13,7 +12,6 @@
 #include <string>
 #include <vector>
 
-#include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::output {
 
@@ -48,10 +46,8 @@ std::vector<std::uint8_t> directions(const film::Snapshot & snapshot, std::uint3
  * Writes a snapshot's beauty through a display transform to a PNG file, as displayed() gives it.
  *
  * @param path the file, as UTF-8
- * @param logger where the encoder reports what it could not do
  * @throws std::runtime_error when the image cannot be encoded or the file cannot be written
  **/
-void writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display,
-    const boost::shared_ptr<log::Logger> & logger);
+void writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display);
 
 };  // namespace v3d::moya::output

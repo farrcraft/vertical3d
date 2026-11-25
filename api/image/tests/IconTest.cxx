@@ -5,13 +5,12 @@
 
 #include <api/image/Icon.h>
 #include <api/image/Image.h>
+#include <api/image/Writer.h>
 #include <api/image/reader/Png.h>
-#include <api/log/Logger.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,8 +44,8 @@ std::uint32_t number(const std::string& bytes, std::size_t at) {
     return value;
 }
 
-std::optional<std::string> encode(const std::vector<boost::shared_ptr<v3d::image::Image>>& images) {
-    return v3d::image::encodeIcon(images, boost::make_shared<v3d::log::Logger>());
+v3d::image::Encoded encode(const std::vector<boost::shared_ptr<v3d::image::Image>>& images) {
+    return v3d::image::encodeIcon(images);
 }
 
 BOOST_AUTO_TEST_SUITE(icon_test)
@@ -57,7 +56,7 @@ BOOST_AUTO_TEST_SUITE(icon_test)
  * image lies, each right after the last.
  **/
 BOOST_AUTO_TEST_CASE(an_icon_file_lists_each_image) {
-    const std::optional<std::string> bytes = encode({ square(16), square(256) });
+    const v3d::image::Encoded bytes = encode({ square(16), square(256) });
     BOOST_REQUIRE(bytes);
     const std::string& file = *bytes;
     BOOST_CHECK_EQUAL(number<2>(file, 0), 0U);
@@ -82,12 +81,12 @@ BOOST_AUTO_TEST_CASE(an_icon_file_lists_each_image) {
  * An image 256 pixels a side is stored as a png, which reads back at its side.
  **/
 BOOST_AUTO_TEST_CASE(the_largest_image_is_a_png) {
-    const std::optional<std::string> bytes = encode({ square(256) });
+    const v3d::image::Encoded bytes = encode({ square(256) });
     BOOST_REQUIRE(bytes);
     const std::string& file = *bytes;
-    v3d::image::reader::Png png(boost::make_shared<v3d::log::Logger>());
+    v3d::image::reader::Png png;
     const boost::shared_ptr<v3d::image::Image> read =
-        png.read(reinterpret_cast<const unsigned char*>(file.data()) + number<4>(file, 18), number<4>(file, 14));
+        png.read(reinterpret_cast<const unsigned char*>(file.data()) + number<4>(file, 18), number<4>(file, 14)).value_or(nullptr);
     BOOST_REQUIRE(read);
     BOOST_CHECK_EQUAL(read->width(), 256U);
 }
@@ -107,7 +106,7 @@ BOOST_AUTO_TEST_CASE(a_smaller_image_is_a_bitmap_with_a_mask) {
         (*image)[(column * 4)] = 255;
         (*image)[(column * 4) + 3] = 255;
     }
-    const std::optional<std::string> bytes = encode({ image });
+    const v3d::image::Encoded bytes = encode({ image });
     BOOST_REQUIRE(bytes);
     const std::size_t at = number<4>(*bytes, 18);
     BOOST_CHECK_EQUAL(number<4>(*bytes, 14), 40U + (16U * 16U * 4U) + (4U * 16U));
@@ -157,17 +156,18 @@ BOOST_AUTO_TEST_CASE(an_apps_icon_is_drawn_at_each_side_an_icon_file_holds) {
  * one icon file. A document that cannot be read draws nothing.
  **/
 BOOST_AUTO_TEST_CASE(an_apps_icon_is_drawn_from_its_svg) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    const std::vector<boost::shared_ptr<v3d::image::Image>> drawn = v3d::image::drawIcon(
-        R"(<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#4d8ce6"/></svg>)", logger);
+    const auto drawing = v3d::image::drawIcon(
+        R"(<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#4d8ce6"/></svg>)");
+    BOOST_REQUIRE(drawing.has_value());
+    const std::vector<boost::shared_ptr<v3d::image::Image>> drawn = drawing.value_or(std::vector<boost::shared_ptr<v3d::image::Image>>{});
     BOOST_REQUIRE_EQUAL(drawn.size(), v3d::image::ICON_SIDES.size());
     for (std::size_t index = 0; index < drawn.size(); index++) {
         BOOST_CHECK_EQUAL(drawn[index]->width(), v3d::image::ICON_SIDES[index]);
         BOOST_CHECK_EQUAL(drawn[index]->height(), v3d::image::ICON_SIDES[index]);
         BOOST_CHECK(drawn[index]->format() == v3d::image::Image::Format::RGBA);
     }
-    BOOST_CHECK(v3d::image::encodeIcon(drawn, logger));
-    BOOST_CHECK(v3d::image::drawIcon("not an svg", logger).empty());
+    BOOST_CHECK(v3d::image::encodeIcon(drawn));
+    BOOST_CHECK(!v3d::image::drawIcon("not an svg"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

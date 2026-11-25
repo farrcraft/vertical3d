@@ -7,7 +7,7 @@
 #include <api/image/Compare.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
-#include <api/log/Logger.h>
+#include <api/image/Writer.h>
 #include <api/rib/Sampling.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
@@ -99,8 +99,8 @@ struct Chart {
 /** Writes a picture to kRendered, so a failure can be looked at. **/
 void keep(const boost::shared_ptr<v3d::image::Image> & image) {
     boost::filesystem::create_directory("data_out");
-    v3d::image::Factory factory(boost::make_shared<v3d::log::Logger>());
-    const std::optional<std::string> encoded = factory.encode(image, v3d::image::Factory::kind(kRendered));
+    v3d::image::Factory factory;
+    const v3d::image::Encoded encoded = factory.encode(image, v3d::image::Factory::kind(kRendered));
     if (encoded) {
         v3d::asset::writeFile(kRendered, *encoded);
     }
@@ -194,7 +194,7 @@ BOOST_AUTO_TEST_CASE(moya_foundation_a_colour_chart_renders_its_reference_test) 
     const std::vector<std::uint8_t> bytes = output::displayed(rendered(0), config.display(display, config.defaultView(display)));
     const auto image = boost::make_shared<v3d::image::Image>(glm::uvec2(kWidth, kHeight), 24);
     std::memcpy(image->data(), bytes.data(), bytes.size());
-    const boost::shared_ptr<v3d::image::Image> committed = v3d::image::Factory(boost::make_shared<v3d::log::Logger>()).read(kReference);
+    const boost::shared_ptr<v3d::image::Image> committed = v3d::image::Factory().read(kReference).value_or(nullptr);
     if (committed == nullptr) {
         keep(image);
     }
@@ -251,13 +251,12 @@ BOOST_AUTO_TEST_CASE(moya_foundation_one_thread_and_every_thread_write_the_same_
     const v3d::moya::colour::Config config;
     const std::string display = config.defaultDisplay();
     const v3d::moya::colour::Transform shown = config.display(display, config.defaultView(display));
-    const auto logger = boost::make_shared<v3d::log::Logger>();
     const film::Snapshot one = rendered(1);
     const film::Snapshot every = rendered(0);
     writeExr(directory + "/one.exr", one, config);
     writeExr(directory + "/every.exr", every, config);
-    output::writePng(directory + "/one.png", one, shown, logger);
-    output::writePng(directory + "/every.png", every, shown, logger);
+    output::writePng(directory + "/one.png", one, shown);
+    output::writePng(directory + "/every.png", every, shown);
     BOOST_TEST(!bytesOf(directory + "/one.exr").empty());
     BOOST_TEST((bytesOf(directory + "/one.exr") == bytesOf(directory + "/every.exr")));
     BOOST_TEST(!bytesOf(directory + "/one.png").empty());

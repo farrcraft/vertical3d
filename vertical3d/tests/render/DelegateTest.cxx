@@ -136,8 +136,8 @@ boost::shared_ptr<v3d::image::Image> exported(const boost::shared_ptr<v3d::log::
     for (int attempt = 0; attempt < 3000 && batch.status().running; attempt++) {
         std::this_thread::sleep_for(pause);
     }
-    v3d::image::Factory factory(logger);
-    return factory.read(jobs[0].picture.string());
+    v3d::image::Factory factory;
+    return factory.read(jobs[0].picture.string()).value_or(nullptr);
 }
 
 BOOST_FIXTURE_TEST_CASE(delegate_renders_test, Cube) {

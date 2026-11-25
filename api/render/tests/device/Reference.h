@@ -5,12 +5,10 @@
 
 #pragma once
 
-#include <api/log/Logger.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
 
 #include <string>
 
-#include <boost/shared_ptr.hpp>
 
 namespace v3d::test {
 
@@ -34,7 +32,6 @@ namespace v3d::test {
  * @param capture a capture whose readback has been submitted and waited on
  * @param name the picture's name, with no directory and no extension
  **/
-void checkReference(const boost::shared_ptr<v3d::log::Logger>& logger,
-    v3d::render::realtime::vulkan::frame::Capture* capture, const std::string& name);
+void checkReference(v3d::render::realtime::vulkan::frame::Capture* capture, const std::string& name);
 
 };  // namespace v3d::test

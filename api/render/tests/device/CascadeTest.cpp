@@ -150,8 +150,8 @@ void drawAndRead(v3d::test::Headless* headless, const Frame& frame, const Render
     headless->submitAndWait(commands);
     drawn->spans = timings.last();
     if (capture.write(path)) {
-        v3d::image::reader::Png png(headless->logger);
-        drawn->picture = png.read(path);
+        v3d::image::reader::Png png;
+        drawn->picture = png.read(path).value_or(nullptr);
     }
 }
 

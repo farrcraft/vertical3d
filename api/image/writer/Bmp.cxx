@@ -11,12 +11,11 @@
 #include <api/image/format/BmpInfoHeader.h>
 #include <api/image/format/BmpRgbQuad.h>
 #include <api/image/Channels.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,14 +23,9 @@
 
 namespace v3d::image::writer {
 
-/**
- **/
-Bmp::Bmp(const boost::shared_ptr<v3d::log::Logger>& logger) : Writer(logger) {
-}
-
-std::optional<std::string> Bmp::encode(const boost::shared_ptr<Image>& img) {
+Encoded Bmp::encode(const boost::shared_ptr<Image>& img) {
     if (!img) {
-        return std::nullopt;
+        return v3d::type::fail("there is no image to encode");
     }
 
     // an 8 bit bmp is palettised, and its pixels are indices into the palette. A grey one

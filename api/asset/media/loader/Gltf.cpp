@@ -11,6 +11,7 @@
 #include <api/asset/media/kind/Model.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
+#include <api/image/Reader.h>
 #include <api/log/Logger.h>
 #include <api/model/Model.h>
 #include <api/animation/Skeleton.h>
@@ -741,7 +742,7 @@ boost::shared_ptr<v3d::image::Image> Gltf::decodeEmbedded(const cgltf_image& ima
         return empty;
     }
 
-    v3d::image::Factory factory(logger());
+    v3d::image::Factory factory;
 
     // a .glb keeps its images in its own buffer, which cgltf_load_buffers() has already
     // loaded
@@ -751,7 +752,12 @@ boost::shared_ptr<v3d::image::Image> Gltf::decodeEmbedded(const cgltf_image& ima
             logger()->get()->error("The embedded base colour texture of {} has no bytes behind it", model);
             return empty;
         }
-        return factory.read(bytes, static_cast<std::size_t>(image.buffer_view->size), kind);
+        const v3d::image::Decoded read = factory.read(bytes, static_cast<std::size_t>(image.buffer_view->size), kind);
+        if (!read) {
+            logger()->get()->error("The embedded base colour texture of {} does not decode: {}", model, read.error().reason);
+            return empty;
+        }
+        return *read;
     }
 
     // a .gltf may instead inline an image as a data uri. cgltf_load_buffers() loads only
@@ -786,11 +792,14 @@ boost::shared_ptr<v3d::image::Image> Gltf::decodeEmbedded(const cgltf_image& ima
         logger()->get()->error("The base colour texture of {} could not be decoded out of its data uri", model);
         return empty;
     }
-    boost::shared_ptr<v3d::image::Image> result =
-        factory.read(static_cast<const unsigned char*>(bytes), decoded, kind);
+    const v3d::image::Decoded read = factory.read(static_cast<const unsigned char*>(bytes), decoded, kind);
     // allocated by cgltf's default allocator, which is malloc
     free(bytes);
-    return result;
+    if (!read) {
+        logger()->get()->error("The base colour texture of {} in its data uri does not decode: {}", model, read.error().reason);
+        return empty;
+    }
+    return *read;
 }
 
 };  // namespace v3d::asset::media::loader

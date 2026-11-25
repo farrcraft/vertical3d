@@ -90,10 +90,10 @@ void draw(v3d::test::Headless* headless, const v3d::render::realtime::frame::Ren
  * @return how many texels of a capture written to a png are not the colour expected of them
  **/
 template <typename Expected>
-int wrong(v3d::test::Headless* headless, Capture* capture, const std::string& path, Expected expected) {
+int wrong(Capture* capture, const std::string& path, Expected expected) {
     BOOST_REQUIRE(capture->write(path));
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture);
     int count = 0;
     for (uint32_t y = 0; y < kSize; y++) {
@@ -136,8 +136,8 @@ BOOST_AUTO_TEST_CASE(a_region_updated_while_the_texture_is_drawn) {
     headless.context->ring()->waitIdle();
 
     BOOST_CHECK(headless.silent());
-    BOOST_CHECK_EQUAL(wrong(&headless, &before, "data_out/texture_update_before.png", [](uint32_t) { return glm::uvec2(0xFF, 0x00); }), 0);
-    BOOST_CHECK_EQUAL(wrong(&headless, &after, "data_out/texture_update_after.png",
+    BOOST_CHECK_EQUAL(wrong(&before, "data_out/texture_update_before.png", [](uint32_t) { return glm::uvec2(0xFF, 0x00); }), 0);
+    BOOST_CHECK_EQUAL(wrong(&after, "data_out/texture_update_after.png",
         [](uint32_t x) { return x < kSize / 2 ? glm::uvec2(0x00, 0xFF) : glm::uvec2(0xFF, 0x00); }), 0);
 }
 

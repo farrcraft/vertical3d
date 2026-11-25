@@ -7,7 +7,6 @@
 
 #include <api/image/Writer.h>
 
-#include <optional>
 #include <string>
 
 /**
@@ -19,12 +18,9 @@ namespace v3d::image::writer {
  **/
 class Png : public v3d::image::Writer {
  public:
-    /**
-     **/
-    explicit Png(const boost::shared_ptr<v3d::log::Logger> & logger);
     ~Png() = default;
 
-    std::optional<std::string> encode(const boost::shared_ptr<Image> & img) override;
+    Encoded encode(const boost::shared_ptr<Image> & img) override;
 };
 
 };  // namespace v3d::image::writer

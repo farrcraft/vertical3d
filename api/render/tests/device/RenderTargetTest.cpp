@@ -51,12 +51,12 @@ const uint32_t vertexShader[] =
 /**
  * Capture a target's current image and read the texel at its centre back, as RGBA.
  **/
-std::vector<unsigned char> centre(v3d::test::Headless* headless, Capture* capture, const std::string& path) {
+std::vector<unsigned char> centre(Capture* capture, const std::string& path) {
     if (!capture->write(path)) {
         return std::vector<unsigned char>();
     }
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     if (!picture) {
         return std::vector<unsigned char>();
     }
@@ -93,7 +93,7 @@ std::vector<unsigned char> drawFrame(v3d::test::Headless* headless, const boost:
 
     Capture capture(headless->device, headless->context->ring(), headless->logger);
     headless->draw(frame, *output, &capture);
-    return centre(headless, &capture, path);
+    return centre(&capture, path);
 }
 
 BOOST_AUTO_TEST_SUITE(render_target_test)

@@ -8,6 +8,7 @@
 #include <api/asset/media/Loaders.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
+#include <api/image/Writer.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/resource/DecodedModel.h>
 
@@ -41,8 +42,8 @@ boost::shared_ptr<v3d::asset::Manager> root(const std::string& name, bool withAl
         directory / "embedded_texture.glb");
     if (withAlbedo) {
         const boost::shared_ptr<v3d::image::Image> pixel = boost::make_shared<v3d::image::Image>(glm::uvec2(2, 2), 24);
-        v3d::image::Factory factory(logger);
-        const std::optional<std::string> encoded = factory.encode(pixel, "png");
+        v3d::image::Factory factory;
+        const v3d::image::Encoded encoded = factory.encode(pixel, "png");
         BOOST_REQUIRE(encoded);
         BOOST_REQUIRE(v3d::asset::writeFile(directory / "models" / "albedo.png", *encoded));
     }

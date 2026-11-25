@@ -26,9 +26,12 @@ format: `png`, `jpg`, `jpeg`, `bmp` and `tga`. **It writes no file.** It encodes
 bytes, and the caller writes them through `asset::writeFile`, which replaces a file atomically.
 
 ```cpp
-v3d::image::Factory factory(logger);
-boost::shared_ptr<v3d::image::Image> picture = factory.read("sprite.png");
-const std::optional<std::string> bytes = factory.encode(picture, v3d::image::Factory::kind("out.tga"));
+v3d::image::Factory factory;
+const v3d::image::Decoded picture = factory.read("sprite.png");
+if (!picture) {
+    return v3d::type::fail(picture.error().reason);
+}
+const v3d::image::Encoded bytes = factory.encode(*picture, v3d::image::Factory::kind("out.tga"));
 if (bytes) {
     v3d::asset::writeFile("out.tga", *bytes);
 }
@@ -40,12 +43,16 @@ if (bytes) {
   or, at 16 and 32 bits, packed by the masks its header gives. 16 bits uncompressed is five bits
   a channel. 32 bits reads as RGBA, and as opaque when its alpha is zero everywhere, since most
   writers leave it unused. Every other depth comes back as RGB.
-- Each read returns null when the file will not open or does not decode.
+- Each read returns a `v3d::image::Decoded`, a `std::expected` of the image, which is never null.
+  Its `v3d::type::Failure` says why a read failed: the file will not open, holds nothing, or does
+  not decode, or nothing reads its format. A failure reading a file names the file.
 - `kind(filename)` is the format key a file name gives: its extension, lower case, without the
   dot.
-- `encode` returns nothing when no writer has the key or the image does not encode. An error
-  from libpng or libjpeg is logged, and the encode returns nothing rather than ending the
-  process. A TGA is encoded with the 26-byte TGA 2.0 footer.
+- `encode` returns a `v3d::image::Encoded`, a `std::expected` of the bytes or of why there are
+  none: no writer has the key, or the image does not encode. An error from libpng or libjpeg
+  is its reason, and the encode returns it rather than ending the process. A TGA is encoded
+  with the 26-byte TGA 2.0 footer.
+- Reading and encoding log nothing. The factory, the readers and the writers take no logger.
 - Through the asset manager, an image file loads as `asset::media::kind::Image`, and `image()`
   returns the `image::Image`. The loader reads the file through `asset::readFile` and decodes it
   from memory.
@@ -75,9 +82,9 @@ rather than decoded.
 - Every pixel nothing is drawn on is transparent.
 - Only the subset NanoSVG draws is drawn: shapes, paths, fills, strokes and gradients, but no
   text, filters or embedded images.
-- Each read returns null when the text is not SVG, the document gives itself no size, or the size
-  asked for is empty. A read at the document's own size also returns null when a side is longer
-  than `Svg::LARGEST_SIDE`, 16384 pixels, or is not finite.
+- Each read returns a `Decoded`, which fails when the text is not SVG, the document gives itself
+  no size, or the size asked for is empty. A read at the document's own size also fails when a
+  side is longer than `Svg::LARGEST_SIDE`, 16384 pixels, or is not finite.
 
 ## Other functions
 
@@ -95,13 +102,13 @@ rather than decoded.
 
 `image/Icon.h` makes an app's icon.
 
-- `drawIcon(svg, logger)` draws an SVG document at each side in `ICON_SIDES`, 16 to 256 pixels,
-  smallest first. It returns no images when the document cannot be read or gives itself no
-  size.
-- `encodeIcon(images, logger)` encodes a Windows `.ico` file. Each image is square, RGBA, from 1
+- `drawIcon(svg)` draws an SVG document at each side in `ICON_SIDES`, 16 to 256 pixels,
+  smallest first. It returns a `std::expected` of the images, which fails when the document
+  cannot be read or gives itself no size.
+- `encodeIcon(images)` encodes a Windows `.ico` file. Each image is square, RGBA, from 1
   to 256 pixels a side, and of a size no other image has. The 256 pixel image is stored as a
   png, and each smaller one as a 32 bit bitmap with a mask of its clear pixels, which every
-  reader of the format takes. It returns nothing when an image breaks a rule.
+  reader of the format takes. It returns an `Encoded`, which fails when an image breaks a rule.
 
 The engine draws a window's icon with `drawIcon`, and the build tool `appicon` writes each
 app's `.ico` with both.

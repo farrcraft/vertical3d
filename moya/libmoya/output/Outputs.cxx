@@ -319,7 +319,7 @@ void write(const Output & output, const film::Snapshot & snapshot, const colour:
         return;
     case Format::Png: {
         const std::string display = config.defaultDisplay();
-        writePng(output.file, written, config.display(display, config.defaultView(display)), logger);
+        writePng(output.file, written, config.display(display, config.defaultView(display)));
         return;
     }
     case Format::Framebuffer:

@@ -102,8 +102,8 @@ std::string middleOf(v3d::test::Headless* headless, bool behind, const std::stri
     if (!capture.write(path)) {
         return "nothing written";
     }
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> read = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> read = png.read(path).value_or(nullptr);
     if (!read) {
         return "nothing read";
     }

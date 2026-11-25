@@ -10,7 +10,7 @@ v3d_add_test(image
 	"SvgReaderTest.cxx"
 	"IconTest.cxx")
 
-target_link_libraries(v3dtest_image PRIVATE v3dlib_image v3dlib_log ${Boost_LIBRARIES} ${PNG_LIBRARIES} JPEG::JPEG)
+target_link_libraries(v3dtest_image PRIVATE v3dlib_image v3dlib_log v3dlib_type ${Boost_LIBRARIES} ${PNG_LIBRARIES} JPEG::JPEG)
 
 # Factory resolves a relative path against the working directory. v3d_add_test sets that to
 # the executable's directory, so the fixtures are copied there.

@@ -6,6 +6,7 @@
 #include <api/asset/Writer.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
+#include <api/image/Writer.h>
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/Reader.h>
@@ -137,8 +138,8 @@ void writeSource(const std::string & path, std::uint32_t width, std::uint32_t he
 void writePng(const std::string & path, std::uint32_t width, std::uint32_t height, std::uint32_t channels, const std::vector<unsigned char> & bytes) {
     const auto image = boost::make_shared<v3d::image::Image>(glm::uvec2(width, height), static_cast<std::uint8_t>(channels * 8U));
     std::copy(bytes.begin(), bytes.end(), image->data());
-    v3d::image::Factory factory(boost::make_shared<v3d::log::Logger>());
-    const std::optional<std::string> encoded = factory.encode(image, "png");
+    v3d::image::Factory factory;
+    const v3d::image::Encoded encoded = factory.encode(image, "png");
     BOOST_REQUIRE(encoded.has_value());
     BOOST_REQUIRE(v3d::asset::writeFile(path, *encoded));
 }

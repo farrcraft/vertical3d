@@ -10,7 +10,6 @@
 
 #include <cstddef>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 
@@ -21,13 +20,22 @@ namespace v3d::image {
  **/
 class Factory {
  public:
-    explicit Factory(const boost::shared_ptr<v3d::log::Logger> & logger);
+    /**
+     * A factory with a reader and a writer for each of tga, bmp, png, jpg and jpeg.
+     **/
+    Factory();
     ~Factory() = default;
 
     void add(const std::string & name, const boost::shared_ptr<Reader> & reader);
     void add(const std::string & name, const boost::shared_ptr<Writer> & writer);
 
-    boost::shared_ptr<Image> read(std::string_view filename);
+    /**
+     * Read an image file by the reader its extension names.
+     *
+     * @return the image, or why it was not read: nothing reads its format, or the reader
+     *         refused it
+     **/
+    [[nodiscard]] Decoded read(std::string_view filename);
 
     /**
      * Decode an image that arrived as bytes rather than as a file.
@@ -39,9 +47,10 @@ class Factory {
      * @param size how many bytes data holds
      * @param kind the format's key, as the readers were registered under: "png", "jpg",
      *        "jpeg", "bmp", "tga"
-     * @return the image, or null when nothing reads that format or the bytes do not decode
+     * @return the image, or why it was not read: nothing reads that format, or the bytes do not
+     *         decode
      **/
-    boost::shared_ptr<Image> read(const unsigned char* data, std::size_t size, std::string_view kind);
+    [[nodiscard]] Decoded read(const unsigned char* data, std::size_t size, std::string_view kind);
 
     /**
      * Encode an image in a format, for the caller to write.
@@ -51,10 +60,10 @@ class Factory {
      *
      * @param img the image to encode
      * @param kind the format's key, as kind() gives it for a file name
-     * @return the encoded file, or nothing when no writer has that key or the image does not
-     *         encode
+     * @return the encoded file, or why it was not encoded: no writer has that key, or the image
+     *         does not encode
      **/
-    std::optional<std::string> encode(const boost::shared_ptr<Image> & img, std::string_view kind);
+    [[nodiscard]] Encoded encode(const boost::shared_ptr<Image> & img, std::string_view kind);
 
     /**
      * The key a file's format is registered under: its extension, lower case and without the
@@ -63,7 +72,6 @@ class Factory {
     static std::string kind(std::string_view filename);
 
  private:
-    boost::shared_ptr<v3d::log::Logger> logger_;
     std::map<std::string, boost::shared_ptr<Reader> > readers_;
     std::map<std::string, boost::shared_ptr<Writer> > writers_;
 };

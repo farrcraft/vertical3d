@@ -119,8 +119,8 @@ std::vector<unsigned char> drawn(v3d::test::Headless* headless, const TextureHan
     headless->submitAndWait(commands);
 
     BOOST_REQUIRE(capture.write(path));
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture);
     const std::size_t centre = ((static_cast<std::size_t>(height / 2) * width) + (width / 2)) * 4;
     const unsigned char* at = picture->data() + centre;

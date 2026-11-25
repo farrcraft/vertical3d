@@ -10,7 +10,7 @@
 #include <api/asset/Loader.h>
 #include <api/asset/media/kind/Image.h>
 #include <api/image/Factory.h>
-#include <api/image/Image.h>
+#include <api/image/Reader.h>
 #include <api/log/Logger.h>
 
 #include <optional>
@@ -36,15 +36,15 @@ boost::shared_ptr<Asset> Image::load(std::string_view name) {
         return boost::shared_ptr<Asset>();
     }
     // the format is the one the extension names, the same as for a file read directly
-    v3d::image::Factory factory(logger());
-    const boost::shared_ptr<v3d::image::Image> image = factory.read(
+    v3d::image::Factory factory;
+    const v3d::image::Decoded image = factory.read(
         reinterpret_cast<const unsigned char*>(encoded->data()), encoded->size(), v3d::image::Factory::kind(name));
     // an asset holding no image looks like a loaded one until a consumer dereferences it,
     // so a failed read returns no asset at all
     if (!image) {
-        logger()->get()->error("Could not decode image asset: {}", name);
+        logger()->get()->error("Could not decode image asset {}: {}", name, image.error().reason);
         return boost::shared_ptr<Asset>();
     }
-    return boost::make_shared<kind::Image>(std::string(name), image);
+    return boost::make_shared<kind::Image>(std::string(name), *image);
 }
 };  // namespace v3d::asset::media::loader

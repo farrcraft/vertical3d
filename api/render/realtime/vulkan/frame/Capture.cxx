@@ -7,6 +7,7 @@
 
 #include <api/asset/Writer.h>
 #include <api/image/Image.h>
+#include <api/image/Writer.h>
 #include <api/image/writer/Png.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/vulkan/device/Device.h>
@@ -19,7 +20,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -116,9 +116,13 @@ bool Capture::write(std::string_view filename) {
     std::vector<unsigned char> pixels(static_cast<std::size_t>(width_) * height_ * 4);
     readback_->read(pixels.data(), static_cast<VkDeviceSize>(pixels.size()));
 
-    image::writer::Png png(logger_);
-    const std::optional<std::string> encoded = png.encode(convert(pixels.data(), width_, height_, format_));
-    if (!encoded || !v3d::asset::writeFile(std::string(filename), *encoded)) {
+    image::writer::Png png;
+    const image::Encoded encoded = png.encode(convert(pixels.data(), width_, height_, format_));
+    if (!encoded) {
+        logger_->get()->error("A capture could not be encoded as a png: {}", encoded.error().reason);
+        return false;
+    }
+    if (!v3d::asset::writeFile(std::string(filename), *encoded)) {
         return false;
     }
 

@@ -10,6 +10,7 @@
 #include <api/engine/Statistics.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
+#include <api/image/Writer.h>
 #include <api/model/Model.h>
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/resource/MeshRegistry.h>
@@ -88,9 +89,9 @@ v3d::model::Model grid(float offset) {
 /**
  * Write the region's textures as PNG files for the worker to read and decode.
  **/
-void writeTextures(v3d::test::Headless* headless, const boost::filesystem::path& directory) {
+void writeTextures(const boost::filesystem::path& directory) {
     boost::filesystem::create_directories(directory);
-    v3d::image::Factory factory(headless->logger);
+    v3d::image::Factory factory;
     for (unsigned int index = 0; index < regionTextures; index++) {
         const boost::shared_ptr<v3d::image::Image> image =
             boost::make_shared<v3d::image::Image>(glm::uvec2(textureSide, textureSide), 32);
@@ -98,7 +99,7 @@ void writeTextures(v3d::test::Headless* headless, const boost::filesystem::path&
         for (std::size_t at = 0; at < bytes; at++) {
             (*image)[static_cast<unsigned int>(at)] = static_cast<unsigned char>((at * 7) + index);
         }
-        const std::optional<std::string> encoded = factory.encode(image, "png");
+        const v3d::image::Encoded encoded = factory.encode(image, "png");
         BOOST_REQUIRE(encoded);
         BOOST_REQUIRE(v3d::asset::writeFile(directory / ("region_" + std::to_string(index) + ".png"), *encoded));
     }
@@ -152,7 +153,7 @@ BOOST_AUTO_TEST_CASE(a_poll_at_the_default_budget_fits_its_share_of_a_frame, *bo
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<v3d::render::realtime::vulkan::frame::Ring> ring = headless.context->ring();
     const boost::filesystem::path directory = boost::filesystem::path("data_out") / "upload_budget";
-    writeTextures(&headless, directory);
+    writeTextures(directory);
 
     const boost::shared_ptr<v3d::asset::Manager> assets = boost::make_shared<v3d::asset::Manager>(directory.string(), headless.logger);
     v3d::asset::media::registerLoaders(*assets, headless.logger);

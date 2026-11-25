@@ -6,13 +6,15 @@
 #include "Icon.h"
 
 #include <api/image/Image.h>
+#include <api/image/Reader.h>
+#include <api/image/Writer.h>
 #include <api/image/reader/Svg.h>
 #include <api/image/writer/Png.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
+#include <expected>
 #include <set>
 #include <span>
 #include <string>
@@ -99,36 +101,32 @@ std::string bitmap(const Image& image) {
 
 };  // namespace
 
-std::vector<boost::shared_ptr<Image>> drawIcon(std::string_view svg, const boost::shared_ptr<v3d::log::Logger>& logger) {
-    reader::Svg reader(logger);
+std::expected<std::vector<boost::shared_ptr<Image>>, v3d::type::Failure> drawIcon(std::string_view svg) {
     std::vector<boost::shared_ptr<Image>> drawn;
     for (const unsigned int side : ICON_SIDES) {
-        boost::shared_ptr<Image> image = reader.read(reinterpret_cast<const unsigned char*>(svg.data()), svg.size(), glm::uvec2(side, side));
+        Decoded image = reader::Svg::read(reinterpret_cast<const unsigned char*>(svg.data()), svg.size(), glm::uvec2(side, side));
         if (!image) {
-            return {};
+            return std::unexpected(image.error());
         }
-        drawn.push_back(std::move(image));
+        drawn.push_back(std::move(*image));
     }
     return drawn;
 }
 
-std::optional<std::string> encodeIcon(std::span<const boost::shared_ptr<Image>> images, const boost::shared_ptr<v3d::log::Logger>& logger) {
+Encoded encodeIcon(std::span<const boost::shared_ptr<Image>> images) {
     if (images.empty()) {
-        logger->get()->error("An icon file needs at least one image");
-        return std::nullopt;
+        return v3d::type::fail("an icon file needs at least one image");
     }
-    writer::Png png(logger);
+    writer::Png png;
     std::set<std::uint32_t> sides;
     std::vector<std::string> encoded;
     for (const boost::shared_ptr<Image>& image : images) {
         if (!image || image->format() != Image::Format::RGBA || image->width() != image->height() || image->width() == 0 ||
             image->width() > LARGEST) {
-            logger->get()->error("An icon's image has to be square, RGBA and from 1 to {} pixels a side", LARGEST);
-            return std::nullopt;
+            return v3d::type::fail("an icon's image has to be square, RGBA and from 1 to " + std::to_string(LARGEST) + " pixels a side");
         }
         if (!sides.insert(image->width()).second) {
-            logger->get()->error("An icon file holds one image of each size, and {} pixels came twice", image->width());
-            return std::nullopt;
+            return v3d::type::fail("an icon file holds one image of each size, and " + std::to_string(image->width()) + " pixels came twice");
         }
         // the largest size is a png, which keeps it small. Every reader takes a smaller size as
         // a bitmap, and some take nothing else
@@ -136,9 +134,9 @@ std::optional<std::string> encodeIcon(std::span<const boost::shared_ptr<Image>> 
             encoded.push_back(bitmap(*image));
             continue;
         }
-        std::optional<std::string> made = png.encode(image);
+        Encoded made = png.encode(image);
         if (!made) {
-            return std::nullopt;
+            return made;
         }
         encoded.push_back(std::move(*made));
     }

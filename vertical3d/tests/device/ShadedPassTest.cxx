@@ -126,8 +126,8 @@ glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* s
 
     const std::string path = "data_out/" + name + ".png";
     BOOST_REQUIRE(capture.write(path));
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture != nullptr);
     const std::size_t centre = ((static_cast<std::size_t>(size / 2) * size) + (size / 2)) * 4;
     const unsigned char* texel = picture->data() + centre;

@@ -126,12 +126,11 @@ BOOST_AUTO_TEST_CASE(the_shipped_sheet_has_every_icon_the_ui_names) {
     BOOST_CHECK(sheet.corners("icon:maximise").has_value());
 
     const IconSheet::Read read = [](const std::string& path) { return v3d::asset::readFile("data/" + path); };
-    v3d::image::reader::Svg svg(boost::make_shared<v3d::log::Logger>());
     for (const std::string& name : sheet.names()) {
         const std::optional<std::string> source = read(sheet.file(name));
         BOOST_CHECK_MESSAGE(source.has_value(), name);
         if (source) {
-            BOOST_CHECK_MESSAGE(svg.read(reinterpret_cast<const unsigned char*>(source->data()), source->size(), glm::uvec2(18, 18)), name);
+            BOOST_CHECK_MESSAGE(v3d::image::reader::Svg::read(reinterpret_cast<const unsigned char*>(source->data()), source->size(), glm::uvec2(18, 18)), name);
         }
     }
 }

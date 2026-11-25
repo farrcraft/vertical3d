@@ -7,7 +7,6 @@
 #include <api/image/File.h>
 #include <api/image/Image.h>
 #include <api/image/Writer.h>
-#include <api/log/Logger.h>
 
 // jpeglib.h names FILE in its stdio helpers without including stdio itself
 #include <stdio.h>
@@ -17,7 +16,6 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
-#include <optional>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -41,7 +39,7 @@ struct OutputDirectory {
  * Encode an image in the format its file name names, and write it there.
  **/
 bool write(v3d::image::Factory* factory, const std::string& filename, const boost::shared_ptr<v3d::image::Image>& image) {
-    const std::optional<std::string> encoded = factory->encode(image, v3d::image::Factory::kind(filename));
+    const v3d::image::Encoded encoded = factory->encode(image, v3d::image::Factory::kind(filename));
     if (!encoded) {
         return false;
     }
@@ -58,8 +56,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_test, OutputDirectory) {
         (*img24)[(pixel * 3) + 2] = 0xff;
     }
 
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     // each lossless format round trips exactly
     const char* lossless[] = { "data_out/test_write.bmp", "data_out/test_write.tga", "data_out/test_write.png" };
@@ -67,7 +64,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_test, OutputDirectory) {
         BOOST_TEST_CONTEXT(filename) {
             BOOST_CHECK_EQUAL(write(&factory, filename, img24), true);
 
-            const boost::shared_ptr<v3d::image::Image> image = factory.read(filename);
+            const boost::shared_ptr<v3d::image::Image> image = factory.read(filename).value_or(nullptr);
             BOOST_REQUIRE(image != nullptr);
             BOOST_CHECK_EQUAL(image->width(), 2U);
             BOOST_CHECK_EQUAL(image->height(), 2U);
@@ -81,7 +78,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_test, OutputDirectory) {
     // jpeg is lossy, so the blue comes back a shade off
     const std::string jpgFilename("data_out/test_write.jpg");
     BOOST_CHECK_EQUAL(write(&factory, jpgFilename, img24), true);
-    const boost::shared_ptr<v3d::image::Image> imageJpg = factory.read(jpgFilename);
+    const boost::shared_ptr<v3d::image::Image> imageJpg = factory.read(jpgFilename).value_or(nullptr);
     BOOST_REQUIRE(imageJpg != nullptr);
     BOOST_CHECK_EQUAL(imageJpg->width(), 2U);
     BOOST_CHECK_EQUAL(imageJpg->height(), 2U);
@@ -108,8 +105,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_orientation_test, OutputDirectory) {
     (*image)[0] = 0xff; (*image)[1] = 0; (*image)[2] = 0;
     (*image)[3] = 0; (*image)[4] = 0xff; (*image)[5] = 0;
 
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     const char* lossless[] = { "data_out/test_orientation.tga", "data_out/test_orientation.png",
         "data_out/test_orientation.bmp" };
@@ -117,7 +113,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_orientation_test, OutputDirectory) {
         BOOST_TEST_CONTEXT(filename) {
             BOOST_REQUIRE_EQUAL(write(&factory, filename, image), true);
 
-            const boost::shared_ptr<v3d::image::Image> read = factory.read(filename);
+            const boost::shared_ptr<v3d::image::Image> read = factory.read(filename).value_or(nullptr);
             BOOST_REQUIRE(read != nullptr);
             BOOST_REQUIRE_EQUAL(read->height(), 2U);
             // the top row is still the red one
@@ -154,8 +150,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_jpeg_orientation_test, OutputDirectory) {
         }
     }
 
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     const char* written = "data_out/test_orientation_written.jpg";
     BOOST_REQUIRE_EQUAL(write(&factory, written, image), true);
@@ -221,7 +216,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_jpeg_orientation_test, OutputDirectory) {
         fclose(fp);
     }
 
-    const boost::shared_ptr<v3d::image::Image> read = factory.read(encoded);
+    const boost::shared_ptr<v3d::image::Image> read = factory.read(encoded).value_or(nullptr);
     BOOST_REQUIRE(read != nullptr);
     BOOST_REQUIRE_EQUAL(read->height(), side);
     // row 0 is the top of the picture, which is the red band
@@ -274,10 +269,9 @@ BOOST_FIXTURE_TEST_CASE(imagereader_greyscale_jpeg_test, OutputDirectory) {
         fclose(fp);
     }
 
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
-    const boost::shared_ptr<v3d::image::Image> read = factory.read(greyscale);
+    const boost::shared_ptr<v3d::image::Image> read = factory.read(greyscale).value_or(nullptr);
     BOOST_REQUIRE(read != nullptr);
     BOOST_REQUIRE_EQUAL(read->width(), side);
     BOOST_REQUIRE_EQUAL(read->height(), side);
@@ -313,8 +307,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_grey_test, OutputDirectory) {
         (*grey)[i] = static_cast<unsigned char>(i * 16);
     }
 
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     struct Expectation {
         const char* name;
@@ -329,7 +322,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_grey_test, OutputDirectory) {
     for (const Expectation& expected : lossless) {
         BOOST_REQUIRE_EQUAL(write(&factory, expected.name, grey), true);
 
-        const boost::shared_ptr<v3d::image::Image> back = factory.read(expected.name);
+        const boost::shared_ptr<v3d::image::Image> back = factory.read(expected.name).value_or(nullptr);
         BOOST_REQUIRE(back);
         BOOST_CHECK_EQUAL(back->width(), side);
         BOOST_CHECK_EQUAL(back->height(), side);
@@ -349,15 +342,14 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_grey_test, OutputDirectory) {
     // jpeg is lossy, so this says the grey was encoded and decodes to the right shape rather
     // than to the right bytes
     BOOST_REQUIRE_EQUAL(write(&factory, "data_out/grey.jpg", grey), true);
-    const boost::shared_ptr<v3d::image::Image> decoded = factory.read("data_out/grey.jpg");
+    const boost::shared_ptr<v3d::image::Image> decoded = factory.read("data_out/grey.jpg").value_or(nullptr);
     BOOST_REQUIRE(decoded);
     BOOST_CHECK_EQUAL(decoded->width(), side);
     BOOST_CHECK_EQUAL(decoded->height(), side);
 }
 
 BOOST_FIXTURE_TEST_CASE(imagewriter_jpeg_takes_any_spelling_and_drops_alpha, OutputDirectory) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     // red at half opacity: a jpeg has nowhere to put the alpha, and libjpeg's default
     // handler would end the process rather than refuse four components under JCS_RGB
@@ -373,7 +365,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_jpeg_takes_any_spelling_and_drops_alpha, Out
     for (const char* filename : names) {
         BOOST_TEST_CONTEXT(filename) {
             BOOST_REQUIRE_EQUAL(write(&factory, filename, rgba), true);
-            const boost::shared_ptr<v3d::image::Image> read = factory.read(filename);
+            const boost::shared_ptr<v3d::image::Image> read = factory.read(filename).value_or(nullptr);
             BOOST_REQUIRE(read != nullptr);
             BOOST_CHECK_EQUAL(read->bpp(), 24U);
             BOOST_CHECK_GE((*read)[0], 0xfd);
@@ -395,10 +387,10 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_tga_alpha_test, OutputDirectory) {
         (*img32)[(pixel * 4) + 2] = 0x30;
         (*img32)[(pixel * 4) + 3] = 0x80;
     }
-    v3d::image::Factory factory(boost::make_shared<v3d::log::Logger>());
+    v3d::image::Factory factory;
     BOOST_REQUIRE(write(&factory, "data_out/alpha.tga", img32));
 
-    const boost::shared_ptr<v3d::image::Image> image = factory.read("data_out/alpha.tga");
+    const boost::shared_ptr<v3d::image::Image> image = factory.read("data_out/alpha.tga").value_or(nullptr);
     BOOST_REQUIRE(image != nullptr);
     BOOST_REQUIRE_EQUAL(image->bpp(), 32U);
     BOOST_CHECK_EQUAL((*image)[0], 0x10);
@@ -412,7 +404,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_tga_alpha_test, OutputDirectory) {
  * its width cut to 16 bits.
  **/
 BOOST_AUTO_TEST_CASE(imagewriter_tga_too_wide_does_not_encode_test) {
-    v3d::image::Factory factory(boost::make_shared<v3d::log::Logger>());
+    v3d::image::Factory factory;
 
     // one row of one byte a pixel, so the picture is wide and still costs only 64 KiB
     const boost::shared_ptr<v3d::image::Image> wide = boost::make_shared<v3d::image::Image>(glm::uvec2(65536, 1), 8);
@@ -428,7 +420,7 @@ BOOST_AUTO_TEST_CASE(imagewriter_tga_too_wide_does_not_encode_test) {
  **/
 BOOST_FIXTURE_TEST_CASE(imagewriter_tga_footer_test, OutputDirectory) {
     const boost::shared_ptr<v3d::image::Image> grey = boost::make_shared<v3d::image::Image>(glm::uvec2(2, 1), 8);
-    v3d::image::Factory factory(boost::make_shared<v3d::log::Logger>());
+    v3d::image::Factory factory;
     BOOST_REQUIRE(write(&factory, "data_out/footer.tga", grey));
 
     std::ifstream file("data_out/footer.tga", std::ios::binary);
@@ -450,7 +442,7 @@ BOOST_FIXTURE_TEST_CASE(imagewriter_tga_footer_test, OutputDirectory) {
 BOOST_FIXTURE_TEST_CASE(imagewriter_png_error_is_a_failed_encode_test, OutputDirectory) {
     // one row of one byte a pixel, so the picture is wide and still costs only 2 MB
     const boost::shared_ptr<v3d::image::Image> wide = boost::make_shared<v3d::image::Image>(glm::uvec2(2000000, 1), 8);
-    v3d::image::Factory factory(boost::make_shared<v3d::log::Logger>());
+    v3d::image::Factory factory;
     BOOST_CHECK(!factory.encode(wide, "png"));
 }
 
@@ -466,13 +458,13 @@ BOOST_AUTO_TEST_CASE(imagewriter_encodes_to_bytes_test) {
         (*image)[index] = static_cast<unsigned char>((index * 2654435761U) >> 24U);
     }
 
-    v3d::image::Factory factory(boost::make_shared<v3d::log::Logger>());
+    v3d::image::Factory factory;
     for (const char* kind : {"png", "jpg", "tga", "bmp"}) {
         BOOST_TEST_CONTEXT(kind) {
-            const std::optional<std::string> encoded = factory.encode(image, kind);
+            const v3d::image::Encoded encoded = factory.encode(image, kind);
             BOOST_REQUIRE(encoded);
             const boost::shared_ptr<v3d::image::Image> decoded = encoded
-                ? factory.read(reinterpret_cast<const unsigned char*>(encoded->data()), encoded->size(), kind)
+                ? factory.read(reinterpret_cast<const unsigned char*>(encoded->data()), encoded->size(), kind).value_or(nullptr)
                 : boost::shared_ptr<v3d::image::Image>();
             BOOST_REQUIRE(decoded != nullptr);
             BOOST_CHECK_EQUAL(decoded->width(), side);

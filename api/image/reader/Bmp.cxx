@@ -10,12 +10,14 @@
 #include <api/image/format/BmpFileHeader.h>
 #include <api/image/format/BmpInfoHeader.h>
 #include <api/image/format/BmpRgbQuad.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
+#include <string>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -24,34 +26,6 @@ namespace v3d::image::reader {
 
 const Bmp::Masks Bmp::RGB555_MASKS{0x7C00U, 0x03E0U, 0x001FU, 0U};
 const Bmp::Masks Bmp::ARGB8888_MASKS{0x00FF0000U, 0x0000FF00U, 0x000000FFU, 0xFF000000U};
-
-/**
- **/
-Bmp::Bmp(const boost::shared_ptr<v3d::log::Logger>& logger) : Reader(logger) {
-}
-
-void Bmp::logHeaders(const boost::shared_ptr<v3d::log::Logger>& logger, const format::bmp_file_header& fheader,
-    const format::bmp_info_header& iheader, int num_colors) {
-    // the headers are packed, so a member can sit off its natural alignment, and fmt takes its
-    // arguments by reference. A unary plus passes each one as a value instead
-    logger->get()->debug("BMPReader::read - bmp type: {}", +fheader.type_);
-    logger->get()->debug("BMPReader::read - bmp size: {}", +fheader.size_);
-    logger->get()->debug("BMPReader::read - bmp reserved1: {}", +fheader.reserved1_);
-    logger->get()->debug("BMPReader::read - bmp reserved2: {}", +fheader.reserved2_);
-    logger->get()->debug("BMPReader::read - bmp offset: {}", +fheader.offset_);
-    logger->get()->debug("BMPReader::read - info size: {}", +iheader.size_);
-    logger->get()->debug("BMPReader::read - info width: {}", +iheader.width_);
-    logger->get()->debug("BMPReader::read - info height: {}", +iheader.height_);
-    logger->get()->debug("BMPReader::read - info planes: {}", +iheader.planes_);
-    logger->get()->debug("BMPReader::read - info bits: {}", +iheader.bits_);
-    logger->get()->debug("BMPReader::read - info compression: {}", +iheader.compression_);
-    logger->get()->debug("BMPReader::read - info image size: {}", +iheader.imageSize_);
-    logger->get()->debug("BMPReader::read - info xppm: {}", +iheader.xppm_);
-    logger->get()->debug("BMPReader::read - info yppm: {}", +iheader.yppm_);
-    logger->get()->debug("BMPReader::read - info used: {}", +iheader.used_);
-    logger->get()->debug("BMPReader::read - info important: {}", +iheader.important_);
-    logger->get()->debug("BMPReader::read - num colors: {}", num_colors);
-}
 
 unsigned char Bmp::channel(uint32_t pixel, uint32_t mask) {
     if (mask == 0) {
@@ -75,22 +49,19 @@ uint32_t Bmp::readWord(const unsigned char* at) {
         (static_cast<uint32_t>(at[2]) << 16) | (static_cast<uint32_t>(at[3]) << 24);
 }
 
-bool Bmp::supported(const format::bmp_info_header& header, const boost::shared_ptr<v3d::log::Logger>& logger) {
+std::expected<void, v3d::type::Failure> Bmp::supported(const format::bmp_info_header& header) {
     const unsigned int bits = header.bits_;
     if (bits != 8 && bits != 16 && bits != 24 && bits != 32) {
-        logger->get()->error("BMPReader::read - {} bit bmps are not supported", bits);
-        return false;
+        return v3d::type::fail(std::to_string(bits) + " bit bmps are not supported");
     }
     const bool packed = header.compression_ == bitfields && (bits == 16 || bits == 32);
     if (header.compression_ != 0 && !packed) {
-        logger->get()->error("BMPReader::read - compression {} is not supported", header.compression_);
-        return false;
+        return v3d::type::fail("compression " + std::to_string(header.compression_) + " is not supported");
     }
     if (header.width_ <= 0 || header.height_ == 0 || header.size_ < sizeof(format::bmp_info_header)) {
-        logger->get()->error("BMPReader::read - the bmp has no pixels, or a header too small to be one");
-        return false;
+        return v3d::type::fail("the bmp has no pixels, or a header too small to be one");
     }
-    return true;
+    return {};
 }
 
 bool Bmp::readMasks(const unsigned char* encoded, std::size_t length, const format::bmp_info_header& header, Masks* masks) {
@@ -176,10 +147,9 @@ void Bmp::convertRows(const unsigned char* pixels, const Layout& layout, const M
 
 /**
  **/
-boost::shared_ptr<Image> Bmp::read(const unsigned char* encoded, std::size_t length) {
-    boost::shared_ptr<Image> empty_ptr;
+Decoded Bmp::read(const unsigned char* encoded, std::size_t length) {
     if (encoded == nullptr) {
-        return empty_ptr;
+        return v3d::type::fail("there are no bytes to decode");
     }
 
     // the two headers come first, one after the other
@@ -188,32 +158,27 @@ boost::shared_ptr<Image> Bmp::read(const unsigned char* encoded, std::size_t len
     format::bmp_info_header iheader;
     memset(&iheader, 0, sizeof(format::bmp_info_header));
     if (length < sizeof(format::bmp_file_header) + sizeof(format::bmp_info_header)) {
-        logger()->get()->error("BMPReader::read - error reading bmp headers!");
-        return empty_ptr;
+        return v3d::type::fail("the bmp is shorter than its headers");
     }
     memcpy(&fheader, encoded, sizeof(format::bmp_file_header));
     memcpy(&iheader, encoded + sizeof(format::bmp_file_header), sizeof(format::bmp_info_header));
 
     if (fheader.type_ != format::BMP_SIGNATURE) {
-        logger()->get()->error("BMPReader::read - bad header magic number!");
-        return empty_ptr;
+        return v3d::type::fail("it does not begin as a bmp does");
     }
     // checked before anything is sized from it. The row arithmetic below needs a whole number
     // of bytes a pixel, and a conversion written for the layout
-    if (!supported(iheader, logger())) {
-        return empty_ptr;
+    if (const std::expected<void, v3d::type::Failure> taken = supported(iheader); !taken) {
+        return std::unexpected(taken.error());
     }
-    logHeaders(logger(), fheader, iheader, iheader.bits_ == 8 ? 256 : 0);
 
     Masks masks;
     if (!readMasks(encoded, length, iheader, &masks)) {
-        logger()->get()->error("BMPReader::read - error reading bmp masks!");
-        return empty_ptr;
+        return v3d::type::fail("the bmp ends before its colour masks do");
     }
     std::vector<format::bmp_rgb_quad> colors;
     if (iheader.bits_ == 8 && !readPalette(encoded, length, iheader, &colors)) {
-        logger()->get()->error("BMPReader::read - error reading bmp colors!");
-        return empty_ptr;
+        return v3d::type::fail("the bmp ends before its colour table does");
     }
 
     Layout layout;
@@ -228,8 +193,7 @@ boost::shared_ptr<Image> Bmp::read(const unsigned char* encoded, std::size_t len
     // the pixels are where the file header says, which is after the palette or the masks
     const std::size_t start = fheader.offset_;
     if (start > length || length - start < layout.pad * layout.rows) {
-        logger()->get()->error("BMPReader::read - error reading bmp data!");
-        return empty_ptr;
+        return v3d::type::fail("the bmp ends before its pixels do");
     }
 
     boost::shared_ptr<Image> image(new Image(glm::uvec2(static_cast<uint32_t>(layout.columns), static_cast<uint32_t>(layout.rows)), static_cast<uint8_t>(layout.channels * 8)));

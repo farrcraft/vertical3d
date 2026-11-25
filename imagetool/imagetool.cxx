@@ -13,6 +13,8 @@
 #include <api/image/Packing.h>
 #include <api/image/Sprite.h>
 #include <api/image/Unpacking.h>
+#include <api/image/Reader.h>
+#include <api/image/Writer.h>
 #include <api/log/Logger.h>
 #include <api/version/Version.h>
 #include <imagetool/SheetRequest.h>
@@ -82,18 +84,18 @@ bool plainName(const std::string & name) {
  * sprites document beside it. Each sprite is named for its file, without the extension.
  **/
 int packSheet(const SheetRequest & request, const boost::shared_ptr<v3d::log::Logger> & logger) {
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
     std::vector<v3d::image::Sprite> sprites;
     for (const boost::filesystem::path & file : imageFiles(request.pack)) {
         if (!request.silent) {
             std::cout << "Reading: " << file.string() << "\n";
         }
-        const boost::shared_ptr<v3d::image::Image> image = factory.read(file.string());
+        const v3d::image::Decoded image = factory.read(file.string());
         if (!image) {
-            std::cout << "error reading " << file.string() << "!\n";
+            std::cout << "error: " << image.error().reason << "\n";
             return EXIT_FAILURE;
         }
-        sprites.push_back({.name = file.stem().string(), .image = image});
+        sprites.push_back({.name = file.stem().string(), .image = *image});
     }
 
     const v3d::image::Packing packing = v3d::image::pack(sprites, LARGEST_SHEET, logger);
@@ -118,8 +120,12 @@ int packSheet(const SheetRequest & request, const boost::shared_ptr<v3d::log::Lo
     if (!request.silent) {
         std::cout << "Writing: " << image.string() << ", " << packing.sheet->width() << "x" << packing.sheet->height() << "\n";
     }
-    const std::optional<std::string> encoded = factory.encode(packing.sheet, v3d::image::Factory::kind(image.string()));
-    if (!encoded || !v3d::asset::writeFile(image, *encoded)) {
+    const v3d::image::Encoded encoded = factory.encode(packing.sheet, v3d::image::Factory::kind(image.string()));
+    if (!encoded) {
+        std::cout << "error: " << encoded.error().reason << "\n";
+        return EXIT_FAILURE;
+    }
+    if (!v3d::asset::writeFile(image, *encoded)) {
         std::cout << "error writing file!" << "\n";
         return EXIT_FAILURE;
     }
@@ -147,11 +153,12 @@ int unpackSheet(const boost::filesystem::path & document, const v3d::asset::medi
     if (!silent) {
         std::cout << "Reading: " << imageFile.string() << "\n";
     }
-    const boost::shared_ptr<v3d::image::Image> image = factory->read(imageFile.string());
-    if (!image) {
-        std::cout << "error reading " << imageFile.string() << "!\n";
+    const v3d::image::Decoded read = factory->read(imageFile.string());
+    if (!read) {
+        std::cout << "error: " << read.error().reason << "\n";
         return EXIT_FAILURE;
     }
+    const boost::shared_ptr<v3d::image::Image>& image = *read;
     // a sheet's regions are in the pixels of the size it states, so an image of another size
     // cannot be cut by them
     if (static_cast<int>(image->width()) != sheet.width() || static_cast<int>(image->height()) != sheet.height()) {
@@ -179,8 +186,12 @@ int unpackSheet(const boost::filesystem::path & document, const v3d::asset::medi
         if (!silent) {
             std::cout << "Writing: " << file.string() << "\n";
         }
-        const std::optional<std::string> encoded = factory->encode(sprite.image, "png");
-        if (!encoded || !v3d::asset::writeFile(file, *encoded)) {
+        const v3d::image::Encoded encoded = factory->encode(sprite.image, "png");
+        if (!encoded) {
+            std::cout << "error: " << encoded.error().reason << "\n";
+            return EXIT_FAILURE;
+        }
+        if (!v3d::asset::writeFile(file, *encoded)) {
             std::cout << "error writing " << file.string() << "!\n";
             return EXIT_FAILURE;
         }
@@ -207,7 +218,7 @@ int unpackSheets(const SheetRequest & request, const boost::shared_ptr<v3d::log:
         std::cout << "error: " << document.string() << " has no sheet named " << request.sheet << "\n";
         return EXIT_FAILURE;
     }
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
     for (const std::string & name : sheets.names()) {
         if (!request.sheet.empty() && name != request.sheet) {
             continue;
@@ -329,11 +340,12 @@ boost::shared_ptr<v3d::image::Image> readImage(v3d::image::Factory* factory, con
     if (!silent) {
         std::cout << "Reading: " << infile << "\n";
     }
-    boost::shared_ptr<v3d::image::Image> image = factory->read(infile);
-    if (!image) {
-        std::cout << "error reading file!" << "\n";
+    const v3d::image::Decoded read = factory->read(infile);
+    if (!read) {
+        std::cout << "error: " << read.error().reason << "\n";
         exit(EXIT_FAILURE);
     }
+    const boost::shared_ptr<v3d::image::Image>& image = *read;
 
     if (info) {
         std::cout << "Source image width: " << image->width() << "\n";
@@ -367,8 +379,12 @@ int writeImage(v3d::image::Factory* factory, boost::shared_ptr<v3d::image::Image
         if (!silent) {
             std::cout << "Writing: " << outfile << "\n";
         }
-        const std::optional<std::string> encoded = factory->encode(image, v3d::image::Factory::kind(outfile));
-        if (!encoded || !v3d::asset::writeFile(outfile, *encoded)) {
+        const v3d::image::Encoded encoded = factory->encode(image, v3d::image::Factory::kind(outfile));
+        if (!encoded) {
+            std::cout << "error: " << encoded.error().reason << "\n";
+            exit(EXIT_FAILURE);
+        }
+        if (!v3d::asset::writeFile(outfile, *encoded)) {
             std::cout << "error writing file!" << "\n";
             exit(EXIT_FAILURE);
         }
@@ -438,7 +454,7 @@ int run(int argc, char *argv[]) {
 
     auto logger = boost::make_shared<v3d::log::Logger>();
 
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
     const boost::shared_ptr<v3d::image::Image> image = readImage(&factory, infile, info, silent);
 
     // the crop happens after info, so that info describes the file that was read whatever

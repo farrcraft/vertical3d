@@ -5,12 +5,11 @@
 
 #include <api/image/Image.h>
 #include <api/image/reader/Svg.h>
-#include <api/log/Logger.h>
 
 #include <string>
 
 #include <boost/test/unit_test.hpp>
-#include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
 
 #include <glm/vec2.hpp>
 
@@ -24,13 +23,12 @@ const char halfRed[] = R"(<svg xmlns="http://www.w3.org/2000/svg" width="4" heig
 </svg>)";
 
 boost::shared_ptr<v3d::image::Image> read(const std::string& text) {
-    v3d::image::reader::Svg svg(boost::make_shared<v3d::log::Logger>());
-    return svg.read(reinterpret_cast<const unsigned char*>(text.data()), text.size());
+    v3d::image::reader::Svg svg;
+    return svg.read(reinterpret_cast<const unsigned char*>(text.data()), text.size()).value_or(nullptr);
 }
 
 boost::shared_ptr<v3d::image::Image> read(const std::string& text, const glm::uvec2& into) {
-    v3d::image::reader::Svg svg(boost::make_shared<v3d::log::Logger>());
-    return svg.read(reinterpret_cast<const unsigned char*>(text.data()), text.size(), into);
+    return v3d::image::reader::Svg::read(reinterpret_cast<const unsigned char*>(text.data()), text.size(), into).value_or(nullptr);
 }
 
 /**

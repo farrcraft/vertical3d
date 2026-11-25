@@ -58,7 +58,9 @@ const SOURCE = /\.(h|hpp|c|cc|cpp|cxx)$/;
  * std::expected with the rest of its library, and its entry is then removed.
  */
 const OLD_WAY = new Set([
+    'api/asset/media/loader/Image.cpp',
     'api/font/texture/Font.cxx',
+    'api/render/realtime/vulkan/frame/Capture.cxx',
     'api/rib/Reader.cxx',
     'api/ui/loader/ComponentReader.cpp',
     'demos/odyssey/src/tile/World.cpp',

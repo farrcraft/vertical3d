@@ -9,10 +9,11 @@
 #include <api/image/format/BmpFileHeader.h>
 #include <api/image/format/BmpInfoHeader.h>
 #include <api/image/format/BmpRgbQuad.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -23,13 +24,12 @@ namespace v3d::image::reader {
  **/
 class Bmp final : public v3d::image::Reader {
  public:
-        Bmp(const boost::shared_ptr<v3d::log::Logger> & logger);
-        ~Bmp() = default;
+    ~Bmp() = default;
 
-        // the path form is the base's, written in terms of this one
+    // the path form is the base's, written in terms of this one
     using v3d::image::Reader::read;
 
-    boost::shared_ptr<Image> read(const unsigned char* encoded, std::size_t length) override;
+    Decoded read(const unsigned char* encoded, std::size_t length) override;
 
  private:
     /**
@@ -65,9 +65,6 @@ class Bmp final : public v3d::image::Reader {
 
     static constexpr uint32_t bitfields = 3;
 
-    static void logHeaders(const boost::shared_ptr<v3d::log::Logger>& logger, const format::bmp_file_header& fheader,
-        const format::bmp_info_header& iheader, int num_colors);
-
     /**
      * One channel of a packed pixel, picked out by its mask and widened to a byte. A mask of
      * five bits gives 0 to 31, which is spread over 0 to 255 so that full is 255.
@@ -79,8 +76,10 @@ class Bmp final : public v3d::image::Reader {
     /**
      * Whether the reader has a conversion for this file: 8, 16, 24 or 32 bits, uncompressed or, at
      * 16 and 32 bits, packed by masks, and with pixels to read.
+     *
+     * @return nothing, or why the file is not one the reader takes
      **/
-    static bool supported(const format::bmp_info_header& header, const boost::shared_ptr<v3d::log::Logger>& logger);
+    static std::expected<void, v3d::type::Failure> supported(const format::bmp_info_header& header);
 
     /**
      * Where each channel of a 16 or 32 bit pixel is: the standard places for an uncompressed file,

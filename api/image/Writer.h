@@ -5,16 +5,22 @@
 
 #pragma once
 
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "Image.h"
 
-#include <optional>
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::image {
+
+/**
+ * An encoded file's bytes, or why the image could not be encoded.
+ **/
+using Encoded = std::expected<std::string, v3d::type::Failure>;
+
 /**
  * One image format, encoded.
  *
@@ -23,23 +29,14 @@ namespace v3d::image {
  **/
 class Writer {
  public:
-    explicit Writer(const boost::shared_ptr<v3d::log::Logger>& logger);
     virtual ~Writer() = default;
 
     /**
      * Encode the image in this format. Each format implements it.
      *
-     * @return the encoded file, or nothing when the image cannot be encoded in this format
+     * @return the encoded file, or why the image cannot be encoded in this format
      **/
-    virtual std::optional<std::string> encode(const boost::shared_ptr<Image> & img) = 0;
- protected:
-    /**
-     * @return the log a format reports a failure to
-     **/
-    const boost::shared_ptr<v3d::log::Logger>& logger() const noexcept;
-
- private:
-    boost::shared_ptr<v3d::log::Logger> logger_;
+    [[nodiscard]] virtual Encoded encode(const boost::shared_ptr<Image> & img) = 0;
 };
 
 };  // namespace v3d::image

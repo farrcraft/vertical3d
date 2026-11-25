@@ -271,8 +271,8 @@ BOOST_AUTO_TEST_CASE(gltf_decodes_a_texture_the_file_carries_test) {
     const boost::shared_ptr<v3d::image::Image> embedded = asset->baseColourImage(0);
     BOOST_REQUIRE(embedded);
 
-    v3d::image::Factory factory(logger());
-    const boost::shared_ptr<v3d::image::Image> onDisk = factory.read("data/pixel.png");
+    v3d::image::Factory factory;
+    const boost::shared_ptr<v3d::image::Image> onDisk = factory.read("data/pixel.png").value_or(nullptr);
     BOOST_REQUIRE(onDisk);
 
     const v3d::image::Difference difference = v3d::image::compare(*embedded, *onDisk, 0);
@@ -662,8 +662,8 @@ BOOST_AUTO_TEST_CASE(gltf_a_data_uri_states_its_own_type_test) {
     const boost::shared_ptr<v3d::image::Image> embedded = asset->baseColourImage(0);
     BOOST_REQUIRE(embedded);
 
-    v3d::image::Factory factory(logger());
-    const boost::shared_ptr<v3d::image::Image> onDisk = factory.read("data/pixel.png");
+    v3d::image::Factory factory;
+    const boost::shared_ptr<v3d::image::Image> onDisk = factory.read("data/pixel.png").value_or(nullptr);
     BOOST_REQUIRE(onDisk);
     const v3d::image::Difference difference = v3d::image::compare(*embedded, *onDisk, 0);
     BOOST_CHECK_MESSAGE(difference.match, difference.description());

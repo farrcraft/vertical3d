@@ -54,8 +54,8 @@ BOOST_AUTO_TEST_CASE(window_renderer_capture_writes_the_frame_it_presents_test) 
     BOOST_REQUIRE(windowed.renderer->capture(path));
     windowed.renderer->renderFrame();
 
-    v3d::image::reader::Png png(windowed.logger);
-    const boost::shared_ptr<v3d::image::Image> written = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> written = png.read(path).value_or(nullptr);
     BOOST_REQUIRE_MESSAGE(written != nullptr, "the frame wrote no readable " + path);
     BOOST_TEST(written->width() > 0U);
     BOOST_TEST(written->height() > 0U);

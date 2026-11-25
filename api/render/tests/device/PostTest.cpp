@@ -131,8 +131,8 @@ boost::shared_ptr<v3d::image::Image> grade(v3d::test::Headless* headless, const 
     if (!capture.write(path)) {
         return boost::shared_ptr<v3d::image::Image>();
     }
-    v3d::image::reader::Png png(headless->logger);
-    return png.read(path);
+    v3d::image::reader::Png png;
+    return png.read(path).value_or(nullptr);
 }
 
 /**
@@ -243,7 +243,7 @@ BOOST_AUTO_TEST_CASE(a_copying_pass_is_the_identity) {
     BOOST_CHECK(copy.release(source));
 
     BOOST_CHECK(headless.silent());
-    v3d::test::checkReference(headless.logger, &capture, "quad");
+    v3d::test::checkReference(&capture, "quad");
 }
 
 /**
@@ -324,8 +324,8 @@ BOOST_AUTO_TEST_CASE(a_pass_destroyed_after_its_source_is_queued_draws_it) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/post_destroyed_after_queueing.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/post_destroyed_after_queueing.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/post_destroyed_after_queueing.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     const unsigned char* pixels = picture->data();
     for (uint32_t texel = 0; texel < size * size; texel++) {
@@ -451,8 +451,8 @@ BOOST_AUTO_TEST_CASE(a_replaced_table_regrades_its_sources) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/grade_replaced.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/grade_replaced.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/grade_replaced.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     const int most = largest(picture, complement(texels));
     BOOST_TEST_MESSAGE("the replaced grade missed the complement by at most " << most);
@@ -495,8 +495,8 @@ BOOST_AUTO_TEST_CASE(a_table_replaced_after_a_submit_keeps_the_frame_silent) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(after.write("data_out/grade_replaced_in_flight.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/grade_replaced_in_flight.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/grade_replaced_in_flight.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     BOOST_CHECK_LE(largest(picture, complement(texels)), 1);
 }

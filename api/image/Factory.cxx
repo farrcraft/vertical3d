@@ -13,7 +13,7 @@
 #include <api/image/writer/Jpeg.h>
 #include <api/image/writer/Png.h>
 #include <api/image/writer/Tga.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "Image.h"
 #include "Reader.h"
@@ -23,7 +23,6 @@
 #include <cctype>
 #include <cstddef>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 
@@ -47,18 +46,18 @@ std::string Factory::kind(std::string_view filename) {
 
 /**
  **/
-Factory::Factory(const boost::shared_ptr<v3d::log::Logger>& logger) : logger_(logger) {
-    add("tga", boost::make_shared<reader::Tga>(logger));
-    add("bmp", boost::make_shared<reader::Bmp>(logger));
-    add("png", boost::make_shared<reader::Png>(logger));
-    const boost::shared_ptr<Reader> jpegReader = boost::make_shared<reader::Jpeg>(logger);
+Factory::Factory() {
+    add("tga", boost::make_shared<reader::Tga>());
+    add("bmp", boost::make_shared<reader::Bmp>());
+    add("png", boost::make_shared<reader::Png>());
+    const boost::shared_ptr<Reader> jpegReader = boost::make_shared<reader::Jpeg>();
     add("jpg", jpegReader);
     add("jpeg", jpegReader);
 
-    add("tga", boost::make_shared<writer::Tga>(logger));
-    add("bmp", boost::make_shared<writer::Bmp>(logger));
-    add("png", boost::make_shared<writer::Png>(logger));
-    const boost::shared_ptr<Writer> jpegWriter = boost::make_shared<writer::Jpeg>(logger);
+    add("tga", boost::make_shared<writer::Tga>());
+    add("bmp", boost::make_shared<writer::Bmp>());
+    add("png", boost::make_shared<writer::Png>());
+    const boost::shared_ptr<Writer> jpegWriter = boost::make_shared<writer::Jpeg>();
     add("jpg", jpegWriter);
     add("jpeg", jpegWriter);
 }
@@ -71,42 +70,31 @@ void Factory::add(const std::string& name, const boost::shared_ptr<Writer>& writ
     writers_[name] = writer;
 }
 
-std::optional<std::string> Factory::encode(const boost::shared_ptr<Image>& img, std::string_view kind) {
+Encoded Factory::encode(const boost::shared_ptr<Image>& img, std::string_view kind) {
     const std::map<std::string, boost::shared_ptr<Writer> >::iterator it = writers_.find(std::string(kind));
     if (it == writers_.end()) {
-        logger_->get()->error("Nothing encodes the image format {}", kind);
-        return std::nullopt;
+        return v3d::type::fail("nothing encodes the image format " + std::string(kind));
     }
     return it->second->encode(img);
 }
 
-boost::shared_ptr<Image> Factory::read(std::string_view filename) {
+Decoded Factory::read(std::string_view filename) {
     const boost::filesystem::path full_path = boost::filesystem::system_complete(static_cast<std::string>(filename));
-    std::string filepath = full_path.string();
-
     const std::string ext = kind(filename);
-
-    logger_->get()->debug("ImageFactory::read - reading file {} with reader bound to extension {} from path {}", filename, ext, filepath);
-
     const std::map<std::string, boost::shared_ptr<Reader> >::iterator it = readers_.find(ext);
-    if (it != readers_.end()) {
-        const boost::shared_ptr<Reader> reader = (*it).second;
-        return reader->read(filepath);
+    if (it == readers_.end()) {
+        const std::string format = ext.empty() ? std::string(", which has no extension") : " of the format " + ext;
+        return v3d::type::fail("nothing reads the image " + std::string(filename) + format);
     }
-    boost::shared_ptr<Image> empty_ptr;
-    logger_->get()->error("ImageFactory::read - no reader exists for detected image format!");
-    return empty_ptr;
+    return it->second->read(full_path.string());
 }
 
-boost::shared_ptr<Image> Factory::read(const unsigned char* data, std::size_t size, std::string_view kind) {
-    const std::string format = static_cast<std::string>(kind);
-    const std::map<std::string, boost::shared_ptr<Reader> >::iterator it = readers_.find(format);
-    if (it != readers_.end()) {
-        return (*it).second->read(data, size);
+Decoded Factory::read(const unsigned char* data, std::size_t size, std::string_view kind) {
+    const std::map<std::string, boost::shared_ptr<Reader> >::iterator it = readers_.find(std::string(kind));
+    if (it == readers_.end()) {
+        return v3d::type::fail("nothing reads the image format " + std::string(kind));
     }
-    boost::shared_ptr<Image> empty_ptr;
-    logger_->get()->error("ImageFactory::read - no reader exists for the format {}", format);
-    return empty_ptr;
+    return it->second->read(data, size);
 }
 
 };  // namespace v3d::image

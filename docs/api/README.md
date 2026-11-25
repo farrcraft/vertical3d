@@ -59,7 +59,7 @@ Boost.
 | `type` | none | glm |
 | `animation` | none | glm |
 | `grid` | type | glm |
-| `image` | log | libpng, libjpeg, glm |
+| `image` | log, type | libpng, libjpeg, glm |
 | `asset` | log | (Boost only) |
 | `event` | log, asset | glm, EnTT |
 | `database` | none | SQLite |

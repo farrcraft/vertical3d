@@ -626,8 +626,8 @@ BOOST_AUTO_TEST_CASE(a_textured_mesh_released_after_its_items_are_queued_draws_i
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/mesh_released_after_queueing.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/mesh_released_after_queueing.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/mesh_released_after_queueing.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     const unsigned char* pixels = picture->data();
     for (uint32_t texel = 0; texel < width * height; texel++) {

@@ -253,8 +253,7 @@ void keep(const std::string & name, const film::Snapshot & snapshot) {
     writeReference("data_out/" + name + ".exr", snapshot);
     const v3d::moya::colour::Config config;
     const std::string display = config.defaultDisplay();
-    v3d::moya::output::writePng("data_out/" + name + ".png", snapshot, config.display(display, config.defaultView(display)),
-        boost::make_shared<v3d::log::Logger>());
+    v3d::moya::output::writePng("data_out/" + name + ".png", snapshot, config.display(display, config.defaultView(display)));
 }
 
 // each scene renders as its committed render, every pixel and the picture's mean within kAllowed

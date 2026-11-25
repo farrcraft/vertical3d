@@ -9,12 +9,11 @@
 #include <api/image/Writer.h>
 #include <api/image/format/JpegError.h>
 #include <api/image/writer/internal/Destination.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <array>
 #include <csetjmp>
 #include <cstddef>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -108,14 +107,9 @@ bool compress(jpeg_compress_struct* cinfo, v3d::image::format::JpegError* error,
 };  // namespace
 /**
  **/
-Jpeg::Jpeg(const boost::shared_ptr<v3d::log::Logger>& logger) : Writer(logger) {
-}
-
-/**
- **/
-std::optional<std::string> Jpeg::encode(const boost::shared_ptr<Image>& img) {
+Encoded Jpeg::encode(const boost::shared_ptr<Image>& img) {
     if (!img) {
-        return std::nullopt;
+        return v3d::type::fail("there is no image to encode");
     }
 
     jpeg_compress_struct cinfo{};
@@ -131,8 +125,8 @@ std::optional<std::string> Jpeg::encode(const boost::shared_ptr<Image>& img) {
     const bool compressed = compress(&cinfo, &jerr, &into, *img, row.data());
     jpeg_destroy_compress(&cinfo);
     if (!compressed) {
-        logger()->get()->error("the jpeg encoder refused a {} by {} picture", img->width(), img->height());
-        return std::nullopt;
+        const std::string said = jerr.message[0] == 0 ? std::string() : ": " + std::string(jerr.message);
+        return v3d::type::fail("the jpeg encoder refused a " + std::to_string(img->width()) + " by " + std::to_string(img->height()) + " picture" + said);
     }
     return encoded;
 }

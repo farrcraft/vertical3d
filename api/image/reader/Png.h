@@ -18,13 +18,12 @@ namespace v3d::image::reader {
  **/
 class Png : public v3d::image::Reader {
  public:
-    explicit Png(const boost::shared_ptr<v3d::log::Logger> & logger);
     ~Png() = default;
 
     // the path form is the base's, written in terms of this one
     using v3d::image::Reader::read;
 
-    boost::shared_ptr<Image> read(const unsigned char* encoded, std::size_t size) override;
+    Decoded read(const unsigned char* encoded, std::size_t size) override;
 };
 
 };  // namespace v3d::image::reader

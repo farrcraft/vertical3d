@@ -74,7 +74,7 @@ set(V3D_API_grid_REQUIRES type)
 set(V3D_API_grid_PACKAGES glm)
 
 set(V3D_API_image_PATH "image")
-set(V3D_API_image_REQUIRES log)
+set(V3D_API_image_REQUIRES log type)
 set(V3D_API_image_PACKAGES PNG JPEG NanoSVG glm)
 
 set(V3D_API_input_PATH "input")

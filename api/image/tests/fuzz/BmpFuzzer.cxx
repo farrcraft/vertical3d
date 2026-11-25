@@ -7,21 +7,13 @@
 // cannot decode, so the target checks only that no input makes it misbehave.
 
 #include <api/image/reader/Bmp.h>
-#include <api/log/Logger.h>
 
 #include <cstddef>
 #include <cstdint>
-
-#include <boost/make_shared.hpp>
+#include <tuple>
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
-    static const boost::shared_ptr<v3d::log::Logger> logger = [] {
-        auto created = boost::make_shared<v3d::log::Logger>();
-        // a rejected input is the common case, and logging each one only slows the run
-        created->get()->set_level(spdlog::level::off);
-        return created;
-    }();
-    v3d::image::reader::Bmp reader(logger);
-    reader.read(data, size);
+    v3d::image::reader::Bmp reader;
+    std::ignore = reader.read(data, size);
     return 0;
 }

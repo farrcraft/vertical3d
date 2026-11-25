@@ -7,6 +7,7 @@
 
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
+#include <api/image/Reader.h>
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <moya/libmoya/colour/Config.h>
@@ -113,12 +114,13 @@ internal::Picture readExrPicture(const std::string & path) {
 }
 
 /** A PNG, JPEG, TGA or BMP file's channels, each of 8 bits, as values from 0 to 1. **/
-internal::Picture readOtherPicture(const std::string & path, const boost::shared_ptr<log::Logger> & logger) {
-    image::Factory factory(logger);
-    const boost::shared_ptr<image::Image> read = factory.read(path);
-    if (!read || read->data() == nullptr) {
-        throw std::runtime_error(path + " cannot be read as an image");
+internal::Picture readOtherPicture(const std::string & path) {
+    image::Factory factory;
+    const image::Decoded decoded = factory.read(path);
+    if (!decoded || (*decoded)->data() == nullptr) {
+        throw std::runtime_error(path + " cannot be read as an image" + (decoded ? std::string() : ": " + decoded.error().reason));
     }
+    const boost::shared_ptr<image::Image>& read = *decoded;
     internal::Picture out;
     out.channels = static_cast<std::uint32_t>(read->format());
     if (read->bpp() != out.channels * 8U) {
@@ -381,7 +383,7 @@ void make(const std::string & picture, const std::string & texture, const Making
     if (!widthAllowed(making.width)) {
         throw std::invalid_argument("a texture's filter widths have to be above zero and at most 64");
     }
-    internal::Picture read = Imf::isOpenExrFile(picture.c_str()) ? readExrPicture(picture) : readOtherPicture(picture, logger);
+    internal::Picture read = Imf::isOpenExrFile(picture.c_str()) ? readExrPicture(picture) : readOtherPicture(picture);
     const std::string space = spaceOf(read, picture, making, config, logger);
     const bool colour = !space.empty();
     if (colour && !read.level.values.empty()) {

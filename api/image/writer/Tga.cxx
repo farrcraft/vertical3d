@@ -10,14 +10,13 @@
 #include <api/image/Writer.h>
 #include <api/image/writer/internal/TgaFooter.h>
 #include <api/image/writer/internal/TgaHeader.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <new>
 #include <limits>
 #include <cstring>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,20 +24,15 @@ namespace v3d::image::writer {
 
 /**
  **/
-Tga::Tga(const boost::shared_ptr<v3d::log::Logger> & logger) : Writer(logger) {
-}
-
-/**
- **/
-std::optional<std::string> Tga::encode(const boost::shared_ptr<Image>& img) {
+Encoded Tga::encode(const boost::shared_ptr<Image>& img) {
     if (!img) {
-        return std::nullopt;
+        return v3d::type::fail("there is no image to encode");
     }
 
     // the header holds each side in 16 bits
     if (img->width() > std::numeric_limits<uint16_t>::max() ||
         img->height() > std::numeric_limits<uint16_t>::max()) {
-        return std::nullopt;
+        return v3d::type::fail("a TGA holds a side of at most 65535 pixels");
     }
 
     // a side is at most 65535 pixels and a pixel at most 4 bytes, so the size is computed in
@@ -51,8 +45,7 @@ std::optional<std::string> Tga::encode(const boost::shared_ptr<Image>& img) {
         scratch.resize(size);
         encoded.reserve(sizeof(internal::tga_header) + size + sizeof(internal::tga_footer));
     } catch (const std::bad_alloc &) {
-        logger()->get()->error("a {} by {} picture is too large to encode as a TGA", img->width(), img->height());
-        return std::nullopt;
+        return v3d::type::fail("a " + std::to_string(img->width()) + " by " + std::to_string(img->height()) + " picture is too large to encode as a TGA");
     }
 
     internal::tga_header fheader;

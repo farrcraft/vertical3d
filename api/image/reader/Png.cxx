@@ -8,7 +8,7 @@
 #include <api/image/Image.h>
 #include <api/image/Reader.h>
 #include <api/image/reader/internal/Cursor.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #pragma pack(push, 1)
 
@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace v3d::image::reader {
@@ -40,6 +41,17 @@ void readFromBuffer(png_structp png, png_bytep into, png_size_t wanted) {
     }
     memcpy(into, cursor->data + cursor->at, wanted);
     cursor->at += wanted;
+}
+
+/**
+ * libpng's error handler: keep the message for the caller, then jump back into the read.
+ **/
+void keepError(png_structp png, png_const_charp message) {
+    auto* why = static_cast<std::string*>(png_get_error_ptr(png));
+    if (why != nullptr && message != nullptr) {
+        *why = message;
+    }
+    png_longjmp(png, 1);
 }
 
 /**
@@ -71,32 +83,26 @@ void expandToRgb(png_structp png, png_infop info) {
 
 /**
  **/
-Png::Png(const boost::shared_ptr<v3d::log::Logger>& logger) : Reader(logger) {
-}
-
-/**
- **/
-boost::shared_ptr<Image> Png::read(const unsigned char* encoded, std::size_t size) {
-    boost::shared_ptr<Image> empty_ptr;
-
+Decoded Png::read(const unsigned char* encoded, std::size_t size) {
     // make sure it's really a png file. png_sig_cmp rather than png_check_sig: the same
     // test, and the one that takes the bytes as const
     if (encoded == nullptr || size < 8 || png_sig_cmp(encoded, 0, 8) != 0) {
-        return empty_ptr;
+        return v3d::type::fail("it does not begin as a png does");
     }
     internal::Cursor cursor{ encoded, size, 8 };
 
-    png_structp png_ptr = 0;
-    png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, 0, 0, 0);
+    // what libpng says is wrong, which its error handler keeps. It owns memory, so it is declared
+    // above the setjmp point with the other owning objects
+    std::string why;
+    png_structp png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, &why, keepError, nullptr);
     if (png_ptr == nullptr) {
-        return empty_ptr;
+        return v3d::type::fail("libpng could not start a read");
     }
 
-    png_infop info_ptr = 0;
-    info_ptr = png_create_info_struct(png_ptr);
+    png_infop info_ptr = png_create_info_struct(png_ptr);
     if (info_ptr == nullptr) {
         png_destroy_read_struct(&png_ptr, NULL, NULL);
-        return empty_ptr;
+        return v3d::type::fail("libpng could not start a read");
     }
 
     // longjmp does not destroy anything constructed after the setjmp point, so every
@@ -113,7 +119,7 @@ boost::shared_ptr<Image> Png::read(const unsigned char* encoded, std::size_t siz
 #endif
     if (setjmp(png_jmpbuf(png_ptr))) {
         png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
-        return empty_ptr;
+        return v3d::type::fail(why.empty() ? std::string("the png does not decode") : why);
     }
 #ifdef _MSC_VER
 #pragma warning(pop)

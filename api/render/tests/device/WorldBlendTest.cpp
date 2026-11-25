@@ -89,8 +89,8 @@ boost::shared_ptr<v3d::image::Image> blended(v3d::test::Headless* headless, cons
     if (!capture.write(path)) {
         return boost::shared_ptr<v3d::image::Image>();
     }
-    v3d::image::reader::Png png(headless->logger);
-    return png.read(path);
+    v3d::image::reader::Png png;
+    return png.read(path).value_or(nullptr);
 }
 
 /**

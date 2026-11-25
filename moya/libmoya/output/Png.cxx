@@ -8,7 +8,7 @@
 #include <api/asset/Writer.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
-#include <api/log/Logger.h>
+#include <api/image/Writer.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Snapshot.h>
 
@@ -17,7 +17,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -71,17 +70,16 @@ std::vector<std::uint8_t> directions(const film::Snapshot & snapshot, std::uint3
     return out;
 }
 
-void writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display,
-    const boost::shared_ptr<log::Logger> & logger) {
+void writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display) {
     const std::vector<std::uint8_t> bytes = displayed(snapshot, display);
     const auto image = boost::make_shared<image::Image>(glm::uvec2(snapshot.resolution.x, snapshot.resolution.y), 24);
     if (!bytes.empty()) {
         std::memcpy(image->data(), bytes.data(), bytes.size());
     }
-    image::Factory factory(logger);
-    const std::optional<std::string> encoded = factory.encode(image, "png");
+    image::Factory factory;
+    const image::Encoded encoded = factory.encode(image, "png");
     if (!encoded) {
-        throw std::runtime_error("the picture for " + path + " did not encode as a PNG");
+        throw std::runtime_error("the picture for " + path + " did not encode as a PNG: " + encoded.error().reason);
     }
     if (!asset::writeFile(path, *encoded)) {
         throw std::runtime_error("cannot write " + path);

@@ -479,6 +479,12 @@ value, and `Problem`, `Result` and `Stripped` are gone. A failure's place names 
 was given. The editor's `Scripting::startup()` logs the failure and returns false, so
 `Scripting.cxx` is on `OLD_WAY` until 12k.
 
+image is done: every reader and writer, and the factory, return `std::expected`, as `Decoded` and
+`Encoded`, and none of them takes a logger. A decode that fails says what the format found, with
+libpng's or libjpeg's own message where there is one. `drawIcon()` and `encodeIcon()` return the
+failure too. Callers whose part comes later keep their shape and log the reason:
+`asset_media`'s image loader and render's `Capture::write()` are on `OLD_WAY` until 12d and 12f.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

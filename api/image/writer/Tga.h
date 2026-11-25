@@ -7,7 +7,6 @@
 
 #include <api/image/Writer.h>
 
-#include <optional>
 #include <string>
 
 namespace v3d::image::writer {
@@ -16,13 +15,9 @@ namespace v3d::image::writer {
  **/
 class Tga final : public v3d::image::Writer {
  public:
-    /**
-     **/
-    Tga(const boost::shared_ptr<v3d::log::Logger> & logger);
-
     ~Tga() = default;
 
-    std::optional<std::string> encode(const boost::shared_ptr<Image> & img) override;
+    Encoded encode(const boost::shared_ptr<Image> & img) override;
 };
 
 };  // namespace v3d::image::writer

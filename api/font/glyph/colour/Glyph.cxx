@@ -21,8 +21,8 @@
 #include <api/font/internal/SvgDocuments.h>
 #include <api/font/internal/SvgReader.h>
 #include <api/image/Image.h>
+#include <api/image/Reader.h>
 #include <api/image/reader/Png.h>
-#include <api/log/Logger.h>
 #include <hb-ot.h>
 #include <hb.h>
 
@@ -261,12 +261,13 @@ void sweep(hb_paint_funcs_t* /*funcs*/, void* data, hb_color_line_t* line, float
 std::optional<Image> decodePng(hb_blob_t* blob) {
     unsigned int length = 0;
     const char* bytes = hb_blob_get_data(blob, &length);
-    // a picture that will not decode is logged to the shared log, as any other image is
-    image::reader::Png reader(boost::make_shared<log::Logger>());
-    const boost::shared_ptr<image::Image> decoded = reader.read(reinterpret_cast<const unsigned char*>(bytes), length);
-    if (!decoded || decoded->width() == 0 || decoded->height() == 0) {
+    // a picture that will not decode leaves the glyph to be drawn some other way
+    image::reader::Png reader;
+    const image::Decoded read = reader.read(reinterpret_cast<const unsigned char*>(bytes), length);
+    if (!read || (*read)->width() == 0 || (*read)->height() == 0) {
         return std::nullopt;
     }
+    const boost::shared_ptr<image::Image>& decoded = *read;
     Image made{ .size = glm::uvec2(decoded->width(), decoded->height()) };
     const std::size_t pixels = static_cast<std::size_t>(made.size.x) * made.size.y;
     made.pixels.resize(pixels * 4);

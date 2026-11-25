@@ -286,7 +286,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_image_is_made_once_and_read_again_test) {
     const std::string picture = sandbox.file("grey.png");
     const auto image = boost::make_shared<v3d::image::Image>(glm::uvec2(2, 2), 24);
     std::fill(image->data(), image->data() + 12, static_cast<unsigned char>(128));
-    v3d::image::Factory factory(logOf());
+    v3d::image::Factory factory;
     BOOST_REQUIRE(v3d::asset::writeFile(picture, *factory.encode(image, "png")));
 
     texture::Options options;

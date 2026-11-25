@@ -40,6 +40,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "Application.h"
@@ -342,10 +343,12 @@ void Engine::loadIcon(const std::string& name) {
         logger_->get()->warn("The window's icon {} could not be read", name);
         return;
     }
-    icon_ = v3d::image::drawIcon(*text, logger_);
-    if (icon_.empty()) {
-        logger_->get()->warn("The window's icon {} is not an SVG with a size", name);
+    auto drawn = v3d::image::drawIcon(*text);
+    if (!drawn) {
+        logger_->get()->warn("The window's icon {} cannot be drawn: {}", name, drawn.error().reason);
+        return;
     }
+    icon_ = std::move(*drawn);
 }
 
 /**
