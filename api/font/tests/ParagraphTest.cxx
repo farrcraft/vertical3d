@@ -39,8 +39,8 @@ struct Typesetting {
         library(boost::make_shared<v3d::font::face::Library>()),
         chain(boost::make_shared<v3d::font::face::FallbackChain>()),
         cache(boost::make_shared<v3d::font::text::shaping::Cache>("", logger)) {
-        const boost::shared_ptr<v3d::font::face::Face> inter = v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf", logger);
-        const boost::shared_ptr<v3d::font::face::Face> noto = v3d::font::face::Face::open(library, "data/fonts/NotoSans-Regular.ttf", logger);
+        const boost::shared_ptr<v3d::font::face::Face> inter = v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf").value();
+        const boost::shared_ptr<v3d::font::face::Face> noto = v3d::font::face::Face::open(library, "data/fonts/NotoSans-Regular.ttf").value();
         BOOST_REQUIRE(inter && noto);
         const boost::shared_ptr<v3d::font::face::Family> primary = boost::make_shared<v3d::font::face::Family>("Inter");
         primary->add(inter);

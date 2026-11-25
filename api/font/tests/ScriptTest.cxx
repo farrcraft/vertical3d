@@ -50,7 +50,7 @@ struct Scripts {
      * @return a face opened as a family of its own at the end of the chain
      **/
     boost::shared_ptr<v3d::font::face::Face> add(const std::string& file) {
-        const boost::shared_ptr<v3d::font::face::Face> face = v3d::font::face::Face::open(library, file, logger);
+        const boost::shared_ptr<v3d::font::face::Face> face = v3d::font::face::Face::open(library, file).value();
         BOOST_REQUIRE(face);
         const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>(file);
         family->add(face);

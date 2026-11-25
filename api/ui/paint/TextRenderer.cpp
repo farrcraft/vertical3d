@@ -22,6 +22,7 @@
 #include <api/font/text/style/ParagraphStyle.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/type/Failure.h>
 #include <api/ui/paint/internal/EffectQuad.h>
 #include <api/ui/paint/internal/PlacedEffect.h>  // IWYU pragma: keep
 
@@ -32,6 +33,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -102,8 +104,16 @@ TextRenderer::TextRenderer(const boost::shared_ptr<v3d::asset::Manager>& assetMa
     size_(size) {
     // each face is opened here, not loaded as an asset. The manager only supplies the file's path
     const boost::shared_ptr<font::face::Library> library = boost::make_shared<font::face::Library>();
-    const auto open = [&](const std::string& file) {
-        return file.empty() ? boost::shared_ptr<font::face::Face>() : font::face::Face::open(library, assetManager->path(file), logger);
+    const auto open = [&](const std::string& file) -> boost::shared_ptr<font::face::Face> {
+        if (file.empty()) {
+            return {};
+        }
+        std::expected<boost::shared_ptr<font::face::Face>, v3d::type::Failure> opened = font::face::Face::open(library, assetManager->path(file));
+        if (!opened) {
+            logger->get()->warn("{}", opened.error().describe());
+            return {};
+        }
+        return *opened;
     };
     // the regular and semibold faces are one family, and the fallback, each script face and the
     // emoji the next in the chain

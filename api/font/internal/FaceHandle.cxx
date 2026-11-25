@@ -23,7 +23,11 @@
 namespace v3d::font::internal {
 
 FaceHandle::FaceHandle(FT_Library library, const char* filename) {
-    if (library == nullptr || FT_New_Face(library, filename, 0, &face) != 0) {
+    if (library == nullptr) {
+        return;
+    }
+    opening = FT_New_Face(library, filename, 0, &face);
+    if (opening != 0) {
         face = nullptr;
         return;
     }

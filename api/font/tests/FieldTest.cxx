@@ -9,7 +9,6 @@
 #include <api/font/face/Library.h>
 #include <api/font/glyph/Rasterize.h>
 #include <api/font/text/style/Effect.h>
-#include <api/log/Logger.h>
 
 #include <cmath>
 #include <cstddef>
@@ -28,9 +27,8 @@ namespace {
  **/
 struct Fields {
     Fields() :
-        logger(boost::make_shared<v3d::log::Logger>()),
         library(boost::make_shared<v3d::font::face::Library>()),
-        inter(v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf", logger)) {
+        inter(v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf").value()) {
         BOOST_REQUIRE(inter);
     }
 
@@ -42,7 +40,6 @@ struct Fields {
             .mode = v3d::font::glyph::Mode::Distance, .spread = spread };
     }
 
-    boost::shared_ptr<v3d::log::Logger> logger;
     boost::shared_ptr<v3d::font::face::Library> library;
     boost::shared_ptr<v3d::font::face::Face> inter;
 };

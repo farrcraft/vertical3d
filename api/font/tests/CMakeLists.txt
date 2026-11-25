@@ -14,7 +14,7 @@ v3d_add_test(font
 	"Utf8Test.cxx"
 	"VariationTest.cxx")
 
-target_link_libraries(v3dtest_font PRIVATE v3dlib_font v3dlib_log ${Boost_LIBRARIES} Freetype::Freetype ICU::uc harfbuzz::harfbuzz thorvg::thorvg)
+target_link_libraries(v3dtest_font PRIVATE v3dlib_font v3dlib_log v3dlib_type ${Boost_LIBRARIES} Freetype::Freetype ICU::uc harfbuzz::harfbuzz thorvg::thorvg)
 
 # Every case builds a real face, so the shared font has to sit beside the executable.
 v3d_add_shared_data(v3dtest_font)

@@ -8,8 +8,9 @@
 #include <api/font/face/Family.h>
 #include <api/font/face/FallbackChain.h>
 #include <api/font/face/Library.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/make_shared.hpp>
@@ -32,11 +33,10 @@ const char32_t kIdeograph = 0x4E00;
  **/
 struct Faces {
     Faces() :
-        logger(boost::make_shared<v3d::log::Logger>()),
         library(boost::make_shared<v3d::font::face::Library>()),
-        regular(v3d::font::face::Face::open(library, kInter, logger)),
-        semiBold(v3d::font::face::Face::open(library, kInterSemiBold, logger)),
-        noto(v3d::font::face::Face::open(library, kNoto, logger)),
+        regular(v3d::font::face::Face::open(library, kInter).value()),
+        semiBold(v3d::font::face::Face::open(library, kInterSemiBold).value()),
+        noto(v3d::font::face::Face::open(library, kNoto).value()),
         inter(boost::make_shared<v3d::font::face::Family>("Inter")),
         fallback(boost::make_shared<v3d::font::face::Family>("Noto Sans")) {
         BOOST_REQUIRE(regular && semiBold && noto);
@@ -45,7 +45,6 @@ struct Faces {
         fallback->add(noto);
     }
 
-    boost::shared_ptr<v3d::log::Logger> logger;
     boost::shared_ptr<v3d::font::face::Library> library;
     boost::shared_ptr<v3d::font::face::Face> regular;
     boost::shared_ptr<v3d::font::face::Face> semiBold;
@@ -72,12 +71,26 @@ BOOST_AUTO_TEST_CASE(a_face_reads_its_name_weight_and_glyphs) {
 }
 
 /**
- * A file that does not open gives no face, a family leaves it out, and a chain leaves out a
- * family with no faces.
+ * A file that does not open gives the reason, naming the file.
+ **/
+BOOST_AUTO_TEST_CASE(a_face_that_will_not_open_says_why) {
+    const std::expected<boost::shared_ptr<v3d::font::face::Face>, v3d::type::Failure> missing =
+        v3d::font::face::Face::open(library, "data/fonts/missing.ttf");
+    BOOST_REQUIRE(!missing);
+    BOOST_CHECK_EQUAL(missing.error().reason, "data/fonts/missing.ttf could not be read");
+
+    // a file that is there, and is not a font
+    const std::expected<boost::shared_ptr<v3d::font::face::Face>, v3d::type::Failure> text =
+        v3d::font::face::Face::open(library, "data/fonts/Inter-OFL.txt");
+    BOOST_REQUIRE(!text);
+    BOOST_CHECK_EQUAL(text.error().reason, "data/fonts/Inter-OFL.txt is not a font FreeType reads");
+}
+
+/**
+ * A family leaves out a face that is not there, and a chain leaves out a family with no faces.
  **/
 BOOST_AUTO_TEST_CASE(a_face_that_will_not_open_is_left_out) {
-    const boost::shared_ptr<v3d::font::face::Face> missing = v3d::font::face::Face::open(library, "data/fonts/missing.ttf", logger);
-    BOOST_CHECK(!missing);
+    const boost::shared_ptr<v3d::font::face::Face> missing;
     const boost::shared_ptr<v3d::font::face::Family> empty = boost::make_shared<v3d::font::face::Family>("missing");
     empty->add(missing);
     BOOST_CHECK(empty->empty());

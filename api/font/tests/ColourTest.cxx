@@ -18,7 +18,6 @@
 #include <api/font/internal/Composite.h>
 #include <api/font/internal/FaceHandle.h>
 #include <api/font/internal/SvgDocuments.h>
-#include <api/log/Logger.h>
 
 #include <cmath>
 #include <cstddef>
@@ -51,7 +50,6 @@ constexpr float SIZE = 20.0F;
  **/
 struct Fonts {
     Fonts() :
-        logger(boost::make_shared<v3d::log::Logger>()),
         library(boost::make_shared<v3d::font::face::Library>()),
         colr0(open("fonts/colr0.ttf")),
         colr1(open("fonts/colr1.ttf")),
@@ -62,7 +60,7 @@ struct Fonts {
     }
 
     boost::shared_ptr<v3d::font::face::Face> open(const std::string& filename) const {
-        boost::shared_ptr<v3d::font::face::Face> face = v3d::font::face::Face::open(library, filename, logger);
+        boost::shared_ptr<v3d::font::face::Face> face = v3d::font::face::Face::open(library, filename).value();
         BOOST_REQUIRE(face);
         return face;
     }
@@ -75,7 +73,6 @@ struct Fonts {
             .foreground = v3d::font::glyph::colour::packColour(glm::vec4(1.0F)) };
     }
 
-    boost::shared_ptr<v3d::log::Logger> logger;
     boost::shared_ptr<v3d::font::face::Library> library;
     boost::shared_ptr<v3d::font::face::Face> colr0;
     boost::shared_ptr<v3d::font::face::Face> colr1;

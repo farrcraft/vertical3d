@@ -67,7 +67,7 @@ Boost.
 | `brep` | type | glm |
 | `curve` | type | glm |
 | `model` | animation | glm |
-| `font` | log, image | FreeType, glm |
+| `font` | log, image, type | FreeType, glm |
 | `input` | event, type | **SDL3**, glm, EnTT |
 | `interchange` | asset, curve, type | cgltf, glm |
 | `interchange_usd` | interchange, curve, type | **OpenUSD**, glm |

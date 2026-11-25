@@ -12,7 +12,6 @@
 #include <api/font/text/shaping/Glyph.h>
 #include <api/font/text/shaping/Run.h>
 #include <api/font/text/shaping/Shaper.h>
-#include <api/log/Logger.h>
 
 #include <string>
 #include <string_view>
@@ -31,10 +30,9 @@ const float kSize = 48.0F;
  **/
 struct Shaping {
     Shaping() :
-        logger(boost::make_shared<v3d::log::Logger>()),
         library(boost::make_shared<v3d::font::face::Library>()),
-        inter(v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf", logger)),
-        noto(v3d::font::face::Face::open(library, "data/fonts/NotoSans-Regular.ttf", logger)),
+        inter(v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf").value()),
+        noto(v3d::font::face::Face::open(library, "data/fonts/NotoSans-Regular.ttf").value()),
         chain(boost::make_shared<v3d::font::face::FallbackChain>()),
         shaper(chain) {
         BOOST_REQUIRE(inter && noto);
@@ -75,7 +73,6 @@ struct Shaping {
         return found;
     }
 
-    boost::shared_ptr<v3d::log::Logger> logger;
     boost::shared_ptr<v3d::font::face::Library> library;
     boost::shared_ptr<v3d::font::face::Face> inter;
     boost::shared_ptr<v3d::font::face::Face> noto;

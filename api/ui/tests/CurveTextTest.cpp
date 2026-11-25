@@ -82,7 +82,7 @@ struct Drawing {
             [](const TextureHandle&, const glm::uvec2&, const unsigned char*, const glm::uvec2&, std::uint32_t) {},
             [](const TextureHandle&) {})) {
         const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>("Inter");
-        family->add(v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf", logger));
+        family->add(v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf").value());
         BOOST_REQUIRE(!family->empty());
         style.fonts = boost::make_shared<v3d::font::face::FallbackChain>();
         style.fonts->add(family);
@@ -95,7 +95,7 @@ struct Drawing {
      **/
     void only(const std::string& file) {
         const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>(file);
-        family->add(v3d::font::face::Face::open(library, file, logger));
+        family->add(v3d::font::face::Face::open(library, file).value());
         BOOST_REQUIRE(!family->empty());
         style.fonts = boost::make_shared<v3d::font::face::FallbackChain>();
         style.fonts->add(family);

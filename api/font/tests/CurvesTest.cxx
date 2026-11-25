@@ -8,7 +8,6 @@
 #include <api/font/glyph/curve/Quadratic.h>
 #include <api/font/face/Face.h>
 #include <api/font/face/Library.h>
-#include <api/log/Logger.h>
 
 #include <algorithm>
 #include <cmath>
@@ -29,9 +28,8 @@ namespace {
  **/
 struct Outlines {
     Outlines() :
-        logger(boost::make_shared<v3d::log::Logger>()),
         library(boost::make_shared<v3d::font::face::Library>()),
-        inter(v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf", logger)) {
+        inter(v3d::font::face::Face::open(library, "data/fonts/Inter-Regular.ttf").value()) {
         BOOST_REQUIRE(inter);
     }
 
@@ -42,7 +40,6 @@ struct Outlines {
         return v3d::font::glyph::curve::outline(*inter, inter->glyphIndex(charcode));
     }
 
-    boost::shared_ptr<v3d::log::Logger> logger;
     boost::shared_ptr<v3d::font::face::Library> library;
     boost::shared_ptr<v3d::font::face::Face> inter;
 };

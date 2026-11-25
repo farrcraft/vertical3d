@@ -30,6 +30,7 @@
 #include <api/render/realtime/canvas/World.h>
 #include <api/render/realtime/renderer/World.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Isometric.h>
 #include <api/ui/paint/CurvePages.h>
@@ -40,6 +41,7 @@
 #include <demos/diorama/src/Layout.h>
 
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -71,12 +73,14 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const b
     screen_ = shell_->screen();
 
     // the sign's face, opened through a library of its own and held by the paragraph's style
-    const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>("sign");
-    family->add(v3d::font::face::Face::open(boost::make_shared<v3d::font::face::Library>(), assets->path(SIGN_FONT), logger));
-    if (family->empty()) {
-        logger->get()->warn("{} could not be opened, so the well has no sign", SIGN_FONT);
+    const std::expected<boost::shared_ptr<v3d::font::face::Face>, v3d::type::Failure> face =
+        v3d::font::face::Face::open(boost::make_shared<v3d::font::face::Library>(), assets->path(SIGN_FONT));
+    if (!face) {
+        logger->get()->warn("{}, so the well has no sign", face.error().describe());
         return;
     }
+    const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>("sign");
+    family->add(*face);
     v3d::font::text::style::Style style;
     style.fonts = boost::make_shared<v3d::font::face::FallbackChain>();
     style.fonts->add(family);

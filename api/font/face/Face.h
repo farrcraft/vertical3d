@@ -6,9 +6,10 @@
 #pragma once
 
 #include <api/font/glyph/colour/Tables.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,11 +51,12 @@ class Face final {
  public:
     /**
      * Open a font file through a library.
-     * @return the face, or null when the file does not open or has no Unicode character map,
-     *         which is logged
+     * @return the face, which is never null, or why it did not open. The reason names the file,
+     *         and says whether the library did not start, the file could not be read, FreeType
+     *         does not read it as a font, or it has no Unicode character map
      **/
-    static boost::shared_ptr<Face> open(const boost::shared_ptr<Library>& library, const std::string& filename,
-        const boost::shared_ptr<v3d::log::Logger>& logger);
+    [[nodiscard]] static std::expected<boost::shared_ptr<Face>, v3d::type::Failure> open(const boost::shared_ptr<Library>& library,
+        const std::string& filename);
 
     const std::string& filename() const noexcept;
     const std::string& family() const noexcept;

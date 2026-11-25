@@ -21,7 +21,7 @@ class SvgDocuments;
 /**
  * Owns one FreeType face from construction to destruction, and the HarfBuzz face that shapes
  * text over it. face and shaping are null when the file could not be opened or has no Unicode
- * character map.
+ * character map, and opening then says which.
  **/
 class FaceHandle final {
  public:
@@ -58,6 +58,7 @@ class FaceHandle final {
     static constexpr float FIXED_POINT_SCALE = 64.0F;
 
     FT_Face face = nullptr;
+    FT_Error opening = 0;  /**< FreeType's error when the file did not open, and 0 when it opened **/
     hb_face_t* shaping = nullptr;
     std::unique_ptr<SvgDocuments> documents;  /**< the face's SVG documents, as they are parsed **/
     std::vector<std::int32_t> varied;         /**< the coordinates FreeType holds, set only by vary() **/

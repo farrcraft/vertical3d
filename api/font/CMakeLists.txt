@@ -57,8 +57,8 @@ v3d_add_api_library(font
 	"internal/SvgReader.h" "internal/SvgReader.cxx"
 	"internal/SvgDocuments.h" "internal/SvgDocuments.cxx")
 
-# PUBLIC: these sources compile Logger.h, and so do their consumers.
-target_link_libraries(v3dlib_font PUBLIC v3dlib_log glm::glm)
+# PUBLIC: its headers include Logger.h and Failure.h, so its consumers compile them too.
+target_link_libraries(v3dlib_font PUBLIC v3dlib_log v3dlib_type glm::glm)
 # PRIVATE: only the colour glyphs' source reads a PNG.
 target_link_libraries(v3dlib_font PRIVATE v3dlib_image)
 # PRIVATE: face/Library.h, face/Face.h, text/Segmenter.h and text/Bidi.h hide FreeType and ICU

@@ -515,6 +515,13 @@ The glTF loader and the interchange reader still describe cgltf's results apart,
 joins their preamble in step 23. render's model loading does not pass the notes on yet, until
 12f.
 
+12e moves one library to a commit. font is done: `Face::open()` returns `std::expected` of the
+face, which is never null, and takes no logger. Its failure names the file and says whether the
+library did not start, the file could not be read, FreeType does not read it as a font, or it has
+no Unicode character map. The ui's text renderer and diorama's sign log that reason and go on
+without the face. `Segmenter` still logs rules that do not load and falls back to splitting by
+code point, since a caller has nothing to do with the reason but go on.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

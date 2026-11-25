@@ -60,8 +60,8 @@ struct Variable {
     Variable() :
         logger(boost::make_shared<v3d::log::Logger>()),
         library(boost::make_shared<v3d::font::face::Library>()),
-        face(v3d::font::face::Face::open(library, "fonts/variable.ttf", logger)),
-        still(v3d::font::face::Face::open(library, "fonts/colr0.ttf", logger)),
+        face(v3d::font::face::Face::open(library, "fonts/variable.ttf").value()),
+        still(v3d::font::face::Face::open(library, "fonts/colr0.ttf").value()),
         chain(boost::make_shared<v3d::font::face::FallbackChain>()) {
         BOOST_REQUIRE(face && still);
         const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>("V3D Variable");

@@ -7,7 +7,7 @@
 
 #include <api/font/internal/FaceHandle.h>
 #include <api/font/internal/LibraryHandle.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <hb-ot.h>
 #include <hb.h>
 
@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <string>
 #include <utility>
@@ -74,21 +75,37 @@ std::vector<Axis> axesOf(hb_face_t* face) {
     return axes;
 }
 
+/**
+ * @return why FreeType did not open a file, after the file's name
+ **/
+std::string unopened(FT_Error error) {
+    switch (error) {
+        case FT_Err_Cannot_Open_Resource:
+            return "could not be read";
+        case FT_Err_Unknown_File_Format:
+            return "is not a font FreeType reads";
+        case FT_Err_Invalid_File_Format:
+            return "is a font file FreeType finds malformed";
+        default:
+            return "could not be opened, with FreeType error " + std::to_string(error);
+    }
+}
+
 };  // namespace
 
-boost::shared_ptr<Face> Face::open(const boost::shared_ptr<Library>& library, const std::string& filename,
-    const boost::shared_ptr<v3d::log::Logger>& logger) {
+std::expected<boost::shared_ptr<Face>, v3d::type::Failure> Face::open(const boost::shared_ptr<Library>& library, const std::string& filename) {
     if (!library || !library->valid()) {
-        logger->get()->error("{} could not be opened, because FreeType was not initialized", filename);
-        return boost::shared_ptr<Face>();
+        return v3d::type::fail(filename + " could not be opened, because FreeType did not start");
     }
     boost::shared_ptr<Face> made(new Face());
     made->library_ = library;
     made->handle_ = boost::make_shared<internal::FaceHandle>(library->handle().library, filename.c_str());
     FT_Face face = made->handle_->face;
     if (face == nullptr) {
-        logger->get()->error("{} could not be opened as a font with a Unicode character map", filename);
-        return boost::shared_ptr<Face>();
+        if (made->handle_->opening != 0) {
+            return v3d::type::fail(filename + " " + unopened(made->handle_->opening));
+        }
+        return v3d::type::fail(filename + " has no Unicode character map");
     }
     made->filename_ = filename;
     made->family_ = face->family_name != nullptr ? face->family_name : "";

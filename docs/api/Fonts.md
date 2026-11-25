@@ -23,8 +23,11 @@ below without its namespace where the section makes the namespace plain.
 - **`Library`** is the FreeType library an app's faces are opened through. A face holds its
   library, so the library closes after its last face. A library and its faces are used from one
   thread.
-- **`Face::open(library, filename, logger)`** opens a font file and holds it open. It returns
-  null, and logs why, for a file that does not open or has no Unicode character map.
+- **`Face::open(library, filename)`** opens a font file and holds it open. It returns a
+  `std::expected` of the face, which is never null. Its failure names the file and says why: the
+  library did not start, the file could not be read, FreeType does not read it as a font, or it
+  has no Unicode character map. A `Family` leaves out a null face, so a caller that goes on
+  without the font adds nothing for it.
   - `family()` and `style()` are the names the file gives. `weight()` is the OS/2 weight class,
     from 100 for thin to 900 for black, with 400 regular and 700 bold. A file with no OS/2 table
     is 700 when it says it is bold, and 400 otherwise. `italic()` is the file's italic flag.
