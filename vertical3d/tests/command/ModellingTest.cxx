@@ -96,8 +96,8 @@ v3d::brep::Index at(const v3d::brep::BRep& mesh, const glm::vec3& point) {
  * Whether the mesh passes the strict check, reporting why when it does not.
  **/
 void sound(const v3d::brep::BRep& mesh) {
-    std::string problem;
-    BOOST_CHECK_MESSAGE(mesh.validateStrict(&problem), problem);
+    const auto checked = mesh.validateStrict();
+    BOOST_CHECK_MESSAGE(checked.has_value(), (checked ? std::string() : checked.error().reason));
 }
 
 /**

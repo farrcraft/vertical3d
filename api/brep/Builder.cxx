@@ -8,12 +8,14 @@
 #include <api/brep/internal/Candidate.h>
 #include <api/brep/internal/Faces.h>
 #include <api/brep/internal/Welder.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <string>
 #include <tuple>
@@ -163,21 +165,21 @@ void joinTriangles(const std::vector<glm::vec3>& positions, std::vector<std::vec
 }
 
 /**
- * Why the counts and the points cannot be read, or nothing when they can.
+ * Nothing when the counts and the points can be read, or why they cannot.
  **/
-std::string checkInput(const Polygons& polygons) {
+std::expected<void, v3d::type::Failure> checkInput(const Polygons& polygons) {
     std::size_t total = 0;
     for (const std::uint32_t count : polygons.counts) {
         total += count;
     }
     if (total != polygons.indices.size()) {
-        return "the faces have " + std::to_string(total) + " corners between them, and there are " +
-            std::to_string(polygons.indices.size()) + " indices";
+        return v3d::type::fail("the faces have " + std::to_string(total) + " corners between them, and there are " +
+            std::to_string(polygons.indices.size()) + " indices");
     }
     for (std::size_t point = 0; point < polygons.points.size(); point++) {
         const glm::vec3& position = polygons.points[point];
         if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z)) {
-            return "point " + std::to_string(point) + " is not finite";
+            return v3d::type::fail("point " + std::to_string(point) + " is not finite");
         }
     }
     return {};
@@ -187,9 +189,9 @@ std::string checkInput(const Polygons& polygons) {
  * Read every face into a loop of vertices. A face with fewer than three distinct corners is
  * counted and left out.
  *
- * @return why a face cannot be read, or nothing when every face can
+ * @return nothing when every face can be read, or why one cannot
  **/
-std::string readFaces(const Polygons& polygons, Winding winding, internal::Faces* faces) {
+std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Winding winding, internal::Faces* faces) {
     internal::Welder welder(polygons, &faces->positions);
     faces->loops.reserve(polygons.counts.size());
     std::size_t next = 0;
@@ -198,8 +200,8 @@ std::string readFaces(const Polygons& polygons, Winding winding, internal::Faces
         for (std::uint32_t corner = 0; corner < polygons.counts[face]; corner++) {
             const std::uint32_t point = polygons.indices[next++];
             if (point >= polygons.points.size()) {
-                return "face " + std::to_string(face) + " names point " + std::to_string(point) + ", and there are " +
-                    std::to_string(polygons.points.size());
+                return v3d::type::fail("face " + std::to_string(face) + " names point " + std::to_string(point) +
+                    ", and there are " + std::to_string(polygons.points.size()));
             }
             const Index vertex = welder.vertex(point);
             if (loop.empty() || loop.back() != vertex) {
@@ -216,7 +218,7 @@ std::string readFaces(const Polygons& polygons, Winding winding, internal::Faces
         std::vector<Index> sorted = loop;
         std::sort(sorted.begin(), sorted.end());
         if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end()) {
-            return "face " + std::to_string(face) + " visits one vertex twice";
+            return v3d::type::fail("face " + std::to_string(face) + " visits one vertex twice");
         }
         if (winding == Winding::CounterClockwise) {
             std::reverse(loop.begin(), loop.end());
@@ -232,9 +234,9 @@ std::string readFaces(const Polygons& polygons, Winding winding, internal::Faces
  * other way between the same two vertices. A half edge ends at its corner and starts at the
  * corner before it.
  *
- * @return why two faces cannot share an edge, or nothing when every edge is sound
+ * @return nothing when every edge is sound, or why two faces cannot share one
  **/
-std::string linkFaces(const internal::Faces& faces, BRep::Snapshot* parts) {
+std::expected<void, v3d::type::Failure> linkFaces(const internal::Faces& faces, BRep::Snapshot* parts) {
     parts->vertices.reserve(faces.positions.size());
     for (const glm::vec3& position : faces.positions) {
         parts->vertices.emplace_back(position);
@@ -254,8 +256,8 @@ std::string linkFaces(const internal::Faces& faces, BRep::Snapshot* parts) {
             const Index to = loop[corner];
             const Index id = static_cast<Index>(parts->edges.size());
             if (!edgeFrom.emplace(edgeKey(from, to), id).second) {
-                return "two faces run from vertex " + std::to_string(from) + " to vertex " + std::to_string(to) +
-                    ": more than two faces meet there, or the faces disagree about which side is outside";
+                return v3d::type::fail("two faces run from vertex " + std::to_string(from) + " to vertex " +
+                    std::to_string(to) + ": more than two faces meet there, or the faces disagree about which side is outside");
             }
             HalfEdge half(to);
             half.face(face);
@@ -275,17 +277,15 @@ std::string linkFaces(const internal::Faces& faces, BRep::Snapshot* parts) {
 
 };  // namespace
 
-Built build(const Polygons& polygons, const BuildOptions& options) {
-    Built built;
-    built.problem = checkInput(polygons);
-    if (!built.problem.empty()) {
-        return built;
+std::expected<Built, v3d::type::Failure> build(const Polygons& polygons, const BuildOptions& options) {
+    if (auto checked = checkInput(polygons); !checked) {
+        return std::unexpected(std::move(checked.error()));
     }
     internal::Faces faces;
-    built.problem = readFaces(polygons, options.winding, &faces);
-    if (!built.problem.empty()) {
-        return built;
+    if (auto read = readFaces(polygons, options.winding, &faces); !read) {
+        return std::unexpected(std::move(read.error()));
     }
+    Built built;
     built.skipped = faces.skipped;
     if (options.joinTriangles) {
         joinTriangles(faces.positions, &faces.loops, options.joinAngle);
@@ -293,9 +293,8 @@ Built build(const Polygons& polygons, const BuildOptions& options) {
             [](const std::vector<Index>& loop) { return loop.empty(); }), faces.loops.end());
     }
     BRep::Snapshot parts;
-    built.problem = linkFaces(faces, &parts);
-    if (!built.problem.empty()) {
-        return built;
+    if (auto linked = linkFaces(faces, &parts); !linked) {
+        return std::unexpected(std::move(linked.error()));
     }
     built.mesh = boost::make_shared<BRep>();
     built.mesh->restore(parts);

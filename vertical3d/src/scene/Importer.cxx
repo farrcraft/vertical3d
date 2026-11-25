@@ -233,15 +233,17 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
         v3d::brep::BuildOptions options;
         options.winding = v3d::brep::Winding::CounterClockwise;
         options.joinTriangles = source.triangulated;
-        const v3d::brep::Built built = v3d::brep::build({ source.points, source.counts, source.indices }, options);
-        if (!built.mesh) {
-            import_.notes.push_back("mesh " + source.name + " could not be built, because " + built.problem +
+        const auto built = v3d::brep::build({ source.points, source.counts, source.indices }, options);
+        if (!built) {
+            import_.notes.push_back("mesh " + source.name + " could not be built, because " + built.error().reason +
                 ", so its node is a group");
-        } else if (built.skipped > 0) {
-            import_.notes.push_back("mesh " + source.name + " has " + std::to_string(built.skipped) +
-                " faces with no area, which are left out");
+        } else {
+            if (built->skipped > 0) {
+                import_.notes.push_back("mesh " + source.name + " has " + std::to_string(built->skipped) +
+                    " faces with no area, which are left out");
+            }
+            meshes_[index] = built->mesh;
         }
-        meshes_[index] = built.mesh;
     }
     return meshes_[index];
 }

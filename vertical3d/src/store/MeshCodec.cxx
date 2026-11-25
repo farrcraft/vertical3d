@@ -10,6 +10,7 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Vertex.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
@@ -17,6 +18,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "Blob.h"
@@ -79,7 +81,11 @@ bool MeshCodec::decode(const Blobs& blobs, v3d::brep::BRep* mesh, std::string* p
 
     // a reference out of range would make the wireframe and the picker index past the end of
     // the mesh, so it is refused here rather than found by whatever reads it first
-    return mesh->validate(problem);
+    if (auto valid = mesh->validate(); !valid) {
+        *problem = std::move(valid.error().reason);
+        return false;
+    }
+    return true;
 }
 
 

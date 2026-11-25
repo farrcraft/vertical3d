@@ -5,6 +5,7 @@
 
 #include "BRep.h"
 
+#include <api/type/Failure.h>
 #include <api/type/geometry/AABBox.h>
 
 #include "Face.h"
@@ -15,6 +16,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <set>
 #include <string>
 #include <utility>
@@ -177,24 +179,17 @@ bool BRep::refers(Index reference, std::size_t count, bool optional) {
     return reference < count;
 }
 
-bool BRep::fail(std::string* problem, const std::string& what) {
-    if (problem != nullptr) {
-        *problem = what;
-    }
-    return false;
-}
-
-bool BRep::pairsMutual(const BRep& mesh, std::string* problem) {
+std::expected<void, v3d::type::Failure> BRep::pairsMutual(const BRep& mesh) {
     for (Index id = 0; id < mesh.edgeCount(); id++) {
         const Index pair = mesh.edge(id)->pair();
         if (pair != INVALID_ID && (pair == id || mesh.edge(pair)->pair() != id)) {
-            return fail(problem, "edge " + std::to_string(id) + "'s pair " + std::to_string(pair) + " does not pair it back");
+            return v3d::type::fail("edge " + std::to_string(id) + "'s pair " + std::to_string(pair) + " does not pair it back");
         }
     }
-    return true;
+    return {};
 }
 
-bool BRep::loopSound(const BRep& mesh, Index face, std::string* problem) {
+std::expected<void, v3d::type::Failure> BRep::loopSound(const BRep& mesh, Index face) {
     const std::string name = "face " + std::to_string(face);
     const Index start = mesh.face(face)->edge();
     std::vector<Index> loop;
@@ -202,13 +197,13 @@ bool BRep::loopSound(const BRep& mesh, Index face, std::string* problem) {
     Index current = start;
     do {
         if (current == INVALID_ID || seen[current]) {
-            return fail(problem, name + "'s loop does not close");
+            return v3d::type::fail(name + "'s loop does not close");
         }
         seen[current] = true;
         loop.push_back(current);
         const Index named = mesh.edge(current)->face();
         if (named != face) {
-            return fail(problem, "edge " + std::to_string(current) + " is in " + name + "'s loop and names face " +
+            return v3d::type::fail("edge " + std::to_string(current) + " is in " + name + "'s loop and names face " +
                 (named == INVALID_ID ? std::string("none") : std::to_string(named)));
         }
         current = mesh.edge(current)->next();
@@ -220,33 +215,27 @@ bool BRep::loopSound(const BRep& mesh, Index face, std::string* problem) {
         const Index from = mesh.edge(loop[(entry + loop.size() - 1) % loop.size()])->vertex();
         const Index to = mesh.edge(loop[entry])->vertex();
         if (!spans.insert(std::minmax(from, to)).second) {
-            return fail(problem, name + " has two edges between vertices " + std::to_string(std::min(from, to)) +
+            return v3d::type::fail(name + " has two edges between vertices " + std::to_string(std::min(from, to)) +
                 " and " + std::to_string(std::max(from, to)));
         }
     }
-    return true;
+    return {};
 }
 
-bool BRep::validate(std::string* problem) const {
+std::expected<void, v3d::type::Failure> BRep::validate(void) const {
     for (std::size_t id = 0; id < edges_.size(); id++) {
         const HalfEdge & edge = edges_[id];
         if (!refers(edge.vertex(), vertices_.size(), false) || !refers(edge.face(), faces_.size(), true) ||
             !refers(edge.pair(), edges_.size(), true) || !refers(edge.next(), edges_.size(), true)) {
-            if (problem != nullptr) {
-                *problem = "edge " + std::to_string(id) + " names something the mesh does not hold";
-            }
-            return false;
+            return v3d::type::fail("edge " + std::to_string(id) + " names something the mesh does not hold");
         }
     }
     for (std::size_t id = 0; id < faces_.size(); id++) {
         if (!refers(faces_[id].edge(), edges_.size(), false)) {
-            if (problem != nullptr) {
-                *problem = "face " + std::to_string(id) + " names an edge the mesh does not hold";
-            }
-            return false;
+            return v3d::type::fail("face " + std::to_string(id) + " names an edge the mesh does not hold");
         }
     }
-    return true;
+    return {};
 }
 
 size_t BRep::vertexCount(void) const {
@@ -302,19 +291,19 @@ void BRep::restore(const Snapshot& snapshot) {
     faces_ = snapshot.faces;
 }
 
-bool BRep::validateStrict(std::string* problem) const {
-    if (!validate(problem)) {
-        return false;
+std::expected<void, v3d::type::Failure> BRep::validateStrict(void) const {
+    if (auto valid = validate(); !valid) {
+        return valid;
     }
-    if (!pairsMutual(*this, problem)) {
-        return false;
+    if (auto mutual = pairsMutual(*this); !mutual) {
+        return mutual;
     }
     for (Index id = 0; id < faces_.size(); id++) {
-        if (!loopSound(*this, id, problem)) {
-            return false;
+        if (auto sound = loopSound(*this, id); !sound) {
+            return sound;
         }
     }
-    return true;
+    return {};
 }
 
 // calculate object-space bounds of mesh

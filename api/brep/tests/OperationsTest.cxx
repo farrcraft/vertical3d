@@ -10,8 +10,10 @@
 #include <api/brep/Operations.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,6 +24,13 @@
 #include <glm/vec3.hpp>
 
 namespace {
+
+/**
+ * The reason a check gave, or nothing when it passed.
+ **/
+std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
+    return checked ? std::string() : checked.error().reason;
+}
 
 /**
  * A unit cube from the origin to (1, 1, 1), each face wound clockwise seen from outside, so
@@ -75,8 +84,7 @@ bool same(const v3d::brep::BRep::Snapshot& left, const v3d::brep::BRep::Snapshot
  * Whether the mesh passes the strict check, reporting why when it does not.
  **/
 void sound(const v3d::brep::BRep& mesh) {
-    std::string problem;
-    BOOST_CHECK_MESSAGE(mesh.validateStrict(&problem), problem);
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "");
 }
 
 BOOST_AUTO_TEST_CASE(brep_snapshot_test) {

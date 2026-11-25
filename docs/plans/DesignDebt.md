@@ -457,6 +457,11 @@ reader, the ui's component reader, moya's IES reader and its shading document. T
 on the gate's list `OLD_WAY`, and the part that moves each file removes its entry: 12e for the
 font, 12g for the ui, and 12h for rib and moya.
 
+12c moves one library to a commit. brep is done: `build()` returns `std::expected` of `Built`,
+whose mesh is never null, and `validate()` and `validateStrict()` return the reason in the
+failure. The topology operations still return an empty `std::optional` with no reason. They move
+with the editor's modelling commands in 12k, which are where their reasons are reported.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

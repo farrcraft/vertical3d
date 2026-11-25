@@ -9,10 +9,12 @@
 #include <api/brep/Index.h>
 #include <api/brep/Operations.h>
 #include <api/brep/Topology.h>
+#include <api/type/Failure.h>
 #include <api/type/geometry/AABBox.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -22,6 +24,14 @@
 #include <glm/geometric.hpp>
 
 namespace {
+
+/**
+ * The reason a check gave, or nothing when it passed.
+ **/
+std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
+    return checked ? std::string() : checked.error().reason;
+}
+
 /**
  * A unit quad in the z = 0 plane, wound counter-clockwise.
  **/
@@ -148,18 +158,14 @@ BOOST_AUTO_TEST_CASE(brep_copy_test) {
 BOOST_AUTO_TEST_CASE(brep_validate_test) {
     v3d::brep::BRep mesh;
     mesh.addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
-    std::string problem;
-    BOOST_CHECK(mesh.validate(&problem));
-    BOOST_CHECK(problem.empty());
+    BOOST_CHECK_EQUAL(reason(mesh.validate()), "");
 
     mesh.edge(2)->next(40);
-    BOOST_CHECK(!mesh.validate(&problem));
-    BOOST_CHECK_EQUAL(problem, "edge 2 names something the mesh does not hold");
+    BOOST_CHECK_EQUAL(reason(mesh.validate()), "edge 2 names something the mesh does not hold");
 
     mesh.edge(2)->next(3);
     mesh.face(0)->edge(v3d::brep::INVALID_ID);
-    BOOST_CHECK(!mesh.validate(&problem));
-    BOOST_CHECK_EQUAL(problem, "face 0 names an edge the mesh does not hold");
+    BOOST_CHECK_EQUAL(reason(mesh.validate()), "face 0 names an edge the mesh does not hold");
 }
 
 /**
@@ -280,9 +286,7 @@ BOOST_AUTO_TEST_CASE(brep_strict_cube_test) {
     v3d::brep::BRep mesh;
     cube(&mesh);
     BOOST_REQUIRE_EQUAL(mesh.edgeCount(), 24U);
-    std::string problem;
-    BOOST_CHECK(mesh.validateStrict(&problem));
-    BOOST_CHECK(problem.empty());
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "");
     for (v3d::brep::Index id = 0; id < mesh.edgeCount(); id++) {
         BOOST_CHECK(mesh.edge(id)->pair() != v3d::brep::INVALID_ID);
     }
@@ -290,7 +294,7 @@ BOOST_AUTO_TEST_CASE(brep_strict_cube_test) {
     // an open mesh has a boundary, and an edge with no pair is not a fault
     v3d::brep::BRep open;
     open.addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
-    BOOST_CHECK(open.validateStrict(nullptr));
+    BOOST_CHECK(open.validateStrict().has_value());
 }
 
 BOOST_AUTO_TEST_CASE(brep_strict_pair_test) {
@@ -298,16 +302,13 @@ BOOST_AUTO_TEST_CASE(brep_strict_pair_test) {
     cube(&mesh);
     const v3d::brep::Index pair = mesh.edge(0)->pair();
     mesh.edge(pair)->pair(v3d::brep::INVALID_ID);
-    std::string problem;
-    BOOST_CHECK(mesh.validate(&problem));
-    BOOST_CHECK(!mesh.validateStrict(&problem));
-    BOOST_CHECK_EQUAL(problem, "edge 0's pair " + std::to_string(pair) + " does not pair it back");
+    BOOST_CHECK(mesh.validate().has_value());
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "edge 0's pair " + std::to_string(pair) + " does not pair it back");
 
     // an edge paired with itself is no pair
     mesh.edge(pair)->pair(0);
     mesh.edge(5)->pair(5);
-    BOOST_CHECK(!mesh.validateStrict(&problem));
-    BOOST_CHECK_EQUAL(problem, "edge 5's pair 5 does not pair it back");
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "edge 5's pair 5 does not pair it back");
 }
 
 BOOST_AUTO_TEST_CASE(brep_strict_loop_test) {
@@ -315,29 +316,23 @@ BOOST_AUTO_TEST_CASE(brep_strict_loop_test) {
     cube(&mesh);
     // the last edge of the first face points back into the ring part way round
     mesh.edge(3)->next(1);
-    std::string problem;
-    BOOST_CHECK(mesh.validate(&problem));
-    BOOST_CHECK(!mesh.validateStrict(&problem));
-    BOOST_CHECK_EQUAL(problem, "face 0's loop does not close");
+    BOOST_CHECK(mesh.validate().has_value());
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "face 0's loop does not close");
 
     // and a chain that runs off into nothing does not close either
     mesh.edge(3)->next(v3d::brep::INVALID_ID);
-    BOOST_CHECK(!mesh.validateStrict(&problem));
-    BOOST_CHECK_EQUAL(problem, "face 0's loop does not close");
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "face 0's loop does not close");
 }
 
 BOOST_AUTO_TEST_CASE(brep_strict_face_test) {
     v3d::brep::BRep mesh;
     cube(&mesh);
     mesh.edge(1)->face(2);
-    std::string problem;
-    BOOST_CHECK(mesh.validate(&problem));
-    BOOST_CHECK(!mesh.validateStrict(&problem));
-    BOOST_CHECK_EQUAL(problem, "edge 1 is in face 0's loop and names face 2");
+    BOOST_CHECK(mesh.validate().has_value());
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "edge 1 is in face 0's loop and names face 2");
 
     mesh.edge(1)->face(v3d::brep::INVALID_ID);
-    BOOST_CHECK(!mesh.validateStrict(&problem));
-    BOOST_CHECK_EQUAL(problem, "edge 1 is in face 0's loop and names face none");
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "edge 1 is in face 0's loop and names face none");
 }
 
 BOOST_AUTO_TEST_CASE(brep_strict_span_test) {
@@ -348,10 +343,8 @@ BOOST_AUTO_TEST_CASE(brep_strict_span_test) {
     const glm::vec3 second(1.0F, 0.0F, 0.0F);
     const glm::vec3 third(1.0F, 1.0F, 0.0F);
     mesh.addFace({first, second, third, second}, glm::vec3(0.0F, 0.0F, 1.0F));
-    std::string problem;
-    BOOST_CHECK(mesh.validate(&problem));
-    BOOST_CHECK(!mesh.validateStrict(&problem));
-    BOOST_CHECK_EQUAL(problem, "face 0 has two edges between vertices 0 and 1");
+    BOOST_CHECK(mesh.validate().has_value());
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "face 0 has two edges between vertices 0 and 1");
 }
 
 BOOST_AUTO_TEST_CASE(brep_walk_corner_test) {

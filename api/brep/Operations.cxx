@@ -445,7 +445,7 @@ std::optional<Index> mergeVertices(BRep & mesh, const std::vector<Index> & verti
     for (const Index face : facesAround(mesh, merged->vertex)) {
         mesh.face(face)->normal(newellNormal(mesh, face));
     }
-    if (!mesh.validateStrict(nullptr)) {
+    if (!mesh.validateStrict().has_value()) {
         mesh.restore(before);
         return std::nullopt;
     }

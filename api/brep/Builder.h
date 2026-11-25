@@ -5,6 +5,10 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
+
 #include "BuildOptions.h"
 #include "Built.h"
 #include "Polygons.h"
@@ -22,10 +26,11 @@ namespace v3d::brep {
  *
  * The input is refused when a count or an index is out of range, or a point is not finite. It
  * is also refused when a face visits one vertex twice, or two faces run along one edge in the
- * same direction. The last
- * happens where three or more faces meet at an edge, or where neighbouring faces disagree about
- * which side is outside.
+ * same direction. The last happens where three or more faces meet at an edge, or where
+ * neighbouring faces disagree about which side is outside.
+ *
+ * @return the mesh, or why the input was refused
  **/
-Built build(const Polygons& polygons, const BuildOptions& options);
+[[nodiscard]] std::expected<Built, v3d::type::Failure> build(const Polygons& polygons, const BuildOptions& options);
 
 };  // namespace v3d::brep

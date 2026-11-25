@@ -49,17 +49,18 @@ and `build()` finds them through hash tables.
   neighbours, the flatter pair is joined first. A flat grid of triangulated squares gives back
   its squares, never one large face.
 - A face with fewer than three distinct corners is left out and counted in `Built::skipped`.
-- The input is refused, and `Built::problem` says why, in four cases. An index or a count is
-  out of range, a point is not finite, a face visits one vertex twice, or two faces run along
+- `build()` returns a `std::expected` of `Built`, whose `mesh` is never null. The input is
+  refused, and the `v3d::type::Failure` says why, in four cases. An index or a count is out of
+  range, a point is not finite, a face visits one vertex twice, or two faces run along
   one edge in the same direction. The last happens where three or more faces meet at an edge, or
   where neighbouring faces disagree about which side is outside.
 
-**Validation.** `BRep::validate(&problem)` checks that every reference points at a part the
+**Validation.** `BRep::validate()` checks that every reference points at a part the
 mesh holds: a half edge's vertex always, its face, pair and next unless they are `INVALID_ID`,
 and a face's edge always. A `next` chain that does not close is allowed, because an unfinished
 modelling operation can leave one. A scene document is read against this rule.
 
-**Strict validation.** `BRep::validateStrict(&problem)` is the check a topology change is tested
+**Strict validation.** `BRep::validateStrict()` is the check a topology change is tested
 against. It runs `validate()` first, then requires that:
 
 - every pair is mutual, and no half edge is its own pair
@@ -67,9 +68,9 @@ against. It runs `validate()` first, then requires that:
 - every half edge in a face's loop names that face
 - no two half edges of one face run between the same two vertices
 
-An edge with no pair passes, because an open mesh has a boundary. The problem names the edge or
-face at fault. Every primitive the editor creates passes it. It does not check that a surface is
-manifold at a vertex.
+Both return a `std::expected<void, v3d::type::Failure>`, whose reason names the edge or face at
+fault. An edge with no pair passes, because an open mesh has a boundary. Every primitive the
+editor creates passes it. It does not check that a surface is manifold at a vertex.
 
 **Walking a mesh.** Use the functions in `api/brep/Topology.h` instead of following `next()`
 yourself:

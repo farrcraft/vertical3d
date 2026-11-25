@@ -6,7 +6,6 @@
 #pragma once
 
 #include <cstddef>
-#include <string>
 
 #include "BRep.h"
 
@@ -15,15 +14,13 @@
 namespace v3d::brep {
 
 /**
- * What build() made.
+ * What build() made from input it accepted.
  *
- * mesh is null when the input was refused, and problem then says why. skipped counts the faces
- * left out because they had fewer than three distinct corners, which files hold where a
- * triangle has collapsed to a line or a point.
+ * mesh is never null. skipped counts the faces left out because they had fewer than three
+ * distinct corners, which files hold where a triangle has collapsed to a line or a point.
  **/
 struct Built {
     boost::shared_ptr<BRep> mesh;
-    std::string problem;
     std::size_t skipped = 0;
 };
 
