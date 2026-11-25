@@ -7,6 +7,7 @@
 
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
+#include <api/ui/Component.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
 #include <api/ui/component/menu/Item.h>
@@ -144,8 +145,9 @@ bool GameMenu::navigate(const std::string_view& command) {
     if (!visible()) {
         return false;
     }
+    // a menu hidden or disabled in a shown container takes no keys, as it takes no press
     const boost::shared_ptr<component::menu::Menu> active = menu();
-    if (!active) {
+    if (!active || !accepts(*active)) {
         return false;
     }
 

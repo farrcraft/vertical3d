@@ -95,8 +95,8 @@ class Keyboard final {
 
  private:
     /**
-     * Turn text input on while the focused component takes typed text or the immediate
-     * layer's field holds the keyboard, and off otherwise.
+     * Turn text input on while the retained ui takes typed text, as input::Keys::typing()
+     * says, or the immediate layer's field holds the keyboard, and off otherwise.
      **/
     void follow(const boost::shared_ptr<Component>& focused);
 

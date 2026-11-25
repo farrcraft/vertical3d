@@ -9,11 +9,33 @@
 #include <api/ui/component/Box.h>
 #include <api/ui/component/TabBar.h>
 
+#include <functional>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::ui {
+
+namespace component {
+class Toolbar;
+};  // namespace component
+
+namespace component::menu {
+class Bar;
+};  // namespace component::menu
+
+/**
+ * Called with each item a component holds, as a boost::shared_ptr<Component>.
+ **/
+using Held = std::function<void(const boost::shared_ptr<Component>&)>;
+
+/**
+ * A component as the strip it is: a menu bar, a toolbar, or neither.
+ **/
+struct Strip final {
+    boost::shared_ptr<component::menu::Bar> menus;  /**< set when the component is a menu bar **/
+    boost::shared_ptr<component::Toolbar> tools;    /**< set when the component is a toolbar **/
+};
 
 /**
  * Visit what a component holds that is live, in the order it is drawn.
@@ -48,5 +70,30 @@ void forEachDrawn(const Component& component, Visit&& visit) {
         visit(child);
     }
 }
+
+/**
+ * Visit everything a component holds: its children, and the items it holds outside them.
+ *
+ * A toolbar holds its buttons, a menu bar its menus, a menu its items, and a submenu item its
+ * submenu. None of them is a child, so a loop over children() misses them. Finding a component
+ * by name, asking whether a container holds a component, and resolving images all walk
+ * through this function, so they reach every item a document can name.
+ *
+ * Hidden and disabled items are visited, and so is every page of a tab bar. A null entry is
+ * not visited.
+ *
+ * @param component the component whose items are visited
+ * @param visit called with each item, children first
+ **/
+void forEachHeld(const Component& component, const Held& visit);
+
+/**
+ * Say which strip a component is. Laying the strips out and routing input to them both ask
+ * this, rather than each casting the component.
+ *
+ * @param component the component, which may be null
+ * @return the component as a menu bar or a toolbar, or a strip with neither set
+ **/
+Strip asStrip(const boost::shared_ptr<Component>& component);
 
 };  // namespace v3d::ui

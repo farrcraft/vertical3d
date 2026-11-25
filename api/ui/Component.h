@@ -152,7 +152,8 @@ class Component {
      * Make this component the parent of an item it holds outside children(), such as a
      * toolbar's buttons or a menu's items. usable() then walks up through the holder, so a
      * disabled toolbar disables its buttons. The holder lays out and draws the item itself,
-     * so the item is not a child, and no loop over children() reaches it.
+     * so the item is not a child. A loop over children() misses it, and forEachHeld() reaches
+     * it.
      *
      * An item already held by something else is left with it, as add() leaves a child.
      **/
@@ -269,10 +270,18 @@ bool inDrawOrder(const std::vector<boost::shared_ptr<Component>>& components) no
  * Whether a component can be used, which is whether it and everything holding it are
  * enabled.
  *
- * Picking and the tab order skip a disabled subtree whole, so they do not call this.
  * Drawing visits every component, so it calls this, and a label inside a disabled box is
- * drawn greyed.
+ * drawn greyed. Whatever hands a component input asks accepts() instead.
  **/
 bool usable(const Component& component) noexcept;
+
+/**
+ * Whether a component takes input, which is whether it and everything holding it are shown
+ * and enabled.
+ *
+ * The cursor, the keys and the strips ask this of what they would hand a press or a key to,
+ * so a hidden or disabled control takes neither, by mouse or by keyboard.
+ **/
+bool accepts(const Component& component) noexcept;
 
 };  // end namespace v3d::ui

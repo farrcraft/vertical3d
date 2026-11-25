@@ -29,10 +29,6 @@ namespace v3d::ui {
 class Component;
 class Container;
 
-namespace component::menu {
-class Menu;
-};  // namespace component::menu
-
 namespace style {
 class Theme;
 };  // namespace style
@@ -280,11 +276,11 @@ class Interface {
     bool resolveIcon(const Resolve& resolve, const std::string& source, const boost::shared_ptr<T>& target);
 
     /**
-     * Resolve the icons of a menu's items, and of every submenu under them.
+     * Resolve the image a component names itself, not those of the items it holds.
      *
-     * @return how many images were set
+     * @return whether an image was set
      **/
-    std::size_t resolveMenuImages(const Resolve& resolve, const boost::shared_ptr<component::menu::Menu>& menu);
+    bool resolveOwnImage(const Resolve& resolve, const boost::shared_ptr<Component>& component);
 
     /**
      * What can be focused, in draw order. focusFirst() and focusNext() both move through
@@ -293,11 +289,11 @@ class Interface {
     std::vector<boost::shared_ptr<Component>> tabOrder() const;
 
     /**
-     * @return whether a component is in a container's tree
+     * @return whether a component is in a container's tree, held items included
      **/
     static bool holds(const Container& container, const boost::shared_ptr<Component>& component);
     /**
-     * @return whether a component is one of a tree's, the root included
+     * @return whether a component is one of a tree's, the root and held items included
      **/
     static bool within(const boost::shared_ptr<Component>& root, const boost::shared_ptr<Component>& component);
     /**

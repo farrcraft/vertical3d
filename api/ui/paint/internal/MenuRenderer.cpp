@@ -191,6 +191,18 @@ std::string MenuRenderer::setting(const component::menu::Item& item, const compo
 
 /**
  **/
+std::string MenuRenderer::trailer(const component::menu::Item& item, const component::menu::Item* captured) const {
+    if (&item == captured) {
+        return std::string(CAPTURE);
+    }
+    if (component::menu::captures(item.itemType()) && item.value()) {
+        return item.shown();
+    }
+    return shortcut(item.event());
+}
+
+/**
+ **/
 float MenuRenderer::settingRoom(const component::menu::Item& item, float shown) const {
     float room = shown;
     if (item.binds().context()) {
@@ -245,6 +257,7 @@ void MenuRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, const boo
 
     // outermost first, so that a flyout is drawn over the panel it came out of
     const std::vector<boost::shared_ptr<component::menu::Menu>>& panels = bar->panels();
+    const boost::shared_ptr<component::menu::Item> captured = bar->capturing();
     for (std::size_t depth = 0; depth < panels.size(); depth++) {
         glm::vec2 origin;
         if (depth == 0) {
@@ -256,7 +269,7 @@ void MenuRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, const boo
             origin = glm::vec2(bounds.position().x + bounds.size().x,
                 item ? item->position().y : bounds.position().y);
         }
-        panel(canvas, panels[depth], origin);
+        panel(canvas, panels[depth], origin, captured.get());
     }
 }
 
@@ -270,7 +283,7 @@ void MenuRenderer::cast(v3d::render::realtime::canvas::Canvas* canvas, const glm
 /**
  **/
 void MenuRenderer::panel(v3d::render::realtime::canvas::Canvas* canvas, const boost::shared_ptr<component::menu::Menu>& menu,
-    const glm::vec2& origin) const {
+    const glm::vec2& origin, const component::menu::Item* captured) const {
     const std::size_t count = menu->count();
     if (count == 0) {
         return;
@@ -282,7 +295,7 @@ void MenuRenderer::panel(v3d::render::realtime::canvas::Canvas* canvas, const bo
     for (std::size_t index = 0; index < count; index++) {
         const boost::shared_ptr<component::menu::Item>& item = (*menu)[index];
         if (item && item->itemType() != component::menu::ItemType::Submenu && !item->separator()) {
-            keys[index] = shortcut(item->event());
+            keys[index] = trailer(*item, captured);
             widest = std::max(widest, type_.width(keys[index]));
         }
     }

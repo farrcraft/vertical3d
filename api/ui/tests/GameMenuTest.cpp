@@ -9,6 +9,7 @@
 #include <api/event/State.h>
 #include <api/event/Type.h>
 #include <api/log/Logger.h>
+#include <api/ui/Component.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
 #include <api/ui/component/menu/Item.h>
@@ -240,6 +241,29 @@ BOOST_AUTO_TEST_CASE(nothing_is_navigated_while_the_menu_is_down) {
     v3d::ui::shell::GameMenu menu(ui, v3d::ui::shell::GameMenu::Suspend());
 
     BOOST_TEST(!menu.navigate("menuNext"));
+    BOOST_TEST(active(ui) == "Resume");
+}
+
+/**
+ * A menu hidden or disabled inside its shown container takes no keys, as it takes no press.
+ * Selecting sends nothing and the choice stays where it was.
+ **/
+BOOST_AUTO_TEST_CASE(a_hidden_or_disabled_menu_is_not_navigated) {
+    const boost::shared_ptr<v3d::ui::Interface> ui = load(document);
+    v3d::ui::shell::GameMenu menu(ui, v3d::ui::shell::GameMenu::Suspend());
+    Sent sent;
+    ui->dispatcher()->sink<v3d::event::Event>().connect<&Sent::receive>(sent);
+    menu.toggle();
+    const boost::shared_ptr<v3d::ui::Component> held = ui->container("game-menu")->get("main-menu");
+    BOOST_REQUIRE(held);
+
+    held->visible(false);
+    BOOST_TEST(!menu.navigate("selectMenu"));
+    BOOST_TEST(!menu.navigate("menuNext"));
+    held->visible(true);
+    held->enabled(false);
+    BOOST_TEST(!menu.navigate("selectMenu"));
+    BOOST_TEST(sent.events.empty());
     BOOST_TEST(active(ui) == "Resume");
 }
 

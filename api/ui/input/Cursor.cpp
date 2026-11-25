@@ -7,12 +7,14 @@
 
 #include <api/ui/Component.h>
 #include <api/ui/Container.h>
+#include <api/ui/DrawOrder.h>
 #include <api/ui/Interface.h>
 #include <api/ui/component/Button.h>
 #include <api/ui/component/Scrollbar.h>
 #include <api/ui/component/SelectList.h>
 #include <api/ui/component/Slider.h>
 #include <api/ui/component/TabBar.h>
+#include <api/ui/component/Taken.h>
 #include <api/ui/component/TextBox.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/Type.h>
@@ -130,7 +132,7 @@ bool Cursor::press(const glm::vec2& point) {
         strips(container, &bars, &toolbars);
         for (const boost::shared_ptr<component::menu::Bar>& bar : bars) {
             if (bar && bar->active()) {
-                return bar->press(point);
+                return chosen(bar->press(point));
             }
         }
     }
@@ -148,12 +150,12 @@ bool Cursor::press(const boost::shared_ptr<Container>& container, const glm::vec
     strips(container, &bars, &toolbars);
 
     for (const boost::shared_ptr<component::menu::Bar>& bar : bars) {
-        if (bar && bar->press(point)) {
+        if (bar && chosen(bar->press(point))) {
             return true;
         }
     }
     for (const boost::shared_ptr<component::Toolbar>& bar : toolbars) {
-        if (bar && bar->press(point)) {
+        if (bar && chosen(bar->press(point))) {
             return true;
         }
     }
@@ -330,20 +332,25 @@ void Cursor::dispatch(const boost::shared_ptr<Component>& component) const {
     send(dispatcher_.get(), command(component));
 }
 
+bool Cursor::chosen(const component::Taken& taken) const {
+    // a strip chooses and sends nothing, so its button or item sends here, by the rule any
+    // component sends by
+    dispatch(taken.chosen);
+    return taken.taken;
+}
+
 void Cursor::strips(const boost::shared_ptr<Container>& container,
     std::vector<boost::shared_ptr<component::menu::Bar>>* bars,
     std::vector<boost::shared_ptr<component::Toolbar>>* toolbars) {
     for (const boost::shared_ptr<Component>& component : container->components()) {
-        if (!component || !component->visible() || !component->enabled() || !component->pickable()) {
+        if (!component || !accepts(*component) || !component->pickable()) {
             continue;
         }
-        if (!component::traits(component->type()).strip) {
-            continue;
-        }
-        if (component->type() == component::Type::MenuBar) {
-            bars->push_back(boost::dynamic_pointer_cast<component::menu::Bar>(component));
-        } else {
-            toolbars->push_back(boost::dynamic_pointer_cast<component::Toolbar>(component));
+        const Strip held = asStrip(component);
+        if (held.menus) {
+            bars->push_back(held.menus);
+        } else if (held.tools) {
+            toolbars->push_back(held.tools);
         }
     }
 }

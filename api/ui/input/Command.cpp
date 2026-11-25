@@ -12,6 +12,9 @@
 #include <api/ui/component/SelectList.h>
 #include <api/ui/component/Slider.h>
 #include <api/ui/component/Type.h>
+#include <api/ui/component/menu/Item.h>
+
+#include <boost/optional.hpp>
 
 #include <boost/pointer_cast.hpp>
 
@@ -26,7 +29,7 @@ bool send(entt::dispatcher* dispatcher, const v3d::event::Event& event) {
 }
 
 v3d::event::Event command(const boost::shared_ptr<Component>& component) {
-    if (!component) {
+    if (!component || !usable(*component)) {
         return v3d::event::Event();
     }
     switch (component->type()) {
@@ -53,13 +56,25 @@ v3d::event::Event command(const boost::shared_ptr<Component>& component) {
                 boost::dynamic_pointer_cast<component::Slider>(component);
             return slider ? slider->event() : v3d::event::Event();
         }
+        case component::Type::MenuItem: {
+            const boost::shared_ptr<component::menu::Item> item =
+                boost::dynamic_pointer_cast<component::menu::Item>(component);
+            if (!item) {
+                return v3d::event::Event();
+            }
+            v3d::event::Event event = item->event();
+            const boost::optional<v3d::event::EventData> value = item->value();
+            if (value) {
+                event.data(*value);
+            }
+            return event;
+        }
         case component::Type::Bar:
         case component::Type::HorizontalBox:
         case component::Type::Icon:
         case component::Type::Label:
         case component::Type::Menu:
         case component::Type::MenuBar:
-        case component::Type::MenuItem:
         case component::Type::Panel:
         case component::Type::Scrollbar:
         case component::Type::TabBar:

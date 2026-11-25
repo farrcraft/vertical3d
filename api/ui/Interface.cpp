@@ -11,8 +11,7 @@
 #include <api/ui/Image.h>
 #include <api/ui/component/Button.h>
 #include <api/ui/component/Icon.h>
-#include <api/ui/component/Toolbar.h>
-#include <api/ui/component/menu/Bar.h>
+#include <api/ui/component/Type.h>
 #include <api/ui/component/menu/Item.h>
 #include <api/ui/component/menu/Menu.h>
 #include <api/ui/style/Style.h>
@@ -151,67 +150,55 @@ std::size_t Interface::resolveComponentImages(const Resolve& resolve, const boos
     if (!component) {
         return 0;
     }
-    std::size_t resolved = 0;
-
-    const boost::shared_ptr<component::Icon> icon = boost::dynamic_pointer_cast<component::Icon>(component);
-    const boost::shared_ptr<component::Button> button = boost::dynamic_pointer_cast<component::Button>(component);
-    // a toolbar's buttons are not its children, so the loop over children below does not
-    // reach them
-    const boost::shared_ptr<component::Toolbar> bar = boost::dynamic_pointer_cast<component::Toolbar>(component);
-    // nor are a menu bar's menus, or a menu's items
-    const boost::shared_ptr<component::menu::Bar> menus = boost::dynamic_pointer_cast<component::menu::Bar>(component);
-    const boost::shared_ptr<component::menu::Menu> menu = boost::dynamic_pointer_cast<component::menu::Menu>(component);
-    if (icon) {
-        if (resolveIcon(resolve, std::string(icon->source()), icon)) {
-            resolved++;
-        }
-    } else if (button) {
-        if (resolveIcon(resolve, std::string(button->icon()), button)) {
-            resolved++;
-        }
-    } else if (bar) {
-        for (std::size_t index = 0; index < bar->count(); index++) {
-            const boost::shared_ptr<component::Button> held = bar->button(index);
-            if (held && resolveIcon(resolve, std::string(held->icon()), held)) {
-                resolved++;
-            }
-        }
-    } else if (menus) {
-        for (std::size_t index = 0; index < menus->count(); index++) {
-            const boost::shared_ptr<component::menu::Menu> titled = menus->menu(index);
-            if (titled && resolveIcon(resolve, std::string(titled->icon()), titled)) {
-                resolved++;
-            }
-            resolved += resolveMenuImages(resolve, titled);
-        }
-    } else if (menu) {
-        resolved += resolveMenuImages(resolve, menu);
-    }
-
-    // Loader adds a nested component to its parent, not to the container, so an icon inside a
-    // panel or a box is reached only through this loop
-    for (const boost::shared_ptr<Component>& child : component->children()) {
-        resolved += resolveComponentImages(resolve, child);
-    }
+    std::size_t resolved = resolveOwnImage(resolve, component) ? 1 : 0;
+    // a toolbar's buttons and a menu's items are not children, and an icon inside a panel is
+    // not in the container's list, so both are reached through what the component holds
+    forEachHeld(*component, [this, &resolve, &resolved](const boost::shared_ptr<Component>& item) {
+        resolved += resolveComponentImages(resolve, item);
+    });
     return resolved;
 }
 
-std::size_t Interface::resolveMenuImages(const Resolve& resolve, const boost::shared_ptr<component::menu::Menu>& menu) {
-    if (!menu) {
-        return 0;
-    }
-    std::size_t resolved = 0;
-    for (std::size_t index = 0; index < menu->count(); index++) {
-        const boost::shared_ptr<component::menu::Item>& item = (*menu)[index];
-        if (!item) {
-            continue;
+bool Interface::resolveOwnImage(const Resolve& resolve, const boost::shared_ptr<Component>& component) {
+    // exhaustive, so a type added to the enum fails the build here until it says whether it
+    // names an image
+    switch (component->type()) {
+        case component::Type::Icon: {
+            const boost::shared_ptr<component::Icon> icon = boost::static_pointer_cast<component::Icon>(component);
+            return resolveIcon(resolve, std::string(icon->source()), icon);
         }
-        if (resolveIcon(resolve, std::string(item->icon()), item)) {
-            resolved++;
+        case component::Type::Button: {
+            const boost::shared_ptr<component::Button> button = boost::static_pointer_cast<component::Button>(component);
+            return resolveIcon(resolve, std::string(button->icon()), button);
         }
-        resolved += resolveMenuImages(resolve, item->submenu());
+        case component::Type::Menu: {
+            const boost::shared_ptr<component::menu::Menu> menu = boost::static_pointer_cast<component::menu::Menu>(component);
+            return resolveIcon(resolve, std::string(menu->icon()), menu);
+        }
+        case component::Type::MenuItem: {
+            const boost::shared_ptr<component::menu::Item> item = boost::static_pointer_cast<component::menu::Item>(component);
+            return resolveIcon(resolve, std::string(item->icon()), item);
+        }
+        case component::Type::Undefined:
+        case component::Type::Bar:
+        case component::Type::CheckBox:
+        case component::Type::HorizontalBox:
+        case component::Type::Label:
+        case component::Type::MenuBar:
+        case component::Type::Panel:
+        case component::Type::RadioButton:
+        case component::Type::Scrollbar:
+        case component::Type::SelectList:
+        case component::Type::Slider:
+        case component::Type::TabBar:
+        case component::Type::TabPage:
+        case component::Type::TextBox:
+        case component::Type::Toolbar:
+        case component::Type::VerticalBox:
+            // these name no image of their own
+            return false;
     }
-    return resolved;
+    return false;
 }
 
 std::size_t Interface::resolveContainerImages(const Resolve& resolve) {
@@ -318,8 +305,15 @@ bool Interface::reachable(const boost::shared_ptr<Component>& component) const {
 }
 
 bool Interface::within(const boost::shared_ptr<Component>& root, const boost::shared_ptr<Component>& component) {
-    return root == component || std::ranges::any_of(root->children(),
-        [&component](const boost::shared_ptr<Component>& child) { return child && within(child, component); });
+    if (root == component) {
+        return true;
+    }
+    // a toolbar's button is held outside children(), and is still the container's to drop
+    bool found = false;
+    forEachHeld(*root, [&found, &component](const boost::shared_ptr<Component>& item) {
+        found = found || within(item, component);
+    });
+    return found;
 }
 
 /**
@@ -331,7 +325,7 @@ bool Interface::holds(const Container& container, const boost::shared_ptr<Compon
 
 void Interface::focusable(const boost::shared_ptr<Component>& component,
     std::vector<boost::shared_ptr<Component>>* found) {
-    if (!component || !component->visible() || !component->enabled()) {
+    if (!component || !accepts(*component)) {
         return;  // a hidden or disabled subtree is skipped whole, not just its root
     }
     if (component->focusable()) {

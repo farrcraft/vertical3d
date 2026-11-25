@@ -28,6 +28,10 @@ class TabBar;
 class TextBox;
 };  // namespace component
 
+namespace component::menu {
+class Bar;
+};  // namespace component::menu
+
 };  // namespace v3d::ui
 
 namespace v3d::ui::input {
@@ -95,12 +99,19 @@ class Keys final {
     bool press(std::string_view key, bool shifted = false, bool controlled = false, bool repeat = false);
 
     /**
-     * Characters the platform composed.
+     * Characters the platform composed. A capture into an open menu bar's text or numeric
+     * input item takes them before the focused component.
      *
      * @param utf8 what to put in at the caret
      * @return whether the ui took it
      **/
     bool text(std::string_view utf8);
+
+    /**
+     * @return whether the ui takes typed text now: the focused component does, or an open menu
+     *         bar is capturing into a text or a numeric input item
+     **/
+    bool typing() const;
 
     /**
      * Characters an input method is composing, shown at the focused text box's caret until
@@ -188,6 +199,12 @@ class Keys final {
      * sends nothing, and that is not an error.
      **/
     void send(const boost::shared_ptr<Component>& component) const;
+
+    /**
+     * @return the menu bar open in a shown container that takes input, which takes the keys
+     *         before whatever has the focus, or null
+     **/
+    boost::shared_ptr<component::menu::Bar> opened() const;
 
     /**
      * Send one event. An event with no context cannot be dispatched and is dropped. A

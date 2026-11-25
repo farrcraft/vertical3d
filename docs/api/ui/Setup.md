@@ -150,8 +150,10 @@ vgui_->resolveImages(resolver);   // once the renderer exists; see Images
 ```
 
 `Interface::load()` reads the themes and containers. It returns false and logs the reason when
-the document is malformed. `container(name)` returns a loaded container, and
-`Container::get(name)` finds a component anywhere inside it.
+the document is malformed, or when it names two containers alike. `container(name)` returns a
+loaded container, and `Container::get(name)` finds a component anywhere inside it. That
+includes the items a strip or a menu holds outside its children: a toolbar's buttons, a menu
+bar's menus, which are named by their labels, and a menu's items.
 
 An app that builds part of its ui as it runs adds containers to a loaded ui:
 
@@ -162,7 +164,7 @@ An app that builds part of its ui as it runs adds containers to a loaded ui:
   container already held, adds nothing. Resolve the images of what was added with
   `resolveComponentImages()`.
 - `Interface::remove(name)` takes a container out. A component in it that held the focus or the
-  cursor's rest stops holding it.
+  cursor's rest stops holding it, a toolbar's button included.
 
 ### The keyboard adapter
 
@@ -191,7 +193,9 @@ The adapter does four things:
   `input::Keys` directly can pass it the same pair.
 - It turns platform text input on while a `TextBox` has the focus and off when the focus
   leaves. It follows `Interface::onFocus()`, so a box clicked and typed into in the same frame
-  does not lose its first character.
+  does not lose its first character. Text input is also on while an open menu bar captures a
+  value into a text or a numeric input item. That is checked after each key, so a capture a
+  press starts takes text from the key after the first.
 - `immediate(layer)` offers an immediate layer the keys and characters the retained ui did
   not take, and gives it the SDL clipboard. Text input is then also on while the layer's
   `textField()` has the keyboard, which the adapter follows through `Immediate::onTyping()`.

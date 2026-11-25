@@ -12,6 +12,7 @@ v3d_add_test(ui
 	"FocusTest.cpp"
 	"GameMenuTest.cpp"
 	"GlyphPagesTest.cpp"
+	"HeldTest.cpp"
 	"ImageTest.cpp"
 	"ImmediateInputTest.cpp"
 	"ImmediatePanelTest.cpp"

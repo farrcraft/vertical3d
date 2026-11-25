@@ -222,9 +222,16 @@ class MenuRenderer final {
      *
      * @param origin where the panel's top left corner would go, before it is moved to
      *      keep it on the canvas
+     * @param captured the item the bar is capturing a value into, or null
      **/
     void panel(v3d::render::realtime::canvas::Canvas* canvas, const boost::shared_ptr<component::menu::Menu>& menu,
-        const glm::vec2& origin) const;
+        const glm::vec2& origin, const component::menu::Item* captured) const;
+
+    /**
+     * What a dropped panel shows at the right of an item: the capture mark while a value is
+     * captured into it, the value an input item holds, or else its shortcut.
+     **/
+    std::string trailer(const component::menu::Item& item, const component::menu::Item* captured) const;
 
     /**
      * Draw a menu's panel, and everything in it, faded and lifted by how far it has opened.

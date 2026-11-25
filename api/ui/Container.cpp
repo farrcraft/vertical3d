@@ -94,19 +94,21 @@ boost::shared_ptr<Component> Container::search(const boost::shared_ptr<Component
     if (component->name() == name) {
         return component;
     }
-    for (const boost::shared_ptr<Component>& child : component->children()) {
-        const boost::shared_ptr<Component> found = search(child, name);
-        if (found) {
-            return found;
+    // a toolbar's buttons and a menu's items carry names as children do, so the search reaches
+    // them
+    boost::shared_ptr<Component> found;
+    forEachHeld(*component, [&found, &name](const boost::shared_ptr<Component>& item) {
+        if (!found) {
+            found = search(item, name);
         }
-    }
-    return nullptr;
+    });
+    return found;
 }
 
 boost::shared_ptr<Component> Container::probe(const boost::shared_ptr<Component>& component, const glm::vec2& point) {
     // a disabled subtree is skipped whole, like a hidden one, because nothing inside a
     // disabled component can be used
-    if (!component || !component->visible() || !component->enabled()) {
+    if (!component || !accepts(*component)) {
         return nullptr;
     }
 

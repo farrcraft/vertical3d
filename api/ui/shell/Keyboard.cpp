@@ -92,7 +92,7 @@ void Keyboard::follow(const boost::shared_ptr<Component>& focused) {
     if (!window_) {
         return;
     }
-    const bool typed = (focused && component::traits(focused->type()).text) || (layer_ != nullptr && layer_->typing());
+    const bool typed = (focused && component::traits(focused->type()).text) || keys_.typing() || (layer_ != nullptr && layer_->typing());
     if (typed == window_->textInput()) {
         return;
     }
@@ -120,8 +120,11 @@ bool Keyboard::event(const SDL_Event& event) {
         // because what counts is what was held when the key went down
         const bool shifted = (event.key.mod & SDL_KMOD_SHIFT) != 0;
         const bool controlled = (event.key.mod & SDL_KMOD_CTRL) != 0;
-        return keys_.press(name, shifted, controlled, event.key.repeat) ||
+        const bool taken = keys_.press(name, shifted, controlled, event.key.repeat) ||
             (layer_ != nullptr && layer_->press(name, shifted, controlled));
+        // a key can start or end a capture into a menu bar's input item, which moves no focus
+        follow(ui_ ? ui_->focused() : boost::shared_ptr<Component>());
+        return taken;
     }
     default:
         // a release is never taken. A key held while a box took the focus must still be seen

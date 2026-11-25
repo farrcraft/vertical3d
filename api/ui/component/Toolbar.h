@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/ui/Component.h>
+#include <api/ui/component/Taken.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +16,6 @@
 #include "Button.h"
 
 #include <boost/shared_ptr.hpp>
-#include <entt/entt.hpp>
 #include <glm/vec2.hpp>
 
 namespace v3d::ui::component {
@@ -44,10 +44,9 @@ class Toolbar : public Component {
     };
 
     /**
-     * @param dispatcher the dispatcher a pressed button sends its bound event to
      * @param edge which edge the strip runs along
      **/
-    Toolbar(const boost::shared_ptr<entt::dispatcher>& dispatcher, Edge edge);
+    explicit Toolbar(Edge edge);
     ~Toolbar() override;
 
     /**
@@ -98,13 +97,15 @@ class Toolbar : public Component {
     void leave();
 
     /**
-     * The primary button went down. A press on a button sends that button's command, and the
-     * button is drawn pressed until the press comes up.
+     * The primary button went down. A press on a button chooses it, and the button is drawn
+     * pressed until the press comes up. The strip sends nothing. Whatever routed the press
+     * sends the chosen button's command.
      *
      * @param cursor where the cursor is
-     * @return whether the strip took the press, which a press anywhere on it does
+     * @return whether the strip took the press, which a press anywhere on it does, and the
+     *         button it chose
      **/
-    bool press(const glm::vec2& cursor);
+    Taken press(const glm::vec2& cursor);
 
     /**
      * The primary button came up. A button drawn pressed goes back to hovered when the cursor
@@ -128,7 +129,6 @@ class Toolbar : public Component {
     boost::shared_ptr<Button> buttonAt(const glm::vec2& cursor) const;
 
  private:
-    boost::shared_ptr<entt::dispatcher> dispatcher_;
     std::vector<boost::shared_ptr<Button>> buttons_;
     // the indices of the buttons a rule comes before, in order
     std::vector<std::size_t> rules_;

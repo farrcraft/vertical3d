@@ -91,6 +91,14 @@ bool ComponentReader::readContainer(const boost::json::object& entry) {
     if (components == nullptr) {
         return false;
     }
+    // an app reaches a container by its name, so a second of one name could never be reached
+    const auto alike = [&named](const boost::shared_ptr<Container>& held) {
+        return held->name() == *named;
+    };
+    if (std::ranges::any_of(containers_, alike)) {
+        logger_->get()->error("The document holds two containers named [{}]", *named);
+        return false;
+    }
     const boost::shared_ptr<Container> container = boost::make_shared<Container>(*named, *visible);
     container->backdrop(optionalFlag(*logger_, entry, "backdrop", false));
     containers_.push_back(container);
@@ -590,7 +598,7 @@ boost::shared_ptr<component::Toolbar> ComponentReader::readToolbar(const boost::
     const component::Toolbar::Edge edge = optionalChoice(*logger_, entry, "edge", {
         { "top", component::Toolbar::Edge::Top },
         { "left", component::Toolbar::Edge::Left } }, component::Toolbar::Edge::Top);
-    boost::shared_ptr<component::Toolbar> bar = boost::make_shared<component::Toolbar>(dispatcher_, edge);
+    boost::shared_ptr<component::Toolbar> bar = boost::make_shared<component::Toolbar>(edge);
 
     const boost::json::array* buttons = requiredArray(*logger_, entry, "buttons", "A toolbar");
     if (buttons == nullptr) {

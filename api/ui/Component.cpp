@@ -190,6 +190,15 @@ bool usable(const Component& component) noexcept {
     return true;
 }
 
+bool accepts(const Component& component) noexcept {
+    for (const Component* each = &component; each != nullptr; each = each->parent()) {
+        if (!each->visible() || !each->enabled()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool inDrawOrder(const std::vector<boost::shared_ptr<Component>>& components) noexcept {
     unsigned int deepest = 0;
     for (const boost::shared_ptr<Component>& component : components) {

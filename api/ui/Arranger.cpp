@@ -333,22 +333,21 @@ glm::vec2 Arranger::stack(const Container& container,
     float menus = 0.0F;
     float tops = 0.0F;
     for (const boost::shared_ptr<Component>& component : container.ordered()) {
-        if (!component || !component->visible() || !component::traits(component->type()).strip) {
+        if (!component || !component->visible()) {
             continue;
         }
-        if (component->type() == component::Type::MenuBar) {
-            const boost::shared_ptr<component::menu::Bar> menuBar = boost::dynamic_pointer_cast<component::menu::Bar>(component);
+        const Strip held = asStrip(component);
+        if (held.menus) {
             if (bars != nullptr) {
-                bars->push_back(menuBar);
+                bars->push_back(held.menus);
             }
             // a bar laid out by its Layout sits over the window rather than taking a strip
-            if (menuBar->docked()) {
+            if (held.menus->docked()) {
                 menus += row;
             }
             continue;
         }
-        const boost::shared_ptr<component::Toolbar> bar =
-            boost::dynamic_pointer_cast<component::Toolbar>(component);
+        const boost::shared_ptr<component::Toolbar>& bar = held.tools;
         if (!bar) {
             continue;
         }

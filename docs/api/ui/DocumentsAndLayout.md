@@ -38,7 +38,8 @@ out of the load.
 
 The required members are these, and every other member is optional:
 
-- a container's `name`, `visible` and `components`, and a component's `type` and `name`
+- a container's `name`, `visible` and `components`, and a component's `type` and `name`. Two
+  containers of one name fail the load, since only the first could be reached by its name
 - a menu bar's `menus`, a menu's `label` and `items`, and a menu item's `label` and `type`. A
   separator needs no `label`
 - a toolbar's `buttons` and an icon's `source`

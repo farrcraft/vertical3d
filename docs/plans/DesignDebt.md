@@ -58,7 +58,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [6](#step-6--wrong-pictures) | Wrong pictures | `moya/libmoya` | MR-D1, MK-D1 to MK-D5 | done |
 | [7](#step-7--picking) | Picking | `vertical3d/src` | EV-D1 to EV-D3, EV-D5 | done |
 | [8](#step-8--windows-and-the-device) | Windows and the device | `api/render`, `api/ui/shell`, `demos/voxel`, `vertical3d/src/view` | R-D2 to R-D4, A-D1 | done |
-| [9](#step-9--the-uis-held-items-and-menus) | The ui's held items and menus | `api/ui` | U-D1 to U-D6 | open |
+| [9](#step-9--the-uis-held-items-and-menus) | The ui's held items and menus | `api/ui` | U-D1 to U-D6 | done |
 | [10](#step-10--moyas-and-ribs-other-defects) | moya's and rib's other defects | `moya`, `api/rib` | MS-D4 to MS-D7, MR-D2 to MR-D5 | open |
 | [11](#step-11--the-editors-and-the-engines-other-defects) | The editor's and the engine's other defects | `vertical3d/src`, `api/engine`, `api/log` | EA-D2, EA-D4, EV-D4, EV-D6, EV-D7, A-D2, A-D3 | open |
 | [12](#step-12--failures-reported-by-the-record) | Failures reported by the record | the tree | X3 | open |
@@ -326,6 +326,24 @@ TODO entry is gone.
   as ADR-0038 decides. A disabled item is skipped by keys as by the mouse, and an input item
   captures its value in a bar as in a menu.
 * **U-D6.** A document whose containers share a name is refused.
+
+**State: done.** `forEachHeld()` in DrawOrder.h visits a component's children and then what it
+holds outside them, by an exhaustive switch over its type. `Container::get()`, image
+resolution and the test `Interface::remove()` makes of what a container held walk through it. A
+named toolbar button, menu bar menu or menu item is then found, and a hovered toolbar button is
+let go with its container. A submenu's own icon is now resolved too. `asStrip()` beside it says
+which strip a component is, and the arranger, the cursor and the keys ask it rather than casting.
+`accepts()` beside `usable()` says whether a component and everything holding it are shown and
+enabled. The cursor's strips, picking, the tab order, a toolbar's buttons, a menu bar's items, the
+keys' open bar and the game menu's navigation all ask it. A strip's `press()` and a menu bar's
+`key()` return a `component::Taken` holding the item chosen. The cursor or the keys send its
+command through `input::command()`. That now carries a menu item's value, and sends nothing for
+an item that is not usable. `Menu::dispatch()` sends through it too. A toolbar no longer holds a
+dispatcher. An input item chosen in a bar starts a capture on the menu the bar opened: the bar
+takes typed text, a key input takes the next key's name, and return sends the value. The shell
+keyboard turns text input on while a bar captures text. It checks after each key, so a capture
+a press starts takes text from the key after the first. A document naming two containers alike
+fails the load and the add.
 
 ### Step 10 — moya's and rib's other defects
 

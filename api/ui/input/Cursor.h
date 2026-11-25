@@ -24,6 +24,7 @@ class Interface;
 namespace component {
 class TextBox;
 class Toolbar;
+struct Taken;
 };  // namespace component
 
 namespace component::menu {
@@ -161,6 +162,12 @@ class Cursor final {
      * Send a component's bound event, if it has one bound.
      **/
     void dispatch(const boost::shared_ptr<Component>& component) const;
+
+    /**
+     * Send the command of what a strip chose from a press, if it chose anything.
+     * @return whether the strip took the press
+     **/
+    bool chosen(const component::Taken& taken) const;
 
     /**
      * Carry a held press to where the cursor is now, for a component that is dragged: a

@@ -553,7 +553,7 @@ BOOST_AUTO_TEST_CASE(a_strip_takes_a_press_before_the_tree) {
     fixture.place(under, glm::vec2(0.0F, 0.0F), glm::vec2(800.0F, 100.0F));
 
     const boost::shared_ptr<v3d::ui::component::Toolbar> strip =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Top);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Top);
     const boost::shared_ptr<v3d::ui::component::Button> go = boost::make_shared<v3d::ui::component::Button>();
     go->label("Go");
     go->event(v3d::event::Event("go", fixture.context));
@@ -616,7 +616,7 @@ BOOST_AUTO_TEST_CASE(a_strip_that_is_not_pickable_lets_a_press_through) {
     fixture.place(under, glm::vec2(0.0F, 0.0F), glm::vec2(800.0F, 100.0F));
 
     const boost::shared_ptr<v3d::ui::component::Toolbar> strip =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Top);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Top);
     const boost::shared_ptr<v3d::ui::component::Button> go = boost::make_shared<v3d::ui::component::Button>();
     go->label("Go");
     go->event(v3d::event::Event("go", fixture.context));
@@ -645,7 +645,7 @@ BOOST_AUTO_TEST_CASE(the_cursor_says_what_it_rests_on) {
     const boost::shared_ptr<v3d::ui::component::Button> under = boost::make_shared<v3d::ui::component::Button>();
     fixture.place(under, glm::vec2(0.0F, 200.0F), glm::vec2(100.0F, 100.0F));
     const boost::shared_ptr<v3d::ui::component::Toolbar> strip =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Top);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Top);
     const boost::shared_ptr<v3d::ui::component::Button> go = boost::make_shared<v3d::ui::component::Button>();
     go->label("Go");
     strip->add(go);
@@ -669,7 +669,7 @@ BOOST_AUTO_TEST_CASE(the_cursor_says_what_it_rests_on) {
 BOOST_AUTO_TEST_CASE(a_disabled_strip_takes_nothing) {
     Fixture fixture;
     const boost::shared_ptr<v3d::ui::component::Toolbar> strip =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Top);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Top);
     const boost::shared_ptr<v3d::ui::component::Button> go = boost::make_shared<v3d::ui::component::Button>();
     go->label("Go");
     go->event(v3d::event::Event("go", fixture.context));

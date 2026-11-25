@@ -28,7 +28,7 @@ How input reaches a component is in [Input.md](Input.md), and the immediate laye
 | `Container` | [Container.h](../../../api/ui/Container.h) | a named, show-and-hide group of root components; finds a component by name and picks one under a point |
 | `Component` | [Component.h](../../../api/ui/Component.h) | a layout, children, flags, and the box the last draw gave it |
 | `Layout`, `Length` | [Layout.h](../../../api/ui/Layout.h), [Length.h](../../../api/ui/Length.h) | the requested box, and how it resolves against a parent |
-| `forEachDrawn` | [DrawOrder.h](../../../api/ui/DrawOrder.h) | the order a component's live children are visited in |
+| `forEachDrawn`, `forEachHeld`, `asStrip` | [DrawOrder.h](../../../api/ui/DrawOrder.h) | the order a component's live children are visited in, everything a component holds, and which strip a component is |
 | `component::*` | [component/](../../../api/ui/component) | one class per type, plus `Type`, `name()`, `parse()` and `traits()` in [Type.h](../../../api/ui/component/Type.h) |
 | `Arranger` | [Arranger.h](../../../api/ui/Arranger.h) | resolves every box in a tree and calls back to paint each one |
 | `paint::ComponentRenderer` | [paint/ComponentRenderer.h](../../../api/ui/paint/ComponentRenderer.h) | paints each component type; owns an `Arranger` and a `style::Resolver` |
@@ -48,6 +48,7 @@ How input reaches a component is in [Input.md](Input.md), and the immediate laye
 | `input::Keys` | [input/Keys.h](../../../api/ui/input/Keys.h) | routes key names and composed text to the focused component |
 | `input::LineEdit`, `input::edit()` | [input/LineEdit.h](../../../api/ui/input/LineEdit.h) | one line of text with a caret and a selection, and the edit a key names on it; a `TextBox` and `Immediate::textField()` both edit through them |
 | `input::command()`, `input::send()` | [input/Command.h](../../../api/ui/input/Command.h) | which event a component sends when activated, and the one place events are sent |
+| `component::Taken` | [component/Taken.h](../../../api/ui/component/Taken.h) | what a strip did with a press or a key: whether it took it, and the item it chose |
 | `Immediate` | [Immediate.h](../../../api/ui/Immediate.h) | the immediate-mode layer: only what an app calls |
 | `immediate::Context` | [immediate/Context.h](../../../api/ui/immediate/Context.h) | everything an `Immediate` holds, and the layout, hit testing and drawing its widgets share. What it keeps for a window, a row, a table and each other kind of widget has a header of its own in [immediate/](../../../api/ui/immediate) |
 | `shell::Screen` | [shell/Screen.h](../../../api/ui/shell/Screen.h) | builds the text renderer, component renderer, overlay and immediate layer over an `WindowRenderer` |
@@ -178,7 +179,7 @@ that is not shown is therefore neither drawn, picked nor focused.
 - Root components are tried last-drawn first.
 - Within a component, its live children are tried last-drawn first, and the component itself
   last.
-- A hidden or disabled component is skipped with everything it holds.
+- A component `accepts()` refuses, one hidden or disabled, is skipped with everything it holds.
 - A component that is not `pickable()` is passed over without hiding what is under it.
 - The test is against `bound()`, the box the last draw wrote.
 
@@ -258,7 +259,19 @@ so the item inherits from it.
 The parent is a raw pointer. An app may keep an item after its holder is destroyed, so every
 holder calls `disown()` on each adopted item from its own destructor, and `~Component` does the
 same for `children()`. A holder that replaces an item, as `menu::Item::submenu()` does, disowns the
-one it replaces. A new holder type does all three.
+one it replaces.
+
+`forEachHeld()` in [DrawOrder.h](../../../api/ui/DrawOrder.h) visits what a component holds: its
+children, then the items it holds outside them. It is an exhaustive switch over the component's
+type. `Container::get()`, `Interface::remove()`'s test of what a container held, and image
+resolution all walk through it, so a held item is found by name, let go with its container, and
+given its image. A loop over `children()` reaches no held item.
+
+A new holder type does all four: `adopt()`, `disown()` in its destructor and on a replace, and
+a case in `forEachHeld()`.
+
+`asStrip()`, beside it, turns a component into the menu bar or the toolbar it is. The arranger's
+`stack()`, the cursor and the keys ask it, rather than each casting.
 
 ## Adding a component type
 
@@ -291,6 +304,8 @@ The steps:
 | `Cursor::follow()` | [input/Cursor.cpp](../../../api/ui/input/Cursor.cpp) | whether a held press drags it |
 | `Keys::act()` | [input/Keys.cpp](../../../api/ui/input/Keys.cpp) | which keys it takes |
 | `input::command()` | [input/Command.cpp](../../../api/ui/input/Command.cpp) | which event activating it sends |
+| `forEachHeld()`, `asStrip()` | [DrawOrder.cpp](../../../api/ui/DrawOrder.cpp) | what it holds outside its children, and whether it is a strip |
+| `Interface::resolveOwnImage()` | [Interface.cpp](../../../api/ui/Interface.cpp) | which image it names |
 
 Places the compiler does not name:
 
