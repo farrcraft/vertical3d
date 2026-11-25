@@ -36,6 +36,12 @@ class Device {
     virtual bool handleEvent(const SDL_Event& event) = 0;
 
     /**
+     * @return whether an event releases a key or button this device holds. A device that holds
+     *         nothing returns false
+     **/
+    virtual bool holds(const SDL_Event& event) const;
+
+    /**
      * Forget the edges this frame recorded. The loop calls this once per frame, after
      * everything that reads the edges has run. A device with no edge state does nothing.
      **/

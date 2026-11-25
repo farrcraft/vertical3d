@@ -56,6 +56,10 @@ class Keyboard final : public Device {
 
     /**
      **/
+    bool holds(const SDL_Event& event) const override;
+
+    /**
+     **/
     void flush() override;
 
     /**

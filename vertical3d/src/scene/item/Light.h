@@ -53,6 +53,13 @@ class Light final : public Item {
          * from zero up to the cone. A scene document holds only a valid emission.
          **/
         bool valid() const;
+
+        /**
+         * @return the emission with each field moved into its range, as a pose sampled between
+         *         keys is. A field that is not finite takes its default, and a soft edge wider
+         *         than the cone is narrowed to it
+         **/
+        Emission clamped() const;
     };
 
     Light();

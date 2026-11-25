@@ -5,7 +5,9 @@
 
 #include "Light.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "Item.h"
 
@@ -20,6 +22,19 @@ bool Light::Emission::valid() const {
         std::isfinite(intensity) && std::isfinite(cone) && std::isfinite(delta);
     return finite && colour.r >= 0.0F && colour.g >= 0.0F && colour.b >= 0.0F && intensity >= 0.0F &&
         cone > 0.0F && cone < glm::pi<float>() && delta >= 0.0F && delta <= cone;
+}
+
+/**
+ **/
+Light::Emission Light::Emission::clamped() const {
+    const auto finite = [](float value, float fallback) { return std::isfinite(value) ? value : fallback; };
+    const auto lit = [&finite](float value) { return std::max(finite(value, 1.0F), 0.0F); };
+    Emission made = *this;
+    made.colour = glm::vec3(lit(colour.r), lit(colour.g), lit(colour.b));
+    made.intensity = lit(intensity);
+    made.cone = std::clamp(finite(cone, defaultCone), std::numeric_limits<float>::min(), std::nextafter(glm::pi<float>(), 0.0F));
+    made.delta = std::clamp(finite(delta, defaultDelta), 0.0F, made.cone);
+    return made;
 }
 
 /**

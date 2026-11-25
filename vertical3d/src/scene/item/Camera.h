@@ -58,6 +58,13 @@ class Camera final : public Item {
          * zero, and the far one is beyond it. A scene document holds only a valid lens.
          **/
         bool valid() const;
+
+        /**
+         * @return the lens with each field moved into its range, as a pose sampled between keys
+         *         is. A field that is not finite takes its default, and a far distance not beyond
+         *         the near one is moved just beyond it
+         **/
+        Lens clamped() const;
     };
 
     Camera();

@@ -20,7 +20,9 @@ Input reaches an app in four ways. Use whichever fits:
 Each polled SDL event is offered to three places, in this order:
 
 1. **The app's `onEvent(const SDL_Event&)`.** Returning true consumes the event, and the input
-   devices never see it.
+   devices never see it. A release of a key or button the devices hold is the exception. It
+   reaches them, and the command bound to it, so that a key pressed before the ui took the
+   input does not stay held.
 2. **The input devices**, which update the key and mouse state and publish source events. A
    key or mouse event they handle stops here.
 3. **The engine's own handling** of quit, window close, resize, focus and the monitor's scale.

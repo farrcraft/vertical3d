@@ -40,6 +40,14 @@ class Devices final {
     bool filterEvent(const SDL_Event& event);
 
     /**
+     * Offer a release the app consumed to the device that holds its key or button, so that
+     * nothing stays held. A release no device holds is not offered, so it makes no command.
+     *
+     * @return whether a device held it
+     **/
+    bool release(const SDL_Event& event);
+
+    /**
      * Forget the edges every device recorded this frame. Called once per frame by the loop,
      * so an app does not have to arrange for it to happen exactly once.
      **/

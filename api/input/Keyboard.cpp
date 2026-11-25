@@ -148,6 +148,12 @@ v3d::event::Modifiers modifiers(SDL_Keymod held) noexcept {
 
 /**
  **/
+bool Keyboard::holds(const SDL_Event& event) const {
+    return event.type == SDL_EVENT_KEY_UP && state_.held(keyName(event.key.key));
+}
+
+/**
+ **/
 bool Keyboard::handleEvent(const SDL_Event& event) {
     std::string name;
     bool pressed = true;

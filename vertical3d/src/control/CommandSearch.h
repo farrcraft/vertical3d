@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/event/Event.h>
 #include <api/ui/Interface.h>
 #include <api/ui/component/menu/Bar.h>
 #include <api/ui/component/menu/Menu.h>
@@ -14,6 +15,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -45,9 +47,9 @@ class CommandSearch final {
      * One command that can be searched for.
      **/
     struct Entry final {
-        std::string command;    /**< the command's "context::name" **/
-        std::string path;       /**< the labels of the menus that lead to it, and its own **/
-        std::string shortcut;   /**< the key it is bound to, or empty for none **/
+        v3d::event::Event command;  /**< the event its item sends, with the item's data **/
+        std::string path;           /**< the labels of the menus that lead to it, and its own **/
+        std::string shortcut;       /**< the key it is bound to, or empty for none **/
     };
 
     /**
@@ -64,7 +66,9 @@ class CommandSearch final {
 
     /**
      * Every item of some menu bars that sends a command, in the order the bars and their menus
-     * list them. A command on two menus is listed once, from the first. A separator and a
+     * list them. A command on two menus with the same data is listed once, from the first. Items
+     * that send one command with different data, such as one for each of a scene's cameras, are
+     * each listed. A separator and a
      * submenu are not commands, and a submenu's items are listed under its label.
      **/
     static std::vector<Entry> catalogue(const std::vector<boost::shared_ptr<v3d::ui::component::menu::Bar>>& bars);
@@ -117,10 +121,10 @@ class CommandSearch final {
     const std::vector<std::size_t>& matches() const noexcept;
 
     /**
-     * @return the command of the chosen row, or nothing when nothing matches. A row picked in
-     *         the list is the chosen one
+     * @return the command of the chosen row, with its item's data, or nothing when nothing
+     *         matches. A row picked in the list is the chosen one
      **/
-    std::optional<std::string> chosen() const;
+    std::optional<v3d::event::Event> chosen() const;
 
  private:
     /**
@@ -135,10 +139,21 @@ class CommandSearch final {
     static bool beginsWord(const std::string& text, const std::string& prefix);
 
     /**
+     * What tells one entry from another: the command's "context::name" and its data.
+     **/
+    using Identity = std::pair<std::string, std::optional<v3d::event::EventData>>;
+
+    /**
      * Add the items of a menu that send a command, under the path that leads to it.
      **/
     static void gather(const boost::shared_ptr<v3d::ui::component::menu::Menu>& menu, const std::string& path,
-        std::vector<Entry>* into, std::set<std::string>* seen);
+        std::vector<Entry>* into, std::set<Identity>* seen);
+
+    /**
+     * @return the position in the matches of the chosen row: the row picked in the list, or else
+     *         the one the arrows chose. Only called when something matches
+     **/
+    std::size_t chosenRow() const;
 
     /**
      * Write the matches into the list, and choose the chosen row in it.

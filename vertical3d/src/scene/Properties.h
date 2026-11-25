@@ -75,7 +75,7 @@ std::set<std::string> changed(const std::map<std::string, float>& first, const s
 /**
  * A pose with some of its properties set. A property that is not named keeps its value, and a
  * path the kind does not declare is ignored. A rotation is set whole, from its named angles and
- * the angles closest to zero for the rest.
+ * the angles closest to zero for the rest. The values are not checked against their ranges.
  **/
 Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>& values);
 

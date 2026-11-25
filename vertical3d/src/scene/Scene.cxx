@@ -342,7 +342,10 @@ Evaluation Scene::evaluated(float frame, bool pending) const {
                     values[path] = curve.sample(frame);
                 }
             }
+            // each key is valid, but curves keyed at different frames can cross between them
             pose = posed(each->kind(), pose, values);
+            pose.lens = pose.lens.clamped();
+            pose.emission = pose.emission.clamped();
         }
         evaluation.pose(each->id(), pose);
     }

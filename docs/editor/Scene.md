@@ -181,7 +181,7 @@ five kinds:
   finds an item by its name.
   - A new item is named for its kind, with each word begun in capitals, such as `Cube`,
     `Point Light` or `Group`. An imported item takes its node's name, and a document saved with
-    two items of one name reads with a suffix on the later one.
+    two items of one name reads with a suffix on the later one. The next save writes that name.
   - A name typed into the properties editor may match another item's while it is typed, and is
     made unique when the edit ends. The rename and the suffix are one change in the history.
   - The document saves the name, so a rename moves the revision.

@@ -5,6 +5,7 @@
 
 #include "CommandSearch.h"
 
+#include <api/event/Event.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
 #include <api/ui/component/SelectList.h>
@@ -23,6 +24,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <boost/pointer_cast.hpp>
@@ -47,7 +49,7 @@ CommandSearch::CommandSearch(const boost::shared_ptr<v3d::ui::Interface>& ui, co
  **/
 std::vector<CommandSearch::Entry> CommandSearch::catalogue(const std::vector<boost::shared_ptr<v3d::ui::component::menu::Bar>>& bars) {
     std::vector<Entry> made;
-    std::set<std::string> seen;
+    std::set<Identity> seen;
     for (const boost::shared_ptr<v3d::ui::component::menu::Bar>& bar : bars) {
         if (!bar) {
             continue;
@@ -169,11 +171,8 @@ void CommandSearch::step(int rows) {
         return;
     }
     const auto count = static_cast<std::int64_t>(matches_.size());
-    const std::optional<std::string> was = chosen();
     // the list's row wins, since a click chooses there
-    const auto from = static_cast<std::int64_t>(std::ranges::find_if(matches_, [this, &was](std::size_t index) {
-        return was && entries_[index].command == *was;
-    }) - matches_.begin());
+    const auto from = static_cast<std::int64_t>(chosenRow());
     choice_ = static_cast<std::size_t>((((from + rows) % count) + count) % count);
     show();
 }
@@ -186,10 +185,16 @@ const std::vector<std::size_t>& CommandSearch::matches() const noexcept {
 
 /**
  **/
-std::optional<std::string> CommandSearch::chosen() const {
+std::optional<v3d::event::Event> CommandSearch::chosen() const {
     if (matches_.empty()) {
         return std::nullopt;
     }
+    return entries_[matches_[chosenRow()]].command;
+}
+
+/**
+ **/
+std::size_t CommandSearch::chosenRow() const {
     std::size_t row = choice_;
     const boost::shared_ptr<v3d::ui::Container> container = ui_ ? ui_->container(names_.container) : nullptr;
     const boost::shared_ptr<v3d::ui::component::SelectList> list =
@@ -197,7 +202,7 @@ std::optional<std::string> CommandSearch::chosen() const {
     if (list && list->selected() >= 0 && static_cast<std::size_t>(list->selected()) < matches_.size()) {
         row = static_cast<std::size_t>(list->selected());
     }
-    return entries_[matches_[std::min(row, matches_.size() - 1)]].command;
+    return std::min(row, matches_.size() - 1);
 }
 
 /**
@@ -232,7 +237,7 @@ bool CommandSearch::beginsWord(const std::string& text, const std::string& prefi
 /**
  **/
 void CommandSearch::gather(const boost::shared_ptr<v3d::ui::component::menu::Menu>& menu, const std::string& path,
-    std::vector<CommandSearch::Entry>* into, std::set<std::string>* seen) {
+    std::vector<CommandSearch::Entry>* into, std::set<Identity>* seen) {
     if (!menu) {
         return;
     }
@@ -246,8 +251,13 @@ void CommandSearch::gather(const boost::shared_ptr<v3d::ui::component::menu::Men
             gather(item->submenu(), label, into, seen);
             continue;
         }
-        const std::string command = item->event().str();
-        if (command.empty() || command.ends_with("::") || !seen->insert(command).second) {
+        const v3d::event::Event command = item->event();
+        const std::string name = command.str();
+        if (name.empty() || name.ends_with("::")) {
+            continue;
+        }
+        const boost::optional<v3d::event::EventData> data = command.data();
+        if (!seen->insert({ name, data ? std::optional(*data) : std::nullopt }).second) {
             continue;
         }
         into->push_back({ .command = command, .path = label, .shortcut = {} });

@@ -380,6 +380,33 @@ BOOST_FIXTURE_TEST_CASE(a_rename_ends_when_its_item_is_no_longer_shown, Panel) {
 }
 
 /**
+ * A rename still open when the history is cleared, as opening a project clears it, was made to
+ * the scene that was replaced. It is dropped, and the new history stays empty and saved.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_rename_open_when_a_project_opens_is_dropped, Panel) {
+    cube->selected(true);
+    frame({});
+    const std::optional<glm::vec2> start = at("Cube");
+    BOOST_REQUIRE(start);
+    const std::optional<glm::vec2> name = *start + glm::vec2(60.0F, 0.0F);
+    frame(input(*name, false, false, false));
+    frame(input(*name, true, true, false));
+    frame(input(*name, false, false, true));
+    BOOST_REQUIRE(layer.typing());
+    BOOST_CHECK(layer.typed("s"));
+    frame(input(*name, false, false, false));
+    BOOST_CHECK_EQUAL(cube->name(), "Cubes");
+
+    // what opening a project does to the scene and the history
+    scene->clear();
+    scene->add(boost::make_shared<v3d::editor::scene::item::Camera>());
+    history->clear();
+    frame({});
+    BOOST_CHECK_EQUAL(history->undoDepth(), 0U);
+    BOOST_CHECK(!history->dirty());
+}
+
+/**
  * The Item tab has three headings: Transform over the placement, Camera over what a camera has
  * of its own, and Item over the name and parent. A click on a heading folds what is under it,
  * and leaves the rest. A fold stays when another item is shown.

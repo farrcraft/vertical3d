@@ -40,6 +40,7 @@ class Logger final {
         static bool open(const std::string& path);
 
         /**
+         * Takes the log, making it the first time. Loggers may be made on several threads at once.
          **/
         Logger();
 

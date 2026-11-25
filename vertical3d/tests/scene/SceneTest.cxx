@@ -517,6 +517,33 @@ BOOST_AUTO_TEST_CASE(scene_evaluate_frame_test) {
     BOOST_CHECK_EQUAL(position(scene.evaluate(), *mesh).x, 10.0F);
 }
 
+BOOST_AUTO_TEST_CASE(scene_a_pose_between_keys_is_in_range_test) {
+    // each curve is valid at its keys, but they are keyed at different frames and cross between
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Camera> camera = boost::make_shared<v3d::editor::scene::item::Camera>();
+    const boost::shared_ptr<v3d::editor::scene::item::Light> light = boost::make_shared<v3d::editor::scene::item::Light>();
+    scene.add(camera);
+    scene.add(light);
+    v3d::animation::Curve far;
+    far.set(1.0F, 20.0F);
+    far.set(6.0F, 3.0F);
+    far.set(11.0F, 20.0F);
+    BOOST_REQUIRE(scene.curve(camera->id(), "lens.near", between(1.0F, 10.0F)));
+    BOOST_REQUIRE(scene.curve(camera->id(), "lens.far", far));
+    v3d::animation::Curve cone;
+    cone.set(1.0F, 0.5F);
+    cone.set(6.0F, 0.1F);
+    cone.set(11.0F, 0.5F);
+    BOOST_REQUIRE(scene.curve(light->id(), "emission.cone", cone));
+    BOOST_REQUIRE(scene.curve(light->id(), "emission.delta", between(0.05F, 0.4F)));
+
+    for (const float frame : { 1.0F, 6.0F, 11.0F }) {
+        const v3d::editor::scene::Evaluation evaluation = scene.evaluate(frame);
+        BOOST_CHECK(evaluation.pose(*camera).lens.valid());
+        BOOST_CHECK(evaluation.pose(*light).emission.valid());
+    }
+}
+
 BOOST_AUTO_TEST_CASE(scene_pending_edit_test) {
     v3d::editor::scene::Scene scene;
     const boost::shared_ptr<v3d::editor::scene::item::Light> light = boost::make_shared<v3d::editor::scene::item::Light>();

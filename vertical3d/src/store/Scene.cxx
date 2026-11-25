@@ -32,6 +32,7 @@
 #include <initializer_list>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -675,8 +676,14 @@ bool Scene::read(const std::string& path, scene::Scene* scene) {
     // the scene is replaced only once the whole document is understood
     scene->clear();
     std::map<std::int64_t, unsigned int> ids;
+    // a name another item already holds is made unique as the item is added
+    std::set<std::int64_t> renamed;
     for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
+        const std::string read = item->name();
         ids[item->documentId()] = scene->add(item);
+        if (item->name() != read) {
+            renamed.insert(item->documentId());
+        }
     }
     for (const auto& [child, parent] : loaded.parents) {
         scene->parent(ids.at(child), ids.at(parent));
@@ -692,13 +699,15 @@ bool Scene::read(const std::string& path, scene::Scene* scene) {
     scene->length(loaded.length);
     scene->frame(loaded.timeline.frame);
 
-    // the document holds what was just read, so the next write to it starts from here
+    // the document holds what was just read, so the next write to it starts from here. A renamed
+    // item's row holds its old name, so it is held as no item, and the next write rewrites it
     path_ = path;
     saved_.clear();
     std::int64_t position = 0;
     for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
         const auto above = loaded.parents.find(item->documentId());
-        saved_[item->documentId()] = Saved{ .item = item, .revision = item->revision(), .position = position++,
+        const boost::weak_ptr<scene::item::Item> held = renamed.contains(item->documentId()) ? boost::weak_ptr<scene::item::Item>() : item;
+        saved_[item->documentId()] = Saved{ .item = held, .revision = item->revision(), .position = position++,
             .parent = above == loaded.parents.end() ? 0 : above->second };
     }
     logger_->get()->info("read {} items from {}", scene->count(), path);

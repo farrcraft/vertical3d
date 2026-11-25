@@ -736,7 +736,7 @@ void Controller::openSearch() {
     }
     std::vector<control::CommandSearch::Entry> entries = control::CommandSearch::catalogue(bars);
     for (control::CommandSearch::Entry& entry : entries) {
-        entry.shortcut = shell_.screen()->shortcut(v3d::event::Event(entry.command));
+        entry.shortcut = shell_.screen()->shortcut(entry.command);
     }
     search_->open(entries);
 }
@@ -744,10 +744,10 @@ void Controller::openSearch() {
 /**
  **/
 void Controller::runSearch() {
-    const std::optional<std::string> command = search_->chosen();
+    const std::optional<v3d::event::Event> command = search_->chosen();
     search_->close();
-    if (command && !commands().invoke(v3d::event::Event(*command))) {
-        context_.refuse("nothing runs " + *command);
+    if (command && !commands().invoke(*command)) {
+        context_.refuse("nothing runs " + command->str());
     }
 }
 

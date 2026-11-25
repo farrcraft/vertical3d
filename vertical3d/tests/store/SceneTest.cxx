@@ -516,6 +516,39 @@ BOOST_AUTO_TEST_CASE(store_reads_then_writes_only_the_changes_test) {
     BOOST_CHECK_EQUAL(store.written().rows, 1U);
 }
 
+BOOST_AUTO_TEST_CASE(store_a_name_made_unique_on_read_is_written_test) {
+    const Scratch scratch("unique_on_read");
+    {
+        // two items of one name, as an item renamed in place holds until its edit ends
+        v3d::editor::scene::Scene scene;
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> first = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> second = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+        first->name("Cube");
+        second->name("Box");
+        scene.add(first);
+        scene.add(second);
+        second->name("Cube");
+        v3d::editor::store::Scene writer(logger());
+        BOOST_REQUIRE(writer.write(scratch.path(), scene));
+    }
+
+    v3d::editor::store::Scene store(logger());
+    v3d::editor::scene::Scene scene;
+    BOOST_REQUIRE(store.read(scratch.path(), &scene));
+    BOOST_REQUIRE_EQUAL(scene.items().size(), 2U);
+    BOOST_CHECK_EQUAL(scene.items()[1]->name(), "Cube.001");
+    // the first gives its name up, so the second would take it back from a row the read left
+    scene.items()[0]->name("Ball");
+    BOOST_REQUIRE(store.write(scratch.path(), scene));
+
+    v3d::editor::scene::Scene read;
+    v3d::editor::store::Scene reader(logger());
+    BOOST_REQUIRE(reader.read(scratch.path(), &read));
+    BOOST_REQUIRE_EQUAL(read.items().size(), 2U);
+    BOOST_CHECK_EQUAL(read.items()[0]->name(), "Ball");
+    BOOST_CHECK_EQUAL(read.items()[1]->name(), "Cube.001");
+}
+
 BOOST_AUTO_TEST_CASE(store_writes_another_document_whole_test) {
     const Scratch first("whole_first");
     const Scratch second("whole_second");

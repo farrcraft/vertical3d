@@ -5,7 +5,9 @@
 
 #include "Camera.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "Item.h"
 
@@ -17,6 +19,20 @@ bool Camera::Lens::valid() const {
     constexpr float straightAngle = 180.0F;
     return std::isfinite(fov) && std::isfinite(extent) && std::isfinite(clipping.x) && std::isfinite(clipping.y) &&
         fov > 0.0F && fov < straightAngle && extent > 0.0F && clipping.x > 0.0F && clipping.y > clipping.x;
+}
+
+/**
+ **/
+Camera::Lens Camera::Lens::clamped() const {
+    constexpr float straightAngle = 180.0F;
+    const float least = std::numeric_limits<float>::min();
+    const auto finite = [](float value, float fallback) { return std::isfinite(value) ? value : fallback; };
+    Lens made = *this;
+    made.fov = std::clamp(finite(fov, defaultFov), least, std::nextafter(straightAngle, 0.0F));
+    made.extent = std::max(finite(extent, 1.0F), least);
+    made.clipping.x = std::clamp(finite(clipping.x, defaultNear), least, std::numeric_limits<float>::max() / 2.0F);
+    made.clipping.y = std::max(finite(clipping.y, defaultFar), std::nextafter(made.clipping.x, std::numeric_limits<float>::max()));
+    return made;
 }
 
 /**

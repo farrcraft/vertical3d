@@ -17,9 +17,11 @@
 #include <api/event/State.h>
 #include <api/event/Type.h>
 #include <api/event/kind/WindowResize.h>
+#include <api/input/KeyState.h>
 #include <api/log/Logger.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
@@ -460,6 +462,33 @@ BOOST_AUTO_TEST_CASE(engine_taken_event_is_not_mapped_test) {
 
     BOOST_CHECK_EQUAL(engine.offered().size(), 1U);
     BOOST_CHECK_EQUAL(recorder.events_.size(), 0U);
+}
+
+/**
+ * A key pressed before the app took the input is released through the bindings even when the
+ * app consumes the release, so it does not stay held. A release of a key the devices never saw
+ * pressed goes no further.
+ **/
+BOOST_AUTO_TEST_CASE(engine_a_taken_release_of_a_held_key_is_mapped_test) {
+    TestEngine engine(appPath("good"), boundFeature);
+    BOOST_REQUIRE(engine.initialize());
+
+    Recorder recorder;
+    engine.dispatcher()->sink<v3d::event::Event>().connect<&Recorder::handle>(recorder);
+
+    engine.offer(keyDown(SDLK_W));
+    BOOST_REQUIRE(engine.keys());
+    BOOST_CHECK(engine.keys()->held("w"));
+    const std::size_t pressed = recorder.events_.size();
+
+    engine.take(true);
+    engine.offer(keyUp(SDLK_W));
+    BOOST_CHECK(!engine.keys()->held("w"));
+    BOOST_CHECK_GT(recorder.events_.size(), pressed);
+
+    const std::size_t released = recorder.events_.size();
+    engine.offer(keyUp(SDLK_W));
+    BOOST_CHECK_EQUAL(recorder.events_.size(), released);
 }
 
 /**

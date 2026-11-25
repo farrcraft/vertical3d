@@ -385,7 +385,8 @@ void PropertiesEditor::begin(const boost::shared_ptr<scene::item::Item>& item, c
         finish();
     }
     if (!pending_) {
-        pending_ = Pending{ .scene = scene_, .item = item, .before = command::Edit::of(*item), .what = what };
+        pending_ = Pending{ .scene = scene_, .item = item, .before = command::Edit::of(*item), .what = what,
+            .clears = history_ ? history_->clears() : 0 };
     }
 }
 
@@ -393,6 +394,10 @@ void PropertiesEditor::begin(const boost::shared_ptr<scene::item::Item>& item, c
  **/
 void PropertiesEditor::finish() {
     if (!pending_) {
+        return;
+    }
+    if (history_ && history_->clears() != pending_->clears) {
+        pending_.reset();
         return;
     }
     // a name is free to match another while it is typed, and is made unique when the edit ends

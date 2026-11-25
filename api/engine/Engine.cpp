@@ -486,8 +486,10 @@ bool Engine::render() {
  **/
 void Engine::route(const SDL_Event& event) {
     // the app sees the event first, because its ui draws over the scene and the cursor
-    // points at the ui first. An event the app consumes never reaches the bindings
-    if (!onEvent(event) && devices_ && devices_->filterEvent(event)) {
+    // points at the ui first. An event the app consumes never reaches the bindings, but for
+    // the release of a key or button the devices hold, which would otherwise stay held
+    const bool consumed = onEvent(event);
+    if (devices_ && (consumed ? devices_->release(event) : devices_->filterEvent(event))) {
         return;
     }
     // quit, resize and focus are window events rather than input, so the engine handles

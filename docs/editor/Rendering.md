@@ -75,7 +75,9 @@ file stands between the render and its picture.
   camera's distant light. Every instance is two-sided, as RI's default `Sides` is, since the
   export names none.
 - **Each object is named after its item**, and kept by its kind and name from one render to the
-  next. A curve's second run is its name and `2`, and the camera's light is `camera light`.
+  next. A name its kind already holds gets a number after it, from `2`, in the order the walk
+  meets them, as moya's RIB client numbers it. A curve's second run is then its name and `2`,
+  and a mesh named that way after it gets its own instance. The camera's light is `camera light`.
 - **An update sets only what changed.** A parameter is set when its value differs from the one
   set before, so moving one item sets its instance's transformation alone. An object no item
   makes any more is removed. An update that changes nothing commits nothing.

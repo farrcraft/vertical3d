@@ -114,13 +114,15 @@ class PropertiesEditor final {
     static bool valid(const scene::item::Item& item, const command::Edit::Values& values);
 
     /**
-     * An edit that has begun and not ended: the item, and its values when it began.
+     * An edit that has begun and not ended: the item, its values when it began, and how many
+     * times the history had been cleared then.
      **/
     struct Pending final {
         boost::shared_ptr<scene::Scene> scene;  /**< the scene the item is in, where auto key sets its key **/
         boost::shared_ptr<scene::item::Item> item;
         command::Edit::Values before;
         std::string what;   /**< the name of the change, such as "rename" **/
+        std::size_t clears = 0;
     };
 
     /**
@@ -187,7 +189,9 @@ class PropertiesEditor final {
     void begin(const boost::shared_ptr<scene::item::Item>& item, const std::string& what);
 
     /**
-     * Record the edit that has ended, if it changed anything.
+     * Record the edit that has ended, if it changed anything. An edit begun before the history
+     * was cleared, as opening a project clears it, was made to the scene that was replaced, and
+     * is dropped.
      **/
     void finish();
 

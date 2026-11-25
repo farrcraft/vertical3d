@@ -41,6 +41,9 @@ namespace v3d::editor::render {
  *
  * **An update changes only what moved.** Each object is kept by its kind and name, which come
  * from the item, and a parameter is set only when its value differs from the one set before.
+ * A name its kind already holds in the update gets a number after it, in the order the walk meets
+ * them, as moya's RIB client numbers it. Each run of a curve after the first, and a mesh named as
+ * one of them, then each keep an instance of their own.
  * Moving one item sets its instance's transformation alone. An object no item makes any more is
  * removed. An update that changes anything commits once.
  **/
@@ -94,6 +97,12 @@ class SceneTranslator final {
 
     /** The object of a kind and name, made the first time an update asks for it. **/
     v3d::moya::scene::Handle object(const std::string& kind, const std::string& name);
+
+    /**
+     * @return a name no object of a kind holds in this update: the one given, or it with a number
+     *         after it, from 2
+     **/
+    std::string unique(const std::string& kind, const std::string& base) const;
 
     /** Set a parameter when its value differs from the one set before. **/
     void put(const v3d::moya::scene::Handle& object, const std::string& parameter, const v3d::moya::scene::Value& value);

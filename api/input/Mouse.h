@@ -33,6 +33,10 @@ class Mouse : public Device {
     bool handleEvent(const SDL_Event& event) override;
 
     /**
+     **/
+    bool holds(const SDL_Event& event) const override;
+
+    /**
      * The cursor position and held buttons, as of the last event handled.
      **/
     const MouseState& state() const;

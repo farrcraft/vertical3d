@@ -101,6 +101,13 @@ void Stack::clear() noexcept {
     done_.clear();
     undone_.clear();
     saved_ = 0;
+    clears_++;
+}
+
+/**
+ **/
+std::size_t Stack::clears() const noexcept {
+    return clears_;
 }
 
 /**

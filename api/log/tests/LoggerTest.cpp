@@ -7,11 +7,15 @@
 
 #include <spdlog/spdlog.h>
 
+#include <cstddef>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <latch>
 #include <memory>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/test/unit_test.hpp>
@@ -41,6 +45,38 @@ BOOST_AUTO_TEST_CASE(logger_second_instance_shares_the_first_test) {
     const v3d::log::Logger second;
 
     BOOST_TEST(first.get().get() == second.get().get());
+}
+
+/**
+ * Threads that make the first Logger at once all get the one log, and none of them throws.
+ **/
+BOOST_AUTO_TEST_CASE(logger_made_on_threads_at_once_is_one_log_test) {
+    constexpr std::size_t kThreads = 8;
+    constexpr int kRounds = 50;
+    for (int round = 0; round < kRounds; round++) {
+        spdlog::drop_all();
+        std::latch ready(kThreads);
+        std::vector<std::shared_ptr<spdlog::logger>> made(kThreads);
+        std::vector<int> threw(kThreads, 0);
+        {
+            std::vector<std::jthread> threads;
+            threads.reserve(kThreads);
+            for (std::size_t index = 0; index < kThreads; index++) {
+                threads.emplace_back([&ready, &made, &threw, index]() {
+                    ready.arrive_and_wait();
+                    try {
+                        made[index] = v3d::log::Logger().get();
+                    } catch (...) {
+                        threw[index] = 1;
+                    }
+                });
+            }
+        }
+        for (std::size_t index = 0; index < kThreads; index++) {
+            BOOST_REQUIRE_EQUAL(threw[index], 0);
+            BOOST_REQUIRE(made[index] == made.front());
+        }
+    }
 }
 
 /**

@@ -60,7 +60,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [8](#step-8--windows-and-the-device) | Windows and the device | `api/render`, `api/ui/shell`, `demos/voxel`, `vertical3d/src/view` | R-D2 to R-D4, A-D1 | done |
 | [9](#step-9--the-uis-held-items-and-menus) | The ui's held items and menus | `api/ui` | U-D1 to U-D6 | done |
 | [10](#step-10--moyas-and-ribs-other-defects) | moya's and rib's other defects | `moya`, `api/rib` | MS-D4 to MS-D7, MR-D2 to MR-D5 | done |
-| [11](#step-11--the-editors-and-the-engines-other-defects) | The editor's and the engine's other defects | `vertical3d/src`, `api/engine`, `api/log` | EA-D2, EA-D4, EV-D4, EV-D6, EV-D7, A-D2, A-D3 | open |
+| [11](#step-11--the-editors-and-the-engines-other-defects) | The editor's and the engine's other defects | `vertical3d/src`, `api/engine`, `api/log` | EA-D2, EA-D4, EV-D4, EV-D6, EV-D7, A-D2, A-D3 | done |
 | [12](#step-12--failures-reported-by-the-record) | Failures reported by the record | the tree | X3 | open |
 | [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | open |
 | [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | open |
@@ -390,6 +390,21 @@ session's growing passes count only once they add up to a whole pass.
   range.
 * **A-D2.** Confirmed first. If it holds, a key release always reaches the input devices.
 * **A-D3.** The first logger is made once, whichever thread asks first.
+
+**State: done.** A search entry holds its item's whole event, data included, and is told from
+another by its command and its data. Each of a scene's cameras is then listed, and runs with its
+own. EA-D4 is confirmed: opening a project clears the history in place, and the next draw ended
+the open edit into the new history. `Stack::clears()` counts the clears, and an edit begun
+before one is dropped. For EV-D4 the translator numbers a name its kind already holds in an
+update, in the order the walk meets them, as moya's RIB client does, so the two paths still
+describe alike. A read marks an item that the scene renamed as unsaved, so the next write
+rewrites its row. EV-D7 is confirmed: curves keyed at different frames can cross between keys,
+so a lens's far distance falls inside its near one. The evaluation clamps the posed lens and
+emission through `Lens::clamped()` and `Emission::clamped()`. A-D2 is confirmed: a key pressed
+before the ui took the input stayed held in `KeyState`. A release the app consumes now reaches
+the device that holds its key or button, and the command bound to it. A release no device holds
+goes no further. For A-D3, one lock covers looking up and making the log, in `open()` as in the
+constructor.
 
 ### Step 12 — Failures reported by the record
 

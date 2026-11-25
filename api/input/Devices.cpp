@@ -65,4 +65,15 @@ bool Devices::filterEvent(const SDL_Event& event) {
     return false;
 }
 
+/**
+ **/
+bool Devices::release(const SDL_Event& event) {
+    for (const auto& device : devices_) {
+        if (device->holds(event)) {
+            return device->handleEvent(event);
+        }
+    }
+    return false;
+}
+
 };  // namespace v3d::input

@@ -144,6 +144,27 @@ BOOST_AUTO_TEST_CASE(translator_a_scene_of_every_kind_describes_as_the_rib_expor
     BOOST_TEST(direct.find("curves \"" + hair->name() + " 2\"") != std::string::npos);
 }
 
+BOOST_AUTO_TEST_CASE(translator_a_name_its_kind_holds_is_numbered_test) {
+    // a curve of two runs names its second run's instance "Wire 2", as a mesh is named here
+    scene::Scene editor;
+    const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
+    const std::vector<glm::vec3> points{ { 0, 0, 0 }, { 1, 1, 0 }, { 2, 0, 0 } };
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::CatmullRom{ points } }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ points }, .closed = true }).empty());
+    const boost::shared_ptr<scene::item::Curve> wire = boost::make_shared<scene::item::Curve>(curves);
+    wire->name("Wire");
+    wire->style({ .renders = true, .width = 0.25F });
+    editor.add(wire);
+    const boost::shared_ptr<scene::item::Mesh> mesh = boost::make_shared<scene::item::Mesh>(v3d::brep::cube());
+    mesh->name("Wire 2");
+    editor.add(mesh);
+
+    const std::string direct = translated(editor);
+    BOOST_TEST(direct == exported(editor));
+    BOOST_TEST(direct.find("instance \"Wire 2\"") != std::string::npos);
+    BOOST_TEST(direct.find("instance \"Wire 2 2\"") != std::string::npos);
+}
+
 BOOST_AUTO_TEST_CASE(translator_moving_one_item_sets_its_instance_alone_test) {
     scene::Scene editor;
     const boost::shared_ptr<scene::item::Mesh> moved = boost::make_shared<scene::item::Mesh>(v3d::brep::cube());

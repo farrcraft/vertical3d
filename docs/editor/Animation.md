@@ -55,6 +55,9 @@ own values, and playback moves no revision.
   from one, so it never changes the frame the user is on.
 - A keyed property takes its curve's value at the frame. Every other property takes its item's
   value.
+- A lens and an emission are then moved into their ranges, as `Lens::valid()` and
+  `Emission::valid()` state them. Each key is valid, but curves keyed at different frames can
+  cross between their keys, such as a far distance that passes inside the near one.
 
 **An edit to a keyed property is pending until the frame is set.** A keyed property whose value
 in its item has changed since the frame was last set, or since the item was added, shows that

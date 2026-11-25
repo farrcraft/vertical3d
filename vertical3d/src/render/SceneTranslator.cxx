@@ -93,7 +93,7 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Mesh>& it
     for (v3d::brep::Index vertex = 0; vertex < mesh.vertexCount(); vertex++) {
         points.push_back(mesh.vertex(vertex)->point());
     }
-    const moya::Handle prototype = translator_->object("mesh", item->name());
+    const moya::Handle prototype = translator_->object("mesh", translator_->unique("mesh", item->name()));
     translator_->put(prototype, "P", moya::Value::points(points));
     translator_->put(prototype, "vertices", moya::Value::integers(counts));
     translator_->put(prototype, "indices", moya::Value::integers(indices));
@@ -141,15 +141,14 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Curve>& c
             vertices.push_back(static_cast<std::int32_t>(each.points.size()));
             points.insert(points.end(), each.points.begin(), each.points.end());
         }
-        const std::string name = run == 0 ? curve->name() : curve->name() + " " + std::to_string(run + 1);
-        const moya::Handle prototype = translator_->object("curves", name);
+        const moya::Handle prototype = translator_->object("curves", translator_->unique("curves", curve->name()));
         translator_->put(prototype, "P", moya::Value::points(points));
         translator_->put(prototype, "vertices", moya::Value::integers(vertices));
         translator_->put(prototype, "type", moya::Value::string(first.basis == v3d::curve::Basis::Linear ? "linear" : "cubic"));
         translator_->put(prototype, "wrap", moya::Value::string(first.periodic ? "periodic" : "nonperiodic"));
         translator_->put(prototype, "basis", moya::Value::string(bases_.back()));
         translator_->put(prototype, "constantWidth", moya::Value::number(curve->style().width));
-        place(prototype, name, placed);
+        place(prototype, curve->name(), placed);
     }
 }
 
@@ -165,7 +164,7 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Light>& l
     const glm::vec3 to = from + (emission.type == scene::item::Light::Type::Point ? glm::vec3(0.0F, 0.0F, 1.0F) :
         scene::orientation(placed.world) * glm::vec3(0.0F, 0.0F, 1.0F));
     const std::string kind = emission.type == scene::item::Light::Type::Distant ? "distantLight" : "sphereLight";
-    const moya::Handle made = translator_->object(kind, light->name());
+    const moya::Handle made = translator_->object(kind, translator_->unique(kind, light->name()));
     translator_->put(made, "transform", moya::Value::matrix(moya::aimed(from, to)));
     translator_->put(made, "colour", moya::Value::colour(emission.colour));
     if (emission.type == scene::item::Light::Type::Distant) {
@@ -195,7 +194,7 @@ void SceneTranslator::Walk::leave(const boost::shared_ptr<scene::item::Item>& it
 }
 
 void SceneTranslator::Walk::place(const moya::Handle& prototype, const std::string& name, const scene::Placed& placed) {
-    const moya::Handle instance = translator_->object("instance", name);
+    const moya::Handle instance = translator_->object("instance", translator_->unique("instance", name));
     translator_->put(instance, "prototype", moya::Value::handle(prototype));
     translator_->put(instance, "transform", moya::Value::matrix(placed.world));
     translator_->put(instance, "material", moya::Value::handle(translator_->material()));
@@ -217,6 +216,15 @@ v3d::moya::scene::Handle SceneTranslator::object(const std::string& kind, const 
     objects_[key] = made;
     changed_ = true;
     return made;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the kind, then the name, as in object()
+std::string SceneTranslator::unique(const std::string& kind, const std::string& base) const {
+    std::string name = base;
+    for (unsigned int again = 2; seen_.contains({ kind, name }); ++again) {
+        name = base + " " + std::to_string(again);
+    }
+    return name;
 }
 
 void SceneTranslator::reset(const v3d::moya::scene::Handle& object, const std::string& parameter) {

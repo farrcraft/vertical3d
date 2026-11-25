@@ -218,10 +218,11 @@ of the commands that match it. `CommandSearch` in `src/control/` drives the `sea
 of `data/vgui.json`.
 
 - **What it searches.** Every item of the editor's menu bar and of the active area's header that
-  sends a command, under its menu path, such as `Create > Poly > Cube`. A command on two menus is
-  listed once, from the menu bar. A held command, such as a camera move's modifier, and a dialog's
-  own buttons are on no menu and are not searched. Each row ends with the command's shortcut, the
-  one its menu item shows.
+  sends a command, under its menu path, such as `Create > Poly > Cube`. A command on two menus
+  with the same data is listed once, from the menu bar. Items that send one command with different
+  data, such as the View menu's scene cameras, are each listed. A held command, such as a camera
+  move's modifier, and a dialog's own buttons are on no menu and are not searched. Each row ends
+  with the command's shortcut, the one its menu item shows.
 - **Matching.** The query is words, matched without regard to case, and each has to be in the
   path. Commands whose own label begins with the first word come first, then those where every
   word begins a word of the path, then the rest, each in menu order. An empty query lists every
@@ -230,8 +231,8 @@ of `data/vgui.json`.
   choice, wrapping at either end. Enter, or a click on a row, takes the search down and runs the
   command (`search::run`). Escape takes it down and runs nothing.
 
-A command run from the search carries no data, so an area's command acts on the active area,
-as a key's does.
+A command run from the search carries its menu item's data, as a click on the item would. The
+only area header searched is the active area's, so an area's command acts on the active area.
 
 ## Tools
 
