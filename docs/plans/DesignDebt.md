@@ -451,6 +451,12 @@ where they expected the throw. Every other suite passes unchanged.
 is the source, the line and the column. `describe()` writes it as one line, and `fail()` makes the
 `std::unexpected` a call returns. Types.md states the type, and Conventions.md names it.
 
+12b is done. `failures.ts` reports the two shapes, as `problem-out` and `logged-failure`, and runs
+before each commit and in CI. The branch already adds eight such lines, in `font::texture`, rib's
+reader, the ui's component reader, moya's IES reader and its shading document. Those files are
+on the gate's list `OLD_WAY`, and the part that moves each file removes its entry: 12e for the
+font, 12g for the ui, and 12h for rib and moya.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

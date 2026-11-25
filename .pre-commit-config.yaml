@@ -111,6 +111,12 @@ repos:
     language: system
     pass_filenames: false
     files: \.(h|cpp|cxx)$|^scripts/
+  - id: failures
+    name: failures.ts
+    entry: node scripts/failures.ts
+    language: system
+    pass_filenames: false
+    files: \.(h|cpp|cxx)$|^scripts/
   - id: changelog
     name: changelog.ts
     entry: node scripts/changelog.ts

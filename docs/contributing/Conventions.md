@@ -433,6 +433,12 @@ A RIB handler that refuses a request returns the reason, and the reader stops th
 it with the place in the file. A command the editor runs returns its outcome, and a script sees a
 failed command as an error.
 
+`node scripts/failures.ts` checks the lines a change adds. It reports a `std::string` pointer or
+non-const reference parameter named for a problem, such as `problem`, `error` or `reason`. It
+also reports a return of false, null, `std::nullopt` or `{}` in the same block as a logger's
+`error()` or `critical()`. Both checks read text, not types, so a reason passed under another
+name or logged through a helper is missed. The script's header lists what it cannot see.
+
 Background: [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md)
 
 ## Boundary input

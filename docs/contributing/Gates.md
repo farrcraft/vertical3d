@@ -33,6 +33,7 @@ document for its subject, which the table links to.
 | `changelog.ts` | A change to what a release ships adds its entry to `CHANGELOG.md` | Changed files | [Releasing.md](Releasing.md#the-changelog) |
 | `prose.ts` | The writing rules | Added lines | [Conventions.md](Conventions.md#writing), [Linting.md](Linting.md#prose) |
 | `boundary.ts` | Boundary input converted without a check | Added lines | [Conventions.md](Conventions.md#boundary-input) |
+| `failures.ts` | A failure reported outside the value the call returns: a string out-parameter that carries a problem, or a false or null returned where an error is logged | Added lines | [Conventions.md](Conventions.md#failures) |
 | `failsfirst.ts` | Each test case a change adds fails without the change | Added cases | [Testing.md](Testing.md#checking-that-a-new-test-fails-first) |
 | `commentsonly.ts` | A change meant to touch only comments moved no code | Changed files | [Linting.md](Linting.md#comments-only) |
 
