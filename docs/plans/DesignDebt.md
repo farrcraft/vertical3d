@@ -497,6 +497,12 @@ tetris's `GameBoard.cxx` are on `OLD_WAY` until 12e, and the shell's `Shell.cpp`
 model's albedo that does not load is still drawn white with a warning, which lacks the reason until
 12f.
 
+animation is done, and with it 12c: `Curve`, `Track` and `SpriteClip` each have a `validate()`
+that returns why keys or frames cannot make one, naming the key or frame. Their constructors
+throw for what `validate()` refuses, so a caller holding a file's keys checks first. The editor's
+import leaves out keys it refuses with a note giving the reason, and its store passes the reason
+on in its problem string until 12j.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

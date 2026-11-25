@@ -70,19 +70,23 @@ an in and an out slope, in value per frame.
   An offset that is not finite moves nothing.
 - `slopes(frame, { .in, .out })` gives the key on that frame slopes of its own, and it stops being
   automatic. Slopes that are not finite change nothing.
-- Construction throws for keys that are not finite or do not rise in frame.
+- `Curve::validate(keys)` returns the reason keys cannot make a curve: a key that is not finite,
+  or keys that do not rise in frame. The reason names the key. Construction throws for keys
+  `validate()` refuses, so keys read from a file are checked with `validate()` first.
 
 ### SpriteClip and Track
 
 - `SpriteClip` holds its frames as resolved uv pairs, not region names. Build it from the sprite
   sheet when the sheet loads, and build it again when the sheet reloads. `frame(time)` returns
-  the frame showing at an unwrapped time. Construction throws for no frames or a frame with no
-  duration.
+  the frame showing at an unwrapped time. `SpriteClip::validate(frames)` returns the reason
+  frames cannot make a clip: there are none, or one has no duration. Construction throws for
+  frames it refuses.
 - `Track<T>` takes keys in rising time. A time that is not finite reads as the first key.
   Without a period it holds the first key before it and the last after it. With a period it
   wraps, and the last key blends into the first, so a day cycle needs no repeated key at
-  midnight. `T` is anything `glm::mix` accepts. Construction throws for no keys, keys out of
-  order, or a key outside the period.
+  midnight. `T` is anything `glm::mix` accepts. `Track<T>::validate(keys, period)` returns the
+  reason keys cannot make a track: there are none, they are out of order, or one lies outside
+  the period. Construction throws for keys it refuses.
 
 Background: [ADR-0070](../adr/scene/0070-animation-cpu-sampling-playback-on-the-fixed-step.md)
 

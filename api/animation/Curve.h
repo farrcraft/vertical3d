@@ -5,8 +5,11 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <vector>
 
 namespace v3d::animation {
@@ -68,8 +71,15 @@ class Curve final {
     Curve();
 
     /**
+     * Whether keys make a curve, for a caller holding keys it did not make, such as a file's.
+     *
+     * @return nothing, or why not: a key is not finite, or the keys do not rise in frame
+     **/
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> validate(const std::vector<Key>& keys);
+
+    /**
      * @param keys in rising frame, each finite. The slopes of the automatic ones are worked out
-     * @throw std::invalid_argument for keys out of order or not finite
+     * @throw std::invalid_argument for keys validate() refuses
      **/
     explicit Curve(const std::vector<Key>& keys);
 

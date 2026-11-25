@@ -19,6 +19,7 @@
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/type/Failure.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -33,8 +34,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -307,12 +308,11 @@ void Importer::addChannel(const interchange::Channel& channel, std::size_t item)
         if (keys[axis].empty()) {
             continue;
         }
-        try {
-            import_.curves[item][std::string(part) + AXES[axis]] = v3d::animation::Curve(keys[axis]);
-        } catch (const std::invalid_argument&) {
-            import_.notes.push_back("node " + scene_.nodes[channel.node].name + " has keys out of order, which are left out");
+        if (const std::expected<void, v3d::type::Failure> valid = v3d::animation::Curve::validate(keys[axis]); !valid) {
+            import_.notes.push_back("the keys of node " + scene_.nodes[channel.node].name + " are left out, because " + valid.error().reason);
             return;
         }
+        import_.curves[item][std::string(part) + AXES[axis]] = v3d::animation::Curve(keys[axis]);
     }
 }
 

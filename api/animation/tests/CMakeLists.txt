@@ -7,4 +7,4 @@ v3d_add_test(animation
 	"SpriteClipTest.cxx"
 	"TrackTest.cxx")
 
-target_link_libraries(v3dtest_animation PRIVATE v3dlib_animation)
+target_link_libraries(v3dtest_animation PRIVATE v3dlib_animation v3dlib_type)

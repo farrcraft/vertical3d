@@ -4,7 +4,9 @@
  */
 
 #include <api/animation/SpriteClip.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <stdexcept>
 #include <vector>
 
@@ -84,6 +86,23 @@ BOOST_AUTO_TEST_CASE(sprite_clip_refuses_what_it_cannot_show_test) {
     std::vector<SpriteClip::Frame> frames = strip();
     frames[1].duration = 0.0F;
     BOOST_CHECK_THROW(SpriteClip(frames, true), std::invalid_argument);
+}
+
+/**
+ * Frames a clip refuses are refused with the reason, naming the frame, before any clip is made.
+ **/
+BOOST_AUTO_TEST_CASE(sprite_clip_says_why_it_refuses_frames_test) {
+    const std::expected<void, v3d::type::Failure> none = SpriteClip::validate({});
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, "a sprite clip needs at least one frame");
+
+    std::vector<SpriteClip::Frame> frames = strip();
+    frames[1].duration = 0.0F;
+    const std::expected<void, v3d::type::Failure> unseen = SpriteClip::validate(frames);
+    BOOST_REQUIRE(!unseen);
+    BOOST_CHECK_EQUAL(unseen.error().reason, "the frame at index 1 is never shown, since its duration is not positive");
+
+    BOOST_CHECK(SpriteClip::validate(strip()).has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

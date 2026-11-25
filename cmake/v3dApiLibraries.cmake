@@ -23,7 +23,7 @@ set(V3D_API_LIBRARIES
 # unconditionally.
 
 set(V3D_API_animation_PATH "animation")
-set(V3D_API_animation_REQUIRES)
+set(V3D_API_animation_REQUIRES type)
 set(V3D_API_animation_PACKAGES glm)
 
 set(V3D_API_asset_PATH "asset")

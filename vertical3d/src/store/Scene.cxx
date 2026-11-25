@@ -12,6 +12,7 @@
 #include <api/database/Transaction.h>
 #include <api/log/Logger.h>
 #include <api/animation/Curve.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -29,12 +30,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <initializer_list>
 #include <map>
 #include <optional>
 #include <set>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -367,12 +368,11 @@ bool decodeKeys(std::span<const std::byte> bytes, std::int64_t count, v3d::anima
         key.automatic = automatic == 1;
         keys.push_back(key);
     }
-    try {
-        *curve = v3d::animation::Curve(keys);
-    } catch (const std::invalid_argument&) {
-        *problem = "its keys are not finite or do not rise in frame";
+    if (const std::expected<void, v3d::type::Failure> valid = v3d::animation::Curve::validate(keys); !valid) {
+        *problem = valid.error().reason;
         return false;
     }
+    *curve = v3d::animation::Curve(keys);
     return true;
 }
 

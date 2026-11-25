@@ -5,10 +5,14 @@
 
 #include "Curve.h"
 
+#include <api/type/Failure.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace v3d::animation {
@@ -20,16 +24,25 @@ Curve::Curve() {
 
 /**
  **/
+std::expected<void, v3d::type::Failure> Curve::validate(const std::vector<Key>& keys) {
+    for (std::size_t index = 0; index < keys.size(); index++) {
+        const Key& key = keys[index];
+        if (!std::isfinite(key.frame) || !std::isfinite(key.value) || !std::isfinite(key.in) || !std::isfinite(key.out)) {
+            return v3d::type::fail("the key at index " + std::to_string(index) + " is not finite");
+        }
+        if (index > 0 && !(keys[index - 1].frame + SAME_FRAME < key.frame)) {
+            return v3d::type::fail("the key at index " + std::to_string(index) + " does not come after the one before it");
+        }
+    }
+    return {};
+}
+
+/**
+ **/
 Curve::Curve(const std::vector<Key>& keys) :
     keys_(keys) {
-    for (std::size_t index = 0; index < keys_.size(); index++) {
-        const Key& key = keys_[index];
-        if (!std::isfinite(key.frame) || !std::isfinite(key.value) || !std::isfinite(key.in) || !std::isfinite(key.out)) {
-            throw std::invalid_argument("a curve's keys must be finite");
-        }
-        if (index > 0 && !(keys_[index - 1].frame + SAME_FRAME < key.frame)) {
-            throw std::invalid_argument("a curve's keys must rise in frame");
-        }
+    if (const std::expected<void, v3d::type::Failure> valid = validate(keys_); !valid) {
+        throw std::invalid_argument(valid.error().reason);
     }
     smooth();
 }

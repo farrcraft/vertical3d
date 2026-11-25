@@ -4,8 +4,10 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/type/Failure.h>
 
 #include <cmath>
+#include <expected>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -179,6 +181,22 @@ BOOST_AUTO_TEST_CASE(curve_rejects_bad_keys_test) {
     BOOST_CHECK_THROW(Curve({ { .frame = 1.0F, .value = std::numeric_limits<float>::infinity() } }),
         std::invalid_argument);
     BOOST_CHECK_NO_THROW(Curve(std::vector<Curve::Key>{}));
+}
+
+/**
+ * Keys a curve refuses are refused with the reason, naming the key, before any curve is made.
+ **/
+BOOST_AUTO_TEST_CASE(curve_says_why_it_refuses_keys_test) {
+    const std::expected<void, v3d::type::Failure> backwards = Curve::validate({ { .frame = 1.0F }, { .frame = 3.0F }, { .frame = 2.0F } });
+    BOOST_REQUIRE(!backwards);
+    BOOST_CHECK_EQUAL(backwards.error().reason, "the key at index 2 does not come after the one before it");
+
+    const std::expected<void, v3d::type::Failure> infinite =
+        Curve::validate({ { .frame = 1.0F, .value = std::numeric_limits<float>::infinity() } });
+    BOOST_REQUIRE(!infinite);
+    BOOST_CHECK_EQUAL(infinite.error().reason, "the key at index 0 is not finite");
+
+    BOOST_CHECK(Curve::validate({ { .frame = 1.0F }, { .frame = 2.0F } }).has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

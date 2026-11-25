@@ -4,8 +4,10 @@
  */
 
 #include <api/animation/Track.h>
+#include <api/type/Failure.h>
 
 #include <cmath>
+#include <expected>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -84,6 +86,21 @@ BOOST_AUTO_TEST_CASE(track_refuses_keys_it_cannot_sample_test) {
     BOOST_CHECK_THROW(Track<float>({{1.0F, 0.0F}, {1.0F, 1.0F}}), std::invalid_argument);
     BOOST_CHECK_THROW(Track<float>({{2.0F, 0.0F}, {1.0F, 1.0F}}), std::invalid_argument);
     BOOST_CHECK_THROW(Track<float>({{0.0F, 0.0F}, {24.0F, 1.0F}}, 24.0F), std::invalid_argument);
+}
+
+/**
+ * Keys a track refuses are refused with the reason, naming the key, before any track is made.
+ **/
+BOOST_AUTO_TEST_CASE(track_says_why_it_refuses_keys_test) {
+    const std::expected<void, v3d::type::Failure> none = Track<float>::validate({});
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, "a track needs at least one key");
+
+    const std::expected<void, v3d::type::Failure> outside = Track<float>::validate({{0.0F, 0.0F}, {24.0F, 1.0F}}, 24.0F);
+    BOOST_REQUIRE(!outside);
+    BOOST_CHECK_EQUAL(outside.error().reason, "the key at index 1 lies outside the track's period");
+
+    BOOST_CHECK(Track<float>::validate({{0.0F, 0.0F}, {12.0F, 1.0F}}, 24.0F).has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -10,8 +10,9 @@ v3d_add_api_library(animation
 	"internal/Segment.h"
 )
 
-# PUBLIC: every header here holds glm values.
-target_link_libraries(v3dlib_animation PUBLIC glm::glm)
+# PUBLIC: every header here holds glm values, and Curve, Track and SpriteClip return the type
+# library's failure from validate().
+target_link_libraries(v3dlib_animation PUBLIC glm::glm v3dlib_type)
 
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")
