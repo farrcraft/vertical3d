@@ -61,6 +61,7 @@ const OLD_WAY = new Set([
     'api/font/texture/Font.cxx',
     'api/rib/Reader.cxx',
     'api/ui/loader/ComponentReader.cpp',
+    'demos/odyssey/src/tile/World.cpp',
     'moya/libmoya/light/Ies.cxx',
     'moya/libmoya/light/Ies.h',
     'moya/libmoya/ri/internal/shading/Document.cxx',

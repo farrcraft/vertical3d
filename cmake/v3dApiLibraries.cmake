@@ -70,7 +70,7 @@ set(V3D_API_font_REQUIRES log image)
 set(V3D_API_font_PACKAGES Freetype harfbuzz ICU glm thorvg)
 
 set(V3D_API_grid_PATH "grid")
-set(V3D_API_grid_REQUIRES)
+set(V3D_API_grid_REQUIRES type)
 set(V3D_API_grid_PACKAGES glm)
 
 set(V3D_API_image_PATH "image")

@@ -5,11 +5,13 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include "TileCoord.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -74,7 +76,7 @@ class TileGrid {
      * @param width tiles along world +X
      * @param height tiles along world +Z
      * @param tileSize tile edge length in world units
-     * @throws std::invalid_argument with the reason refusal() gives
+     * @throws std::invalid_argument with the reason validate() gives
      **/
     TileGrid(int width, int height, float tileSize = DEFAULT_TILE_SIZE);
 
@@ -87,12 +89,12 @@ class TileGrid {
      * @param tileSize tile edge length in world units
      * @param corner the corner's world position. Its y is ignored, because the grid lies on the
      *        Y = 0 plane
-     * @throws std::invalid_argument with the reason refusal() gives
+     * @throws std::invalid_argument with the reason validate() gives
      **/
     TileGrid(int width, int height, float tileSize, const glm::vec3& corner);
 
     /**
-     * Why a grid cannot be made of these, or nothing when it can.
+     * Whether a grid can be made of these.
      *
      * A grid is refused for a dimension that is not positive, or a tile size that is not a finite
      * positive number. It is also refused for a tile size that makes a side too long to hold in a
@@ -102,8 +104,9 @@ class TileGrid {
      * @param height tiles along world +Z
      * @param tileSize tile edge length in world units
      * @param corner the corner a placed grid is given; a centred grid passes the origin
+     * @return nothing, or why the grid cannot be made
      **/
-    static std::optional<std::string> refusal(int width, int height, float tileSize, const glm::vec3& corner);
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> validate(int width, int height, float tileSize, const glm::vec3& corner);
 
     int width() const;
     int height() const;

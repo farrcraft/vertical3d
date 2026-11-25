@@ -8,8 +8,9 @@
 #include <api/asset/kind/Json.h>
 #include <api/grid/TileCoord.h>
 #include <api/grid/TileGrid.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <optional>
 #include <vector>
 
@@ -44,11 +45,6 @@ class Map final {
     static constexpr float TILE_SIZE = 1.0F;
 
     /**
-     * @param logger where a malformed document is reported
-     **/
-    explicit Map(const boost::shared_ptr<v3d::log::Logger>& logger);
-
-    /**
      * Read a map document, replacing whatever was loaded before.
      *
      * A map with no rows, with rows of differing lengths, with a character that names no
@@ -57,9 +53,9 @@ class Map final {
      *
      * @param corner where the grid's minimum corner is placed in the world, for a region; the
      *        grid is centred on the origin without one
-     * @return whether the document was understood
+     * @return nothing, or why the document was rejected
      **/
-    bool load(const boost::shared_ptr<v3d::asset::kind::Json>& document, const std::optional<glm::vec3>& corner = std::nullopt);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::shared_ptr<v3d::asset::kind::Json>& document, const std::optional<glm::vec3>& corner = std::nullopt);
 
     /**
      * @return whether a map has been loaded, and so whether grid() may be dereferenced
@@ -86,7 +82,6 @@ class Map final {
     v3d::grid::TileCoord start() const noexcept;
 
  private:
-    boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<v3d::grid::TileGrid> grid_;
     std::vector<Kind> kinds_;  ///< row major over the same order as the document's rows
     v3d::grid::TileCoord start_;

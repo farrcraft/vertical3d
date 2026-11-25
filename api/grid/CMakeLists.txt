@@ -17,7 +17,8 @@ v3d_add_api_library(grid
 "internal/Walk.h"
 )
 
-target_link_libraries(v3dlib_grid PUBLIC glm::glm)
+# PUBLIC: every header here holds glm values, and a check returns a v3d::type::Failure.
+target_link_libraries(v3dlib_grid PUBLIC v3dlib_type glm::glm)
 
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")

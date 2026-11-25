@@ -5,9 +5,10 @@
 
 #include <api/grid/TileCoord.h>
 #include <api/grid/TileGrid.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <limits>
-#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -297,14 +298,14 @@ BOOST_AUTO_TEST_CASE(tilegrid_refuses_what_is_not_finite_test) {
 BOOST_AUTO_TEST_CASE(tilegrid_refuses_a_side_too_long_to_hold_test) {
     const float huge = std::numeric_limits<float>::max() / 2.0F;
 
-    const std::optional<std::string> refused = TileGrid::refusal(10, 1, huge, glm::vec3(0.0F));
-    if (!refused) {
+    const auto checked = TileGrid::validate(10, 1, huge, glm::vec3(0.0F));
+    if (checked) {
         BOOST_ERROR("a side too long to hold was not refused");
         return;
     }
-    BOOST_CHECK(refused->find("tile size") != std::string::npos);
+    BOOST_CHECK(checked.error().reason.find("tile size") != std::string::npos);
     BOOST_CHECK_THROW(TileGrid(10, 1, huge), std::invalid_argument);
-    BOOST_CHECK(!TileGrid::refusal(10, 1, 1.0F, glm::vec3(0.0F)));
+    BOOST_CHECK(TileGrid::validate(10, 1, 1.0F, glm::vec3(0.0F)).has_value());
 }
 
 };  // namespace

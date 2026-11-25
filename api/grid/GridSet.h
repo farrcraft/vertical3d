@@ -5,12 +5,14 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include "TileCoord.h"
 #include "TileGrid.h"
 
 #include <cstddef>
+#include <expected>
 #include <optional>
-#include <string>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -35,7 +37,7 @@ namespace v3d::grid {
  * different grids.
  *
  * A grid joins a set only when its tile size is the set's, its corner lies on the world's tile
- * lattice, and it overlaps no grid already in the set. refusal() says why one cannot.
+ * lattice, and it overlaps no grid already in the set. validate() says why one cannot.
  **/
 class GridSet final {
  public:
@@ -53,16 +55,18 @@ class GridSet final {
     /**
      * Add a grid, placed by its corner.
      *
-     * @throws std::invalid_argument with the reason refusal() gives
+     * @throws std::invalid_argument with the reason validate() gives
      **/
     void add(const TileGrid& grid);
 
     /**
-     * Why a grid cannot join this set, or nothing when it can. A grid is refused for a tile
-     * size that is not the set's, or a corner that is not a whole number of tiles from the
-     * world's origin. It is also refused for a tile that a grid already in the set holds.
+     * Whether a grid can join this set. A grid is refused for a tile size that is not the set's,
+     * or a corner that is not a whole number of tiles from the world's origin. It is also
+     * refused for a tile that a grid already in the set holds.
+     *
+     * @return nothing, or why the grid cannot join
      **/
-    std::optional<std::string> refusal(const TileGrid& grid) const;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> validate(const TileGrid& grid) const;
 
     bool empty() const noexcept;
 

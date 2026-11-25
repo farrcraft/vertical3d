@@ -146,10 +146,11 @@ boost::shared_ptr<const Map> World::read(const boost::shared_ptr<v3d::log::Logge
     const boost::shared_ptr<v3d::asset::Manager>& assets, const std::string& file, v3d::grid::TileCoord corner,
     v3d::grid::TileCoord size) {
     const boost::shared_ptr<v3d::asset::kind::Json> document = assets->load<v3d::asset::kind::Json>(file);
-    boost::shared_ptr<Map> map = boost::make_shared<Map>(logger);
+    boost::shared_ptr<Map> map = boost::make_shared<Map>();
     const glm::vec3 placed(static_cast<float>(corner.x) * Map::TILE_SIZE, 0.0F, static_cast<float>(corner.y) * Map::TILE_SIZE);
-    if (!map->load(document, placed)) {
-        logger->get()->error("the region {} could not be read", file);
+    const auto loaded = map->load(document, placed);
+    if (!loaded) {
+        logger->get()->error("the region {} could not be read: {}", file, loaded.error().describe());
         return nullptr;
     }
     if (map->grid()->width() != size.x || map->grid()->height() != size.y) {

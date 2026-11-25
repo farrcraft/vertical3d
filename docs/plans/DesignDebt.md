@@ -425,8 +425,9 @@ return values. Each part is one commit.
   constructors that throw today (A7).
 * **12d. interchange, interchange_usd and asset_media.** `Imported::problem` becomes the error,
   and what cgltf and OpenUSD throw is caught at the library's edge.
-* **12e. font, audio, window, event and engine.** Their null-and-log loads return the error.
-  engine/README.md's account of failures is rewritten to the record.
+* **12e. font, audio, window, event and engine.** Their null-and-log loads return the error, and
+  so do the demos' loaders built on them. engine/README.md's account of failures is rewritten
+  to the record.
 * **12f. render.** A `VkResult` a correct caller can meet, such as memory running out, a lost
   device or a surface out of date, becomes a value at the device's edge. A throw that guards the
   renderer's own contract stays a throw.
@@ -466,6 +467,12 @@ curve is done: `validate()` replaces `problem()`, and `Curves::add()` and `set()
 failure. The editor's import now leaves out a curve it cannot draw with a note giving the reason,
 where it dropped the curve without a word. The store's curve codec passes the reason on in its
 problem string until 12j.
+
+grid is done: `TileGrid::validate()` and `GridSet::validate()` replace `refusal()`, and
+`fromPicture()` returns `std::expected` of `Picture`, with a ragged row placed at its line. The
+`TileGrid` constructor and `GridSet::add()` still throw, since a caller checks first. odyssey's
+`Map::load()` returns the failure and no longer holds a logger. `World::read()` logs the reason
+and returns null, so `World.cpp` is on `OLD_WAY` until 12e moves the demos' loaders.
 
 ### Step 13 — The kernel's copies
 

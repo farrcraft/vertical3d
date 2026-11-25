@@ -58,7 +58,7 @@ Boost.
 | `version` | none | (Boost only) |
 | `type` | none | glm |
 | `animation` | none | glm |
-| `grid` | none | glm |
+| `grid` | type | glm |
 | `image` | log | libpng, libjpeg, glm |
 | `asset` | log | (Boost only) |
 | `event` | log, asset | glm, EnTT |
@@ -84,8 +84,8 @@ Boost.
 The same picture as layers, lowest first. A library uses only libraries in the rows above it.
 
 ```
-log   type   animation   grid   database   curve   script   version   no device, no window
-image  asset  ecs  brep  model  rib
+log   type   animation   database   script   version   no device, no window
+image  asset  ecs  brep  curve  grid  model  rib
 interchange
 interchange_usd                            OpenUSD
 font   asset_media  event
