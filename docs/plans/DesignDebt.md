@@ -503,6 +503,18 @@ throw for what `validate()` refuses, so a caller holding a file's keys checks fi
 import leaves out keys it refuses with a note giving the reason, and its store passes the reason
 on in its problem string until 12j.
 
+12d is done. `readGltf()` and `usd::read()` return `interchange::Read`, a `std::expected` of
+`Imported`, whose scene is no longer optional and which has no `problem`. A glTF failure says
+which of cgltf's results stopped it. A USD failure carries the errors OpenUSD posted while
+opening the stage, and what OpenUSD throws is caught in `usd::read()`. cgltf is C and throws
+nothing. OpenUSD reports a composition problem, such as a missing sublayer, as a warning rather
+than an error, so it does not reach the notes. asset_media's glTF loader puts what it leaves out
+in `kind::Model::notes()`, with the reason, where before it only logged it: the six kinds of
+dropped data and an embedded texture that does not decode. The loader still logs each note.
+The glTF loader and the interchange reader still describe cgltf's results apart, until A11
+joins their preamble in step 23. render's model loading does not pass the notes on yet, until
+12f.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

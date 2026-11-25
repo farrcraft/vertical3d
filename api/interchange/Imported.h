@@ -5,7 +5,9 @@
 
 #pragma once
 
-#include <optional>
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -16,14 +18,17 @@ namespace v3d::interchange {
 /**
  * What a reader made of a file.
  *
- * scene is empty when the file could not be read, and problem then says why. notes lists what
- * the file held that the scene cannot describe and was left out, such as a skin or a mesh of
- * lines, one line each.
+ * notes lists what the file held that the scene cannot describe and was left out, such as a skin
+ * or a mesh of lines, one line each.
  **/
 struct Imported {
-    std::optional<Scene> scene;
-    std::string problem;
+    Scene scene;
     std::vector<std::string> notes;
 };
+
+/**
+ * A file read as a scene, or why it could not be read.
+ **/
+using Read = std::expected<Imported, v3d::type::Failure>;
 
 };  // namespace v3d::interchange

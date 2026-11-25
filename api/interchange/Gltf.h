@@ -28,8 +28,8 @@ namespace v3d::interchange {
  * Left out, each with a note: primitives of points or lines, skins and morph targets, and a
  * second channel for a part of a node that an earlier channel already keys.
  *
- * @return the scene, or a problem when the file cannot be read, parsed or validated
+ * @return the scene, or why the file cannot be read, parsed or validated
  **/
-Imported readGltf(const std::string& path);
+[[nodiscard]] Read readGltf(const std::string& path);
 
 };  // namespace v3d::interchange

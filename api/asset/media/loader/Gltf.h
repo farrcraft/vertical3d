@@ -7,7 +7,9 @@
 
 #include <api/asset/Loader.h>
 #include <api/image/Image.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 #include <string_view>
 
@@ -78,11 +80,10 @@ class Gltf final : public Loader {
     /**
      * Decode an image stored inside the file.
      *
-     * @param model the asset being loaded, for the line a failure is reported on
-     * @return the pixels, or null where the format is one glTF does not allow embedded or
-     *         the bytes do not decode. Either way the model loses that texture and still
-     *         loads.
+     * @return the pixels, never null, or why not: the format is one glTF does not allow
+     *         embedded, or there are no bytes, or they do not decode. The model then loads
+     *         without that texture, and notes why.
      **/
-    boost::shared_ptr<v3d::image::Image> decodeEmbedded(const cgltf_image& image, std::string_view model);
+    static std::expected<boost::shared_ptr<v3d::image::Image>, v3d::type::Failure> decodeEmbedded(const cgltf_image& image);
 };
 };  // namespace v3d::asset::media::loader

@@ -41,6 +41,7 @@ using v3d::interchange::Channel;
 using v3d::interchange::Imported;
 using v3d::interchange::Light;
 using v3d::interchange::Node;
+using v3d::interchange::Read;
 using v3d::interchange::Scene;
 
 const float TOLERANCE = 0.0001F;
@@ -73,9 +74,9 @@ glm::mat4 world(const Scene& scene, std::size_t node) {
 }
 
 Scene readScene(const std::string& path) {
-    const Imported imported = v3d::interchange::usd::read(path);
-    BOOST_REQUIRE_MESSAGE(imported.scene, imported.problem);
-    return *imported.scene;
+    const Read read = v3d::interchange::usd::read(path);
+    BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
+    return read->scene;
 }
 
 /**
@@ -219,9 +220,10 @@ BOOST_AUTO_TEST_CASE(usd_turns_a_z_up_stage_in_centimetres_test) {
  * An orthographic camera's apertures are tenths of the stage's unit.
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_each_prim_test) {
-    const Imported imported = v3d::interchange::usd::read("data/keyed_root.usda");
-    BOOST_REQUIRE_MESSAGE(imported.scene, imported.problem);
-    const Scene& scene = *imported.scene;
+    const Read read = v3d::interchange::usd::read("data/keyed_root.usda");
+    BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
+    const Imported& imported = *read;
+    const Scene& scene = imported.scene;
 
     const v3d::interchange::Mesh& fin = scene.meshes[*scene.nodes[nodeNamed(scene, "Fin")].mesh];
     BOOST_CHECK(fin.indices == std::vector<std::uint32_t>({ 2, 1, 0 }));
@@ -245,10 +247,22 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_each_prim_test) {
 }
 
 BOOST_AUTO_TEST_CASE(usd_reports_a_stage_it_cannot_open_test) {
-    const Imported missing = v3d::interchange::usd::read("data/missing.usda");
+    const Read missing = v3d::interchange::usd::read("data/missing.usda");
 
-    BOOST_CHECK(!missing.scene);
-    BOOST_CHECK_NE(missing.problem.find("missing.usda"), std::string::npos);
+    BOOST_REQUIRE(!missing);
+    BOOST_CHECK_NE(missing.error().reason.find("missing.usda"), std::string::npos);
+}
+
+/**
+ * A stage OpenUSD cannot parse fails with what OpenUSD said of it, after the reader's own words.
+ **/
+BOOST_AUTO_TEST_CASE(usd_reports_why_a_stage_does_not_parse_test) {
+    const Read broken = v3d::interchange::usd::read("data/broken.usda");
+
+    BOOST_REQUIRE(!broken);
+    const std::string opening = "could not open data/broken.usda as USD: ";
+    BOOST_CHECK_EQUAL(broken.error().reason.substr(0, opening.size()), opening);
+    BOOST_CHECK_GT(broken.error().reason.size(), opening.size());
 }
 
 /**
@@ -257,9 +271,10 @@ BOOST_AUTO_TEST_CASE(usd_reports_a_stage_it_cannot_open_test) {
  * and a curve whose points make no curve is left out. Each of those is noted.
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_curves_test) {
-    const Imported imported = v3d::interchange::usd::read("data/curves.usda");
-    BOOST_REQUIRE_MESSAGE(imported.scene, imported.problem);
-    const Scene& scene = *imported.scene;
+    const Read read = v3d::interchange::usd::read("data/curves.usda");
+    BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
+    const Imported& imported = *read;
+    const Scene& scene = imported.scene;
     const auto curvesOf = [&scene](const std::string& name) -> const v3d::interchange::Curves& {
         const Node& node = scene.nodes[nodeNamed(scene, name)];
         BOOST_REQUIRE_MESSAGE(node.curves, name << " has no curves");

@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <expected>
 #include <map>
 #include <numeric>
 #include <optional>
@@ -324,28 +325,30 @@ void collect(const cgltf_node& node, const internal::Rig& rig, std::vector<inter
 }
 
 /**
- * Log each kind of data the traversal found that the model cannot hold.
+ * A note for each kind of data the traversal found that the model cannot hold.
  **/
-void report(v3d::log::Logger& logger, const internal::Dropped& dropped, std::string_view name) {
+std::vector<std::string> notesOf(const internal::Dropped& dropped) {
+    std::vector<std::string> notes;
     if (dropped.skins) {
-        logger.get()->warn("{} binds meshes to more than one skin. The first is kept, and a mesh bound to another "
-            "follows a joint of it rigidly", name);
+        notes.emplace_back("meshes are bound to more than one skin. The first is kept, and a mesh bound to another "
+            "follows a joint of it rigidly");
     }
     if (dropped.influences) {
-        logger.get()->warn("{} gives some vertices more than four influences, and only the first four are kept", name);
+        notes.emplace_back("some vertices have more than four influences, and only the first four are kept");
     }
     if (dropped.channels) {
-        logger.get()->warn("{} animates nodes that are not joints of its skeleton, which no clip keeps", name);
+        notes.emplace_back("nodes that are not joints of the skeleton are animated, and no clip keeps them");
     }
     if (dropped.unweighted) {
-        logger.get()->warn("{} has skinned vertices with no weight, which follow the skeleton's first root", name);
+        notes.emplace_back("some skinned vertices have no weight, and follow the skeleton's first root");
     }
     if (dropped.lines) {
-        logger.get()->warn("{} has primitives of points or lines, which a model of triangles leaves out", name);
+        notes.emplace_back("primitives of points or lines are left out of a model of triangles");
     }
     if (dropped.joints) {
-        logger.get()->warn("{} weights some vertices to joints outside its skin, and those weights are left out", name);
+        notes.emplace_back("some vertices are weighted to joints outside their skin, and those weights are left out");
     }
+    return notes;
 }
 
 /**
@@ -676,6 +679,7 @@ Loaded Gltf::load(std::string_view name) {
     }
 
     std::vector<boost::shared_ptr<v3d::image::Image>> baseColours;
+    std::vector<std::string> textures;
 
     for (const internal::Bucket& bucket : buckets) {
         v3d::model::Model::Part part;
@@ -691,17 +695,32 @@ Loaded Gltf::load(std::string_view name) {
         model->materials().push_back(bucket.material != nullptr ? readMaterial(*bucket.material, &embedded)
                                                                 : v3d::model::Model::Material());
         // decoded before cgltf_free(), which frees the image's bytes
-        baseColours.push_back(embedded != nullptr ? decodeEmbedded(*embedded, name) : boost::shared_ptr<v3d::image::Image>());
+        boost::shared_ptr<v3d::image::Image> pixels;
+        if (embedded != nullptr) {
+            const std::expected<boost::shared_ptr<v3d::image::Image>, v3d::type::Failure> decoded = decodeEmbedded(*embedded);
+            if (decoded) {
+                pixels = *decoded;
+            } else {
+                textures.push_back("the base colour texture of material " + std::to_string(part.material) +
+                    " is left out, because " + decoded.error().reason);
+            }
+        }
+        baseColours.push_back(pixels);
     }
 
     cgltf_free(data);
-    report(*logger(), dropped, name);
+    // the traversal and the primitives above both record what they drop
+    std::vector<std::string> notes = notesOf(dropped);
+    notes.insert(notes.end(), textures.begin(), textures.end());
+    for (const std::string& note : notes) {
+        logger()->get()->warn("{}: {}", name, note);
+    }
 
     if (model->empty()) {
         return v3d::type::fail("the gltf asset " + path + " holds no geometry");
     }
 
-    return boost::make_shared<kind::Model>(std::string(name), model, baseColours);
+    return boost::make_shared<kind::Model>(std::string(name), model, baseColours, notes);
 }
 
 std::string Gltf::readerFor(const cgltf_image& image) {
@@ -725,15 +744,11 @@ std::string Gltf::readerFor(const cgltf_image& image) {
 
 /**
  **/
-boost::shared_ptr<v3d::image::Image> Gltf::decodeEmbedded(const cgltf_image& image, std::string_view model) {
-    boost::shared_ptr<v3d::image::Image> empty;
-
+std::expected<boost::shared_ptr<v3d::image::Image>, v3d::type::Failure> Gltf::decodeEmbedded(const cgltf_image& image) {
     const std::string kind = readerFor(image);
     if (kind.empty()) {
-        logger()->get()->warn("The base colour texture of {} is embedded as {}, which is not a format glTF "
-            "allows embedded, so the model has no texture", model,
-            image.mime_type == nullptr ? "nothing in particular" : image.mime_type);
-        return empty;
+        return v3d::type::fail(std::string("it is embedded as ") + (image.mime_type == nullptr ? "nothing in particular" : image.mime_type) +
+            ", which is not a format glTF allows embedded");
     }
 
     v3d::image::Factory factory;
@@ -743,13 +758,11 @@ boost::shared_ptr<v3d::image::Image> Gltf::decodeEmbedded(const cgltf_image& ima
     if (image.buffer_view != nullptr) {
         const unsigned char* bytes = cgltf_buffer_view_data(image.buffer_view);
         if (bytes == nullptr) {
-            logger()->get()->error("The embedded base colour texture of {} has no bytes behind it", model);
-            return empty;
+            return v3d::type::fail("it has no bytes behind it");
         }
         const v3d::image::Decoded read = factory.read(bytes, static_cast<std::size_t>(image.buffer_view->size), kind);
         if (!read) {
-            logger()->get()->error("The embedded base colour texture of {} does not decode: {}", model, read.error().reason);
-            return empty;
+            return v3d::type::fail("it does not decode: " + read.error().reason);
         }
         return *read;
     }
@@ -757,20 +770,17 @@ boost::shared_ptr<v3d::image::Image> Gltf::decodeEmbedded(const cgltf_image& ima
     // a .gltf may instead inline an image as a data uri. cgltf_load_buffers() loads only
     // buffers, so the image is decoded here
     if (image.uri == nullptr) {
-        logger()->get()->error("The embedded base colour texture of {} has neither a buffer view nor a uri", model);
-        return empty;
+        return v3d::type::fail("it has neither a buffer view nor a uri");
     }
     const char* comma = std::strchr(image.uri, ',');
     if (comma == nullptr || static_cast<std::size_t>(comma - image.uri) < BASE64_MARKER.size() ||
         std::strncmp(comma - BASE64_MARKER.size(), BASE64_MARKER.data(), BASE64_MARKER.size()) != 0) {
-        logger()->get()->error("The base colour texture of {} is a data uri that is not base64", model);
-        return empty;
+        return v3d::type::fail("it is a data uri that is not base64");
     }
     // four base64 characters carry three bytes, less however many the padding stands in for
     const std::size_t encoded = std::strlen(comma + 1);
     if (encoded == 0 || encoded % 4 != 0) {
-        logger()->get()->error("The base colour texture of {} is a data uri of the wrong length", model);
-        return empty;
+        return v3d::type::fail("it is a data uri of the wrong length");
     }
     std::size_t decoded = encoded / 4 * 3;
     if (comma[encoded] == '=') {
@@ -783,15 +793,13 @@ boost::shared_ptr<v3d::image::Image> Gltf::decodeEmbedded(const cgltf_image& ima
     const cgltf_options options{};
     void* bytes = nullptr;
     if (cgltf_load_buffer_base64(&options, decoded, comma + 1, &bytes) != cgltf_result_success || bytes == nullptr) {
-        logger()->get()->error("The base colour texture of {} could not be decoded out of its data uri", model);
-        return empty;
+        return v3d::type::fail("it could not be decoded out of its data uri");
     }
     const v3d::image::Decoded read = factory.read(static_cast<const unsigned char*>(bytes), decoded, kind);
     // allocated by cgltf's default allocator, which is malloc
     free(bytes);
     if (!read) {
-        logger()->get()->error("The base colour texture of {} in its data uri does not decode: {}", model, read.error().reason);
-        return empty;
+        return v3d::type::fail("it does not decode out of its data uri: " + read.error().reason);
     }
     return *read;
 }

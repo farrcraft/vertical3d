@@ -225,7 +225,7 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
     std::string extension = file.extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
         [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-    v3d::interchange::Imported read;
+    v3d::interchange::Read read;
     if (extension == ".gltf" || extension == ".glb") {
         read = v3d::interchange::readGltf(file.string());
     } else if (extension == ".usd" || extension == ".usda" || extension == ".usdc" || extension == ".usdz") {
@@ -233,11 +233,11 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
     } else {
         return { .done = false, .message = "import: " + name + " is neither glTF nor USD" };
     }
-    if (!read.scene) {
-        return { .done = false, .message = "import: " + read.problem };
+    if (!read) {
+        return { .done = false, .message = "import: " + read.error().describe() };
     }
-    const scene::Import imported = scene::importScene(*read.scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
-    for (const std::string& note : read.notes) {
+    const scene::Import imported = scene::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
+    for (const std::string& note : read->notes) {
         logger_->get()->warn("import {}: {}", name, note);
     }
     for (const std::string& note : imported.notes) {
@@ -250,7 +250,7 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
     command->redo();
     history_->push(command);
     std::string message = "imported " + items(imported.items.size()) + " from " + name;
-    const std::size_t left = read.notes.size() + imported.notes.size();
+    const std::size_t left = read->notes.size() + imported.notes.size();
     if (left > 0) {
         message += " - " + std::to_string(left) + " things left out, which the log lists";
     }

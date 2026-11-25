@@ -64,11 +64,15 @@ Rotations, scales, angles, a NURBS curve's weights and knots, and a light's powe
 ## Reading glTF
 
 `interchange::readGltf(path)` ([api/interchange/Gltf.h](../../api/interchange/Gltf.h)) reads a
-`.gltf` or `.glb` file. It returns an `Imported`:
+`.gltf` or `.glb` file. It returns an `interchange::Read`, a `std::expected` of an
+`Imported`:
 
-- `scene` holds the scene, or is empty when the file cannot be read, parsed or validated, and
-  `problem` then says why.
+- `scene` holds the scene.
 - `notes` lists, a line each, what the file held that the scene cannot describe.
+
+A file that cannot be read, parsed or validated is a `type::Failure` instead. Its reason names
+the file and says which: it could not be read, it is not glTF, it is not valid JSON, it is glTF
+1.0, or it is not valid glTF.
 
 What it reads:
 
@@ -95,12 +99,11 @@ Left out, each with a note:
 - a second channel for a part of a node that an earlier channel already keys
 
 ```cpp
-const v3d::interchange::Imported imported = v3d::interchange::readGltf("scene.glb");
-if (!imported.scene) {
-    logger_->get()->error("{}", imported.problem);
-    return;
+const v3d::interchange::Read read = v3d::interchange::readGltf("scene.glb");
+if (!read) {
+    return v3d::type::fail(read.error().reason);
 }
-for (const std::string& note : imported.notes) {
+for (const std::string& note : read->notes) {
     logger_->get()->warn("{}", note);
 }
 ```
@@ -108,7 +111,9 @@ for (const std::string& note : imported.notes) {
 ## Reading USD
 
 `interchange::usd::read(path)` ([api/interchange/usd/Usd.h](../../api/interchange/usd/Usd.h)) opens
-a `.usd`, `.usda`, `.usdc` or `.usdz` stage, and returns an `Imported` as `readGltf()` does.
+a `.usd`, `.usda`, `.usdc` or `.usdz` stage, and returns an `interchange::Read` as `readGltf()`
+does. A stage OpenUSD cannot open is a failure whose reason names the file and carries the errors
+OpenUSD posted while opening it. What OpenUSD throws is caught there and becomes the reason too.
 
 What it reads:
 

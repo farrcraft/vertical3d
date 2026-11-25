@@ -8,6 +8,7 @@
 #include <api/asset/File.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/internal/Reader.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -44,34 +45,57 @@ cgltf_result readThroughAssets(const cgltf_memory_options* /* memory */, const c
     return cgltf_result_success;
 }
 
+/**
+ * Why cgltf could not read what, a document or its buffers, in words a person can read.
+ **/
+std::string reasonFor(cgltf_result result, const std::string& what) {
+    switch (result) {
+        case cgltf_result_file_not_found:
+        case cgltf_result_io_error:
+            return "could not read " + what;
+        case cgltf_result_data_too_short:
+        case cgltf_result_unknown_format:
+            return what + " is not glTF";
+        case cgltf_result_invalid_json:
+            return what + " is not valid JSON";
+        case cgltf_result_legacy_gltf:
+            return what + " is glTF 1.0, and only glTF 2.0 is read";
+        case cgltf_result_out_of_memory:
+            return "ran out of memory reading " + what;
+        default:
+            return what + " is not valid glTF";
+    }
+}
+
 void releaseRead(const cgltf_memory_options* /* memory */, const cgltf_file_options* /* file */, void* data) {
     std::free(data);  // NOLINT(cppcoreguidelines-no-malloc) - cgltf hands back what readThroughAssets() allocated
 }
 
 };  // namespace
 
-Imported readGltf(const std::string& path) {
-    Imported imported;
+Read readGltf(const std::string& path) {
     cgltf_options options{};
     options.file.read = readThroughAssets;
     options.file.release = releaseRead;
     cgltf_data* data = nullptr;
-    if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success) {
-        imported.problem = "could not read " + path + " as glTF";
-        return imported;
+    const cgltf_result parsed = cgltf_parse_file(&options, path.c_str(), &data);
+    if (parsed != cgltf_result_success) {
+        return v3d::type::fail(reasonFor(parsed, path));
     }
     // a .gltf names its buffers and a .glb holds them. Either way, no accessor can be read
     // until they are loaded. cgltf reads an accessor without checking its bounds, and
     // cgltf_validate() checks every accessor against its buffer before any is read
-    if (cgltf_load_buffers(&options, data, path.c_str()) != cgltf_result_success) {
-        imported.problem = "could not load the buffers of " + path;
+    Read read;
+    const cgltf_result loaded = cgltf_load_buffers(&options, data, path.c_str());
+    if (loaded != cgltf_result_success) {
+        read = v3d::type::fail(reasonFor(loaded, "a buffer of " + path));
     } else if (cgltf_validate(data) != cgltf_result_success) {
-        imported.problem = path + " is not valid glTF";
+        read = v3d::type::fail(path + " is not valid glTF");
     } else {
-        imported = internal::Reader(*data).read();
+        read = internal::Reader(*data).read();
     }
     cgltf_free(data);
-    return imported;
+    return read;
 }
 
 };  // namespace v3d::interchange

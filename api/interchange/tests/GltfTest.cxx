@@ -28,9 +28,9 @@ namespace {
 
 using v3d::interchange::Camera;
 using v3d::interchange::Channel;
-using v3d::interchange::Imported;
 using v3d::interchange::Light;
 using v3d::interchange::Node;
+using v3d::interchange::Read;
 using v3d::interchange::Scene;
 
 const float TOLERANCE = 0.0001F;
@@ -55,9 +55,9 @@ void checkVector(const glm::vec3& actual, const glm::vec3& expected) {
 }
 
 Scene readScene(const std::string& path) {
-    const Imported imported = v3d::interchange::readGltf(path);
-    BOOST_REQUIRE_MESSAGE(imported.scene, imported.problem);
-    return *imported.scene;
+    const Read read = v3d::interchange::readGltf(path);
+    BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
+    return read->scene;
 }
 
 BOOST_AUTO_TEST_CASE(gltf_reads_the_hierarchy_parents_first_test) {
@@ -203,13 +203,13 @@ BOOST_AUTO_TEST_CASE(gltf_reads_an_orthographic_camera_and_a_distant_light_test)
 }
 
 BOOST_AUTO_TEST_CASE(gltf_reports_a_file_it_cannot_read_test) {
-    const Imported missing = v3d::interchange::readGltf("data/missing.glb");
-    const Imported notGltf = v3d::interchange::readGltf("data/make_scene_fixture.py");
+    const Read missing = v3d::interchange::readGltf("data/missing.glb");
+    const Read notGltf = v3d::interchange::readGltf("data/make_scene_fixture.py");
 
-    BOOST_CHECK(!missing.scene);
-    BOOST_CHECK_NE(missing.problem.find("missing.glb"), std::string::npos);
-    BOOST_CHECK(!notGltf.scene);
-    BOOST_CHECK(!notGltf.problem.empty());
+    BOOST_REQUIRE(!missing);
+    BOOST_CHECK_EQUAL(missing.error().reason, "could not read data/missing.glb");
+    BOOST_REQUIRE(!notGltf);
+    BOOST_CHECK_EQUAL(notGltf.error().reason, "data/make_scene_fixture.py is not valid JSON");
 }
 
 };  // namespace

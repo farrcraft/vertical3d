@@ -16,8 +16,8 @@ v3d_add_api_library(asset_media
 
 # PUBLIC: the kinds derive from asset::Asset and the loaders from asset::Loader, and each kind
 # names the payload it carries - an image::Image or a model::Model. glm, because SpriteSheet.h
-# hands out a region as a uv pair.
-target_link_libraries(v3dlib_asset_media PUBLIC v3dlib_log v3dlib_asset v3dlib_image v3dlib_model glm::glm)
+# hands out a region as a uv pair. type, for the failure the glTF loader's decode returns.
+target_link_libraries(v3dlib_asset_media PUBLIC v3dlib_log v3dlib_asset v3dlib_image v3dlib_model v3dlib_type glm::glm)
 
 # PRIVATE: the gltf loader builds the skeleton and the clips, and no header here names them
 # apart from the model that holds them.

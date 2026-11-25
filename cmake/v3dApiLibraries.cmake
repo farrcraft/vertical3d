@@ -33,7 +33,7 @@ set(V3D_API_asset_PACKAGES)
 # Under api/asset but a separate library: the loaders for formats that have to be decoded
 # rather than read. A selection that only reads documents does not pull in their packages.
 set(V3D_API_asset_media_PATH "asset/media")
-set(V3D_API_asset_media_REQUIRES log animation asset image interchange model)
+set(V3D_API_asset_media_REQUIRES log animation asset image interchange model type)
 set(V3D_API_asset_media_PACKAGES cgltf glm)
 
 set(V3D_API_audio_PATH "audio")
