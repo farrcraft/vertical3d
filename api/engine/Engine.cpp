@@ -101,7 +101,9 @@ Engine::Engine(const std::string& appPath) :
     commands_.addPress("ui::quit", [this]() { requestQuit(); });
     commands_.addPress("ui::fullscreen", [this]() {
         if (window_) {
-            window_->fullscreen(!window_->fullscreen());
+            if (const std::expected<void, v3d::type::Failure> changed = window_->fullscreen(!window_->fullscreen()); !changed) {
+                logger_->get()->warn("{}", changed.error().describe());
+            }
         }
     });
 }
@@ -328,7 +330,8 @@ bool Engine::openWindow() {
             icon = windowIcon(doc);
         }
     }
-    if (!window_->create(glm::ivec2(width, height))) {
+    if (const std::expected<void, v3d::type::Failure> made = window_->create(glm::ivec2(width, height)); !made) {
+        logger_->get()->error("{}", made.error().describe());
         return false;
     }
     if (icon) {
@@ -590,7 +593,8 @@ boost::shared_ptr<v3d::window::Window> Engine::addWindow(const glm::ivec2& size)
         return nullptr;
     }
     boost::shared_ptr<v3d::window::Window> made = boost::make_shared<v3d::window::Window>(logger_);
-    if (!made->create(size)) {
+    if (const std::expected<void, v3d::type::Failure> created = made->create(size); !created) {
+        logger_->get()->error("{}", created.error().describe());
         return nullptr;
     }
     showIcon(made.get());

@@ -103,6 +103,7 @@ target_link_libraries(v3dtest_ui_window PRIVATE
 	v3dlib_window
 	v3dlib_asset
 	v3dlib_log
+	v3dlib_type
 	Boost::filesystem
 	${SDL3_LIBRARIES})
 set_tests_properties(ui_window PROPERTIES SKIP_RETURN_CODE 77)

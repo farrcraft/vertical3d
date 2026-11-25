@@ -136,7 +136,7 @@ set(V3D_API_ui_PACKAGES SDL3 glm EnTT)
 # The OS window and its platform calls. It names no graphics API, so a selection that needs a
 # window but no renderer does not need the Vulkan SDK.
 set(V3D_API_window_PATH "window")
-set(V3D_API_window_REQUIRES log)
+set(V3D_API_window_REQUIRES log type)
 set(V3D_API_window_PACKAGES SDL3 glm)
 
 # The imported target each package provides. The verification below recognises a package in

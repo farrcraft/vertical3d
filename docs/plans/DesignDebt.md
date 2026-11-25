@@ -531,6 +531,11 @@ is off `OLD_WAY`. pong and diorama log the reason and play on silent. `play()` s
 track the mixer will not give and returns `Voice::None`, since a sound that does not start is
 silence to a game. `events()` still logs FMOD's refusal to start and returns the null backend.
 
+window is done: `create()` and `fullscreen(on)` return `std::expected`, with SDL's reason, and
+window has a suite of its own, on SDL's dummy video driver. `icon()`, `textInput()` and
+`relativeMouse()` still warn and return false, since a platform that refuses one leaves the app
+working. The engine logs the reason until its own part.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

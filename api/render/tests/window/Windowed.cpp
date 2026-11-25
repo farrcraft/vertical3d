@@ -10,11 +10,13 @@
 #include <api/render/realtime/SharedInstance.h>
 #include <api/render/realtime/vulkan/device/Instance.h>
 #include <api/render/realtime/vulkan/memory/Allocator.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
 
 #include <SDL3/SDL.h>
 
 #include <exception>
+#include <expected>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -48,9 +50,9 @@ Windowed::Windowed(std::optional<render::realtime::vulkan::memory::Allocator::Ki
     }
     logger = boost::make_shared<v3d::log::Logger>();
     window = boost::make_shared<v3d::window::Window>(logger);
-    if (!window->create(glm::ivec2(windowWidth, windowHeight))) {
+    if (const std::expected<void, v3d::type::Failure> made = window->create(glm::ivec2(windowWidth, windowHeight)); !made) {
         SDL_Quit();
-        throw std::runtime_error(std::string("SDL could not create a window: ") + SDL_GetError());
+        throw std::runtime_error(made.error().describe());
     }
     renderer = allocations ? boost::make_shared<render::realtime::WindowRenderer>(logger, VK_FORMAT_UNDEFINED, *allocations)
         : boost::make_shared<render::realtime::WindowRenderer>(logger);

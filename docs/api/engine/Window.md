@@ -23,8 +23,9 @@ destroyed before its own window.
   pauses the loop when it is minimised.
 
 A program that does not run the engine can make a window itself: start SDL's video subsystem,
-construct a `Window` with a logger, and call `create(size)`. `create()` returns false, and logs
-why, when the window cannot be made. The window is made for presenting with Vulkan, and SDL
+construct a `Window` with a logger, and call `create(size)`. `create()` returns a
+`std::expected<void, type::Failure>`, whose failure gives SDL's reason when the window cannot be
+made. The window is made for presenting with Vulkan, and SDL
 loads the Vulkan loader when it creates one, so a machine with no Vulkan driver fails here.
 
 ## What it does
@@ -36,7 +37,7 @@ loads the Vulkan loader when it creates one, so a machine with no Vulkan driver 
 | `caption(text)` | Sets the title |
 | `icon(sizes)` | Sets the icon the title bar and the taskbar show, from square RGBA pictures at several sizes. The platform picks the nearest to what it draws. The engine calls it with the icon the window config names |
 | `focused()` | Whether the window has keyboard focus |
-| `fullscreen(on)` | Fills the display the window is on, or goes back to a window |
+| `fullscreen(on)` | Fills the display the window is on, or goes back to a window. Its failure gives SDL's reason, or says the window has not been created |
 | `textInput(on)` | Starts or stops the platform composing text. `ui::shell::Keyboard` calls it as focus moves |
 | `relativeMouse(on)` | Hides the cursor and holds it in the window, for mouselook |
 | `cursor(on)`, `warpCursor(x, y)` | Shows or hides the cursor, and moves it |

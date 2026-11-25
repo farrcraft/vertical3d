@@ -75,7 +75,7 @@ Boost.
 | `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |
 | `rib` | log, type | glm |
 | `script` | type | QuickJS-ng |
-| `window` | log | **SDL3**, glm |
+| `window` | log, type | **SDL3**, glm |
 | `render` | log, animation, asset, asset_media, ecs, image, model, type, version, window | **Vulkan**, VulkanMemoryAllocator, **SDL3**, glm, EnTT |
 | `ui` | log, render, asset, event, font, image, input, type, window | **SDL3**, glm, EnTT |
 | `engine` | log, asset, asset_media, ecs, event, input, type, version, window | **SDL3**, EnTT, glm |

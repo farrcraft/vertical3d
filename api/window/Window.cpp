@@ -6,10 +6,12 @@
 #include "Window.h"
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,7 +31,7 @@ Window::Window(const boost::shared_ptr<v3d::log::Logger>& logger) noexcept :
 
 /**
 **/
-bool Window::create(const glm::ivec2& size) {
+std::expected<void, v3d::type::Failure> Window::create(const glm::ivec2& size) {
     if (size.x > 0) {
         width_ = size.x;
     }
@@ -40,11 +42,10 @@ bool Window::create(const glm::ivec2& size) {
     logger_->get()->info("Creating window {} x {}", width_, height_);
     window_ = SDL_CreateWindow("Vertical3D", width_, height_, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
     if (window_ == nullptr) {
-        logger_->get()->error("Window could not be created! SDL_Error: {}", SDL_GetError());
-        return false;
+        return v3d::type::fail(std::string("the window could not be created: ") + SDL_GetError());
     }
     created_ = true;
-    return true;
+    return {};
 }
 
 /**
@@ -180,15 +181,15 @@ float Window::refreshRate() const {
 
 /**
  **/
-bool Window::fullscreen(bool on) {
+std::expected<void, v3d::type::Failure> Window::fullscreen(bool on) {
+    const std::string change = on ? "go" : "leave";
     if (window_ == nullptr) {
-        return false;
+        return v3d::type::fail("the window could not " + change + " full screen, because it has not been created");
     }
     if (!SDL_SetWindowFullscreen(window_, on)) {
-        logger_->get()->error("The window could not {} full screen: {}", on ? "go" : "leave", SDL_GetError());
-        return false;
+        return v3d::type::fail("the window could not " + change + " full screen: " + SDL_GetError());
     }
-    return true;
+    return {};
 }
 
 /**

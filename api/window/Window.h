@@ -6,12 +6,14 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <SDL3/SDL.h>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <span>
 #include <string>
 #include <string_view>
@@ -50,12 +52,12 @@ class Window final {
     explicit Window(const boost::shared_ptr<v3d::log::Logger>& logger) noexcept;
 
     /**
-     * Create the window. It fails, and the reason is logged, when SDL cannot load the Vulkan
-     * loader the window presents through.
+     * Create the window.
      *
-     * @return whether the window could be created
+     * @return SDL's reason when the window could not be made, as when SDL cannot load the
+     *         Vulkan loader the window presents through
      **/
-    bool create(const glm::ivec2& size);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> create(const glm::ivec2& size);
 
     /**
      * @return whether create() has succeeded and destroy() has not been called since
@@ -160,9 +162,9 @@ class Window final {
      *
      * The display keeps its own mode, so the change is a resize as far as the swapchain is
      * concerned, and arrives as one.
-     * @return false when the window does not exist or SDL refused, which is logged
+     * @return why not: the window does not exist, or SDL refused, with SDL's reason
      **/
-    bool fullscreen(bool on);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> fullscreen(bool on);
 
     /**
      **/
