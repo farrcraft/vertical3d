@@ -61,7 +61,6 @@ const OLD_WAY = new Set([
     'api/audio/Player.cpp',
     'api/engine/Engine.cpp',
     'api/engine/Settings.cpp',
-    'api/font/texture/Font.cxx',
     'api/render/realtime/vulkan/frame/Capture.cxx',
     'api/rib/Reader.cxx',
     'api/shell/Shell.cpp',

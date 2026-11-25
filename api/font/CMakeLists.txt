@@ -46,12 +46,6 @@ v3d_add_api_library(font
 	"glyph/colour/internal/PaintGrid.h" "glyph/colour/internal/PaintGrid.cxx"
 	"glyph/colour/internal/PaintWalk.h" "glyph/colour/internal/PaintWalk.cxx"
 	"glyph/internal/SlotBitmap.h" "glyph/internal/SlotBitmap.cxx"
-	"texture/Buffer.h" "texture/Buffer.cxx"
-	"texture/Font.h" "texture/Font.cxx"
-	"texture/FontCache.h" "texture/FontCache.cxx"
-	"texture/TextBuffer.h" "texture/TextBuffer.cxx"
-	"texture/internal/GlyphBitmap.h"
-	"texture/internal/GlyphHandle.h"
 	"internal/LibraryHandle.h" "internal/LibraryHandle.cxx"
 	"internal/FaceHandle.h" "internal/FaceHandle.cxx"
 	"internal/Composite.h" "internal/Composite.cxx"
@@ -64,7 +58,9 @@ v3d_add_api_library(font
 	"internal/SvgDocuments.h" "internal/SvgDocuments.cxx")
 
 # PUBLIC: these sources compile Logger.h, and so do their consumers.
-target_link_libraries(v3dlib_font PUBLIC v3dlib_log v3dlib_image glm::glm)
+target_link_libraries(v3dlib_font PUBLIC v3dlib_log glm::glm)
+# PRIVATE: only the colour glyphs' source reads a PNG.
+target_link_libraries(v3dlib_font PRIVATE v3dlib_image)
 # PRIVATE: face/Library.h, face/Face.h, text/Segmenter.h and text/Bidi.h hide FreeType and ICU
 # behind forward-declared classes. Only the sources and the internal/ headers include
 # them, and ThorVG.

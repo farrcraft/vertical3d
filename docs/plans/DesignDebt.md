@@ -73,7 +73,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | open |
 | [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | open |
 | [23](#step-23--the-apis-edges) | The api's edges | `api/asset`, `api/image`, `api/event`, `api/interchange`, `api/window` | A4, A6, A11 to A13 | open |
-| [24](#step-24--one-text-stack) | One text stack | `api/font` | A10 | open |
+| [24](#step-24--one-text-stack) | One text stack | `api/font` | A10 | done |
 | [25](#step-25--the-documents) | The documents | `docs`, `imagetool`, `scripts` | X7, A14 | open |
 
 ## What blocks what
@@ -456,8 +456,8 @@ is the source, the line and the column. `describe()` writes it as one line, and 
 12b is done. `failures.ts` reports the two shapes, as `problem-out` and `logged-failure`, and runs
 before each commit and in CI. The branch already adds eight such lines, in `font::texture`, rib's
 reader, the ui's component reader, moya's IES reader and its shading document. Those files are
-on the gate's list `OLD_WAY`, and the part that moves each file removes its entry: 12e for the
-font, 12g for the ui, and 12h for rib and moya.
+on the gate's list `OLD_WAY`, and the part that moves each file removes its entry: 12g for the
+ui, and 12h for rib and moya. Step 24 removed `font::texture`, and its entry with it.
 
 12c moves one library to a commit. brep is done: `build()` returns `std::expected` of `Built`,
 whose mesh is never null, and `validate()` and `validateStrict()` return the reason in the
@@ -672,6 +672,10 @@ has a case of its own.
 * **`image::TextureAtlas` stays.** tetris and `image::Pack` use it.
 
 **Tests:** the font suites pass without the removed three, and no file names `font/texture/`.
+
+**State: done.** `font::texture` and its three suites are removed, with its section and its row
+in Fonts.md. Nothing outside its suites used it, so no text is drawn differently. The font suites
+pass without them.
 
 ### Step 25 — The documents
 
