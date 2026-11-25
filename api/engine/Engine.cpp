@@ -192,8 +192,11 @@ void Engine::loadSettings() {
         return;
     }
     settings_ = boost::make_shared<Settings>(identity_.organization, identity_.application, logger_);
-    // a missing document is a player who changed nothing, and every setting takes its default
-    settings_->load();
+    // a missing document is a player who changed nothing, and every setting takes its default,
+    // as it does when the document cannot be read
+    if (const std::expected<bool, v3d::type::Failure> loaded = settings_->load(); !loaded) {
+        logger_->get()->warn("{}, so every setting takes its default", loaded.error().describe());
+    }
     if (!bindings_) {
         return;
     }
@@ -205,7 +208,9 @@ void Engine::loadSettings() {
     // not lose a rebinding
     bindings_->changed([this]() {
         settings_->set(BINDINGS, boost::json::value(saveBindings(bindings_->overrides())));
-        settings_->save();
+        if (const std::expected<void, v3d::type::Failure> saved = settings_->save(); !saved) {
+            logger_->get()->warn("{}, so the bindings last only until the app quits", saved.error().describe());
+        }
     });
 }
 

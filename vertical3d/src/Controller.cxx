@@ -19,6 +19,7 @@
 #include <api/input/MouseState.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/geometry/Bound2D.h>
 #include <api/ui/Component.h>
@@ -82,6 +83,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -236,7 +238,11 @@ bool Controller::buildDocument() {
         logger()->get()->error("The editor has no camera config, so its views would have no cameras");
         return false;
     }
-    return context_.profiles->load(*cameras);
+    if (const std::expected<void, v3d::type::Failure> loaded = context_.profiles->load(*cameras); !loaded) {
+        logger()->get()->error("{}", loaded.error().describe());
+        return false;
+    }
+    return true;
 }
 
 /**

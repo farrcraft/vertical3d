@@ -5,9 +5,11 @@
 
 #include <api/engine/CameraProfiles.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
@@ -108,6 +110,25 @@ BOOST_AUTO_TEST_CASE(cameraprofiles_rejects_test) {
     // a zoom below Camera::MINIMUM_ZOOM is refused, because it could never zoom back out
     BOOST_CHECK(!profiles.load(config("{\"cameras\": [{\"name\": \"a\", \"zoom\": 0.0}]}")));
     BOOST_CHECK(!profiles.load(config("{\"cameras\": [{\"name\": \"a\", \"zoom\": -4.0}]}")));
+}
+
+/**
+ * A refused document says what is wrong, naming the profile by its place in the list, or by its
+ * name once it has one.
+ **/
+BOOST_AUTO_TEST_CASE(a_refused_camera_profile_says_which_and_why) {
+    v3d::engine::CameraProfiles profiles(logger());
+    const std::expected<void, v3d::type::Failure> none = profiles.load(config("{}"));
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, "the camera config has no \"cameras\" array");
+
+    const std::expected<void, v3d::type::Failure> unnamed = profiles.load(config("{\"cameras\": [{\"name\": \"a\"}, {\"zoom\": 2.0}]}"));
+    BOOST_REQUIRE(!unnamed);
+    BOOST_CHECK_EQUAL(unnamed.error().reason, "camera profile 2 of the camera config has no name");
+
+    const std::expected<void, v3d::type::Failure> zoom = profiles.load(config("{\"cameras\": [{\"name\": \"a\", \"zoom\": -4.0}]}"));
+    BOOST_REQUIRE(!zoom);
+    BOOST_TEST(zoom.error().reason.starts_with("the camera profile a has a zoom of -4, which is below "));
 }
 
 /**

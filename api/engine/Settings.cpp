@@ -41,7 +41,7 @@ Settings::Settings(const std::string& org, const std::string& app,
 
 /**
  **/
-bool Settings::load() {
+std::expected<bool, v3d::type::Failure> Settings::load() {
     entries_.clear();
     writable_ = true;
     if (path_.empty() || !boost::filesystem::exists(path_)) {
@@ -53,8 +53,7 @@ bool Settings::load() {
     const std::expected<boost::shared_ptr<v3d::asset::kind::Json>, v3d::type::Failure> document =
         assets.load<v3d::asset::kind::Json>(DOCUMENT);
     if (!document) {
-        logger_->get()->error("{} is not a settings document - running on defaults: {}", path_, document.error().reason);
-        return false;
+        return v3d::type::fail(path_ + " is not a settings document: " + document.error().reason);
     }
 
     // the format has one version, so the migration chain has no steps yet
@@ -65,18 +64,14 @@ bool Settings::load() {
             break;
         case v3d::asset::Reading::Newer:
             // a later build wrote it; overwriting it would lose everything that build stored
-            logger_->get()->warn("{} was written by a later build than this one, which writes version {} - running on defaults",
-                path_, VERSION);
             writable_ = false;
-            return false;
+            return v3d::type::fail(path_ + " was written by a later build than this one, which writes version " + std::to_string(VERSION));
         case v3d::asset::Reading::Refused:
-            logger_->get()->error("{} has no version this build can read - running on defaults", path_);
-            return false;
+            return v3d::type::fail(path_ + " has no version this build can read");
     }
 
     if (!root.contains(ENTRIES) || !root.at(ENTRIES).is_object()) {
-        logger_->get()->error("{} holds no settings - running on defaults", path_);
-        return false;
+        return v3d::type::fail(path_ + " holds no settings");
     }
     entries_ = root.at(ENTRIES).as_object();
     return true;
@@ -84,19 +79,21 @@ bool Settings::load() {
 
 /**
  **/
-bool Settings::save() {
-    if (!writable_ || path_.empty()) {
-        return false;
+std::expected<void, v3d::type::Failure> Settings::save() {
+    if (path_.empty()) {
+        return v3d::type::fail("the settings are not saved, because the platform gave no place for a user's files");
+    }
+    if (!writable_) {
+        return v3d::type::fail(path_ + " is not overwritten, because a later build wrote it");
     }
 
     boost::json::object root;
     root[FORMAT] = VERSION;
     root[ENTRIES] = entries_;
     if (!v3d::asset::writeDocument(path_, root)) {
-        logger_->get()->error("Failed writing settings to {}", path_);
-        return false;
+        return v3d::type::fail(path_ + " could not be written");
     }
-    return true;
+    return {};
 }
 
 /**

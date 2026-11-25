@@ -12,6 +12,8 @@
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/event/State.h>
+#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/shell/FileChooser.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
@@ -19,6 +21,7 @@
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <variant>
@@ -203,7 +206,9 @@ void WorkspaceSwitcher::saveSettings() {
         store->set(std::string(control::Workspaces::SAVED), *own);
     }
     store->set(std::string(control::Workspaces::LAST), shown_);
-    store->save();
+    if (const std::expected<void, v3d::type::Failure> saved = store->save(); !saved) {
+        context_->logger->get()->warn("{}, so the workspaces last only until the editor quits", saved.error().describe());
+    }
 }
 
 /**

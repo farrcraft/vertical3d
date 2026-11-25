@@ -541,6 +541,13 @@ that is wrong by its place in the list. `rebind()`, `reset()` and `restore()` ke
 since each rebuilds a document that already loaded and is refused only when none has. The
 engine logs the reason until its own part.
 
+engine moves in three commits. The first is its readers: `Settings::load()` returns
+`std::expected` of whether a document was read, and `save()` and `CameraProfiles::load()`
+return the failure. Each names the document, or the profile by its place or its name. The
+engine and the editor's workspace switcher log a settings failure and go on with defaults. The
+editor's `Controller.cxx` logs a camera failure and refuses to start, so it is on `OLD_WAY`
+until the engine's start returns its failure.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

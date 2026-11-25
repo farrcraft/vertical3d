@@ -6,7 +6,9 @@
 #include <api/asset/Writer.h>
 #include <api/engine/Settings.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
@@ -49,7 +51,7 @@ BOOST_AUTO_TEST_CASE(settings_missing_document_test) {
     BOOST_REQUIRE(!settings.path().empty());
     BOOST_CHECK(!boost::filesystem::exists(settings.path()));
 
-    BOOST_CHECK_EQUAL(settings.load(), false);
+    BOOST_CHECK(settings.load() == false);
     BOOST_CHECK_EQUAL(settings.writable(), true);
     BOOST_CHECK_EQUAL(settings.text("paddle1up").value_or("w"), "w");
     BOOST_CHECK_EQUAL(settings.integer("window.width", 1280), 1280);
@@ -67,10 +69,10 @@ BOOST_AUTO_TEST_CASE(settings_round_trip_test) {
     settings.set("window.width", 1920);
     settings.set("volume.music", 0.25);
     settings.set("fullscreen", true);
-    BOOST_REQUIRE_EQUAL(settings.save(), true);
+    BOOST_REQUIRE(settings.save().has_value());
 
     v3d::engine::Settings reread("vertical3d_tests", "roundtrip", logger());
-    BOOST_REQUIRE_EQUAL(reread.load(), true);
+    BOOST_REQUIRE(reread.load() == true);
     BOOST_CHECK_EQUAL(reread.text("paddle1up").value_or("w"), "q");
     BOOST_CHECK_EQUAL(reread.integer("window.width", 1280), 1920);
     BOOST_CHECK_EQUAL(reread.number("volume.music", 0.8), 0.25);
@@ -81,9 +83,9 @@ BOOST_AUTO_TEST_CASE(settings_round_trip_test) {
 
     // and clearing one puts it back to tracking the build
     reread.clear("paddle1up");
-    BOOST_REQUIRE_EQUAL(reread.save(), true);
+    BOOST_REQUIRE(reread.save().has_value());
     v3d::engine::Settings cleared("vertical3d_tests", "roundtrip", logger());
-    BOOST_REQUIRE_EQUAL(cleared.load(), true);
+    BOOST_REQUIRE(cleared.load() == true);
     BOOST_CHECK_EQUAL(cleared.text("paddle1up").value_or("w"), "w");
 
     boost::filesystem::remove(settings.path());
@@ -97,12 +99,12 @@ BOOST_AUTO_TEST_CASE(settings_unknown_key_survives_test) {
     v3d::engine::Settings settings = fresh("unknown");
     put(settings, "{ \"version\": 1, \"settings\": { \"fromlater\": \"kept\", \"known\": 1 } }");
 
-    BOOST_REQUIRE_EQUAL(settings.load(), true);
+    BOOST_REQUIRE(settings.load() == true);
     settings.set("known", 2);
-    BOOST_REQUIRE_EQUAL(settings.save(), true);
+    BOOST_REQUIRE(settings.save().has_value());
 
     v3d::engine::Settings reread("vertical3d_tests", "unknown", logger());
-    BOOST_REQUIRE_EQUAL(reread.load(), true);
+    BOOST_REQUIRE(reread.load() == true);
     BOOST_CHECK_EQUAL(reread.integer("known", 0), 2);
     BOOST_CHECK_EQUAL(reread.text("fromlater").value_or(""), "kept");
 
@@ -119,18 +121,48 @@ BOOST_AUTO_TEST_CASE(settings_future_version_test) {
         "{ \"version\": 99, \"settings\": { \"paddle1up\": \"z\" } }";
     put(settings, document);
 
-    BOOST_CHECK_EQUAL(settings.load(), false);
+    BOOST_CHECK(!settings.load());
     BOOST_CHECK_EQUAL(settings.writable(), false);
     BOOST_CHECK_EQUAL(settings.text("paddle1up").value_or("w"), "w");
 
     settings.set("paddle1up", "x");
-    BOOST_CHECK_EQUAL(settings.save(), false);
+    BOOST_CHECK(!settings.save());
 
     // and the document is exactly as the later build left it
     BOOST_CHECK(boost::filesystem::exists(settings.path()));
     BOOST_CHECK_EQUAL(boost::filesystem::file_size(settings.path()), document.size());
 
     boost::filesystem::remove(settings.path());
+}
+
+/**
+ * A document that cannot be read says why, naming it, and so does a save that would overwrite
+ * one a later build wrote.
+ **/
+BOOST_AUTO_TEST_CASE(a_settings_document_that_cannot_be_read_says_why) {
+    v3d::engine::Settings future = fresh("future_reason");
+    put(future, "{ \"version\": 99, \"settings\": {} }");
+    const std::expected<bool, v3d::type::Failure> later = future.load();
+    BOOST_REQUIRE(!later);
+    BOOST_CHECK_EQUAL(later.error().reason, future.path() + " was written by a later build than this one, which writes version 1");
+    const std::expected<void, v3d::type::Failure> kept = future.save();
+    BOOST_REQUIRE(!kept);
+    BOOST_CHECK_EQUAL(kept.error().reason, future.path() + " is not overwritten, because a later build wrote it");
+    boost::filesystem::remove(future.path());
+
+    v3d::engine::Settings empty = fresh("empty_reason");
+    put(empty, "{ \"version\": 1 }");
+    const std::expected<bool, v3d::type::Failure> none = empty.load();
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, empty.path() + " holds no settings");
+    boost::filesystem::remove(empty.path());
+
+    v3d::engine::Settings broken = fresh("broken_reason");
+    put(broken, "{ \"version\": 1, ");
+    const std::expected<bool, v3d::type::Failure> unparsed = broken.load();
+    BOOST_REQUIRE(!unparsed);
+    BOOST_TEST(unparsed.error().reason.starts_with(broken.path() + " is not a settings document: "));
+    boost::filesystem::remove(broken.path());
 }
 
 /**
@@ -141,17 +173,17 @@ BOOST_AUTO_TEST_CASE(settings_malformed_document_test) {
     v3d::engine::Settings settings = fresh("malformed");
     put(settings, "{ \"version\": 1, \"settings\": { \"paddle1up\": ");
 
-    BOOST_CHECK_EQUAL(settings.load(), false);
+    BOOST_CHECK(!settings.load());
     BOOST_CHECK_EQUAL(settings.text("paddle1up").value_or("w"), "w");
 
     // unlike a document from a later build, this one can be overwritten: nothing in it is
     // worth keeping
     BOOST_CHECK_EQUAL(settings.writable(), true);
     settings.set("paddle1up", "e");
-    BOOST_REQUIRE_EQUAL(settings.save(), true);
+    BOOST_REQUIRE(settings.save().has_value());
 
     v3d::engine::Settings reread("vertical3d_tests", "malformed", logger());
-    BOOST_REQUIRE_EQUAL(reread.load(), true);
+    BOOST_REQUIRE(reread.load() == true);
     BOOST_CHECK_EQUAL(reread.text("paddle1up").value_or("w"), "e");
 
     boost::filesystem::remove(settings.path());
@@ -165,7 +197,7 @@ BOOST_AUTO_TEST_CASE(settings_wrong_type_test) {
     put(settings, "{ \"version\": 1, \"settings\": "
         "{ \"volume\": \"loud\", \"name\": 4, \"fullscreen\": \"yes\", \"width\": 12.5 } }");
 
-    BOOST_REQUIRE_EQUAL(settings.load(), true);
+    BOOST_REQUIRE(settings.load() == true);
     BOOST_CHECK_EQUAL(settings.number("volume", 0.5), 0.5);
     BOOST_CHECK_EQUAL(settings.text("name").value_or("player"), "player");
     BOOST_CHECK_EQUAL(settings.flag("fullscreen", false), false);
@@ -186,7 +218,7 @@ BOOST_AUTO_TEST_CASE(settings_unreadable_version_test) {
         v3d::engine::Settings settings = fresh("unversioned");
         put(settings, document);
 
-        BOOST_CHECK_EQUAL(settings.load(), false);
+        BOOST_CHECK(!settings.load());
         BOOST_CHECK_EQUAL(settings.text("paddle1up").value_or("w"), "w");
         BOOST_CHECK_EQUAL(settings.writable(), true);
         boost::filesystem::remove(settings.path());

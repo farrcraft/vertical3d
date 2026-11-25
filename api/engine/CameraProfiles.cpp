@@ -7,10 +7,14 @@
 
 #include <api/asset/Json.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 
 #include <optional>
+#include <cstddef>
+#include <expected>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -50,27 +54,25 @@ CameraProfiles::CameraProfiles(const boost::shared_ptr<v3d::log::Logger>& logger
 
 /**
  **/
-bool CameraProfiles::load(const boost::json::object& doc) {
+std::expected<void, v3d::type::Failure> CameraProfiles::load(const boost::json::object& doc) {
     if (!doc.contains("cameras") || !doc.at("cameras").is_array()) {
-        logger_->get()->error("Missing cameras in the camera config");
-        return false;
+        return v3d::type::fail("the camera config has no \"cameras\" array");
     }
 
-    for (auto const& value : doc.at("cameras").as_array()) {
-        if (!value.is_object()) {
-            logger_->get()->error("Unrecognized camera profile");
-            return false;
+    const boost::json::array& cameras = doc.at("cameras").as_array();
+    for (std::size_t index = 0; index < cameras.size(); ++index) {
+        const std::string place = "camera profile " + std::to_string(index + 1) + " of the camera config";
+        if (!cameras[index].is_object()) {
+            return v3d::type::fail(place + " is not an object");
         }
-        auto const entry = value.as_object();
+        auto const entry = cameras[index].as_object();
         const std::optional<std::string> named = v3d::asset::readString(entry, "name");
         if (!named) {
-            logger_->get()->error("A camera profile needs a name");
-            return false;
+            return v3d::type::fail(place + " has no name");
         }
         const std::optional<std::string> adaptiveRead = v3d::asset::readString(entry, "adaptive");
         if (entry.contains("adaptive") && !adaptiveRead) {
-            logger_->get()->error("A camera profile's adaptive is none, projection, position or both");
-            return false;
+            return v3d::type::fail(place + " has an adaptive that is not none, projection, position or both");
         }
         const std::string& name = *named;
 
@@ -78,9 +80,8 @@ bool CameraProfiles::load(const boost::json::object& doc) {
         // height, so one below Camera::MINIMUM_ZOOM could never zoom back out
         const float zoom = number(entry, "zoom", ENTRY_ZOOM);
         if (zoom < v3d::type::camera::Camera::MINIMUM_ZOOM) {
-            logger_->get()->error("Camera profile {} has a zoom of {}, which is below {}", name, zoom,
-                v3d::type::camera::Camera::MINIMUM_ZOOM);
-            return false;
+            return v3d::type::fail("the camera profile " + name + " has a zoom of " + std::format("{}", zoom) + ", which is below " +
+                std::format("{}", v3d::type::camera::Camera::MINIMUM_ZOOM));
         }
 
         v3d::type::camera::Profile profile(name);
@@ -106,7 +107,7 @@ bool CameraProfiles::load(const boost::json::object& doc) {
         profiles_.insert_or_assign(name, profile);
     }
 
-    return true;
+    return {};
 }
 
 /**

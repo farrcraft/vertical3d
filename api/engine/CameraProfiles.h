@@ -6,9 +6,11 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 
 #include <map>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,9 +48,9 @@ class CameraProfiles final {
      * has a default.
      *
      * @param doc the parsed cameras.json
-     * @return whether every profile was understood
+     * @return why a profile was refused, naming it by its place in the list
      **/
-    bool load(const boost::json::object& doc);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object& doc);
 
     /**
      * @param name the profile name
