@@ -5,11 +5,13 @@
 
 #include <api/script/Runtime.h>
 
-#include <api/script/Problem.h>
 #include <api/script/Refused.h>
-#include <api/script/Result.h>
+#include <api/type/Failure.h>
+#include <api/type/Place.h>
 
 #include <chrono>
+#include <cstddef>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -18,15 +20,36 @@
 
 namespace {
 
-using v3d::script::Problem;
-using v3d::script::Result;
 using v3d::script::Runtime;
 
+using Run = std::expected<std::string, v3d::type::Failure>;
+
 /**
- * @return what a run reported as wrong, or an empty problem when nothing was
+ * Why a run stopped, and where, with each part empty or zero when the run did not stop.
  **/
-Problem problemOf(const Result& result) {
-    return result.problem.value_or(Problem{});
+struct Stopped final {
+    std::string reason;
+    std::string source;
+    std::size_t line = 0;
+    std::size_t column = 0;
+};
+
+/**
+ * @return why a run stopped, or nothing in each part when it ran to its end
+ **/
+Stopped stoppedBy(const Run& run) {
+    if (run) {
+        return {};
+    }
+    const v3d::type::Place place = run.error().place.value_or(v3d::type::Place{});
+    return { .reason = run.error().reason, .source = place.source, .line = place.line, .column = place.column };
+}
+
+/**
+ * @return the value a run gave, or why it stopped, so a check that fails shows the reason
+ **/
+std::string valueOf(const Run& run) {
+    return run ? *run : "stopped: " + run.error().reason;
 }
 
 BOOST_AUTO_TEST_SUITE(script_runtime_test)
@@ -37,12 +60,12 @@ BOOST_AUTO_TEST_SUITE(script_runtime_test)
  **/
 BOOST_AUTO_TEST_CASE(a_run_gives_its_last_value) {
     Runtime runtime;
-    BOOST_CHECK_EQUAL(runtime.run("1 + 2", "console").value, "3");
-    BOOST_CHECK_EQUAL(runtime.run("'a' + 'b'", "console").value, "\"ab\"");
-    BOOST_CHECK_EQUAL(runtime.run("({ a: [1, true, null] })", "console").value, R"({"a":[1,true,null]})");
-    BOOST_CHECK_EQUAL(runtime.run("let nothing = 1", "console").value, "");
-    BOOST_CHECK_EQUAL(runtime.run("undefined", "console").value, "");
-    BOOST_CHECK(!runtime.run("1", "console").problem);
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("1 + 2", "console")), "3");
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("'a' + 'b'", "console")), "\"ab\"");
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("({ a: [1, true, null] })", "console")), R"({"a":[1,true,null]})");
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("let nothing = 1", "console")), "");
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("undefined", "console")), "");
+    BOOST_CHECK(runtime.run("1", "console").has_value());
 }
 
 /**
@@ -50,8 +73,8 @@ BOOST_AUTO_TEST_CASE(a_run_gives_its_last_value) {
  **/
 BOOST_AUTO_TEST_CASE(runs_share_one_scope) {
     Runtime runtime;
-    BOOST_CHECK(!runtime.run("let count: number = 2;\nfunction twice(x: number): number { return x * 2; }", "first").problem);
-    BOOST_CHECK_EQUAL(runtime.run("twice(count) as number", "second").value, "4");
+    BOOST_CHECK(runtime.run("let count: number = 2;\nfunction twice(x: number): number { return x * 2; }", "first").has_value());
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("twice(count) as number", "second")), "4");
 }
 
 /**
@@ -65,15 +88,15 @@ BOOST_AUTO_TEST_CASE(a_bound_function_is_called_by_its_path) {
         return boost::json::value(42);
     }));
     BOOST_CHECK(runtime.bind("timeline.play", [](const boost::json::array&) { return boost::json::value("playing"); }));
-    BOOST_CHECK_EQUAL(runtime.run("timeline.set({ items: ['Cube'], frame: 24 }, undefined, () => 1)", "console").value, "42");
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("timeline.set({ items: ['Cube'], frame: 24 }, undefined, () => 1)", "console")), "42");
     BOOST_REQUIRE_EQUAL(calls.size(), 1U);
     BOOST_CHECK_EQUAL(boost::json::serialize(calls.front()), R"([{"items":["Cube"],"frame":24},null,null])");
-    BOOST_CHECK_EQUAL(runtime.run("timeline.play()", "console").value, "\"playing\"");
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("timeline.play()", "console")), "\"playing\"");
 
     // a null returned is undefined, so a call with nothing to return comes to nothing
     BOOST_CHECK(runtime.bind("timeline.stop", [](const boost::json::array&) { return boost::json::value(); }));
-    BOOST_CHECK_EQUAL(runtime.run("timeline.stop()", "console").value, "");
-    BOOST_CHECK_EQUAL(runtime.run("typeof timeline.stop()", "console").value, "\"undefined\"");
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("timeline.stop()", "console")), "");
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("typeof timeline.stop()", "console")), "\"undefined\"");
 }
 
 /**
@@ -86,7 +109,7 @@ BOOST_AUTO_TEST_CASE(a_path_that_cannot_hold_a_function_is_refused) {
     BOOST_CHECK(!runtime.bind("", nothing));
     BOOST_CHECK(!runtime.bind("a..b", nothing));
     BOOST_CHECK(!runtime.bind("a.", nothing));
-    BOOST_CHECK(!runtime.run("var number = 1", "console").problem);
+    BOOST_CHECK(runtime.run("var number = 1", "console").has_value());
     BOOST_CHECK(!runtime.bind("number.b", nothing));
     BOOST_CHECK(runtime.bind("a", nothing));
 }
@@ -99,10 +122,10 @@ BOOST_AUTO_TEST_CASE(a_refusal_is_an_error_in_the_script) {
     BOOST_CHECK(runtime.bind("edit.key", [](const boost::json::array&) -> boost::json::value {
         throw v3d::script::Refused("set key: there is no item called Sphere");
     }));
-    BOOST_CHECK_EQUAL(runtime.run("try { edit.key(); } catch (e) { e.message }", "console").value,
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("try { edit.key(); } catch (e) { e.message }", "console")),
         "\"set key: there is no item called Sphere\"");
-    const Problem problem = problemOf(runtime.run("\n  edit.key();", "console"));
-    BOOST_CHECK_EQUAL(problem.message, "Error: set key: there is no item called Sphere");
+    const Stopped problem = stoppedBy(runtime.run("\n  edit.key();", "console"));
+    BOOST_CHECK_EQUAL(problem.reason, "Error: set key: there is no item called Sphere");
     BOOST_CHECK_EQUAL(problem.line, 2U);
 }
 
@@ -112,22 +135,32 @@ BOOST_AUTO_TEST_CASE(a_refusal_is_an_error_in_the_script) {
  **/
 BOOST_AUTO_TEST_CASE(an_error_names_where_it_arose) {
     Runtime runtime;
-    const Problem thrown = problemOf(runtime.run("let a = 1;\nlet b = 2;\n    missing();", "console"));
-    BOOST_CHECK_EQUAL(thrown.message, "ReferenceError: missing is not defined");
+    const Stopped thrown = stoppedBy(runtime.run("let a = 1;\nlet b = 2;\n    missing();", "console"));
+    BOOST_CHECK_EQUAL(thrown.reason, "ReferenceError: missing is not defined");
     BOOST_CHECK_EQUAL(thrown.line, 3U);
     BOOST_CHECK_EQUAL(thrown.column, 5U);
 
     // a source that does not read is found by the stripper, and one that reads but breaks a rule
     // of the language by the engine
-    const Problem unread = problemOf(runtime.run("let ok = 1;\nlet x = {;", "console"));
-    BOOST_CHECK_EQUAL(unread.message, "the script cannot be read here");
+    const Stopped unread = stoppedBy(runtime.run("let ok = 1;\nlet x = {;", "console"));
+    BOOST_CHECK_EQUAL(unread.reason, "the script cannot be read here");
     BOOST_CHECK_EQUAL(unread.line, 2U);
-    const Problem syntax = problemOf(runtime.run("let twice = 1;\nlet twice = 2;", "console"));
-    BOOST_CHECK(syntax.message.starts_with("SyntaxError"));
+    const Stopped syntax = stoppedBy(runtime.run("let twice = 1;\nlet twice = 2;", "console"));
+    BOOST_CHECK(syntax.reason.starts_with("SyntaxError"));
     BOOST_CHECK_EQUAL(syntax.line, 2U);
 
-    const Problem plain = problemOf(runtime.run("throw 'just text'", "console"));
-    BOOST_CHECK_EQUAL(plain.message, "uncaught \"just text\"");
+    const Stopped plain = stoppedBy(runtime.run("throw 'just text'", "console"));
+    BOOST_CHECK_EQUAL(plain.reason, "uncaught \"just text\"");
+}
+
+/**
+ * Where a run stopped names the source by the name it was run under, whether the engine or the
+ * stripper found the fault.
+ **/
+BOOST_AUTO_TEST_CASE(where_a_run_stopped_names_its_source) {
+    Runtime runtime;
+    BOOST_CHECK_EQUAL(stoppedBy(runtime.run("\nmissing();", "startup.ts")).source, "startup.ts");
+    BOOST_CHECK_EQUAL(stoppedBy(runtime.run("enum E { A }", "startup.ts")).source, "startup.ts");
 }
 
 /**
@@ -140,8 +173,8 @@ BOOST_AUTO_TEST_CASE(a_source_that_cannot_be_stripped_does_not_run) {
         calls++;
         return boost::json::value();
     }));
-    const Problem problem = problemOf(runtime.run("touch();\nenum E { A }", "console"));
-    BOOST_CHECK(problem.message.starts_with("an enum cannot be erased"));
+    const Stopped problem = stoppedBy(runtime.run("touch();\nenum E { A }", "console"));
+    BOOST_CHECK(problem.reason.starts_with("an enum cannot be erased"));
     BOOST_CHECK_EQUAL(problem.line, 2U);
     BOOST_CHECK_EQUAL(calls, 0);
 }
@@ -152,9 +185,9 @@ BOOST_AUTO_TEST_CASE(a_source_that_cannot_be_stripped_does_not_run) {
 BOOST_AUTO_TEST_CASE(a_run_past_its_time_is_stopped) {
     Runtime runtime;
     runtime.limit(std::chrono::milliseconds(50));
-    const Problem problem = problemOf(runtime.run("for (;;) {}", "console"));
-    BOOST_CHECK(problem.message.starts_with("the script was stopped"));
-    BOOST_CHECK_EQUAL(runtime.run("2 * 3", "console").value, "6");
+    const Stopped problem = stoppedBy(runtime.run("for (;;) {}", "console"));
+    BOOST_CHECK(problem.reason.starts_with("the script was stopped"));
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("2 * 3", "console")), "6");
 }
 
 /**
@@ -162,10 +195,10 @@ BOOST_AUTO_TEST_CASE(a_run_past_its_time_is_stopped) {
  **/
 BOOST_AUTO_TEST_CASE(a_run_past_its_stack_is_stopped) {
     Runtime runtime;
-    const Problem problem = problemOf(runtime.run("function down(n) { return down(n + 1) + 1; } down(0)", "console"));
-    BOOST_CHECK(problem.message.starts_with("RangeError") || problem.message.starts_with("InternalError") ||
-        problem.message.starts_with("the script was stopped"));
-    BOOST_CHECK_EQUAL(runtime.run("'still here'", "console").value, "\"still here\"");
+    const Stopped problem = stoppedBy(runtime.run("function down(n) { return down(n + 1) + 1; } down(0)", "console"));
+    BOOST_CHECK(problem.reason.starts_with("RangeError") || problem.reason.starts_with("InternalError") ||
+        problem.reason.starts_with("the script was stopped"));
+    BOOST_CHECK_EQUAL(valueOf(runtime.run("'still here'", "console")), "\"still here\"");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

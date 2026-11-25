@@ -474,6 +474,11 @@ grid is done: `TileGrid::validate()` and `GridSet::validate()` replace `refusal(
 `Map::load()` returns the failure and no longer holds a logger. `World::read()` logs the reason
 and returns null, so `World.cpp` is on `OLD_WAY` until 12e moves the demos' loaders.
 
+script is done: `strip()` and `Runtime::run()` return `std::expected` of the code and of the
+value, and `Problem`, `Result` and `Stripped` are gone. A failure's place names the source a run
+was given. The editor's `Scripting::startup()` logs the failure and returns false, so
+`Scripting.cxx` is on `OLD_WAY` until 12k.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

@@ -11,11 +11,11 @@ thread.
 
 - **`run(source, name)`** strips the source's types, as below, and runs the JavaScript left as
   a script in the global scope. Every run shares that scope, so a `let` or a function one run
-  declares, the next can use. The `name` is what a problem calls the source.
-- **The result.** `Result::value` is the value of the last statement run, as a person reads
-  it. A string is in quotes, an object or an array is JSON, a function or a number is as the
-  engine writes it, and `undefined` is nothing. `Result::problem` says why the run stopped, with
-  the line and column in the source when they are known.
+  declares, the next can use. The `name` is the source a failure's place names.
+- **The result.** `run()` returns a `std::expected<std::string, v3d::type::Failure>`. The value
+  is the last statement's, as a person reads it. A string is in quotes, an object or an array
+  is JSON, a function or a number is as the engine writes it, and `undefined` is nothing. A run
+  that stops early returns why, with the line and column in the source when they are known.
 - **What a script can reach.** The language's built-ins, and the functions the host bound.
   There are no files, no network, no modules and no timers.
 - **`bind(path, function)`** makes a `v3d::script::Function` callable by a path of names
@@ -29,7 +29,7 @@ thread.
 - **A refusal is an error in the script.** A function throws `v3d::script::Refused` to refuse
   a call, and the script sees an `Error` with its message, which it can catch. Any other
   exception arrives as an `InternalError`.
-- **A problem names its place.** An error a script throws or the engine finds reading it is
+- **A failure names its place.** An error a script throws or the engine finds reading it is
   reported as its name and message, as `ReferenceError: missing is not defined`, at the first
   place in the source its stack names. A value thrown that is not an error is reported as
   `uncaught` and the value.
@@ -41,7 +41,8 @@ runs again after a run is stopped. The stack limit is measured from where each r
 ## Stripping types
 
 A script is TypeScript limited to syntax that can be erased. `v3d::script::strip()` takes the types
-out and leaves JavaScript to run. The types are never checked.
+out and leaves JavaScript to run. It returns a `std::expected<std::string, v3d::type::Failure>`:
+the JavaScript, or why the source was refused. The types are never checked.
 
 - **What is erased.**
   - Annotations on variables, parameters, returns and fields.

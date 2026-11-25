@@ -74,7 +74,7 @@ Boost.
 | `asset_media` | log, animation, asset, image, interchange, model | glm |
 | `audio` | log, event, asset | **SDL3_mixer**, EnTT, glm |
 | `rib` | log, type | glm |
-| `script` | none | QuickJS-ng |
+| `script` | type | QuickJS-ng |
 | `window` | log | **SDL3**, glm |
 | `render` | log, animation, asset, asset_media, ecs, image, model, type, version, window | **Vulkan**, VulkanMemoryAllocator, **SDL3**, glm, EnTT |
 | `ui` | log, render, asset, event, font, image, input, type, window | **SDL3**, glm, EnTT |
@@ -84,8 +84,8 @@ Boost.
 The same picture as layers, lowest first. A library uses only libraries in the rows above it.
 
 ```
-log   type   animation   database   script   version   no device, no window
-image  asset  ecs  brep  curve  grid  model  rib
+log   type   animation   database   version   no device, no window
+image  asset  ecs  brep  curve  grid  model  rib  script
 interchange
 interchange_usd                            OpenUSD
 font   asset_media  event

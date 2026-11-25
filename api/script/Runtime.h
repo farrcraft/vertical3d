@@ -5,18 +5,21 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include <boost/json.hpp>
 
 #include "Refused.h"
-#include "Result.h"
 
 struct JSRuntime;
 struct JSContext;
@@ -64,9 +67,11 @@ class Runtime final {
     /**
      * Strip a source's types and run it.
      * @param source TypeScript, or JavaScript, which has no types to strip
-     * @param name what the source is called in a problem it reports
+     * @param name what the source is called, which the place of a failure names
+     * @return the value of the last statement run, as a person reads it, or empty for none. A
+     *         run that stops early returns why, and where in the source when that is known
      **/
-    Result run(std::string_view source, std::string_view name);
+    [[nodiscard]] std::expected<std::string, v3d::type::Failure> run(std::string_view source, std::string_view name);
 
     /**
      * How long one run may take before it is stopped, unless limit() says otherwise.

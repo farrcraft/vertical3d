@@ -111,7 +111,7 @@ set(V3D_API_rib_PACKAGES glm)
 
 # TypeScript run on QuickJS. It names no window and no device.
 set(V3D_API_script_PATH "script")
-set(V3D_API_script_REQUIRES)
+set(V3D_API_script_REQUIRES type)
 set(V3D_API_script_PACKAGES qjs)
 
 # What every app builds around its own code: the ui, the screen, the menu and the statistics

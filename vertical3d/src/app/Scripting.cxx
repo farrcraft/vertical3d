@@ -7,16 +7,17 @@
 
 #include <api/engine/Launch.h>
 #include <api/log/Logger.h>
-#include <api/script/Problem.h>
 #include <api/script/Refused.h>
-#include <api/script/Result.h>
 #include <api/script/Runtime.h>
+#include <api/type/Failure.h>
+#include <api/type/Place.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/script/Declarations.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/script/Text.h>
 
 #include <algorithm>
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -70,13 +71,14 @@ void Scripting::bind() {
 void Scripting::line(const std::string& source) {
     const boost::shared_ptr<script::Journal>& journal = table_->journal();
     journal->add(script::Journal::Kind::Typed, source);
-    const v3d::script::Result result = runtime_.run(source, "console");
-    if (result.problem) {
-        const v3d::script::Problem& problem = *result.problem;
-        const std::string where = problem.line > 0 ? std::to_string(problem.line) + ":" + std::to_string(problem.column) + " " : "";
-        journal->add(script::Journal::Kind::Failed, where + problem.message);
-    } else if (!result.value.empty()) {
-        journal->add(script::Journal::Kind::Said, result.value);
+    const std::expected<std::string, v3d::type::Failure> result = runtime_.run(source, "console");
+    if (!result) {
+        // the console is the only source, so the journal gives the line and column alone
+        const std::optional<v3d::type::Place>& place = result.error().place;
+        const std::string where = place && place->line > 0 ? std::to_string(place->line) + ":" + std::to_string(place->column) + " " : "";
+        journal->add(script::Journal::Kind::Failed, where + result.error().reason);
+    } else if (!result->empty()) {
+        journal->add(script::Journal::Kind::Said, *result);
     }
 }
 
@@ -97,9 +99,9 @@ bool Scripting::startup(const v3d::engine::Launch& launch, const v3d::log::Logge
         return false;
     }
     const std::string source{ std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
-    const v3d::script::Result result = runtime_.run(source, *file);
-    if (result.problem) {
-        logger.get()->error("The script {} stopped at {}:{}: {}", *file, result.problem->line, result.problem->column, result.problem->message);
+    const std::expected<std::string, v3d::type::Failure> result = runtime_.run(source, *file);
+    if (!result) {
+        logger.get()->error("The script {} stopped: {}", *file, result.error().describe());
         return false;
     }
     logger.get()->info("Ran the script {}", *file);

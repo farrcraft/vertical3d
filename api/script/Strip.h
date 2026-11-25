@@ -5,9 +5,11 @@
 
 #pragma once
 
-#include <string_view>
+#include <api/type/Failure.h>
 
-#include "Stripped.h"
+#include <expected>
+#include <string>
+#include <string_view>
 
 namespace v3d::script {
 
@@ -22,7 +24,10 @@ namespace v3d::script {
  * export =. A source that does not read as TypeScript is refused too.
  *
  * The types are never checked.
+ *
+ * @return the JavaScript left, the source's length and lines, or why the source was refused and
+ *         at which line and column, counted from 1 and the column in bytes
  **/
-Stripped strip(std::string_view source);
+[[nodiscard]] std::expected<std::string, v3d::type::Failure> strip(std::string_view source);
 
 };  // namespace v3d::script
