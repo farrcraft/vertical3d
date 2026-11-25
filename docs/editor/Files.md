@@ -124,7 +124,7 @@ the scene untouched, if:
 - a mesh does not have exactly its three blobs, a blob's `count` does not fill it exactly, a
   number in it is not finite, or the mesh fails `BRep::validate()`
 - a curve item's blobs do not hold as many points, handles, weights and knots as its curves say,
-  a type or handle type is not one there is, or a curve fails `curve::problem()`
+  a type or handle type is not one there is, or `curve::validate()` refuses a curve
 - a blob belongs to an item whose kind writes none
 - `next_id` is missing or is not above every id the document holds
 - an item's parent is not an item the document holds, or an item is its own ancestor

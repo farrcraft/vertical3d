@@ -149,7 +149,7 @@ BOOST_FIXTURE_TEST_CASE(parts_that_cannot_be_selected_are_refused, Cubes) {
 BOOST_AUTO_TEST_CASE(a_curve_names_its_points_and_handles) {
     v3d::editor::scene::Scene scene;
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { 0.0F, 0.0F, 0.0F }, { 1.0F, 0.0F, 0.0F } } } }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { 0.0F, 0.0F, 0.0F }, { 1.0F, 0.0F, 0.0F } } } }).has_value());
     const boost::shared_ptr<v3d::editor::scene::item::Curve> path = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     path->name("Path");
     scene.add(path);

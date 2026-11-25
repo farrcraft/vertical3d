@@ -116,7 +116,7 @@ boost::shared_ptr<v3d::editor::scene::item::Curve> bezierItem(v3d::curve::Handle
             .right = { x + 0.25F, 0.0F, 0.0F }, .leftType = type, .rightType = type });
     }
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
     return boost::make_shared<v3d::editor::scene::item::Curve>(curves);
 }
 

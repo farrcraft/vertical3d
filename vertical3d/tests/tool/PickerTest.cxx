@@ -535,7 +535,7 @@ BOOST_FIXTURE_TEST_CASE(picker_what_the_view_shows_test, Lit) {
 BOOST_AUTO_TEST_CASE(picker_curve_test) {
     // a curve across the view, from the middle of its left half to the middle of its right
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { -0.5F, 0.0F, 0.0F }, { 0.5F, 0.0F, 0.0F } } } }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { -0.5F, 0.0F, 0.0F }, { 0.5F, 0.0F, 0.0F } } } }).has_value());
     v3d::editor::scene::Scene scene;
     const unsigned int id = scene.add(boost::make_shared<v3d::editor::scene::item::Curve>(curves));
     const boost::shared_ptr<v3d::editor::view::ViewPort> view = frontView();
@@ -558,13 +558,13 @@ BOOST_AUTO_TEST_CASE(picker_curve_parts_test) {
     // a poly curve, then a Bezier curve whose two points have handles a quarter unit to either
     // side of them along y
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { -0.5F, 0.5F, 0.0F }, { 0.5F, 0.5F, 0.0F } } } }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { -0.5F, 0.5F, 0.0F }, { 0.5F, 0.5F, 0.0F } } } }).has_value());
     v3d::curve::Bezier bezier;
     for (const float x : { -0.5F, 0.5F }) {
         bezier.points.push_back({ .position = { x, -0.5F, 0.0F }, .left = { x, -0.75F, 0.0F }, .right = { x, -0.25F, 0.0F },
             .leftType = v3d::curve::Handle::Free, .rightType = v3d::curve::Handle::Free });
     }
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
     v3d::editor::scene::Scene scene;
     const boost::shared_ptr<v3d::editor::scene::item::Curve> curve = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     const unsigned int id = scene.add(curve);

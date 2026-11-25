@@ -530,9 +530,9 @@ BOOST_AUTO_TEST_CASE(ribexport_curves_test) {
     // two Catmull-Rom curves make one run, and a poly curve after them another
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
     const std::vector<glm::vec3> points{ { 0, 0, 0 }, { 1, 1, 0 }, { 2, 0, 0 } };
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::CatmullRom{ points } }).empty());
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::CatmullRom{ points } }).empty());
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ points }, .closed = true }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::CatmullRom{ points } }).has_value());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::CatmullRom{ points } }).has_value());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ points }, .closed = true }).has_value());
     const boost::shared_ptr<v3d::editor::scene::item::Curve> hair = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     hair->style({ .renders = true, .width = 0.25F });
     scene->add(hair);

@@ -195,7 +195,10 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
 boost::shared_ptr<v3d::editor::scene::item::Curve> Importer::curves(const interchange::Curves& read) {
     const boost::shared_ptr<v3d::curve::Curves> geometry = boost::make_shared<v3d::curve::Curves>();
     for (const v3d::curve::Curve& each : read.curves) {
-        geometry->add(each);
+        const auto added = geometry->add(each);
+        if (!added) {
+            import_.notes.push_back("a curve of " + read.name + " is left out, because " + added.error().reason);
+        }
     }
     const boost::shared_ptr<v3d::editor::scene::item::Curve> item = boost::make_shared<v3d::editor::scene::item::Curve>(geometry);
     v3d::editor::scene::item::Curve::Style style{ .renders = true };

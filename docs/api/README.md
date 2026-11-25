@@ -65,7 +65,7 @@ Boost.
 | `database` | none | SQLite |
 | `ecs` | animation, type | glm, EnTT |
 | `brep` | type | glm |
-| `curve` | none | glm |
+| `curve` | type | glm |
 | `model` | animation | glm |
 | `font` | log, image | FreeType, glm |
 | `input` | event, type | **SDL3**, glm, EnTT |

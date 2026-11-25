@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -96,7 +97,7 @@ void Vertex::Outline::applyTo(const manipulator::Target::CurvePart& part) const 
     for (std::size_t index = 0; index < geometry.size() && index < curves.size(); index++) {
         // every curve stored here was held by the geometry once, so none is refused
         if (geometry.curve(index) != curves[index]) {
-            static_cast<void>(geometry.set(index, curves[index]));
+            std::ignore = geometry.set(index, curves[index]);
         }
     }
 }

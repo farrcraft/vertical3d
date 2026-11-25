@@ -462,6 +462,11 @@ whose mesh is never null, and `validate()` and `validateStrict()` return the rea
 failure. The topology operations still return an empty `std::optional` with no reason. They move
 with the editor's modelling commands in 12k, which are where their reasons are reported.
 
+curve is done: `validate()` replaces `problem()`, and `Curves::add()` and `set()` return the
+failure. The editor's import now leaves out a curve it cannot draw with a note giving the reason,
+where it dropped the curve without a word. The store's curve codec passes the reason on in its
+problem string until 12j.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

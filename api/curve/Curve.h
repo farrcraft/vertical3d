@@ -5,9 +5,11 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
 #include <cstdint>
-#include <string>
+#include <expected>
 #include <variant>
 #include <vector>
 
@@ -44,9 +46,9 @@ struct Curve final {
  * point and handle is finite. A NURBS curve's weights and knots are as Nurbs describes, and its
  * knots leave it a domain longer than nothing.
  *
- * @return why the curve cannot be evaluated, or empty when it can
+ * @return nothing, or why the curve cannot be evaluated
  **/
-std::string problem(const Curve& curve);
+[[nodiscard]] std::expected<void, v3d::type::Failure> validate(const Curve& curve);
 
 /**
  * The points a curve passes through, for drawing it and picking it.
@@ -55,7 +57,7 @@ std::string problem(const Curve& curve);
  * points as they are. A closed curve ends with its first point again. A NURBS segment is a span
  * between two knots, and spans of no length are skipped.
  *
- * @param curve one that problem() finds nothing wrong with
+ * @param curve one that validate() accepts
  * @param resolution at least 1
  **/
 std::vector<glm::vec3> evaluate(const Curve& curve, unsigned int resolution);

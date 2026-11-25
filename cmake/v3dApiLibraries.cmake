@@ -45,7 +45,7 @@ set(V3D_API_brep_REQUIRES type)
 set(V3D_API_brep_PACKAGES glm)
 
 set(V3D_API_curve_PATH "curve")
-set(V3D_API_curve_REQUIRES)
+set(V3D_API_curve_REQUIRES type)
 set(V3D_API_curve_PACKAGES glm)
 
 # SQLite, for documents that are saved incrementally. No header includes it.

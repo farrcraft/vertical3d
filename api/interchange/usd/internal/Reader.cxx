@@ -406,7 +406,7 @@ std::optional<std::size_t> Reader::addCurves(const pxr::UsdGeomCurves& source, c
         }
         const std::optional<v3d::curve::Curve> made = make(toGlm(points, first, static_cast<std::size_t>(count)), curve);
         first += static_cast<std::size_t>(count);
-        if (made && v3d::curve::problem(*made).empty()) {
+        if (made && v3d::curve::validate(*made)) {
             curves.curves.push_back(*made);
         } else {
             skipped++;

@@ -342,6 +342,31 @@ BOOST_AUTO_TEST_CASE(curves_become_a_curve_item_that_renders) {
 }
 
 /**
+ * A curve the editor cannot draw is left out of its item, and a note names the curves and says
+ * why.
+ **/
+BOOST_AUTO_TEST_CASE(a_curve_that_cannot_be_drawn_is_left_out_with_a_note) {
+    Scene scene;
+    v3d::interchange::Curves read;
+    read.name = "strands";
+    read.curves.push_back({ .shape = v3d::curve::Poly{ { glm::vec3(0, 0, 0), glm::vec3(1, 0, 0) } } });
+    read.curves.push_back({ .shape = v3d::curve::Poly{ { glm::vec3(0, 0, 0) } } });
+    scene.curves.push_back(read);
+    scene.nodes.push_back(node("hair", std::nullopt));
+    scene.nodes.back().curves = 0;
+
+    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+
+    BOOST_REQUIRE_EQUAL(imported.items.size(), 1U);
+    const boost::shared_ptr<v3d::editor::scene::item::Curve> hair = v3d::editor::scene::item::as<v3d::editor::scene::item::Curve>(imported.items[0]);
+    BOOST_REQUIRE(hair);
+    BOOST_CHECK_EQUAL(hair->geometry()->size(), 1U);
+    BOOST_REQUIRE_EQUAL(imported.notes.size(), 1U);
+    BOOST_CHECK_NE(imported.notes[0].find("strands"), std::string::npos);
+    BOOST_CHECK_NE(imported.notes[0].find("a poly curve needs two points"), std::string::npos);
+}
+
+/**
  * A file is read in metres, so an import into a scene measured in centimetres places each item a
  * hundred times as far, and leaves the file's scene as it was.
  **/

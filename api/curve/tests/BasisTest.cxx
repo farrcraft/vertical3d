@@ -57,7 +57,7 @@ void same(const std::vector<glm::vec3>& got, const std::vector<glm::vec3>& expec
  * Convert a curve, and check that the basis curve evaluates to the curve's own points.
  **/
 BasisCurve converts(const Curve& curve, const std::string& what, unsigned int resolution = RESOLUTION) {
-    BOOST_REQUIRE(problem(curve).empty());
+    BOOST_REQUIRE(validate(curve).has_value());
     BOOST_TEST(exact(curve), what);
     const BasisCurve basis = toBasis(curve, PIECES);
     BOOST_TEST(basis.periodic == curve.closed, what);

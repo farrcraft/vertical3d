@@ -193,9 +193,9 @@ bool CurveCodec::decode(const Blobs& blobs, v3d::curve::Curves* curves, std::str
         if (!make(record, &from, &curve, problem)) {
             return false;
         }
-        const std::string refused = curves->add(curve);
-        if (!refused.empty()) {
-            *problem = "a curve cannot be drawn: " + refused;
+        const auto added = curves->add(curve);
+        if (!added) {
+            *problem = "a curve cannot be drawn: " + added.error().reason;
             return false;
         }
     }

@@ -48,7 +48,7 @@ struct BasisCurve final {
  * curve is approximated by a Bezier curve with pieces segments per span, each matching the
  * curve's position and direction at its ends.
  *
- * @param curve one that problem() finds nothing wrong with
+ * @param curve one that validate() accepts
  * @param pieces at least 1
  **/
 BasisCurve toBasis(const Curve& curve, unsigned int pieces);

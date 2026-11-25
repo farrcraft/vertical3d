@@ -64,9 +64,10 @@ class Importer final {
 
     /**
      * A curve item holding a node's curves. Curves a file holds are ones its tool draws, so the
-     * item renders, at the file's width when it gives one that is valid.
+     * item renders, at the file's width when it gives one that is valid. A curve the editor cannot
+     * draw is left out, and a note says why.
      **/
-    static boost::shared_ptr<v3d::editor::scene::item::Curve> curves(const v3d::interchange::Curves& read);
+    boost::shared_ptr<v3d::editor::scene::item::Curve> curves(const v3d::interchange::Curves& read);
 
     static bool turned(const item::Item& item);
 

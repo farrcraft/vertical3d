@@ -446,7 +446,7 @@ BOOST_AUTO_TEST_CASE(select_tool_curve_parts_test) {
         bezier.points.push_back({ .position = { x, 0.0F, 0.0F }, .left = { x, -0.25F, 0.0F }, .right = { x, 0.25F, 0.0F },
             .leftType = v3d::curve::Handle::Free, .rightType = v3d::curve::Handle::Free });
     }
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     const boost::shared_ptr<v3d::editor::scene::item::Curve> curve = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     scene->add(curve);

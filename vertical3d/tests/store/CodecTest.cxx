@@ -73,8 +73,8 @@ boost::shared_ptr<v3d::editor::scene::item::Curve> everyCurve() {
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
     curves->resolution(5);
     const std::vector<glm::vec3> points{ { 0, 0, 0 }, { 1, 2, 0 }, { 3, 1, 1 }, { 4, 4, 0 } };
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ points } }).empty());
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::CatmullRom{ points }, .closed = true }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ points } }).has_value());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::CatmullRom{ points }, .closed = true }).has_value());
 
     v3d::curve::Bezier bezier;
     for (const glm::vec3& point : points) {
@@ -84,14 +84,14 @@ boost::shared_ptr<v3d::editor::scene::item::Curve> everyCurve() {
     bezier.points[1].leftType = v3d::curve::Handle::Aligned;
     bezier.points[2].rightType = v3d::curve::Handle::Vector;
     bezier.points[3].leftType = v3d::curve::Handle::Automatic;
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
 
     v3d::curve::Nurbs nurbs;
     nurbs.order = 3;
     nurbs.points = points;
     nurbs.weights = { 1.0F, 0.5F, 2.0F, 1.0F };
     nurbs.knots = { 0, 0, 0, 1.5F, 4, 4, 4 };
-    BOOST_REQUIRE(curves->add({ .shape = nurbs }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = nurbs }).has_value());
 
     const boost::shared_ptr<v3d::editor::scene::item::Curve> item = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     item->style({ .renders = true, .width = 0.125F });

@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -379,7 +380,7 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         // a curve the move left unusable, such as one with a point gone to infinity, is refused
         // and keeps its shape
         for (auto& [index, curve] : changed) {
-            static_cast<void>(geometry.set(index, std::move(curve)));
+            std::ignore = geometry.set(index, std::move(curve));
         }
     }
 }

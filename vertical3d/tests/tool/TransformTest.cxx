@@ -608,7 +608,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_curve_handle_test) {
     bezier.points.push_back({ .position = { -0.5F, 0.0F, 0.0F } });
     bezier.points.push_back({ .position = { 0.5F, 0.0F, 0.0F } });
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     const boost::shared_ptr<v3d::editor::scene::item::Curve> curve = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     curve->selected(true);
