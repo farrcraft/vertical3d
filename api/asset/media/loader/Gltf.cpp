@@ -5,7 +5,6 @@
 
 #include "Gltf.h"
 
-#include <api/asset/Asset.h>
 #include <api/asset/File.h>
 #include <api/asset/Loader.h>
 #include <api/asset/media/kind/Model.h>
@@ -14,6 +13,7 @@
 #include <api/image/Reader.h>
 #include <api/log/Logger.h>
 #include <api/model/Model.h>
+#include <api/type/Failure.h>
 #include <api/animation/Skeleton.h>
 #include <api/animation/Channel.h>
 #include <api/animation/Clip.h>
@@ -621,7 +621,7 @@ Gltf::Gltf(const boost::shared_ptr<v3d::log::Logger>& logger) :
 
 /**
  **/
-boost::shared_ptr<Asset> Gltf::load(std::string_view name) {
+Loaded Gltf::load(std::string_view name) {
     logger()->get()->info("Looking for gltf asset at: {}", name);
 
     const std::string path(name);
@@ -631,24 +631,21 @@ boost::shared_ptr<Asset> Gltf::load(std::string_view name) {
     cgltf_data* data = nullptr;
 
     if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success) {
-        logger()->get()->error("Could not parse gltf asset: {}", name);
-        return boost::shared_ptr<Asset>();
+        return v3d::type::fail("the gltf asset " + path + " does not parse");
     }
     // a .gltf refers to its buffers and a .glb contains them. Either way, no accessor can be
     // read until they are loaded
     if (cgltf_load_buffers(&options, data, path.c_str()) != cgltf_result_success) {
-        logger()->get()->error("Could not load the buffers of gltf asset: {}", name);
         cgltf_free(data);
-        return boost::shared_ptr<Asset>();
+        return v3d::type::fail("the buffers of the gltf asset " + path + " could not be loaded");
     }
     // cgltf reads an accessor without checking its bounds. cgltf_validate() checks every
     // accessor against its buffer view, and every view against its buffer, before any is read.
     // It also requires a primitive's attributes to share one count, and a sampler's output to
     // match its input. It does not compare a skin's inverse bind matrices with its joints.
     if (cgltf_validate(data) != cgltf_result_success) {
-        logger()->get()->error("Gltf asset failed validation: {}", name);
         cgltf_free(data);
-        return boost::shared_ptr<Asset>();
+        return v3d::type::fail("the gltf asset " + path + " fails validation");
     }
 
     const std::vector<const cgltf_node*> starts = roots(*data);
@@ -660,10 +657,8 @@ boost::shared_ptr<Asset> Gltf::load(std::string_view name) {
         const cgltf_skin* skin = firstSkin(*start);
         if (skin != nullptr && skin->joints_count > 0) {
             if (!bindsEveryJoint(*skin)) {
-                logger()->get()->error("The skin of gltf asset {} does not give each of its joints an inverse bind matrix",
-                    name);
                 cgltf_free(data);
-                return boost::shared_ptr<Asset>();
+                return v3d::type::fail("the skin of the gltf asset " + path + " does not give each of its joints an inverse bind matrix");
             }
             model->skeleton() = readSkeleton(*skin, &rig);
             break;
@@ -703,8 +698,7 @@ boost::shared_ptr<Asset> Gltf::load(std::string_view name) {
     report(*logger(), dropped, name);
 
     if (model->empty()) {
-        logger()->get()->error("No geometry in gltf asset: {}", name);
-        return boost::shared_ptr<Asset>();
+        return v3d::type::fail("the gltf asset " + path + " holds no geometry");
     }
 
     return boost::make_shared<kind::Model>(std::string(name), model, baseColours);

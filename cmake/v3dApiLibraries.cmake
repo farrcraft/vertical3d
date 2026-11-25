@@ -27,7 +27,7 @@ set(V3D_API_animation_REQUIRES)
 set(V3D_API_animation_PACKAGES glm)
 
 set(V3D_API_asset_PATH "asset")
-set(V3D_API_asset_REQUIRES log)
+set(V3D_API_asset_REQUIRES log type)
 set(V3D_API_asset_PACKAGES)
 
 # Under api/asset but a separate library: the loaders for formats that have to be decoded
@@ -37,7 +37,7 @@ set(V3D_API_asset_media_REQUIRES log animation asset image interchange model)
 set(V3D_API_asset_media_PACKAGES cgltf glm)
 
 set(V3D_API_audio_PATH "audio")
-set(V3D_API_audio_REQUIRES log event asset)
+set(V3D_API_audio_REQUIRES log event asset type)
 set(V3D_API_audio_PACKAGES SDL3_mixer EnTT glm)
 
 set(V3D_API_brep_PATH "brep")
@@ -117,7 +117,7 @@ set(V3D_API_script_PACKAGES qjs)
 # What every app builds around its own code: the ui, the screen, the menu and the statistics
 # overlay. It joins engine and ui, which do not depend on each other.
 set(V3D_API_shell_PATH "shell")
-set(V3D_API_shell_REQUIRES engine event ui asset render window)
+set(V3D_API_shell_REQUIRES engine event ui asset render type window)
 set(V3D_API_shell_PACKAGES EnTT)
 
 # The tree's version, which every app shows and every library may read. It names nothing.

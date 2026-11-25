@@ -5,8 +5,11 @@
 
 #include <api/asset/Manager.h>
 #include <api/asset/Manifest.h>
+#include <api/asset/kind/Json.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
@@ -23,9 +26,9 @@ v3d::asset::Manager assets(const std::string& fixture) {
 }
 
 bool loads(const std::string& fixture) {
-    v3d::asset::Manifest manifest(boost::make_shared<v3d::log::Logger>());
+    v3d::asset::Manifest manifest;
     v3d::asset::Manager manager = assets(fixture);
-    return manifest.load(manager, "config.json");
+    return manifest.load(manager, "config.json").has_value();
 }
 
 /**
@@ -33,9 +36,9 @@ bool loads(const std::string& fixture) {
  * is held under its kind.
  **/
 BOOST_AUTO_TEST_CASE(manifest_load_test) {
-    v3d::asset::Manifest manifest(boost::make_shared<v3d::log::Logger>());
+    v3d::asset::Manifest manifest;
     v3d::asset::Manager manager = assets("good");
-    BOOST_TEST(manifest.load(manager, "config.json"));
+    BOOST_TEST(manifest.load(manager, "config.json").has_value());
 
     auto window = manifest.get("window");
     BOOST_TEST(static_cast<bool>(window));
@@ -50,9 +53,9 @@ BOOST_AUTO_TEST_CASE(manifest_load_test) {
  * absent document as "use the code's defaults".
  **/
 BOOST_AUTO_TEST_CASE(manifest_absent_kind_test) {
-    v3d::asset::Manifest manifest(boost::make_shared<v3d::log::Logger>());
+    v3d::asset::Manifest manifest;
     v3d::asset::Manager manager = assets("good");
-    BOOST_TEST(manifest.load(manager, "config.json"));
+    BOOST_TEST(manifest.load(manager, "config.json").has_value());
 
     BOOST_TEST(!manifest.get("sound"));
     BOOST_TEST(!manifest.get(""));
@@ -62,14 +65,14 @@ BOOST_AUTO_TEST_CASE(manifest_absent_kind_test) {
  * The list is the file the caller names, not one the manifest assumes.
  **/
 BOOST_AUTO_TEST_CASE(manifest_named_list_test) {
-    v3d::asset::Manifest manifest(boost::make_shared<v3d::log::Logger>());
+    v3d::asset::Manifest manifest;
     v3d::asset::Manager manager = assets("good");
     BOOST_TEST(!manifest.load(manager, "other.json"));
-    BOOST_TEST(manifest.load(manager, "config.json"));
+    BOOST_TEST(manifest.load(manager, "config.json").has_value());
 }
 
 /**
- * Each rejection below is a false return from load(), not an exception.
+ * Each rejection below is a failure returned from load(), not an exception.
  **/
 BOOST_AUTO_TEST_CASE(manifest_missing_document_test) {
     BOOST_TEST(!loads("nowhere"));
@@ -104,7 +107,7 @@ BOOST_AUTO_TEST_CASE(manifest_entry_value_not_a_string_test) {
  * An empty kind is refused, so get("") never finds a document.
  **/
 BOOST_AUTO_TEST_CASE(manifest_entry_empty_kind_test) {
-    v3d::asset::Manifest manifest(boost::make_shared<v3d::log::Logger>());
+    v3d::asset::Manifest manifest;
     v3d::asset::Manager manager = assets("empty-type");
     BOOST_TEST(!manifest.load(manager, "config.json"));
 
@@ -115,9 +118,9 @@ BOOST_AUTO_TEST_CASE(manifest_entry_empty_kind_test) {
  * A kind no api library reads is an app's own document, held like the rest.
  **/
 BOOST_AUTO_TEST_CASE(manifest_app_kind_test) {
-    v3d::asset::Manifest manifest(boost::make_shared<v3d::log::Logger>());
+    v3d::asset::Manifest manifest;
     v3d::asset::Manager manager = assets("app-type");
-    BOOST_REQUIRE(manifest.load(manager, "config.json"));
+    BOOST_REQUIRE(manifest.load(manager, "config.json").has_value());
 
     auto menu = manifest.get("menu");
     BOOST_REQUIRE(menu);
@@ -130,8 +133,8 @@ BOOST_AUTO_TEST_CASE(manifest_named_file_absent_test) {
 }
 
 /**
- * The extension picks a loader, and Manager::load returns no asset for an extension nothing is
- * registered for. A list naming a file the manager cannot load is a rejection like any other.
+ * The extension picks a loader, and Manager::load refuses an extension nothing is registered
+ * for. A list naming a file the manager cannot load is a rejection like any other.
  **/
 BOOST_AUTO_TEST_CASE(manifest_unloadable_extension_test) {
     BOOST_TEST(!loads("bad-extension"));
@@ -142,11 +145,30 @@ BOOST_AUTO_TEST_CASE(manifest_unloadable_extension_test) {
  * not kept.
  **/
 BOOST_AUTO_TEST_CASE(manifest_rejection_files_nothing_test) {
-    v3d::asset::Manifest manifest(boost::make_shared<v3d::log::Logger>());
+    v3d::asset::Manifest manifest;
     v3d::asset::Manager manager = assets("absent-file");
     BOOST_TEST(!manifest.load(manager, "config.json"));
 
     BOOST_TEST(!manifest.get("window"));
+}
+
+/**
+ * A refused load says why. A list entry naming a file that is not there names the list, the
+ * file and the reason the file did not load, and a document that is not an object says so.
+ **/
+BOOST_AUTO_TEST_CASE(a_refused_load_says_why_test) {
+    v3d::asset::Manifest manifest;
+    v3d::asset::Manager manager = assets("absent-file");
+    const std::expected<void, v3d::type::Failure> absent = manifest.load(manager, "config.json");
+    BOOST_REQUIRE(!absent.has_value());
+    BOOST_TEST(absent.error().reason.starts_with("config.json names absent.json, which could not be loaded: "));
+    BOOST_TEST(absent.error().reason.ends_with("could not be read"));
+
+    v3d::asset::Manager documents("data", boost::make_shared<v3d::log::Logger>());
+    const std::expected<boost::shared_ptr<v3d::asset::kind::Json>, v3d::type::Failure> array =
+        documents.load<v3d::asset::kind::Json>("array.json");
+    BOOST_REQUIRE(!array.has_value());
+    BOOST_TEST(array.error().reason.ends_with("array.json is not a json object: it is some other value"));
 }
 
 };  // namespace

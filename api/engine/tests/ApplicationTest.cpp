@@ -374,7 +374,7 @@ BOOST_AUTO_TEST_CASE(a_path_outside_the_ansi_code_page_is_written_and_read) {
     {
         auto logger = boost::make_shared<v3d::log::Logger>();
         v3d::asset::Manager manager(narrow + "/", logger);
-        BOOST_TEST(manager.load("found.txt") != nullptr);
+        BOOST_TEST(manager.load("found.txt").has_value());
     }
 
     // the log file stays open while any logger holds it, so it is moved back before the

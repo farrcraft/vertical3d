@@ -68,8 +68,7 @@ class Heard final {
         logger_->get()->sinks().push_back(sink_);
         v3d::asset::Manager manager("data", logger_);
         v3d::asset::media::registerLoaders(manager, logger_);
-        asset_ = boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(
-            manager.load<v3d::asset::media::kind::Model>(name));
+        asset_ = manager.load<v3d::asset::media::kind::Model>(name).value_or(nullptr);
         logger_->get()->sinks().pop_back();
     }
 
@@ -163,18 +162,13 @@ boost::shared_ptr<v3d::log::Logger> logger() {
 boost::shared_ptr<v3d::asset::media::kind::Model> loadAsset(const char* name) {
     v3d::asset::Manager manager("data", logger());
     v3d::asset::media::registerLoaders(manager, logger());
-    const boost::shared_ptr<v3d::asset::Asset> asset = manager.load<v3d::asset::media::kind::Model>(name);
-    return boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(asset);
+    return manager.load<v3d::asset::media::kind::Model>(name).value_or(nullptr);
 }
 
 boost::shared_ptr<v3d::model::Model> load(const char* name) {
     v3d::asset::Manager manager("data", logger());
     v3d::asset::media::registerLoaders(manager, logger());
-    const boost::shared_ptr<v3d::asset::Asset> asset = manager.load<v3d::asset::media::kind::Model>(name);
-    if (!asset) {
-        return boost::shared_ptr<v3d::model::Model>();
-    }
-    const boost::shared_ptr<v3d::asset::media::kind::Model> model = boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(asset);
+    const boost::shared_ptr<v3d::asset::media::kind::Model> model = manager.load<v3d::asset::media::kind::Model>(name).value_or(nullptr);
     return model ? model->model() : boost::shared_ptr<v3d::model::Model>();
 }
 
@@ -331,7 +325,7 @@ BOOST_AUTO_TEST_CASE(gltf_resolves_by_extension_test) {
 
     // .glb and .gltf both reach the model loader, so an app naming a file gets one without
     // naming the type
-    const boost::shared_ptr<v3d::asset::Asset> asset = manager.load(FIXTURE);
+    const boost::shared_ptr<v3d::asset::Asset> asset = manager.load(FIXTURE).value_or(nullptr);
     BOOST_CHECK_EQUAL(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(asset)), true);
 }
 

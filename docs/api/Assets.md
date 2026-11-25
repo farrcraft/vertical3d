@@ -34,18 +34,22 @@ Every relative name an app loads resolves under the roots, not against the worki
 
 ```cpp
 auto doc = assets()->load<v3d::asset::kind::Json>("level.json");
+if (!doc) {
+    logger()->get()->error("the level is not loaded: {}", doc.error().reason);
+}
 auto png = assets()->load<v3d::asset::media::kind::Image>("units.png");
 auto model = assets()->load<v3d::asset::media::kind::Model>("knight.glb");
 ```
 
 - `load<T>(name)` picks the loader from the file's extension, which is matched in lower case,
-  and returns the asset as `T`. A file whose extension no loader reads, or that has none, is
-  loaded by the loader registered for `T`.
-- `load(name)` returns the asset as an `asset::Asset`, and needs an extension a loader reads.
+  and returns `std::expected<boost::shared_ptr<T>, v3d::type::Failure>`. A file whose extension
+  no loader reads, or that has none, is loaded by the loader registered for `T`.
+- `load(name)` returns `asset::Loaded`, the asset as an `asset::Asset` or the failure, and needs
+  an extension a loader reads.
 - `path(name)` returns the full path a name resolves to, for code that opens the file itself.
-- **Every failure gives a null pointer and a line in the log.** A missing file, a file that does
+- **Every failure returns its reason, and nothing is logged.** A missing file, a file that does
   not decode, an extension nothing is registered for, and a file of a different kind than `T`
-  all fail the same way. Check the one pointer.
+  all fail the same way, and the reason says which. An asset returned is never null.
 - The manager does not cache. Each call reads the file again, so keep what you load.
 - **One manager can load on several threads at once.** Its loaders are only read after they are
   registered, and each load decodes with its own state. Register every loader before the first
@@ -127,7 +131,8 @@ manager.registerLoader(boost::make_shared<MyLoader>(logger), {".lvl"});
   loader.
 - **A second loader of one kind** keeps the extensions it was registered with, and takes over the
   files whose extension no loader reads. The first keeps its own extensions.
-- **`load()` returns null and logs on failure. It never throws.**
+- **`load()` returns `asset::Loaded`: the asset, never null, or a `v3d::type::Failure` whose
+  reason names the file. It never throws.** A loader may log what it does, but not a failure.
 - **A loader holds no state between calls.** One instance serves everything that loads through
   the manager, possibly on several threads at once, so a setting left on it by one caller would
   be seen by the next.

@@ -47,6 +47,10 @@ target_link_libraries(v3dlib_audio PRIVATE SDL3_mixer::SDL3_mixer)
 # asset::Asset. This library depends on the asset core, and not the other way round.
 target_link_libraries(v3dlib_audio PUBLIC v3dlib_event v3dlib_asset Boost::json)
 
+# PRIVATE: a sound that does not load is reported with the reason the manager gives, a
+# v3d::type::Failure.
+target_link_libraries(v3dlib_audio PRIVATE v3dlib_type)
+
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")
 endif()

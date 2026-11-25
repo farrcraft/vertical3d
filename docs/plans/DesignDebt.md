@@ -431,7 +431,8 @@ return values. Each part is one commit.
 * **12f. render.** A `VkResult` a correct caller can meet, such as memory running out, a lost
   device or a surface out of date, becomes a value at the device's edge. A throw that guards the
   renderer's own contract stays a throw.
-* **12g. ui.** A document that fails to load or to apply returns its reason.
+* **12g. ui.** A document that fails to load or to apply returns its reason, and so does the
+  shell's start, built on it.
 * **12h. rib and moya's scene.** A handler returns its refusal, and the reader stops there and
   reports it with its line (MS6). The scene's checks of input become values, and its checks of
   its own preconditions stay throws. An option read returns the error its kind names (MR2's
@@ -484,6 +485,17 @@ image is done: every reader and writer, and the factory, return `std::expected`,
 libpng's or libjpeg's own message where there is one. `drawIcon()` and `encodeIcon()` return the
 failure too. Callers whose part comes later keep their shape and log the reason:
 `asset_media`'s image loader and render's `Capture::write()` are on `OLD_WAY` until 12d and 12f.
+
+asset is done: a loader returns `asset::Loaded`, whose asset is never null. `Manager::load()` and
+`load<T>()` return the loader's reason, or say that nothing is registered for the file or that it
+is of another kind. `Manifest::load()` returns the failure, naming the file an entry could not
+load, and no longer takes a logger. A loader and the manager still log what they do. Because a
+loader's return changed, the image, glTF and wav loaders return their reasons too, and the image
+loader is off `OLD_WAY`. glTF's embedded textures still log and load without the texture, until
+12d. Callers whose part comes later log the reason: `Player.cpp`, `Engine.cpp`, `Settings.cpp` and
+tetris's `GameBoard.cxx` are on `OLD_WAY` until 12e, and the shell's `Shell.cpp` until 12g. A
+model's albedo that does not load is still drawn white with a warning, which lacks the reason until
+12f.
 
 ### Step 13 — The kernel's copies
 

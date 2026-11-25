@@ -3,7 +3,6 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/asset/Asset.h>
 #include <api/asset/Manager.h>
 #include <api/asset/Loader.h>
 #include <api/asset/Worker.h>
@@ -87,7 +86,7 @@ class CountingPng final : public v3d::asset::Loader {
         png_(logger) {
     }
 
-    boost::shared_ptr<v3d::asset::Asset> load(std::string_view name) override {
+    v3d::asset::Loaded load(std::string_view name) override {
         loads_++;
         return png_.load(name);
     }
@@ -110,7 +109,7 @@ class Partless final : public v3d::asset::Loader {
         Loader(typeid(v3d::asset::media::kind::Model), logger) {
     }
 
-    boost::shared_ptr<v3d::asset::Asset> load(std::string_view name) override {
+    v3d::asset::Loaded load(std::string_view name) override {
         const boost::shared_ptr<v3d::model::Model> model = boost::make_shared<v3d::model::Model>();
         model->vertices().resize(3);
         model->indices() = { 0, 1, 2 };

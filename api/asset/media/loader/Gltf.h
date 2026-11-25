@@ -55,10 +55,10 @@ class Gltf final : public Loader {
 
     /**
      * @param name the path to a .gltf or .glb file
-     * @return the model, or null when the file cannot be read, parsed or validated, or
-     *         holds no geometry
+     * @return the model, or why not: the file cannot be read, parsed or validated, or holds no
+     *         geometry
      **/
-    boost::shared_ptr<Asset> load(std::string_view name) override;
+    [[nodiscard]] Loaded load(std::string_view name) override;
 
  private:
     // the marker that ends the header of a base64 data uri

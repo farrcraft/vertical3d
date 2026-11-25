@@ -13,6 +13,7 @@
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/type/geometry/Bound2D.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/shell/Screen.h>
@@ -23,6 +24,7 @@
 #include "Tetrad.h"
 
 #include <algorithm>
+#include <expected>
 #include <map>
 #include <string>
 #include <string_view>
@@ -54,13 +56,17 @@ void TetrisRenderer::loadPieces(const boost::shared_ptr<v3d::asset::Manager>& as
 
     for (const char* const colour : colours) {
         const std::string name = std::string("pieces/") + colour + ".tga";
-        const boost::shared_ptr<v3d::asset::media::kind::Image> asset =
+        const std::expected<boost::shared_ptr<v3d::asset::media::kind::Image>, v3d::type::Failure> asset =
             assetManager->load<v3d::asset::media::kind::Image>(name);
-        if (!asset || !asset->image()) {
-            logger_->get()->error("unable to load the piece texture {}", name);
+        if (!asset) {
+            logger_->get()->error("unable to load the piece texture {}: {}", name, asset.error().reason);
             continue;
         }
-        const boost::shared_ptr<v3d::image::Image> image = asset->image();
+        const boost::shared_ptr<v3d::image::Image> image = (*asset)->image();
+        if (!image) {
+            logger_->get()->error("unable to load the piece texture {}: it holds no image", name);
+            continue;
+        }
         if (image->format() != v3d::image::Image::Format::RGB) {
             logger_->get()->error("the piece texture {} is not 24 bit, which is what the atlas packs", name);
             continue;

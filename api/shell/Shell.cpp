@@ -21,7 +21,9 @@
 #include <api/ui/shell/GameMenu.h>
 #include <api/ui/shell/Screen.h>
 #include <api/ui/shell/StatisticsOverlay.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/make_shared.hpp>
@@ -72,12 +74,13 @@ bool Shell::start(const v3d::ui::shell::GameMenu::Suspend& suspend) {
     if (options_.theme.empty()) {
         return true;
     }
-    const boost::shared_ptr<v3d::asset::kind::Json> beneath = engine_->assets()->load<v3d::asset::kind::Json>(options_.theme);
+    const std::expected<boost::shared_ptr<v3d::asset::kind::Json>, v3d::type::Failure> beneath =
+        engine_->assets()->load<v3d::asset::kind::Json>(options_.theme);
     if (!beneath) {
-        engine_->logger()->get()->error("The theme beneath the ui, {}, did not load", options_.theme);
+        engine_->logger()->get()->error("The theme beneath the ui, {}, did not load: {}", options_.theme, beneath.error().reason);
         return false;
     }
-    return ui_->beneath(beneath->document());
+    return ui_->beneath((*beneath)->document());
 }
 
 /**

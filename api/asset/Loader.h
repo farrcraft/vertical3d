@@ -5,7 +5,9 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string_view>
 #include <typeindex>
 #include <typeinfo>
@@ -15,6 +17,11 @@
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::asset {
+
+/**
+ * An asset loaded, which is never null, or why it could not be.
+ **/
+using Loaded = std::expected<boost::shared_ptr<Asset>, v3d::type::Failure>;
 
 /**
  * The base interface for asset loaders.
@@ -37,20 +44,20 @@ class Loader {
      * Load an asset
      *
      * @param name The path of the asset to be loaded
-     * @return the asset, or null with a line in the log saying why. Every loader reports a
-     *         failure that way and none throws
+     * @return the asset, or why it was not loaded. The reason names the file, and no loader
+     *         throws
      **/
-    virtual boost::shared_ptr<Asset> load(std::string_view name) = 0;
+    [[nodiscard]] virtual Loaded load(std::string_view name) = 0;
 
  protected:
     /**
      * @param kind the class of asset this loader produces, as typeid(kind::Json)
-     * @param logger the log a failed load is reported to
+     * @param logger the log a loader describes its work to
      **/
     Loader(const std::type_info& kind, const boost::shared_ptr<v3d::log::Logger>& logger);
 
     /**
-     * @return the log a loader reports a failed load to
+     * @return the log a loader describes its work to
      **/
     const boost::shared_ptr<v3d::log::Logger>& logger() const noexcept;
 

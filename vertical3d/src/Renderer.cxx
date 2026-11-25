@@ -17,6 +17,7 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/renderer/Line.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/Interface.h>
@@ -58,6 +59,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -375,11 +377,16 @@ v3d::render::realtime::resource::TextureHandle Renderer::texture(const std::stri
     if (found != images_.end()) {
         return found->second;
     }
-    const boost::shared_ptr<v3d::asset::media::kind::Image> asset = assetManager_->load<v3d::asset::media::kind::Image>(source);
-    if (!asset || !asset->image()) {
+    const std::expected<boost::shared_ptr<v3d::asset::media::kind::Image>, v3d::type::Failure> asset =
+        assetManager_->load<v3d::asset::media::kind::Image>(source);
+    if (!asset) {
+        logger_->get()->warn("The image {} is not loaded, and is drawn without it: {}", source, asset.error().reason);
         return v3d::render::realtime::resource::TextureHandle();
     }
-    const v3d::render::realtime::resource::TextureHandle made = engine_.textures()->texture(asset->image());
+    if (!(*asset)->image()) {
+        return v3d::render::realtime::resource::TextureHandle();
+    }
+    const v3d::render::realtime::resource::TextureHandle made = engine_.textures()->texture((*asset)->image());
     images_[source] = made;
     return made;
 }

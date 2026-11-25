@@ -13,7 +13,7 @@ v3d_add_test(asset
 	"TextTest.cpp"
 	"WorkerTest.cpp")
 
-target_link_libraries(v3dtest_asset PRIVATE v3dlib_asset v3dlib_log ${Boost_LIBRARIES})
+target_link_libraries(v3dtest_asset PRIVATE v3dlib_asset v3dlib_log v3dlib_type ${Boost_LIBRARIES})
 
 # The manager resolves a relative path against the working directory, which v3d_add_test
 # points at the executable, so the fixtures have to sit beside it.

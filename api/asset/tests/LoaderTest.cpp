@@ -3,10 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/asset/Asset.h>
 #include <api/asset/Loader.h>
 #include <api/asset/kind/Text.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <string_view>
 
@@ -25,8 +25,8 @@ class Probe final : public v3d::asset::Loader {
         Loader(typeid(v3d::asset::kind::Text), logger) {
     }
 
-    boost::shared_ptr<v3d::asset::Asset> load(std::string_view /* name */) override {
-        return boost::shared_ptr<v3d::asset::Asset>();
+    v3d::asset::Loaded load(std::string_view /* name */) override {
+        return v3d::type::fail("a probe loads nothing");
     }
 };
 

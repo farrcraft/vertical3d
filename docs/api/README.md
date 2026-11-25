@@ -60,7 +60,7 @@ Boost.
 | `animation` | none | glm |
 | `grid` | type | glm |
 | `image` | log, type | libpng, libjpeg, glm |
-| `asset` | log | (Boost only) |
+| `asset` | log, type | (Boost only) |
 | `event` | log, asset | glm, EnTT |
 | `database` | none | SQLite |
 | `ecs` | animation, type | glm, EnTT |
@@ -72,14 +72,14 @@ Boost.
 | `interchange` | asset, curve, type | cgltf, glm |
 | `interchange_usd` | interchange, curve, type | **OpenUSD**, glm |
 | `asset_media` | log, animation, asset, image, interchange, model | glm |
-| `audio` | log, event, asset | **SDL3_mixer**, EnTT, glm |
+| `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |
 | `rib` | log, type | glm |
 | `script` | type | QuickJS-ng |
 | `window` | log | **SDL3**, glm |
 | `render` | log, animation, asset, asset_media, ecs, image, model, type, version, window | **Vulkan**, VulkanMemoryAllocator, **SDL3**, glm, EnTT |
 | `ui` | log, render, asset, event, font, image, input, type, window | **SDL3**, glm, EnTT |
 | `engine` | log, asset, asset_media, ecs, event, input, type, version, window | **SDL3**, EnTT, glm |
-| `shell` | engine, event, ui, asset, render, window | EnTT |
+| `shell` | engine, event, ui, asset, render, type, window | EnTT |
 
 The same picture as layers, lowest first. A library uses only libraries in the rows above it.
 

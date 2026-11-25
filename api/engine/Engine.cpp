@@ -28,6 +28,7 @@
 #include <api/input/Mouse.h>
 #include <api/input/MouseState.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
 
 #include <SDL3/SDL.h>
@@ -36,6 +37,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <span>
 #include <string>
@@ -252,8 +254,9 @@ bool Engine::initialize() {
 /**
  **/
 bool Engine::loadConfig() {
-    manifest_ = boost::make_shared<v3d::asset::Manifest>(logger_);
-    if (!manifest_->load(*assetManager_, "config.json")) {
+    manifest_ = boost::make_shared<v3d::asset::Manifest>();
+    if (const std::expected<void, v3d::type::Failure> listed = manifest_->load(*assetManager_, "config.json"); !listed) {
+        logger_->get()->error("The app's documents are not loaded: {}", listed.error().reason);
         return false;
     }
     // a binding config is optional: an app with none sends no commands from a key

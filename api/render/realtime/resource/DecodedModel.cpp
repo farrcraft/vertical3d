@@ -10,8 +10,10 @@
 #include <api/asset/media/kind/Model.h>
 #include <api/image/Image.h>
 #include <api/model/Model.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
+#include <expected>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -24,9 +26,13 @@ namespace v3d::render::realtime::resource {
 /**
  **/
 DecodedModel decodeModel(asset::Manager& assets, const std::string& path, const AlbedoUploaded& uploaded) {
-    const boost::shared_ptr<asset::media::kind::Model> loaded =
+    const std::expected<boost::shared_ptr<asset::media::kind::Model>, v3d::type::Failure> read =
         assets.load<asset::media::kind::Model>(path);
-    if (!loaded || !loaded->model()) {
+    if (!read) {
+        throw std::runtime_error("Unable to load a model from " + path + ": " + read.error().reason);
+    }
+    const boost::shared_ptr<asset::media::kind::Model>& loaded = *read;
+    if (!loaded->model()) {
         throw std::runtime_error("Unable to load a model from " + path);
     }
 
@@ -62,9 +68,11 @@ void decodeAlbedos(asset::Manager& assets, std::vector<DecodedModel::Albedo>* al
             albedo.pixels = found->second;
             continue;
         }
-        const boost::shared_ptr<asset::media::kind::Image> asset = assets.load<asset::media::kind::Image>(albedo.key);
+        // an albedo that does not load leaves the part untextured
+        const std::expected<boost::shared_ptr<asset::media::kind::Image>, v3d::type::Failure> asset =
+            assets.load<asset::media::kind::Image>(albedo.key);
         if (asset) {
-            albedo.pixels = asset->image();
+            albedo.pixels = (*asset)->image();
         }
         decoded.emplace(albedo.key, albedo.pixels);
     }

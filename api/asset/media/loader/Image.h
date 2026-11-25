@@ -20,6 +20,6 @@ class Image final : public Loader {
  public:
     explicit Image(const boost::shared_ptr<v3d::log::Logger>& logger);
 
-    boost::shared_ptr<Asset> load(std::string_view name) override;
+    [[nodiscard]] Loaded load(std::string_view name) override;
 };
 };  // namespace v3d::asset::media::loader

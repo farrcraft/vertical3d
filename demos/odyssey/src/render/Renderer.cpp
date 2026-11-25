@@ -14,6 +14,7 @@
 #include <api/render/realtime/frame/Pass.h>
 #include <api/shell/Shell.h>
 #include <api/ui/shell/Screen.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
 #include <demos/odyssey/src/engine/Player.h>
 #include <demos/odyssey/src/engine/Unit.h>
@@ -22,6 +23,7 @@
 #include <demos/odyssey/src/tile/World.h>
 
 #include <cstddef>
+#include <expected>
 #include <string>
 
 #include <glm/vec2.hpp>
@@ -56,16 +58,16 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const b
     shell_->present(&engine_, v3d::shell::Shell::game());
     screen_ = shell_->screen();
 
-    const boost::shared_ptr<v3d::asset::media::kind::Image> asset =
+    const std::expected<boost::shared_ptr<v3d::asset::media::kind::Image>, v3d::type::Failure> asset =
         assetManager->load<v3d::asset::media::kind::Image>(spriteName);
-    if (!asset || !asset->image()) {
-        // the loader has already logged which file it could not read. sprite_ stays unset, and
-        // an unset handle draws with the renderer's white texture, so the player is drawn as a
-        // plain white square
-        logger_->get()->error("the player sprite is missing, so it is drawn untextured");
+    if (!asset || !(*asset)->image()) {
+        // sprite_ stays unset, and an unset handle draws with the renderer's white texture, so the
+        // player is drawn as a plain white square
+        logger_->get()->error("the player sprite is missing, so it is drawn untextured: {}",
+            asset ? "it holds no image" : asset.error().reason);
         return;
     }
-    sprite_ = engine_.textures()->texture(asset->image());
+    sprite_ = engine_.textures()->texture((*asset)->image());
 }
 
 /**

@@ -10,6 +10,7 @@
 #include <api/audio/kind/Sound.h>
 #include <api/event/kind/Sound.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "AudioClip.h"
 #include "Events.h"
@@ -19,6 +20,7 @@
 
 #include <SDL3_mixer/SDL_mixer.h>
 
+#include <expected>
 #include <map>
 #include <optional>
 #include <string>
@@ -138,9 +140,13 @@ bool Player::load(const boost::json::object& doc, const Resolve& resolve) {
 }
 
 bool Player::load(const boost::json::object& config, v3d::asset::Manager& assets) {
-    return load(config, [&assets](const std::string& source) -> boost::shared_ptr<AudioClip> {
-        const boost::shared_ptr<kind::Sound> sound = assets.load<kind::Sound>(source);
-        return sound ? sound->clip() : boost::shared_ptr<AudioClip>();
+    return load(config, [this, &assets](const std::string& source) -> boost::shared_ptr<AudioClip> {
+        const std::expected<boost::shared_ptr<kind::Sound>, v3d::type::Failure> sound = assets.load<kind::Sound>(source);
+        if (!sound) {
+            logger_->get()->error("The sound {} is not loaded: {}", source, sound.error().reason);
+            return boost::shared_ptr<AudioClip>();
+        }
+        return (*sound)->clip();
     });
 }
 

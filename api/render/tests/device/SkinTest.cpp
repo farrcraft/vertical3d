@@ -80,7 +80,7 @@ boost::shared_ptr<v3d::asset::Manager> assets(const v3d::test::Headless& headles
  **/
 v3d::model::Model stripped(const boost::shared_ptr<v3d::asset::Manager>& manager) {
     const boost::shared_ptr<v3d::asset::media::kind::Model> loaded =
-        boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(manager->load<v3d::asset::media::kind::Model>(STRIP));
+        manager->load<v3d::asset::media::kind::Model>(STRIP).value_or(nullptr);
     BOOST_REQUIRE(loaded && loaded->model());
     v3d::model::Model model = *loaded->model();
     model.skeleton() = v3d::animation::Skeleton();
@@ -204,8 +204,7 @@ BOOST_AUTO_TEST_CASE(an_entity_with_nothing_playing_stands_at_rest) {
     const v3d::test::Headless headless(colourFormat, width, height);
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     const MeshHandle strip = meshes.load(STRIP);
-    const MeshHandle doomed = meshes.add("doomed", *boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(
-        assets(headless)->load<v3d::asset::media::kind::Model>(STRIP))->model());
+    const MeshHandle doomed = meshes.add("doomed", *assets(headless)->load<v3d::asset::media::kind::Model>(STRIP).value_or(nullptr)->model());
 
     entt::registry registry;
     lay(&registry, strip);

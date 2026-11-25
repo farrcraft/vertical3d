@@ -6,8 +6,9 @@
 #pragma once
 
 #include <api/asset/kind/Json.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -27,10 +28,6 @@ namespace v3d::asset {
 class Manifest final {
  public:
     /**
-     **/
-    explicit Manifest(const boost::shared_ptr<v3d::log::Logger>& logger);
-
-    /**
      * Read the list, then load every file it names.
      *
      * @param assets loads the list and each file it names, by the manager's path
@@ -38,10 +35,11 @@ class Manifest final {
      *
      * An entry with an empty kind is refused.
      *
-     * @return true if every listed file loaded. On false, the documents held from an earlier
-     *         load stay in place.
+     * @return nothing if every listed file loaded, or why the list was refused: it does not
+     *         load, it is not shaped as above, or a file it names does not load. On a failure,
+     *         the documents held from an earlier load stay in place.
      **/
-    bool load(Manager& assets, std::string_view list);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(Manager& assets, std::string_view list);
 
     /**
      * @return the document the list names under a kind, or null when it names none
@@ -49,7 +47,6 @@ class Manifest final {
     boost::shared_ptr<kind::Json> get(std::string_view kind) const;
 
  private:
-    boost::shared_ptr<v3d::log::Logger> logger_;
     std::unordered_map<std::string, boost::shared_ptr<kind::Json> > documents_;
 };
 };  // namespace v3d::asset

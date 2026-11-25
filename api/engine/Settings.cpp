@@ -10,7 +10,9 @@
 #include <api/asset/Writer.h>
 #include <api/asset/kind/Json.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <optional>
 #include <string>
 
@@ -46,18 +48,17 @@ bool Settings::load() {
         return false;
     }
 
-    // through the loader every other document is read with; it returns null for one it
-    // could not parse
+    // through the loader every other document is read with, which says why it could not parse one
     v3d::asset::Manager assets(directory_, logger_);
-    const boost::shared_ptr<v3d::asset::kind::Json> document =
+    const std::expected<boost::shared_ptr<v3d::asset::kind::Json>, v3d::type::Failure> document =
         assets.load<v3d::asset::kind::Json>(DOCUMENT);
     if (!document) {
-        logger_->get()->error("{} is not a settings document - running on defaults", path_);
+        logger_->get()->error("{} is not a settings document - running on defaults: {}", path_, document.error().reason);
         return false;
     }
 
     // the format has one version, so the migration chain has no steps yet
-    boost::json::object root = document->document();
+    boost::json::object root = (*document)->document();
     switch (v3d::asset::readForward(&root, VERSION, {})) {
         case v3d::asset::Reading::Current:
         case v3d::asset::Reading::Migrated:

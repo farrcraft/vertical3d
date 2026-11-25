@@ -43,10 +43,11 @@ is a null document, not a compile error, so name a kind through its constant.
 
 How failures are reported:
 
-- Each of these is logged and stops startup: `config.json` missing, an entry without a `type`
-  or `file`, and an entry whose `type` or `file` is not a string. An entry whose `type` is
-  empty, and a listed file that does not load, are treated the same way. A failed load keeps
-  nothing it read.
+- Each of these stops startup, and the engine logs the reason the manifest returns:
+  `config.json` missing, an entry without a `type` or `file`, and an entry whose `type` or
+  `file` is not a string. An entry whose `type` is empty, and a listed file that does not load,
+  are treated the same way, and the reason for a file names it and says why it did not load. A
+  failed load keeps nothing it read.
 - The window document and the bindings check every key they read. A document they do not
   understand is a line in the log and a failed startup, not an exception.
 - A config document names images and never loads them. The app resolves a theme's images and a
@@ -59,8 +60,10 @@ A tool that does not run the engine reads the same list by building a manifest i
 
 ```cpp
 v3d::asset::Manager assets("data", logger);
-v3d::asset::Manifest manifest(logger);
-if (manifest.load(assets, "config.json")) {
+v3d::asset::Manifest manifest;
+if (const auto listed = manifest.load(assets, "config.json"); !listed) {
+    logger->get()->error("{}", listed.error().reason);
+} else {
     auto window = manifest.get(v3d::engine::WINDOW_DOCUMENT);
 }
 ```

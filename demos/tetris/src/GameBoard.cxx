@@ -8,13 +8,14 @@
 #include <api/asset/Manager.h>
 #include <api/asset/kind/Text.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "Piece.h"
 #include "Tetrad.h"
 
 #include <cstdlib>
 #include <ctime>
-#include <exception>
+#include <expected>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -30,20 +31,15 @@ GameBoard::GameBoard(const boost::shared_ptr<v3d::log::Logger>& logger) :
 }
 
 bool GameBoard::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
-    boost::shared_ptr<v3d::asset::kind::Text> file;
-    try {
-        file = assetManager->load<v3d::asset::kind::Text>("pieces/shapes.txt");
-    } catch (const std::exception& error) {
-        logger_->get()->error("unable to read the tetrad shapes - {}", error.what());
-        return false;
-    }
+    const std::expected<boost::shared_ptr<v3d::asset::kind::Text>, v3d::type::Failure> file =
+        assetManager->load<v3d::asset::kind::Text>("pieces/shapes.txt");
     if (!file) {
-        logger_->get()->error("unable to read the tetrad shapes");
+        logger_->get()->error("unable to read the tetrad shapes - {}", file.error().reason);
         return false;
     }
 
     // four rows of a 4x4 bitmap, then the name of the texture that shape is drawn with
-    std::istringstream stream(file->content());
+    std::istringstream stream((*file)->content());
     std::vector<std::string> lines;
     std::string line;
     while (std::getline(stream, line)) {

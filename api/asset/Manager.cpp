@@ -8,8 +8,8 @@
 #include <api/asset/loader/Json.h>
 #include <api/asset/loader/Text.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
-#include "Asset.h"
 #include "Loader.h"
 
 #include <algorithm>
@@ -96,25 +96,23 @@ boost::shared_ptr<Loader> Manager::forExtension(std::string_view name) const {
 
 /**
  **/
-boost::shared_ptr<Asset> Manager::load(std::string_view name) {
+Loaded Manager::load(std::string_view name) {
     const boost::shared_ptr<Loader> loader = forExtension(name);
     if (!loader) {
-        logger_->get()->error("Nothing is registered to load the extension of {}, so it is not loaded", name);
-        return boost::shared_ptr<Asset>();
+        return v3d::type::fail("nothing is registered to load the extension of " + std::string(name));
     }
     return loader->load(path(name));
 }
 
 /**
  **/
-boost::shared_ptr<Asset> Manager::load(std::string_view name, std::type_index kind) {
+Loaded Manager::load(std::string_view name, std::type_index kind) {
     boost::shared_ptr<Loader> loader = forExtension(name);
     if (!loader) {
         loader = resolveLoader(kind);
     }
     if (!loader) {
-        logger_->get()->error("Nothing is registered to load {} as a {}", name, kind.name());
-        return boost::shared_ptr<Asset>();
+        return v3d::type::fail("nothing is registered to load " + std::string(name) + " as a " + kind.name());
     }
     return loader->load(path(name));
 }

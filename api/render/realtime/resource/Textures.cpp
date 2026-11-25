@@ -20,6 +20,7 @@
 #include <api/render/realtime/vulkan/pipeline/Sampler.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 #include <api/render/realtime/vulkan/pipeline/TextureArray.h>
+#include <api/type/Failure.h>
 
 #include "Handle.h"
 #include "UploadQueue.h"
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -132,8 +134,13 @@ TextureHandle Textures::request(const std::string& path, vulkan::memory::Texture
     requested_[path] = handle;
     try {
         uploads_.post(worker_.get(), handle, [assets = assets_, path]() {
-            const boost::shared_ptr<asset::media::kind::Image> image = assets->load<asset::media::kind::Image>(path);
-            return image ? image->image() : boost::shared_ptr<image::Image>();
+            // what the job throws is the reason the request's failure is logged with
+            const std::expected<boost::shared_ptr<asset::media::kind::Image>, v3d::type::Failure> image =
+                assets->load<asset::media::kind::Image>(path);
+            if (!image) {
+                throw std::runtime_error(image.error().reason);
+            }
+            return (*image)->image();
         });
     } catch (...) {
         release(handle);
