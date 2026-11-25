@@ -38,6 +38,8 @@ as `"intensity" [0.5]`.
   logged once by name, and changes nothing.
 - **A parameter a primitive's kind does not hold becomes a primvar** of the primitive, which a
   material can read by its name.
+- **`"Pz"` is not read.** RI gives it a position only on a patch, and moya makes no patch. A
+  primitive whose points are `"Pz"` alone is logged and not made.
 
 The names with known types:
 

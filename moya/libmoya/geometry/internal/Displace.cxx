@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iomanip>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -184,6 +185,8 @@ std::string fingerprintOf(const material::Compiled * displacement) {
         return {};
     }
     std::ostringstream out;
+    // every bit of each value, so an edit of any size gives another text
+    out << std::setprecision(std::numeric_limits<float>::max_digits10);
     for (const kernel::program::Instruction & instruction : displacement->instructions) {
         out << static_cast<unsigned>(instruction.op) << ' ' << instruction.out << ' ' << instruction.width;
         for (std::size_t i = 0; i < kernel::program::kMostOperands; ++i) {

@@ -122,6 +122,12 @@ class Lights final {
         bool integer;
     };
 
+    /**
+     * Keep a light made under a handle. The handle then names it, whether or not an earlier
+     * light failed under it.
+     **/
+    void keep(const std::string & handle, const scene::Handle & made);
+
     /** Give a light the light group its request's `"string lightGroup"` names, if any. **/
     void grouped(const scene::Handle & made, const v3d::rib::ParameterList & parameters);
 

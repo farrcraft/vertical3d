@@ -22,9 +22,12 @@ snapshot, which [The film](Film.md) describes.
   beauty followed by its channels, at its precision and compression. A PNG output is the beauty
   through the configuration's default display and view. A framebuffer is logged and not written,
   since moya has no window.
-- **`moya` writes every output after each frame.** Its `--output` replaces the first output's
-  file, and the file's name gives its format. A scene with no output writes its beauty to
-  `--output`, or to an EXR file named after the scene in the working directory, in floats.
+- **`outputsWritten(scene, file, fallback)` gives the outputs a render writes.** A file given
+  replaces the first output's file, and the file's name gives its format. A scene with no output
+  writes its beauty in floats to the file given, or to the fallback. The denoised beauty is
+  added once the formats are known, so an output that the file makes EXR starts with it too.
+- **`moya` writes every output after each frame**, those `outputsWritten()` gives for its
+  `--output`, with an EXR file named after the scene in the working directory as the fallback.
 
 ## EXR files
 

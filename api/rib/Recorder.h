@@ -35,6 +35,7 @@
 #include <string>
 #include <vector>
 
+#include "Geometry.h"
 #include "Handler.h"
 #include "Parameters.h"
 
@@ -131,7 +132,7 @@ class Recorder final : public Handler {
     void makeTexture(const requests::MakeTexture & request, const ParameterList & parameters) override;
     void imager(const std::string & name, const ParameterList & parameters) override;
 
-    Handler* deformation() override;
+    Geometry* deformation() override;
     void polygon(unsigned int vertices, const ParameterList & parameters) override;
     void pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) override;
     void sphere(const requests::Sphere & request, const ParameterList & parameters) override;
@@ -151,12 +152,13 @@ class Recorder final : public Handler {
 
  private:
     typedef std::function<void(Handler &)> Request;
+    typedef std::function<void(Geometry &)> Primitive;
 
     /**
      * The deformations of a recording: each primitive it receives is kept in the recording,
      * and replayed to the deformation() of the handler the recording replays to.
      **/
-    class Deforming final : public Handler {
+    class Deforming final : public Geometry {
      public:
         explicit Deforming(Recorder * recording);
         void polygon(unsigned int vertices, const ParameterList & parameters) override;
@@ -175,7 +177,7 @@ class Recorder final : public Handler {
 
      private:
         /** Keep a primitive, for the deformation() of the handler replayed to. **/
-        void keep(const Request & primitive);
+        void keep(const Primitive & primitive);
 
         Recorder * recording_;
     };

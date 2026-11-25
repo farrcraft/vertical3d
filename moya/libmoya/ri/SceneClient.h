@@ -7,6 +7,7 @@
 
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
+#include <api/rib/Geometry.h>
 #include <api/rib/Handler.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/Basis.h>
@@ -31,6 +32,7 @@
 #include <api/rib/requests/SubdivisionMesh.h>
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
+#include <moya/libmoya/ri/Shaping.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 
@@ -123,7 +125,7 @@ struct Shape;
  * request and its place in the file. A name a kind already holds gets a number after it. A
  * display's output is named after its file, and a light without a name after its handle.
  **/
-class SceneClient final : public v3d::rib::Handler {
+class SceneClient final : public Shaping<v3d::rib::Handler> {
  public:
     /**
      * @param scene made with scene::kinds(), which outlives the client
@@ -289,24 +291,7 @@ class SceneClient final : public v3d::rib::Handler {
     void light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override;
     void illuminate(const std::string & handle, bool on) override;
 
-    Handler* deformation() override;
-    void polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override;
-    void pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) override;
-    void sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) override;
-    void curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) override;
-    void points(unsigned int count, const v3d::rib::ParameterList & parameters) override;
-    void cone(const v3d::rib::requests::Cone & request, const v3d::rib::ParameterList & parameters) override;
-    void cylinder(const v3d::rib::requests::Cylinder & request, const v3d::rib::ParameterList & parameters) override;
-    void hyperboloid(const v3d::rib::requests::Hyperboloid & request, const v3d::rib::ParameterList & parameters) override;
-    void paraboloid(const v3d::rib::requests::Paraboloid & request, const v3d::rib::ParameterList & parameters) override;
-    void disk(const v3d::rib::requests::Disk & request, const v3d::rib::ParameterList & parameters) override;
-    void torus(const v3d::rib::requests::Torus & request, const v3d::rib::ParameterList & parameters) override;
-    /**
-     * A tag RI names, `crease`, `corner`, `hole` or `interpolateboundary`, becomes the mesh's
-     * parameters. Another tag is logged.
-     **/
-    void subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const v3d::rib::ParameterList & parameters) override;
-    void volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) override;
+    v3d::rib::Geometry* deformation() override;
 
     void objectBegin(const std::string & handle) override;
     void objectEnd() override;
@@ -324,7 +309,9 @@ class SceneClient final : public v3d::rib::Handler {
      * Make a shape's prototype and an instance of it at the current state. A primitive outside
      * the world is logged once and makes nothing.
      **/
-    void place(const internal::primitives::Shape & shape);
+    void shaped(const internal::primitives::Shape & shape) override;
+    const std::string & basis() const override;
+    internal::Warnings * warnings() override;
 
     /** An instance of a prototype at the current state, lit by the lights that are on. **/
     scene::Handle instance(const scene::Handle & prototype, const std::string & name, bool lit);

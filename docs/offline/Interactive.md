@@ -82,6 +82,8 @@ stands for.
 - **The full passes then grow.** They take one sample a pixel, then one, two, four and eight, so
   the film holds twice the samples after each, and `kSamplesPerPass` after that. The film is the
   same as one sampled in whole passes, so an edited session still ends where a fresh render does.
+  `passes()` and the checkpoints' `stop` count the whole passes the film holds, as a checkpoint
+  does, so a growing pass counts once the samples add up to a whole pass.
 - **A picture follows a pass** once `interval` seconds have passed since the last picture. The
   first pass of each version and the pass that fills the film always give one. A session that
   ends with samples no picture shows, by adaptive sampling or the checkpoints' `stop`, gives one

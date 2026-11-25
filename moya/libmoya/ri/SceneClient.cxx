@@ -8,31 +8,20 @@
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/Bases.h>
-#include <api/rib/Handler.h>
+#include <api/rib/Geometry.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/Basis.h>
 #include <api/rib/requests/Clipping.h>
-#include <api/rib/requests/Cone.h>
 #include <api/rib/requests/CropWindow.h>
-#include <api/rib/requests/Curves.h>
-#include <api/rib/requests/Cylinder.h>
 #include <api/rib/requests/DepthOfField.h>
-#include <api/rib/requests/Disk.h>
 #include <api/rib/requests/Display.h>
 #include <api/rib/requests/DisplayChannel.h>
 #include <api/rib/requests/Format.h>
-#include <api/rib/requests/Hyperboloid.h>
 #include <api/rib/requests/LightSource.h>
 #include <api/rib/requests/MakeTexture.h>
-#include <api/rib/requests/Paraboloid.h>
-#include <api/rib/requests/PointsPolygons.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
-#include <api/rib/requests/Sphere.h>
-#include <api/rib/requests/SubdivisionMesh.h>
-#include <api/rib/requests/Torus.h>
-#include <api/rib/requests/Volume.h>
 #include <api/type/Checked.h>
 #include <moya/libmoya/ri/internal/Attributes.h>
 #include <moya/libmoya/ri/internal/Frame.h>
@@ -49,8 +38,6 @@
 #include <moya/libmoya/ri/internal/primitives/Primvars.h>
 #include <moya/libmoya/ri/internal/Sampled.h>
 #include <moya/libmoya/ri/internal/primitives/Shape.h>
-#include <moya/libmoya/ri/internal/primitives/Shapes.h>
-#include <moya/libmoya/ri/internal/primitives/Volumes.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kind.h>
@@ -361,13 +348,31 @@ bool SceneClient::inWorld(const std::string & thing, const std::string & outcome
     return state_->world;
 }
 
-void SceneClient::place(const internal::primitives::Shape & shape) {
+const std::string & SceneClient::basis() const {
+    return state_->current.basis;
+}
+
+internal::Warnings * SceneClient::warnings() {
+    return &state_->warnings;
+}
+
+void SceneClient::shaped(const internal::primitives::Shape & shape) {
     if (!inWorld("a primitive", "is not drawn")) {
         return;
     }
     const scene::Handle prototype = state_->made.make(shape.kind, nameFor(shape.kind, shape.request));
     for (const auto & [name, value] : shape.parameters) {
         scene_.set(prototype, name, value);
+    }
+    if (shape.grids) {
+        std::vector<scene::Handle> fields;
+        for (const std::string & name : shape.grids->names) {
+            const scene::Handle field = state_->made.make("openVDBAsset", state_->made.unique("openVDBAsset", name));
+            scene_.set(field, "filePath", scene::Value::string(shape.grids->file));
+            scene_.set(field, "fieldName", scene::Value::string(name));
+            fields.push_back(field);
+        }
+        scene_.set(prototype, "fields", scene::Value::handles(fields));
     }
     if (shape.kind == "subdivision") {
         scene_.set(prototype, "displacementBound", scene::Value::number(state_->current.displacementBound));
@@ -535,73 +540,8 @@ void SceneClient::illuminate(const std::string & handle, bool on) {
     }
 }
 
-v3d::rib::Handler* SceneClient::deformation() {
+v3d::rib::Geometry* SceneClient::deformation() {
     return &state_->deformations;
-}
-
-void SceneClient::polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::polygon(vertices, parameters));
-}
-
-void SceneClient::pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::mesh(request, parameters));
-}
-
-void SceneClient::sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::sphere(request, parameters));
-}
-
-void SceneClient::curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::curves(request, parameters, state_->current.basis));
-}
-
-void SceneClient::points(unsigned int count, const v3d::rib::ParameterList & parameters) {
-    (void)count;
-    place(internal::primitives::Shapes::points(parameters));
-}
-
-void SceneClient::cone(const v3d::rib::requests::Cone & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::cone(request, parameters));
-}
-
-void SceneClient::cylinder(const v3d::rib::requests::Cylinder & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::cylinder(request, parameters));
-}
-
-void SceneClient::hyperboloid(const v3d::rib::requests::Hyperboloid & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::hyperboloid(request, parameters));
-}
-
-void SceneClient::paraboloid(const v3d::rib::requests::Paraboloid & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::paraboloid(request, parameters));
-}
-
-void SceneClient::disk(const v3d::rib::requests::Disk & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::disk(request, parameters));
-}
-
-void SceneClient::torus(const v3d::rib::requests::Torus & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::torus(request, parameters));
-}
-
-void SceneClient::subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const v3d::rib::ParameterList & parameters) {
-    place(internal::primitives::Shapes::subdivision(request, parameters, &state_->warnings));
-}
-
-void SceneClient::volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) {
-    const std::optional<internal::primitives::Grids> grids = internal::primitives::openVdbGrids(request, parameters, &state_->warnings);
-    if (!grids || !inWorld("a primitive", "is not drawn")) {
-        return;
-    }
-    std::vector<scene::Handle> fields;
-    for (const std::string & name : grids->names) {
-        const scene::Handle field = state_->made.make("openVDBAsset", state_->made.unique("openVDBAsset", name));
-        scene_.set(field, "filePath", scene::Value::string(grids->file));
-        scene_.set(field, "fieldName", scene::Value::string(name));
-        fields.push_back(field);
-    }
-    place(internal::primitives::Shape { .kind = "volume", .request = "Volume",
-        .parameters = { { "fields", scene::Value::handles(fields) }, { "fieldNames", scene::Value::strings(grids->names) } } });
 }
 
 void SceneClient::objectBegin(const std::string & handle) {

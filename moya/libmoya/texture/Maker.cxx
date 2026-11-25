@@ -12,6 +12,7 @@
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Filter.h>
+#include <moya/libmoya/internal/ExrBase.h>
 #include <moya/libmoya/output/Chromaticities.h>
 #include <moya/libmoya/texture/Level.h>
 #include <moya/libmoya/texture/internal/Picture.h>
@@ -97,10 +98,8 @@ internal::Picture readExrPicture(const std::string & path) {
     out.level.height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1);
     out.level.values.assign(static_cast<std::size_t>(out.level.width) * out.level.height * out.channels, 0.0F);
 
-    // a slice is addressed by the data window's coordinates, so its base lies before the values
     const std::size_t across = sizeof(float) * out.channels;
-    const std::ptrdiff_t origin = -static_cast<std::ptrdiff_t>(window.min.x) - (static_cast<std::ptrdiff_t>(window.min.y) * out.level.width);
-    char * const base = reinterpret_cast<char *>(out.level.values.data()) + (origin * static_cast<std::ptrdiff_t>(across));
+    char * const base = moya::internal::based(reinterpret_cast<char *>(out.level.values.data()), window, across, across * out.level.width);
     Imf::FrameBuffer buffer;
     for (std::size_t i = 0; i < names.size(); ++i) {
         // a channel the file lacks is filled with zero

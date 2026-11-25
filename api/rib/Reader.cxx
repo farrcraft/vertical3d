@@ -12,6 +12,7 @@
 #include <api/rib/requests/Basis.h>
 #include <api/type/Checked.h>
 
+#include "Geometry.h"
 #include "Handler.h"
 #include "Lexer.h"
 #include "Parameters.h"
@@ -567,7 +568,7 @@ Reader::Result Reader::objectRequest(const std::string & name, Lexer * lexer, Ha
     return Result::Unhandled;
 }
 
-Reader::Result Reader::primitiveRequest(const std::string & name, Lexer * lexer, Handler * handler) {
+Reader::Result Reader::primitiveRequest(const std::string & name, Lexer * lexer, Geometry * handler) {
     if (!internal::Primitives::recognises(name)) {
         return Result::Unhandled;
     }
@@ -594,10 +595,10 @@ bool Reader::request(const std::string & name, Lexer * lexer, Handler * handler)
     if (result == Result::Unhandled) {
         // a primitive after the first in a motion block is the same primitive deforming. It
         // goes to the handler's deformation(), and is dropped when that is null
-        Handler nobody;
+        Geometry nobody;
         const bool deforming = motion_ && motionPrimitives_ > 0;
-        Handler* deformation = deforming ? handler->deformation() : nullptr;
-        Handler* into = handler;
+        Geometry* deformation = deforming ? handler->deformation() : nullptr;
+        Geometry* into = handler;
         if (deforming) {
             into = deformation != nullptr ? deformation : &nobody;
         }
@@ -645,8 +646,10 @@ bool Reader::read(std::istream & stream, Handler * handler) {
         }
     }
 
+    // a lexer that stops yields END, which the request reading it then fails on, so the lexer's
+    // error is the cause and replaces that failure
     if (!lexer.error().empty()) {
-        operands_->stop(lexer.error());
+        operands_->cause(lexer.error());
     }
 
     for (const std::string & name : unrecognised_) {

@@ -86,6 +86,12 @@ triangles, traversal takes 31 to 33 percent of the time, so a traversal twice as
 render about a fifth faster. [Traversal.md](offline/Traversal.md#speed) has the
 figures, and `moya/bench/Baseline.md` the run to measure a change against.
 
+[] **A shader input keeps six significant digits.** `material::compile()` writes each input of a
+node to MaterialX through `mx::toValueString()`, whose default precision is six digits, and the
+program reads the value back from that text. An edit in a later digit changes nothing a render
+shows. Write the inputs at `max_digits10`, through MaterialX's `ScopedFloatFormatting`, and
+check the reference renders, whose values then change in their seventh digit.
+
 [] **A camera move gathers the prototypes again.** `moya_bench`'s painted room, a million
 triangles, takes 310 to 580 milliseconds from a camera move to its first picture in the Release
 build. Nearly all of it is `accel::Assembler::update()`. It gathers every geometry into new

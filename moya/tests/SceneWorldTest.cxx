@@ -80,7 +80,8 @@ class Read final {
         v3d::rib::Reader reader(logger_);
         BOOST_REQUIRE(reader.read(*stream, &client));
         for (const char * text : { "makes no light", "not drawn", "not made", "no ObjectBegin", "does not read", "left out", "subdivided by", "left open",
-                 "makes nothing", "does not hold floats", "beyond what an integer holds" }) {
+                 "makes nothing", "does not hold floats", "beyond what an integer holds", "holds nothing that moves",
+                 "reads no" }) {
             if (heard.said(text)) {
                 heard_ += std::string(text) + "\n";
             }
@@ -247,6 +248,15 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_a_light_off_for_every_instance_lights_none
     const Read closed(world("AttributeBegin\nLightSource \"pointlight\" 1\nAttributeEnd\nSphere 1 -1 1 360\n"));
     BOOST_TEST((closed.value("sphereLight", "light 1", "includeRoot") == scene::Value::integer(0)));
     BOOST_TEST((closed.value("sphereLight", "light 1", "instances") == scene::Value::handles({})));
+}
+
+// a handle a light failed under names the light made under it later, so Illuminate reaches that
+// light
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_light_made_under_a_failed_handle_is_lit_by_it_test) {
+    const Read read(world("LightSource \"nosuchlight\" 1\nLightSource \"pointlight\" 1\nIlluminate 1 0\nSphere 1 -1 1 360\n"));
+    BOOST_TEST(read.heard("makes no light"));
+    BOOST_TEST((read.value("sphereLight", "light 1", "includeRoot") == scene::Value::integer(0)));
+    BOOST_TEST((read.value("sphereLight", "light 1", "instances") == scene::Value::handles({})));
 }
 
 BOOST_AUTO_TEST_CASE(moya_sceneclient_a_light_points_from_from_to_to_test) {
@@ -619,6 +629,31 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_an_openvdb_volume_reads_its_grids_test) {
     // the volume reads its density from the file, with no material of a volume
     const v3d::moya::geometry::Prototypes prototypes = v3d::moya::geometry::gather(read.scene(), {});
     BOOST_TEST(prototypes.grids.size() == 2U);
+}
+
+// a Volume repeated in a motion block holds nothing that moves, so its later pose is heard and
+// left out, and makes no fields of its own
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_volume_in_a_motion_block_is_heard_test) {
+    const std::string volume =
+        "Volume \"blobbydso:impl_openvdb\" [-1 1 -1 1 -1 1] [0 0 0] \"constant string[2] blobbydso:stringargs\" [\"smoke.vdb\" \"density:fogvolume\"]\n";
+    const Read read(world("MotionBegin [0 1]\n" + volume + volume + "MotionEnd\n"));
+    BOOST_TEST(read.scene().objects("volume").size() == 1U);
+    BOOST_TEST(read.scene().objects("openVDBAsset").size() == 1U);
+    BOOST_TEST(read.heard("holds nothing that moves"));
+}
+
+// RI gives "Pz" a position only on a patch: a primitive with "Pz" alone is heard and makes
+// nothing, and a "Pz" beside "P" is heard and changes nothing
+BOOST_AUTO_TEST_CASE(moya_sceneclient_pz_is_heard_and_not_read_test) {
+    const Read alone(world("Polygon \"Pz\" [1 2 3]\nPoints \"Pz\" [1 2]\n"));
+    BOOST_TEST(alone.scene().objects("mesh").empty());
+    BOOST_TEST(alone.scene().objects("points").empty());
+    BOOST_TEST(alone.heard("not made"));
+
+    const Read beside(world("Polygon \"P\" [0 0 0 1 0 0 1 1 0] \"Pz\" [1 2 3]\n"));
+    BOOST_TEST(beside.scene().objects("mesh").size() == 1U);
+    BOOST_TEST(beside.heard("reads no"));
+    BOOST_TEST(!beside.heard("not made"));
 }
 
 // a Volume of a shape, of a level set, or of no grid makes nothing, and is heard

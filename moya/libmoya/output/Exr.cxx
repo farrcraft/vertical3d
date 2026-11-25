@@ -11,6 +11,7 @@
 #include <moya/libmoya/output/Chromaticities.h>
 #include <moya/libmoya/output/ExrMetadata.h>
 #include <moya/libmoya/output/ExrPart.h>
+#include <moya/libmoya/internal/ExrBase.h>
 #include <moya/libmoya/output/internal/ExrWindows.h>
 #include <Imath/ImathBox.h>
 #include <Imath/ImathMatrix.h>
@@ -229,11 +230,11 @@ Imf::FrameBuffer frameOf(const film::Snapshot & snapshot, const FileChannels & c
         for (const auto & [name, offset] : channels) {
             if (offset == kCounted) {
                 char * const counted = const_cast<char *>(reinterpret_cast<const char *>(counts.data()));
-                out.insert(name, Imf::Slice(Imf::FLOAT, internal::based(counted, data, sizeof(float), sizeof(float) * snapshot.resolution.x), sizeof(float),
+                out.insert(name, Imf::Slice(Imf::FLOAT, moya::internal::based(counted, data, sizeof(float), sizeof(float) * snapshot.resolution.x), sizeof(float),
                     sizeof(float) * snapshot.resolution.x));
                 continue;
             }
-            out.insert(name, Imf::Slice(Imf::FLOAT, internal::based(base + (offset * sizeof(float)), data, across, down), across, down));
+            out.insert(name, Imf::Slice(Imf::FLOAT, moya::internal::based(base + (offset * sizeof(float)), data, across, down), across, down));
         }
         return out;
     }
@@ -257,10 +258,10 @@ Imf::FrameBuffer frameOf(const film::Snapshot & snapshot, const FileChannels & c
     for (std::size_t i = 0; i < count; ++i) {
         if (floated(part, channels[i].first)) {
             out.insert(channels[i].first,
-                Imf::Slice(Imf::FLOAT, internal::based(floats + (channels[i].second * sizeof(float)), data, floatAcross, floatDown), floatAcross, floatDown));
+                Imf::Slice(Imf::FLOAT, moya::internal::based(floats + (channels[i].second * sizeof(float)), data, floatAcross, floatDown), floatAcross, floatDown));
             continue;
         }
-        out.insert(channels[i].first, Imf::Slice(Imf::HALF, internal::based(base + (i * sizeof(half)), data, across, down), across, down));
+        out.insert(channels[i].first, Imf::Slice(Imf::HALF, moya::internal::based(base + (i * sizeof(half)), data, across, down), across, down));
     }
     return out;
 }

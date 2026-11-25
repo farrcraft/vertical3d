@@ -34,6 +34,7 @@
 #include <string>
 #include <vector>
 
+#include "Geometry.h"
 #include "Handler.h"
 #include "Parameters.h"
 
@@ -265,7 +266,7 @@ void Recorder::imager(const std::string & name, const ParameterList & parameters
     requests_.emplace_back([name, parameters](Handler & to) { to.imager(name, parameters); });
 }
 
-Handler* Recorder::deformation() {
+Geometry* Recorder::deformation() {
     return &deforming_;
 }
 
@@ -337,9 +338,9 @@ Recorder::Deforming::Deforming(Recorder * recording) : recording_(recording) {
 }
 
 // a handler with no deformation() drops the primitive, as a reader does
-void Recorder::Deforming::keep(const Request & primitive) {
+void Recorder::Deforming::keep(const Primitive & primitive) {
     recording_->requests_.emplace_back([primitive](Handler & to) {
-        Handler* deformation = to.deformation();
+        Geometry* deformation = to.deformation();
         if (deformation != nullptr) {
             primitive(*deformation);
         }
@@ -347,55 +348,55 @@ void Recorder::Deforming::keep(const Request & primitive) {
 }
 
 void Recorder::Deforming::polygon(unsigned int vertices, const ParameterList & parameters) {
-    keep([vertices, parameters](Handler & to) { to.polygon(vertices, parameters); });
+    keep([vertices, parameters](Geometry & to) { to.polygon(vertices, parameters); });
 }
 
 void Recorder::Deforming::pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.pointsPolygons(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.pointsPolygons(request, parameters); });
 }
 
 void Recorder::Deforming::sphere(const requests::Sphere & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.sphere(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.sphere(request, parameters); });
 }
 
 void Recorder::Deforming::curves(const requests::Curves & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.curves(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.curves(request, parameters); });
 }
 
 void Recorder::Deforming::points(unsigned int count, const ParameterList & parameters) {
-    keep([count, parameters](Handler & to) { to.points(count, parameters); });
+    keep([count, parameters](Geometry & to) { to.points(count, parameters); });
 }
 
 void Recorder::Deforming::cone(const requests::Cone & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.cone(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.cone(request, parameters); });
 }
 
 void Recorder::Deforming::cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.cylinder(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.cylinder(request, parameters); });
 }
 
 void Recorder::Deforming::hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.hyperboloid(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.hyperboloid(request, parameters); });
 }
 
 void Recorder::Deforming::paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.paraboloid(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.paraboloid(request, parameters); });
 }
 
 void Recorder::Deforming::disk(const requests::Disk & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.disk(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.disk(request, parameters); });
 }
 
 void Recorder::Deforming::torus(const requests::Torus & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.torus(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.torus(request, parameters); });
 }
 
 void Recorder::Deforming::subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.subdivisionMesh(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.subdivisionMesh(request, parameters); });
 }
 
 void Recorder::Deforming::volume(const requests::Volume & request, const ParameterList & parameters) {
-    keep([request, parameters](Handler & to) { to.volume(request, parameters); });
+    keep([request, parameters](Geometry & to) { to.volume(request, parameters); });
 }
 
 };  // namespace v3d::rib

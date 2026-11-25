@@ -63,7 +63,7 @@ the reader and the handler.
 - **A quadric's varying and facevarying parameters hold four values**, one at each corner of its
   parameter space, as RI defines them. A uniform one holds one. The reader reads the seven
   quadrics alike.
-- **`Points` carries no count.** The count is the length of `"P"`, or of `"Pz"`, as a
+- **`Points` carries no count.** The count is the length of `"P"`, or of `"Pw"`, as a
   `Polygon`'s is.
 - **A `SubdivisionMesh`'s tags each take two or three counts**, of integers, of floats and,
   after RI 3.2, of strings. The arrays that follow must hold exactly what the counts add up to,
@@ -78,9 +78,11 @@ the reader and the handler.
   as `blobbydso:impl_openvdb`, gives its own bounds and voxels, so its counts are zero and its
   varying parameters are empty arrays. `Handler::volume()` ignores it by default, and the writer
   and the recorder carry it.
-- **A `Polygon` carries no vertex count.** The count is the length of `"P"`, which the reader
-  divides out. A parameter list is therefore parsed before the count is known, and an
-  unbracketed varying, vertex or facevarying parameter ends the parse instead of being guessed at.
+- **A `Polygon` carries no vertex count.** The count is the length of `"P"`, or of `"Pw"` when
+  there is no `"P"`, which the reader divides out. RI gives `"Pz"` a position only on a patch,
+  from the patch's parameters, so `"Pz"` counts no vertices. A parameter list is therefore
+  parsed before the count is known, and an unbracketed varying, vertex or facevarying parameter
+  ends the parse instead of being guessed at.
 - **A light's or an object's handle may be a number or a string.** RIB 3.03 writes a number and
   later RIB writes a string.
 - **An object holds geometry alone.** `ObjectBegin` to `ObjectEnd` marks the geometry an
@@ -97,10 +99,15 @@ the reader and the handler.
 - **`DepthOfField` with no arguments is sent as an infinite fstop**, a pinhole.
 - **`AreaLightSource` becomes an ordinary light** unless a handler overrides
   `Handler::areaLightSource`. The scene client overrides it.
-- **A primitive repeated inside a motion block is a deformation.** The reader hands the later
-  poses to `Handler::deformation()`. That returns null unless a handler overrides it, and the
-  reader then drops the poses and lists them in `Reader::unsupported()`. The scene client
-  overrides it.
+- **The primitive requests are `rib::Geometry`'s**, which `Handler` extends. A primitive repeated
+  inside a motion block is a deformation, and the reader hands the later poses to the `Geometry`
+  that `Handler::deformation()` returns. That sink takes the primitives and nothing else. It is
+  null unless a handler overrides `deformation()`, and the reader then drops the poses and lists
+  them in `Reader::unsupported()`. The scene client overrides it.
+- **A lexer error is the error a read reports.** A lexer that meets text it cannot read stops,
+  and the request whose arguments it was reading fails on the end it then gives. The reader
+  reports the lexer's error, such as an unterminated string or a word that is not a number, in
+  place of that failure.
 
 ### The scene client
 
@@ -159,7 +166,9 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   transformation. `Polygon` and `PointsPolygons` are meshes, and the other primitives have
   kinds of their own. The request's parameters that the kind does not hold become primvars, with
   their RIB storage class, so a `facevarying` one is a facevarying primvar. `"P"` comes from
-  `"Pw"` divided out when there is no `"P"`.
+  `"Pw"` divided out when there is no `"P"`. moya reads no `"Pz"`, which RI gives a position
+  only on a patch. A primitive of `"Pz"` alone is logged and not made, and a `"Pz"` beside
+  `"P"` or `"Pw"` is logged and changes nothing.
 - **A curve or a point cloud takes `"width"` and `"constantwidth"` as its kind's widths**, and
   neither becomes a primvar. A cubic curve takes the basis in force, and a basis RI does not name
   is logged and taken as Bezier.
@@ -169,7 +178,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   `interpolateboundary` has a boundary rule of none.
 - **A primitive repeated inside a motion block deforms.** Each later pose adds a sample, at the
   block's next time, to each parameter of the first pose's prototype that may move. A pose whose
-  points differ in number keeps the first pose alone, and is logged.
+  points differ in number keeps the first pose alone, and is logged. A primitive whose kind holds
+  nothing that may move, such as a `Volume`, keeps its first pose, and its later pose is logged.
+  The client and the motion block's sink take every primitive through one dispatch,
+  `ri::Shaping`, so a primitive the client makes the sink takes as a pose.
 - **A primitive outside the world is not drawn**, and the first is logged. A light outside the
   world makes no light, and the first is logged too.
 - **The material is made when a geometry needs one**, from the attribute state's `Surface`,
@@ -240,7 +252,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   which has no `to`, looks down z from its `from`. Each holds its `lightcolor`. A distant
   light holds its `intensity`. A point or spot light is normalised, with four times its
   `intensity`, so that its radiant intensity is RI's, as [Lights.md](Lights.md#points) says.
-  Another light shader is logged and makes no light, and `Illuminate` passes over its handle.
+  Another light shader is logged and makes no light, and `Illuminate` passes over its handle
+  until a later light is made under it.
 - **A light that lit every instance keeps `includeRoot`.** Any other sets `includeRoot` to 0 and
   names the instances made while it was on, so a light that was off for every instance lights
   none.

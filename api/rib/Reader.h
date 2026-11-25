@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "Geometry.h"
 #include "Handler.h"
 #include "Lexer.h"
 #include "Token.h"
@@ -111,7 +112,7 @@ class Reader final {
     Result networkRequest(const std::string & name, Lexer * lexer, Handler * handler);
     Result objectRequest(const std::string & name, Lexer * lexer, Handler * handler);
     /** The geometric primitives, which internal::Primitives reads. **/
-    Result primitiveRequest(const std::string & name, Lexer * lexer, Handler * handler);
+    Result primitiveRequest(const std::string & name, Lexer * lexer, Geometry * handler);
 
     /** Skip an unrecognised request's arguments, up to the next request's name. **/
     static void skipArguments(Lexer * lexer);

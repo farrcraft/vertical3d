@@ -6,18 +6,8 @@
 #pragma once
 
 #include <api/log/Logger.h>
-#include <api/rib/Handler.h>
-#include <api/rib/Parameters.h>
-#include <api/rib/requests/Cone.h>
-#include <api/rib/requests/Curves.h>
-#include <api/rib/requests/Cylinder.h>
-#include <api/rib/requests/Disk.h>
-#include <api/rib/requests/Hyperboloid.h>
-#include <api/rib/requests/Paraboloid.h>
-#include <api/rib/requests/PointsPolygons.h>
-#include <api/rib/requests/Sphere.h>
-#include <api/rib/requests/SubdivisionMesh.h>
-#include <api/rib/requests/Torus.h>
+#include <api/rib/Geometry.h>
+#include <moya/libmoya/ri/Shaping.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -35,17 +25,17 @@ namespace v3d::moya::ri::internal::primitives {
 
 /**
  * A deforming primitive: one repeated inside a motion block. The first pose makes a prototype,
- * and begin() is given it. This handler takes each pose after the first, and keeps the values of
+ * and begin() is given it. This sink takes each pose after the first, and keeps the values of
  * the parameters its kind declares for motion. end() sets them as samples of the prototype, one
  * at each of the block's times.
  **/
-class Deforming final : public v3d::rib::Handler {
+class Deforming final : public Shaping<v3d::rib::Geometry> {
  public:
     /**
-     * The scene and the warnings outlive the handler.
+     * The scene and the warnings outlive the sink.
      *
      * @param basis the basis the current attribute state gives a cubic curve, which outlives the
-     *        handler
+     *        sink
      **/
     Deforming(scene::Scene * scene, Warnings * warnings, const boost::shared_ptr<v3d::log::Logger> & logger, const std::string & basis);
 
@@ -62,22 +52,14 @@ class Deforming final : public v3d::rib::Handler {
      **/
     void end(const std::vector<float> & times);
 
-    void polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override;
-    void pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) override;
-    void sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) override;
-    void curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) override;
-    void points(unsigned int count, const v3d::rib::ParameterList & parameters) override;
-    void cone(const v3d::rib::requests::Cone & request, const v3d::rib::ParameterList & parameters) override;
-    void cylinder(const v3d::rib::requests::Cylinder & request, const v3d::rib::ParameterList & parameters) override;
-    void hyperboloid(const v3d::rib::requests::Hyperboloid & request, const v3d::rib::ParameterList & parameters) override;
-    void paraboloid(const v3d::rib::requests::Paraboloid & request, const v3d::rib::ParameterList & parameters) override;
-    void disk(const v3d::rib::requests::Disk & request, const v3d::rib::ParameterList & parameters) override;
-    void torus(const v3d::rib::requests::Torus & request, const v3d::rib::ParameterList & parameters) override;
-    void subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const v3d::rib::ParameterList & parameters) override;
-
  private:
-    /** Keep a later pose's values. A pose of another kind of primitive is logged and left out. **/
-    void add(const Shape & shape);
+    /**
+     * Keep a later pose's values. A pose of another kind of primitive is logged and left out, as is
+     * one whose kind declares nothing it holds for motion.
+     **/
+    void shaped(const Shape & shape) override;
+    const std::string & basis() const override;
+    Warnings * warnings() override;
 
     scene::Scene * scene_;
     Warnings * warnings_;

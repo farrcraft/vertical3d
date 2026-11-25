@@ -8,6 +8,7 @@
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/output/Exr.h>
 #include <moya/libmoya/output/ExrImage.h>
 #include <moya/libmoya/output/ExrPart.h>
 #include <moya/libmoya/output/Output.h>
@@ -130,6 +131,41 @@ BOOST_AUTO_TEST_CASE(moya_outputs_a_files_name_gives_its_format_test) {
     BOOST_TEST((output::formatOfFile("FRAME.PNG") == output::Format::Png));
     BOOST_TEST((output::formatOfFile("frame.exr") == output::Format::Exr));
     BOOST_TEST((output::formatOfFile("png") == output::Format::Exr));
+}
+
+// a file given replaces the first output's file and format, and an output made EXR by it starts
+// with the denoised beauty of a render that denoises, as one the scene made EXR does
+BOOST_AUTO_TEST_CASE(moya_outputs_a_file_given_replaces_the_first_outputs_test) {
+    scene::Scene made(scene::kinds());
+    const scene::Handle options = made.create("options", "options");
+    made.set(options, "denoise", scene::Value::integer(1));
+    const scene::Handle picture = made.create("output", "picture");
+    made.set(picture, "file", scene::Value::string("picture.png"));
+    made.set(picture, "format", scene::Value::string("png"));
+    made.commit();
+    made.apply();
+    const std::string denoised = output::denoisedOf(std::string(output::kBeauty));
+
+    const std::vector<output::Output> exr = output::outputsWritten(made, "given.exr", "fallback.exr");
+    BOOST_TEST_REQUIRE(exr.size() == 1U);
+    BOOST_TEST(exr.front().file == "given.exr");
+    BOOST_TEST((exr.front().format == output::Format::Exr));
+    BOOST_TEST(exr.front().channels == (std::vector<std::string> { denoised }), boost::test_tools::per_element());
+
+    const std::vector<output::Output> own = output::outputsWritten(made, "", "fallback.exr");
+    BOOST_TEST_REQUIRE(own.size() == 1U);
+    BOOST_TEST(own.front().file == "picture.png");
+    BOOST_TEST(own.front().channels.empty());
+
+    // a scene with no output writes its beauty to the file given, or to the fallback
+    scene::Scene bare(scene::kinds());
+    bare.commit();
+    bare.apply();
+    BOOST_TEST(output::outputsWritten(bare, "", "fallback.exr").front().file == "fallback.exr");
+    const std::vector<output::Output> png = output::outputsWritten(bare, "given.png", "fallback.exr");
+    BOOST_TEST(png.front().file == "given.png");
+    BOOST_TEST((png.front().format == output::Format::Png));
+    BOOST_TEST((png.front().precision == output::Precision::Float));
 }
 
 // the render makes its film from the scene's channels. A source the path tracer does not fill

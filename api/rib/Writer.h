@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "Declarations.h"
+#include "Geometry.h"
 #include "Handler.h"
 #include "Parameters.h"
 
@@ -127,7 +128,7 @@ class Writer final : public Handler {
     void makeTexture(const requests::MakeTexture & request, const ParameterList & parameters) override;
     void imager(const std::string & name, const ParameterList & parameters) override;
 
-    Handler* deformation() override;
+    Geometry* deformation() override;
     void polygon(unsigned int vertices, const ParameterList & parameters) override;
     void pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) override;
     void sphere(const requests::Sphere & request, const ParameterList & parameters) override;

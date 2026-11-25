@@ -5,7 +5,7 @@
 
 #include "Primitives.h"
 
-#include <api/rib/Handler.h>
+#include <api/rib/Geometry.h>
 #include <api/rib/Lexer.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/Token.h>
@@ -45,7 +45,7 @@ bool Primitives::recognises(const std::string & name) {
         name == "Volume" || quadricArguments(name) != 0;
 }
 
-bool Primitives::read(const std::string & name, Lexer * lexer, Handler * handler) {
+bool Primitives::read(const std::string & name, Lexer * lexer, Geometry * handler) {
     if (name == "Polygon") {
         return polygon(lexer, handler);
     }
@@ -67,8 +67,9 @@ bool Primitives::read(const std::string & name, Lexer * lexer, Handler * handler
     return quadric(name, lexer, handler);
 }
 
-bool Primitives::polygon(Lexer * lexer, Handler * handler) {
-    // RIB carries no vertex count: it is the length of "P", "Pw" or "Pz"
+bool Primitives::polygon(Lexer * lexer, Geometry * handler) {
+    // RIB carries no vertex count: it is the length of "P" or "Pw". RI gives "Pz" a position
+    // only on a patch, from the patch's parameters, so it counts nothing here
     ParameterList list;
     if (!operands_->parameters(lexer, 0, &list)) {
         return false;
@@ -77,14 +78,11 @@ bool Primitives::polygon(Lexer * lexer, Handler * handler) {
     if (vertices == 0) {
         vertices = static_cast<unsigned int>(list.floats("Pw").size() / 4);
     }
-    if (vertices == 0) {
-        vertices = static_cast<unsigned int>(list.floats("Pz").size());
-    }
     handler->polygon(vertices, list);
     return true;
 }
 
-bool Primitives::pointsPolygons(Lexer * lexer, Handler * handler) {
+bool Primitives::pointsPolygons(Lexer * lexer, Geometry * handler) {
     ParameterList list;
     std::vector<unsigned int> perPolygon;
     std::vector<unsigned int> indices;
@@ -95,21 +93,22 @@ bool Primitives::pointsPolygons(Lexer * lexer, Handler * handler) {
     return true;
 }
 
-bool Primitives::points(Lexer * lexer, Handler * handler) {
-    // RIB carries no count: it is the length of "P", or of "Pz"
+bool Primitives::points(Lexer * lexer, Geometry * handler) {
+    // RIB carries no count: it is the length of "P" or "Pw", and "Pz" counts nothing, as for a
+    // polygon
     ParameterList list;
     if (!operands_->parameters(lexer, 0, &list)) {
         return false;
     }
     unsigned int count = static_cast<unsigned int>(list.floats("P").size() / 3);
     if (count == 0) {
-        count = static_cast<unsigned int>(list.floats("Pz").size());
+        count = static_cast<unsigned int>(list.floats("Pw").size() / 4);
     }
     handler->points(count, list);
     return true;
 }
 
-bool Primitives::curves(Lexer * lexer, Handler * handler) {
+bool Primitives::curves(Lexer * lexer, Geometry * handler) {
     ParameterList list;
     std::string type;
     std::vector<unsigned int> vertices;
@@ -130,7 +129,7 @@ bool Primitives::curves(Lexer * lexer, Handler * handler) {
     return true;
 }
 
-bool Primitives::subdivision(Lexer * lexer, Handler * handler) {
+bool Primitives::subdivision(Lexer * lexer, Geometry * handler) {
     requests::SubdivisionMesh mesh;
     const Token at = lexer->peek();
     if (!operands_->text(lexer, &mesh.scheme) || !operands_->counts(lexer, &mesh.counts) || !operands_->counts(lexer, &mesh.indices) ||
@@ -164,7 +163,7 @@ bool Primitives::subdivision(Lexer * lexer, Handler * handler) {
     return true;
 }
 
-bool Primitives::volume(Lexer * lexer, Handler * handler) {
+bool Primitives::volume(Lexer * lexer, Geometry * handler) {
     requests::Volume request;
     std::vector<float> bound;
     std::vector<unsigned int> voxels;
@@ -188,7 +187,7 @@ bool Primitives::volume(Lexer * lexer, Handler * handler) {
     return true;
 }
 
-bool Primitives::quadric(const std::string & name, Lexer * lexer, Handler * handler) {
+bool Primitives::quadric(const std::string & name, Lexer * lexer, Geometry * handler) {
     std::vector<float> values;
     ParameterList list;
     if (!operands_->numbers(lexer, quadricArguments(name), &values) || !operands_->parameters(lexer, kQuadricCorners, &list)) {

@@ -53,6 +53,10 @@ void Operands::stop(const std::string & message) {
     }
 }
 
+void Operands::cause(const std::string & message) {
+    error_ = message;
+}
+
 std::string Operands::position(const Token & token) {
     return " at line " + std::to_string(token.line()) + ", column " + std::to_string(token.column());
 }

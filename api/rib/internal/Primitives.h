@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <api/rib/Handler.h>
+#include <api/rib/Geometry.h>
 #include <api/rib/Lexer.h>
 
 #include <string>
@@ -32,7 +32,7 @@ class Primitives final {
      * @param name a request that recognises() accepts
      * @return false when the arguments do not parse
      **/
-    bool read(const std::string & name, Lexer * lexer, Handler * handler);
+    bool read(const std::string & name, Lexer * lexer, Geometry * handler);
 
  private:
     /** A quadric has a varying value at each of the four corners of its parameter space. **/
@@ -42,27 +42,27 @@ class Primitives final {
     static unsigned int quadricArguments(const std::string & name);
 
     /** A Polygon, whose vertex count is the length of its points. **/
-    bool polygon(Lexer * lexer, Handler * handler);
-    bool pointsPolygons(Lexer * lexer, Handler * handler);
+    bool polygon(Lexer * lexer, Geometry * handler);
+    bool pointsPolygons(Lexer * lexer, Geometry * handler);
     /** A Points request, whose count is the length of its points. **/
-    bool points(Lexer * lexer, Handler * handler);
+    bool points(Lexer * lexer, Geometry * handler);
     /** A Curves request: its type, its counts, its wrap and its parameters. **/
-    bool curves(Lexer * lexer, Handler * handler);
+    bool curves(Lexer * lexer, Geometry * handler);
     /**
      * A SubdivisionMesh request: its scheme, its faces, its tags and their arguments, and its
      * parameters. The tags' arguments are checked against the counts each tag gives.
      **/
-    bool subdivision(Lexer * lexer, Handler * handler);
+    bool subdivision(Lexer * lexer, Geometry * handler);
     /**
      * A Volume request: its type, its box, its three voxel counts, and its parameters, of one
      * varying value per voxel.
      **/
-    bool volume(Lexer * lexer, Handler * handler);
+    bool volume(Lexer * lexer, Geometry * handler);
     /**
      * A quadric: a fixed run of numbers, then a parameter list of one value per corner of its
      * parameter space.
      **/
-    bool quadric(const std::string & name, Lexer * lexer, Handler * handler);
+    bool quadric(const std::string & name, Lexer * lexer, Geometry * handler);
 
     Operands * operands_;
 };

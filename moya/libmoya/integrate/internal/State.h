@@ -102,7 +102,6 @@ struct State {
     kernel::integrate::Settings settings{};
     float threshold { 0.0F };
     std::uint32_t least { 0 };
-    std::uint32_t done { 0 };
     std::uint32_t written { 0 };
     std::uint32_t first { 0 };
 

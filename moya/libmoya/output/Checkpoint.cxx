@@ -9,6 +9,7 @@
 #include <moya/libmoya/film/Covering.h>
 #include <moya/libmoya/film/DeepPoint.h>
 #include <moya/libmoya/film/State.h>
+#include <moya/libmoya/internal/ExrBase.h>
 #include <moya/libmoya/kernel/film/Combine.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/output/internal/Entries.h>
@@ -222,14 +223,13 @@ std::optional<internal::Entries> partOf(const std::string & path, const std::str
         const int down = window.max.y - window.min.y + 1;
         const auto width = static_cast<std::size_t>(across);
         const std::size_t pixels = width * static_cast<std::size_t>(down);
-        const std::ptrdiff_t origin = -static_cast<std::ptrdiff_t>(window.min.x) - (static_cast<std::ptrdiff_t>(window.min.y) * static_cast<std::ptrdiff_t>(width));
         Imf::DeepScanLineInputPart part(file, index);
         internal::Entries entries(channels);
         entries.counts.assign(pixels, 0U);
         for (std::vector<char *> & pointers : entries.pointers) {
             pointers.assign(pixels, nullptr);
         }
-        part.setFrameBuffer(entries.frame(origin, width));
+        part.setFrameBuffer(entries.frame(window, width));
         part.readPixelSampleCounts(window.min.y, window.max.y);
         std::size_t total = 0;
         for (const unsigned int count : entries.counts) {
@@ -239,7 +239,7 @@ std::optional<internal::Entries> partOf(const std::string & path, const std::str
             field.assign(total, 0U);
         }
         entries.place();
-        part.setFrameBuffer(entries.frame(origin, width));
+        part.setFrameBuffer(entries.frame(window, width));
         part.readPixels(window.min.y, window.max.y);
         return entries;
     }
@@ -348,7 +348,8 @@ void writeCheckpoint(const std::string & path, const film::State & state, std::u
         film.writePixels(static_cast<int>(state.resolution.y));
         for (std::size_t i = 0; i < parts.size(); ++i) {
             Imf::DeepScanLineOutputPart deep(file, static_cast<int>(i + 1U));
-            deep.setFrameBuffer(parts[i].frame(0, state.resolution.x));
+            const Imath::Box2i whole(Imath::V2i(0, 0), Imath::V2i(static_cast<int>(state.resolution.x) - 1, static_cast<int>(state.resolution.y) - 1));
+            deep.setFrameBuffer(parts[i].frame(whole, state.resolution.x));
             deep.writePixels(static_cast<int>(state.resolution.y));
         }
     }
@@ -391,15 +392,13 @@ film::State readCheckpoint(const std::string & path, const std::vector<film::Cha
     out.sums.assign(pixels * out.stored, 0.0F);
     out.stopped.assign(pixels, 0U);
 
-    // a slice is addressed by the data window's coordinates, so its base lies before the pixels
-    const std::ptrdiff_t origin = -static_cast<std::ptrdiff_t>(window.min.x) - (static_cast<std::ptrdiff_t>(window.min.y) * out.resolution.x);
     const std::size_t across = sizeof(float) * out.stored;
-    char * const base = reinterpret_cast<char *>(out.sums.data()) + (origin * static_cast<std::ptrdiff_t>(across));
+    char * const base = moya::internal::based(reinterpret_cast<char *>(out.sums.data()), window, across, across * out.resolution.x);
     Imf::FrameBuffer frame;
     for (std::size_t i = 0; i < names.size(); ++i) {
         frame.insert(names[i], Imf::Slice(Imf::FLOAT, base + (i * sizeof(float)), across, across * out.resolution.x));
     }
-    char * const flags = reinterpret_cast<char *>(out.stopped.data()) + (origin * static_cast<std::ptrdiff_t>(sizeof(std::uint32_t)));
+    char * const flags = moya::internal::based(reinterpret_cast<char *>(out.stopped.data()), window, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x);
     frame.insert(kStopped, Imf::Slice(Imf::UINT, flags, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x));
     file.setFrameBuffer(frame);
     file.readPixels(window.min.y, window.max.y);

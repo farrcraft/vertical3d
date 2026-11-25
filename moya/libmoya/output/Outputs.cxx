@@ -105,6 +105,58 @@ Compression compressionNamed(const std::string & name) {
     return found == named.end() ? Compression::Zip : found->second;
 }
 
+/** The outputs the scene holds, in its order, before any denoised beauty is added. **/
+std::vector<Output> declaredOf(const scene::Scene & scene) {
+    std::vector<Output> outputs;
+    for (const scene::Handle & made : scene.objects("output")) {
+        Output output { .file = stringOf(scene, made, "file"),
+            .format = formatNamed(stringOf(scene, made, "format")),
+            .channels = {},
+            .precision = stringOf(scene, made, "precision") == "float" ? Precision::Float : Precision::Half,
+            .compression = compressionNamed(stringOf(scene, made, "compression")) };
+        const std::vector<Channel> every = channelsOf(scene);
+        for (const scene::Handle & channel : scene.value(made, "channels").handleArray()) {
+            const auto named = std::find_if(every.begin(), every.end(), [&](const Channel & held) { return held.film.name == scene.name(channel); });
+            const std::optional<Cryptomatte> layer = named == every.end() ? std::nullopt : cryptomatteOf(*named);
+            if (!layer) {
+                output.channels.push_back(scene.name(channel));
+                if (named != every.end() && named->denoised) {
+                    output.channels.push_back(denoisedOf(named->film.name));
+                }
+                continue;
+            }
+            const std::vector<std::string> ranked = rankChannelsOf(*layer);
+            output.channels.insert(output.channels.end(), ranked.begin(), ranked.end());
+            output.floats.insert(output.floats.end(), ranked.begin(), ranked.end());
+            output.cryptomattes.push_back(layer->name);
+        }
+        const std::vector<scene::Handle> options = scene.objects("options");
+        if (!options.empty()) {
+            const scene::Value & background = scene.value(options.front(), "background");
+            const std::vector<float> & floats = background.floatArray();
+            if (floats.size() >= 3U) {
+                output.background = glm::vec3 { floats[0], floats[1], floats[2] };
+                output.backgroundSpace = background.space();
+            }
+        }
+        outputs.push_back(output);
+    }
+    return outputs;
+}
+
+// an EXR output of a render that denoises its beauty starts with the denoised beauty
+std::vector<Output> withDenoised(const scene::Scene & scene, std::vector<Output> outputs) {
+    if (!denoisesBeauty(scene)) {
+        return outputs;
+    }
+    for (Output & output : outputs) {
+        if (output.format == Format::Exr) {
+            output.channels.insert(output.channels.begin(), denoisedOf(std::string(kBeauty)));
+        }
+    }
+    return outputs;
+}
+
 };  // namespace
 
 std::optional<kernel::integrate::Reading> readingNamed(const std::string & name) {
@@ -213,44 +265,25 @@ film::Snapshot composited(const film::Snapshot & snapshot, const glm::vec3 & bac
 }
 
 std::vector<Output> outputsOf(const scene::Scene & scene) {
-    std::vector<Output> outputs;
-    for (const scene::Handle & made : scene.objects("output")) {
-        Output output { .file = stringOf(scene, made, "file"),
-            .format = formatNamed(stringOf(scene, made, "format")),
+    return withDenoised(scene, declaredOf(scene));
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file given, then the fallback
+std::vector<Output> outputsWritten(const scene::Scene & scene, const std::string & file, const std::string & fallback) {
+    std::vector<Output> outputs = declaredOf(scene);
+    if (outputs.empty()) {
+        outputs.push_back(Output { .file = file.empty() ? fallback : file,
+            .format = Format::Exr,
             .channels = {},
-            .precision = stringOf(scene, made, "precision") == "float" ? Precision::Float : Precision::Half,
-            .compression = compressionNamed(stringOf(scene, made, "compression")) };
-        const std::vector<Channel> every = channelsOf(scene);
-        for (const scene::Handle & channel : scene.value(made, "channels").handleArray()) {
-            const auto named = std::find_if(every.begin(), every.end(), [&](const Channel & held) { return held.film.name == scene.name(channel); });
-            const std::optional<Cryptomatte> layer = named == every.end() ? std::nullopt : cryptomatteOf(*named);
-            if (!layer) {
-                output.channels.push_back(scene.name(channel));
-                if (named != every.end() && named->denoised) {
-                    output.channels.push_back(denoisedOf(named->film.name));
-                }
-                continue;
-            }
-            const std::vector<std::string> ranked = rankChannelsOf(*layer);
-            output.channels.insert(output.channels.end(), ranked.begin(), ranked.end());
-            output.floats.insert(output.floats.end(), ranked.begin(), ranked.end());
-            output.cryptomattes.push_back(layer->name);
-        }
-        if (denoisesBeauty(scene) && output.format == Format::Exr) {
-            output.channels.insert(output.channels.begin(), denoisedOf(std::string(kBeauty)));
-        }
-        const std::vector<scene::Handle> options = scene.objects("options");
-        if (!options.empty()) {
-            const scene::Value & background = scene.value(options.front(), "background");
-            const std::vector<float> & floats = background.floatArray();
-            if (floats.size() >= 3U) {
-                output.background = glm::vec3 { floats[0], floats[1], floats[2] };
-                output.backgroundSpace = background.space();
-            }
-        }
-        outputs.push_back(output);
+            .precision = Precision::Float,
+            .compression = Compression::Zip });
+    } else if (!file.empty()) {
+        outputs.front().file = file;
     }
-    return outputs;
+    if (!file.empty()) {
+        outputs.front().format = formatOfFile(file);
+    }
+    return withDenoised(scene, outputs);
 }
 
 Format formatOfFile(const std::string & file) {

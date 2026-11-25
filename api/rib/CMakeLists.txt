@@ -38,6 +38,7 @@ v3d_add_api_library(rib
 	"requests/SubdivisionMesh.h"
 	"requests/Torus.h"
 	"requests/Volume.h"
+	"Geometry.h"
 	"Handler.h"
 	"internal/Operands.h" "internal/Operands.cxx"
 	"internal/Primitives.h" "internal/Primitives.cxx"

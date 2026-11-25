@@ -16,10 +16,12 @@
 #include <api/rib/requests/Sphere.h>
 #include <api/rib/requests/SubdivisionMesh.h>
 #include <api/rib/requests/Torus.h>
+#include <api/rib/requests/Volume.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -60,6 +62,8 @@ class Shapes final {
     static Shape paraboloid(const v3d::rib::requests::Paraboloid & request, const v3d::rib::ParameterList & parameters);
     static Shape disk(const v3d::rib::requests::Disk & request, const v3d::rib::ParameterList & parameters);
     static Shape torus(const v3d::rib::requests::Torus & request, const v3d::rib::ParameterList & parameters);
+    /** A volume of the grids openVdbGrids() finds, or nothing when it finds none. **/
+    static std::optional<Shape> volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters, Warnings * warnings);
 
  private:
     /** A subdivision mesh's creases, corners, holes and boundary rule, as its tags give them. **/

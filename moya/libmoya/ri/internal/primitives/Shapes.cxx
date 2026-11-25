@@ -16,6 +16,7 @@
 #include <api/rib/requests/Sphere.h>
 #include <api/rib/requests/SubdivisionMesh.h>
 #include <api/rib/requests/Torus.h>
+#include <api/rib/requests/Volume.h>
 #include <moya/libmoya/ri/internal/primitives/Primvars.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
@@ -31,6 +32,7 @@
 #include <glm/vec3.hpp>
 
 #include "Shape.h"
+#include "Volumes.h"
 
 namespace v3d::moya::ri::internal::primitives {
 
@@ -225,6 +227,15 @@ Shape Shapes::torus(const v3d::rib::requests::Torus & request, const ParameterLi
     return quadric("torus", "Torus", parameters, { { "majorRadius", scene::Value::number(request.majorRadius) },
         { "minorRadius", scene::Value::number(request.minorRadius) }, { "phimin", scene::Value::number(request.phimin) },
         { "phimax", scene::Value::number(request.phimax) }, { "thetamax", scene::Value::number(request.thetamax) } });
+}
+
+std::optional<Shape> Shapes::volume(const v3d::rib::requests::Volume & request, const ParameterList & parameters, Warnings * warnings) {
+    std::optional<Grids> grids = openVdbGrids(request, parameters, warnings);
+    if (!grids) {
+        return std::nullopt;
+    }
+    const std::vector<std::string> names = grids->names;
+    return Shape { .kind = "volume", .request = "Volume", .parameters = { { "fieldNames", scene::Value::strings(names) } }, .grids = std::move(grids) };
 }
 
 };  // namespace v3d::moya::ri::internal::primitives

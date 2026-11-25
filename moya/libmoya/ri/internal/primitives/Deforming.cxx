@@ -6,17 +6,6 @@
 #include "Deforming.h"
 
 #include <api/log/Logger.h>
-#include <api/rib/Parameters.h>
-#include <api/rib/requests/Cone.h>
-#include <api/rib/requests/Curves.h>
-#include <api/rib/requests/Cylinder.h>
-#include <api/rib/requests/Disk.h>
-#include <api/rib/requests/Hyperboloid.h>
-#include <api/rib/requests/Paraboloid.h>
-#include <api/rib/requests/PointsPolygons.h>
-#include <api/rib/requests/Sphere.h>
-#include <api/rib/requests/SubdivisionMesh.h>
-#include <api/rib/requests/Torus.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kind.h>
@@ -34,15 +23,8 @@
 #include <boost/shared_ptr.hpp>
 
 #include "Shape.h"
-#include "Shapes.h"
 
 namespace v3d::moya::ri::internal::primitives {
-
-namespace {
-
-typedef v3d::rib::ParameterList ParameterList;
-
-};  // namespace
 
 Deforming::Deforming(scene::Scene * scene, Warnings * warnings, const boost::shared_ptr<v3d::log::Logger> & logger, const std::string & basis) :
     scene_(scene), warnings_(warnings), logger_(logger), basis_(basis) {
@@ -86,9 +68,13 @@ void Deforming::end(const std::vector<float> & times) {
     clear();
 }
 
-void Deforming::add(const Shape & shape) {
+void Deforming::shaped(const Shape & shape) {
     if (!prototype_.valid() || shape.kind != scene_->schema().kind(prototype_.kind).name) {
         warnings_->once("deform " + shape.kind, "a pose of a different primitive inside a motion block is left out");
+        return;
+    }
+    if (samples_.empty()) {
+        warnings_->once("deform still " + shape.kind, "a " + shape.request + " holds nothing that moves, so a later pose of it inside a motion block is left out");
         return;
     }
     for (const auto & [name, value] : shape.parameters) {
@@ -99,53 +85,12 @@ void Deforming::add(const Shape & shape) {
     }
 }
 
-void Deforming::polygon(unsigned int vertices, const ParameterList & parameters) {
-    add(Shapes::polygon(vertices, parameters));
+const std::string & Deforming::basis() const {
+    return basis_;
 }
 
-void Deforming::pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const ParameterList & parameters) {
-    add(Shapes::mesh(request, parameters));
-}
-
-void Deforming::sphere(const v3d::rib::requests::Sphere & request, const ParameterList & parameters) {
-    add(Shapes::sphere(request, parameters));
-}
-
-void Deforming::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters) {
-    add(Shapes::curves(request, parameters, basis_));
-}
-
-void Deforming::points(unsigned int count, const ParameterList & parameters) {
-    (void)count;
-    add(Shapes::points(parameters));
-}
-
-void Deforming::cone(const v3d::rib::requests::Cone & request, const ParameterList & parameters) {
-    add(Shapes::cone(request, parameters));
-}
-
-void Deforming::cylinder(const v3d::rib::requests::Cylinder & request, const ParameterList & parameters) {
-    add(Shapes::cylinder(request, parameters));
-}
-
-void Deforming::hyperboloid(const v3d::rib::requests::Hyperboloid & request, const ParameterList & parameters) {
-    add(Shapes::hyperboloid(request, parameters));
-}
-
-void Deforming::paraboloid(const v3d::rib::requests::Paraboloid & request, const ParameterList & parameters) {
-    add(Shapes::paraboloid(request, parameters));
-}
-
-void Deforming::disk(const v3d::rib::requests::Disk & request, const ParameterList & parameters) {
-    add(Shapes::disk(request, parameters));
-}
-
-void Deforming::torus(const v3d::rib::requests::Torus & request, const ParameterList & parameters) {
-    add(Shapes::torus(request, parameters));
-}
-
-void Deforming::subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const ParameterList & parameters) {
-    add(Shapes::subdivision(request, parameters, warnings_));
+Warnings * Deforming::warnings() {
+    return warnings_;
 }
 
 };  // namespace v3d::moya::ri::internal::primitives

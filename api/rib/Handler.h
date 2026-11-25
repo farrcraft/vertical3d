@@ -5,31 +5,21 @@
 
 #pragma once
 
+#include <api/rib/Geometry.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/requests/Basis.h>
 #include <api/rib/requests/Clipping.h>
-#include <api/rib/requests/Cone.h>
 #include <api/rib/requests/CropWindow.h>
-#include <api/rib/requests/Curves.h>
-#include <api/rib/requests/Cylinder.h>
 #include <api/rib/requests/Declare.h>
 #include <api/rib/requests/DepthOfField.h>
-#include <api/rib/requests/Disk.h>
 #include <api/rib/requests/Display.h>
 #include <api/rib/requests/DisplayChannel.h>
 #include <api/rib/requests/Format.h>
-#include <api/rib/requests/Hyperboloid.h>
 #include <api/rib/requests/LightSource.h>
 #include <api/rib/requests/MakeTexture.h>
-#include <api/rib/requests/Paraboloid.h>
-#include <api/rib/requests/PointsPolygons.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
-#include <api/rib/requests/Sphere.h>
-#include <api/rib/requests/SubdivisionMesh.h>
-#include <api/rib/requests/Torus.h>
-#include <api/rib/requests/Volume.h>
 
 #include <string>
 #include <vector>
@@ -43,7 +33,8 @@
 namespace v3d::rib {
 
 /**
- * The interface a RIB reader calls on a renderer, one method per request.
+ * The interface a RIB reader calls on a renderer, one method per request. It takes the
+ * primitive requests from Geometry, which it extends.
  *
  * The methods mirror the RI request set. A method that does not correspond to an RI request
  * does not belong here.
@@ -53,9 +44,9 @@ namespace v3d::rib {
  * breaks no existing handler. A misspelled override would compile as a new method, so every
  * override carries `override`.
  **/
-class Handler {
+class Handler : public Geometry {
  public:
-    virtual ~Handler() { }
+    ~Handler() override { }
 
     virtual void version(float number) { (void)number; }
     virtual void declare(const requests::Declare & request) { (void)request; }
@@ -256,79 +247,14 @@ class Handler {
         (void)parameters;
     }
 
-    // geometry
+    // geometry: the primitive requests are those of Geometry
     /**
-     * The handler that receives each primitive after the first in a motion block. Such a
+     * What receives each primitive after the first in a motion block. Such a
      * primitive is the first one at a later time, so the primitive deforms. Null by default.
      * The reader then still parses the primitive, discards it, and lists it as unsupported.
      * The primitive is drawn at the block's first time only.
      **/
-    virtual Handler* deformation() { return nullptr; }
-
-    /**
-     * One closed planar convex polygon. RIB carries no vertex count. The reader takes it
-     * from the length of "P", or of "Pw" or "Pz" when there is no "P".
-     **/
-    virtual void polygon(unsigned int vertices, const ParameterList & parameters) {
-        (void)vertices;
-        (void)parameters;
-    }
-    virtual void pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    virtual void sphere(const requests::Sphere & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    virtual void curves(const requests::Curves & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    /**
-     * Points, each a small sphere or disk. RIB carries no count. The reader takes it from the
-     * length of "P".
-     **/
-    virtual void points(unsigned int count, const ParameterList & parameters) {
-        (void)count;
-        (void)parameters;
-    }
-    virtual void cone(const requests::Cone & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    virtual void cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    virtual void hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    virtual void paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    virtual void disk(const requests::Disk & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    virtual void torus(const requests::Torus & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    virtual void subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
-    /**
-     * RenderMan's `Volume`: a volume of a shape or a plugin. A varying or vertex parameter holds
-     * one value per voxel. RI has no such request, so the default body ignores it.
-     **/
-    virtual void volume(const requests::Volume & request, const ParameterList & parameters) {
-        (void)request;
-        (void)parameters;
-    }
+    virtual Geometry* deformation() { return nullptr; }
 
     // instancing
     /**

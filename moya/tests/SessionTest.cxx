@@ -564,12 +564,39 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_come_before_the_last_pass_and_each_ho
     const std::vector<std::uint32_t> wantSamples { 1, 1, 1, 2, 4, 8, 16, 32, 48, 64 };
     BOOST_TEST(blocks == wantBlocks, boost::test_tools::per_element());
     BOOST_TEST(samples == wantSamples, boost::test_tools::per_element());
-    BOOST_TEST(session.passes() == 8U);
+    BOOST_TEST(session.passes() == 4U);
     BOOST_TEST_REQUIRE(pictures.size() >= 3U);
     // a coarse picture is a render of one sample a block
     BOOST_TEST((pictures[0].rgb == inBlocks(4U)));
     BOOST_TEST((pictures[1].rgb == inBlocks(2U)));
     BOOST_TEST((pictures[2].rgb != inBlocks(2U)));
+}
+
+// a session that makes pictures counts the whole passes its film holds, as a checkpoint does: the
+// passes that double its samples count once they add up to a whole pass
+BOOST_AUTO_TEST_CASE(moya_session_pictures_count_the_whole_passes_held_test) {
+    Staged made = staged();
+    lit(made);
+    CpuDevice device;
+    const colour::Config config;
+    std::vector<std::uint32_t> asked;
+    const integrate::Checkpoints checkpoints { .stop = [&](std::uint32_t passes) {
+        asked.push_back(passes);
+        return false;
+    } };
+    integrate::Session session(device, made.made, {}, config, checkpoints);
+    std::vector<integrate::Picture> pictures;
+    session.show(every(pictures));
+    // two coarse passes, then passes of one, one, two and four samples
+    for (std::uint32_t i = 0; i < 6U; ++i) {
+        BOOST_TEST_REQUIRE(session.advance());
+    }
+    BOOST_TEST_REQUIRE(pictures.back().samples == 8U);
+    BOOST_TEST(session.passes() == 0U);
+    BOOST_TEST(std::all_of(asked.begin(), asked.end(), [](std::uint32_t passes) { return passes == 0U; }));
+    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(pictures.back().samples == 16U);
+    BOOST_TEST(session.passes() == 1U);
 }
 
 // the pictures after an edit name the new version, and start again from coarse blocks

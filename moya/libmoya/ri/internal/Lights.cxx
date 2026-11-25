@@ -135,8 +135,13 @@ bool Lights::source(const v3d::rib::requests::LightSource & request, const Param
         unmade_.insert(request.handle);
         return false;
     }
-    lights_[request.handle] = Light { .light = made, .lit = {} };
+    keep(request.handle, made);
     return true;
+}
+
+void Lights::keep(const std::string & handle, const scene::Handle & made) {
+    lights_[handle] = Light { .light = made, .lit = {} };
+    unmade_.erase(handle);
 }
 
 void Lights::grouped(const scene::Handle & made, const ParameterList & parameters) {
@@ -209,7 +214,7 @@ bool Lights::renderman(const v3d::rib::requests::LightSource & request, const Pa
     if ((kind == "rectLight" || kind == "domeLight") && parameters.has("lightColorMap")) {
         scene_->set(made, "texture", scene::Value::string(parameters.string("lightColorMap")));
     }
-    lights_[request.handle] = Light { .light = made, .lit = {} };
+    keep(request.handle, made);
     return true;
 }
 

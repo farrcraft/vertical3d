@@ -59,7 +59,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [7](#step-7--picking) | Picking | `vertical3d/src` | EV-D1 to EV-D3, EV-D5 | done |
 | [8](#step-8--windows-and-the-device) | Windows and the device | `api/render`, `api/ui/shell`, `demos/voxel`, `vertical3d/src/view` | R-D2 to R-D4, A-D1 | done |
 | [9](#step-9--the-uis-held-items-and-menus) | The ui's held items and menus | `api/ui` | U-D1 to U-D6 | done |
-| [10](#step-10--moyas-and-ribs-other-defects) | moya's and rib's other defects | `moya`, `api/rib` | MS-D4 to MS-D7, MR-D2 to MR-D5 | open |
+| [10](#step-10--moyas-and-ribs-other-defects) | moya's and rib's other defects | `moya`, `api/rib` | MS-D4 to MS-D7, MR-D2 to MR-D5 | done |
 | [11](#step-11--the-editors-and-the-engines-other-defects) | The editor's and the engine's other defects | `vertical3d/src`, `api/engine`, `api/log` | EA-D2, EA-D4, EV-D4, EV-D6, EV-D7, A-D2, A-D3 | open |
 | [12](#step-12--failures-reported-by-the-record) | Failures reported by the record | the tree | X3 | open |
 | [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | open |
@@ -358,6 +358,27 @@ fails the load and the add.
 * **MR-D3.** The displacement fingerprint keeps every bit of each value.
 * **MR-D4.** The EXR readers form their slice base through `based()`.
 * **MR-D5.** One unit of passes before and after a resume.
+
+**State: done.** `rib::Geometry` holds the thirteen primitive requests. `Handler` extends it, and
+`deformation()` returns a `Geometry`, so the recorder's and moya's motion-block sinks take
+primitives alone. `ri::Shaping<Base>` turns each primitive into a shape for the scene client and
+for `Deforming`. It is explicitly instantiated for the two bases, so `SceneClient.h` includes
+nothing internal. A `Volume` repeated in a motion block now reaches the sink. Its kind holds
+nothing that may move, so the later pose is logged and left out. A volume's grids ride on its
+shape, and only the client makes them into fields. A light made under a handle that failed before
+takes the handle back. The reader replaces a request's failure with the lexer error that caused it.
+The reader no longer counts vertices from `"Pz"`, which RI defines only on a patch. moya logs a
+`"Pz"`, and does not make a primitive whose points are `"Pz"` alone. `output::outputsWritten()`
+chooses a render's outputs from the scene and `--output`, and adds the denoised beauty once each
+output's format is fixed. `moya.cxx` calls it. The displacement fingerprint prints `max_digits10`.
+MR-D3 has no case that fails first: every shader input already reaches MaterialX as text of six
+digits, so the fingerprint saw every digit the compile kept. That rounding is a TODO entry of its
+own. All five EXR readers, the deep checkpoint entries among them, form their slice base through
+`based()`. It moved to `libmoya/internal/ExrBase.h` so that `texture` reaches it too. MR-D4 has no
+case that fails first: the undefined pointer arithmetic gives the right pixels on MSVC, and moya's
+suites do not run under the undefined behaviour sanitizer. `Session::passes()` and the checkpoints'
+`stop` count the whole passes the film holds. That is what a checkpoint stores, so a picture-making
+session's growing passes count only once they add up to a whole pass.
 
 ### Step 11 — The editor's and the engine's other defects
 

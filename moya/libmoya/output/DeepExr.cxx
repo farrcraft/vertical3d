@@ -8,6 +8,7 @@
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/output/ExrPart.h>
+#include <moya/libmoya/internal/ExrBase.h>
 #include <moya/libmoya/output/internal/ExrWindows.h>
 #include <moya/libmoya/output/internal/Field.h>
 #include <Imath/half.h>
@@ -116,7 +117,8 @@ void writeDeepExr(const std::string & path, const film::Snapshot & snapshot, Pre
         }
     }
     Imf::DeepFrameBuffer frame;
-    frame.insertSampleCountSlice(Imf::Slice(Imf::UINT, internal::based(reinterpret_cast<char *>(counts.data()), windows.data, sizeof(unsigned int), sizeof(unsigned int) * width),
+    frame.insertSampleCountSlice(Imf::Slice(Imf::UINT,
+        moya::internal::based(reinterpret_cast<char *>(counts.data()), windows.data, sizeof(unsigned int), sizeof(unsigned int) * width),
         sizeof(unsigned int), sizeof(unsigned int) * width));
     for (std::size_t i = 0; i < kColourCount; ++i) {
         if (halves) {

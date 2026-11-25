@@ -391,6 +391,20 @@ BOOST_AUTO_TEST_CASE(ribreader_polygon_test) {
 }
 
 /**
+ * A polygon's count is the length of "P" or "Pw". RI gives "Pz" a position only on a patch, so
+ * a polygon of "Pz" alone counts no vertices.
+ **/
+BOOST_AUTO_TEST_CASE(ribreader_pz_counts_no_vertices_test) {
+    CountingHandler handler;
+    v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
+
+    BOOST_REQUIRE(read("Polygon \"Pw\" [0 0 0 1  1 0 0 1  1 1 0 1]\n", &handler, &reader));
+    BOOST_CHECK_EQUAL(handler.vertices_, 3U);
+    BOOST_REQUIRE(read("Polygon \"Pz\" [1 2 3]\n", &handler, &reader));
+    BOOST_CHECK_EQUAL(handler.vertices_, 0U);
+}
+
+/**
  * A varying parameter carries one element per vertex, so a colour per corner reads back as
  * four colours, although the file never states the count.
  **/
@@ -749,6 +763,24 @@ BOOST_AUTO_TEST_CASE(ribreader_error_position_test) {
     BOOST_CHECK(!read("Format 640 480 1\nClipping 1 \"near\"\n", &handler, &reader));
     BOOST_CHECK(reader.error().contains("expected a number"));
     BOOST_CHECK(reader.error().contains("line 2"));
+}
+
+/**
+ * A lexer error inside a request's arguments is reported as itself, not as the failure of the
+ * request that read the end it left.
+ **/
+BOOST_AUTO_TEST_CASE(ribreader_lexer_error_is_the_cause_test) {
+    CountingHandler handler;
+    v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
+
+    BOOST_CHECK(!read("Format 640 480 1\nProjection \"perspective\n", &handler, &reader));
+    BOOST_TEST(reader.error().contains("unterminated string"));
+    BOOST_TEST(!reader.error().contains("expected"));
+
+    v3d::rib::Reader number(boost::make_shared<v3d::log::Logger>());
+    BOOST_CHECK(!read("Clipping 1 -\n", &handler, &number));
+    BOOST_TEST(number.error().contains("is not a number"));
+    BOOST_TEST(!number.error().contains("expected"));
 }
 
 BOOST_AUTO_TEST_CASE(ribreader_missing_file_test) {

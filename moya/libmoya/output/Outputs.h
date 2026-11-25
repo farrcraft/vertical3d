@@ -78,6 +78,18 @@ std::string denoisedOf(const std::string & channel);
  **/
 std::vector<Output> outputsOf(const scene::Scene & scene);
 
+/**
+ * The outputs a render writes: the scene's, with the first one's file replaced by a file given,
+ * and its format then the one formatOfFile() gives. A scene with no output writes its beauty in
+ * floats to the file given, or to the fallback when none is given, as EXR unless the file's name
+ * gives PNG. An EXR output of a render that denoises its beauty starts with the denoised beauty,
+ * as in outputsOf(), whichever format the scene named.
+ *
+ * @param file the file to write the first output to, or empty for the scene's own
+ * @param fallback the file a scene with no output writes to when no file is given
+ **/
+std::vector<Output> outputsWritten(const scene::Scene & scene, const std::string & file, const std::string & fallback);
+
 /** The format a file's name gives: PNG for a name ending in .png in any case, else EXR. **/
 Format formatOfFile(const std::string & file);
 

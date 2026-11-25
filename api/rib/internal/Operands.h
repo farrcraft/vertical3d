@@ -58,6 +58,12 @@ class Operands final {
     /** Keep a message that has no token as the error, unless an earlier failure is kept. **/
     void stop(const std::string & message);
 
+    /**
+     * Keep a message as the error in place of any kept, as the cause of the failures that
+     * followed it.
+     **/
+    void cause(const std::string & message);
+
     bool number(Lexer * lexer, float * value);
     bool text(Lexer * lexer, std::string * value);
     /** A run of numbers, bare or in one bracketed array. **/

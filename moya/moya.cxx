@@ -11,8 +11,6 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
-#include <moya/libmoya/output/Exr.h>
-#include <moya/libmoya/output/ExrPart.h>
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/ri/SceneClient.h>
@@ -205,34 +203,6 @@ std::string stemOf(const std::string & file) {
     return dot == std::string::npos || dot == 0 ? name : name.substr(0, dot);
 }
 
-/**
- * The outputs a frame writes: the scene's, with the first one's file replaced by outfile when it
- * is given. A scene with no output writes its beauty in floats to outfile, or to an EXR file named
- * after the scene in the working directory. The beauty is denoised beside it when the options ask
- * for it.
- **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file read, then the file written
-std::vector<v3d::moya::output::Output> outputsWritten(const v3d::moya::scene::Scene & scene, const std::string & infile, const std::string & outfile) {
-    std::vector<v3d::moya::output::Output> outputs = v3d::moya::output::outputsOf(scene);
-    if (outputs.empty()) {
-        std::vector<std::string> channels;
-        if (v3d::moya::output::denoisesBeauty(scene)) {
-            channels.push_back(v3d::moya::output::denoisedOf(std::string(v3d::moya::output::kBeauty)));
-        }
-        outputs.push_back({ .file = outfile.empty() ? stemOf(infile) + ".exr" : outfile,
-            .format = v3d::moya::output::Format::Exr,
-            .channels = channels,
-            .precision = v3d::moya::output::Precision::Float,
-            .compression = v3d::moya::output::Compression::Zip });
-    } else if (!outfile.empty()) {
-        outputs.front().file = outfile;
-    }
-    if (!outfile.empty()) {
-        outputs.front().format = v3d::moya::output::formatOfFile(outfile);
-    }
-    return outputs;
-}
-
 /** The checkpoints --checkpoint, --checkpoint-interval and --resume name. **/
 v3d::moya::integrate::Checkpoints checkpointsOf(const boost::program_options::variables_map& var_map) {
     v3d::moya::integrate::Checkpoints out;
@@ -287,7 +257,7 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
         logger->get()->info("rendered {} by {} pixels in {:.3f} s", picture.resolution.x, picture.resolution.y, took.count());
         kept.resume = false;
-        for (const v3d::moya::output::Output & output : outputsWritten(scene, infile, outfile)) {
+        for (const v3d::moya::output::Output & output : v3d::moya::output::outputsWritten(scene, outfile, stemOf(infile) + ".exr")) {
             try {
                 v3d::moya::output::write(output, picture, config, logger);
             } catch (const std::exception & error) {

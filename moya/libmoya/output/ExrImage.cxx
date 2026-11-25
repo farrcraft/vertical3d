@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/output/ExrImage.h>
 
+#include <moya/libmoya/internal/ExrBase.h>
 #include <moya/libmoya/output/Chromaticities.h>
 #include <Imath/ImathBox.h>
 #include <OpenEXR/ImfChannelList.h>
@@ -51,9 +52,7 @@ ExrImage readExr(const std::string & path) {
     out.interopId = interopOf(header);
     out.cube = Imf::hasEnvmap(header) && Imf::envmap(header) == Imf::ENVMAP_CUBE;
     out.texels.assign(static_cast<std::size_t>(out.width) * out.height, glm::vec3 { 0.0F });
-    // a slice is addressed by the data window's coordinates, so its base lies before the texels
-    const std::ptrdiff_t origin = -static_cast<std::ptrdiff_t>(window.min.x) - (static_cast<std::ptrdiff_t>(window.min.y) * out.width);
-    char * base = reinterpret_cast<char *>(out.texels.data()) + (origin * static_cast<std::ptrdiff_t>(sizeof(glm::vec3)));
+    char * const base = moya::internal::based(reinterpret_cast<char *>(out.texels.data()), window, sizeof(glm::vec3), sizeof(glm::vec3) * out.width);
     const bool grey = header.channels().findChannel("R") == nullptr && header.channels().findChannel("Y") != nullptr;
     Imf::FrameBuffer buffer;
     const char * const names[3] = { "R", "G", "B" };

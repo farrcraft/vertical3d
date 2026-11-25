@@ -119,7 +119,7 @@ hierarchy is built, so every device sees the same triangles.
   is 0 until a client sets it, as RI's displacement bound is. A displacement longer than it is
   held to it along its own direction, and reported.
 - **A cut kept in the cache is placed again** only when its displacement compiled to the same
-  instructions, values and images.
+  instructions, values and images. Every bit of each compiled value is compared.
 - **The hierarchy bounds the displaced triangles themselves**, so its boxes are not grown by the
   bound.
 

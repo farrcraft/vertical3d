@@ -45,7 +45,7 @@
 #include "Bases.h"
 #include "Declaration.h"
 #include "Declarations.h"
-#include "Handler.h"
+#include "Geometry.h"
 #include "Parameters.h"
 
 #include <glm/mat4x4.hpp>
@@ -392,7 +392,7 @@ void Writer::imager(const std::string & name, const ParameterList & parameters) 
     start("Imager").text(name).parameters(parameters).end();
 }
 
-Handler* Writer::deformation() {
+Geometry* Writer::deformation() {
     return this;
 }
 

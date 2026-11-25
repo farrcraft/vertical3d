@@ -102,6 +102,18 @@ bool deepened(const scene::Scene & scene) {
     return std::any_of(outputs.begin(), outputs.end(), [](const output::Output & each) { return each.format == output::Format::DeepExr; });
 }
 
+/**
+ * The whole passes a film holds: its samples over the samples of a pass. A session that makes
+ * pictures runs passes of fewer samples first. They count once they add up to a whole pass, so
+ * the count is the one a checkpoint holds and a resume restores.
+ **/
+std::uint32_t wholeOf(const internal::State & state) {
+    if (!state.sampler) {
+        return 0U;
+    }
+    return state.first / std::min(kSamplesPerPass, state.sampler->samplesPerPixel());
+}
+
 /** Restores a film and what it keeps from a checkpoint, and gives the passes it held. **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path, then the fingerprint
 std::uint32_t resumed(const std::string & path, const std::vector<film::Channel> & channels, std::uint64_t print, film::Film & picture, internal::Kept & kept) {
@@ -198,7 +210,7 @@ std::uint64_t Session::version() const {
 }
 
 std::uint32_t Session::passes() const {
-    return state_->done;
+    return wholeOf(*state_);
 }
 
 bool Session::madeFilm() const {
@@ -358,10 +370,10 @@ void Session::buildFilm() {
     state_->trail.emplace(device_, resolution, trails_ != nullptr);
 
     state_->print = checkpoints_.path.empty() ? 0U : fingerprint(scene_, channels);
-    state_->done = !state_->built && checkpoints_.resume ? resumed(checkpoints_.path, channels, state_->print, *state_->film, *state_->kept) : 0U;
-    state_->written = state_->done;
+    const std::uint32_t held = !state_->built && checkpoints_.resume ? resumed(checkpoints_.path, channels, state_->print, *state_->film, *state_->kept) : 0U;
+    state_->written = held;
     state_->last = std::chrono::steady_clock::now();
-    state_->first = static_cast<std::uint32_t>(std::min<std::uint64_t>(std::uint64_t { state_->done } * kSamplesPerPass, state_->sampler->samplesPerPixel()));
+    state_->first = static_cast<std::uint32_t>(std::min<std::uint64_t>(std::uint64_t { held } * kSamplesPerPass, state_->sampler->samplesPerPixel()));
     state_->ended = false;
     // the first coarse pass's blocks are the least power of two that makes the film coarse enough
     state_->block = 1U;
@@ -370,7 +382,7 @@ void Session::buildFilm() {
         state_->block *= 2U;
     }
     state_->fresh = true;
-    state_->unseen = state_->done != 0U;
+    state_->unseen = held != 0U;
     state_->settled = false;
     state_->version = scene_.version();
     state_->built = true;
@@ -387,7 +399,7 @@ bool Session::stopping() {
         return false;
     }
     const std::scoped_lock lock(state_->asking);
-    state_->asked = state_->asked || checkpoints_.stop(state_->done);
+    state_->asked = state_->asked || checkpoints_.stop(wholeOf(*state_));
     return state_->asked;
 }
 
@@ -407,7 +419,7 @@ bool Session::advance() {
     // a pass only adds samples that the noise check after the pass before it left sampling, and
     // the check runs once the film holds whole passes. A resumed render repeats the check the
     // render it continues made before this pass
-    if (state_->first >= total || (checkpoints_.stop && checkpoints_.stop(state_->done)) ||
+    if (state_->first >= total || (checkpoints_.stop && checkpoints_.stop(wholeOf(*state_))) ||
         (state_->first != 0 && state_->first % run == 0 && state_->threshold > 0.0F && state_->first >= state_->least && film.converge(state_->threshold) == 0U)) {
         close();
         return false;
@@ -442,14 +454,13 @@ bool Session::advance() {
         return dropped();
     }
     kept.add(records.taken(samples), samples);
-    ++state_->done;
     state_->first += samples;
     state_->unseen = true;
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     state_->passing += std::chrono::duration<double>(now - began).count();
     if (!checkpoints_.path.empty() && state_->first % run == 0 && std::chrono::duration<double>(now - state_->last).count() >= checkpoints_.interval) {
-        output::writeCheckpoint(checkpoints_.path, stateOf(film, kept, state_->first / run), state_->print);
-        state_->written = state_->done;
+        output::writeCheckpoint(checkpoints_.path, stateOf(film, kept, wholeOf(*state_)), state_->print);
+        state_->written = wholeOf(*state_);
         state_->last = now;
     }
     pictured(state_->fresh || state_->first >= total, state_->first >= total);
@@ -610,9 +621,9 @@ void Session::written() {
         throw std::logic_error(kUnbuilt);
     }
     const std::uint32_t run = std::min(kSamplesPerPass, state_->sampler->samplesPerPixel());
-    if (!checkpoints_.path.empty() && state_->written != state_->done && state_->first % run == 0) {
-        output::writeCheckpoint(checkpoints_.path, stateOf(*state_->film, *state_->kept, state_->first / run), state_->print);
-        state_->written = state_->done;
+    if (!checkpoints_.path.empty() && state_->written != wholeOf(*state_) && state_->first % run == 0) {
+        output::writeCheckpoint(checkpoints_.path, stateOf(*state_->film, *state_->kept, wholeOf(*state_)), state_->print);
+        state_->written = wholeOf(*state_);
     }
 }
 
