@@ -11,7 +11,9 @@ and no graphics API. `engine`, `render` and `ui` each use it.
 An app with no `Feature::Window` has no window, and builds and runs without the Vulkan SDK.
 
 **An app can add more windows.** `Engine::addWindow(size)` opens another window beside the app's
-own, once that one is open, and `removeWindow(window)` destroys it. The app releases whatever
+own, once that one is open, and `removeWindow(window)` destroys it. It returns a
+`std::expected` of the window, whose failure says the app's own window is not open yet or gives
+SDL's reason. The app releases whatever
 presents to an added window before removing it. Any still open when the engine shuts down are
 destroyed before its own window.
 

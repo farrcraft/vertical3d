@@ -13,9 +13,11 @@
 #include <api/event/Router.h>
 #include <api/input/Devices.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
 
 #include <algorithm>
+#include <expected>
 #include <functional>
 #include <map>
 #include <string>
@@ -72,9 +74,10 @@ class Engine {
      * Not virtual: the engine controls the startup order, and an app adds its own work in
      * start().
      *
-     * @return false when a feature or the app's start() failed, which is logged
+     * @return why startup stopped: a feature the app asked for could not be set up, or the
+     *         app's start() returned false, in which case the app logs its own reason
      **/
-    bool initialize();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> initialize();
 
     /**
      * The game loop: poll events, tick, simulate each fixed step that is due, and render,
@@ -203,10 +206,10 @@ class Engine {
      * after releasing whatever presents to it. Any still open are destroyed with the engine's
      * own window.
      *
-     * @return the window, or null before the engine's own window is open and when it cannot be
-     *         created
+     * @return the window, which is never null, or why there is none: the engine's own window is
+     *         not open yet, or SDL could not create this one
      **/
-    boost::shared_ptr<v3d::window::Window> addWindow(const glm::ivec2& size);
+    [[nodiscard]] std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> addWindow(const glm::ivec2& size);
 
     /**
      * Destroy a window addWindow() opened. Anything presenting to it has to be released first.
@@ -463,11 +466,11 @@ class Engine {
      /**
       * The three parts of initialize() that a feature turns on: the config and the bindings
       * it names, the input devices, and the window the window config sizes. loadConfig() and
-      * openWindow() log the reason and return false when startup cannot continue.
+      * openWindow() return the reason startup cannot continue.
       **/
-     bool loadConfig();
+     std::expected<void, v3d::type::Failure> loadConfig();
      void startInput();
-     bool openWindow();
+     std::expected<void, v3d::type::Failure> openWindow();
 
      /**
       * Draw the icon the window config names, at each size a window's icon is given. An icon

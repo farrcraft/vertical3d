@@ -8,10 +8,11 @@
 #include <api/engine/Identity.h>
 #include <api/engine/Launch.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstdlib>
 #include <exception>
-#include <stdexcept>
+#include <expected>
 #include <string>
 #include <utility>
 #include <vector>
@@ -131,7 +132,11 @@ int runLaunched(const Launch& launch, const Identity& identity, Args&&... args) 
     // an abort dialog with no message, so the exception is caught and logged here
     int exitStatus = EXIT_SUCCESS;
     try {
-        if (!engine.initialize() || !engine.eventLoop()) {
+        if (const std::expected<void, v3d::type::Failure> started = engine.initialize(); !started) {
+            const v3d::log::Logger logger;
+            logger.get()->error("{} cannot start: {}", name, started.error().describe());
+            exitStatus = EXIT_FAILURE;
+        } else if (!engine.eventLoop()) {
             exitStatus = EXIT_FAILURE;
         }
     } catch (const std::exception& error) {
@@ -187,7 +192,8 @@ int runLaunched(const Launch& launch, const Identity& identity, Args&&... args) 
 template <typename T, typename... Args>
 int run(const char* executable, const Identity& identity, Args&&... args) {
     const char* const argv[] = { executable };
-    return runLaunched<T>(Launch::parse(1, argv), identity, std::forward<Args>(args)...);
+    // a command line of the executable alone asks for nothing, so it cannot be refused
+    return runLaunched<T>(Launch::parse(1, argv).value(), identity, std::forward<Args>(args)...);
 }
 
 /**
@@ -205,20 +211,18 @@ int run(const char* executable, const Identity& identity, Args&&... args) {
  **/
 template <typename T, typename... Args>
 int run(int argc, char* argv[], const Identity& identity, Args&&... args) {
-    Launch launch;
-    try {
-        launch = Launch::parse(argc, argv);
-    } catch (const std::invalid_argument& error) {
+    const std::expected<Launch, v3d::type::Failure> launch = Launch::parse(argc, argv);
+    if (!launch) {
         v3d::log::Logger::open(logPath(identity));
         const v3d::log::Logger logger;
-        logger.get()->error("{} cannot start: {}", identity.application, error.what());
+        logger.get()->error("{} cannot start: {}", identity.application, launch.error().describe());
         return EXIT_FAILURE;
     }
-    if (launch.version) {
+    if (launch->version) {
         printVersion(identity);
         return EXIT_SUCCESS;
     }
-    return runLaunched<T>(launch, identity, std::forward<Args>(args)...);
+    return runLaunched<T>(*launch, identity, std::forward<Args>(args)...);
 }
 
 };  // namespace v3d::engine

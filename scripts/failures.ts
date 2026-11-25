@@ -58,8 +58,6 @@ const SOURCE = /\.(h|hpp|c|cc|cpp|cxx)$/;
  * std::expected with the rest of its library, and its entry is then removed.
  */
 const OLD_WAY = new Set([
-    'api/engine/Engine.cpp',
-    'api/engine/Settings.cpp',
     'api/render/realtime/vulkan/frame/Capture.cxx',
     'api/rib/Reader.cxx',
     'api/shell/Shell.cpp',

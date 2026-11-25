@@ -43,7 +43,8 @@ translation unit. An app does not include `SDL_main.h` itself.
 in order:
 
 1. Reads the command line into an `engine::Launch`, as [The command line](#the-command-line)
-   describes. A command line it refuses is logged, and the app does not start.
+   describes. `Launch::parse()` returns a `std::expected`, and a command line it refuses is
+   logged with the reason, and the app does not start.
 2. Works out the app path, the directory the executable is in, from `argv[0]`, and opens the
    log, as [Logging](README.md#logging) describes.
 3. Constructs `T` with the app path, followed by any extra `args` you passed. Use those for
@@ -51,9 +52,11 @@ in order:
 4. Gives the engine the `Launch`, and the app's `engine::Identity`: the organization and the
    application the player's files are kept under.
    [Files.md](Files.md#settings-and-the-players-files) says how to choose them.
-5. Calls `initialize()` and then `eventLoop()` inside a `try` block. An exception is written to
-   the log as `"<application> failed: <message>"`. A windowed app has no console, so the log is the
-   only place an error is readable.
+5. Calls `initialize()` and then `eventLoop()` inside a `try` block. `initialize()` returns a
+   `std::expected`, and a startup that stops is written to the log as
+   `"<application> cannot start: <reason>"`. An exception is written to the log as
+   `"<application> failed: <message>"`. A windowed app has no console, so the log is the only
+   place an error is readable.
 6. Calls `shutdown()` after the `try` block, so it runs whether the loop ended normally or by
    throwing. A throw from `release()`, such as a lost device, is caught and logged the same
    way. The window and SDL are then left to the engine's destructor, which runs after the app's
@@ -107,6 +110,11 @@ Background: [ADR-0163](../../adr/engine/0163-apps-a-picture-is-taken-by-the-app-
 5. With `Feature::KeyboardInput` or `Feature::MouseInput`: the input devices.
 6. With `Feature::Window`: SDL video and the window. The window takes its size from the window
    document if there is one, and its own default size otherwise.
+
+A part that cannot be built stops startup, and `initialize()` returns why. The config or the
+bindings it lists may not load, SDL's video may not start, the window document may give no size
+an `int` can hold, or the window may not be made. An app's `start()` that returns false stops it
+too, and the app logs its own reason before it does.
 
 `features()` says which of the four features the engine builds. The default is all four, so an
 app overrides it only to ask for fewer:

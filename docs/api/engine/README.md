@@ -120,6 +120,11 @@ logger()->get()->info("Loaded {} sprites from {}", count, name);
 logger()->get()->error("Could not open {}", path);
 ```
 
-Log failures where they happen. Api functions report most failures as a false return or a null
-pointer plus a line in this log, so the log is the first place to look when something is
-missing. The Vulkan validation layer, when installed, also writes to it.
+**A failure is returned, and the log only describes it.** A call that can fail on good use,
+such as a missing file, a malformed document or a device that refuses, returns a
+`std::expected` whose error is a `type::Failure`, which says what failed and why. A broken
+precondition, which only a bug in the caller can cause, throws. An app that cannot go on
+without what failed logs the reason and stops, and one that can logs it and goes on, as a game
+with no audio device plays on silent. `run<T>` logs the reason `initialize()` returns, so a
+startup that stops says why in the log. [Conventions.md](../../contributing/Conventions.md#failures)
+states the rule in full. The Vulkan validation layer, when installed, also writes to the log.

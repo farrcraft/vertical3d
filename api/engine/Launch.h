@@ -5,6 +5,9 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,11 +48,10 @@ struct Launch final {
      *
      * @param argc the number of arguments, argv[0] included
      * @param argv the arguments. argv[0] is the executable, and gives only the program's name
-     * @return what the command line asked for
-     * @throws std::invalid_argument when `--capture` has no file after it, or `--capture-after`
-     *         is not followed by a whole number from 1 up
+     * @return what the command line asked for, or why it was refused: `--capture` has no file
+     *         after it, or `--capture-after` is not followed by a whole number from 1 up
      **/
-    static Launch parse(int argc, const char* const* argv);
+    [[nodiscard]] static std::expected<Launch, v3d::type::Failure> parse(int argc, const char* const* argv);
 
     /**
      * @param frame a frame's number, counted from 1

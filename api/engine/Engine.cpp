@@ -226,7 +226,7 @@ boost::shared_ptr<v3d::event::Bindings> Engine::bindings() const noexcept {
 
 /**
  **/
-bool Engine::initialize() {
+std::expected<void, v3d::type::Failure> Engine::initialize() {
     logger_ = boost::make_shared<v3d::log::Logger>();
     features_ = features();
 
@@ -239,32 +239,35 @@ bool Engine::initialize() {
     router_ = boost::make_shared<v3d::event::Router>(dispatcher_);
     commandListener_ = dispatcher_->sink<v3d::event::Event>().connect<&Engine::command>(*this);
 
-    if (features_.has(Feature::Config) && !loadConfig()) {
-        return false;
+    if (features_.has(Feature::Config)) {
+        if (std::expected<void, v3d::type::Failure> loaded = loadConfig(); !loaded) {
+            return loaded;
+        }
     }
     loadSettings();
     startInput();
-    if (features_.has(Feature::Window) && !openWindow()) {
-        return false;
+    if (features_.has(Feature::Window)) {
+        if (std::expected<void, v3d::type::Failure> opened = openWindow(); !opened) {
+            return opened;
+        }
     }
     if (!start()) {
-        return false;
+        return v3d::type::fail("the app's start() returned false");
     }
     // a key bound to a command nothing handles does nothing when pressed. Each such binding
     // is reported here, at startup, rather than only when the key is first pressed
     for (const std::string& command : unhandled()) {
         logger_->get()->error("{} is bound to a key, but nothing handles it", command);
     }
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Engine::loadConfig() {
+std::expected<void, v3d::type::Failure> Engine::loadConfig() {
     manifest_ = boost::make_shared<v3d::asset::Manifest>();
     if (const std::expected<void, v3d::type::Failure> listed = manifest_->load(*assetManager_, "config.json"); !listed) {
-        logger_->get()->error("The app's documents are not loaded: {}", listed.error().reason);
-        return false;
+        return v3d::type::fail("the app's documents are not loaded: " + listed.error().describe());
     }
     // a binding config is optional: an app with none sends no commands from a key
     const boost::shared_ptr<v3d::asset::kind::Json> mappings = manifest_->get(v3d::event::Bindings::DOCUMENT);
@@ -280,12 +283,11 @@ bool Engine::loadConfig() {
                 }
                 return true;
             });
-        if (const std::expected<void, v3d::type::Failure> loaded = bindings_->load(mappings->document()); !loaded) {
-            logger_->get()->error("{}", loaded.error().describe());
-            return false;
+        if (std::expected<void, v3d::type::Failure> loaded = bindings_->load(mappings->document()); !loaded) {
+            return loaded;
         }
     }
-    return true;
+    return {};
 }
 
 /**
@@ -305,10 +307,9 @@ void Engine::startInput() {
 
 /**
  **/
-bool Engine::openWindow() {
+std::expected<void, v3d::type::Failure> Engine::openWindow() {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
-        logger_->get()->error("SDL could not initialize! SDL_Error: {}", SDL_GetError());
-        return false;
+        return v3d::type::fail(std::string("SDL's video did not start: ") + SDL_GetError());
     }
     // from here on, shutdown() or ~Engine has to destroy the window and quit SDL
     needShutdown_ = true;
@@ -323,28 +324,26 @@ bool Engine::openWindow() {
     if (features_.has(Feature::Config)) {
         const boost::shared_ptr<v3d::asset::kind::Json> windowConfig = manifest_->get(WINDOW_DOCUMENT);
         if (windowConfig) {
-            // as with the bindings, a window document that cannot be read makes startup
-            // return false rather than throw
+            // as with the bindings, a window document that cannot be read stops startup with
+            // the reason rather than a throw
             const boost::json::object& doc = windowConfig->document();
             const std::optional<glm::ivec2> size = windowSize(doc);
             if (!size) {
-                logger_->get()->error("The window config needs a window with a whole width and height an int can hold");
-                return false;
+                return v3d::type::fail("the window config needs a window with a whole width and height an int can hold");
             }
             width = size->x;
             height = size->y;
             icon = windowIcon(doc);
         }
     }
-    if (const std::expected<void, v3d::type::Failure> made = window_->create(glm::ivec2(width, height)); !made) {
-        logger_->get()->error("{}", made.error().describe());
-        return false;
+    if (std::expected<void, v3d::type::Failure> made = window_->create(glm::ivec2(width, height)); !made) {
+        return made;
     }
     if (icon) {
         loadIcon(*icon);
         showIcon(window_.get());
     }
-    return true;
+    return {};
 }
 
 /**
@@ -594,14 +593,13 @@ void Engine::handleAdded(v3d::window::Window& window, const SDL_Event& event) {
 
 /**
  **/
-boost::shared_ptr<v3d::window::Window> Engine::addWindow(const glm::ivec2& size) {
+std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> Engine::addWindow(const glm::ivec2& size) {
     if (!window_ || !window_->created()) {
-        return nullptr;
+        return v3d::type::fail("no window can be added before the app's own window is open");
     }
     boost::shared_ptr<v3d::window::Window> made = boost::make_shared<v3d::window::Window>(logger_);
-    if (const std::expected<void, v3d::type::Failure> created = made->create(size); !created) {
-        logger_->get()->error("{}", created.error().describe());
-        return nullptr;
+    if (std::expected<void, v3d::type::Failure> created = made->create(size); !created) {
+        return std::unexpected(std::move(created.error()));
     }
     showIcon(made.get());
     windows_.push_back(made);

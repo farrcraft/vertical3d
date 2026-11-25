@@ -8,12 +8,14 @@
 #include <api/engine/Launch.h>
 #include <api/asset/Manager.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/version/Version.h>
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_init.h>
 
 #include <cstdlib>
+#include <expected>
 #include <string>
 #include <utility>
 #include <vector>
@@ -66,9 +68,9 @@ struct StubEngine final {
         built_->launchedFirst = !initialized_;
     }
 
-    bool initialize() {
+    std::expected<void, v3d::type::Failure> initialize() {
         initialized_ = true;
-        return true;
+        return {};
     }
 
     static bool eventLoop() {
@@ -96,8 +98,11 @@ struct PathOnlyEngine final {
     }
     static void launch(const v3d::engine::Launch& /*launch*/) {
     }
-    bool initialize() const {
-        return !path_.empty();
+    std::expected<void, v3d::type::Failure> initialize() const {
+        if (path_.empty()) {
+            return v3d::type::fail("no path");
+        }
+        return {};
     }
     static bool eventLoop() {
         return true;

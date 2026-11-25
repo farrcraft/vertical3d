@@ -19,10 +19,13 @@
 #include <api/event/kind/WindowResize.h>
 #include <api/input/KeyState.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
+#include <api/window/Window.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
+#include <expected>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -330,7 +333,7 @@ SDL_Event keyUp(SDL_Keycode key) {
 BOOST_AUTO_TEST_CASE(engine_initialize_no_features_test) {
     TestEngine engine(appPath("good"));
 
-    BOOST_TEST(engine.initialize());
+    BOOST_TEST(engine.initialize().has_value());
     BOOST_TEST(static_cast<bool>(engine.assets()));
     BOOST_TEST(static_cast<bool>(engine.dispatcher()));
     BOOST_TEST(static_cast<bool>(engine.events()));
@@ -345,7 +348,7 @@ BOOST_AUTO_TEST_CASE(engine_initialize_no_features_test) {
 BOOST_AUTO_TEST_CASE(engine_initialize_config_test) {
     TestEngine engine(appPath("good"), configFeature);
 
-    BOOST_TEST(engine.initialize());
+    BOOST_TEST(engine.initialize().has_value());
     BOOST_REQUIRE(engine.manifest());
     BOOST_TEST(static_cast<bool>(engine.manifest()->get(v3d::event::Bindings::DOCUMENT)));
     BOOST_TEST(static_cast<bool>(engine.manifest()->get(v3d::engine::WINDOW_DOCUMENT)));
@@ -537,7 +540,9 @@ BOOST_AUTO_TEST_CASE(engine_a_closed_window_can_be_held_test) {
 BOOST_AUTO_TEST_CASE(engine_adds_no_window_without_its_own_test) {
     TestEngine engine(appPath("good"), boundFeature);
     BOOST_REQUIRE(engine.initialize());
-    BOOST_CHECK(!engine.addWindow(glm::ivec2(160, 120)));
+    const std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> added = engine.addWindow(glm::ivec2(160, 120));
+    BOOST_REQUIRE(!added);
+    BOOST_CHECK_EQUAL(added.error().reason, "no window can be added before the app's own window is open");
     engine.removeWindow(nullptr);
 }
 
@@ -604,6 +609,22 @@ BOOST_AUTO_TEST_CASE(engine_missing_config_document_test) {
 BOOST_AUTO_TEST_CASE(engine_unloadable_config_file_test) {
     TestEngine engine(appPath("unloadable-config"), configFeature);
     BOOST_TEST(!engine.initialize());
+}
+
+/**
+ * The reason startup stopped reaches initialize()'s caller, which run<T> logs: a binding config
+ * that is wrong says what is wrong with it.
+ **/
+BOOST_AUTO_TEST_CASE(a_startup_that_stops_says_why) {
+    TestEngine engine(appPath("no-mappings-key"), configFeature);
+    const std::expected<void, v3d::type::Failure> started = engine.initialize();
+    BOOST_REQUIRE(!started);
+    BOOST_CHECK_EQUAL(started.error().reason, "the bindings have no \"mappings\" array");
+
+    TestEngine missing(appPath("nowhere"), configFeature);
+    const std::expected<void, v3d::type::Failure> none = missing.initialize();
+    BOOST_REQUIRE(!none);
+    BOOST_TEST(none.error().reason.starts_with("the app's documents are not loaded: "));
 }
 
 BOOST_AUTO_TEST_CASE(engine_no_mappings_key_test) {

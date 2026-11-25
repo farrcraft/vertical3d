@@ -11,7 +11,9 @@
 #include <api/asset/Json.h>
 #include <api/event/Event.h>
 #include <api/event/kind/WindowClose.h>
+#include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/type/Failure.h>
 #include <api/ui/Component.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/Interface.h>
@@ -32,6 +34,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -91,10 +94,12 @@ bool Controller::openWindow(const boost::json::object& layout, const glm::ivec2&
     if (!opened.layout->load(layout)) {
         return false;
     }
-    opened.window = addWindow(size);
-    if (!opened.window) {
+    std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> added = addWindow(size);
+    if (!added) {
+        logger()->get()->warn("{}, so the layout opens in no window", added.error().describe());
         return false;
     }
+    opened.window = std::move(*added);
     nextOpened_ += OPENED_IDS;
     opened.layout->metrics(context_.layout->metrics());
     opened.views = boost::make_shared<view::AreaViews>(opened.layout, [this](const view::AreaLayout::Editor& editor) { return makeView(editor); });

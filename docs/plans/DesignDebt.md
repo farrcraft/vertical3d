@@ -546,7 +546,16 @@ engine moves in three commits. The first is its readers: `Settings::load()` retu
 return the failure. Each names the document, or the profile by its place or its name. The
 engine and the editor's workspace switcher log a settings failure and go on with defaults. The
 editor's `Controller.cxx` logs a camera failure and refuses to start, so it is on `OLD_WAY`
-until the engine's start returns its failure.
+until 12k.
+
+The second is its startup. `initialize()` returns `std::expected`, with the reason a feature
+could not be built, and `run<T>` logs it as the reason the app cannot start. `Launch::parse()`
+returns a refused command line as a failure, where it threw. `addWindow()` returns the window or
+why there is none, and the editor logs that and opens no window. An app's `start()` keeps its
+bool: an app that refuses logs its own reason, and `initialize()` says only that `start()`
+returned false. `Engine.cpp` and `Settings.cpp` are off `OLD_WAY`. `appPath()`, `userPath()`
+and `documentsPath()` still log and fall back, since each runs before there is a caller to
+tell, and the log is opened from what they return.
 
 ### Step 13 — The kernel's copies
 
