@@ -416,8 +416,9 @@ A failure is one of two kinds, and each is reported one way.
 - **A failure on good use returns a value.** Bad input, a missing file, a full disk and a device
   or a process that refuses are failures a correct caller meets. The call returns
   `std::expected`, and the error says what failed and why, in words a person can read, with the
-  place in the input where there is one. The function is `[[nodiscard]]`, so a caller cannot drop
-  it unread. A caller that cannot handle the error returns it to its own caller.
+  place in the input where there is one. The error is `v3d::type::Failure`, which
+  [Types.md](../api/Types.md#failures) describes. The function is `[[nodiscard]]`, so a caller
+  cannot drop it unread. A caller that cannot handle the error returns it to its own caller.
 - **A broken precondition throws.** An index out of range, a null where none is allowed, or a call
   made in the wrong state is a bug in the caller. It throws `std::invalid_argument`,
   `std::out_of_range` or `std::logic_error`. An app catches it at its edge, reports it, and keeps

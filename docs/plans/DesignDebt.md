@@ -447,6 +447,10 @@ return values. Each part is one commit.
 or fails to build before the part. A throw that becomes a value changes its callers' suites only
 where they expected the throw. Every other suite passes unchanged.
 
+**State: open.** 12a is done. `v3d::type::Failure` holds the reason and an optional `Place`, which
+is the source, the line and the column. `describe()` writes it as one line, and `fail()` makes the
+`std::unexpected` a call returns. Types.md states the type, and Conventions.md names it.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

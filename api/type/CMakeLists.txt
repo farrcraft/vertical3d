@@ -1,5 +1,7 @@
 v3d_add_api_library(type
 "Checked.h" "Checked.cxx"
+"Failure.h" "Failure.cxx"
+"Place.h"
 "Flags.h"
 "Random.h" "Random.cxx"
 "Transform.h" "Transform.cxx"
