@@ -61,7 +61,7 @@ Boost.
 | `grid` | type | glm |
 | `image` | log, type | libpng, libjpeg, glm |
 | `asset` | log, type | (Boost only) |
-| `event` | log, asset | glm, EnTT |
+| `event` | log, asset, type | glm, EnTT |
 | `database` | none | SQLite |
 | `ecs` | animation, type | glm, EnTT |
 | `brep` | type | glm |

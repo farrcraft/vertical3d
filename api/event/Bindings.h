@@ -6,7 +6,9 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <functional>
 #include <optional>
 #include <string>
@@ -68,10 +70,10 @@ class Bindings final {
     /**
      * Read a binding document, keep it for later rebinds, and install what it says.
      *
-     * @return false when the document is malformed. The failure is logged, and the previous
-     *         mapper and document stay in place.
+     * @return why the document is malformed, naming the mapping that is wrong. The previous
+     *         mapper and document then stay in place
      **/
-    bool load(const boost::json::object& document);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object& document);
 
     /**
      * Point a command at a different source name than the document bound it to.
@@ -159,7 +161,7 @@ class Bindings final {
     std::vector<std::string> bound(std::string_view name) const;
 
  private:
-    bool build();
+    std::expected<void, v3d::type::Failure> build();
 
     /**
      * Whether the document binds a command to a source of a name. With an empty name, whether
@@ -184,8 +186,12 @@ class Bindings final {
      * The source a document mapping binds a command to, with the overrides applied.
      **/
     Event rebound(const Event& source, std::string_view command) const;
-    bool readSource(const boost::json::object& mapping, Event* event);
-    bool readDestination(const boost::json::object& mapping, Event* event);
+
+    /**
+     * @param entry the mapping as a failure names it, such as "mapping 2 of the bindings"
+     **/
+    std::expected<Event, v3d::type::Failure> readSource(const boost::json::object& mapping, const std::string& entry) const;
+    std::expected<Event, v3d::type::Failure> readDestination(const boost::json::object& mapping, const std::string& entry) const;
 
     boost::shared_ptr<Router> events_;
     boost::shared_ptr<v3d::log::Logger> logger_;

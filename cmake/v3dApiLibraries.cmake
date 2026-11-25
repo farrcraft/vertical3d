@@ -62,7 +62,7 @@ set(V3D_API_engine_REQUIRES log asset asset_media ecs event image input type ver
 set(V3D_API_engine_PACKAGES SDL3 EnTT glm)
 
 set(V3D_API_event_PATH "event")
-set(V3D_API_event_REQUIRES log asset)
+set(V3D_API_event_REQUIRES log asset type)
 set(V3D_API_event_PACKAGES glm EnTT)
 
 set(V3D_API_font_PATH "font")

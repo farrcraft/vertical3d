@@ -8,9 +8,11 @@
 #include <api/event/Event.h>
 #include <api/event/State.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -124,6 +126,28 @@ BOOST_FIXTURE_TEST_CASE(bindings_refuse_a_value_that_is_not_a_string_test, Fixtu
     // the document kept is the one that loaded, so a rebind still rebuilds from it
     BOOST_TEST(bindings.rebind("ui::quit", "escape"));
     BOOST_TEST(bindings.sources("game::up").size() == 2U);
+}
+
+/**
+ * A refused document says what is wrong, naming the mapping by its place in the list.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_refused_document_says_which_mapping_and_why, Fixture) {
+    const std::expected<void, v3d::type::Failure> none = bindings.load(boost::json::parse(R"({"bindings": []})").as_object());
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, "the bindings have no \"mappings\" array");
+
+    const std::expected<void, v3d::type::Failure> second = bindings.load(boost::json::parse(R"({"mappings": [
+        {"source": {"name": "w", "context": "keyboard"}, "destination": {"name": "up", "context": "game"}},
+        {"source": {"name": "s", "context": "keyboard"}}
+    ]})").as_object());
+    BOOST_REQUIRE(!second);
+    BOOST_CHECK_EQUAL(second.error().reason, "mapping 2 of the bindings has no destination");
+
+    const std::expected<void, v3d::type::Failure> param = bindings.load(boost::json::parse(R"({"mappings": [
+        {"source": {"name": "w", "context": "keyboard"}, "destination": {"name": "up", "context": "game", "param": [1]}}
+    ]})").as_object());
+    BOOST_REQUIRE(!param);
+    BOOST_CHECK_EQUAL(param.error().reason, "mapping 1 of the bindings has a param that is not a whole number, a bool or a string");
 }
 
 /**

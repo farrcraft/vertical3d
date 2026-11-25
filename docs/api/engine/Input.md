@@ -128,6 +128,9 @@ The binding document is the config document of type `binding`, conventionally
 - A name no device can send is logged and bound anyway. It never fires.
 - Every `name`, `context` and `state` is a string. A malformed document, including one that
   gives any of them another type, is logged, and startup fails.
+- `Bindings::load(document)` returns a `std::expected<void, type::Failure>`. Its failure names
+  the mapping that is wrong by its place in the list, as in "mapping 2 of the bindings has no
+  destination", and the bindings already loaded stay in place.
 
 ### Chords
 

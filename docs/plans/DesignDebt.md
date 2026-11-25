@@ -536,6 +536,11 @@ window has a suite of its own, on SDL's dummy video driver. `icon()`, `textInput
 `relativeMouse()` still warn and return false, since a platform that refuses one leaves the app
 working. The engine logs the reason until its own part.
 
+event is done: `Bindings::load()` returns `std::expected`, and its failure names the mapping
+that is wrong by its place in the list. `rebind()`, `reset()` and `restore()` keep their bool,
+since each rebuilds a document that already loaded and is refused only when none has. The
+engine logs the reason until its own part.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

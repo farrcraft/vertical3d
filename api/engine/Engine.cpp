@@ -275,7 +275,8 @@ bool Engine::loadConfig() {
                 }
                 return true;
             });
-        if (!bindings_->load(mappings->document())) {
+        if (const std::expected<void, v3d::type::Failure> loaded = bindings_->load(mappings->document()); !loaded) {
+            logger_->get()->error("{}", loaded.error().describe());
             return false;
         }
     }
@@ -479,7 +480,7 @@ std::vector<std::string> Engine::unhandled(const boost::json::object& document) 
     // not the one the loop routes through
     const boost::shared_ptr<entt::dispatcher> dispatcher = boost::make_shared<entt::dispatcher>();
     v3d::event::Bindings bindings(boost::make_shared<v3d::event::Router>(dispatcher), boost::make_shared<v3d::log::Logger>());
-    if (!bindings.load(document)) {
+    if (!bindings.load(document).has_value()) {
         return std::vector<std::string>{ "mappings" };
     }
     return commands_.unhandled(bindings.commands());
