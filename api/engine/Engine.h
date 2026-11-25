@@ -75,7 +75,7 @@ class Engine {
      * start().
      *
      * @return why startup stopped: a feature the app asked for could not be set up, or the
-     *         app's start() returned false, in which case the app logs its own reason
+     *         app's start() returned a failure
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> initialize();
 
@@ -314,9 +314,10 @@ class Engine {
      * The app's own startup. It runs after every feature is set up: the window is open, the
      * config is read and the bindings are built.
      *
-     * @return false to stop startup, which run() reports as a failed run
+     * @return why startup stops, which initialize() returns and run() logs as the reason the
+     *         app cannot start
      **/
-    virtual bool start();
+    virtual std::expected<void, v3d::type::Failure> start();
 
     /**
      * The app's own teardown. It runs before the engine destroys the window. Anything that

@@ -30,12 +30,11 @@ GameBoard::GameBoard(const boost::shared_ptr<v3d::log::Logger>& logger) :
     srand((unsigned)time(0));  // NOLINT
 }
 
-bool GameBoard::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
+std::expected<void, v3d::type::Failure> GameBoard::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
     const std::expected<boost::shared_ptr<v3d::asset::kind::Text>, v3d::type::Failure> file =
         assetManager->load<v3d::asset::kind::Text>("pieces/shapes.txt");
     if (!file) {
-        logger_->get()->error("unable to read the tetrad shapes - {}", file.error().reason);
-        return false;
+        return v3d::type::fail("the tetrad shapes could not be read: " + file.error().describe());
     }
 
     // four rows of a 4x4 bitmap, then the name of the texture that shape is drawn with
@@ -72,11 +71,10 @@ bool GameBoard::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager)
     }
 
     if (!load(parsed)) {
-        logger_->get()->error("no tetrad shapes were read from pieces/shapes.txt");
-        return false;
+        return v3d::type::fail("no tetrad shapes were read from pieces/shapes.txt");
     }
     logger_->get()->info("loaded {} tetrad shapes", shapes_.size());
-    return true;
+    return {};
 }
 
 bool GameBoard::load(const std::vector<Tetrad::ShapeInfo>& shapes) {

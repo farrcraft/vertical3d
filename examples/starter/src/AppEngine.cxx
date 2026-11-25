@@ -7,7 +7,9 @@
 
 #include <api/engine/Feature.h>
 #include <api/render/realtime/frame/Pass.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/make_shared.hpp>
@@ -23,14 +25,14 @@ v3d::engine::Features AppEngine::features() const {
     return v3d::engine::Feature::Window | v3d::engine::Feature::KeyboardInput | v3d::engine::Feature::Config;
 }
 
-bool AppEngine::start() {
+std::expected<void, v3d::type::Failure> AppEngine::start() {
     window()->caption("vertical3d starter");
 
     renderer_ = boost::make_shared<v3d::render::realtime::WindowRenderer>(logger());
     renderer_->initialize(window());
     renderer_->clearColour(glm::vec4(0.1F, 0.1F, 0.15F, 1.0F));
 
-    return true;
+    return {};
 }
 
 bool AppEngine::tick(unsigned int /* delta */) {

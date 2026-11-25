@@ -8,9 +8,11 @@
 #include <api/engine/Engine.h>
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/Interface.h>
 #include <api/shell/Shell.h>
 
+#include <expected>
 #include <string>
 
 #include "Tetrad.h"
@@ -32,7 +34,7 @@ class Controller final : public v3d::engine::Engine {
     bool render() override;
 
  protected:
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
 
     /**
      * @return bool

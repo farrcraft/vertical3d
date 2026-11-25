@@ -7,8 +7,11 @@
 
 #include <api/asset/Manager.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "GameBoard.h"
+
+#include <expected>
 
 #include <boost/shared_ptr.hpp>
 
@@ -20,7 +23,7 @@ class TetrisScene {
      * Read what the board needs before it can be played.
      * @return false when the tetrad shapes could not be read
      */
-    bool load(const boost::shared_ptr<v3d::asset::Manager>& assetManager);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::shared_ptr<v3d::asset::Manager>& assetManager);
 
     /**
      * Advance the board by one simulation step.

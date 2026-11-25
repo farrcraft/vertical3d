@@ -7,7 +7,9 @@
 
 #include <api/asset/Manager.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <vector>
 
 #include "Piece.h"
@@ -32,7 +34,7 @@ class GameBoard {
          * @param assetManager where pieces/shapes.txt is resolved against
          * @return false when no shape could be read
          */
-        bool load(const boost::shared_ptr<v3d::asset::Manager>& assetManager);
+        [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::shared_ptr<v3d::asset::Manager>& assetManager);
 
         /**
          * Install a set of shapes directly. The load from a file ends by calling this.

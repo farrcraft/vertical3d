@@ -182,10 +182,13 @@ class LifecycleEngine final : public v3d::engine::Engine {
         return v3d::engine::Features();
     }
 
-    bool start() override {
+    std::expected<void, v3d::type::Failure> start() override {
         counts_->started++;
         quit();
-        return counts_->starts;
+        if (!counts_->starts) {
+            return v3d::type::fail("the test refuses to start");
+        }
+        return {};
     }
 
     bool release() override {

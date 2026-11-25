@@ -10,8 +10,10 @@
 #include <api/event/Event.h>
 #include <api/event/Source.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 
 #include <array>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -40,9 +42,9 @@ class PongEngine final : public v3d::engine::Engine {
 
  protected:
     /**
-     * @return bool
+     * @return why not, when the ui document does not load
      **/
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
 
     /**
      * @return bool

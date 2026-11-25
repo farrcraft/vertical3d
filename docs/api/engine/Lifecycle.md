@@ -19,8 +19,8 @@ class AppEngine : public v3d::engine::Engine {
     bool render() override;
 
  protected:
-    bool start() override;                     // build the renderer and the scene
-    bool release() override;                   // release the renderer
+    std::expected<void, v3d::type::Failure> start() override;  // build the renderer and the scene
+    bool release() override;                                   // release the renderer
 };
 
 // main.cxx
@@ -113,8 +113,8 @@ Background: [ADR-0163](../../adr/engine/0163-apps-a-picture-is-taken-by-the-app-
 
 A part that cannot be built stops startup, and `initialize()` returns why. The config or the
 bindings it lists may not load, SDL's video may not start, the window document may give no size
-an `int` can hold, or the window may not be made. An app's `start()` that returns false stops it
-too, and the app logs its own reason before it does.
+an `int` can hold, or the window may not be made. An app's `start()` that returns a failure
+stops it too, and `initialize()` returns that failure.
 
 `features()` says which of the four features the engine builds. The default is all four, so an
 app overrides it only to ask for fewer:
@@ -126,7 +126,9 @@ v3d::engine::Features features() const override {
 ```
 
 `start()` runs once everything above exists. It is where an app builds its renderer, its ui
-and its scene. Returning false stops startup, and `run<T>` reports a failed run.
+and its scene. It returns a `std::expected<void, type::Failure>`. A failure stops startup, and
+`run<T>` logs its reason and reports a failed run. An app passes on the failure of a load it
+cannot run without, as odyssey does when its world document is refused.
 
 ### Shutdown
 

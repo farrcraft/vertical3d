@@ -17,13 +17,13 @@ AppEngine::AppEngine(const std::string& path) :
 }
 
 // in start(): the ui, its document and the menu, then the renderer, which builds the screen
-bool AppEngine::start() {
+std::expected<void, v3d::type::Failure> AppEngine::start() {
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { scene_->pause(suspended); };
     if (!shell_.start(pause)) {
-        return false;
+        return v3d::type::fail("the shell did not start");  // the shell logs its own reason
     }
     renderer_ = boost::make_shared<AppRenderer>(window(), logger(), assets(), &shell_);
-    return true;
+    return {};
 }
 
 // in the renderer's constructor, once its WindowRenderer is initialized

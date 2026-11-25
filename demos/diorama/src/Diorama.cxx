@@ -45,7 +45,7 @@ Diorama::Diorama(const std::string& appPath) :
 
 /**
  **/
-bool Diorama::start() {
+std::expected<void, v3d::type::Failure> Diorama::start() {
     window()->caption("Diorama");
 
     sound_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
@@ -62,7 +62,8 @@ bool Diorama::start() {
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { paused_ = suspended; };
     if (!shell_.start(pause)) {
-        return false;
+        // the shell logs its own reason
+        return v3d::type::fail("the shell did not start");
     }
 
     orbit_.start(v3d::type::camera::Isometric::DIAGONAL_START);
@@ -71,7 +72,8 @@ bool Diorama::start() {
 
     renderer_ = boost::make_shared<Renderer>(window(), logger(), assets(), &shell_);
     if (!renderer_->place(&registry(), layout())) {
-        return false;
+        // the renderer logs the model it could not load
+        return v3d::type::fail("the diorama's scene could not be placed");
     }
 
     v3d::audio::Play how;
@@ -83,7 +85,7 @@ bool Diorama::start() {
         // a device that did not open has already said so, and the diorama runs silent
         logger()->get()->warn("the well is silent");
     }
-    return true;
+    return {};
 }
 
 /**

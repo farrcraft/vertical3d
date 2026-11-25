@@ -7,8 +7,10 @@
 
 #include <api/engine/Engine.h>
 #include <api/event/Event.h>
+#include <api/type/Failure.h>
 #include <api/ui/shell/GameMenu.h>
 
+#include <expected>
 #include <string>
 
 #include "Tetrad.h"
@@ -49,17 +51,18 @@ Controller::Controller(const std::string& path) :
     });
 }
 
-bool Controller::start() {
+std::expected<void, v3d::type::Failure> Controller::start() {
     window()->caption("Tetris!");
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { scene_->pause(suspended); };
     if (!shell_.start(pause)) {
-        return false;
+        // the shell logs its own reason
+        return v3d::type::fail("the shell did not start");
     }
 
     scene_ = boost::make_shared<TetrisScene>(logger());
-    if (!scene_->load(assets())) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> loaded = scene_->load(assets()); !loaded) {
+        return loaded;
     }
 
     const boost::shared_ptr<v3d::window::Window> win = window();
@@ -72,7 +75,7 @@ bool Controller::start() {
 
     scene_->reset();
 
-    return true;
+    return {};
 }
 
 /**

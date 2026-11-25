@@ -8,10 +8,12 @@
 #include <api/engine/Engine.h>
 #include <api/event/Event.h>
 #include <api/event/kind/MouseMotion.h>
+#include <api/type/Failure.h>
 #include <api/ui/Interface.h>
 #include <api/ui/Immediate.h>
 #include <api/shell/Shell.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -62,9 +64,9 @@ class Controller final : public v3d::engine::Engine {
         /**
           * Load the ui, and build the scene and the renderer.
           *
-          * @return false when the ui document cannot be loaded
+          * @return why not, when the ui document cannot be loaded
           **/
-        bool start() override;
+        std::expected<void, v3d::type::Failure> start() override;
 
         /**
          * @return bool

@@ -62,13 +62,10 @@ const OLD_WAY = new Set([
     'api/rib/Reader.cxx',
     'api/shell/Shell.cpp',
     'api/ui/loader/ComponentReader.cpp',
-    'demos/odyssey/src/tile/World.cpp',
-    'demos/tetris/src/GameBoard.cxx',
     'moya/libmoya/light/Ies.cxx',
     'moya/libmoya/light/Ies.h',
     'moya/libmoya/ri/internal/shading/Document.cxx',
     'moya/libmoya/ri/internal/shading/Document.h',
-    'vertical3d/src/Controller.cxx',
     'vertical3d/src/app/Scripting.cxx',
 ]);
 

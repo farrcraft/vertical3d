@@ -11,6 +11,7 @@
 #include <api/event/kind/WindowClose.h>
 #include <api/event/kind/WindowResize.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/menu/Bar.h>
 #include <api/ui/shell/Keyboard.h>
@@ -43,6 +44,7 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -126,9 +128,9 @@ class Controller final : public v3d::engine::Engine {
     /**
      * Build the document, the views, the tools, the renderer and the ui from the config the
      * engine read.
-     * @return whether the editor can run
+     * @return why the editor cannot run, when it cannot
      **/
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
 
     /**
      **/
@@ -178,7 +180,7 @@ class Controller final : public v3d::engine::Engine {
      * Make the document and the playback of its timeline, and read the camera profiles.
      * @return whether there are cameras for the views
      **/
-    bool buildDocument();
+    std::expected<void, v3d::type::Failure> buildDocument();
 
     /**
      * Give each viewport editor of the layout a viewport, from the camera profile it names.

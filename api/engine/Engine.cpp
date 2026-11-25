@@ -251,8 +251,8 @@ std::expected<void, v3d::type::Failure> Engine::initialize() {
             return opened;
         }
     }
-    if (!start()) {
-        return v3d::type::fail("the app's start() returned false");
+    if (std::expected<void, v3d::type::Failure> started = start(); !started) {
+        return started;
     }
     // a key bound to a command nothing handles does nothing when pressed. Each such binding
     // is reported here, at startup, rather than only when the key is first pressed
@@ -412,8 +412,8 @@ Statistics::Scope Engine::measure(std::string_view name) {
 
 /**
  **/
-bool Engine::start() {
-    return true;
+std::expected<void, v3d::type::Failure> Engine::start() {
+    return {};
 }
 
 /**

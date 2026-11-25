@@ -14,10 +14,12 @@
 #include <api/input/Devices.h>
 #include <api/log/Logger.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <demos/odyssey/src/render/Renderer.h>
 #include <demos/odyssey/src/system/Movement.h>
 #include <demos/odyssey/src/tile/World.h>
 
+#include <expected>
 #include <string>
 
 #include "Player.h"
@@ -65,9 +67,9 @@ class Engine final : public v3d::engine::Engine {
     /**
      * Load the world, place the player on its start tile, and build the renderer.
      *
-     * @return false when the world cannot be loaded
+     * @return why not, when the world or the ui document cannot be loaded
      **/
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
 
     /**
      * @return bool

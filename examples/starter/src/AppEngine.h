@@ -8,7 +8,9 @@
 #include <api/engine/Engine.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/WindowRenderer.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -26,7 +28,7 @@ class AppEngine final : public v3d::engine::Engine {
 
  protected:
     v3d::engine::Features features() const override;
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
     bool release() override;
 
  private:

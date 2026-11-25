@@ -10,6 +10,7 @@
 #include <api/event/kind/MouseMotion.h>
 #include <api/input/MouseState.h>
 #include <api/render/realtime/vulkan/frame/Timings.h>
+#include <api/type/Failure.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/shell/GameMenu.h>
 #include <api/ui/shell/StatisticsOverlay.h>
@@ -18,6 +19,7 @@
 #include <demos/voxel/src/game/GameState.h>
 #include <demos/voxel/src/game/Player.h>
 
+#include <expected>
 #include <string>
 #include <utility>
 
@@ -54,7 +56,7 @@ Controller::Controller(const std::string& appPath) :
 }
 
 
-bool Controller::start() {
+std::expected<void, v3d::type::Failure> Controller::start() {
     window()->caption("Voxel");
 
     // mouselook reads how far the mouse moved. Relative mode reports motion even with the
@@ -63,7 +65,8 @@ bool Controller::start() {
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { suspend(suspended); };
     if (!shell_.start(pause)) {
-        return false;
+        // the shell logs its own reason
+        return v3d::type::fail("the shell did not start");
     }
 
     motion_ = dispatcher()->sink<v3d::event::kind::MouseMotion>().connect<&Controller::handleMotion>(*this);
@@ -76,7 +79,7 @@ bool Controller::start() {
     // give the camera's projection the window's aspect
     renderer_->resize(glm::ivec2(window()->width(), window()->height()));
 
-    return true;
+    return {};
 }
 
 /**

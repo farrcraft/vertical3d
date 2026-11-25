@@ -9,9 +9,11 @@
 #include <api/engine/Engine.h>
 #include <api/engine/IsometricController.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Isometric.h>
 #include <demos/diorama/src/Renderer.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -49,9 +51,9 @@ class Diorama final : public v3d::engine::Engine {
      * Open the audio device, build the ui and the renderer, stand the village up, and start the
      * well's voice.
      *
-     * @return false when a model cannot be loaded or the ui document does not load
+     * @return why not, when a model cannot be loaded or the ui document does not load
      **/
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
 
     bool release() override;
 

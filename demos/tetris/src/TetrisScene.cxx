@@ -7,12 +7,15 @@
 
 #include <api/asset/Manager.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
+
+#include <expected>
 
 TetrisScene::TetrisScene(const boost::shared_ptr<v3d::log::Logger>& logger) :
     board_(logger), paused_(false), debug_(false) {
 }
 
-bool TetrisScene::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
+std::expected<void, v3d::type::Failure> TetrisScene::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
     return board_.load(assetManager);
 }
 

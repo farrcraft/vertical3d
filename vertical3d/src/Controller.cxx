@@ -170,10 +170,9 @@ void Controller::registerCommands() {
 
 /**
  **/
-bool Controller::start() {
+std::expected<void, v3d::type::Failure> Controller::start() {
     if (!manifest()) {
-        logger()->get()->error("The editor needs its config to know what to draw");
-        return false;
+        return v3d::type::fail("the editor needs its config to know what to draw");
     }
     context_.logger = logger();
     context_.settings = settings();
@@ -186,8 +185,12 @@ bool Controller::start() {
         return app::Context::Placed{ .layout = opened->layout, .views = opened->views, .area = opened->pointer->activeArea() };
     };
     context_.reopen = [this](const boost::json::array& windows) { reopenWindows(windows); };
-    if (!buildDocument() || !workspaces_.start(document(view::AreaLayout::DOCUMENT)) || !buildViews()) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> built = buildDocument(); !built) {
+        return built;
+    }
+    // each logs its own reason
+    if (!workspaces_.start(document(view::AreaLayout::DOCUMENT)) || !buildViews()) {
+        return v3d::type::fail("the editor's workspaces and views could not be built");
     }
     buildTools();
     motion_ = dispatcher()->sink<v3d::event::kind::MouseMotion>().connect<&Controller::handleMotion>(*this);
@@ -196,7 +199,8 @@ bool Controller::start() {
     close_ = dispatcher()->sink<v3d::event::kind::WindowClose>().connect<&Controller::handleClose>(*this);
     buildRenderer();
     if (!buildUi()) {
-        return false;
+        // the shell logs its own reason
+        return v3d::type::fail("the editor's ui could not be built");
     }
     renderer_->ui(shell_.ui());
     renderer_->pointer(context_.pointer);
@@ -220,12 +224,16 @@ bool Controller::start() {
             quit();
         }
     });
-    return asked || scripting_.startup(launch(), *logger());
+    if (!asked && !scripting_.startup(launch(), *logger())) {
+        // the scripting logs the script's own failure
+        return v3d::type::fail("the startup script did not finish");
+    }
+    return {};
 }
 
 /**
  **/
-bool Controller::buildDocument() {
+std::expected<void, v3d::type::Failure> Controller::buildDocument() {
     // the user's documents hold the default project. An editor with no identity, as in a test,
     // has none, and keeps it beside the executable
     const std::string documents = v3d::engine::documentsPath(identity());
@@ -235,14 +243,9 @@ bool Controller::buildDocument() {
     context_.profiles = boost::make_shared<v3d::engine::CameraProfiles>(logger());
     const boost::json::object* cameras = document(v3d::engine::CameraProfiles::DOCUMENT);
     if (cameras == nullptr) {
-        logger()->get()->error("The editor has no camera config, so its views would have no cameras");
-        return false;
+        return v3d::type::fail("the editor has no camera config, so its views would have no cameras");
     }
-    if (const std::expected<void, v3d::type::Failure> loaded = context_.profiles->load(*cameras); !loaded) {
-        logger()->get()->error("{}", loaded.error().describe());
-        return false;
-    }
-    return true;
+    return context_.profiles->load(*cameras);
 }
 
 /**

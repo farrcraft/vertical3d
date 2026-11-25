@@ -12,6 +12,7 @@
 #include <api/event/kind/MouseMotion.h>
 #include <api/grid/Pathfinding.h>
 #include <api/grid/TileCoord.h>
+#include <api/type/Failure.h>
 #include <api/ui/shell/GameMenu.h>
 #include <demos/odyssey/src/render/Renderer.h>
 #include <demos/odyssey/src/system/Movement.h>
@@ -22,6 +23,7 @@
 #include "Unit.h"
 
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <string>
 #include <utility>
@@ -57,21 +59,21 @@ Engine::Engine(const std::string& appPath) :
 
 /**
  **/
-bool Engine::start() {
+std::expected<void, v3d::type::Failure> Engine::start() {
     window()->caption("Odyssey");
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { paused_ = suspended; };
     if (!shell_.start(pause)) {
-        return false;
+        // the shell logs its own reason
+        return v3d::type::fail("the shell did not start");
     }
 
     worker_ = boost::make_shared<v3d::asset::Worker>();
     world_ = boost::make_shared<odyssey::tile::World>(logger(), assets(), worker_);
     // the world document is a kind of odyssey's own, and config.json lists it beside the others
-    if (!world_->load(manifest()->get(odyssey::tile::World::DOCUMENT))) {
-        // the world holds the board and its collision rules, so the game cannot run without
-        // it. load() has already logged what it could not read
-        return false;
+    // the world holds the board and its collision rules, so the game cannot run without it
+    if (std::expected<void, v3d::type::Failure> loaded = world_->load(manifest()->get(odyssey::tile::World::DOCUMENT)); !loaded) {
+        return loaded;
     }
 
     player_ = boost::make_shared<Player>(&registry());
@@ -87,7 +89,7 @@ bool Engine::start() {
 
     motion_ = dispatcher()->sink<v3d::event::kind::MouseMotion>().connect<&Engine::handleMotion>(*this);
 
-    return true;
+    return {};
 }
 
 /**

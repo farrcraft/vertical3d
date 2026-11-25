@@ -12,11 +12,13 @@
 #include <api/grid/Sight.h>
 #include <api/grid/TileCoord.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <demos/odyssey/src/tile/Map.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -93,9 +95,9 @@ class World final {
      * Read a world document and load its start region at once, replacing any world loaded
      * before.
      *
-     * @return whether the document was understood and the start region loaded
+     * @return why the document was refused or the start region did not load
      **/
-    bool load(const boost::shared_ptr<v3d::asset::kind::Json>& document);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::shared_ptr<v3d::asset::kind::Json>& document);
 
     /**
      * @return where the player starts, in world tiles
@@ -218,11 +220,11 @@ class World final {
     /**
      * Read a region's map, on whatever thread calls it.
      *
-     * @return the map, or null when it could not be read or does not match the region's size
+     * @return the map, which is never null, or why it could not be read or does not match the
+     *         region's size
      **/
-    static boost::shared_ptr<const Map> read(const boost::shared_ptr<v3d::log::Logger>& logger,
-        const boost::shared_ptr<v3d::asset::Manager>& assets, const std::string& file, v3d::grid::TileCoord corner,
-        v3d::grid::TileCoord size);
+    static std::expected<boost::shared_ptr<const Map>, v3d::type::Failure> read(const boost::shared_ptr<v3d::asset::Manager>& assets,
+        const std::string& file, v3d::grid::TileCoord corner, v3d::grid::TileCoord size);
 
     /**
      * @return how many tiles a world tile is from a region, along the farther of the two axes,

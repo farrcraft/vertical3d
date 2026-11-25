@@ -67,7 +67,7 @@ PongEngine::PongEngine(const std::string & path) :
     commands().addPress("ui::setCoopMode", [this]() { mode(true); });
 }
 
-bool PongEngine::start() {
+std::expected<void, v3d::type::Failure> PongEngine::start() {
     window()->caption("Pong!");
 
     player_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
@@ -79,7 +79,8 @@ bool PongEngine::start() {
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { scene_->state().pause(suspended); };
     if (!shell_.start(pause)) {
-        return false;
+        // the shell logs its own reason
+        return v3d::type::fail("the shell did not start");
     }
 
     const boost::json::object* sounds = document(v3d::audio::Player::DOCUMENT);
@@ -105,7 +106,7 @@ bool PongEngine::start() {
     // reset scene & game state
     scene_->reset();
 
-    return true;
+    return {};
 }
 
 /**

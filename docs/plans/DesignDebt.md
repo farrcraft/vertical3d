@@ -545,17 +545,23 @@ engine moves in three commits. The first is its readers: `Settings::load()` retu
 `std::expected` of whether a document was read, and `save()` and `CameraProfiles::load()`
 return the failure. Each names the document, or the profile by its place or its name. The
 engine and the editor's workspace switcher log a settings failure and go on with defaults. The
-editor's `Controller.cxx` logs a camera failure and refuses to start, so it is on `OLD_WAY`
-until 12k.
+editor's `Controller.cxx` logged a camera failure and refused to start until the third commit.
 
 The second is its startup. `initialize()` returns `std::expected`, with the reason a feature
 could not be built, and `run<T>` logs it as the reason the app cannot start. `Launch::parse()`
 returns a refused command line as a failure, where it threw. `addWindow()` returns the window or
-why there is none, and the editor logs that and opens no window. An app's `start()` keeps its
-bool: an app that refuses logs its own reason, and `initialize()` says only that `start()`
-returned false. `Engine.cpp` and `Settings.cpp` are off `OLD_WAY`. `appPath()`, `userPath()`
+why there is none, and the editor logs that and opens no window. `Engine.cpp` and
+`Settings.cpp` are off `OLD_WAY`. `appPath()`, `userPath()`
 and `documentsPath()` still log and fall back, since each runs before there is a caller to
 tell, and the log is opened from what they return.
+
+The third is the apps. An app's `start()` returns `std::expected`, and `initialize()` returns
+its failure, so an app no longer logs a reason before refusing to start. odyssey's
+`World::load()` and the region read beneath it return their reasons, and a region read in the
+background logs its own, since nothing waits on it. tetris's shapes return theirs. The editor
+returns its camera failure. A shell, a ui or a script that does not start still logs its own
+reason, and the app returns that it did not start, until 12g and 12k. `World.cpp`,
+`GameBoard.cxx` and `Controller.cxx` are off `OLD_WAY`, and with them 12e is done.
 
 ### Step 13 — The kernel's copies
 
