@@ -6,6 +6,7 @@
 #include "FmodEvents.h"
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <fmod_common.h>
 #include <fmod_errors.h>
@@ -13,6 +14,7 @@
 #include <SDL3/SDL_loadso.h>
 
 #include <algorithm>
+#include <expected>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -85,14 +87,13 @@ FmodEvents::~FmodEvents() {
 
 /**
  **/
-bool FmodEvents::bank(const std::string& path) {
+std::expected<void, v3d::type::Failure> FmodEvents::bank(const std::string& path) {
     FMOD::Studio::Bank* loaded = nullptr;
     const FMOD_RESULT result = system_->loadBankFile(path.c_str(), FMOD_STUDIO_LOAD_BANK_NORMAL, &loaded);
     if (result != FMOD_OK) {
-        logger_->get()->error("FMOD could not load the bank {}: {}", path, FMOD_ErrorString(result));
-        return false;
+        return v3d::type::fail("FMOD could not load the bank " + path + ": " + FMOD_ErrorString(result));
     }
-    return true;
+    return {};
 }
 
 /**

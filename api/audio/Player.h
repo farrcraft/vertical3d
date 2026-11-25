@@ -13,8 +13,10 @@
 #include <api/asset/Manager.h>
 #include <api/event/kind/Sound.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <optional>
@@ -76,19 +78,19 @@ class Player final {
     Player& operator=(const Player&) = delete;
 
     /**
-     * Turns the source a sound config names into a loaded clip. An app whose clips do not
-     * come from files supplies one of these. The asset::Manager overload of load() wraps the
-     * manager in one, for an app that loads its clips as assets.
+     * Turns the source a sound config names into a loaded clip, or says why it could not. An
+     * app whose clips do not come from files supplies one of these. The asset::Manager overload
+     * of load() wraps the manager in one, for an app that loads its clips as assets.
      **/
-    typedef std::function<boost::shared_ptr<AudioClip>(const std::string& source)> Resolve;
+    typedef std::function<std::expected<boost::shared_ptr<AudioClip>, v3d::type::Failure>(const std::string& source)> Resolve;
 
     /**
      * Open an audio device.
      *
-     * @return false when no device opened. The engine is then silent but still usable: a
-     *         clip still loads and is stored, and play() returns Voice::None
+     * @return why no device opened, with SDL's message. The player is then silent but still
+     *         usable: a clip still loads and is stored, and play() returns Voice::None
      **/
-    bool initialize();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> initialize();
 
     /**
      * Stop every sound, let the clips go and close the device. An app calls this from its
@@ -103,17 +105,17 @@ class Player final {
      *
      * @param doc the document, whose "sounds" array holds a clip_id and a file for each clip
      * @param resolve what turns one of those files into a clip
-     * @return false when the document is malformed, or when a clip it named would not
-     *         load. The clips that did load are kept either way
+     * @return why the document is malformed, or why each clip it named would not load, one
+     *         clip to a line. The clips that did load are kept either way
      **/
-    bool load(const boost::json::object & doc, const Resolve & resolve);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object & doc, const Resolve & resolve);
 
     /**
      * Load every clip a sound config names through an asset manager, which must have had
      * registerLoaders() called on it. This saves every app that plays sound writing the same
      * resolver. A source resolves against the manager's path like any other asset.
      **/
-    bool load(const boost::json::object & config, v3d::asset::Manager & assets);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object & config, v3d::asset::Manager & assets);
 
     /**
      * Store an already loaded clip under the id a sound event will name.

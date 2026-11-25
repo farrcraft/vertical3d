@@ -5,6 +5,9 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <string>
 
 // the mixer's handles, declared here and defined in SDL_mixer.h. Only this library's sources
@@ -31,7 +34,13 @@ class AudioClip final {
     AudioClip(const AudioClip&) = delete;
     AudioClip& operator=(const AudioClip&) = delete;
 
-    bool load(const std::string_view & filename);
+    /**
+     * Read a sound file, letting go of whatever the clip held before.
+     *
+     * @return why the file was not read, naming it, with the mixer's own message. The clip
+     *         then holds nothing
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const std::string_view & filename);
     void destroy();
 
     /**

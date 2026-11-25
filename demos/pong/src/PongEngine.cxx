@@ -11,12 +11,15 @@
 #include <api/event/Event.h>
 #include <api/event/Source.h>
 #include <api/event/State.h>
+#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/component/menu/Item.h>
 #include <api/ui/shell/GameMenu.h>
 #include <demos/pong/src/component/Position1D.h>
 #include <demos/pong/src/component/Position2D.h>
 
 #include <array>
+#include <expected>
 #include <utility>
 #include <string>
 #include <string_view>
@@ -69,9 +72,10 @@ bool PongEngine::start() {
 
     player_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
     v3d::audio::registerLoaders(*assets(), logger());
-    // the return is ignored. When no device opens, the engine logs why and stays silent, and
-    // play() returns Voice::None.
-    player_->initialize();
+    // a player with no device stays silent, and play() returns Voice::None
+    if (const std::expected<void, v3d::type::Failure> opened = player_->initialize(); !opened) {
+        logger()->get()->warn("{}, so the game is silent", opened.error().describe());
+    }
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { scene_->state().pause(suspended); };
     if (!shell_.start(pause)) {
@@ -80,7 +84,9 @@ bool PongEngine::start() {
 
     const boost::json::object* sounds = document(v3d::audio::Player::DOCUMENT);
     if (sounds != nullptr) {
-        player_->load(*sounds, *assets());
+        if (const std::expected<void, v3d::type::Failure> loaded = player_->load(*sounds, *assets()); !loaded) {
+            logger()->get()->warn("{}", loaded.error().describe());
+        }
     }
     const boost::shared_ptr<v3d::window::Window> win = window();
     renderer_ = boost::make_shared<PongRenderer>(win, logger(), &shell_);

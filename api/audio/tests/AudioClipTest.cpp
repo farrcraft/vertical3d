@@ -4,7 +4,9 @@
  */
 
 #include <api/audio/AudioClip.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <string>
@@ -22,7 +24,7 @@ BOOST_AUTO_TEST_CASE(audio_clip_load_test) {
     v3dtest::writeWav("clip.wav");
 
     v3d::audio::AudioClip clip;
-    BOOST_TEST(clip.load("clip.wav"));
+    BOOST_TEST(clip.load("clip.wav").has_value());
     BOOST_TEST(clip.audio() != nullptr);
 }
 
@@ -35,6 +37,18 @@ BOOST_AUTO_TEST_CASE(audio_clip_missing_file_test) {
 
     BOOST_TEST(!clip.load("nowhere.wav"));
     BOOST_TEST(clip.audio() == nullptr);
+}
+
+/**
+ * A file that does not read says which file, and gives the mixer's reason after it.
+ **/
+BOOST_AUTO_TEST_CASE(a_clip_that_does_not_read_says_why) {
+    v3d::audio::AudioClip clip;
+    const std::expected<void, v3d::type::Failure> read = clip.load("nowhere.wav");
+    BOOST_REQUIRE(!read);
+    const std::string prefix = "nowhere.wav could not be read: ";
+    BOOST_TEST(read.error().reason.starts_with(prefix));
+    BOOST_TEST(read.error().reason.size() > prefix.size());
 }
 
 /**

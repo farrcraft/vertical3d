@@ -11,6 +11,8 @@
 #include <api/engine/Engine.h>
 #include <api/engine/IsometricController.h>
 #include <api/input/MouseState.h>
+#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Isometric.h>
 #include <api/type/camera/Profile.h>
 #include <api/ui/shell/GameMenu.h>
@@ -18,6 +20,7 @@
 #include <demos/diorama/src/Layout.h>
 #include <demos/diorama/src/Renderer.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/json.hpp>
@@ -47,10 +50,14 @@ bool Diorama::start() {
 
     sound_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
     v3d::audio::registerLoaders(*assets(), logger());
-    // the return is ignored. When no device opens, the player logs why and stays silent
-    sound_->initialize();
+    // a player with no device stays silent, and the diorama runs without sound
+    if (const std::expected<void, v3d::type::Failure> opened = sound_->initialize(); !opened) {
+        logger()->get()->warn("{}, so the diorama is silent", opened.error().describe());
+    }
     if (const boost::json::object* sounds = document(v3d::audio::Player::DOCUMENT)) {
-        sound_->load(*sounds, *assets());
+        if (const std::expected<void, v3d::type::Failure> loaded = sound_->load(*sounds, *assets()); !loaded) {
+            logger()->get()->warn("{}", loaded.error().describe());
+        }
     }
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { paused_ = suspended; };

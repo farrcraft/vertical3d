@@ -522,6 +522,15 @@ no Unicode character map. The ui's text renderer and diorama's sign log that rea
 without the face. `Segmenter` still logs rules that do not load and falls back to splitting by
 code point, since a caller has nothing to do with the reason but go on.
 
+audio is done: `AudioClip::load()`, `Player::initialize()`, `Player::load()` and
+`Events::bank()` return `std::expected`. A clip names its file with the mixer's message, and
+the player's device gives SDL's. A sound config that is malformed names the entry that is wrong.
+One whose clips do not all load names each that did not, with its reason, and keeps the rest. A
+`Resolve` returns the clip's reason, so the asset manager's reaches the caller, and `Player.cpp`
+is off `OLD_WAY`. pong and diorama log the reason and play on silent. `play()` still logs a
+track the mixer will not give and returns `Voice::None`, since a sound that does not start is
+silence to a game. `events()` still logs FMOD's refusal to start and returns the null backend.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

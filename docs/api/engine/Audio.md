@@ -12,9 +12,13 @@ the library, so an app that plays sound does three things in `start()`:
 // link v3d::audio, then:
 sound_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
 v3d::audio::registerLoaders(*assets(), logger());      // the .wav loader
-sound_->initialize();                                  // open the audio device
+if (const auto opened = sound_->initialize(); !opened) {  // open the audio device
+    logger()->get()->warn("{}, so the game is silent", opened.error().describe());
+}
 if (const boost::json::object* sounds = document(v3d::audio::Player::DOCUMENT)) {
-    sound_->load(*sounds, *assets());
+    if (const auto loaded = sound_->load(*sounds, *assets()); !loaded) {
+        logger()->get()->warn("{}", loaded.error().describe());
+    }
 }
 ```
 
@@ -26,7 +30,14 @@ The sound document lists clips by id:
 
 - **A clip's file resolves through the asset manager**, relative to `data/`, like every other
   asset. The manager must have had `audio::registerLoaders()` called on it. A clip whose source
-  is not a file can be loaded with the overload of `load()` that takes a `Resolve` callback.
+  is not a file can be loaded with the overload of `load()` that takes a `Resolve` callback,
+  which returns a `std::expected` of the clip.
+- **`load()` returns a `std::expected<void, type::Failure>`.** A malformed document fails at
+  the first entry that is wrong, naming it, and files nothing after it. A clip that does not
+  load leaves the rest of the document loading. The failure then names each such clip and
+  gives its reason, one clip to a line, and the clips that did load are kept.
+- `AudioClip::load(file)` reads one clip, and its failure names the file and gives the
+  mixer's message.
 - To play a one-shot from anywhere, publish a sound event:
   `dispatcher()->trigger(v3d::event::kind::Sound("hit"))`. The audio player listens for it. A
   second argument pans it: `Sound("hit", -0.5F)` sounds left of centre. A position in its place
@@ -77,8 +88,8 @@ The sound document lists clips by id:
   returns, before the app's members are destroyed, and a player that still holds a sound then
   faults as it is destroyed. `shutdown()` stops every sound and closes the device, and the
   destructor does nothing after it.
-- **A device that does not open leaves the app silent, not broken.** `initialize()` returns
-  false and logs, clips still load, and playing returns false.
+- **A device that does not open leaves the app silent, not broken.** `initialize()` returns a
+  failure with SDL's message, clips still load, and playing returns false.
 
 The loader is registered for `.wav`.
 
@@ -89,8 +100,11 @@ mix reads. `audio::events(logger)` returns the event backend the build has:
 
 ```cpp
 events_ = v3d::audio::events(logger());                  // in start()
-events_->bank(path + "/Master.bank");
-events_->bank(path + "/Master.strings.bank");
+for (const char* bank : {"/Master.bank", "/Master.strings.bank"}) {
+    if (const auto loaded = events_->bank(path + bank); !loaded) {
+        logger()->get()->warn("{}", loaded.error().describe());
+    }
+}
 events_->play("event:/UI/Cancel");                       // a one shot
 events_->parameter("Intensity", 0.8F);                   // a global parameter
 events_->volume("vca:/Music", 0.5F);                     // a player's volume slider
@@ -104,10 +118,13 @@ sound_->attach(events_);                                 // hear events from sou
   [Dependencies.md](../../contributing/Dependencies.md#fmod-studio). A build with FMOD still
   gets the null backend when FMOD's dlls are not beside the executable, or FMOD fails to start.
   The null backend plays nothing.
-- **Every call says whether it did anything.** `bank()`, `play()`, `parameter()`, `volume()`
-  and `paused()` return false for a bank that did not load, an event no loaded bank holds, or a
-  parameter or a mixer path that does not exist. They always return false on the null backend.
-  A game treats false as silence, not as an error.
+- **`bank(path)` returns a `std::expected<void, type::Failure>`**, whose failure names the
+  bank and gives FMOD's reason. On the null backend it always fails, saying that audio events
+  are not played.
+- **Every other call says whether it did anything.** `play()`, `parameter()`, `volume()` and
+  `paused()` return false for an event no loaded bank holds, or a parameter or a mixer path that
+  does not exist. They always return false on the null backend. A game treats false as silence,
+  not as an error.
 - **A missing event or parameter is logged once per name.** The FMOD backend warns the first time
   an event is not found or a parameter cannot be set, and returns false without logging on every
   later call for that name. A parameter set every frame writes one line, not one a frame. An
