@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/output/Exr.h>
@@ -32,8 +33,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -130,8 +133,8 @@ BOOST_AUTO_TEST_CASE(moya_exr_a_float_part_holds_the_snapshots_values_exactly_te
     const Sandbox sandbox("float");
     const film::Snapshot written = snapshot();
     const std::string path = sandbox.file("float.exr");
-    output::writeExr(path, written, { { .name = "", .outputs = { "beauty", "depth", "albedo" }, .precision = output::Precision::Float,
-        .compression = output::Compression::Zip } }, {});
+    BOOST_TEST_REQUIRE(output::writeExr(path, written, { { .name = "", .outputs = { "beauty", "depth", "albedo" }, .precision = output::Precision::Float,
+        .compression = output::Compression::Zip } }, {}).has_value());
 
     Imf::InputFile file(path.c_str());
     BOOST_TEST(!file.header().hasName());
@@ -160,13 +163,13 @@ BOOST_AUTO_TEST_CASE(moya_exr_a_part_holds_each_pixels_count_of_samples_test) {
     }
     for (const output::Precision precision : { output::Precision::Float, output::Precision::Half }) {
         const std::string path = sandbox.file(precision == output::Precision::Float ? "float.exr" : "half.exr");
-        output::writeExr(path, written, { { .name = "", .outputs = { "beauty", "sampleCount" }, .precision = precision } }, {});
+        BOOST_TEST_REQUIRE(output::writeExr(path, written, { { .name = "", .outputs = { "beauty", "sampleCount" }, .precision = precision } }, {}).has_value());
         Imf::InputFile file(path.c_str());
         BOOST_TEST(channelOf(file.header(), "sampleCount", file) == counts, boost::test_tools::per_element());
         const float red = precision == output::Precision::Float ? written.values.front() : static_cast<float>(half(written.values.front()));
         BOOST_TEST(channelOf(file.header(), "R", file).front() == red);
     }
-    BOOST_CHECK_THROW(output::writeExr(sandbox.file("none.exr"), snapshot(), { { .name = "", .outputs = { "sampleCount" } } }, {}), std::invalid_argument);
+    BOOST_CHECK_THROW(std::ignore = output::writeExr(sandbox.file("none.exr"), snapshot(), { { .name = "", .outputs = { "sampleCount" } } }, {}), std::invalid_argument);
 }
 
 // a half rounds each value to its 11 significant bits, and reads back as that rounded value
@@ -174,8 +177,8 @@ BOOST_AUTO_TEST_CASE(moya_exr_a_half_part_holds_the_values_within_halfs_precisio
     const Sandbox sandbox("half");
     const film::Snapshot written = snapshot();
     const std::string path = sandbox.file("half.exr");
-    output::writeExr(path, written, { { .name = "", .outputs = { "beauty" }, .precision = output::Precision::Half,
-        .compression = output::Compression::Piz } }, {});
+    BOOST_TEST_REQUIRE(output::writeExr(path, written, { { .name = "", .outputs = { "beauty" }, .precision = output::Precision::Half,
+        .compression = output::Compression::Piz } }, {}).has_value());
 
     Imf::InputFile file(path.c_str());
     BOOST_TEST(file.header().compression() == Imf::PIZ_COMPRESSION);
@@ -192,11 +195,11 @@ BOOST_AUTO_TEST_CASE(moya_exr_each_part_holds_its_own_channels_and_no_others_tes
     const Sandbox sandbox("parts");
     const film::Snapshot written = snapshot();
     const std::string path = sandbox.file("parts.exr");
-    output::writeExr(path, written,
+    BOOST_TEST_REQUIRE(output::writeExr(path, written,
         { { .name = "rgba", .outputs = { "beauty" }, .precision = output::Precision::Half, .compression = output::Compression::Zip },
             { .name = "aovs", .outputs = { "depth", "albedo" }, .precision = output::Precision::Float,
                 .compression = output::Compression::None } },
-        {});
+        {}).has_value());
 
     Imf::MultiPartInputFile file(path.c_str());
     BOOST_TEST(file.parts() == 2);
@@ -219,8 +222,8 @@ BOOST_AUTO_TEST_CASE(moya_exr_the_header_holds_the_working_space_and_the_metadat
     camera[1][2] = -0.5F;
     const glm::mat4 screen(3.0F);
     const std::string path = sandbox.file("header.exr");
-    output::writeExr(path, snapshot(), { { .name = "beauty", .outputs = { "beauty" } } },
-        { .worldToCamera = camera, .worldToScreen = screen, .renderSeconds = 12.5F });
+    BOOST_TEST_REQUIRE(output::writeExr(path, snapshot(), { { .name = "beauty", .outputs = { "beauty" } } },
+        { .worldToCamera = camera, .worldToScreen = screen, .renderSeconds = 12.5F }).has_value());
 
     const Imf::InputFile file(path.c_str());
     BOOST_TEST(Imf::hasChromaticities(file.header()));
@@ -242,8 +245,8 @@ BOOST_AUTO_TEST_CASE(moya_exr_the_header_names_the_colour_space_it_is_given_test
     const Sandbox sandbox("space");
     const std::string rec709 = sandbox.file("rec709.exr");
     const std::string unnamed = sandbox.file("unnamed.exr");
-    output::writeExr(rec709, snapshot(), { { .name = "", .outputs = { "beauty" } } }, { .colourSpace = "lin_rec709_scene" });
-    output::writeExr(unnamed, snapshot(), { { .name = "", .outputs = { "beauty" } } }, { .colourSpace = "" });
+    BOOST_TEST_REQUIRE(output::writeExr(rec709, snapshot(), { { .name = "", .outputs = { "beauty" } } }, { .colourSpace = "lin_rec709_scene" }).has_value());
+    BOOST_TEST_REQUIRE(output::writeExr(unnamed, snapshot(), { { .name = "", .outputs = { "beauty" } } }, { .colourSpace = "" }).has_value());
 
     const Imf::InputFile named(rec709.c_str());
     BOOST_TEST(Imf::colorInteropID(named.header()) == "lin_rec709_scene");
@@ -261,8 +264,8 @@ BOOST_AUTO_TEST_CASE(moya_exr_an_image_reads_back_in_the_space_its_chromaticitie
     const std::string ap1 = sandbox.file("ap1.exr");
     const std::string unnamed = sandbox.file("unnamed.exr");
     const film::Snapshot written = snapshot();
-    output::writeExr(ap1, written, { { .name = "", .outputs = { "beauty" }, .precision = output::Precision::Float } }, {});
-    output::writeExr(unnamed, written, { { .name = "", .outputs = { "beauty" } } }, { .colourSpace = "" });
+    BOOST_TEST_REQUIRE(output::writeExr(ap1, written, { { .name = "", .outputs = { "beauty" }, .precision = output::Precision::Float } }, {}).has_value());
+    BOOST_TEST_REQUIRE(output::writeExr(unnamed, written, { { .name = "", .outputs = { "beauty" } } }, { .colourSpace = "" }).has_value());
 
     const output::ExrImage read = output::readExr(ap1);
     BOOST_TEST(read.width == kWidth);
@@ -289,7 +292,9 @@ BOOST_AUTO_TEST_CASE(moya_exr_a_window_of_an_image_is_written_at_its_place_test)
     written.origin = { 3, 2 };
     for (const output::Precision precision : { output::Precision::Float, output::Precision::Half }) {
         const std::string path = sandbox.file(precision == output::Precision::Float ? "floats.exr" : "halves.exr");
-        output::writeExr(path, written, { { .name = "", .outputs = { "beauty" }, .precision = precision, .compression = output::Compression::Zip } }, {});
+        BOOST_TEST_REQUIRE(
+            output::writeExr(path, written, { { .name = "", .outputs = { "beauty" }, .precision = precision, .compression = output::Compression::Zip } }, {})
+                .has_value());
         const Imf::InputFile file(path.c_str());
         BOOST_TEST((file.header().displayWindow() == Imath::Box2i(Imath::V2i(0, 0), Imath::V2i(kWidth + 6, kHeight + 4))));
         BOOST_TEST((file.header().dataWindow() == Imath::Box2i(Imath::V2i(3, 2), Imath::V2i(kWidth + 2, kHeight + 1))));
@@ -311,23 +316,42 @@ BOOST_AUTO_TEST_CASE(moya_exr_refuses_parts_it_cannot_write_test) {
     const Sandbox sandbox("refused");
     const std::string path = sandbox.file("refused.exr");
     const film::Snapshot written = snapshot();
-    BOOST_CHECK_THROW(output::writeExr(path, written, {}, {}), std::invalid_argument);
-    BOOST_CHECK_THROW(output::writeExr(path, written, { { .name = "", .outputs = {} } }, {}), std::invalid_argument);
-    BOOST_CHECK_THROW(output::writeExr(path, written, { { .name = "", .outputs = { "normal" } } }, {}), std::invalid_argument);
-    BOOST_CHECK_THROW(output::writeExr(path, written, { { .name = "", .outputs = { "depth", "depth" } } }, {}), std::invalid_argument);
-    BOOST_CHECK_THROW(output::writeExr(path, written, { { .name = "a", .outputs = { "beauty" } }, { .name = "a", .outputs = { "depth" } } }, {}),
+    BOOST_CHECK_THROW(std::ignore = output::writeExr(path, written, {}, {}), std::invalid_argument);
+    BOOST_CHECK_THROW(std::ignore = output::writeExr(path, written, { { .name = "", .outputs = {} } }, {}), std::invalid_argument);
+    BOOST_CHECK_THROW(std::ignore = output::writeExr(path, written, { { .name = "", .outputs = { "normal" } } }, {}), std::invalid_argument);
+    const std::expected<void, v3d::type::Failure> twice = output::writeExr(path, written, { { .name = "", .outputs = { "depth", "depth" } } }, {});
+    BOOST_TEST_REQUIRE(!twice.has_value());
+    BOOST_TEST(twice.error().reason == "an EXR part holds depth twice");
+    BOOST_CHECK_THROW(std::ignore = output::writeExr(path, written, { { .name = "a", .outputs = { "beauty" } }, { .name = "a", .outputs = { "depth" } } }, {}),
         std::invalid_argument);
-    BOOST_CHECK_THROW(output::writeExr(path, written, { { .name = "", .outputs = { "beauty" } }, { .name = "b", .outputs = { "depth" } } }, {}),
+    BOOST_CHECK_THROW(std::ignore = output::writeExr(path, written, { { .name = "", .outputs = { "beauty" } }, { .name = "b", .outputs = { "depth" } } }, {}),
         std::invalid_argument);
     // a snapshot of three floats a pixel holds no alpha, so it holds no beauty to write
     const film::Snapshot narrow { .resolution = { 1, 1 }, .passes = 1, .stride = 3, .channels = {}, .offsets = {},
         .values = { 1.0F, 1.0F, 1.0F }, .errors = {} };
-    BOOST_CHECK_THROW(output::writeExr(path, narrow, { { .name = "", .outputs = { "beauty" } } }, {}), std::invalid_argument);
+    BOOST_CHECK_THROW(std::ignore = output::writeExr(path, narrow, { { .name = "", .outputs = { "beauty" } } }, {}), std::invalid_argument);
+    BOOST_TEST(!boost::filesystem::exists(path));
+}
+
+// a file OpenEXR cannot write gives why, naming it, for one part, several parts and a deep file
+BOOST_AUTO_TEST_CASE(moya_exr_says_why_a_file_cannot_be_written_test) {
+    const Sandbox sandbox("unwritten");
+    const std::string path = sandbox.file("absent/unwritten.exr");
+    const film::Snapshot written = snapshot();
+    const std::vector<std::expected<void, v3d::type::Failure>> refused {
+        output::writeExr(path, written, { { .name = "", .outputs = { "beauty" } } }, {}),
+        output::writeExr(path, written, { { .name = "a", .outputs = { "beauty" } }, { .name = "b", .outputs = { "depth" } } }, {}),
+    };
+    for (const std::expected<void, v3d::type::Failure> & each : refused) {
+        BOOST_TEST_REQUIRE(!each.has_value());
+        BOOST_TEST(each.error().reason.find("cannot write " + path) != std::string::npos, each.error().reason);
+    }
     BOOST_TEST(!boost::filesystem::exists(path));
 }
 
 // a channel named R gives the file a second R beside the beauty's, and albedo.R a second albedo.R
-// beside a three-float albedo's, and OpenEXR would keep only one of each
+// beside a three-float albedo's. OpenEXR would keep only one of each, so each gives why it is not
+// written
 BOOST_AUTO_TEST_CASE(moya_exr_refuses_two_channels_of_one_name_in_a_part_test) {
     const Sandbox sandbox("clash");
     const std::string path = sandbox.file("clash.exr");
@@ -336,13 +360,17 @@ BOOST_AUTO_TEST_CASE(moya_exr_refuses_two_channels_of_one_name_in_a_part_test) {
         .offsets = { 4, 5, 6 }, .values = {}, .errors = {} };
     written.values.assign(static_cast<std::size_t>(kWidth) * kHeight * 9, 0.5F);
 
-    BOOST_CHECK_THROW(output::writeExr(path, written, { { .name = "", .outputs = { "beauty", "R" } } }, {}), std::invalid_argument);
-    BOOST_CHECK_THROW(output::writeExr(path, written, { { .name = "", .outputs = { "albedo.R", "albedo" } } }, {}), std::invalid_argument);
+    const std::expected<void, v3d::type::Failure> red = output::writeExr(path, written, { { .name = "", .outputs = { "beauty", "R" } } }, {});
+    BOOST_TEST_REQUIRE(!red.has_value());
+    BOOST_TEST(red.error().reason == "an EXR part would hold two channels named R");
+    const std::expected<void, v3d::type::Failure> albedo = output::writeExr(path, written, { { .name = "", .outputs = { "albedo.R", "albedo" } } }, {});
+    BOOST_TEST_REQUIRE(!albedo.has_value());
+    BOOST_TEST(albedo.error().reason == "an EXR part would hold two channels named albedo.R");
     BOOST_TEST(!boost::filesystem::exists(path));
 
     const std::string apart = sandbox.file("apart.exr");
-    output::writeExr(apart, written,
-        { { .name = "rgba", .outputs = { "beauty" } }, { .name = "aovs", .outputs = { "R", "albedo" } } }, {});
+    BOOST_TEST_REQUIRE(output::writeExr(apart, written,
+        { { .name = "rgba", .outputs = { "beauty" } }, { .name = "aovs", .outputs = { "R", "albedo" } } }, {}).has_value());
     const Imf::MultiPartInputFile file(apart.c_str());
     BOOST_TEST(namesOf(file.header(1)) == std::vector<std::string>({ "R", "albedo.B", "albedo.G", "albedo.R" }), boost::test_tools::per_element());
 }
@@ -379,7 +407,7 @@ BOOST_AUTO_TEST_CASE(moya_exr_a_hit_view_reads_back_from_its_file_test) {
     const Sandbox sandbox("hits");
     const std::string path = sandbox.file("hits.exr");
     v3d::moya::device::CpuDevice device;
-    view::writeHits(path, view::hits(device, scene, {}));
+    BOOST_TEST_REQUIRE(view::writeHits(path, view::hits(device, scene, {})).has_value());
 
     Imf::InputFile file(path.c_str());
     const std::vector<std::string> names = namesOf(file.header());

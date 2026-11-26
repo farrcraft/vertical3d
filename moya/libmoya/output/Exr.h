@@ -5,10 +5,12 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/output/ExrMetadata.h>
 #include <moya/libmoya/output/ExrPart.h>
 
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,15 +41,15 @@ inline constexpr std::string_view kSampleCount = "sampleCount";
  *
  * @param path the file, as UTF-8
  * @throws std::invalid_argument for parts that cannot be written: none at all, a part with no
- *         outputs or one output twice, or an output the snapshot does not hold. A snapshot that
- *         holds no count for each pixel does not hold the count of samples, and one of fewer
- *         floats a pixel than the beauty's four does not hold the beauty. It is thrown too
- *         for a part whose outputs give two channels one name in the file, as a channel named R
- *         beside the beauty does. Several parts each need a name, and no two the same. Nothing is
- *         written then
- * @throws std::exception, from OpenEXR, when the file cannot be written
+ *         outputs, or an output the snapshot does not hold. A snapshot that holds no count for
+ *         each pixel does not hold the count of samples, and one of fewer floats a pixel than the
+ *         beauty's four does not hold the beauty. Several parts each need a name, and no two the
+ *         same. Nothing is written then
+ * @return why the file was not written. A part may name one output twice, or its outputs give
+ *         two channels one name in the file, as a channel named R beside the beauty does. Nothing
+ *         is written then. Otherwise it is what OpenEXR could not write
  **/
-void writeExr(const std::string & path, const film::Snapshot & snapshot, const std::vector<ExrPart> & parts,
+[[nodiscard]] std::expected<void, v3d::type::Failure> writeExr(const std::string & path, const film::Snapshot & snapshot, const std::vector<ExrPart> & parts,
     const ExrMetadata & metadata);
 
 };  // namespace v3d::moya::output

@@ -7,6 +7,7 @@
 
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/accel/Assembler.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/accel/Box.h>
@@ -66,6 +67,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -117,11 +119,22 @@ std::uint32_t wholeOf(const internal::State & state) {
 /** Restores a film and what it keeps from a checkpoint, and gives the passes it held. **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path, then the fingerprint
 std::uint32_t resumed(const std::string & path, const std::vector<film::Channel> & channels, std::uint64_t print, film::Film & picture, internal::Kept & kept) {
-    const film::State state = output::readCheckpoint(path, channels, print);
+    const std::expected<film::State, v3d::type::Failure> read = output::readCheckpoint(path, channels, print);
+    if (!read) {
+        throw output::Refused(read.error().describe());
+    }
+    const film::State & state = *read;
     picture.restore(state);
     kept.coverage.restore(state);
     kept.deep.restore(state);
     return state.passes;
+}
+
+/** Writes a checkpoint, and throws std::runtime_error with why it could not be written. **/
+void checkpointed(const std::string & path, const film::State & state, std::uint64_t print) {
+    if (const std::expected<void, v3d::type::Failure> written = output::writeCheckpoint(path, state, print); !written) {
+        throw std::runtime_error(written.error().describe());
+    }
 }
 
 /**
@@ -459,7 +472,7 @@ bool Session::advance() {
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     state_->passing += std::chrono::duration<double>(now - began).count();
     if (!checkpoints_.path.empty() && state_->first % run == 0 && std::chrono::duration<double>(now - state_->last).count() >= checkpoints_.interval) {
-        output::writeCheckpoint(checkpoints_.path, stateOf(film, kept, wholeOf(*state_)), state_->print);
+        checkpointed(checkpoints_.path, stateOf(film, kept, wholeOf(*state_)), state_->print);
         state_->written = wholeOf(*state_);
         state_->last = now;
     }
@@ -622,7 +635,7 @@ void Session::written() {
     }
     const std::uint32_t run = std::min(kSamplesPerPass, state_->sampler->samplesPerPixel());
     if (!checkpoints_.path.empty() && state_->written != wholeOf(*state_) && state_->first % run == 0) {
-        output::writeCheckpoint(checkpoints_.path, stateOf(*state_->film, *state_->kept, wholeOf(*state_)), state_->print);
+        checkpointed(checkpoints_.path, stateOf(*state_->film, *state_->kept, wholeOf(*state_)), state_->print);
         state_->written = wholeOf(*state_);
     }
 }

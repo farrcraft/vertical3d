@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -15,6 +16,7 @@
 #include <moya/libmoya/scene/Scene.h>
 
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string_view>
 #include <string>
@@ -107,9 +109,9 @@ film::Snapshot composited(const film::Snapshot & snapshot, const glm::vec3 & bac
  * output with a background writes the snapshot composited over it.
  *
  * @throws std::invalid_argument when the output names a channel the snapshot lacks
- * @throws std::runtime_error when a PNG cannot be encoded or written
- * @throws std::exception, from OpenEXR, when an EXR file cannot be written
+ * @return why the file could not be written, or a PNG encoded
  **/
-void write(const Output & output, const film::Snapshot & snapshot, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
+[[nodiscard]] std::expected<void, v3d::type::Failure> write(const Output & output, const film::Snapshot & snapshot, const colour::Config & config,
+    const boost::shared_ptr<log::Logger> & logger);
 
 };  // namespace v3d::moya::output

@@ -184,8 +184,8 @@ do that, since multiplying a pixel back by its weight does not give its sums exa
   added, then renamed over the path, so a render stopped while it writes keeps the checkpoint
   before.
 - **`output::readCheckpoint(path, channels, fingerprint)` reads one back** for a film of the
-  channels given. A file that is not a checkpoint, a fingerprint that differs, or a missing
-  channel throws `output::Refused`.
+  channels given. A file that is not a checkpoint, a fingerprint that differs, a missing
+  channel, or a file OpenEXR cannot read is returned as a failure that says which.
 - **The fingerprint names the scene and the film.** `integrate::fingerprint(scene, channels)` is
   a 64-bit FNV-1a hash of the scene's description, the film's channels with their combines, and
   `kSamplesPerPass`. A change to any object, parameter or channel changes it, and a resume

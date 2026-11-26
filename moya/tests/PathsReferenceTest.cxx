@@ -256,7 +256,7 @@ void keep(const std::string & name, const film::Snapshot & snapshot) {
     writeReference("data_out/" + name + ".exr", snapshot);
     const v3d::moya::colour::Config config;
     const std::string display = config.defaultDisplay();
-    v3d::moya::output::writePng("data_out/" + name + ".png", snapshot, config.display(display, config.defaultView(display)));
+    BOOST_TEST_REQUIRE(v3d::moya::output::writePng("data_out/" + name + ".png", snapshot, config.display(display, config.defaultView(display))).has_value());
 }
 
 // each scene renders as its committed render, every pixel and the picture's mean within kAllowed

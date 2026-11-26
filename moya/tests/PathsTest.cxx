@@ -3,11 +3,13 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Estimate.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/film/State.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/integrate/Profile.h>
 #include <moya/libmoya/integrate/Render.h>
@@ -24,6 +26,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <string>
 #include <utility>
 
@@ -343,7 +346,9 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_resumed_render_is_the_same_as_one_that_never_s
     BOOST_TEST(whole.passes == 8U);
     const film::Snapshot stopped = checkpointed(0.0F, 0, { .path = path, .stop = [](std::uint32_t passes) { return passes == 2U; } });
     BOOST_TEST(stopped.passes == 2U);
-    BOOST_TEST(output::readCheckpoint(path, {}, printOf(0.0F)).passes == 2U);
+    const std::expected<film::State, v3d::type::Failure> held = output::readCheckpoint(path, {}, printOf(0.0F));
+    BOOST_TEST_REQUIRE(held.has_value());
+    BOOST_TEST(held->passes == 2U);
     const film::Snapshot resumed = checkpointed(0.0F, 1, { .path = path, .resume = true });
     BOOST_TEST(resumed.passes == 8U);
     BOOST_TEST(sameBytes(resumed, whole));
@@ -393,7 +398,9 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_resumed_render_keeps_its_stopped_pixels_test) 
     const film::Snapshot whole = checkpointed(kThreshold, 0, {});
     checkpointed(kThreshold, 0, { .path = path, .stop = [](std::uint32_t passes) { return passes == 4U; } });
     std::uint32_t stopped = 0;
-    for (const std::uint32_t flag : output::readCheckpoint(path, {}, printOf(kThreshold)).stopped) {
+    const std::expected<film::State, v3d::type::Failure> held = output::readCheckpoint(path, {}, printOf(kThreshold));
+    BOOST_TEST_REQUIRE(held.has_value());
+    for (const std::uint32_t flag : held->stopped) {
         stopped += flag != 0U ? 1U : 0U;
     }
     BOOST_TEST(stopped > 0U);

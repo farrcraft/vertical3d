@@ -9,6 +9,7 @@
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
 #include <api/image/Writer.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Snapshot.h>
 
@@ -17,7 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <stdexcept>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -70,7 +71,7 @@ std::vector<std::uint8_t> directions(const film::Snapshot & snapshot, std::uint3
     return out;
 }
 
-void writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display) {
+std::expected<void, v3d::type::Failure> writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display) {
     const std::vector<std::uint8_t> bytes = displayed(snapshot, display);
     const auto image = boost::make_shared<image::Image>(glm::uvec2(snapshot.resolution.x, snapshot.resolution.y), 24);
     if (!bytes.empty()) {
@@ -79,11 +80,12 @@ void writePng(const std::string & path, const film::Snapshot & snapshot, const c
     image::Factory factory;
     const image::Encoded encoded = factory.encode(image, "png");
     if (!encoded) {
-        throw std::runtime_error("the picture for " + path + " did not encode as a PNG: " + encoded.error().reason);
+        return v3d::type::fail("the picture for " + path + " did not encode as a PNG: " + encoded.error().reason);
     }
     if (!asset::writeFile(path, *encoded)) {
-        throw std::runtime_error("cannot write " + path);
+        return v3d::type::fail("cannot write " + path);
     }
+    return {};
 }
 
 };  // namespace v3d::moya::output

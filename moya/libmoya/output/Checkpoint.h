@@ -5,17 +5,19 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/State.h>
 
 #include <cstdint>
+#include <expected>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace v3d::moya::output {
 
-/** A checkpoint that cannot be resumed from: of another scene or film, or not a checkpoint. **/
+/** A checkpoint that cannot be resumed from, such as one that lacks what the render keeps. **/
 class Refused : public std::runtime_error {
  public:
     using std::runtime_error::runtime_error;
@@ -41,21 +43,21 @@ class Refused : public std::runtime_error {
  * the path, so a render stopped while it writes leaves the checkpoint before.
  *
  * @param path the file, as UTF-8
- * @throws std::invalid_argument when the state's floats or flags do not fill its resolution, or
- *         when two of its floats would take one name in the file
- * @throws std::exception, from OpenEXR or the file system, when the file cannot be written
+ * @throws std::invalid_argument when the state's floats or flags do not fill its resolution
+ * @return why the file was not written: two of the state's floats would take one name in the
+ *         file, and nothing is written then; or what OpenEXR or the file system could not write
  **/
-void writeCheckpoint(const std::string & path, const film::State & state, std::uint64_t fingerprint);
+[[nodiscard]] std::expected<void, v3d::type::Failure> writeCheckpoint(const std::string & path, const film::State & state, std::uint64_t fingerprint);
 
 /**
  * Reads a checkpoint writeCheckpoint() wrote, for a film of the channels given, with its
  * Cryptomatte coverage and deep lists when it holds them.
  *
  * @param path the file, as UTF-8
- * @throws Refused when the file is not a checkpoint, when its fingerprint is not the one given,
- *         or when it lacks a channel the film's floats need
- * @throws std::exception, from OpenEXR, when the file cannot be read
+ * @return the state, or why it cannot be resumed from. The file may not be a checkpoint, or
+ *         its fingerprint not the one given. It may lack a channel the film's floats need, or
+ *         OpenEXR may not read it
  **/
-film::State readCheckpoint(const std::string & path, const std::vector<film::Channel> & channels, std::uint64_t fingerprint);
+[[nodiscard]] std::expected<film::State, v3d::type::Failure> readCheckpoint(const std::string & path, const std::vector<film::Channel> & channels, std::uint64_t fingerprint);
 
 };  // namespace v3d::moya::output

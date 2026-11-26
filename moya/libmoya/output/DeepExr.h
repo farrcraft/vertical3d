@@ -5,9 +5,11 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/output/ExrPart.h>
 
+#include <expected>
 #include <string>
 
 namespace v3d::moya::output {
@@ -22,8 +24,8 @@ namespace v3d::moya::output {
  *
  * @param path the file, as UTF-8
  * @throws std::invalid_argument when the snapshot holds no deep samples for every pixel
- * @throws std::exception, from OpenEXR, when the file cannot be written
+ * @return why OpenEXR could not write the file
  **/
-void writeDeepExr(const std::string & path, const film::Snapshot & snapshot, Precision precision, Compression compression);
+[[nodiscard]] std::expected<void, v3d::type::Failure> writeDeepExr(const std::string & path, const film::Snapshot & snapshot, Precision precision, Compression compression);
 
 };  // namespace v3d::moya::output

@@ -5,10 +5,12 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Snapshot.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -46,8 +48,8 @@ std::vector<std::uint8_t> directions(const film::Snapshot & snapshot, std::uint3
  * Writes a snapshot's beauty through a display transform to a PNG file, as displayed() gives it.
  *
  * @param path the file, as UTF-8
- * @throws std::runtime_error when the image cannot be encoded or the file cannot be written
+ * @return why the image could not be encoded or the file could not be written
  **/
-void writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display);
+[[nodiscard]] std::expected<void, v3d::type::Failure> writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display);
 
 };  // namespace v3d::moya::output

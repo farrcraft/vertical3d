@@ -6,6 +6,7 @@
 #include <moya/libmoya/output/Outputs.h>
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -28,6 +29,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -301,7 +303,8 @@ Format formatOfFile(const std::string & file) {
     return ending == png ? Format::Png : Format::Exr;
 }
 
-void write(const Output & output, const film::Snapshot & snapshot, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) {
+std::expected<void, v3d::type::Failure> write(const Output & output, const film::Snapshot & snapshot, const colour::Config & config,
+    const boost::shared_ptr<log::Logger> & logger) {
     const film::Snapshot written = output.background ? composited(snapshot, config.input(output.backgroundSpace).apply(*output.background)) : snapshot;
     switch (output.format) {
     case Format::Exr: {
@@ -316,21 +319,19 @@ void write(const Output & output, const film::Snapshot & snapshot, const colour:
             metadata.strings.emplace_back(prefix + "conversion", "uint32_to_float32");
             metadata.strings.emplace_back(prefix + "manifest", manifest == written.manifests.end() ? std::string("{}") : manifest->second);
         }
-        writeExr(output.file, written, { part }, metadata);
-        return;
+        return writeExr(output.file, written, { part }, metadata);
     }
     case Format::DeepExr:
-        writeDeepExr(output.file, written, output.precision, output.compression);
-        return;
+        return writeDeepExr(output.file, written, output.precision, output.compression);
     case Format::Png: {
         const std::string display = config.defaultDisplay();
-        writePng(output.file, written, config.display(display, config.defaultView(display)));
-        return;
+        return writePng(output.file, written, config.display(display, config.defaultView(display)));
     }
     case Format::Framebuffer:
         logger->get()->info("{} is a framebuffer, which moya has no window to show, so it is not written", output.file);
-        return;
+        return {};
     }
+    return {};
 }
 
 };  // namespace v3d::moya::output

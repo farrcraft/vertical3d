@@ -5,6 +5,7 @@
 
 #include <moya/bench/Scenes.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/output/Exr.h>
 #include <moya/libmoya/scene/Declaration.h>
@@ -18,7 +19,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -466,7 +469,10 @@ void writeImage(const std::string & path, std::uint32_t side) {
             image.values.insert(image.values.end(), { shaded.x, shaded.y, shaded.z, 1.0F });
         }
     }
-    output::writeExr(path, image, { { .name = "", .outputs = { std::string(output::kBeauty) } } }, {});
+    if (const std::expected<void, v3d::type::Failure> written = output::writeExr(path, image, { { .name = "", .outputs = { std::string(output::kBeauty) } } }, {});
+        !written) {
+        throw std::runtime_error(written.error().reason);
+    }
 }
 
 /**

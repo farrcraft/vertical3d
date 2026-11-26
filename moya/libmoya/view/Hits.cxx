@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/view/Hits.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/camera/Camera.h>
 #include <moya/libmoya/device/cpu/Module.h>
 #include <moya/libmoya/device/CpuDevice.h>
@@ -24,6 +25,7 @@
 #include <moya/libmoya/view/Tracing.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -60,8 +62,8 @@ film::Snapshot hits(device::CpuDevice & device, const scene::Scene & scene, cons
     return picture.snapshot();
 }
 
-void writeHits(const std::string & path, const film::Snapshot & snapshot) {
-    output::writeExr(path, snapshot,
+std::expected<void, v3d::type::Failure> writeHits(const std::string & path, const film::Snapshot & snapshot) {
+    return output::writeExr(path, snapshot,
         { { .name = "", .outputs = { std::string(output::kBeauty), kDepth, kNormal, kInstance, kFace, kCoverage },
             .precision = output::Precision::Float } },
         {});

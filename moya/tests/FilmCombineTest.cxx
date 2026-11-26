@@ -3,10 +3,12 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Film.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/film/State.h>
 #include <moya/libmoya/kernel/film/Combine.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/Launch.h>
@@ -17,6 +19,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -157,10 +160,12 @@ BOOST_AUTO_TEST_CASE(moya_filmcombine_a_checkpoint_keeps_the_closest_key_test) {
     pass(device, original, 0.0F);
     boost::filesystem::create_directories("data_out");
     const std::string path = "data_out/filmcombine-checkpoint.exr";
-    v3d::moya::output::writeCheckpoint(path, original.state(), 1U);
+    BOOST_TEST_REQUIRE(v3d::moya::output::writeCheckpoint(path, original.state(), 1U).has_value());
 
     film::Film restored(device, { 2, 1 }, channels());
-    restored.restore(v3d::moya::output::readCheckpoint(path, channels(), 1U));
+    const std::expected<film::State, v3d::type::Failure> held = v3d::moya::output::readCheckpoint(path, channels(), 1U);
+    BOOST_TEST_REQUIRE(held.has_value());
+    restored.restore(*held);
     pass(device, original, 10.0F);
     pass(device, restored, 10.0F);
     const film::Snapshot want = original.snapshot();

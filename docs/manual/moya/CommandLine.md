@@ -71,8 +71,11 @@ the directories on a search path. Give full paths to work with files elsewhere.
 - **`Rendering scene file: <path>`** before it starts, unless `--silent` is given.
 - **`error reading rib file - <reason>`** when the scene cannot be opened or does not parse. The
   reason gives the line and column. moya exits with failure and writes no picture.
-- **`error writing the picture - <path>`** when a picture could not be written, once the whole
-  scene is read. The log names each file that was not written. moya exits with failure.
+- **`error writing the picture - <reason>`** when a picture could not be written, once the whole
+  scene is read. The reason names the last file that was not written and says why, and the log
+  names each of them. moya exits with failure.
+- **`error writing the hit view - <reason>`** when `--hits` could not write its file, once the
+  whole scene is read. moya exits with failure.
 
 ## What moya writes
 

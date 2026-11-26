@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -206,7 +207,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_the_file_holds_the_ranks_and_the_manifest_
     squares.layer("CryptoMaterial", "crypto_material", 3);
     const film::Snapshot picture = squares.render();
     BOOST_TEST(picture.manifests.at("CryptoObject") == "{\"left\":\"" + hexOf("left") + "\",\"right\":\"" + hexOf("right") + "\"}");
-    output::write(output::outputsOf(squares.staged.made).front(), picture, colour::Config(), {});
+    BOOST_TEST_REQUIRE(output::write(output::outputsOf(squares.staged.made).front(), picture, colour::Config(), {}).has_value());
     const Imf::InputFile file(kFile);
     const Imf::Header & header = file.header();
     BOOST_TEST(header.channels().findChannel("R")->type == Imf::HALF);

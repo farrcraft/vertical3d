@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -213,7 +214,7 @@ BOOST_AUTO_TEST_CASE(moya_volume_outputs_a_deep_fog_flattens_to_the_flat_picture
         }
     }
     BOOST_TEST(stretches > static_cast<std::size_t>(kSide) * kSide);
-    output::write(output::outputsOf(fogged.staged.made).front(), picture, colour::Config(), {});
+    BOOST_TEST_REQUIRE(output::write(output::outputsOf(fogged.staged.made).front(), picture, colour::Config(), {}).has_value());
     Imf::DeepScanLineInputFile file(kFile);
     Imf::CompositeDeepScanLine composite;
     composite.addSource(&file);

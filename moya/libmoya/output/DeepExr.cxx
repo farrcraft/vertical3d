@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/output/DeepExr.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/output/ExrPart.h>
@@ -25,6 +26,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <expected>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -67,7 +70,7 @@ void named(Imf::IDManifest & manifest, const std::string & channel, const std::m
 
 };  // namespace
 
-void writeDeepExr(const std::string & path, const film::Snapshot & snapshot, Precision precision, Compression compression) {
+std::expected<void, v3d::type::Failure> writeDeepExr(const std::string & path, const film::Snapshot & snapshot, Precision precision, Compression compression) {
     const std::size_t width = snapshot.resolution.x;
     const std::size_t pixels = width * snapshot.resolution.y;
     if (snapshot.deep.size() != pixels || pixels == 0) {
@@ -137,9 +140,14 @@ void writeDeepExr(const std::string & path, const film::Snapshot & snapshot, Pre
     frame.insert("ZBack", backs.slice(Imf::FLOAT, width, windows.data));
     frame.insert("objectid", objects.slice(Imf::UINT, width, windows.data));
     frame.insert("materialid", materials.slice(Imf::UINT, width, windows.data));
-    Imf::DeepScanLineOutputFile file(path.c_str(), header);
-    file.setFrameBuffer(frame);
-    file.writePixels(static_cast<int>(snapshot.resolution.y));
+    try {
+        Imf::DeepScanLineOutputFile file(path.c_str(), header);
+        file.setFrameBuffer(frame);
+        file.writePixels(static_cast<int>(snapshot.resolution.y));
+    } catch (const std::exception & error) {
+        return v3d::type::fail("cannot write " + path + ": " + error.what());
+    }
+    return {};
 }
 
 };  // namespace v3d::moya::output

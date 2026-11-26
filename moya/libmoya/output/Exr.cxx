@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/output/Exr.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
@@ -34,8 +35,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <expected>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -82,24 +86,26 @@ bool floated(const ExrPart & part, const std::string & name) {
 
 /**
  * The channels a part holds, in the order its outputs name them. OpenEXR keeps one channel of a
- * name, so two outputs that give the same name in the file are refused.
+ * name, so an output named twice, or two outputs that give the same name in the file, are refused
+ * with the name.
  **/
-FileChannels channelsOf(const film::Snapshot & snapshot, const ExrPart & part) {
+std::expected<FileChannels, v3d::type::Failure> channelsOf(const film::Snapshot & snapshot, const ExrPart & part) {
     if (part.outputs.empty()) {
         throw std::invalid_argument("an EXR part with no outputs");
     }
     FileChannels out;
     std::set<std::string> named;
     std::set<std::string> inFile;
-    const auto add = [&out, &inFile](const std::string & name, std::uint32_t offset) {
-        if (!inFile.insert(name).second) {
-            throw std::invalid_argument("an EXR part would hold two channels named " + name);
+    std::optional<std::string> clash;
+    const auto add = [&out, &inFile, &clash](const std::string & name, std::uint32_t offset) {
+        if (!inFile.insert(name).second && !clash) {
+            clash = name;
         }
         out.emplace_back(name, offset);
     };
     for (const std::string & output : part.outputs) {
         if (!named.insert(output).second) {
-            throw std::invalid_argument("an EXR part holds " + output + " twice");
+            return v3d::type::fail("an EXR part holds " + output + " twice");
         }
         if (output == kBeauty) {
             if (snapshot.stride < kernel::film::kBeautyFloats) {
@@ -127,6 +133,9 @@ FileChannels channelsOf(const film::Snapshot & snapshot, const ExrPart & part) {
         for (std::uint32_t i = 0; i < channel.components; ++i) {
             add(channel.name + "." + kComponents[i], first + i);
         }
+    }
+    if (clash) {
+        return v3d::type::fail("an EXR part would hold two channels named " + *clash);
     }
     return out;
 }
@@ -268,7 +277,7 @@ Imf::FrameBuffer frameOf(const film::Snapshot & snapshot, const FileChannels & c
 
 };  // namespace
 
-void writeExr(const std::string & path, const film::Snapshot & snapshot, const std::vector<ExrPart> & parts,
+std::expected<void, v3d::type::Failure> writeExr(const std::string & path, const film::Snapshot & snapshot, const std::vector<ExrPart> & parts,
     const ExrMetadata & metadata) {
     if (parts.empty()) {
         throw std::invalid_argument("an EXR file with no parts");
@@ -288,7 +297,11 @@ void writeExr(const std::string & path, const film::Snapshot & snapshot, const s
     std::vector<FileChannels> channels;
     std::vector<Imf::Header> headers;
     for (const ExrPart & part : parts) {
-        channels.push_back(channelsOf(snapshot, part));
+        std::expected<FileChannels, v3d::type::Failure> held = channelsOf(snapshot, part);
+        if (!held) {
+            return std::unexpected(held.error());
+        }
+        channels.push_back(std::move(*held));
         headers.push_back(headerOf(snapshot, part, channels.back(), metadata));
     }
 
@@ -300,18 +313,23 @@ void writeExr(const std::string & path, const film::Snapshot & snapshot, const s
     }
     const int rows = static_cast<int>(snapshot.resolution.y);
     std::vector<std::vector<half>> halves(parts.size());
-    if (parts.size() == 1) {
-        Imf::OutputFile file(path.c_str(), headers.front());
-        file.setFrameBuffer(frameOf(snapshot, channels.front(), parts.front(), counts, halves.front()));
-        file.writePixels(rows);
-        return;
+    try {
+        if (parts.size() == 1) {
+            Imf::OutputFile file(path.c_str(), headers.front());
+            file.setFrameBuffer(frameOf(snapshot, channels.front(), parts.front(), counts, halves.front()));
+            file.writePixels(rows);
+            return {};
+        }
+        Imf::MultiPartOutputFile file(path.c_str(), headers.data(), static_cast<int>(headers.size()));
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            Imf::OutputPart part(file, static_cast<int>(i));
+            part.setFrameBuffer(frameOf(snapshot, channels[i], parts[i], counts, halves[i]));
+            part.writePixels(rows);
+        }
+    } catch (const std::exception & error) {
+        return v3d::type::fail("cannot write " + path + ": " + error.what());
     }
-    Imf::MultiPartOutputFile file(path.c_str(), headers.data(), static_cast<int>(headers.size()));
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-        Imf::OutputPart part(file, static_cast<int>(i));
-        part.setFrameBuffer(frameOf(snapshot, channels[i], parts[i], counts, halves[i]));
-        part.writePixels(rows);
-    }
+    return {};
 }
 
 };  // namespace v3d::moya::output

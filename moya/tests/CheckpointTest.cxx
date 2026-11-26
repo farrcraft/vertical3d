@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/film/State.h>
@@ -14,9 +15,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -86,9 +89,11 @@ BOOST_AUTO_TEST_CASE(moya_checkpoint_holds_the_films_state_exactly_test) {
     const Sandbox sandbox("exact");
     const std::string path = sandbox.file("render.checkpoint.exr");
     const film::State written = stateOf();
-    output::writeCheckpoint(path, written, kFingerprint);
+    BOOST_TEST_REQUIRE(output::writeCheckpoint(path, written, kFingerprint).has_value());
     BOOST_TEST(!boost::filesystem::exists(path + ".partial"));
-    const film::State read = output::readCheckpoint(path, channels(), kFingerprint);
+    const std::expected<film::State, v3d::type::Failure> resumed = output::readCheckpoint(path, channels(), kFingerprint);
+    BOOST_TEST_REQUIRE(resumed.has_value());
+    const film::State & read = *resumed;
     BOOST_TEST(read.resolution.x == 3U);
     BOOST_TEST(read.resolution.y == 2U);
     BOOST_TEST(read.passes == 5U);
@@ -104,7 +109,7 @@ BOOST_AUTO_TEST_CASE(moya_checkpoint_opens_as_a_picture_test) {
     const Sandbox sandbox("picture");
     const std::string path = sandbox.file("render.checkpoint.exr");
     const film::State written = stateOf();
-    output::writeCheckpoint(path, written, kFingerprint);
+    BOOST_TEST_REQUIRE(output::writeCheckpoint(path, written, kFingerprint).has_value());
     const output::ExrImage image = output::readExr(path);
     BOOST_TEST(image.width == 3U);
     BOOST_TEST(image.height == 2U);
@@ -116,42 +121,62 @@ BOOST_AUTO_TEST_CASE(moya_checkpoint_opens_as_a_picture_test) {
 BOOST_AUTO_TEST_CASE(moya_checkpoint_replaces_the_one_before_test) {
     const Sandbox sandbox("replaces");
     const std::string path = sandbox.file("render.checkpoint.exr");
-    output::writeCheckpoint(path, stateOf(), kFingerprint);
+    BOOST_TEST_REQUIRE(output::writeCheckpoint(path, stateOf(), kFingerprint).has_value());
     film::State later = stateOf();
     later.passes = 6;
-    output::writeCheckpoint(path, later, kOther);
-    BOOST_TEST(output::readCheckpoint(path, channels(), kOther).passes == 6U);
+    BOOST_TEST_REQUIRE(output::writeCheckpoint(path, later, kOther).has_value());
+    const std::expected<film::State, v3d::type::Failure> read = output::readCheckpoint(path, channels(), kOther);
+    BOOST_TEST_REQUIRE(read.has_value());
+    BOOST_TEST(read->passes == 6U);
 }
 
-// a checkpoint of another fingerprint, a picture that is not a checkpoint, and a checkpoint that
-// lacks a channel the film holds are each refused
+/** Whether reading a checkpoint fails with a reason that holds the words given. **/
+bool refusedFor(const std::expected<film::State, v3d::type::Failure> & read, const std::string & words) {
+    return !read.has_value() && read.error().reason.find(words) != std::string::npos;
+}
+
+// a checkpoint of another fingerprint, a picture that is not a checkpoint, a checkpoint that
+// lacks a channel the film holds, and a file that is not there each give why they are refused
 BOOST_AUTO_TEST_CASE(moya_checkpoint_refuses_what_it_cannot_resume_test) {
     const Sandbox sandbox("refuses");
     const std::string path = sandbox.file("render.checkpoint.exr");
-    output::writeCheckpoint(path, stateOf(), kFingerprint);
-    BOOST_CHECK_THROW(output::readCheckpoint(path, channels(), kOther), output::Refused);
+    BOOST_TEST_REQUIRE(output::writeCheckpoint(path, stateOf(), kFingerprint).has_value());
+    BOOST_TEST(refusedFor(output::readCheckpoint(path, channels(), kOther), "of another scene or film"));
     std::vector<film::Channel> more = channels();
     more.push_back({ .name = "normal", .components = 3 });
-    BOOST_CHECK_THROW(output::readCheckpoint(path, more, kFingerprint), output::Refused);
+    BOOST_TEST(refusedFor(output::readCheckpoint(path, more, kFingerprint), "holds no float channel normal"));
+    BOOST_TEST(refusedFor(output::readCheckpoint(sandbox.file("absent.exr"), channels(), kFingerprint), "cannot read the checkpoint"));
 
     const std::string picture = sandbox.file("render.exr");
     const film::Snapshot snapshot { .resolution = { 1, 1 }, .passes = 1, .stride = 4, .channels = {}, .offsets = {},
         .values = { 1.0F, 1.0F, 1.0F, 1.0F }, .errors = { 0.0F }, .samples = { 1U } };
-    output::writeExr(picture, snapshot, { { .name = "", .outputs = { std::string(output::kBeauty) } } }, {});
-    BOOST_CHECK_THROW(output::readCheckpoint(picture, {}, kFingerprint), output::Refused);
+    BOOST_TEST_REQUIRE(output::writeExr(picture, snapshot, { { .name = "", .outputs = { std::string(output::kBeauty) } } }, {}).has_value());
+    BOOST_TEST(refusedFor(output::readCheckpoint(picture, {}, kFingerprint), "is not a checkpoint"));
+}
+
+// a checkpoint that cannot be written gives why, and leaves nothing at its path
+BOOST_AUTO_TEST_CASE(moya_checkpoint_says_why_it_cannot_be_written_test) {
+    const Sandbox sandbox("unwritten");
+    const std::string path = sandbox.file("absent/render.checkpoint.exr");
+    const std::expected<void, v3d::type::Failure> written = output::writeCheckpoint(path, stateOf(), kFingerprint);
+    BOOST_TEST_REQUIRE(!written.has_value());
+    BOOST_TEST(written.error().reason.find("cannot write the checkpoint " + path) != std::string::npos, written.error().reason);
+    BOOST_TEST(!boost::filesystem::exists(path));
 }
 
 // a state that does not fill its resolution, or whose channel takes a name the film's own floats
-// take in the file, is refused before anything is written
+// take in the file, is refused before anything is written, and the second gives the name
 BOOST_AUTO_TEST_CASE(moya_checkpoint_refuses_a_state_it_cannot_write_test) {
     const Sandbox sandbox("unwritable");
     const std::string path = sandbox.file("render.checkpoint.exr");
     film::State shorter = stateOf();
     shorter.sums.pop_back();
-    BOOST_CHECK_THROW(output::writeCheckpoint(path, shorter, kFingerprint), std::invalid_argument);
+    BOOST_CHECK_THROW(std::ignore = output::writeCheckpoint(path, shorter, kFingerprint), std::invalid_argument);
     film::State clashing = stateOf();
     clashing.channels[0].name = "moya.weight";
-    BOOST_CHECK_THROW(output::writeCheckpoint(path, clashing, kFingerprint), std::invalid_argument);
+    const std::expected<void, v3d::type::Failure> clashed = output::writeCheckpoint(path, clashing, kFingerprint);
+    BOOST_TEST_REQUIRE(!clashed.has_value());
+    BOOST_TEST(clashed.error().reason == "a checkpoint would hold two channels named moya.weight");
     BOOST_TEST(!boost::filesystem::exists(path));
 }
 

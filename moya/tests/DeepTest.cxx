@@ -29,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -141,7 +142,7 @@ BOOST_AUTO_TEST_CASE(moya_deep_a_pixel_that_meets_nothing_holds_only_what_it_see
 BOOST_AUTO_TEST_CASE(moya_deep_flattening_the_file_gives_the_flat_picture_test) {
     Carded carded(true);
     const film::Snapshot picture = carded.render();
-    output::write(output::outputsOf(carded.staged.made).front(), picture, colour::Config(), {});
+    BOOST_TEST_REQUIRE(output::write(output::outputsOf(carded.staged.made).front(), picture, colour::Config(), {}).has_value());
     Imf::DeepScanLineInputFile file(kFile);
     Imf::CompositeDeepScanLine composite;
     composite.addSource(&file);
@@ -172,7 +173,7 @@ BOOST_AUTO_TEST_CASE(moya_deep_flattening_the_file_gives_the_flat_picture_test) 
 BOOST_AUTO_TEST_CASE(moya_deep_the_file_names_its_ids_test) {
     Carded carded(true);
     const film::Snapshot picture = carded.render();
-    output::write(output::outputsOf(carded.staged.made).front(), picture, colour::Config(), {});
+    BOOST_TEST_REQUIRE(output::write(output::outputsOf(carded.staged.made).front(), picture, colour::Config(), {}).has_value());
     const Imf::DeepScanLineInputFile file(kFile);
     BOOST_TEST_REQUIRE(Imf::hasIDManifest(file.header()));
     const Imf::IDManifest manifest(Imf::idManifest(file.header()));
@@ -244,7 +245,7 @@ BOOST_AUTO_TEST_CASE(moya_deep_a_crop_renders_its_window_of_the_image_test) {
     }
     BOOST_TEST(same);
 
-    output::write(output::outputsOf(cropping.staged.made).front(), cropped, colour::Config(), {});
+    BOOST_TEST_REQUIRE(output::write(output::outputsOf(cropping.staged.made).front(), cropped, colour::Config(), {}).has_value());
     Imf::DeepScanLineInputFile file(kFile);
     const Imath::Box2i data = file.header().dataWindow();
     BOOST_TEST((file.header().displayWindow() == Imath::Box2i(Imath::V2i(0, 0), Imath::V2i(static_cast<int>(kSide) - 1, static_cast<int>(kSide) - 1))));

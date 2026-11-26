@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/output/Checkpoint.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Covering.h>
 #include <moya/libmoya/film/DeepPoint.h>
@@ -34,6 +35,8 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <expected>
 #include <iomanip>
 #include <ios>
 #include <iterator>
@@ -42,6 +45,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -95,9 +99,9 @@ constexpr const char * const kComponents[4] = { "R", "G", "B", "A" };
 
 /**
  * The name in the file of each float a pixel of these channels holds, in order. OpenEXR keeps one
- * channel of a name, so two floats of one name are refused.
+ * channel of a name, so two floats of one name are refused with the name.
  **/
-std::vector<std::string> namesOf(const std::vector<film::Channel> & channels) {
+std::expected<std::vector<std::string>, v3d::type::Failure> namesOf(const std::vector<film::Channel> & channels) {
     std::vector<std::string> out { "R", "G", "B", "A" };
     for (const film::Channel & channel : channels) {
         if (channel.components == 1) {
@@ -114,7 +118,7 @@ std::vector<std::string> namesOf(const std::vector<film::Channel> & channels) {
     std::set<std::string> seen { kStopped };
     for (const std::string & name : out) {
         if (!seen.insert(name).second) {
-            throw std::invalid_argument("a checkpoint would hold two channels named " + name);
+            return v3d::type::fail("a checkpoint would hold two channels named " + name);
         }
     }
     return out;
@@ -195,12 +199,10 @@ internal::Entries entriesOf(const std::vector<std::vector<film::DeepPoint>> & de
 
 /**
  * The entries of a checkpoint's deep part of a name, of the channels given, or none for a
- * checkpoint without that part.
- *
- * @throws Refused when the part holds no unsigned channel a field needs
+ * checkpoint without that part. A part that holds no unsigned channel a field needs gives why.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file, then the part's name
-std::optional<internal::Entries> partOf(const std::string & path, const std::string & name, const std::vector<std::string> & channels) {
+std::expected<std::optional<internal::Entries>, v3d::type::Failure> partOf(const std::string & path, const std::string & name, const std::vector<std::string> & channels) {
     Imf::MultiPartInputFile file(path.c_str());
     for (int index = 0; index < file.parts(); ++index) {
         const Imf::Header & header = file.header(index);
@@ -215,7 +217,7 @@ std::optional<internal::Entries> partOf(const std::string & path, const std::str
                 message += name;
                 message += " holds no unsigned channel ";
                 message += channel;
-                throw Refused(message);
+                return v3d::type::fail(message);
             }
         }
         const Imath::Box2i & window = header.dataWindow();
@@ -243,14 +245,18 @@ std::optional<internal::Entries> partOf(const std::string & path, const std::str
         part.readPixels(window.min.y, window.max.y);
         return entries;
     }
-    return std::nullopt;
+    return std::optional<internal::Entries>();
 }
 
 /** Every pixel's coverage from a checkpoint's coverage part, or none without one. **/
-std::vector<std::vector<film::Covering>> coverageOf(const std::string & path) {
-    const std::optional<internal::Entries> entries = partOf(path, kCoveragePart, coverageChannels());
+std::expected<std::vector<std::vector<film::Covering>>, v3d::type::Failure> coverageOf(const std::string & path) {
+    const std::expected<std::optional<internal::Entries>, v3d::type::Failure> read = partOf(path, kCoveragePart, coverageChannels());
+    if (!read) {
+        return std::unexpected(read.error());
+    }
+    const std::optional<internal::Entries> & entries = *read;
     if (!entries) {
-        return {};
+        return std::vector<std::vector<film::Covering>>();
     }
     std::vector<std::vector<film::Covering>> out(entries->counts.size());
     std::size_t at = 0;
@@ -263,10 +269,14 @@ std::vector<std::vector<film::Covering>> coverageOf(const std::string & path) {
 }
 
 /** Every pixel's deep list from a checkpoint's deep part, or none without one. **/
-std::vector<std::vector<film::DeepPoint>> deepOf(const std::string & path) {
-    const std::optional<internal::Entries> entries = partOf(path, kDeepPart, deepChannels());
+std::expected<std::vector<std::vector<film::DeepPoint>>, v3d::type::Failure> deepOf(const std::string & path) {
+    const std::expected<std::optional<internal::Entries>, v3d::type::Failure> read = partOf(path, kDeepPart, deepChannels());
+    if (!read) {
+        return std::unexpected(read.error());
+    }
+    const std::optional<internal::Entries> & entries = *read;
     if (!entries) {
-        return {};
+        return std::vector<std::vector<film::DeepPoint>>();
     }
     std::vector<std::vector<film::DeepPoint>> out(entries->counts.size());
     std::size_t at = 0;
@@ -294,8 +304,12 @@ std::string hexOf(std::uint64_t value) {
 
 };  // namespace
 
-void writeCheckpoint(const std::string & path, const film::State & state, std::uint64_t fingerprint) {
-    const std::vector<std::string> names = namesOf(state.channels);
+std::expected<void, v3d::type::Failure> writeCheckpoint(const std::string & path, const film::State & state, std::uint64_t fingerprint) {
+    const std::expected<std::vector<std::string>, v3d::type::Failure> named = namesOf(state.channels);
+    if (!named) {
+        return std::unexpected(named.error());
+    }
+    const std::vector<std::string> & names = *named;
     const std::size_t pixels = static_cast<std::size_t>(state.resolution.x) * state.resolution.y;
     if (pixels == 0 || names.size() != state.stored || state.sums.size() != pixels * state.stored || state.stopped.size() != pixels) {
         throw std::invalid_argument("a film state whose floats or flags do not fill its resolution");
@@ -325,86 +339,108 @@ void writeCheckpoint(const std::string & path, const film::State & state, std::u
         throw std::invalid_argument("a film state whose coverage or deep lists do not fill its resolution");
     }
     const std::string partial = path + ".partial";
-    if (state.coverage.empty() && state.deep.empty()) {
-        Imf::OutputFile file(partial.c_str(), header);
-        file.setFrameBuffer(frame);
-        file.writePixels(static_cast<int>(state.resolution.y));
-    } else {
-        header.setName(kFilmPart);
-        header.setType(Imf::SCANLINEIMAGE);
-        std::vector<Imf::Header> headers { header };
-        std::vector<internal::Entries> parts;
-        if (!state.coverage.empty()) {
-            headers.push_back(deepHeaderOf(kCoveragePart, coverageChannels(), state.resolution));
-            parts.push_back(entriesOf(state.coverage));
+    try {
+        if (state.coverage.empty() && state.deep.empty()) {
+            Imf::OutputFile file(partial.c_str(), header);
+            file.setFrameBuffer(frame);
+            file.writePixels(static_cast<int>(state.resolution.y));
+        } else {
+            header.setName(kFilmPart);
+            header.setType(Imf::SCANLINEIMAGE);
+            std::vector<Imf::Header> headers { header };
+            std::vector<internal::Entries> parts;
+            if (!state.coverage.empty()) {
+                headers.push_back(deepHeaderOf(kCoveragePart, coverageChannels(), state.resolution));
+                parts.push_back(entriesOf(state.coverage));
+            }
+            if (!state.deep.empty()) {
+                headers.push_back(deepHeaderOf(kDeepPart, deepChannels(), state.resolution));
+                parts.push_back(entriesOf(state.deep));
+            }
+            Imf::MultiPartOutputFile file(partial.c_str(), headers.data(), static_cast<int>(headers.size()));
+            Imf::OutputPart film(file, 0);
+            film.setFrameBuffer(frame);
+            film.writePixels(static_cast<int>(state.resolution.y));
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                Imf::DeepScanLineOutputPart deep(file, static_cast<int>(i + 1U));
+                const Imath::Box2i whole(Imath::V2i(0, 0), Imath::V2i(static_cast<int>(state.resolution.x) - 1, static_cast<int>(state.resolution.y) - 1));
+                deep.setFrameBuffer(parts[i].frame(whole, state.resolution.x));
+                deep.writePixels(static_cast<int>(state.resolution.y));
+            }
         }
-        if (!state.deep.empty()) {
-            headers.push_back(deepHeaderOf(kDeepPart, deepChannels(), state.resolution));
-            parts.push_back(entriesOf(state.deep));
-        }
-        Imf::MultiPartOutputFile file(partial.c_str(), headers.data(), static_cast<int>(headers.size()));
-        Imf::OutputPart film(file, 0);
-        film.setFrameBuffer(frame);
-        film.writePixels(static_cast<int>(state.resolution.y));
-        for (std::size_t i = 0; i < parts.size(); ++i) {
-            Imf::DeepScanLineOutputPart deep(file, static_cast<int>(i + 1U));
-            const Imath::Box2i whole(Imath::V2i(0, 0), Imath::V2i(static_cast<int>(state.resolution.x) - 1, static_cast<int>(state.resolution.y) - 1));
-            deep.setFrameBuffer(parts[i].frame(whole, state.resolution.x));
-            deep.writePixels(static_cast<int>(state.resolution.y));
-        }
+        boost::filesystem::rename(partial, path);
+    } catch (const std::exception & error) {
+        return v3d::type::fail("cannot write the checkpoint " + path + ": " + error.what());
     }
-    boost::filesystem::rename(partial, path);
+    return {};
 }
 
-film::State readCheckpoint(const std::string & path, const std::vector<film::Channel> & channels, std::uint64_t fingerprint) {
-    Imf::InputFile file(path.c_str());
-    const Imf::Header & header = file.header();
-    const auto * const passes = header.findTypedAttribute<Imf::IntAttribute>(kPasses);
-    const auto * const stamp = header.findTypedAttribute<Imf::StringAttribute>(kFingerprint);
-    if (passes == nullptr || stamp == nullptr || passes->value() < 0) {
-        throw Refused(path + " is not a checkpoint");
-    }
-    if (stamp->value() != hexOf(fingerprint)) {
-        throw Refused(path + " is a checkpoint of another scene or film");
-    }
-    const std::vector<std::string> names = namesOf(channels);
-    for (const std::string & name : names) {
-        const Imf::Channel * const channel = header.channels().findChannel(name);
-        if (channel == nullptr || channel->type != Imf::FLOAT) {
-            std::string message = path;
-            message += " holds no float channel ";
-            message += name;
-            throw Refused(message);
+std::expected<film::State, v3d::type::Failure> readCheckpoint(const std::string & path, const std::vector<film::Channel> & channels,
+    std::uint64_t fingerprint) {
+    try {
+        Imf::InputFile file(path.c_str());
+        const Imf::Header & header = file.header();
+        const auto * const passes = header.findTypedAttribute<Imf::IntAttribute>(kPasses);
+        const auto * const stamp = header.findTypedAttribute<Imf::StringAttribute>(kFingerprint);
+        if (passes == nullptr || stamp == nullptr || passes->value() < 0) {
+            return v3d::type::fail(path + " is not a checkpoint");
         }
-    }
-    const Imf::Channel * const flag = header.channels().findChannel(kStopped);
-    if (flag == nullptr || flag->type != Imf::UINT) {
-        throw Refused(path + " holds no channel " + std::string(kStopped));
-    }
+        if (stamp->value() != hexOf(fingerprint)) {
+            return v3d::type::fail(path + " is a checkpoint of another scene or film");
+        }
+        const std::expected<std::vector<std::string>, v3d::type::Failure> named = namesOf(channels);
+        if (!named) {
+            return std::unexpected(named.error());
+        }
+        const std::vector<std::string> & names = *named;
+        for (const std::string & name : names) {
+            const Imf::Channel * const channel = header.channels().findChannel(name);
+            if (channel == nullptr || channel->type != Imf::FLOAT) {
+                std::string message = path;
+                message += " holds no float channel ";
+                message += name;
+                return v3d::type::fail(message);
+            }
+        }
+        const Imf::Channel * const flag = header.channels().findChannel(kStopped);
+        if (flag == nullptr || flag->type != Imf::UINT) {
+            return v3d::type::fail(path + " holds no channel " + std::string(kStopped));
+        }
 
-    const Imath::Box2i & window = header.dataWindow();
-    film::State out;
-    out.resolution = { static_cast<std::uint32_t>(window.max.x - window.min.x + 1), static_cast<std::uint32_t>(window.max.y - window.min.y + 1) };
-    out.passes = static_cast<std::uint32_t>(passes->value());
-    out.channels = channels;
-    out.stored = static_cast<std::uint32_t>(names.size());
-    const std::size_t pixels = static_cast<std::size_t>(out.resolution.x) * out.resolution.y;
-    out.sums.assign(pixels * out.stored, 0.0F);
-    out.stopped.assign(pixels, 0U);
+        const Imath::Box2i & window = header.dataWindow();
+        film::State out;
+        out.resolution = { static_cast<std::uint32_t>(window.max.x - window.min.x + 1), static_cast<std::uint32_t>(window.max.y - window.min.y + 1) };
+        out.passes = static_cast<std::uint32_t>(passes->value());
+        out.channels = channels;
+        out.stored = static_cast<std::uint32_t>(names.size());
+        const std::size_t pixels = static_cast<std::size_t>(out.resolution.x) * out.resolution.y;
+        out.sums.assign(pixels * out.stored, 0.0F);
+        out.stopped.assign(pixels, 0U);
 
-    const std::size_t across = sizeof(float) * out.stored;
-    char * const base = moya::internal::based(reinterpret_cast<char *>(out.sums.data()), window, across, across * out.resolution.x);
-    Imf::FrameBuffer frame;
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        frame.insert(names[i], Imf::Slice(Imf::FLOAT, base + (i * sizeof(float)), across, across * out.resolution.x));
+        const std::size_t across = sizeof(float) * out.stored;
+        char * const base = moya::internal::based(reinterpret_cast<char *>(out.sums.data()), window, across, across * out.resolution.x);
+        Imf::FrameBuffer frame;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            frame.insert(names[i], Imf::Slice(Imf::FLOAT, base + (i * sizeof(float)), across, across * out.resolution.x));
+        }
+        char * const flags = moya::internal::based(reinterpret_cast<char *>(out.stopped.data()), window, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x);
+        frame.insert(kStopped, Imf::Slice(Imf::UINT, flags, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x));
+        file.setFrameBuffer(frame);
+        file.readPixels(window.min.y, window.max.y);
+        std::expected<std::vector<std::vector<film::Covering>>, v3d::type::Failure> coverage = coverageOf(path);
+        if (!coverage) {
+            return std::unexpected(coverage.error());
+        }
+        std::expected<std::vector<std::vector<film::DeepPoint>>, v3d::type::Failure> deep = deepOf(path);
+        if (!deep) {
+            return std::unexpected(deep.error());
+        }
+        out.coverage = std::move(*coverage);
+        out.deep = std::move(*deep);
+        return out;
+    } catch (const std::exception & error) {
+        return v3d::type::fail("cannot read the checkpoint " + path + ": " + error.what());
     }
-    char * const flags = moya::internal::based(reinterpret_cast<char *>(out.stopped.data()), window, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x);
-    frame.insert(kStopped, Imf::Slice(Imf::UINT, flags, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x));
-    file.setFrameBuffer(frame);
-    file.readPixels(window.min.y, window.max.y);
-    out.coverage = coverageOf(path);
-    out.deep = deepOf(path);
-    return out;
 }
 
 };  // namespace v3d::moya::output

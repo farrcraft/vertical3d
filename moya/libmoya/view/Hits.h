@@ -5,11 +5,13 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/view/Tracing.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -50,8 +52,8 @@ film::Snapshot hits(device::CpuDevice & device, const scene::Scene & scene, cons
  * channels. The beauty is named as ACEScg, as the film holds it.
  *
  * @param path the file, as UTF-8
- * @throws std::exception, from OpenEXR, when the file cannot be written
+ * @return why OpenEXR could not write the file
  **/
-void writeHits(const std::string & path, const film::Snapshot & snapshot);
+[[nodiscard]] std::expected<void, v3d::type::Failure> writeHits(const std::string & path, const film::Snapshot & snapshot);
 
 };  // namespace v3d::moya::view

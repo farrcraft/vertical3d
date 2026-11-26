@@ -33,6 +33,7 @@
 #include <expected>
 #include <initializer_list>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -185,13 +186,21 @@ int showHits(const std::string & infile, const std::string & outfile, const boos
     v3d::moya::scene::Scene scene(v3d::moya::scene::kinds());
     v3d::moya::ri::SceneClient client(scene, logger);
     v3d::moya::device::CpuDevice device;
+    std::optional<v3d::type::Failure> unwritten;
     client.frame([&]() {
         scene.apply();
-        v3d::moya::view::writeHits(outfile, v3d::moya::view::hits(device, scene, logger));
+        if (const std::expected<void, v3d::type::Failure> written = v3d::moya::view::writeHits(outfile, v3d::moya::view::hits(device, scene, logger));
+            !written) {
+            unwritten = written.error();
+        }
     });
     v3d::rib::Reader reader(logger);
     if (const std::expected<void, v3d::type::Failure> read = reader.read(infile, &client); !read) {
         std::cout << "error reading rib file - " << read.error().describe() << "\n";
+        return EXIT_FAILURE;
+    }
+    if (unwritten) {
+        std::cout << "error writing the hit view - " << unwritten->describe() << "\n";
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
@@ -260,11 +269,9 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
         logger->get()->info("rendered {} by {} pixels in {:.3f} s", picture.resolution.x, picture.resolution.y, took.count());
         kept.resume = false;
         for (const v3d::moya::output::Output & output : v3d::moya::output::outputsWritten(scene, outfile, stemOf(infile) + ".exr")) {
-            try {
-                v3d::moya::output::write(output, picture, config, logger);
-            } catch (const std::exception & error) {
-                logger->get()->error("the picture could not be written to '{}' - {}", output.file, error.what());
-                unwritten = output.file;
+            if (const std::expected<void, v3d::type::Failure> written = v3d::moya::output::write(output, picture, config, logger); !written) {
+                logger->get()->error("the picture could not be written - {}", written.error().describe());
+                unwritten = written.error().describe();
             }
         }
     });

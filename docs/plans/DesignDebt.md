@@ -646,6 +646,17 @@ read of the scene does. The outputs' reader returned zero for one, and the other
 so one the kind lacks is a bug and stays a throw. The four become one in step 14. With them 12h
 is done.
 
+12i moves one library to a commit. output is done: `writeExr()`, `writeDeepExr()`, `writePng()`,
+`writeCheckpoint()`, `view::writeHits()` and `write()` return `std::expected`, and
+`readCheckpoint()` returns the state. What OpenEXR and `boost::filesystem` throw is caught in
+each, and the failure names the file. A checkpoint that is not one, is of another scene, or lacks
+a channel says which. A part that names one output twice, or two channels that take one name in
+the file, is a failure too, since a scene's `Display` can ask for either. A checkpoint's floats
+that clash are refused the same way. The other checks of the parts stay throws, since `write()`
+makes the parts from the film. moya prints why a picture or a hit view was not written. The
+render session throws the failure of a checkpoint it reads or writes, as `output::Refused` and
+`std::runtime_error`, until integrate moves.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

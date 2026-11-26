@@ -21,7 +21,8 @@ snapshot, which [The film](Film.md) describes.
 - **`write(output, snapshot, config, logger)` writes one.** An EXR output is one part of the
   beauty followed by its channels, at its precision and compression. A PNG output is the beauty
   through the configuration's default display and view. A framebuffer is logged and not written,
-  since moya has no window.
+  since moya has no window. A file that cannot be written, or a PNG that does not encode, is
+  returned as a failure that names the file and says why.
 - **`outputsWritten(scene, file, fallback)` gives the outputs a render writes.** A file given
   replaces the first output's file, and the file's name gives its format. A scene with no output
   writes its beauty in floats to the file given, or to the fallback. The denoised beauty is
@@ -134,7 +135,7 @@ Background: [ADR-0238](../adr/offline/0238-offline-a-background-is-composited-wh
 ## 8-bit pictures
 
 `displayed(snapshot, display)` gives a snapshot's beauty as a display shows it, for a PNG or the
-editor's render view. `writePng(path, snapshot, display, logger)` writes it to a PNG file.
+editor's render view. `writePng(path, snapshot, display)` writes it to a PNG file.
 
 - **The display is a `colour::Transform`** from [`colour::Config::display()`](Colour.md), from the
   film's ACEScg through a display's view.
@@ -143,20 +144,30 @@ editor's render view. `writePng(path, snapshot, display, logger)` writes it to a
 - **The bytes are red, green and blue** for each pixel, row by row from the top left.
 - **A PNG holds the snapshot's pixels alone.** A render of a crop window writes the window, since
   a PNG has no window within an image.
-- **`writePng` throws `std::runtime_error`** when the picture does not encode or the file cannot
-  be written.
+- **`writePng` returns why** when the picture does not encode or the file cannot be written.
 
 ## Errors
 
 `writeExr` throws `std::invalid_argument` when:
 
 - there are no parts;
-- a part holds no outputs, or one output twice;
+- a part holds no outputs;
 - an output is neither the beauty nor one of the snapshot's channels;
-- two of a part's channels have the same name in the file, such as a channel named `R` beside the
-  beauty, or a channel named `albedo.R` beside a three-float `albedo`;
 - a file of several parts has a part with no name, or two parts with the same name;
 - the snapshot's values do not fill its resolution.
 
-It checks all of these before it opens the file, so a refused call writes nothing. OpenEXR's own
-exceptions, which derive from `std::exception`, report a file that cannot be written.
+Each is a caller's mistake, since `write()` gives one part, of the beauty and the channels the
+film was made with.
+
+A scene's own outputs can still be refused, and `writeExr` returns these as a failure that names
+the channel:
+
+- a part names one output twice, as a `Display` mode of `depth,depth` does;
+- two of a part's channels have the same name in the file, such as a channel named `R` beside the
+  beauty, or a channel named `albedo.R` beside a three-float `albedo`.
+
+It checks all of these before it opens the file, so a refused call writes nothing. A file that
+cannot be written is a failure too, since a directory may be missing or a disk full.
+`writeExr`, `writeDeepExr`, `view::writeHits` and `writeCheckpoint` catch what OpenEXR and the
+file system throw, and return it as a failure that names the file. A checkpoint whose floats
+would take one name in the file is refused the same way.

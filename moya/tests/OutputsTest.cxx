@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -26,6 +27,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -201,6 +203,23 @@ BOOST_AUTO_TEST_CASE(moya_outputs_the_render_holds_the_scenes_channels_test) {
     BOOST_TEST(picture.at(kCentre, kCentre, 0) > 0.0F);
 }
 
+// an output of each format that cannot be written gives why, naming its file
+BOOST_AUTO_TEST_CASE(moya_outputs_an_output_says_why_it_cannot_be_written_test) {
+    const Outputs outputs;
+    v3d::moya::device::CpuDevice device;
+    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config());
+    const boost::filesystem::path absent = boost::filesystem::temp_directory_path() / "v3d_moya_outputs_absent";
+    boost::filesystem::remove_all(absent);
+    for (const char * const name : { "unwritten.exr", "unwritten.png" }) {
+        output::Output each = output::outputsOf(outputs.made).front();
+        each.file = (absent / name).string();
+        each.format = output::formatOfFile(each.file);
+        const std::expected<void, v3d::type::Failure> written = output::write(each, picture, colour::Config(), {});
+        BOOST_TEST_REQUIRE(!written.has_value(), name);
+        BOOST_TEST(written.error().reason.find(each.file) != std::string::npos, written.error().reason);
+    }
+}
+
 // an EXR output holds the beauty and its own channels, at its precision
 BOOST_AUTO_TEST_CASE(moya_outputs_an_exr_output_holds_the_beauty_and_its_channels_test) {
     const Outputs outputs;
@@ -209,7 +228,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_an_exr_output_holds_the_beauty_and_its_channel
     output::Output second = output::outputsOf(outputs.made)[1];
     const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_moya_outputs_second.exr";
     second.file = file.string();
-    output::write(second, picture, colour::Config(), {});
+    BOOST_TEST_REQUIRE(output::write(second, picture, colour::Config(), {}).has_value());
 
     std::vector<std::string> names;
     {
@@ -271,7 +290,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_an_output_writes_over_the_options_background_t
     const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config());
     const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_moya_outputs_background.exr";
     second.file = file.string();
-    output::write(second, picture, colour::Config(), {});
+    BOOST_TEST_REQUIRE(output::write(second, picture, colour::Config(), {}).has_value());
     const output::ExrImage image = output::readExr(file.string());
     boost::filesystem::remove(file);
     // the scene is empty and unlit, so every pixel is the background
