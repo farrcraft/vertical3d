@@ -247,7 +247,7 @@ BOOST_AUTO_TEST_CASE(moya_command_line_a_picture_it_cannot_write_fails_the_rende
     const boost::filesystem::path written = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_absent" / "picture.png";
     const Run run = moya(std::string(kScene) + " --silent --output \"" + written.string() + "\"");
     BOOST_TEST(!run.succeeded, run.printed);
-    BOOST_TEST(run.printed.find("error writing the picture - " + written.string()) != std::string::npos, run.printed);
+    BOOST_TEST(run.printed.find("error writing the picture - cannot write " + written.string()) != std::string::npos, run.printed);
 }
 
 // --scene and --hits render no picture, so they keep no checkpoint, and the interval and
