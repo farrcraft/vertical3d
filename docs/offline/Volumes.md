@@ -159,6 +159,9 @@ A volume's fields are grids of floats, which kernel code reads on every device.
   with NanoVDB's own tools, `volume::read()`, which keep each node's least and most. Each buffer
   is held as `kernel::volume::Block`s, runs of NanoVDB's 32-byte alignment, and every grid's
   follows the one before in one array.
+- **A grid that cannot be read gives why.** `volume::read()` returns the failure for a file
+  OpenVDB cannot read, one with no grid of the name, and a grid not of floats. The walk reports
+  the field with that reason, and its volume holds nothing from it.
 - **A lookup is trilinear**, `volume::valueAt()`, between the eight voxels from a point's floor to
   one past it, in the grid's index space.
 - **A cell bounds the lookups in it**, `volume::cellAt()`, as

@@ -437,8 +437,9 @@ return values. Each part is one commit.
   reports it with its line (MS6). The scene's checks of input become values, and its checks of
   its own preconditions stay throws. An option read returns the error its kind names (MR2's
   error half), and `moya.cxx` reports the reader's error.
-* **12i. moya's other libraries:** output, texture, film, geometry and integrate. What
-  MaterialX, OpenVDB and `boost::filesystem` throw is caught at moya's edges.
+* **12i. moya's other libraries:** output, texture, film, geometry, volume, material, colour,
+  device and integrate. What MaterialX, OpenVDB, OpenColorIO and `boost::filesystem` throw is
+  caught at moya's edges.
 * **12j. The editor's store and project.** A read or a write returns the codec's error, and the
   document says what failed (EV8).
 * **12k. The editor's commands and scripts.** A command returns its outcome, and
@@ -669,6 +670,10 @@ says why OpenSubdiv cannot refine a topology, and the constructor throws for wha
 animation's constructors do. The walk reports each refusal and leaves the primitive or primvar
 out, as it did, without catching a throw. film reports no failure on good use: each of its throws
 is a check of its caller, since the RIB reader refuses a filter width before the scene holds it.
+
+volume is done: `read()` returns why a grid cannot be read: OpenVDB cannot read the file, it
+holds no grid of the name, or the grid is not of floats. The walk reports the field with the
+reason and no longer catches a throw.
 
 ### Step 13 — The kernel's copies
 

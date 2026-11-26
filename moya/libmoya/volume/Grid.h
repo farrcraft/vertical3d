@@ -5,8 +5,10 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/volume/Block.h>
 
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -29,9 +31,9 @@ struct Grid {
 /**
  * The grid of a name in an OpenVDB file, converted to NanoVDB by NanoVDB's own tools.
  *
- * @throws std::runtime_error naming why, when the file cannot be read, holds no grid of the name,
- *         or holds one that is not of floats
+ * @return the grid, or why there is none: the file cannot be read, holds no grid of the name, or
+ *         holds one that is not of floats
  **/
-Grid read(const std::string & path, const std::string & name);
+[[nodiscard]] std::expected<Grid, v3d::type::Failure> read(const std::string & path, const std::string & name);
 
 };  // namespace v3d::moya::volume

@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/volume/Grid.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/volume/Block.h>
 
 // MSVC reports code NanoVDB's tools cannot reach once it inlines them, as it does NanoVDB's grid
@@ -27,8 +28,8 @@
 #include <openvdb/openvdb.h>
 
 #include <cstring>
+#include <expected>
 #include <limits>
-#include <stdexcept>
 #include <string>
 
 #include <glm/common.hpp>
@@ -36,7 +37,7 @@
 
 namespace v3d::moya::volume {
 
-Grid read(const std::string & path, const std::string & name) {
+std::expected<Grid, v3d::type::Failure> read(const std::string & path, const std::string & name) {
     // OpenVDB registers the grid types a file is read by first, once however often it is asked
     openvdb::initialize();
     openvdb::GridBase::Ptr base;
@@ -45,16 +46,16 @@ Grid read(const std::string & path, const std::string & name) {
         file.open();
         if (!file.hasGrid(name)) {
             file.close();
-            throw std::runtime_error(path + " holds no grid named " + name);
+            return v3d::type::fail(path + " holds no grid named " + name);
         }
         base = file.readGrid(name);
         file.close();
     } catch (const openvdb::Exception & failed) {
-        throw std::runtime_error(path + " cannot be read: " + failed.what());
+        return v3d::type::fail(path + " cannot be read: " + failed.what());
     }
     const openvdb::FloatGrid::Ptr floats = openvdb::gridPtrCast<openvdb::FloatGrid>(base);
     if (!floats) {
-        throw std::runtime_error("grid " + name + " of " + path + " holds " + base->valueType() + " values, not floats");
+        return v3d::type::fail("grid " + name + " of " + path + " holds " + base->valueType() + " values, not floats");
     }
     const nanovdb::GridHandle<nanovdb::HostBuffer> handle = nanovdb::tools::createNanoGrid(*floats);
     Grid out;

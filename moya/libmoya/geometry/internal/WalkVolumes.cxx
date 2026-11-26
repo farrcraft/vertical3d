@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/geometry/internal/Walk.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/geometry/Cache.h>
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
@@ -20,11 +21,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -88,13 +89,13 @@ std::optional<std::uint32_t> Walk::grid(const scene::Handle & field) {
     if (!held) {
         const std::string & path = scene_.value(field, "filePath").stringArray().front();
         const std::string & name = scene_.value(field, "fieldName").stringArray().front();
-        try {
-            held = boost::make_shared<const volume::Grid>(volume::read(path, name));
-        } catch (const std::runtime_error & refused) {
-            report("field " + scene_.name(field) + " cannot be read, because " + refused.what());
+        std::expected<volume::Grid, v3d::type::Failure> read = volume::read(path, name);
+        if (!read) {
+            report("field " + scene_.name(field) + " cannot be read, because " + read.error().reason);
             gridIndex_.emplace(field.index, std::nullopt);
             return std::nullopt;
         }
+        held = boost::make_shared<const volume::Grid>(std::move(*read));
         if (cache_ != nullptr) {
             cache_->grids_.insert_or_assign(field.index, held);
         }

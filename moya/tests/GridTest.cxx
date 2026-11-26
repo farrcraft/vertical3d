@@ -14,12 +14,18 @@
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
+#include <api/type/Failure.h>
+#include <moya/libmoya/volume/Grid.h>
+
 #include <openvdb/openvdb.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/filesystem.hpp>
 #include <boost/test/unit_test.hpp>
+
+namespace volume = v3d::moya::volume;
 
 namespace {
 
@@ -99,6 +105,35 @@ BOOST_AUTO_TEST_CASE(moya_grid_a_converted_grid_holds_the_same_values_and_its_mo
         }
     }
     BOOST_TEST(nano->tree().root().maximum() == kMost);
+}
+
+// a file that cannot be read, one with no grid of the name, and a grid that is not of floats each
+// give why there is no grid
+BOOST_AUTO_TEST_CASE(moya_grid_a_grid_that_cannot_be_read_gives_why_test) {
+    const std::string path = (boost::filesystem::temp_directory_path() / "v3d_moya_grid_refused.vdb").string();
+    {
+        const openvdb::Vec3SGrid::Ptr velocity = openvdb::Vec3SGrid::create();
+        velocity->setName("velocity");
+        openvdb::io::File file(path);
+        file.write({ ramp(), velocity });
+        file.close();
+    }
+    const std::string missing = (boost::filesystem::temp_directory_path() / "v3d_moya_grid_absent.vdb").string();
+    boost::filesystem::remove(missing);
+
+    const std::expected<volume::Grid, v3d::type::Failure> absent = volume::read(missing, "density");
+    const std::expected<volume::Grid, v3d::type::Failure> unnamed = volume::read(path, "heat");
+    const std::expected<volume::Grid, v3d::type::Failure> vectors = volume::read(path, "velocity");
+    const std::expected<volume::Grid, v3d::type::Failure> density = volume::read(path, "density");
+    boost::filesystem::remove(path);
+
+    BOOST_TEST_REQUIRE(!absent.has_value());
+    BOOST_TEST(absent.error().reason.find(missing + " cannot be read") != std::string::npos, absent.error().reason);
+    BOOST_TEST_REQUIRE(!unnamed.has_value());
+    BOOST_TEST(unnamed.error().reason == path + " holds no grid named heat");
+    BOOST_TEST_REQUIRE(!vectors.has_value());
+    BOOST_TEST(vectors.error().reason.find("grid velocity of " + path + " holds vec3s values, not floats") != std::string::npos, vectors.error().reason);
+    BOOST_TEST(density.has_value());
 }
 
 };  // namespace
