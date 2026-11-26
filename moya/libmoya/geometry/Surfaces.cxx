@@ -6,6 +6,7 @@
 #include <moya/libmoya/geometry/Surfaces.h>
 
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Inputs.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
@@ -25,8 +26,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <map>
-#include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -47,23 +46,18 @@ boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::v
 }
 
 /** Every primvar's values, with each colour converted into ACEScg from the space it names. **/
-std::vector<float> convertedValues(const Prototypes & prototypes, const colour::Config & config) {
+std::vector<float> convertedValues(const Prototypes & prototypes, colour::Inputs & inputs) {
     std::vector<float> out = prototypes.primvarValues;
-    std::map<std::string, colour::Transform> transforms;
     for (std::size_t i = 0; i < prototypes.primvars.size(); ++i) {
         const kernel::surface::Primvar & primvar = prototypes.primvars[i];
         if (!prototypes.primvarSpaces[i]) {
             continue;
         }
-        const std::string & space = *prototypes.primvarSpaces[i];
-        auto found = transforms.find(space);
-        if (found == transforms.end()) {
-            found = transforms.emplace(space, config.input(space)).first;
-        }
+        const colour::Transform & transform = inputs.from(*prototypes.primvarSpaces[i]);
         // a primvar's values run up to the next one's first
         const std::size_t end = i + 1 < prototypes.primvars.size() ? prototypes.primvars[i + 1].first : out.size();
         for (std::size_t at = primvar.first; at + 3 <= end; at += 3) {
-            const glm::vec3 converted = found->second.apply(glm::vec3 { out[at], out[at + 1], out[at + 2] });
+            const glm::vec3 converted = transform.apply(glm::vec3 { out[at], out[at + 1], out[at + 2] });
             out[at] = converted.x;
             out[at + 1] = converted.y;
             out[at + 2] = converted.z;
@@ -117,7 +111,8 @@ Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const
     keys_ = uploaded(device, keys);
     instances_ = uploaded(device, instances);
     byId_ = uploaded(device, byId);
-    const ConvertedMaterials converted = ConvertedMaterials::of(prototypes, config);
+    colour::Inputs inputs(config);
+    const ConvertedMaterials converted = ConvertedMaterials::of(prototypes, inputs);
     materials_ = uploaded(device, converted.materials);
     for (const Instance & instance : prototypes.instances) {
         media_ = media_ || (instance.material < converted.materials.size() && converted.materials[instance.material].encloses());
@@ -125,7 +120,8 @@ Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const
     instructions_ = uploaded(device, prototypes.instructions);
     programValues_ = uploaded(device, converted.programValues);
     primvars_ = uploaded(device, prototypes.primvars);
-    values_ = uploaded(device, convertedValues(prototypes, config));
+    values_ = uploaded(device, convertedValues(prototypes, inputs));
+    notes_ = inputs.notes();
 }
 
 kernel::surface::Surfaces Surfaces::view() const {

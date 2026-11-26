@@ -13,9 +13,9 @@ only `Config.cxx` and the headers in `colour/internal/` include it.
   `ocio://cg-config-v4.0.0_aces-v2.0_ocio-v2.5`, which OpenColorIO compiles in. No configuration
   file ships. The name is pinned to one version, so a newer OpenColorIO does not change a
   picture.
-- **A path gives another configuration**, from a file or by another built-in `ocio://` name. A
-  configuration that cannot be read, or that fails OpenColorIO's validation, throws
-  `std::runtime_error`.
+- **`Config::open(path)` gives another configuration**, from a file or by another built-in
+  `ocio://` name. It returns why a configuration cannot be used: it cannot be read, it fails
+  OpenColorIO's validation, or its working space cannot reach ACEScg.
 - **The working space is the `scene_linear` role.** `workingSpace()` gives its name, ACEScg in the
   built-in configuration, and `workingInteropId()` its Color Interop Forum ID, `lin_ap1_scene`.
 
@@ -25,19 +25,29 @@ Background: [ADR-0198](../adr/offline/0198-offline-the-working-space-is-opencolo
 
 The film holds the beauty in ACEScg, and the RGB-to-spectrum table takes ACEScg, whatever the
 working space. Every conversion is to or from ACEScg, through the configuration's interchange
-roles, `aces_interchange` or `cie_xyz_d65_interchange`. A configuration without either can name
-colours but cannot reach ACEScg, and a conversion from it throws `std::runtime_error`.
+roles, `aces_interchange` or `cie_xyz_d65_interchange`. Without either, OpenColorIO reaches
+ACEScg only when it recognises one of the configuration's spaces for itself. A configuration
+whose working space reaches ACEScg neither way is refused by `open()`, so the working space of a
+configuration that opened always converts.
 
 - **`input(space)`** converts a colour named in a space into ACEScg, before its spectrum is
-  found. An empty name is the working space, so an untagged colour is read in it. A space the
-  configuration lacks throws `std::runtime_error`.
+  found. An empty name is the working space, so an untagged colour is read in it. It returns why
+  a space the configuration lacks cannot be converted. `working()` is the working space's
+  conversion.
+- **A colour in a space the configuration lacks is read in the working space.** `colour::Inputs`
+  makes each space's conversion once, gives the working space's for one the configuration lacks,
+  and notes why, once for each such space. A material's colours, colour primvars and lights
+  convert through it. A render logs the notes and goes on. A light's texture in such a space is
+  read in the working space too, and reported.
 - **`output()`** converts the film's ACEScg into the working space. An output written in the
   working space goes through it, and names the working space's ID in its header.
 - **`display(display, view)`** converts the film's ACEScg into the working space, then through a
   display's view, for an 8-bit picture or the editor's render view. `defaultDisplay()` and
   `defaultView(display)` give the configuration's defaults: the sRGB display through ACES 2.0's
-  SDR 100-nit Rec. 709 view, in the built-in configuration. A display or view the configuration
-  lacks throws `std::runtime_error`.
+  SDR 100-nit Rec. 709 view, in the built-in configuration. It returns why the configuration
+  cannot show a display or a view it lacks. A session's `show()` returns that failure and keeps
+  the pictures as they were, and a PNG output's write returns it.
+- **`data(space)`** says whether a space holds data, or returns that the configuration lacks it.
 
 ## Transforms
 

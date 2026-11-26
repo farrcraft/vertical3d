@@ -5,7 +5,7 @@
 
 #include <moya/libmoya/light/internal/Making.h>
 
-#include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Inputs.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Motion.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -144,14 +144,14 @@ bool normalised(const scene::Scene & scene, const scene::Handle & handle) {
  * What every light emits, before its size: its colour in ACEScg, its intensity times two to its
  * exposure, and its colour temperature.
  **/
-kernel::light::Light emitter(const scene::Scene & scene, const scene::Handle & handle, const colour::Config & config) {
+kernel::light::Light emitter(const scene::Scene & scene, const scene::Handle & handle, colour::Inputs & inputs) {
     const auto number = [&](const char * name) {
         return scene.value(handle, name).floatArray().front();
     };
     kernel::light::Light out;
     const scene::Value & colour = scene.value(handle, "colour");
     const std::vector<float> & floats = colour.floatArray();
-    out.colour = config.input(colour.space()).apply(glm::vec3 { floats[0], floats[1], floats[2] });
+    out.colour = inputs.from(colour.space()).apply(glm::vec3 { floats[0], floats[1], floats[2] });
     out.scale = number("intensity") * std::exp2(number("exposure"));
     if (scene.value(handle, "enableColorTemperature").integerArray().front() != 0) {
         const Planckian radiator = planckian(number("colorTemperature"));
@@ -173,12 +173,12 @@ void cone(const scene::Scene & scene, const scene::Handle & handle, kernel::ligh
  * stands when the shutter opens.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the instance, then the area
-kernel::light::Light withShape(const scene::Scene & scene, const scene::Handle & handle, std::uint32_t id, float size, const colour::Config & config) {
+kernel::light::Light withShape(const scene::Scene & scene, const scene::Handle & handle, std::uint32_t id, float size, colour::Inputs & inputs) {
     const std::string & kind = scene.schema().kind(handle.kind).name;
     const auto number = [&](const char * name) {
         return scene.value(handle, name).floatArray().front();
     };
-    kernel::light::Light out = emitter(scene, handle, config);
+    kernel::light::Light out = emitter(scene, handle, inputs);
     out.id = id;
     if (normalised(scene, handle) && size > 0.0F) {
         out.scale /= size;
@@ -218,13 +218,13 @@ geometry::Instance placement(const scene::Scene & scene, const scene::Handle & h
  * Its size is its area in the world as it stands when the shutter opens, weighed by its texture's
  * average where it has one, since a texture shines by its texels.
  **/
-Made shapedLight(const scene::Scene & scene, const geometry::Prototypes & prototypes, const geometry::ShapedLight & shaped, const colour::Config & config,
+Made shapedLight(const scene::Scene & scene, const geometry::Prototypes & prototypes, const geometry::ShapedLight & shaped, colour::Inputs & inputs,
     Textures & textures, Profiles & profiles) {
     const geometry::Instance & instance = prototypes.instances[shaped.instance];
     const std::string & kind = scene.schema().kind(shaped.handle.kind).name;
     const float size = area(scene, shaped.handle, kind, glm::mat3(geometry::transformAt(instance, prototypes.open)));
     Made out { .handle = shaped.handle };
-    out.light = withShape(scene, shaped.handle, instance.id, size, config);
+    out.light = withShape(scene, shaped.handle, instance.id, size, inputs);
     out.light.profile = profileOf(scene, shaped.handle, profiles);
     out.shaping = shapingOf(out.light, profiles);
     out.size = size;
@@ -241,10 +241,10 @@ Made shapedLight(const scene::Scene & scene, const geometry::Prototypes & protot
  * Its radiant intensity is the sphere's it stands for, L pi r^2, which is L A / 4 for the area A
  * of that sphere in the world. With normalize, it is a quarter of its emission.
  **/
-Made pointLight(const scene::Scene & scene, const scene::Handle & handle, float open, const colour::Config & config, Profiles & profiles) {
+Made pointLight(const scene::Scene & scene, const scene::Handle & handle, float open, colour::Inputs & inputs, Profiles & profiles) {
     const float size = area(scene, handle, "sphereLight", glm::mat3(geometry::transformAt(placement(scene, handle), open)));
     Made out { .handle = handle };
-    out.light = emitter(scene, handle, config);
+    out.light = emitter(scene, handle, inputs);
     out.light.id = kernel::geometry::kNoPrimitive;
     out.light.shape = kernel::light::Shape::Point;
     out.light.size = glm::vec2 { 0.0F };
@@ -257,9 +257,9 @@ Made pointLight(const scene::Scene & scene, const scene::Handle & handle, float 
 }
 
 /** Its half angle is held to a half turn. **/
-Made distantLight(const scene::Scene & scene, const scene::Handle & handle, const colour::Config & config) {
+Made distantLight(const scene::Scene & scene, const scene::Handle & handle, colour::Inputs & inputs) {
     Made out { .handle = handle };
-    out.light = emitter(scene, handle, config);
+    out.light = emitter(scene, handle, inputs);
     const float half = std::fmin(0.5F * glm::radians(heldTo(scene, handle, "angle", 0.0F, kWholeTurn)), kPi);
     out.light.id = kernel::geometry::kNoPrimitive;
     out.light.shape = kernel::light::Shape::Distant;
@@ -276,9 +276,9 @@ Made distantLight(const scene::Scene & scene, const scene::Handle & handle, cons
  * nothing. Its size is the integral of its image's luminance over the sphere, or the sphere's
  * solid angle with no image.
  **/
-Made domeLight(const scene::Scene & scene, const scene::Handle & handle, const colour::Config & config, Textures & textures) {
+Made domeLight(const scene::Scene & scene, const scene::Handle & handle, colour::Inputs & inputs, Textures & textures) {
     Made out { .handle = handle };
-    out.light = emitter(scene, handle, config);
+    out.light = emitter(scene, handle, inputs);
     out.light.id = kernel::geometry::kNoPrimitive;
     out.light.shape = kernel::light::Shape::Dome;
     out.light.camera = scene.value(handle, "camera").integerArray().front() != 0;
@@ -304,9 +304,9 @@ Made domeLight(const scene::Scene & scene, const scene::Handle & handle, const c
 }
 
 /** Camera rays see it while its camera is 1. **/
-Made meshLight(const scene::Scene & scene, const scene::Handle & handle, const colour::Config & config) {
+Made meshLight(const scene::Scene & scene, const scene::Handle & handle, colour::Inputs & inputs) {
     Made out { .handle = handle };
-    out.light = emitter(scene, handle, config);
+    out.light = emitter(scene, handle, inputs);
     out.light.camera = scene.value(handle, "camera").integerArray().front() != 0;
     out.normalise = normalised(scene, handle);
     return out;

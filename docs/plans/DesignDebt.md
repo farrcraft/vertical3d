@@ -682,6 +682,17 @@ material compiled with no libraries is diffuse, encloses no medium and does not 
 the reason in its report, as before, and geometry no longer catches a throw for it.
 `readDocument()` returns MaterialX's reason a document cannot be read.
 
+colour is done: `Config::open()` returns why a configuration cannot be used, and refuses one whose
+working space cannot reach ACEScg, so `working()` never fails. `input()`, `display()` and `data()`
+return the failure. The owner chose that a colour in a space the configuration lacks is read in the
+working space and reported, where it ended the render. An image that cannot be read gives its node's
+default the same way. `colour::Inputs` makes each space's conversion once and notes such a space,
+replacing the copies of that cache in the surfaces and the materials. The surfaces, the materials
+and the lights convert through it, and the session logs the notes. A light's texture in such a space
+is read the same way. A session's `show()` and a PNG output's write return a display the
+configuration cannot show, and the editor reports it. `output::readExr()` returns its failure too,
+which output's part missed.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

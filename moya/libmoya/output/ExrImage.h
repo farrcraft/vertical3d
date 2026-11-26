@@ -5,7 +5,10 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -34,8 +37,8 @@ struct ExrImage {
  * from its top left. A channel the file lacks reads as zero, and a file of Y alone as grey.
  *
  * @param path the file, as UTF-8
- * @throws std::exception, from OpenEXR, when the file cannot be read
+ * @return the image, or OpenEXR's reason the file cannot be read
  **/
-ExrImage readExr(const std::string & path);
+[[nodiscard]] std::expected<ExrImage, v3d::type::Failure> readExr(const std::string & path);
 
 };  // namespace v3d::moya::output

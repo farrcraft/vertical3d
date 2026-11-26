@@ -110,7 +110,7 @@ BOOST_AUTO_TEST_CASE(moya_checkpoint_opens_as_a_picture_test) {
     const std::string path = sandbox.file("render.checkpoint.exr");
     const film::State written = stateOf();
     BOOST_TEST_REQUIRE(output::writeCheckpoint(path, written, kFingerprint).has_value());
-    const output::ExrImage image = output::readExr(path);
+    const output::ExrImage image = output::readExr(path).value();
     BOOST_TEST(image.width == 3U);
     BOOST_TEST(image.height == 2U);
     BOOST_TEST(image.texels[4].x == written.sums[std::size_t { 4 } * written.stored]);

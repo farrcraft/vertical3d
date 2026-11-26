@@ -291,7 +291,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_an_output_writes_over_the_options_background_t
     const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_moya_outputs_background.exr";
     second.file = file.string();
     BOOST_TEST_REQUIRE(output::write(second, picture, colour::Config(), {}).has_value());
-    const output::ExrImage image = output::readExr(file.string());
+    const output::ExrImage image = output::readExr(file.string()).value();
     boost::filesystem::remove(file);
     // the scene is empty and unlit, so every pixel is the background
     BOOST_TEST_REQUIRE(image.texels.size() == static_cast<std::size_t>(kSide) * kSide);

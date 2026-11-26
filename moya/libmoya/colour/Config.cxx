@@ -5,13 +5,15 @@
 
 #include <moya/libmoya/colour/Config.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/colour/internal/Configuration.h>
 #include <moya/libmoya/colour/internal/Processor.h>
 #include <OpenColorIO/OpenColorIO.h>
 
-#include <stdexcept>
+#include <expected>
 #include <string>
+#include <utility>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -29,14 +31,25 @@ Transform transformOf(const ocio::ConstProcessorRcPtr & processor) {
 
 };  // namespace
 
-Config::Config() : Config(std::string(kBuiltIn)) {
+Config::Config() : config_(boost::make_shared<const internal::Configuration>(ocio::Config::CreateFromFile(std::string(kBuiltIn).c_str()))) {
 }
 
-Config::Config(const std::string & path) {
-    // OpenColorIO reads an ocio:// name as one of its built-in configurations
-    const ocio::ConstConfigRcPtr config = ocio::Config::CreateFromFile(path.c_str());
-    config->validate();
-    config_ = boost::make_shared<const internal::Configuration>(config);
+Config::Config(boost::shared_ptr<const internal::Configuration> config) : config_(std::move(config)) {
+}
+
+std::expected<Config, v3d::type::Failure> Config::open(const std::string & path) {
+    try {
+        // OpenColorIO reads an ocio:// name as one of its built-in configurations
+        const ocio::ConstConfigRcPtr config = ocio::Config::CreateFromFile(path.c_str());
+        config->validate();
+        Config out(boost::make_shared<const internal::Configuration>(config));
+        // every conversion into or out of ACEScg passes through the working space
+        static_cast<void>(out.working());
+        static_cast<void>(out.output());
+        return out;
+    } catch (const ocio::Exception & error) {
+        return v3d::type::fail("the colour configuration " + path + " cannot be used: " + error.what());
+    }
 }
 
 std::string Config::name() const {
@@ -65,17 +78,27 @@ std::string Config::spaceOf(const std::string & interopId) const {
     return {};
 }
 
-bool Config::data(const std::string & space) const {
+std::expected<bool, v3d::type::Failure> Config::data(const std::string & space) const {
     const ocio::ConstColorSpaceRcPtr found = config_->get()->getColorSpace(space.c_str());
     if (!found) {
-        throw std::runtime_error("the colour configuration has no colour space " + space);
+        return v3d::type::fail("the colour configuration has no colour space " + space);
     }
     return found->isData();
 }
 
-Transform Config::input(const std::string & space) const {
-    const std::string from = space.empty() ? workingSpace() : space;
-    return transformOf(ocio::Config::GetProcessorToBuiltinColorSpace(config_->get(), from.c_str(), kAcescg));
+std::expected<Transform, v3d::type::Failure> Config::input(const std::string & space) const {
+    if (space.empty()) {
+        return working();
+    }
+    try {
+        return transformOf(ocio::Config::GetProcessorToBuiltinColorSpace(config_->get(), space.c_str(), kAcescg));
+    } catch (const ocio::Exception & error) {
+        return v3d::type::fail("the colour space " + space + " cannot be converted: " + error.what());
+    }
+}
+
+Transform Config::working() const {
+    return transformOf(ocio::Config::GetProcessorToBuiltinColorSpace(config_->get(), workingSpace().c_str(), kAcescg));
 }
 
 Transform Config::output() const {
@@ -90,7 +113,7 @@ std::string Config::defaultView(const std::string & display) const {
     return config_->get()->getDefaultView(display.c_str());
 }
 
-Transform Config::display(const std::string & display, const std::string & view) const {
+std::expected<Transform, v3d::type::Failure> Config::display(const std::string & display, const std::string & view) const {
     // ACEScg into the working space, then the working space through the display's view
     const ocio::ConstProcessorRcPtr toWorking =
         ocio::Config::GetProcessorFromBuiltinColorSpace(kAcescg, config_->get(), workingSpace().c_str());
@@ -101,7 +124,11 @@ Transform Config::display(const std::string & display, const std::string & view)
     shown->setDisplay(display.c_str());
     shown->setView(view.c_str());
     group->appendTransform(shown);
-    return transformOf(config_->get()->getProcessor(group));
+    try {
+        return transformOf(config_->get()->getProcessor(group));
+    } catch (const ocio::Exception & error) {
+        return v3d::type::fail("the colour configuration cannot show the view " + view + " of the display " + display + ": " + error.what());
+    }
 }
 
 };  // namespace v3d::moya::colour

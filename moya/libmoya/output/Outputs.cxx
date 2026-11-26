@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/kernel/film/Combine.h>
@@ -305,7 +306,14 @@ Format formatOfFile(const std::string & file) {
 
 std::expected<void, v3d::type::Failure> write(const Output & output, const film::Snapshot & snapshot, const colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) {
-    const film::Snapshot written = output.background ? composited(snapshot, config.input(output.backgroundSpace).apply(*output.background)) : snapshot;
+    film::Snapshot written = snapshot;
+    if (output.background) {
+        const std::expected<colour::Transform, v3d::type::Failure> input = config.input(output.backgroundSpace);
+        if (!input && logger) {
+            logger->get()->warn("the background of {} is read in the working space, because {}", output.file, input.error().reason);
+        }
+        written = composited(snapshot, (input ? *input : config.working()).apply(*output.background));
+    }
     switch (output.format) {
     case Format::Exr: {
         ExrPart part { .name = "", .outputs = { std::string(kBeauty) }, .precision = output.precision, .compression = output.compression, .floats = output.floats };
@@ -325,7 +333,11 @@ std::expected<void, v3d::type::Failure> write(const Output & output, const film:
         return writeDeepExr(output.file, written, output.precision, output.compression);
     case Format::Png: {
         const std::string display = config.defaultDisplay();
-        return writePng(output.file, written, config.display(display, config.defaultView(display)));
+        const std::expected<colour::Transform, v3d::type::Failure> shown = config.display(display, config.defaultView(display));
+        if (!shown) {
+            return std::unexpected(shown.error());
+        }
+        return writePng(output.file, written, *shown);
     }
     case Format::Framebuffer:
         logger->get()->info("{} is a framebuffer, which moya has no window to show, so it is not written", output.file);

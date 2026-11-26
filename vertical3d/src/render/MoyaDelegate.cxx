@@ -7,6 +7,7 @@
 
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <moya/libmoya/integrate/Picture.h>
 #include <moya/libmoya/integrate/Pictures.h>
@@ -22,8 +23,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <mutex>
 #include <stop_token>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -165,9 +168,9 @@ bool MoyaDelegate::edit(const scene::Scene& scene, const v3d::type::camera::Prof
 /**
  **/
 void MoyaDelegate::run(const std::stop_token& stop) {
-    const auto failed = [this](const std::exception& error) {
+    const auto failed = [this](const std::string& reason) {
         // the render's thread has no caller to throw to, so a failure is reported in its status
-        logger_->get()->error("the render failed - {}", error.what());
+        logger_->get()->error("the render failed - {}", reason);
         const std::scoped_lock lock(mutex_);
         status_.state = State::Failed;
         woken_.notify_all();
@@ -185,9 +188,12 @@ void MoyaDelegate::run(const std::stop_token& stop) {
         session = &session_.emplace(*device_, retained_, logger_, colours_, checkpoints);
         applied = showing_;
         reshow_ = false;
-        session->show(picturesOf(applied));
+        if (const std::expected<void, v3d::type::Failure> shown = session->show(picturesOf(applied)); !shown) {
+            failed(shown.error().reason);
+            return;
+        }
     } catch (const std::exception& error) {
-        failed(error);
+        failed(error.what());
         return;
     }
 
@@ -210,7 +216,10 @@ void MoyaDelegate::run(const std::stop_token& stop) {
             if (reshown) {
                 const bool remade = showing.denoised != applied.denoised || showing.guides != applied.guides;
                 applied = showing;
-                session->show(picturesOf(applied));
+                if (const std::expected<void, v3d::type::Failure> shown = session->show(picturesOf(applied)); !shown) {
+                    failed(shown.error().reason);
+                    return;
+                }
                 if (remade) {
                     session->again();
                 }
@@ -220,7 +229,7 @@ void MoyaDelegate::run(const std::stop_token& stop) {
             }
             more = session->advance();
         } catch (const std::exception& error) {
-            failed(error);
+            failed(error.what());
             return;
         }
         if (more) {

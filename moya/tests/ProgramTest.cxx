@@ -4,6 +4,7 @@
  */
 
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Inputs.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/ConvertedMaterials.h>
@@ -705,9 +706,10 @@ BOOST_AUTO_TEST_CASE(moya_program_a_colour_is_converted_from_its_space_test) {
     placeSquare(scene, materialOf(scene, "tagged", surface));
 
     const colour::Config config;
-    const glm::vec3 expected = config.input(space).apply(glm::vec3 { 0.5F, 0.2F, 0.1F });
+    const glm::vec3 expected = config.input(space).value().apply(glm::vec3 { 0.5F, 0.2F, 0.1F });
     const geometry::Prototypes prototypes = geometry::gather(scene, {});
-    const geometry::ConvertedMaterials converted = geometry::ConvertedMaterials::of(prototypes, config);
+    colour::Inputs inputs(config);
+    const geometry::ConvertedMaterials converted = geometry::ConvertedMaterials::of(prototypes, inputs);
     BOOST_TEST_REQUIRE(converted.materials.size() == 1U);
     const kernel::surface::Material & made = converted.materials.front();
     BOOST_TEST(made.surface.coatColour.x == expected.x, boost::test_tools::tolerance(1.0e-5F));

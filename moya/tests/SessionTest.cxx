@@ -214,7 +214,7 @@ std::vector<std::uint8_t> inBlocks(std::uint32_t side) {
     } });
     const colour::Config config;
     const std::string display = config.defaultDisplay();
-    const std::vector<std::uint8_t> shown = output::displayed(small, config.display(display, config.defaultView(display)));
+    const std::vector<std::uint8_t> shown = output::displayed(small, config.display(display, config.defaultView(display)).value());
     const auto pixels = static_cast<std::size_t>(Staged::kSide);
     std::vector<std::uint8_t> out(pixels * pixels * 3U);
     for (std::size_t y = 0; y < pixels; ++y) {
@@ -260,7 +260,7 @@ std::vector<std::uint8_t> shownAt(const film::Snapshot & snapshot, std::uint32_t
     }
     const colour::Config config;
     const std::string display = config.defaultDisplay();
-    return output::displayed(moved, config.display(display, config.defaultView(display)));
+    return output::displayed(moved, config.display(display, config.defaultView(display)).value());
 }
 
 /** The mean distance of one picture's bytes from another's. **/
@@ -548,7 +548,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_come_before_the_last_pass_and_each_ho
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
     std::vector<integrate::Picture> pictures;
-    session.show(every(pictures));
+    BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     while (session.advance()) {
     }
     std::vector<std::uint32_t> blocks;
@@ -586,7 +586,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_count_the_whole_passes_held_test) {
     } };
     integrate::Session session(device, made.made, {}, config, checkpoints);
     std::vector<integrate::Picture> pictures;
-    session.show(every(pictures));
+    BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     // two coarse passes, then passes of one, one, two and four samples
     for (std::uint32_t i = 0; i < 6U; ++i) {
         BOOST_TEST_REQUIRE(session.advance());
@@ -607,7 +607,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_after_an_edit_name_the_new_version_te
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
     std::vector<integrate::Picture> pictures;
-    session.show(every(pictures));
+    BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     for (std::uint32_t i = 0; i < 4U; ++i) {
         BOOST_TEST_REQUIRE(session.advance());
     }
@@ -653,7 +653,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_an_edit_drops_a_coarse_pass_test) {
     integrate::Session session(device, made.made, {}, config, checkpoints);
     held = &session;
     std::vector<integrate::Picture> pictures;
-    session.show(every(pictures));
+    BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     const std::uint64_t before = made.made.version();
     BOOST_TEST_REQUIRE(session.advance());
     BOOST_TEST(said);
@@ -680,7 +680,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_end_on_a_render_that_made_none_test) 
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
     std::vector<integrate::Picture> pictures;
-    session.show(every(pictures));
+    BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     while (session.advance()) {
     }
     const film::Snapshot want = fresh({ adaptive });
@@ -689,7 +689,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_end_on_a_render_that_made_none_test) 
     BOOST_TEST(sameBytes(session.picture(), want));
     const std::string display = config.defaultDisplay();
     BOOST_TEST_REQUIRE(!pictures.empty());
-    BOOST_TEST((pictures.back().rgb == output::displayed(want, config.display(display, config.defaultView(display)))));
+    BOOST_TEST((pictures.back().rgb == output::displayed(want, config.display(display, config.defaultView(display)).value())));
 }
 
 // a session denoises the pictures whose pixels hold the samples the caller sets, and the raw
@@ -705,7 +705,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_are_denoised_from_the_samples_set_tes
         CpuDevice device;
         const colour::Config config;
         integrate::Session session(device, made.made, {}, config);
-        session.show(run == 0 ? every(runs[run]) : denoisedFrom(runs[run], 8U));
+        BOOST_TEST_REQUIRE(session.show(run == 0 ? every(runs[run]) : denoisedFrom(runs[run], 8U)).has_value());
         while (session.advance()) {
         }
     }
@@ -735,7 +735,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_a_denoised_picture_is_nearer_the_conv
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
     std::vector<integrate::Picture> pictures;
-    session.show(denoisedFrom(pictures, 4U));
+    BOOST_TEST_REQUIRE(session.show(denoisedFrom(pictures, 4U)).has_value());
     while (session.advance()) {
     }
     const auto found = std::find_if(pictures.begin(), pictures.end(), [](const integrate::Picture & each) { return each.samples == 8U; });
@@ -763,7 +763,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_the_last_is_denoised_as_a_render_is_t
         const colour::Config config;
         integrate::Session session(device, made.made, {}, config);
         std::vector<integrate::Picture> pictures;
-        session.show(denoisedFrom(pictures, 1U));
+        BOOST_TEST_REQUIRE(session.show(denoisedFrom(pictures, 1U)).has_value());
         while (session.advance()) {
         }
         const film::Snapshot want = early ? fresh({ denoising, settledEarly }) : fresh({ denoising });
@@ -794,7 +794,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_show_the_guides_test) {
             integrate::Session session(device, made.made, {}, config);
             integrate::Pictures pictures = every(runs[run]);
             pictures.guides = run == 1;
-            session.show(pictures);
+            BOOST_TEST_REQUIRE(session.show(pictures).has_value());
             while (session.advance()) {
             }
         }
@@ -832,7 +832,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_again_shows_the_latest_as_now_asked_t
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
     std::vector<integrate::Picture> pictures;
-    session.show(every(pictures));
+    BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     // nothing is made before a full pass
     session.again();
     BOOST_TEST(pictures.empty());
@@ -844,7 +844,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_again_shows_the_latest_as_now_asked_t
 
     integrate::Pictures asked = denoisedFrom(pictures, 1U);
     asked.guides = true;
-    session.show(asked);
+    BOOST_TEST_REQUIRE(session.show(asked).has_value());
     const std::size_t before = pictures.size();
     session.again();
     BOOST_TEST_REQUIRE(pictures.size() == before + 1U);

@@ -319,9 +319,35 @@ BOOST_AUTO_TEST_CASE(moya_surfaces_a_colour_is_converted_into_acescg_test) {
         glm::vec3 read { 0.0F };
         BOOST_TEST_CONTEXT("space " << space) {
             BOOST_TEST_REQUIRE(readAt(scene, towards({ 0.1F, 0.2F, 3.0F }, { 0.1F, 0.2F, 0.0F }), kernel::surface::kColour, read));
-            BOOST_TEST(glm::distance(read, config.input(space).apply(given)) <= 1.0e-5F);
+            BOOST_TEST(glm::distance(read, config.input(space).value().apply(given)) <= 1.0e-5F);
         }
     }
+}
+
+// a colour named in a space the configuration lacks is read in the working space, and the surfaces
+// note why
+BOOST_AUTO_TEST_CASE(moya_surfaces_a_space_the_configuration_lacks_is_read_in_the_working_space_test) {
+    const glm::vec3 given { 0.8F, 0.3F, 0.1F };
+    const colour::Config config;
+    scene::Scene scene(scene::kinds());
+    const scene::Handle face = square(scene, "square");
+    scene.declare(face, primvar("Cs", scene::Type::Colour, scene::Interpolation::Constant));
+    scene.set(face, "Cs", scene::Value::colours({ given }, "No Such Space"));
+    instanced(scene, "square", face, {}, glm::mat4(1.0F));
+    scene.commit();
+    scene.apply();
+
+    const kernel::geometry::Ray ray = towards({ 0.1F, 0.2F, 3.0F }, { 0.1F, 0.2F, 0.0F });
+    const geometry::Prototypes prototypes = geometry::gather(scene, {});
+    CpuDevice device;
+    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+    const geometry::Surfaces surfaces(device, prototypes, config);
+    const kernel::surface::Surfaces held = surfaces.view();
+    float value[3] {};
+    BOOST_TEST_REQUIRE(held.read(held.at(traced.nearest.front(), ray), kernel::surface::kColour, value, 3U));
+    BOOST_TEST(glm::distance(glm::vec3 { value[0], value[1], value[2] }, config.working().apply(given)) <= 1.0e-5F);
+    BOOST_TEST_REQUIRE(surfaces.notes().size() == 1U);
+    BOOST_TEST(surfaces.notes().front().find("No Such Space") != std::string::npos, surfaces.notes().front());
 }
 
 // a ray leaving a coarse sphere of smooth normals starts out on the curved surface its corners

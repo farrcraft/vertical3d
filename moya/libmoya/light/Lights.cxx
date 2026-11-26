@@ -8,6 +8,7 @@
 #include <moya/libmoya/accel/Box.h>
 #include <moya/libmoya/accel/Sweep.h>
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Inputs.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <api/log/Logger.h>
@@ -621,7 +622,9 @@ void Lights::update(const scene::Scene & scene, const geometry::Prototypes & pro
     // what the geometry emits is made from the prototypes and their materials, which such edits
     // leave as they were
     if (!quiet || stale) {
-        const std::vector<kernel::surface::Material> materials = geometry::ConvertedMaterials::of(prototypes, config_).materials;
+        // the surfaces built from the same prototypes note a colour space the configuration lacks
+        colour::Inputs inputs(config_);
+        const std::vector<kernel::surface::Material> materials = geometry::ConvertedMaterials::of(prototypes, inputs).materials;
         const std::map<std::uint32_t, scene::Handle> named = internal::meshEmitters(scene);
         std::vector<std::uint8_t> emitting = internal::emitting(prototypes, materials, named, shading);
         stale = stale || emitting != emitting_;
@@ -642,6 +645,7 @@ void Lights::update(const scene::Scene & scene, const geometry::Prototypes & pro
 
 bool Lights::make(const scene::Scene & scene, const geometry::Prototypes & prototypes) {
     std::map<std::uint32_t, internal::Made> made;
+    colour::Inputs inputs(config_);
     const auto keep = [&](const scene::Handle & handle, const auto & build) {
         const auto held = kept_->made.find(handle.index);
         if (held != kept_->made.end() && held->second.handle == handle) {
@@ -652,19 +656,22 @@ bool Lights::make(const scene::Scene & scene, const geometry::Prototypes & proto
         madeLights_.push_back(handle.index);
     };
     for (const geometry::ShapedLight & shaped : prototypes.lights) {
-        keep(shaped.handle, [&] { return internal::shapedLight(scene, prototypes, shaped, config_, kept_->read, kept_->shapes); });
+        keep(shaped.handle, [&] { return internal::shapedLight(scene, prototypes, shaped, inputs, kept_->read, kept_->shapes); });
     }
     for (const scene::Handle & handle : unshaped(scene)) {
         keep(handle, [&] {
-            return scene.schema().kind(handle.kind).name == "sphereLight" ? internal::pointLight(scene, handle, prototypes.open, config_, kept_->shapes)
-                                                                           : internal::distantLight(scene, handle, config_);
+            return scene.schema().kind(handle.kind).name == "sphereLight" ? internal::pointLight(scene, handle, prototypes.open, inputs, kept_->shapes)
+                                                                           : internal::distantLight(scene, handle, inputs);
         });
     }
     for (const scene::Handle & handle : sorted(scene.objects("domeLight"))) {
-        keep(handle, [&] { return internal::domeLight(scene, handle, config_, kept_->read); });
+        keep(handle, [&] { return internal::domeLight(scene, handle, inputs, kept_->read); });
     }
     for (const scene::Handle & handle : sorted(scene.objects("meshLight"))) {
-        keep(handle, [&] { return internal::meshLight(scene, handle, config_); });
+        keep(handle, [&] { return internal::meshLight(scene, handle, inputs); });
+    }
+    for (const std::string & note : inputs.notes()) {
+        kept_->read.report(note);
     }
     const bool changed = !madeLights_.empty() || made.size() != kept_->made.size();
     kept_->made = std::move(made);

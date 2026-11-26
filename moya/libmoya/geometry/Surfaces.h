@@ -11,6 +11,9 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 
+#include <string>
+#include <vector>
+
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::geometry {
@@ -18,21 +21,23 @@ namespace v3d::moya::geometry {
 /**
  * A scene's prototypes in a device's memory as shading reads them: every geometry in its own space
  * at each sample, the instances that place them with their keys, and the primvars shading reads.
- * A colour primvar, and a material's colour, is converted into ACEScg from the space it names.
+ * A colour primvar, and a material's colour, is converted into ACEScg from the space it names. One
+ * in a space the configuration lacks is read in the working space, and notes() says why.
  *
  * It is held apart from any device's traversal, so a hit from any traversal of the same
  * prototypes is shaded alike. It reads the device's memory, so the device outlives it.
  **/
 class Surfaces final {
  public:
-    /**
-     * @throws std::runtime_error, from OpenColorIO, when a colour primvar names a space the
-     *         configuration cannot convert into ACEScg
-     **/
     Surfaces(device::Device & device, const Prototypes & prototypes, const colour::Config & config);
 
     /** The surfaces, as kernel code reads them. **/
     kernel::surface::Surfaces view() const;
+
+    /** Why each space a colour names that the configuration lacks is read as the working one. **/
+    const std::vector<std::string> & notes() const {
+        return notes_;
+    }
 
  private:
     boost::shared_ptr<device::Buffer> points_;
@@ -54,6 +59,7 @@ class Surfaces final {
     float open_ { 0.0F };
     float close_ { 0.0F };
     bool media_ { false };
+    std::vector<std::string> notes_;
 };
 
 };  // namespace v3d::moya::geometry

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -18,6 +19,7 @@
 #include <moya/libmoya/scene/Scene.h>
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 
@@ -113,10 +115,10 @@ class Session final {
      * quality but for the last of a version, which is denoised as a batch render's beauty is.
      * Called while no thread of the session's runs.
      *
-     * @throws std::runtime_error, from OpenColorIO, when the configuration lacks the display or
-     *         the view
+     * @return nothing, or why the configuration cannot show the display's view, which leaves the
+     *         pictures as they were
      **/
-    void show(const Pictures & pictures);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> show(const Pictures & pictures);
 
     /**
      * Makes the latest picture again, as show() now asks for, without a pass. A caller that

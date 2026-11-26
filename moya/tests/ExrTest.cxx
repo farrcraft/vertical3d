@@ -267,7 +267,7 @@ BOOST_AUTO_TEST_CASE(moya_exr_an_image_reads_back_in_the_space_its_chromaticitie
     BOOST_TEST_REQUIRE(output::writeExr(ap1, written, { { .name = "", .outputs = { "beauty" }, .precision = output::Precision::Float } }, {}).has_value());
     BOOST_TEST_REQUIRE(output::writeExr(unnamed, written, { { .name = "", .outputs = { "beauty" } } }, { .colourSpace = "" }).has_value());
 
-    const output::ExrImage read = output::readExr(ap1);
+    const output::ExrImage read = output::readExr(ap1).value();
     BOOST_TEST(read.width == kWidth);
     BOOST_TEST(read.height == kHeight);
     BOOST_TEST(read.interopId == "lin_ap1_scene");
@@ -278,8 +278,10 @@ BOOST_AUTO_TEST_CASE(moya_exr_an_image_reads_back_in_the_space_its_chromaticitie
             BOOST_TEST(read.texels[i][static_cast<glm::length_t>(component)] == written.values[(i * written.stride) + component]);
         }
     }
-    BOOST_TEST(output::readExr(unnamed).interopId == "lin_rec709_scene");
-    BOOST_CHECK_THROW(output::readExr(sandbox.file("missing.exr")), std::exception);
+    BOOST_TEST(output::readExr(unnamed).value().interopId == "lin_rec709_scene");
+    const std::expected<output::ExrImage, v3d::type::Failure> missing = output::readExr(sandbox.file("missing.exr"));
+    BOOST_TEST_REQUIRE(!missing.has_value());
+    BOOST_TEST(missing.error().reason.find("cannot read " + sandbox.file("missing.exr")) == 0U, missing.error().reason);
 }
 
 // a snapshot of a window of an image takes the image as its display window, and the window's
@@ -298,7 +300,7 @@ BOOST_AUTO_TEST_CASE(moya_exr_a_window_of_an_image_is_written_at_its_place_test)
         const Imf::InputFile file(path.c_str());
         BOOST_TEST((file.header().displayWindow() == Imath::Box2i(Imath::V2i(0, 0), Imath::V2i(kWidth + 6, kHeight + 4))));
         BOOST_TEST((file.header().dataWindow() == Imath::Box2i(Imath::V2i(3, 2), Imath::V2i(kWidth + 2, kHeight + 1))));
-        const output::ExrImage image = output::readExr(path);
+        const output::ExrImage image = output::readExr(path).value();
         BOOST_TEST_REQUIRE(image.width == kWidth);
         BOOST_TEST_REQUIRE(image.height == kHeight);
         for (std::uint32_t y = 0; y < kHeight; ++y) {

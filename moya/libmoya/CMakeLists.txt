@@ -66,6 +66,7 @@ add_library("v3dlib_moya"
 
 	"colour/Transform.h" "colour/Transform.cxx"
 	"colour/Config.h" "colour/Config.cxx"
+	"colour/Inputs.h" "colour/Inputs.cxx"
 	"colour/RgbTables.h"
 	"colour/internal/Configuration.h"
 	"colour/internal/Processor.h"

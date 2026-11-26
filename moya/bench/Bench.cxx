@@ -20,6 +20,7 @@
  */
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/bench/Measured.h>
 #include <moya/bench/Rays.h>
 #include <moya/bench/Scenes.h>
@@ -57,6 +58,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <expected>
 #include <functional>
 #include <iomanip>
 #include <iostream>
@@ -367,7 +369,8 @@ std::string rebuiltOf(const integrate::Built & built) {
  * structure's build, what it rebuilt, and the milliseconds from the edit to the session's first
  * picture, which is coarse. The session samples each version to its end before the next edit.
  *
- * @throws std::runtime_error when a camera move rebuilds anything but the film
+ * @throws std::runtime_error when a camera move rebuilds anything but the film, or the built-in
+ *         configuration cannot show its default display
  **/
 void interactive(const std::function<boost::shared_ptr<scene::Scene>()> & make, const std::vector<cpu::Isa> & isas) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
@@ -378,11 +381,14 @@ void interactive(const std::function<boost::shared_ptr<scene::Scene>()> & make, 
         integrate::Session session(device, *room, logger, config);
         auto began = std::chrono::steady_clock::now();
         double first = -1.0;
-        session.show({ .shown = [&](const integrate::Picture &) {
+        const std::expected<void, v3d::type::Failure> shown = session.show({ .shown = [&](const integrate::Picture &) {
             if (first < 0.0) {
                 first = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
             }
         } });
+        if (!shown) {
+            throw std::runtime_error(shown.error().describe());
+        }
         const auto timed = [&](const std::string & name) {
             began = std::chrono::steady_clock::now();
             first = -1.0;

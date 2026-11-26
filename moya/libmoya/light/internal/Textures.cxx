@@ -6,6 +6,7 @@
 #include <moya/libmoya/light/internal/Textures.h>
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
@@ -17,7 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
+#include <expected>
 #include <map>
 #include <string>
 #include <utility>
@@ -76,14 +77,13 @@ std::uint32_t Textures::load(const std::string & path) {
     if (held != byPath_.end()) {
         return held->second;
     }
-    output::ExrImage read;
-    try {
-        read = output::readExr(path);
-    } catch (const std::exception & error) {
-        report("the light's texture " + path + " cannot be read, so it is left out: " + error.what());
+    std::expected<output::ExrImage, v3d::type::Failure> opened = output::readExr(path);
+    if (!opened) {
+        report("the light's texture " + path + " cannot be read, so it is left out: " + opened.error().reason);
         byPath_.emplace(path, kernel::geometry::kNoPrimitive);
         return kernel::geometry::kNoPrimitive;
     }
+    output::ExrImage & read = *opened;
     const std::string space = config_.spaceOf(read.interopId.empty() ? output::kLinearIds[output::kRec709] : read.interopId);
     if (read.interopId.empty()) {
         report("the light's texture " + path + " has chromaticities of no space moya knows, so it is read as linear Rec. 709");
@@ -93,7 +93,11 @@ std::uint32_t Textures::load(const std::string & path) {
     image.width = read.width;
     image.height = read.height;
     if (!read.texels.empty()) {
-        config_.input(space).apply(&read.texels.front().x, read.texels.size(), 3);
+        const std::expected<colour::Transform, v3d::type::Failure> input = config_.input(space);
+        if (!input) {
+            report("the light's texture " + path + " is read in the working space, because " + input.error().reason);
+        }
+        (input ? *input : config_.working()).apply(&read.texels.front().x, read.texels.size(), 3);
     }
     texels_.insert(texels_.end(), read.texels.begin(), read.texels.end());
     const auto place = static_cast<std::uint32_t>(images_.size());

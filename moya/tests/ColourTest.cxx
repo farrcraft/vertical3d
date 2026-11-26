@@ -3,12 +3,14 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Inputs.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <OpenColorIO/OpenColorIO.h>
 
+#include <expected>
 #include <fstream>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -53,7 +55,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_the_built_in_working_space_is_acescg_test) {
 // the film's ACEScg is the built-in working space, so its display transform is OpenColorIO's own
 // from ACEScg to the display and view
 BOOST_AUTO_TEST_CASE(moya_colour_a_working_space_value_through_the_srgb_view_is_opencolorios_answer_test) {
-    const colour::Transform display = colour::Config().display(kSrgb, kSdr);
+    const colour::Transform display = colour::Config().display(kSrgb, kSdr).value();
     const ocio::ConstConfigRcPtr config = builtIn();
     const ocio::ConstProcessorRcPtr own = config->getProcessor("ACEScg", kSrgb, kSdr, ocio::TRANSFORM_DIR_FORWARD);
     for (const glm::vec3 & rgb : kColours) {
@@ -69,7 +71,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_a_working_space_value_through_the_srgb_view_is_
 // ACEScg (0.6131, 0.0701, 0.0206) under Bradford adaptation
 BOOST_AUTO_TEST_CASE(moya_colour_an_srgb_input_converts_to_the_configurations_acescg_test) {
     const colour::Config config;
-    const colour::Transform srgb = config.input("sRGB Encoded Rec.709 (sRGB)");
+    const colour::Transform srgb = config.input("sRGB Encoded Rec.709 (sRGB)").value();
     const ocio::ConstProcessorRcPtr own = builtIn()->getProcessor("sRGB Encoded Rec.709 (sRGB)", "ACEScg");
     for (const glm::vec3 & rgb : kColours) {
         const glm::vec3 ours = srgb.apply(rgb);
@@ -79,7 +81,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_an_srgb_input_converts_to_the_configurations_ac
         }
     }
     const glm::vec3 white = srgb.apply(glm::vec3(1.0F));
-    const glm::vec3 red = config.input("Linear Rec.709 (sRGB)").apply({ 1.0F, 0.0F, 0.0F });
+    const glm::vec3 red = config.input("Linear Rec.709 (sRGB)").value().apply({ 1.0F, 0.0F, 0.0F });
     for (int i = 0; i < 3; ++i) {
         BOOST_TEST(white[i] == 1.0F, boost::test_tools::tolerance(0.0002F));
     }
@@ -91,7 +93,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_an_srgb_input_converts_to_the_configurations_ac
 BOOST_AUTO_TEST_CASE(moya_colour_an_untagged_colour_is_in_the_working_space_test) {
     const colour::Config config;
     for (const glm::vec3 & rgb : kColours) {
-        const glm::vec3 untagged = config.input("").apply(rgb);
+        const glm::vec3 untagged = config.input("").value().apply(rgb);
         const glm::vec3 output = config.output().apply(rgb);
         for (int i = 0; i < 3; ++i) {
             BOOST_TEST(untagged[i] == rgb[i], boost::test_tools::tolerance(0.00001F));
@@ -110,10 +112,10 @@ BOOST_AUTO_TEST_CASE(moya_colour_another_working_space_converts_outputs_and_inpu
         std::ofstream file(path);
         edited->serialize(file);
     }
-    const colour::Config config(path);
+    const colour::Config config = colour::Config::open(path).value();
     BOOST_TEST(config.workingSpace() == "Linear Rec.709 (sRGB)");
     BOOST_TEST(config.workingInteropId() == "lin_rec709_scene");
-    const glm::vec3 red = config.input("").apply({ 1.0F, 0.0F, 0.0F });
+    const glm::vec3 red = config.input("").value().apply({ 1.0F, 0.0F, 0.0F });
     BOOST_TEST(red.r == 0.6131F, boost::test_tools::tolerance(0.001F));
     const glm::vec3 back = config.output().apply(red);
     BOOST_TEST(back.r == 1.0F, boost::test_tools::tolerance(0.0001F));
@@ -129,11 +131,59 @@ BOOST_AUTO_TEST_CASE(moya_colour_another_working_space_converts_outputs_and_inpu
     boost::filesystem::remove(path);
 }
 
+// a space, a view or a data space the configuration lacks, and a configuration that cannot be
+// read, each give why
 BOOST_AUTO_TEST_CASE(moya_colour_refuses_what_the_configuration_lacks_test) {
     const colour::Config config;
-    BOOST_CHECK_THROW(config.input("No Such Space"), std::runtime_error);
-    BOOST_CHECK_THROW(config.display(kSrgb, "No Such View"), std::runtime_error);
-    BOOST_CHECK_THROW(colour::Config("no-such-config.ocio"), std::runtime_error);
+    const std::expected<colour::Transform, v3d::type::Failure> space = config.input("No Such Space");
+    BOOST_TEST_REQUIRE(!space.has_value());
+    BOOST_TEST(space.error().reason.find("the colour space No Such Space cannot be converted") == 0U, space.error().reason);
+    const std::expected<colour::Transform, v3d::type::Failure> view = config.display(kSrgb, "No Such View");
+    BOOST_TEST_REQUIRE(!view.has_value());
+    BOOST_TEST(view.error().reason.find("cannot show the view No Such View") != std::string::npos, view.error().reason);
+    const std::expected<bool, v3d::type::Failure> data = config.data("No Such Space");
+    BOOST_TEST_REQUIRE(!data.has_value());
+    BOOST_TEST(data.error().reason == "the colour configuration has no colour space No Such Space");
+    const std::expected<colour::Config, v3d::type::Failure> unread = colour::Config::open("no-such-config.ocio");
+    BOOST_TEST_REQUIRE(!unread.has_value());
+    BOOST_TEST(unread.error().reason.find("the colour configuration no-such-config.ocio cannot be used") == 0U, unread.error().reason);
+}
+
+// a configuration whose working space reaches ACEScg through no interchange role, and which holds
+// no space OpenColorIO recognises on its own, is refused when it opens, so every configuration
+// that opens converts its working space
+BOOST_AUTO_TEST_CASE(moya_colour_a_configuration_with_no_interchange_role_is_refused_test) {
+    const ocio::ConfigRcPtr edited = ocio::Config::CreateRaw()->createEditableCopy();
+    const ocio::ColorSpaceRcPtr odd = ocio::ColorSpace::Create();
+    odd->setName("odd");
+    const ocio::MatrixTransformRcPtr scaled = ocio::MatrixTransform::Create();
+    const double matrix[16] = { 0.3, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0, 1.0 };
+    scaled->setMatrix(matrix);
+    odd->setTransform(scaled, ocio::COLORSPACE_DIR_TO_REFERENCE);
+    edited->addColorSpace(odd);
+    edited->setRole(ocio::ROLE_SCENE_LINEAR, "odd");
+    const std::string path = (boost::filesystem::temp_directory_path() / "v3d_colour_no_interchange.ocio").string();
+    {
+        std::ofstream file(path);
+        edited->serialize(file);
+    }
+    const std::expected<colour::Config, v3d::type::Failure> opened = colour::Config::open(path);
+    boost::filesystem::remove(path);
+    BOOST_TEST_REQUIRE(!opened.has_value());
+    BOOST_TEST(opened.error().reason.find("cannot be used") != std::string::npos, opened.error().reason);
+}
+
+// a colour in a space the configuration lacks is read in the working space, and noted once
+BOOST_AUTO_TEST_CASE(moya_colour_a_space_the_configuration_lacks_is_read_in_the_working_space_test) {
+    const colour::Config config;
+    colour::Inputs inputs(config);
+    const glm::vec3 rgb { 0.8F, 0.3F, 0.1F };
+    BOOST_TEST(glm::distance(inputs.from("No Such Space").apply(rgb), config.working().apply(rgb)) == 0.0F);
+    BOOST_TEST(glm::distance(inputs.from("No Such Space").apply(rgb), config.working().apply(rgb)) == 0.0F);
+    BOOST_TEST(glm::distance(inputs.from("Linear Rec.709 (sRGB)").apply(rgb), config.input("Linear Rec.709 (sRGB)").value().apply(rgb)) == 0.0F);
+    BOOST_TEST_REQUIRE(inputs.notes().size() == 1U);
+    BOOST_TEST(inputs.notes().front().find("No Such Space") != std::string::npos, inputs.notes().front());
+    BOOST_TEST(inputs.notes().front().find("so its colours are read in the working space") != std::string::npos, inputs.notes().front());
 }
 
 // a space is found by its Color Interop Forum ID, and an ID no space has finds nothing
@@ -141,7 +191,8 @@ BOOST_AUTO_TEST_CASE(moya_colour_a_space_is_found_by_its_interop_id_test) {
     const colour::Config config;
     const std::string rec709 = config.spaceOf("lin_rec709_scene");
     BOOST_TEST(!rec709.empty());
-    BOOST_TEST(glm::distance(config.input(rec709).apply(glm::vec3 { 0.8F, 0.3F, 0.1F }), config.input("Linear Rec.709 (sRGB)").apply(glm::vec3 { 0.8F, 0.3F, 0.1F })) <= 1.0e-6F);
+    const glm::vec3 rgb { 0.8F, 0.3F, 0.1F };
+    BOOST_TEST(glm::distance(config.input(rec709).value().apply(rgb), config.input("Linear Rec.709 (sRGB)").value().apply(rgb)) <= 1.0e-6F);
     BOOST_TEST(config.spaceOf("no_such_space").empty());
 }
 

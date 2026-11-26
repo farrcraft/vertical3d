@@ -182,7 +182,7 @@ std::string scratch(const std::string & name) {
 BOOST_AUTO_TEST_CASE(moya_output_a_displayed_value_is_clamped_rounded_and_never_nan_test) {
     const film::Snapshot snapshot { .resolution = { 2, 1 }, .passes = 1, .stride = 4, .channels = {},
         .offsets = {}, .values = { -1.0F, 2.0F, std::nanf(""), 9.0F, 0.5F, 0.25F, 1.0F, 9.0F }, .errors = {} };
-    const std::vector<std::uint8_t> bytes = output::displayed(snapshot, v3d::moya::colour::Config().input("ACEScg"));
+    const std::vector<std::uint8_t> bytes = output::displayed(snapshot, v3d::moya::colour::Config().input("ACEScg").value());
     BOOST_TEST(bytes == std::vector<std::uint8_t>({ 0, 255, 0, 128, 64, 255 }), boost::test_tools::per_element());
 }
 
@@ -192,7 +192,7 @@ BOOST_AUTO_TEST_CASE(moya_output_a_displayed_value_is_clamped_rounded_and_never_
 BOOST_AUTO_TEST_CASE(moya_foundation_a_colour_chart_renders_its_reference_test) {
     const v3d::moya::colour::Config config;
     const std::string display = config.defaultDisplay();
-    const std::vector<std::uint8_t> bytes = output::displayed(rendered(0), config.display(display, config.defaultView(display)));
+    const std::vector<std::uint8_t> bytes = output::displayed(rendered(0), config.display(display, config.defaultView(display)).value());
     const auto image = boost::make_shared<v3d::image::Image>(glm::uvec2(kWidth, kHeight), 24);
     std::memcpy(image->data(), bytes.data(), bytes.size());
     const boost::shared_ptr<v3d::image::Image> committed = v3d::image::Factory().read(kReference).value_or(nullptr);
@@ -251,7 +251,7 @@ BOOST_AUTO_TEST_CASE(moya_foundation_one_thread_and_every_thread_write_the_same_
     const std::string directory = scratch("threads");
     const v3d::moya::colour::Config config;
     const std::string display = config.defaultDisplay();
-    const v3d::moya::colour::Transform shown = config.display(display, config.defaultView(display));
+    const v3d::moya::colour::Transform shown = config.display(display, config.defaultView(display)).value();
     const film::Snapshot one = rendered(1);
     const film::Snapshot every = rendered(0);
     writeExr(directory + "/one.exr", one, config);

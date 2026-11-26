@@ -149,17 +149,18 @@ std::expected<internal::Picture, v3d::type::Failure> readOtherPicture(const std:
     return out;
 }
 
-/**
- * The colour space a picture is read in, or empty when its values are data. It throws what
- * OpenColorIO throws for a space the configuration lacks.
- **/
+/** The colour space a picture is read in, or empty when its values are data. **/
 std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture & picture, const std::string & path, const Making & making, const colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) {
     if (making.data) {
         return {};
     }
     if (!making.colourSpace.empty()) {
-        return config.data(making.colourSpace) ? std::string() : making.colourSpace;
+        const std::expected<bool, v3d::type::Failure> data = config.data(making.colourSpace);
+        if (!data) {
+            return std::unexpected(data.error());
+        }
+        return *data ? std::string() : making.colourSpace;
     }
     std::string id = picture.exr ? picture.interopId : std::string(kSrgb);
     if (id.empty()) {
@@ -404,21 +405,20 @@ std::expected<void, v3d::type::Failure> make(const std::string & picture, const 
     if (read.level.width == 0U || read.level.height == 0U) {
         return v3d::type::fail(picture + " holds no texels");
     }
-    bool colour = false;
-    try {
-        const std::expected<std::string, v3d::type::Failure> space = spaceOf(read, picture, making, config, logger);
-        if (!space) {
-            return std::unexpected(space.error());
+    const std::expected<std::string, v3d::type::Failure> space = spaceOf(read, picture, making, config, logger);
+    if (!space) {
+        return v3d::type::fail(picture + " cannot be read in its colour space: " + space.error().reason);
+    }
+    const bool colour = !space->empty();
+    if (colour) {
+        const std::expected<colour::Transform, v3d::type::Failure> input = config.input(*space);
+        if (!input) {
+            return v3d::type::fail(picture + " cannot be read in its colour space: " + input.error().reason);
         }
-        colour = !space->empty();
-        if (colour) {
-            if (read.channels < 3U) {
-                spread(&read);
-            }
-            config.input(*space).apply(read.level.values.data(), read.level.values.size() / read.channels, read.channels);
+        if (read.channels < 3U) {
+            spread(&read);
         }
-    } catch (const std::exception & error) {
-        return v3d::type::fail(picture + " cannot be read in its colour space: " + error.what());
+        input->apply(read.level.values.data(), read.level.values.size() / read.channels, read.channels);
     }
     const std::vector<Level> levels = mipmap(read.level, read.channels, making);
 

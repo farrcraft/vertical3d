@@ -14,6 +14,7 @@
 #include <moya/libmoya/accel/Sweep.h>
 #include <moya/libmoya/camera/Camera.h>
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/denoise/Denoise.h>
 #include <moya/libmoya/denoise/Denoiser.h>
@@ -308,6 +309,11 @@ void Session::buildScene(Built * record, const std::function<double()> & lap) {
     if (record->madeSurfaces) {
         state_->surfaces.reset();
         state_->surfaces.emplace(device_, made, config_);
+        for (const std::string & note : state_->surfaces->notes()) {
+            if (logger_) {
+                logger_->get()->warn("{}", note);
+            }
+        }
     }
     record->surfaces = lap();
     if (state_->volumes) {
@@ -608,14 +614,19 @@ void Session::shown(const Picture & picture) {
     state_->pictured = std::chrono::steady_clock::now();
 }
 
-void Session::show(const Pictures & pictures) {
+std::expected<void, v3d::type::Failure> Session::show(const Pictures & pictures) {
     const std::string display = pictures.display.empty() ? config_.defaultDisplay() : pictures.display;
-    state_->display.emplace(config_.display(display, pictures.view.empty() ? config_.defaultView(display) : pictures.view));
+    const std::expected<colour::Transform, v3d::type::Failure> shown = config_.display(display, pictures.view.empty() ? config_.defaultView(display) : pictures.view);
+    if (!shown) {
+        return std::unexpected(shown.error());
+    }
+    state_->display.emplace(*shown);
     state_->pictures = pictures;
     state_->denoiser.reset();
     if (pictures.denoised) {
         state_->denoiser.emplace(logger_);
     }
+    return {};
 }
 
 void Session::again() {

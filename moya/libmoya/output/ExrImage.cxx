@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/output/ExrImage.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/internal/ExrBase.h>
 #include <moya/libmoya/output/Chromaticities.h>
 #include <Imath/ImathBox.h>
@@ -19,6 +20,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -40,9 +43,8 @@ std::string interopOf(const Imf::Header & header) {
     return linearIdOf(xy);
 }
 
-};  // namespace
-
-ExrImage readExr(const std::string & path) {
+/** An EXR file's image, read as readExr() says. It throws what OpenEXR throws. **/
+ExrImage imageOf(const std::string & path) {
     Imf::InputFile file(path.c_str());
     const Imf::Header & header = file.header();
     const Imath::Box2i & window = header.dataWindow();
@@ -69,6 +71,16 @@ ExrImage readExr(const std::string & path) {
         }
     }
     return out;
+}
+
+};  // namespace
+
+std::expected<ExrImage, v3d::type::Failure> readExr(const std::string & path) {
+    try {
+        return imageOf(path);
+    } catch (const std::exception & error) {
+        return v3d::type::fail("cannot read " + path + ": " + error.what());
+    }
 }
 
 };  // namespace v3d::moya::output

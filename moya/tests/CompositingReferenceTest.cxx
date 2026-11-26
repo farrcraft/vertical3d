@@ -285,7 +285,7 @@ void keep(const std::string & name, const Picture & picture) {
     writeReference("data_out/" + name + ".exr", picture);
     const v3d::moya::colour::Config config;
     const std::string display = config.defaultDisplay();
-    BOOST_TEST_REQUIRE(v3d::moya::output::writePng("data_out/" + name + ".png", picture.snapshot, config.display(display, config.defaultView(display))).has_value());
+    BOOST_TEST_REQUIRE(v3d::moya::output::writePng("data_out/" + name + ".png", picture.snapshot, config.display(display, config.defaultView(display)).value()).has_value());
 }
 
 /**

@@ -366,7 +366,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_colour_texture_is_converted_into_acescg_test
     BOOST_TEST(held.red.x == ap1[0][0]);
     BOOST_TEST(held.white.y == ap1[3][1]);
 
-    const v3d::moya::colour::Transform toAcescg = config.input(config.spaceOf(v3d::moya::output::kLinearIds[v3d::moya::output::kRec709]));
+    const v3d::moya::colour::Transform toAcescg = config.input(config.spaceOf(v3d::moya::output::kLinearIds[v3d::moya::output::kRec709])).value();
     const glm::vec3 red = toAcescg.apply(glm::vec3(1.0F, 0.0F, 0.0F));
     const glm::vec3 blue = toAcescg.apply(glm::vec3(0.0F, 0.0F, 1.0F));
     BOOST_REQUIRE_EQUAL(read.levels.size(), 2U);
@@ -395,7 +395,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_8_bit_image_is_read_in_srgb_test) {
     BOOST_TEST((typeOf(read.header) == Imf::HALF));
     const std::string srgb = config.spaceOf("srgb_rec709_scene");
     BOOST_REQUIRE(!srgb.empty());
-    const glm::vec3 grey = config.input(srgb).apply(glm::vec3(128.0F / 255.0F));
+    const glm::vec3 grey = config.input(srgb).value().apply(glm::vec3(128.0F / 255.0F));
     for (int channel = 0; channel < 3; ++channel) {
         BOOST_TEST(near(read.levels[0].values[6U + static_cast<std::size_t>(channel)], grey[channel], 2.0e-3F), channel);
     }

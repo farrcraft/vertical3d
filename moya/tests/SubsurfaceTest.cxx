@@ -4,6 +4,7 @@
  */
 
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Inputs.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -475,13 +476,14 @@ BOOST_AUTO_TEST_CASE(moya_subsurface_the_media_take_their_colours_in_acescg_test
     scene.commit();
     scene.apply();
     const v3d::moya::colour::Config config;
-    const geometry::ConvertedMaterials converted = geometry::ConvertedMaterials::of(geometry::gather(scene, {}), config);
+    v3d::moya::colour::Inputs inputs(config);
+    const geometry::ConvertedMaterials converted = geometry::ConvertedMaterials::of(geometry::gather(scene, {}), inputs);
     const auto skin = std::ranges::find_if(converted.materials, [](const kernel::surface::Material & material) { return material.subsurfaces != 0U; });
     BOOST_TEST_REQUIRE((skin != converted.materials.end()));
     kernel::surface::OpenPbr expected;
     expected.subsurfaceWeight = 1.0F;
-    expected.subsurfaceColour = config.input("lin_rec709").apply(red);
-    expected.transmissionColour = config.input("lin_rec709").apply(blue);
+    expected.subsurfaceColour = config.input("lin_rec709").value().apply(red);
+    expected.transmissionColour = config.input("lin_rec709").value().apply(blue);
     expected.transmissionDepth = 2.0F;
     const volume::Medium walked = volume::openpbr::walked(expected);
     const volume::Medium inside = volume::openpbr::interior(expected);

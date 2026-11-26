@@ -5,8 +5,10 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Transform.h>
 
+#include <expected>
 #include <string>
 #include <string_view>
 
@@ -38,9 +40,12 @@ class Config final {
      * A configuration from a file, or a built-in one by its ocio:// name.
      *
      * @param path the file, as UTF-8
-     * @throws std::runtime_error, from OpenColorIO, when it cannot be read or is not valid
+     * @return the configuration, or OpenColorIO's reason it cannot be read or is not valid, or
+     *         that its working space cannot reach ACEScg, through an interchange role or a space
+     *         OpenColorIO recognises. The working space of a configuration that opens therefore
+     *         always converts.
      **/
-    explicit Config(const std::string & path);
+    [[nodiscard]] static std::expected<Config, v3d::type::Failure> open(const std::string & path);
 
     /** The configuration's name. **/
     std::string name() const;
@@ -59,19 +64,22 @@ class Config final {
      * touches its values.
      *
      * @param space a colour space's name or role
-     * @throws std::runtime_error when the configuration has no such space
+     * @return whether it holds data, or that the configuration has no such space
      **/
-    bool data(const std::string & space) const;
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> data(const std::string & space) const;
 
     /**
      * Converts a colour named in a space into ACEScg, for the spectrum table. A colour that names
      * no space is in the working space.
      *
      * @param space a colour space's name or role, or empty for the working space
-     * @throws std::runtime_error, from OpenColorIO, when the configuration has no such space, or no
-     *         interchange role to reach ACEScg through
+     * @return the conversion, or OpenColorIO's reason the configuration has no such space or
+     *         cannot reach ACEScg from it
      **/
-    Transform input(const std::string & space) const;
+    [[nodiscard]] std::expected<Transform, v3d::type::Failure> input(const std::string & space) const;
+
+    /** Converts a colour in the working space into ACEScg, which never fails once opened. **/
+    Transform working() const;
 
     /** Converts the film's ACEScg into the working space, which outputs are written in. **/
     Transform output() const;
@@ -86,11 +94,14 @@ class Config final {
      * Converts the film's ACEScg to what a display shows through one of its views, such as the sRGB
      * display through ACES 2.0's SDR view, for an 8-bit picture or the editor's render view.
      *
-     * @throws std::runtime_error, from OpenColorIO, when the configuration lacks either
+     * @return the conversion, or OpenColorIO's reason the configuration lacks the display or the
+     *         view
      **/
-    Transform display(const std::string & display, const std::string & view) const;
+    [[nodiscard]] std::expected<Transform, v3d::type::Failure> display(const std::string & display, const std::string & view) const;
 
  private:
+    explicit Config(boost::shared_ptr<const internal::Configuration> config);
+
     /** The name ACEScg has in OpenColorIO's built-in configurations. **/
     static constexpr const char * kAcescg = "ACEScg";
 
