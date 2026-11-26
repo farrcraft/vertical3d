@@ -73,9 +73,10 @@ class Renderer final {
      * Load each placement's model and stand an entity for it in the registry, then fit the
      * shadow map around the ones that cast. A model several placements name is loaded once.
      *
-     * @return false when a model cannot be loaded, which is logged
+     * @return why a model could not be loaded. A model drawn without part of its file is
+     *         loaded, and its notes are logged as warnings
      **/
-    bool place(entt::registry* registry, const std::vector<Placement>& placements);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> place(entt::registry* registry, const std::vector<Placement>& placements);
 
     /**
      * Build the frame and present it.

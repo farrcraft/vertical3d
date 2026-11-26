@@ -269,7 +269,7 @@ BOOST_AUTO_TEST_CASE(a_textured_quad_is_the_texture_that_was_uploaded) {
         }
     }
     const v3d::render::realtime::resource::TextureHandle uploaded =
-        headless.context->textures()->texture(texels.data(), textureWidth, textureHeight, 4);
+        headless.context->textures()->texture(texels.data(), textureWidth, textureHeight, 4).value();
     BOOST_REQUIRE(uploaded.valid());
 
     Canvas canvas;

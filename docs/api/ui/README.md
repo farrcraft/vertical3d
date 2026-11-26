@@ -167,8 +167,9 @@ paragraph, in pixels with y downwards, through an affine `glm::mat3` into the ca
   apart.
   `paint::CurvePages` keeps the store's two arrays on the device as float textures, through three
   callbacks as `GlyphPages` does. With a context's `Textures`, create is
-  `textures->texture({ .data, .width, .height })`, update is `textures->update()` of texels, and
-  release is `textures->release()`.
+  `textures->texture({ .data, .width, .height })`, which is logged and left unset when the device
+  refuses it, as a glyph page is. Update is `textures->update()` of texels, and release is
+  `textures->release()`.
 - `CurvePages::sync()` makes an array's texture again, whole, when the array has outgrown it, and
   otherwise copies the rows the store changed. `draw()` syncs before it hands the quads to the
   canvas.
@@ -203,8 +204,13 @@ context's `Textures`:
 
 ```cpp
 GlyphPages pages(
-    [textures](const unsigned char* pixels, uint32_t side, uint32_t channels) {
-        return textures->texture(pixels, side, side, channels);
+    [textures, logger](const unsigned char* pixels, uint32_t side, uint32_t channels) {
+        const std::expected<TextureHandle, type::Failure> made = textures->texture(pixels, side, side, channels);
+        if (!made) {
+            logger->get()->warn("{}, so a page of glyphs is drawn blank", made.error().describe());
+            return TextureHandle();
+        }
+        return *made;
     },
     [textures](const TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
         uint32_t channels) {
@@ -212,6 +218,9 @@ GlyphPages pages(
     },
     [textures](const TextureHandle& page) { textures->release(page); });
 ```
+
+**A page the device refuses is drawn blank.** A page is made while text is drawn, where nothing
+can be returned, so the create callback logs why and returns an unset handle.
 
 ## Commands
 

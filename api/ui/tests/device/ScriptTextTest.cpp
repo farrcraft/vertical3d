@@ -83,7 +83,7 @@ BOOST_AUTO_TEST_CASE(each_script_is_drawn_from_the_shared_faces) {
     v3d::test::Headless headless(VK_FORMAT_R8G8B8A8_UNORM, kWidth, kHeight);
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = headless.context->textures();
     v3d::ui::paint::GlyphPages pages(
-        [textures](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels) { return textures->texture(pixels, side, side, channels); },
+        [textures](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels) { return textures->texture(pixels, side, side, channels).value(); },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
             std::uint32_t channels) {
             textures->update(page, at, { .data = pixels, .width = size.x, .height = size.y, .channels = channels });

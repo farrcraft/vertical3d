@@ -43,9 +43,9 @@ BOOST_AUTO_TEST_CASE(textures_share_a_sampler_per_spec) {
     Sampler::Spec repeating;
     repeating.address = VK_SAMPLER_ADDRESS_MODE_REPEAT;
 
-    const TextureHandle plain = headless.context->textures()->texture(texel, 1, 1, 4);
-    const TextureHandle first = headless.context->textures()->texture(texel, 1, 1, 4, repeating);
-    const TextureHandle second = headless.context->textures()->texture(texel, 1, 1, 4, repeating);
+    const TextureHandle plain = headless.context->textures()->texture(texel, 1, 1, 4).value();
+    const TextureHandle first = headless.context->textures()->texture(texel, 1, 1, 4, repeating).value();
+    const TextureHandle second = headless.context->textures()->texture(texel, 1, 1, 4, repeating).value();
 
     BOOST_TEST(samplerOf(headless, plain) == samplerOf(headless, headless.context->textures()->white()));
     BOOST_TEST(samplerOf(headless, plain) != samplerOf(headless, first));

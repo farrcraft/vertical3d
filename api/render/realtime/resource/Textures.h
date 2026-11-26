@@ -18,11 +18,13 @@
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/vulkan/pipeline/Sampler.h>
 #include <api/render/realtime/vulkan/pipeline/TextureArray.h>
+#include <api/type/Failure.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <string>
 
@@ -83,8 +85,10 @@ class Textures final {
      * @param encoding how a shader reads it back: as authored, unless the texture is lit
      * @param sampler how a shader reads the image. The default is linear and clamped to the
      *        edge. A surface meant to tile names a repeating address mode
+     * @return the texture, or why the device refused it, as when memory runs out or every slot
+     *         of the texture array is taken
      **/
-    TextureHandle texture(const boost::shared_ptr<v3d::image::Image>& image,
+    [[nodiscard]] std::expected<TextureHandle, v3d::type::Failure> texture(const boost::shared_ptr<v3d::image::Image>& image,
         vulkan::memory::TextureFactory::Encoding encoding = vulkan::memory::TextureFactory::Encoding::Display,
         const vulkan::pipeline::Sampler::Spec& sampler = vulkan::pipeline::Sampler::Spec());
 
@@ -94,8 +98,9 @@ class Textures final {
      * @param height the image's height in pixels
      * @param channels 1 for a coverage mask or a glyph atlas, 3 or 4 for colour
      * @param sampler how a shader reads the image, as above
+     * @return the texture, or why the device refused it, as above
      **/
-    TextureHandle texture(const unsigned char* pixels, uint32_t width, uint32_t height, uint32_t channels,
+    [[nodiscard]] std::expected<TextureHandle, v3d::type::Failure> texture(const unsigned char* pixels, uint32_t width, uint32_t height, uint32_t channels,
         const vulkan::pipeline::Sampler::Spec& sampler = vulkan::pipeline::Sampler::Spec());
 
     /**
@@ -119,8 +124,10 @@ class Textures final {
     /**
      * Upload floats and register them, so a draw can fetch them: four 32 bit floats a texel,
      * read as they are stored. The curves text is drawn from are kept this way.
+     *
+     * @return the texture, or why the device refused it, as above
      **/
-    TextureHandle texture(const vulkan::memory::TextureFactory::Texels& texels);
+    [[nodiscard]] std::expected<TextureHandle, v3d::type::Failure> texture(const vulkan::memory::TextureFactory::Texels& texels);
 
     /**
      * Copy floats into a region of a texture made from floats, which frames may be reading, as
@@ -274,7 +281,7 @@ class Textures final {
      * A slot for a texture just made. A texture that has none is retired through the ring, not
      * destroyed, because its upload may still be running.
      *
-     * @throw std::runtime_error if every slot is taken
+     * @throw vulkan::device::Refused if every slot is taken
      **/
     uint32_t place(const vulkan::pipeline::Texture& texture);
 

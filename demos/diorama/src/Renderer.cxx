@@ -45,6 +45,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -56,6 +57,24 @@
 #include <glm/vec4.hpp>
 
 namespace diorama {
+
+namespace {
+
+/**
+ * The texture made for a page of the sign's text. A page is made while the sign is drawn, where
+ * nothing can be returned, so a page the device refuses is logged and its glyphs are drawn
+ * blank.
+ **/
+v3d::render::realtime::resource::TextureHandle page(const v3d::log::Logger& logger,
+    const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure>& made) {
+    if (!made) {
+        logger.get()->warn("{}, so a page of the sign is drawn blank", made.error().describe());
+        return v3d::render::realtime::resource::TextureHandle();
+    }
+    return *made;
+}
+
+};  // namespace
 
 /**
  **/
@@ -103,13 +122,17 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
     // the sign's curves, and the fields its effects are drawn from, are textures on the device
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = engine_.textures();
     signText_ = boost::make_shared<v3d::ui::paint::CurveText>(v3d::ui::paint::CurvePages(
-        [textures](const float* texels, uint32_t width, uint32_t height) { return textures->texture({.data = texels, .width = width, .height = height}); },
+        [textures, logger = logger_](const float* texels, uint32_t width, uint32_t height) {
+            return page(*logger, textures->texture({.data = texels, .width = width, .height = height}));
+        },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const float* texels, const glm::uvec2& size) {
             textures->update(page, at, {.data = texels, .width = size.x, .height = size.y});
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page) { textures->release(page); }),
         v3d::ui::paint::GlyphPages(
-        [textures](const unsigned char* pixels, uint32_t side, uint32_t channels) { return textures->texture(pixels, side, side, channels); },
+        [textures, logger = logger_](const unsigned char* pixels, uint32_t side, uint32_t channels) {
+            return page(*logger, textures->texture(pixels, side, side, channels));
+        },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
             uint32_t channels) {
             textures->update(page, at, {.data = pixels, .width = size.x, .height = size.y, .channels = channels});
@@ -120,20 +143,19 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
 
 /**
  **/
-bool Renderer::place(entt::registry* registry, const std::vector<Placement>& placements) {
+std::expected<void, v3d::type::Failure> Renderer::place(entt::registry* registry, const std::vector<Placement>& placements) {
     std::map<std::string, v3d::render::realtime::resource::MeshHandle> loaded;
     for (const Placement& placement : placements) {
         if (!loaded.contains(placement.model)) {
-            try {
-                loaded[placement.model] = meshes_->load(placement.model);
-            } catch (const std::runtime_error& error) {
-                logger_->get()->error("unable to load the model {}: {}", placement.model, error.what());
-                return false;
+            std::expected<v3d::render::realtime::resource::MeshRegistry::Loaded, v3d::type::Failure> model = meshes_->load(placement.model);
+            if (!model) {
+                return std::unexpected(std::move(model.error()));
             }
-            if (meshes_->resolve(loaded[placement.model]) == nullptr) {
-                logger_->get()->error("unable to load the model {}", placement.model);
-                return false;
+            // a model drawn without part of its file is a wrong picture, and the scene goes on
+            for (const std::string& note : model->notes) {
+                logger_->get()->warn("The model {}: {}", placement.model, note);
             }
+            loaded[placement.model] = model->handle;
         }
         const entt::entity entity = registry->create();
         v3d::ecs::component::Transform transform;
@@ -144,7 +166,7 @@ bool Renderer::place(entt::registry* registry, const std::vector<Placement>& pla
             v3d::render::realtime::component::Mesh{loaded[placement.model], placement.castsShadow});
     }
     bounds_ = v3d::render::realtime::lighting::fitShadow(*registry, {}, {.margin = SHADOW_MARGIN, .meshes = meshes_.get()});
-    return true;
+    return {};
 }
 
 /**

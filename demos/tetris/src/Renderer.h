@@ -105,8 +105,10 @@ class TetrisRenderer final {
 
     /**
      * Pack the seven piece textures into one atlas and upload it.
+     *
+     * @return why the device refused the atlas
      **/
-    void loadPieces(const boost::shared_ptr<v3d::asset::Manager>& assetManager, const boost::shared_ptr<v3d::log::Logger>& logger);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> loadPieces(const boost::shared_ptr<v3d::asset::Manager>& assetManager, const boost::shared_ptr<v3d::log::Logger>& logger);
 
     /**
      * @return where the well goes in a window of the canvas's current size

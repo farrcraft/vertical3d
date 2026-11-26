@@ -11,6 +11,7 @@
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/vulkan/device/Device.h>
+#include <api/render/realtime/vulkan/device/Result.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/TextureFactory.h>
@@ -55,22 +56,31 @@ Textures::Textures(const boost::shared_ptr<vulkan::device::Device>& device,
     material_ = resources_->add(array);
 
     const unsigned char pixel[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    white_ = texture(pixel, 1, 1, 4);
+    white_ = add(factory_->create({.data = pixel, .width = 1, .height = 1, .channels = 4}, vulkan::memory::TextureFactory::Encoding::Display,
+        vulkan::pipeline::Sampler::Spec()));
 }
 
 /**
  **/
-TextureHandle Textures::texture(const boost::shared_ptr<v3d::image::Image>& image,
+std::expected<TextureHandle, v3d::type::Failure> Textures::texture(const boost::shared_ptr<v3d::image::Image>& image,
     vulkan::memory::TextureFactory::Encoding encoding, const vulkan::pipeline::Sampler::Spec& sampler) {
-    return add(factory_->create(image, encoding, sampler));
+    try {
+        return add(factory_->create(image, encoding, sampler));
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
+    }
 }
 
 /**
  **/
-TextureHandle Textures::texture(const unsigned char* pixels, uint32_t width, uint32_t height, uint32_t channels,
-    const vulkan::pipeline::Sampler::Spec& sampler) {
-    return add(factory_->create({.data = pixels, .width = width, .height = height, .channels = channels},
-        vulkan::memory::TextureFactory::Encoding::Display, sampler));
+std::expected<TextureHandle, v3d::type::Failure> Textures::texture(const unsigned char* pixels, uint32_t width, uint32_t height,
+    uint32_t channels, const vulkan::pipeline::Sampler::Spec& sampler) {
+    try {
+        return add(factory_->create({.data = pixels, .width = width, .height = height, .channels = channels},
+            vulkan::memory::TextureFactory::Encoding::Display, sampler));
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
+    }
 }
 
 /**
@@ -91,8 +101,12 @@ bool Textures::update(const TextureHandle& handle, const glm::uvec2& at, const v
 
 /**
  **/
-TextureHandle Textures::texture(const vulkan::memory::TextureFactory::Texels& texels) {
-    return add(factory_->create(texels));
+std::expected<TextureHandle, v3d::type::Failure> Textures::texture(const vulkan::memory::TextureFactory::Texels& texels) {
+    try {
+        return add(factory_->create(texels));
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
+    }
 }
 
 /**

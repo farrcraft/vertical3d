@@ -73,7 +73,7 @@ std::string middleOf(v3d::test::Headless* headless, bool behind, const std::stri
     for (std::size_t texel = 0; texel < 16; texel++) {
         image->data()[(texel * 3) + 2] = 255;
     }
-    const v3d::render::realtime::resource::TextureHandle picture = headless->context->textures()->texture(image);
+    const v3d::render::realtime::resource::TextureHandle picture = headless->context->textures()->texture(image).value();
 
     const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless->context,
         RenderTarget::Spec{ .width = size, .height = size, .colour = colourFormat, .depth = true });

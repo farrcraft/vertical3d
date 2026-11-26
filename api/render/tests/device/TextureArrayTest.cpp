@@ -38,7 +38,7 @@ const uint32_t height = 16;
  **/
 TextureHandle flat(v3d::test::Headless* headless, unsigned char red) {
     const unsigned char pixel[4] = {red, 0x00, 0x00, 0xFF};
-    return headless->context->textures()->texture(pixel, 1, 1, 4);
+    return headless->context->textures()->texture(pixel, 1, 1, 4).value();
 }
 
 /**

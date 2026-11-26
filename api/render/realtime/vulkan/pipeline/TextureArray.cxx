@@ -140,7 +140,7 @@ uint32_t TextureArray::capacity() const noexcept {
  **/
 uint32_t TextureArray::add(const VkDescriptorImageInfo& image) {
     if (free_->empty()) {
-        throw std::runtime_error("Every slot of the texture array is taken");
+        throw device::Refused("Every slot of the texture array is taken");
     }
     const uint32_t slot = free_->back();
 

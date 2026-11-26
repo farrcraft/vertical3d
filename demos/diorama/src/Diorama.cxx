@@ -74,9 +74,8 @@ std::expected<void, v3d::type::Failure> Diorama::start() {
     if (std::expected<void, v3d::type::Failure> started = renderer_->start(window(), assets()); !started) {
         return started;
     }
-    if (!renderer_->place(&registry(), layout())) {
-        // the renderer logs the model it could not load
-        return v3d::type::fail("the diorama's scene could not be placed");
+    if (std::expected<void, v3d::type::Failure> placed = renderer_->place(&registry(), layout()); !placed) {
+        return placed;
     }
 
     v3d::audio::Play how;

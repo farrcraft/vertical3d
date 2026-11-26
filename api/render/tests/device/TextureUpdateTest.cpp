@@ -117,7 +117,7 @@ BOOST_AUTO_TEST_CASE(a_region_updated_while_the_texture_is_drawn) {
     v3d::test::Headless headless(kColourFormat, kSize, kSize);
     const v3d::render::realtime::frame::RenderTarget target(*headless.context, { .width = kSize, .height = kSize, .colour = kColourFormat });
     const std::vector<unsigned char> red = flat(kSize * kSize, glm::uvec2(0xFF, 0x00));
-    const TextureHandle texture = headless.context->textures()->texture(red.data(), kSize, kSize, 4);
+    const TextureHandle texture = headless.context->textures()->texture(red.data(), kSize, kSize, 4).value();
     const uint32_t slot = headless.context->textures()->slot(texture);
 
     Capture before(headless.device, headless.context->ring(), headless.logger);
@@ -154,14 +154,14 @@ BOOST_AUTO_TEST_CASE(an_update_that_does_not_fit_is_refused) {
     const TextureFactory::Pixels four{ .data = colour.data(), .width = 4, .height = 4, .channels = 4 };
     const TextureFactory::Pixels one{ .data = mask.data(), .width = 4, .height = 4, .channels = 1 };
 
-    const TextureHandle texture = textures->texture(colour.data(), 8, 2, 4);
+    const TextureHandle texture = textures->texture(colour.data(), 8, 2, 4).value();
     BOOST_CHECK(!textures->update(textures->white(), glm::uvec2(0, 0), TextureFactory::Pixels{ .data = colour.data(), .width = 1, .height = 1 }));
     BOOST_CHECK(!textures->update(texture, glm::uvec2(0, 0), four));
     BOOST_CHECK(!textures->update(texture, glm::uvec2(6, 0), TextureFactory::Pixels{ .data = colour.data(), .width = 4, .height = 1 }));
     BOOST_CHECK(textures->update(texture, glm::uvec2(4, 0), TextureFactory::Pixels{ .data = colour.data(), .width = 4, .height = 2 }));
     BOOST_CHECK(!textures->update(texture, glm::uvec2(0, 0), TextureFactory::Pixels{ .data = mask.data(), .width = 2, .height = 2, .channels = 1 }));
 
-    const TextureHandle coverage = textures->texture(mask.data(), 4, 4, 1);
+    const TextureHandle coverage = textures->texture(mask.data(), 4, 4, 1).value();
     BOOST_CHECK(textures->update(coverage, glm::uvec2(0, 0), one));
     BOOST_CHECK(!textures->update(coverage, glm::uvec2(0, 0), four));
 

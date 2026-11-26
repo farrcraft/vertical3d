@@ -71,7 +71,7 @@ struct Drawn {
  **/
 TextureHandle half(v3d::test::Headless* headless) {
     const std::vector<unsigned char> pixels(static_cast<std::size_t>(kSize) * kSize, 128);
-    return headless->context->textures()->texture(pixels.data(), kSize, kSize, 1);
+    return headless->context->textures()->texture(pixels.data(), kSize, kSize, 1).value();
 }
 
 /**

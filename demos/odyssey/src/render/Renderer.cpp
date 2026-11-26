@@ -12,6 +12,7 @@
 #include <api/grid/TileGrid.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/resource/Handle.h>
 #include <api/shell/Shell.h>
 #include <api/ui/shell/Screen.h>
 #include <api/type/Failure.h>
@@ -74,7 +75,12 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
             asset ? "it holds no image" : asset.error().reason);
         return {};
     }
-    sprite_ = engine_.textures()->texture((*asset)->image());
+    const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> sprite = engine_.textures()->texture((*asset)->image());
+    if (!sprite) {
+        logger_->get()->warn("the player sprite is drawn untextured: {}", sprite.error().describe());
+        return {};
+    }
+    sprite_ = *sprite;
     return {};
 }
 

@@ -101,7 +101,7 @@ boost::shared_ptr<v3d::image::Image> grade(v3d::test::Headless* headless, const 
         RenderTarget::Spec{.width = size, .height = size, .colour = sceneFormat});
     const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(*headless->context,
         RenderTarget::Spec{.width = size, .height = size, .colour = outputFormat});
-    const TextureHandle uploaded = headless->context->textures()->texture(texels.data(), size, size, 4);
+    const TextureHandle uploaded = headless->context->textures()->texture(texels.data(), size, size, 4).value();
 
     Grade graded(*headless->context, Grade::Spec{.colour = outputFormat, .strip = strip});
     const MaterialHandle source = graded.source(*scene);
@@ -303,7 +303,7 @@ BOOST_AUTO_TEST_CASE(a_pass_destroyed_after_its_source_is_queued_draws_it) {
     for (uint32_t texel = 0; texel < size * size; texel++) {
         texels.insert(texels.end(), {0x00, 0xFF, 0xFF, 0xFF});
     }
-    const TextureHandle texture = headless.context->textures()->texture(texels.data(), size, size, 4);
+    const TextureHandle texture = headless.context->textures()->texture(texels.data(), size, size, 4).value();
 
     FullScreen::Spec spec;
     spec.name = "copy";
@@ -438,7 +438,7 @@ BOOST_AUTO_TEST_CASE(a_replaced_table_regrades_its_sources) {
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
     const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(*headless.context,
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
-    const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4);
+    const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4).value();
 
     Grade graded(*headless.context, Grade::Spec{.colour = colourFormat});
     const MaterialHandle source = graded.source(*scene);
@@ -475,7 +475,7 @@ BOOST_AUTO_TEST_CASE(a_table_replaced_after_a_submit_keeps_the_frame_silent) {
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
     const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(*headless.context,
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
-    const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4);
+    const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4).value();
 
     Grade graded(*headless.context, Grade::Spec{.colour = colourFormat});
     const MaterialHandle source = graded.source(*scene);

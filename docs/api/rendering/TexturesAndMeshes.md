@@ -9,11 +9,15 @@ makes them drawable.
 
 ```cpp
 boost::shared_ptr<resource::Textures> textures = renderer_->textures();
-resource::TextureHandle sprite = textures->texture(image);                     // a v3d::image::Image
-resource::TextureHandle atlas = textures->texture(pixels, width, height, 1);    // raw bytes; 1 channel for a glyph atlas
-uint32_t slot = textures->slot(sprite);                               // for a DrawItem of your own
-textures->release(sprite);                                            // see Releasing resources
+std::expected<resource::TextureHandle, type::Failure> sprite = textures->texture(image);  // a v3d::image::Image
+std::expected<resource::TextureHandle, type::Failure> atlas =
+    textures->texture(pixels, width, height, 1);                        // raw bytes; 1 channel for a glyph atlas
+uint32_t slot = textures->slot(*sprite);                                // for a DrawItem of your own
+textures->release(*sprite);                                             // see Releasing resources
 ```
+
+- **`texture()` returns why the device refused it**, as when memory runs out or every slot of
+  the array is taken. An app that can draw without the texture logs the reason and goes on.
 
 - A texture is uploaded as display-space `UNORM` unless you pass
   `TextureFactory::Encoding::Srgb` (see [Colour](ColourAndPost.md#colour)).
@@ -45,8 +49,8 @@ textures->release(sprite);                                            // see Rel
   and copies nothing for the white texture, a render target's image, a request still waiting, a
   handle unset or released, or a region not inside the texture.
 - **Every texture is a slot in one array**, bound at set 1, which holds a few thousand textures
-  or as many as the device allows, whichever is fewer. `capacity()` says how many. Registering
-  one more than that throws.
+  or as many as the device allows, whichever is fewer. `capacity()` says how many. `texture()`
+  returns a failure for one more than that.
 
 A canvas names textures by `resource::TextureHandle`, and the renderers turn each into its slot when
 they submit. A `frame::DrawItem` of your own names `material()`, the one material that binds the
@@ -71,24 +75,32 @@ is the white texture's.
 
 ```cpp
 resource::MeshRegistry meshes(logger(), renderer_->context(), assets());
-resource::MeshHandle crate = meshes.load("models/crate.gltf");  // relative to the asset root
+std::expected<resource::MeshRegistry::Loaded, type::Failure> crate =
+    meshes.load("models/crate.gltf");                             // relative to the asset root
 resource::MeshHandle floor = meshes.add("floor", model);         // a model::Model built in code
-const resource::MeshRegistry::Entry* entry = meshes.resolve(crate);  // nullptr once released
-meshes.release(crate);
+const resource::MeshRegistry::Entry* entry = meshes.resolve(crate->handle);  // null once released
+meshes.release(crate->handle);
 ```
 
 - `load()` reads glTF. Asking for the same path again returns the same handle.
+- **`load()` returns why a model could not be loaded**: the file is not a model, it holds no
+  geometry or no parts, or the device refused the upload. A model that loads comes with its
+  `notes`: what the glTF loader left out of the file, and each albedo drawn white, each with
+  why. A model loaded before is not read again and has none.
 - `add()` registers a model built in code under a name. Names and paths share one namespace.
   It can take an image per material where you have pixels instead of a file name.
 - **Reading and decoding are separate from uploading.** `resource::decodeModel(assets, path)` reads
   a glTF file and decodes the albedo each material uses, and makes no device call. It returns a
-  `resource::DecodedModel`, which `add(decoded)` uploads without reading any file. `load(path)` is
-  the two together, and skips decoding an albedo an entry already uploaded.
+  `resource::DecodedModel`, or why the file is not a model. `add(decoded)` uploads one without
+  reading any file. `load(path)` is the two together, and skips decoding an albedo an entry
+  already uploaded. A decoded model carries the notes `load()` returns, and an albedo that did
+  not load says why in `missing`.
 - An entry is drawn one *part* at a time. A part is a range of the indices, an albedo texture
   and a base colour, and is one draw.
-- A texture a model names that cannot be found is logged and drawn white.
+- A texture a model names that cannot be found is drawn white, and named in the notes.
 - Parts that name the same image share one texture, across all entries.
-- A model with a part outside its indices or materials is refused with `std::runtime_error`.
+- A model with a part outside its indices or materials is refused. `load()` returns why, and
+  `add()` of a model built in code throws `std::runtime_error`.
 - The vertex layout is `model::Model::Vertex`: position, normal and uv, 32 bytes. A model with a
   skeleton is uploaded as `resource::MeshRegistry::SkinnedVertex`, 56 bytes, which adds four joint
   indices and four weights.
@@ -121,8 +133,9 @@ void MyApp::tick(unsigned int delta) {
   next poll.
 - **`pending(handle)` is true while a request is decoding or waiting for a poll.** A handle that
   is not pending and resolves to nothing failed or was released.
-- **A file that cannot be read or uploaded is reported in the log.** Its handle resolves to
-  nothing from then on, and the path can be requested again.
+- **A file that cannot be read or uploaded is reported in the log**, since nothing waits on a
+  request. Its handle resolves to nothing from then on, and the path can be requested again. The
+  notes of a model that is uploaded are logged as warnings.
 - **Releasing a pending handle** drops what the worker decodes for it.
 - **`load()` of a pending path** uploads it at once under the same handle.
 - `count()` leaves out pending requests, and `pending()` counts them.

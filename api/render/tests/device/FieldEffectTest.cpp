@@ -51,7 +51,7 @@ TextureHandle ramp(v3d::test::Headless* headless) {
             pixels[(static_cast<std::size_t>(y) * kSize) + x] = static_cast<unsigned char>((x * 255) / (kSize - 1));
         }
     }
-    return headless->context->textures()->texture(pixels.data(), kSize, kSize, 1);
+    return headless->context->textures()->texture(pixels.data(), kSize, kSize, 1).value();
 }
 
 /**

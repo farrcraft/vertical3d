@@ -578,9 +578,24 @@ was only logged, and `Capture::write()` returns why. An app's `render()` and the
 `Screen::begin()` passes on the frame's failure, and each app's renderer has a `start()` that
 returns the engine's. The editor logs a window it cannot open with the reason and opens none,
 until 12k. `Capture.cxx` is off `OLD_WAY`. `asset::writeFile()` still returns a bool, so a
-capture that cannot be written does not say why, until 12j moves the store's writes. The second
-commit is render's loads: a texture and a model that do not load, a model's notes, and an
-albedo drawn white.
+capture that cannot be written does not say why, until 12j moves the store's writes.
+
+The second commit is render's loads. `Textures::texture()` returns `std::expected`, with why the
+device refused it, and a texture array with every slot taken is a refusal too. `decodeModel()`
+returns why a file is not a model. A decoded model carries notes: what the glTF loader left out,
+then each albedo drawn white, with the reason it did not load. `MeshRegistry::load()` returns
+the handle with those notes, or why the model could not be loaded, and a model's content that
+cannot be drawn is a failure rather than a throw. `add()` of a model built in code still throws
+for one, since its caller built it. A request has no caller to tell, so it logs its failure and
+its notes. diorama returns a model that does not load from `start()` and logs the notes.
+tetris returns its atlas's refusal, and odyssey and the editor log a texture refused and draw
+without it. The ui's glyph and curve pages are made while text is drawn, where nothing can be
+returned, so a page refused is logged and drawn blank until 12g moves the ui.
+
+The renderer's constructors still throw `device::Refused`, and `run<T>` reports it as a failure.
+That covers a scene, a render target, a pipeline and the lazy quads, lines and world quads, which
+an app builds or asks for once. The public calls above are where a refusal becomes a value, and
+with them 12f is done.
 
 ### Step 13 — The kernel's copies
 

@@ -11,6 +11,7 @@
 #include <api/image/TextureAtlas.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/shell/Shell.h>
 #include <api/type/Failure.h>
@@ -28,6 +29,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <boost/lexical_cast.hpp>
 #include <boost/make_shared.hpp>
@@ -47,7 +49,9 @@ std::expected<void, v3d::type::Failure> TetrisRenderer::start(const boost::share
     }
     engine_.clearColour(backgroundColour);
 
-    loadPieces(assetManager, logger_);
+    if (std::expected<void, v3d::type::Failure> loaded = loadPieces(assetManager, logger_); !loaded) {
+        return loaded;
+    }
 
     // after the engine is initialized, because the screen's atlas is uploaded through it
     shell_->present(&engine_, v3d::shell::Shell::game());
@@ -57,7 +61,7 @@ std::expected<void, v3d::type::Failure> TetrisRenderer::start(const boost::share
 
 /**
  **/
-void TetrisRenderer::loadPieces(const boost::shared_ptr<v3d::asset::Manager>& assetManager, const boost::shared_ptr<v3d::log::Logger>& logger) {
+std::expected<void, v3d::type::Failure> TetrisRenderer::loadPieces(const boost::shared_ptr<v3d::asset::Manager>& assetManager, const boost::shared_ptr<v3d::log::Logger>& logger) {
     // pack the block textures into one atlas. Every block in the well then samples the same
     // texture, so the whole board is one batch and not one per colour
     v3d::image::TextureAtlas atlas(atlasSize, atlasSize, 3, logger);
@@ -96,7 +100,12 @@ void TetrisRenderer::loadPieces(const boost::shared_ptr<v3d::asset::Manager>& as
         sprites_[colour] = sprite;
     }
 
-    pieces_ = engine_.textures()->texture(atlas.image());
+    std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> pieces = engine_.textures()->texture(atlas.image());
+    if (!pieces) {
+        return std::unexpected(std::move(pieces.error()));
+    }
+    pieces_ = *pieces;
+    return {};
 }
 
 /**

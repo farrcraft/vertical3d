@@ -698,8 +698,8 @@ BOOST_AUTO_TEST_CASE(full_lit_scene_is_drawn_and_silent) {
     const MeshHandle ground = meshes.add("ground", cube(glm::vec4(0.55F, 0.6F, 0.5F, 1.0F)));
     const MeshHandle figure = meshes.add("figure", cube(glm::vec4(0.8F, 0.3F, 0.2F, 1.0F)));
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(0.6F, 0.45F, 0.3F, 1.0F)));
-    const MeshHandle primitives = meshes.load("three_primitives.glb");
-    const MeshHandle textured = meshes.load("embedded_texture.glb");
+    const MeshHandle primitives = meshes.load("three_primitives.glb").value().handle;
+    const MeshHandle textured = meshes.load("embedded_texture.glb").value().handle;
     BOOST_REQUIRE(meshes.resolve(primitives) != nullptr);
     BOOST_REQUIRE(meshes.resolve(textured) != nullptr);
 

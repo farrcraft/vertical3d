@@ -69,7 +69,7 @@ class TextureArray final {
      * Write an image into a free slot.
      *
      * @return the slot
-     * @throw std::runtime_error if every slot is taken
+     * @throw device::Refused if every slot is taken
      **/
     uint32_t add(const VkDescriptorImageInfo& image);
 

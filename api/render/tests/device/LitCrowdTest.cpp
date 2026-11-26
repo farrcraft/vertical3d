@@ -261,7 +261,7 @@ BOOST_AUTO_TEST_CASE(each_skinned_entity_sharing_a_mesh_takes_its_own_pose) {
         RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
-    const MeshHandle strip = meshes.load(STRIP);
+    const MeshHandle strip = meshes.load(STRIP).value().handle;
     const std::optional<uint32_t> bend = meshes.clip(strip, "bend");
     BOOST_REQUIRE(bend);
     const float duration = meshes.resolve(strip)->skin->clips[*bend].duration;

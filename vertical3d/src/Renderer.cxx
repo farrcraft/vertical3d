@@ -373,7 +373,12 @@ void Renderer::drawIcons() {
         iconTexture_ = v3d::render::realtime::resource::TextureHandle();
     }
     if (sheet) {
-        iconTexture_ = engine_.textures()->texture(sheet);
+        const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture(sheet);
+        if (made) {
+            iconTexture_ = *made;
+        } else {
+            logger_->get()->warn("{}, so the toolbar shows labels", made.error().describe());
+        }
     }
     if (ui_) {
         ui_->resolveImages([this](const std::string& source) { return image(source); });
@@ -396,9 +401,13 @@ v3d::render::realtime::resource::TextureHandle Renderer::texture(const std::stri
     if (!(*asset)->image()) {
         return v3d::render::realtime::resource::TextureHandle();
     }
-    const v3d::render::realtime::resource::TextureHandle made = engine_.textures()->texture((*asset)->image());
-    images_[source] = made;
-    return made;
+    const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture((*asset)->image());
+    if (!made) {
+        logger_->get()->warn("The image {} is not uploaded, and is drawn without it: {}", source, made.error().describe());
+        return v3d::render::realtime::resource::TextureHandle();
+    }
+    images_[source] = *made;
+    return *made;
 }
 
 /**
@@ -849,9 +858,13 @@ v3d::render::realtime::resource::TextureHandle Renderer::picture(const std::stri
     if (!image) {
         return {};
     }
-    const v3d::render::realtime::resource::TextureHandle made = engine_.textures()->texture(image);
-    pictures_[slot] = made;
-    return made;
+    const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture(image);
+    if (!made) {
+        logger_->get()->warn("The picture {} is not uploaded, and is drawn without it: {}", slot, made.error().describe());
+        return {};
+    }
+    pictures_[slot] = *made;
+    return *made;
 }
 
 /**

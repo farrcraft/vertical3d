@@ -55,7 +55,7 @@ TextureHandle flat(v3d::test::Headless* headless, unsigned char red, unsigned ch
     for (int texel = 0; texel < 4 * 4; texel++) {
         pixels.insert(pixels.end(), {red, green, blue, 0xFF});
     }
-    return headless->context->textures()->texture(pixels.data(), 4, 4, 4);
+    return headless->context->textures()->texture(pixels.data(), 4, 4, 4).value();
 }
 
 /**

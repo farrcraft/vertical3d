@@ -13,9 +13,11 @@
 #include <api/render/realtime/resource/UploadQueue.h>
 #include <api/render/realtime/resource/Mesh.h>
 #include <api/model/Model.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <string>
@@ -108,6 +110,18 @@ class MeshRegistry final {
     };
 
     /**
+     * A model load() read, and what it is drawn without.
+     **/
+    struct Loaded final {
+        MeshHandle handle;
+        /**
+         * What the read left out of the file, and each albedo drawn white, each with why. Empty
+         * for a model registered before
+         **/
+        std::vector<std::string> notes;
+    };
+
+    /**
      * The most bytes poll() uploads by default before it leaves the rest for the next call.
      **/
     static constexpr std::size_t DEFAULT_UPLOAD_BUDGET = Textures::DEFAULT_UPLOAD_BUDGET;
@@ -135,23 +149,25 @@ class MeshRegistry final {
      * A glTF model, uploaded the first time its path is asked for.
      *
      * A texture a material names is resolved beside the file, through the asset manager. One
-     * that cannot be found is reported and drawn white, so a missing image is a wrong picture
-     * rather than a scene that does not load.
+     * that cannot be found is drawn white and named in the notes, so a missing image is a wrong
+     * picture rather than a scene that does not load.
      *
      * A path already requested and not yet uploaded is read and uploaded now. What the worker
      * decodes for it later is dropped.
      *
      * @param path relative to the asset manager's root
-     * @throw std::runtime_error if the file is not a model, or holds no geometry
+     * @return the model's handle and notes, or why it could not be loaded: the file is not a
+     *         model, it holds no geometry or no parts, or the device refused the upload
      **/
-    MeshHandle load(const std::string& path);
+    [[nodiscard]] std::expected<Loaded, v3d::type::Failure> load(const std::string& path);
 
     /**
      * A glTF model, decoded on the worker thread and uploaded by a later poll().
      *
      * The handle resolves to nothing until then. Asking for a path again returns the same
-     * handle, whether or not it is uploaded yet. A file that cannot be read or uploaded is
-     * reported in the log, and its handle resolves to nothing from then on.
+     * handle, whether or not it is uploaded yet. Nothing waits on the upload, so a file that
+     * cannot be read or uploaded is reported in the log, and its handle resolves to nothing from
+     * then on. The notes of one that is uploaded are logged as warnings.
      *
      * @param path relative to the asset manager's root
      * @throw std::logic_error if the registry was made without a worker
@@ -252,6 +268,13 @@ class MeshRegistry final {
     static glm::vec4 bound(const model::Model& model);
 
     /**
+     * Why a model cannot be uploaded under a key. It may hold no geometry or no parts, or a
+     * skeleton without an influence for every vertex. A part may fall outside its indices or its
+     * materials, or there may not be one albedo per material.
+     **/
+    static std::expected<void, v3d::type::Failure> validate(const std::string& key, const model::Model& model, std::size_t albedos);
+
+    /**
      * An entry, and the keys it was registered under so that releasing it can find them.
      **/
     struct Slot final {
@@ -275,8 +298,8 @@ class MeshRegistry final {
      *
      * @param albedos one per material, by index
      * @param pending the requested slot to fill, or an unset handle to take a new one
-     * @throw std::runtime_error if the model holds no geometry, no parts, a part outside it, or
-     *        not one albedo per material
+     * @throw std::runtime_error for a model validate() refuses
+     * @throw vulkan::device::Refused if the device refuses the mesh or an albedo
      **/
     MeshHandle upload(const std::string& key, const model::Model& model, const std::vector<DecodedModel::Albedo>& albedos,
         const MeshHandle& pending = MeshHandle());

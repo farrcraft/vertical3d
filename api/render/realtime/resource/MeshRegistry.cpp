@@ -11,7 +11,9 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/resource/Mesh.h>
+#include <api/render/realtime/vulkan/device/Result.h>
 #include <api/render/realtime/vulkan/memory/TextureFactory.h>
+#include <api/type/Failure.h>
 #include <api/model/Model.h>
 
 #include "DecodedModel.h"
@@ -22,6 +24,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <set>
@@ -115,14 +118,25 @@ MeshRegistry::MeshRegistry(const boost::shared_ptr<log::Logger>& logger, const b
 
 /**
  **/
-MeshHandle MeshRegistry::load(const std::string& path) {
+std::expected<MeshRegistry::Loaded, v3d::type::Failure> MeshRegistry::load(const std::string& path) {
     const std::optional<std::pair<MeshHandle, bool>> known = registered(path);
     if (known && !known->second) {
-        return known->first;
+        return Loaded{ .handle = known->first, .notes = {} };
     }
 
-    const DecodedModel decoded = decodeModel(*assets_, path, [this](const std::string& key) { return uploaded(key); });
-    return upload(decoded.path, *decoded.model, decoded.albedos, known ? known->first : MeshHandle());
+    std::expected<DecodedModel, v3d::type::Failure> decoded = decodeModel(*assets_, path, [this](const std::string& key) { return uploaded(key); });
+    if (!decoded) {
+        return std::unexpected(std::move(decoded.error()));
+    }
+    if (std::expected<void, v3d::type::Failure> valid = validate(path, *decoded->model, decoded->albedos.size()); !valid) {
+        return std::unexpected(std::move(valid.error()));
+    }
+    try {
+        const MeshHandle handle = upload(decoded->path, *decoded->model, decoded->albedos, known ? known->first : MeshHandle());
+        return Loaded{ .handle = handle, .notes = std::move(decoded->notes) };
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail("Unable to upload the model " + path + ": " + refused.what());
+    }
 }
 
 /**
@@ -143,7 +157,14 @@ MeshHandle MeshRegistry::request(const std::string& path) {
     keys_[path] = handle;
     pending_++;
     try {
-        uploads_.post(worker_.get(), handle, [assets = assets_, path]() { return decodeModel(*assets, path); });
+        uploads_.post(worker_.get(), handle, [assets = assets_, path]() {
+            // what the job throws is the reason the request's failure is logged with
+            std::expected<DecodedModel, v3d::type::Failure> decoded = decodeModel(*assets, path);
+            if (!decoded) {
+                throw std::runtime_error(decoded.error().reason);
+            }
+            return std::move(*decoded);
+        });
     } catch (...) {
         abandon(handle);
         throw;
@@ -166,6 +187,9 @@ std::size_t MeshRegistry::poll(std::size_t budget) {
             const std::size_t cost = bytes(decoded, [this](const std::string& albedo) { return uploaded(albedo); });
             const std::string key = meshes_.resolve(handle)->key;
             upload(key, *decoded.model, decoded.albedos, handle);
+            for (const std::string& note : decoded.notes) {
+                logger_->get()->warn("The model {}: {}", key, note);
+            }
             return cost;
         },
         [this](const MeshHandle& handle, const std::string& reason) {
@@ -212,26 +236,35 @@ MeshHandle MeshRegistry::add(const DecodedModel& decoded) {
 
 /**
  **/
-MeshHandle MeshRegistry::upload(const std::string& key, const model::Model& model, const std::vector<DecodedModel::Albedo>& albedos,
-    const MeshHandle& pending) {
+std::expected<void, v3d::type::Failure> MeshRegistry::validate(const std::string& key, const model::Model& model, std::size_t albedos) {
     if (model.empty() || model.indices().empty()) {
-        throw std::runtime_error("The model " + key + " holds no geometry to upload");
+        return v3d::type::fail("The model " + key + " holds no geometry to upload");
     }
     if (model.parts().empty()) {
-        throw std::runtime_error("The model " + key + " has no parts to draw");
+        return v3d::type::fail("The model " + key + " has no parts to draw");
     }
     if (!model.skeleton().empty() && model.influences().size() != model.vertices().size()) {
-        throw std::runtime_error("The model " + key + " has a skeleton and not an influence for every vertex");
+        return v3d::type::fail("The model " + key + " has a skeleton and not an influence for every vertex");
     }
-    if (albedos.size() != model.materials().size()) {
-        throw std::runtime_error("The model " + key + " does not have one albedo per material");
+    if (albedos != model.materials().size()) {
+        return v3d::type::fail("The model " + key + " does not have one albedo per material");
     }
-    // checked before anything is acquired, so that a bad part acquires nothing
     for (const model::Model::Part& part : model.parts()) {
         if (part.material >= model.materials().size() ||
             static_cast<std::size_t>(part.firstIndex) + part.indexCount > model.indices().size()) {
-            throw std::runtime_error("The model " + key + " has a part outside its indices or its materials");
+            return v3d::type::fail("The model " + key + " has a part outside its indices or its materials");
         }
+    }
+    return {};
+}
+
+/**
+ **/
+MeshHandle MeshRegistry::upload(const std::string& key, const model::Model& model, const std::vector<DecodedModel::Albedo>& albedos,
+    const MeshHandle& pending) {
+    // checked before anything is acquired, so that a bad part acquires nothing
+    if (const std::expected<void, v3d::type::Failure> valid = validate(key, model, albedos.size()); !valid) {
+        throw std::runtime_error(valid.error().reason);
     }
 
     Slot slot;
@@ -292,13 +325,18 @@ std::string MeshRegistry::acquire(const DecodedModel::Albedo& source, Part* part
     if (found == albedos_.end()) {
         const boost::shared_ptr<image::Image>& image = source.pixels;
         if (!image) {
-            logger_->get()->warn("The albedo {} was not found, and is drawn white", key);
+            logger_->get()->warn("The albedo {} is drawn white: {}", key, source.missing.empty() ? "it was not found" : source.missing);
             return std::string();
         }
 
         Albedo albedo;
         // a lit albedo is decoded to linear before it is lit
-        albedo.texture = textures->texture(image, vulkan::memory::TextureFactory::Encoding::Srgb);
+        std::expected<TextureHandle, v3d::type::Failure> made = textures->texture(image, vulkan::memory::TextureFactory::Encoding::Srgb);
+        if (!made) {
+            // upload() gives back the albedos acquired before this one, and load() returns why
+            throw vulkan::device::Refused(made.error().reason);
+        }
+        albedo.texture = *made;
         albedo.users = 0;
         found = albedos_.emplace(key, albedo).first;
     }
