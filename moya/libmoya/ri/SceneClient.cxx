@@ -57,6 +57,7 @@
 #include <exception>
 #include <functional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -392,10 +393,24 @@ internal::Warnings * SceneClient::warnings() {
     return &state_->warnings;
 }
 
-void SceneClient::shaped(const internal::primitives::Shape & shape) {
+v3d::rib::Accepted SceneClient::shaped(const internal::primitives::Shape & shape) {
     if (!inWorld("a primitive", "is not drawn")) {
-        return;
+        return {};
     }
+    // the request's other parameters are primvars, unless the kind holds one of the name. They
+    // are checked before anything is made, so a primitive refused leaves nothing behind
+    std::set<std::string> except = shape.taken;
+    const std::optional<std::uint32_t> kindAt = scene_.schema().find(shape.kind);
+    if (!kindAt) {
+        throw std::logic_error("a shape of a kind the scene has not: " + shape.kind);
+    }
+    for (const scene::Declaration & declared : scene_.schema().kind(*kindAt).parameters) {
+        except.insert(declared.name);
+    }
+    if (v3d::rib::Accepted taken = internal::primitives::admits(scene_.schema(), shape.kind, shape.primvars, except, false); !taken) {
+        return taken;
+    }
+
     const scene::Handle prototype = state_->made.make(shape.kind, nameFor(shape.kind, shape.request));
     for (const auto & [name, value] : shape.parameters) {
         scene_.set(prototype, name, value);
@@ -414,12 +429,6 @@ void SceneClient::shaped(const internal::primitives::Shape & shape) {
         scene_.set(prototype, "displacementBound", scene::Value::number(state_->current.displacementBound));
     }
 
-    // the request's other parameters are primvars, unless the kind holds one of the name
-    std::set<std::string> except = shape.taken;
-    const scene::Kind & kind = scene_.schema().kind(prototype.kind);
-    for (const scene::Declaration & declared : kind.parameters) {
-        except.insert(declared.name);
-    }
     internal::primitives::declare(&scene_, prototype, shape.primvars, except, false);
 
     // the first pose of a deforming primitive, whose later poses add samples to it
@@ -433,6 +442,7 @@ void SceneClient::shaped(const internal::primitives::Shape & shape) {
     if (state_->current.area && !inObject) {
         state_->lights.glow(prototype, state_->current.area->light, state_->current.area->name, state_->current.area->parameters, state_->transformations.current());
     }
+    return {};
 }
 
 scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::string & name, bool lit) {
@@ -498,7 +508,11 @@ v3d::rib::Accepted SceneClient::surface(const std::string & name, const v3d::rib
     if (name.empty()) {
         return {};
     }
-    state_->current.surface = internal::shading::Shader { .name = name, .parameters = parameters };
+    const internal::shading::Shader shader { .name = name, .parameters = parameters };
+    if (v3d::rib::Accepted taken = internal::shading::Materials::admits(scene_.schema(), shader); !taken) {
+        return taken;
+    }
+    state_->current.surface = shader;
     state_->current.network.clear();
     internal::shading::Materials::reshade(&state_->current);
     return {};
@@ -508,7 +522,11 @@ v3d::rib::Accepted SceneClient::pattern(const v3d::rib::requests::ShadingNode & 
     if (request.type.empty()) {
         return {};
     }
-    state_->current.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = false });
+    const internal::shading::Network::Node node { .request = request, .parameters = parameters, .bxdf = false };
+    if (v3d::rib::Accepted taken = internal::shading::Network::admits(scene_.schema(), node); !taken) {
+        return taken;
+    }
+    state_->current.network.push_back(node);
     internal::shading::Materials::reshade(&state_->current);
     return {};
 }
@@ -517,7 +535,11 @@ v3d::rib::Accepted SceneClient::bxdf(const v3d::rib::requests::ShadingNode & req
     if (request.type.empty()) {
         return {};
     }
-    state_->current.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = true });
+    const internal::shading::Network::Node node { .request = request, .parameters = parameters, .bxdf = true };
+    if (v3d::rib::Accepted taken = internal::shading::Network::admits(scene_.schema(), node); !taken) {
+        return taken;
+    }
+    state_->current.network.push_back(node);
     internal::shading::Materials::reshade(&state_->current);
     return {};
 }
@@ -526,7 +548,11 @@ v3d::rib::Accepted SceneClient::displacement(const std::string & name, const v3d
     if (name.empty()) {
         return {};
     }
-    state_->current.displacement = internal::shading::Shader { .name = name, .parameters = parameters };
+    const internal::shading::Shader shader { .name = name, .parameters = parameters };
+    if (v3d::rib::Accepted taken = internal::shading::Materials::admits(scene_.schema(), shader); !taken) {
+        return taken;
+    }
+    state_->current.displacement = shader;
     internal::shading::Materials::reshade(&state_->current);
     return {};
 }

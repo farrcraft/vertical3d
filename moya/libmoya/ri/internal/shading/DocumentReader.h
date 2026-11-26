@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -12,6 +13,7 @@
 #include <MaterialXCore/Interface.h>
 #include <MaterialXCore/Node.h>
 
+#include <expected>
 #include <map>
 #include <optional>
 #include <string>
@@ -29,8 +31,12 @@ class DocumentReader final {
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scene, then what it makes
     DocumentReader(scene::Scene & scene, Objects & made, boost::filesystem::path directory);
 
-    /** The scene's shader node of a document's node, made with the nodes it reads. **/
-    scene::Handle nodeOf(const MaterialX::NodePtr & node);
+    /**
+     * The scene's shader node of a document's node, made with the nodes it reads, or why the
+     * scene would not take one of their inputs, such as one named as a shader node's own
+     * parameter. The nodes made before the refusal stay, read by no material.
+     **/
+    [[nodiscard]] std::expected<scene::Handle, v3d::type::Failure> nodeOf(const MaterialX::NodePtr & node);
 
  private:
     /** The node an input reads, and its output, which is empty for a node's only output. **/

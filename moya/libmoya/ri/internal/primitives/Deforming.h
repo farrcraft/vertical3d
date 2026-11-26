@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/rib/Accepted.h>
 #include <api/rib/Geometry.h>
 #include <moya/libmoya/ri/Shaping.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -57,7 +58,7 @@ class Deforming final : public Shaping<v3d::rib::Geometry> {
      * Keep a later pose's values. A pose of another kind of primitive is logged and left out, as is
      * one whose kind declares nothing it holds for motion.
      **/
-    void shaped(const Shape & shape) override;
+    v3d::rib::Accepted shaped(const Shape & shape) override;
     const std::string & basis() const override;
     Warnings * warnings() override;
 

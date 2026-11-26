@@ -90,10 +90,12 @@ struct Shape;
  * network, each of the node definition its type names, such as `ND_image_color3`. A `reference`
  * parameter connects its input to the output of the node of the handle its value names, written
  * `handle:output`, or `handle` alone for a node's only output. Each other parameter is a constant
- * input. The last `Bxdf` of a surface is the surface of the material the network makes, and the
- * last `Bxdf` of a volume is its volume, the medium inside the geometry it is given to. A `Bxdf` is
- * a volume's when its definition's output is a `volumeshader` or a `VDF`. A `Bxdf` whose output is
- * a `BSDF`, such as a hair's `ND_chiang_hair_bsdf`, is read through MaterialX's `surface` node,
+ * input. A shading request is refused when a node could not take one of its inputs, such as one
+ * of the name of a node's own parameter, `shader` or `language`. The last `Bxdf` of a surface is
+ * the surface of the material the network makes, and the last `Bxdf` of a volume is its volume,
+ * the medium inside the geometry it is given to. A `Bxdf` is a volume's when its definition's
+ * output is a `volumeshader` or a `VDF`. A `Bxdf` whose output is a `BSDF`, such as a hair's
+ * `ND_chiang_hair_bsdf`, is read through MaterialX's `surface` node,
  * and one whose output is a `VDF` through its `volume` node. A network of no surface's `Bxdf`
  * gives a material of no surface. The material holds its terminals and every node they read. A
  * `Bxdf` of type `materialx` reads the network of the material its `material` names, or the
@@ -308,9 +310,10 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
 
     /**
      * Make a shape's prototype and an instance of it at the current state. A primitive outside
-     * the world is logged once and makes nothing.
+     * the world is logged once and makes nothing. A primitive is refused, making nothing, when its
+     * kind cannot declare one of its primvars.
      **/
-    void shaped(const internal::primitives::Shape & shape) override;
+    v3d::rib::Accepted shaped(const internal::primitives::Shape & shape) override;
     const std::string & basis() const override;
     internal::Warnings * warnings() override;
 

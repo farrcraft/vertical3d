@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -14,9 +15,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -190,6 +193,44 @@ BOOST_AUTO_TEST_CASE(moya_scene_the_null_handle_sets_a_handle_back_to_nothing_te
     const scene::Handle output = moya.create("output", "picture");
     moya.set(output, "channels", scene::Value::handles({}));
     BOOST_CHECK_THROW(moya.set(output, "channels", scene::Value::handles({ scene::Handle {} })), std::invalid_argument);
+}
+
+/**
+ * admits() gives the reason declare() and set() would refuse a primvar or samples over the
+ * shutter, and changes nothing. A handle that names no object is a bug, and throws.
+ **/
+BOOST_AUTO_TEST_CASE(moya_scene_admits_gives_the_reason_an_edit_is_refused_test) {
+    scene::Scene scene(schema());
+    const scene::Handle shape = scene.create("shape", "shape 18");
+    const scene::Handle look = scene.create("look", "look 19");
+    const scene::Declaration st { .name = "st",
+        .type = scene::Type::Float,
+        .count = scene::Declaration::kAny,
+        .fallback = scene::Value::floats({}),
+        .interpolation = scene::Interpolation::FaceVarying };
+    BOOST_TEST(scene.admits(shape, st).has_value());
+
+    const std::expected<void, v3d::type::Failure> named =
+        scene.admits(shape, scene::Declaration { .name = "sides", .type = scene::Type::Integer, .fallback = scene::Value::integer(0) });
+    BOOST_REQUIRE(!named.has_value());
+    BOOST_TEST(named.error().reason == "primvar sides is a parameter of a shape");
+    const std::expected<void, v3d::type::Failure> held = scene.admits(look, st);
+    BOOST_REQUIRE(!held.has_value());
+    BOOST_TEST(held.error().reason == "a look holds no primvars");
+
+    const std::vector<scene::Value> points = { scene::Value::points({ glm::vec3(0.0F) }), scene::Value::points({ glm::vec3(1.0F) }) };
+    BOOST_TEST(scene.admits(shape, "P", { 0.0F, 1.0F }, points).has_value());
+    const std::expected<void, v3d::type::Failure> fallen = scene.admits(shape, "P", { 1.0F, 0.0F }, points);
+    BOOST_REQUIRE(!fallen.has_value());
+    BOOST_TEST(fallen.error().reason == "parameter P set at times that do not rise");
+
+    scene.commit();
+    scene.apply();
+    BOOST_TEST(scene.primvars(shape).empty());
+    BOOST_TEST(scene.samples(shape, "P").times.empty());
+
+    scene.remove(shape);
+    BOOST_CHECK_THROW(std::ignore = scene.admits(shape, st), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_CASE(moya_scene_samples_over_the_shutter_keep_their_times_test) {

@@ -624,6 +624,20 @@ says why. `moya.cxx` prints the reader's failure with its place. moya's scene cl
 every request until the scene's checks become values, and a check that throws still ends a
 read with no line. `Reader.cxx` is off `OLD_WAY`.
 
+The second commit is moya's scene and its RIB client. `Declaration::admits()`,
+`Schema::validate()` and `Schema::admits()` return why a value, a declaration or a primvar is
+refused. `Scene::admits()` says why `declare()` would refuse a primvar, or `set()` samples over
+the shutter, and edits nothing. The owner chose to keep the edits throwing for what those refuse,
+as grid's and animation's constructors do, since a client holding a file's values asks first. A
+handle that names no object stays a throw. The RIB client checks the inputs of a `Pattern`, a
+`Bxdf`, a `Surface` and a `Displacement` where the request arrives, and a primitive's primvars
+before it makes anything, and returns the refusal. A `Bxdf` with a parameter named `shader` now
+stops the read at its line, where it ended moya with no line (MS6). A motion block's times and a
+deforming primitive's poses are checked rather than caught. `documentMaterial()` returns why a
+document gives no material. A document whose node has an input the scene would not take now
+gives none and is heard, where it ended the run. `Document.cxx` and `Document.h` are off
+`OLD_WAY`.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

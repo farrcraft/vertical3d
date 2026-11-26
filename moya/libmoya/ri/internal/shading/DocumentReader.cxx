@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/ri/internal/shading/DocumentReader.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -17,6 +18,7 @@
 
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -54,7 +56,7 @@ DocumentReader::DocumentReader(scene::Scene & scene, Objects & made, boost::file
     scene_(scene), made_(made), directory_(std::move(directory)) {
 }
 
-scene::Handle DocumentReader::nodeOf(const mx::NodePtr & node) {
+std::expected<scene::Handle, v3d::type::Failure> DocumentReader::nodeOf(const mx::NodePtr & node) {
     const auto found = nodes_.find(node->getNamePath());
     if (found != nodes_.end()) {
         return found->second;
@@ -67,13 +69,21 @@ scene::Handle DocumentReader::nodeOf(const mx::NodePtr & node) {
     for (const mx::InputPtr & input : node->getInputs()) {
         const std::optional<Upstream> from = upstream(input);
         if (from) {
-            connect(nodeOf(from->node), out, from->node->getName() + " to " + input->getName() + " of " + node->getName(), input->getName(), from->output);
+            const std::expected<scene::Handle, v3d::type::Failure> source = nodeOf(from->node);
+            if (!source) {
+                return source;
+            }
+            connect(*source, out, from->node->getName() + " to " + input->getName() + " of " + node->getName(), input->getName(), from->output);
             continue;
         }
         const mx::InputPtr interface = input->hasInterfaceName() ? input->getInterfaceInput() : nullptr;
         const std::optional<scene::Value> value = valueOf(interface ? interface : input, input->getType());
         if (value) {
-            scene_.declare(out, scene::Declaration { .name = input->getName(), .type = value->type(), .count = static_cast<std::uint32_t>(value->size()), .fallback = *value });
+            const scene::Declaration declared { .name = input->getName(), .type = value->type(), .count = static_cast<std::uint32_t>(value->size()), .fallback = *value };
+            if (std::expected<void, v3d::type::Failure> taken = scene_.admits(out, declared); !taken) {
+                return v3d::type::fail("its node " + node->getName() + " has an input moya cannot hold: " + taken.error().reason);
+            }
+            scene_.declare(out, declared);
             scene_.set(out, input->getName(), *value);
         }
     }

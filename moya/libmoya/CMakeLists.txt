@@ -274,8 +274,9 @@ endif()
 # requests and pixel filters of the offline library, and the headers of the denoiser and the
 # integrator include the log's. moya's headers name glm types, and the device's headers name
 # kernel types. The CPU device's header names the instruction sets its libraries are built for.
+# The scene's headers return api/type's Failure.
 # PRIVATE: the PNG writer encodes an image with image and writes the file through asset, and the
-# texture maker reads one with image. Only the scene client's primitive variables include type.
+# texture maker reads one with image.
 # Only the CPU device's and the texture maker's sources include TBB, and only the EXR files'
 # sources and the texture maker's include OpenEXR and Imath. Only the colour configuration's
 # source and its internal headers include OpenColorIO, and only the subdivision surface's
@@ -284,8 +285,8 @@ endif()
 # OpenVDB, and converts its grids through NanoVDB's tools, which build from OpenVDB's grids only
 # when they are told to.
 # OpenSubdiv is linked static on every platform, as vcpkg builds it on Windows.
-target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_rib glm::glm)
-target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image v3dlib_type Imath::Imath OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
+target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
+target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image Imath::Imath OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 set_source_files_properties("volume/Grid.cxx" PROPERTIES COMPILE_DEFINITIONS NANOVDB_USE_OPENVDB)
 
 # PRIVATE: only the CPU device's library loader opens a shared library, which needs libdl on some

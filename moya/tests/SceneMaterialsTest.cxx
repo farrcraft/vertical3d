@@ -5,6 +5,7 @@
 
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/ri/SceneClient.h>
@@ -13,6 +14,7 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <optional>
@@ -85,6 +87,17 @@ class Read final {
     bool heard_ { false };
 };
 
+/** What stopped a read of a world of RIB requests through the client, or nothing when none did. **/
+std::string refused(const std::string & requests) {
+    scene::Scene made(scene::kinds());
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    v3d::moya::ri::SceneClient client(made, logger);
+    std::istringstream stream("WorldBegin\n" + requests + "WorldEnd\n");
+    v3d::rib::Reader reader(logger);
+    const std::expected<void, v3d::type::Failure> read = reader.read(stream, &client, "refused.rib");
+    return read ? std::string() : read.error().describe();
+}
+
 // a Bxdf makes the material's surface node, of the definition its type names, and a Pattern it
 // references feeds the input the reference names, from the output the reference names
 BOOST_AUTO_TEST_CASE(moya_scenematerials_a_bxdf_and_a_pattern_make_a_network_test) {
@@ -117,6 +130,19 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_reference_to_no_node_is_heard_test) {
 }
 
 // a Surface after a Bxdf shades what follows it, and a Bxdf after a Surface does
+/**
+ * A Bxdf or a Pattern whose parameter a shader node cannot take as an input, such as one named
+ * as the node's own shader, is refused where it is given. The read stops there and says why, at
+ * the request's line.
+ **/
+BOOST_AUTO_TEST_CASE(moya_scenematerials_an_input_a_node_cannot_take_is_refused_test) {
+    BOOST_TEST(refused("Bxdf \"ND_open_pbr_surface_surfaceshader\" \"gold\" \"string shader\" [\"x\"]\nSphere 1 -1 1 360\n") ==
+        "refused.rib:2:1: Bxdf was refused - primvar shader is a parameter of a shader");
+    BOOST_TEST(refused("Sphere 1 -1 1 360\nPattern \"ND_constant_color3\" \"tint\" \"string language\" [\"osl\"]\n") ==
+        "refused.rib:3:1: Pattern was refused - primvar language is a parameter of a shader");
+    BOOST_TEST(refused("Bxdf \"ND_open_pbr_surface_surfaceshader\" \"gold\" \"color base_color\" [1 0 0]\nSphere 1 -1 1 360\n").empty());
+}
+
 BOOST_AUTO_TEST_CASE(moya_scenematerials_the_later_of_surface_and_bxdf_shades_test) {
     const Read surfaced("Bxdf \"ND_open_pbr_surface_surfaceshader\" \"surface\"\nSurface \"plastic\"\nSphere 1 -1 1 360\n");
     BOOST_TEST(surfaced.text(surfaced.surface(), "language") == "ri");
@@ -259,6 +285,27 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_gives_its_volume_test) {
 // a document that cannot be read is heard, and the surface is RI's in force
 BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_that_cannot_be_read_is_heard_test) {
     const Read read("Bxdf \"materialx\" \"none\" \"string file\" [\"no_such_document.mtlx\"]\nSphere 1 -1 1 360\n", "gives no material");
+    BOOST_TEST(read.heard());
+    BOOST_TEST(read.text(read.surface(), "language") == "ri");
+}
+
+// a document whose node has an input the scene would not take gives no material, and is heard
+// with why. The input here is named as a shader node's own parameter
+BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_input_a_node_cannot_take_is_heard_test) {
+    const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_scene_materials_named.mtlx";
+    {
+        std::ofstream stream(file.string(), std::ios::binary);
+        stream << "<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n"
+                  "  <open_pbr_surface name=\"shading\" type=\"surfaceshader\">\n"
+                  "    <input name=\"shader\" type=\"string\" value=\"other\" />\n"
+                  "  </open_pbr_surface>\n"
+                  "  <surfacematerial name=\"named\" type=\"material\"><input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"shading\" /></surfacematerial>\n"
+                  "</materialx>\n";
+    }
+    const Read read("Bxdf \"materialx\" \"named\" \"string file\" [\"" + file.generic_string() + "\"]\nSphere 1 -1 1 360\n",
+        "its node shading has an input moya cannot hold: primvar shader is a parameter of a shader");
+    boost::system::error_code ignored;
+    boost::filesystem::remove(file, ignored);
     BOOST_TEST(read.heard());
     BOOST_TEST(read.text(read.surface(), "language") == "ri");
 }

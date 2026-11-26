@@ -210,6 +210,12 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   node whose handle its value names, written `handle:output`, or `handle` for a node's only output.
   A reference reads a node that came before it, and one that names no such node is logged and
   leaves its input as it was.
+- **A shading request whose input a node cannot take is refused**, and the read stops there.
+  A `Pattern` or a `Bxdf` refuses a constant input named as one of a shader node's own
+  parameters, `shader` or `language`, and a `Surface` or a `Displacement` one the scene would not
+  declare. A primitive is refused, and makes nothing, when its kind would not declare one of its
+  primvars. Each is checked where the request arrives, through the schema's `admits()`, before
+  the node or the primitive is made.
 - **The last `Bxdf` of a surface is the material's surface, and the last of a volume its
   volume**, the medium inside the geometry the material is given to. A `Bxdf` is a volume's when
   its definition's output is a `volumeshader` or a `VDF`, as `ND_volume`'s and

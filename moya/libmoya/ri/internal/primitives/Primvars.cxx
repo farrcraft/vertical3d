@@ -8,14 +8,18 @@
 #include <api/rib/Declaration.h>
 #include <api/rib/Parameters.h>
 #include <api/type/Checked.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
+#include <stdexcept>
 #include <set>
 #include <string>
 #include <vector>
@@ -107,8 +111,8 @@ scene::Interpolation interpolationOf(Declaration::Storage storage) {
     return scene::Interpolation::Constant;
 }
 
-void declare(scene::Scene * scene, const scene::Handle & object, const v3d::rib::ParameterList & parameters,
-    const std::set<std::string> & except, bool constant) {
+std::vector<scene::Declaration> primvars(const v3d::rib::ParameterList & parameters, const std::set<std::string> & except, bool constant) {
+    std::vector<scene::Declaration> made;
     for (const std::string & name : parameters.names()) {
         if (except.contains(name)) {
             continue;
@@ -125,12 +129,34 @@ void declare(scene::Scene * scene, const scene::Handle & object, const v3d::rib:
             continue;
         }
         const bool one = constant && value->size() == width;
-        scene->declare(object, scene::Declaration { .name = name,
+        made.push_back(scene::Declaration { .name = name,
             .type = value->type(),
             .count = one ? 1U : scene::Declaration::kAny,
             .width = width,
             .fallback = *value,
             .interpolation = constant ? scene::Interpolation::Constant : interpolationOf(declared->storage()) });
+    }
+    return made;
+}
+
+std::expected<void, v3d::type::Failure> admits(const scene::Schema & schema, const std::string & kind,
+    const v3d::rib::ParameterList & parameters, const std::set<std::string> & except, bool constant) {
+    const std::optional<std::uint32_t> index = schema.find(kind);
+    if (!index) {
+        throw std::invalid_argument("no kind of object is named " + kind);
+    }
+    for (const scene::Declaration & primvar : primvars(parameters, except, constant)) {
+        if (std::expected<void, v3d::type::Failure> taken = schema.admits(*index, primvar); !taken) {
+            return taken;
+        }
+    }
+    return {};
+}
+
+void declare(scene::Scene * scene, const scene::Handle & object, const v3d::rib::ParameterList & parameters,
+    const std::set<std::string> & except, bool constant) {
+    for (const scene::Declaration & primvar : primvars(parameters, except, constant)) {
+        scene->declare(object, primvar);
     }
 }
 

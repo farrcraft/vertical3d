@@ -5,10 +5,12 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 
+#include <expected>
 #include <optional>
 #include <string>
 
@@ -34,13 +36,14 @@ struct Terminals {
  * from the document's directory. Each connection between two nodes becomes a connection object,
  * naming the output it reads when the input names one.
  *
- * A material that names neither a surface shader nor a volume shader gives nothing.
+ * A material that names neither a surface shader nor a volume shader gives none.
  *
- * @return the terminal nodes, or nothing when the document cannot be read, the libraries are not
- *         installed, or the document holds no such material, with why in reason
+ * @return the terminal nodes, or why there are none. The document may not be read, or the
+ *         libraries not installed. It may hold no such material, or a node of an input the scene
+ *         would not take. The reason is a clause that follows "because"
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file, then the material in it
-std::optional<Terminals> documentMaterial(scene::Scene & scene, Objects & made, const std::string & file, const std::string & material,
-    std::string & reason);
+[[nodiscard]] std::expected<Terminals, v3d::type::Failure> documentMaterial(scene::Scene & scene, Objects & made, const std::string & file,
+    const std::string & material);
 
 };  // namespace v3d::moya::ri::internal::shading

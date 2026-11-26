@@ -68,15 +68,15 @@ class Shaping : public Base {
     [[nodiscard]] v3d::rib::Accepted volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) final;
 
  private:
-    /** Take a primitive's shape. **/
-    virtual void shaped(const internal::primitives::Shape & shape) = 0;
+    /** Take a primitive's shape, or refuse it. **/
+    virtual v3d::rib::Accepted shaped(const internal::primitives::Shape & shape) = 0;
     /** The basis the current attribute state gives a cubic curve. **/
     virtual const std::string & basis() const = 0;
     /** Where a primitive the scene cannot hold as given is logged. **/
     virtual internal::Warnings * warnings() = 0;
 
-    /** Give a shape to shaped(), unless its points are `"Pz"` alone. **/
-    void take(const internal::primitives::Shape & shape);
+    /** Give a shape to shaped(), unless its points are `"Pz"` alone, and return its answer. **/
+    v3d::rib::Accepted take(const internal::primitives::Shape & shape);
 };
 
 extern template class Shaping<v3d::rib::Handler>;

@@ -36,96 +36,84 @@ typedef internal::primitives::Shapes Shapes;
 };  // namespace
 
 template <class Base>
-void Shaping<Base>::take(const internal::primitives::Shape & shape) {
+v3d::rib::Accepted Shaping<Base>::take(const internal::primitives::Shape & shape) {
     const ParameterList & given = shape.primvars;
     if (shape.taken.contains("Pz") && given.has("Pz")) {
         if (!given.has("P") && !given.has("Pw")) {
             warnings()->once("Pz alone " + shape.request,
                 "moya reads no \"Pz\", which RI gives a position only on a patch, so a " + shape.request + " with no \"P\" is not made");
-            return;
+            return {};
         }
         warnings()->once("Pz " + shape.request, "moya reads no \"Pz\", which RI gives a position only on a patch, so it changes nothing");
     }
-    shaped(shape);
+    return shaped(shape);
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::polygon(unsigned int vertices, const ParameterList & parameters) {
-    take(Shapes::polygon(vertices, parameters));
-    return {};
+    return take(Shapes::polygon(vertices, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const ParameterList & parameters) {
-    take(Shapes::mesh(request, parameters));
-    return {};
+    return take(Shapes::mesh(request, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::sphere(const v3d::rib::requests::Sphere & request, const ParameterList & parameters) {
-    take(Shapes::sphere(request, parameters));
-    return {};
+    return take(Shapes::sphere(request, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters) {
-    take(Shapes::curves(request, parameters, basis()));
-    return {};
+    return take(Shapes::curves(request, parameters, basis()));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::points(unsigned int count, const ParameterList & parameters) {
     (void)count;
-    take(Shapes::points(parameters));
-    return {};
+    return take(Shapes::points(parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::cone(const v3d::rib::requests::Cone & request, const ParameterList & parameters) {
-    take(Shapes::cone(request, parameters));
-    return {};
+    return take(Shapes::cone(request, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::cylinder(const v3d::rib::requests::Cylinder & request, const ParameterList & parameters) {
-    take(Shapes::cylinder(request, parameters));
-    return {};
+    return take(Shapes::cylinder(request, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::hyperboloid(const v3d::rib::requests::Hyperboloid & request, const ParameterList & parameters) {
-    take(Shapes::hyperboloid(request, parameters));
-    return {};
+    return take(Shapes::hyperboloid(request, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::paraboloid(const v3d::rib::requests::Paraboloid & request, const ParameterList & parameters) {
-    take(Shapes::paraboloid(request, parameters));
-    return {};
+    return take(Shapes::paraboloid(request, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::disk(const v3d::rib::requests::Disk & request, const ParameterList & parameters) {
-    take(Shapes::disk(request, parameters));
-    return {};
+    return take(Shapes::disk(request, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::torus(const v3d::rib::requests::Torus & request, const ParameterList & parameters) {
-    take(Shapes::torus(request, parameters));
-    return {};
+    return take(Shapes::torus(request, parameters));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const ParameterList & parameters) {
-    take(Shapes::subdivision(request, parameters, warnings()));
-    return {};
+    return take(Shapes::subdivision(request, parameters, warnings()));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::volume(const v3d::rib::requests::Volume & request, const ParameterList & parameters) {
     if (const std::optional<internal::primitives::Shape> shape = Shapes::volume(request, parameters, warnings())) {
-        take(*shape);
+        return take(*shape);
     }
     return {};
 }

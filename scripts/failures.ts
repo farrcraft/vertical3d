@@ -60,8 +60,6 @@ const SOURCE = /\.(h|hpp|c|cc|cpp|cxx)$/;
 const OLD_WAY = new Set([
     'moya/libmoya/light/Ies.cxx',
     'moya/libmoya/light/Ies.h',
-    'moya/libmoya/ri/internal/shading/Document.cxx',
-    'moya/libmoya/ri/internal/shading/Document.h',
     'vertical3d/src/app/Scripting.cxx',
 ]);
 

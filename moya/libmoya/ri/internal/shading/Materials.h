@@ -5,12 +5,16 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/ri/internal/Attributes.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 
+#include <expected>
+#include <set>
 #include <string>
 
 #include "Shader.h"
@@ -41,7 +45,16 @@ class Materials final {
      **/
     static void reshade(Attributes * state);
 
+    /**
+     * Whether a shader node in RI's language takes the inputs a shader's parameters give it: why
+     * the scene refuses the first it does not.
+     **/
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> admits(const scene::Schema & schema, const Shader & shader);
+
  private:
+    /** The parameters of an RI shader that are its node's own, not its inputs. **/
+    static const std::set<std::string> kOwn;
+
     /** A shader node of a shader, in RI's language, named after it. **/
     scene::Handle shaderNode(const Shader & shader);
 

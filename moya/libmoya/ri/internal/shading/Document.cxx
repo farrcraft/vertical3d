@@ -5,18 +5,23 @@
 
 #include <moya/libmoya/ri/internal/shading/Document.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/material/Documents.h>
 #include <moya/libmoya/material/Library.h>
 #include <moya/libmoya/ri/internal/shading/DocumentReader.h>
 #include <moya/libmoya/ri/internal/Objects.h>
+#include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Interface.h>
 #include <MaterialXCore/Node.h>
 
+#include <array>
 #include <exception>
+#include <expected>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <boost/filesystem/path.hpp>
 
@@ -25,14 +30,13 @@ namespace v3d::moya::ri::internal::shading {
 namespace mx = MaterialX;
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file, then the material in it
-std::optional<Terminals> documentMaterial(scene::Scene & scene, Objects & made, const std::string & file, const std::string & material,
-    std::string & reason) {
+std::expected<Terminals, v3d::type::Failure> documentMaterial(scene::Scene & scene, Objects & made, const std::string & file,
+    const std::string & material) {
     mx::DocumentPtr document;
     try {
         document = material::readDocument(material::Library::installed(), file);
     } catch (const std::exception & error) {
-        reason = error.what();
-        return std::nullopt;
+        return v3d::type::fail(error.what());
     }
     mx::NodePtr chosen;
     for (const mx::NodePtr & node : document->getMaterialNodes()) {
@@ -42,8 +46,7 @@ std::optional<Terminals> documentMaterial(scene::Scene & scene, Objects & made, 
         }
     }
     if (!chosen) {
-        reason = material.empty() ? "it holds no material" : "it holds no material " + material;
-        return std::nullopt;
+        return v3d::type::fail(material.empty() ? "it holds no material" : "it holds no material " + material);
     }
     const auto shaderOf = [&chosen](const char * input) {
         const mx::InputPtr named = chosen->getInput(input);
@@ -52,19 +55,21 @@ std::optional<Terminals> documentMaterial(scene::Scene & scene, Objects & made, 
     const mx::NodePtr surface = shaderOf("surfaceshader");
     const mx::NodePtr volume = shaderOf("volumeshader");
     if (!surface && !volume) {
-        reason = "its material " + chosen->getName() + " names neither a surface shader nor a volume shader";
-        return std::nullopt;
+        return v3d::type::fail("its material " + chosen->getName() + " names neither a surface shader nor a volume shader");
     }
     DocumentReader reader(scene, made, boost::filesystem::path(file).parent_path());
     Terminals out{};
-    if (surface) {
-        out.surface = reader.nodeOf(surface);
-    }
-    if (const mx::NodePtr displacer = shaderOf("displacementshader")) {
-        out.displacement = reader.nodeOf(displacer);
-    }
-    if (volume) {
-        out.volume = reader.nodeOf(volume);
+    const std::array<std::pair<mx::NodePtr, std::optional<scene::Handle> *>, 3> terminals = { {
+        { surface, &out.surface }, { shaderOf("displacementshader"), &out.displacement }, { volume, &out.volume } } };
+    for (const auto & [shader, terminal] : terminals) {
+        if (!shader) {
+            continue;
+        }
+        const std::expected<scene::Handle, v3d::type::Failure> node = reader.nodeOf(shader);
+        if (!node) {
+            return std::unexpected(node.error());
+        }
+        *terminal = *node;
     }
     return out;
 }

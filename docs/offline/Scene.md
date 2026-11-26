@@ -229,6 +229,11 @@ A kind that holds primvars takes a declaration of each one from its client, per 
 - **A client edits from any thread.** `create()`, `set()`, `declare()` and `remove()` are checked
   when they are called, and refused with `std::invalid_argument`. An edit that passes is held
   back.
+- **A client holding a file's values asks first.** `admits()` makes the checks `declare()` makes
+  of a primvar, and those `set()` makes of samples over the shutter, and returns the reason in a
+  `std::expected` without editing. `Schema::admits()` makes the primvar's checks for a kind, before
+  any object of it is made. An edit refused after those is a bug in the client. A handle that
+  names no object is a bug too, and `admits()` throws for it.
 - **`commit()` closes the edits since the last commit into one batch.**
 - **The owner applies.** `apply()` makes each committed batch one new version of the scene, in
   the order they were committed. A render calls it between passes, never during one, so a pass

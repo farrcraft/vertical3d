@@ -5,10 +5,12 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Kind.h>
 
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>
@@ -42,12 +44,19 @@ class Schema final {
     std::uint32_t size() const noexcept;
 
     /**
-     * Check a declaration as add() checks each of a kind's, and a primvar's declaration as a
-     * client gives it.
-     *
-     * @throws std::invalid_argument as add() does
+     * Whether a declaration is one add() takes for a kind's parameter, and a scene takes for a
+     * primvar. It needs a name, a fallback of its type that it admits, choices only for a string,
+     * and targets that are kinds added before for a handle and only for a handle.
      **/
-    void check(const Declaration & declaration) const;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> validate(const Declaration & declaration) const;
+
+    /**
+     * Whether an object of a kind can declare a primvar: the kind holds primvars, none of its
+     * parameters has the primvar's name, and validate() takes the declaration.
+     *
+     * @throws std::out_of_range when there is no such kind
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> admits(std::uint32_t kind, const Declaration & primvar) const;
 
  private:
     std::vector<Kind> kinds_;

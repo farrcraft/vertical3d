@@ -7,13 +7,16 @@
 
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/ShadingNode.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/ri/internal/shading/Document.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Schema.h>
 
 #include <cstddef>
+#include <expected>
 #include <map>
 #include <optional>
 #include <set>
@@ -63,7 +66,17 @@ class Network final {
      **/
     std::optional<Terminals> terminals(const std::string & surface);
 
+    /**
+     * Whether a shader node takes the constant inputs a node's parameters give it: why the scene
+     * refuses the first it does not. A reference is not a constant input, and nor are a
+     * document's `file` and `material`.
+     **/
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> admits(const scene::Schema & schema, const Node & node);
+
  private:
+    /** The parameters of a node that are not its constant inputs, beside the names given. **/
+    static std::set<std::string> passed(const Node & node, const std::set<std::string> & except);
+
     /**
      * The terminal node of the Bxdf at a place: its node, or MaterialX's surface or volume node
      * reading it when its output is a BSDF or a VDF.

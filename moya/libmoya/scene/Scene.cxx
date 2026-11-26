@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/scene/Scene.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -32,15 +34,26 @@ const Schema & Scene::schema() const noexcept {
     return schema_;
 }
 
-Scene::Slot & Scene::slot(const Handle & object) {
+const Scene::Slot & Scene::slot(const Handle & object) const {
     if (object.index >= slots_.size()) {
         throw std::invalid_argument("a handle that names no object");
     }
-    Slot & found = slots_[object.index];
+    const Slot & found = slots_[object.index];
     if (!found.live || found.generation != object.generation || found.kind != object.kind) {
         throw std::invalid_argument("a handle that names no object");
     }
     return found;
+}
+
+Scene::Slot & Scene::slot(const Handle & object) {
+    static_cast<const Scene &>(*this).slot(object);
+    return slots_[object.index];
+}
+
+void Scene::enforce(const std::expected<void, v3d::type::Failure> & checked) {
+    if (!checked) {
+        throw std::invalid_argument(checked.error().reason);
+    }
 }
 
 const Declaration & Scene::declaration(const Slot & slot, const std::string & parameter) const {
@@ -58,24 +71,26 @@ const Declaration & Scene::declaration(const Slot & slot, const std::string & pa
     throw std::invalid_argument("a " + kind.name + " has no parameter named " + parameter);
 }
 
-void Scene::checkTimes(const Declaration & declaration, const Samples & samples) {
-    if (!samples.times.empty()) {
-        if (!declaration.motion) {
-            throw std::invalid_argument("parameter " + declaration.name + " holds no samples over the shutter");
-        }
-        if (samples.times.size() != samples.values.size()) {
-            throw std::invalid_argument("parameter " + declaration.name + " set with " + std::to_string(samples.times.size()) + " times and " +
-                std::to_string(samples.values.size()) + " values");
-        }
-        for (std::size_t i = 1; i < samples.times.size(); ++i) {
-            if (!(samples.times[i] > samples.times[i - 1])) {
-                throw std::invalid_argument("parameter " + declaration.name + " set at times that do not rise");
-            }
+std::expected<void, v3d::type::Failure> Scene::checkTimes(const Declaration & declaration, const Samples & samples) {
+    if (samples.times.empty()) {
+        return {};
+    }
+    if (!declaration.motion) {
+        return v3d::type::fail("parameter " + declaration.name + " holds no samples over the shutter");
+    }
+    if (samples.times.size() != samples.values.size()) {
+        return v3d::type::fail("parameter " + declaration.name + " set with " + std::to_string(samples.times.size()) + " times and " +
+            std::to_string(samples.values.size()) + " values");
+    }
+    for (std::size_t i = 1; i < samples.times.size(); ++i) {
+        if (!(samples.times[i] > samples.times[i - 1])) {
+            return v3d::type::fail("parameter " + declaration.name + " set at times that do not rise");
         }
     }
+    return {};
 }
 
-void Scene::checkHandles(const Declaration & declaration, const Value & value) const {
+std::expected<void, v3d::type::Failure> Scene::checkHandles(const Declaration & declaration, const Value & value) const {
     for (const Handle & named : value.handleArray()) {
         // the null handle sets a parameter that is not an array back to naming nothing
         if (!named.valid() && declaration.count == 1) {
@@ -84,35 +99,50 @@ void Scene::checkHandles(const Declaration & declaration, const Value & value) c
         const bool wanted = named.valid() && std::any_of(declaration.targets.begin(), declaration.targets.end(),
             [this, &named](const std::string & target) { return schema_.find(target) == named.kind; });
         if (!wanted) {
-            throw std::invalid_argument("parameter " + declaration.name + " names an object of a kind it does not take");
+            return v3d::type::fail("parameter " + declaration.name + " names an object of a kind it does not take");
         }
         const bool live = named.index < slots_.size() && slots_[named.index].live && slots_[named.index].generation == named.generation &&
             slots_[named.index].kind == named.kind;
         if (!live) {
-            throw std::invalid_argument("parameter " + declaration.name + " names no object");
+            return v3d::type::fail("parameter " + declaration.name + " names no object");
         }
     }
+    return {};
 }
 
-void Scene::check(const Declaration & declaration, const Samples & samples) const {
+std::expected<void, v3d::type::Failure> Scene::check(const Declaration & declaration, const Samples & samples) const {
     if (samples.values.empty()) {
-        throw std::invalid_argument("parameter " + declaration.name + " set with no samples");
+        return v3d::type::fail("parameter " + declaration.name + " set with no samples");
     }
-    checkTimes(declaration, samples);
+    if (std::expected<void, v3d::type::Failure> timed = checkTimes(declaration, samples); !timed) {
+        return timed;
+    }
     const std::size_t size = samples.values.front().size();
     for (const Value & value : samples.values) {
         if (value.type() != declaration.type) {
-            throw std::invalid_argument("parameter " + declaration.name + " is a " + scene::name(declaration.type) + " and was set to a " +
+            return v3d::type::fail("parameter " + declaration.name + " is a " + scene::name(declaration.type) + " and was set to a " +
                 scene::name(value.type()));
         }
-        declaration.admit(value);
+        if (std::expected<void, v3d::type::Failure> fits = declaration.admits(value); !fits) {
+            return fits;
+        }
         if (value.size() != size) {
-            throw std::invalid_argument("parameter " + declaration.name + " set to samples of different sizes");
+            return v3d::type::fail("parameter " + declaration.name + " set to samples of different sizes");
         }
         if (value.type() == Type::Handle) {
-            checkHandles(declaration, value);
+            if (std::expected<void, v3d::type::Failure> named = checkHandles(declaration, value); !named) {
+                return named;
+            }
         }
     }
+    return {};
+}
+
+std::expected<void, v3d::type::Failure> Scene::checkMotion(const Declaration & declaration, const Samples & samples) const {
+    if (samples.times.empty()) {
+        return v3d::type::fail("parameter " + declaration.name + " set with no times");
+    }
+    return check(declaration, samples);
 }
 
 Handle Scene::create(const std::string & kind, const std::string & name) {
@@ -152,34 +182,33 @@ Handle Scene::create(const std::string & kind, const std::string & name) {
 void Scene::set(const Handle & object, const std::string & parameter, const Value & value) {
     const Samples samples { .times = {}, .values = { value } };
     const std::scoped_lock lock(mutex_);
-    check(declaration(slot(object), parameter), samples);
+    enforce(check(declaration(slot(object), parameter), samples));
     pending_.push_back(Edit { .op = Edit::Op::Set, .handle = object, .parameter = parameter, .samples = samples });
 }
 
 void Scene::set(const Handle & object, const std::string & parameter, const std::vector<float> & times, const std::vector<Value> & values) {
     const Samples samples { .times = times, .values = values };
     const std::scoped_lock lock(mutex_);
-    const Declaration & declared = declaration(slot(object), parameter);
-    if (times.empty()) {
-        throw std::invalid_argument("parameter " + parameter + " set with no times");
-    }
-    check(declared, samples);
+    enforce(checkMotion(declaration(slot(object), parameter), samples));
     pending_.push_back(Edit { .op = Edit::Op::Set, .handle = object, .parameter = parameter, .samples = samples });
+}
+
+std::expected<void, v3d::type::Failure> Scene::admits(const Handle & object, const std::string & parameter, const std::vector<float> & times,
+    const std::vector<Value> & values) const {
+    const Samples samples { .times = times, .values = values };
+    const std::scoped_lock lock(mutex_);
+    return checkMotion(declaration(slot(object), parameter), samples);
+}
+
+std::expected<void, v3d::type::Failure> Scene::admits(const Handle & object, const Declaration & primvar) const {
+    const std::scoped_lock lock(mutex_);
+    return schema_.admits(slot(object).kind, primvar);
 }
 
 void Scene::declare(const Handle & object, const Declaration & primvar) {
     const std::scoped_lock lock(mutex_);
     Slot & found = slot(object);
-    const Kind & kind = schema_.kind(found.kind);
-    if (!kind.primvars) {
-        throw std::invalid_argument("a " + kind.name + " holds no primvars");
-    }
-    for (const Declaration & declared : kind.parameters) {
-        if (declared.name == primvar.name) {
-            throw std::invalid_argument("primvar " + primvar.name + " is a parameter of a " + kind.name);
-        }
-    }
-    schema_.check(primvar);
+    enforce(schema_.admits(found.kind, primvar));
 
     const auto same = std::find_if(found.primvars.begin(), found.primvars.end(),
         [&primvar](const Declaration & declared) { return declared.name == primvar.name; });

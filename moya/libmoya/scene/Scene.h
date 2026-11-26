@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -13,6 +14,7 @@
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -32,6 +34,10 @@ namespace v3d::moya::scene {
  * **Clients edit, and commit.** create(), set(), declare() and remove() may be called from any
  * thread. Each is checked when it is called and refused by an exception, and is then held back.
  * commit() closes the edits made since the last commit into one batch.
+ *
+ * **A client holding a file's values asks first.** admits() makes the checks an edit makes of
+ * its values, and returns the reason it would be refused. An edit refused after that is a bug in
+ * the client. A handle that names no object is always a bug, and admits() throws for it too.
  *
  * **The owner applies.** apply() makes each committed batch one new version of the scene, in the
  * order they were committed. A render calls it between passes, never during one, so a pass sees
@@ -80,13 +86,28 @@ class Scene final {
     void set(const Handle & object, const std::string & parameter, const std::vector<float> & times, const std::vector<Value> & values);
 
     /**
+     * Whether set() would take these samples: why it would refuse their times or their values.
+     *
+     * @throws std::invalid_argument when the handle names no object, or the object declares no
+     *         such parameter
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> admits(const Handle & object, const std::string & parameter, const std::vector<float> & times,
+        const std::vector<Value> & values) const;
+
+    /**
      * Declare a primvar on an object of a kind that holds them. The primvar has its fallback
      * until it is set. Declaring a primvar the object already has replaces it.
      *
-     * @throws std::invalid_argument when the handle names no object, its kind holds no primvars,
-     *         the name is one of its kind's parameters, or the declaration fails Schema::check()
+     * @throws std::invalid_argument when the handle names no object, or for what admits() refuses
      **/
     void declare(const Handle & object, const Declaration & primvar);
+
+    /**
+     * Whether declare() would take a primvar on an object, as Schema::admits() says for its kind.
+     *
+     * @throws std::invalid_argument when the handle names no object
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> admits(const Handle & object, const Declaration & primvar) const;
 
     /**
      * Remove an object. Its handle names nothing from now on.
@@ -202,8 +223,16 @@ class Scene final {
         std::map<std::string, Parameter> parameters;
     };
 
-    /** The slot a client's handle names. Called with the mutex held. **/
+    /**
+     * The slot a client's handle names. Called with the mutex held.
+     *
+     * @throws std::invalid_argument when the handle names no live object
+     **/
+    const Slot & slot(const Handle & object) const;
     Slot & slot(const Handle & object);
+
+    /** Throw std::invalid_argument with the reason of a check that failed. **/
+    static void enforce(const std::expected<void, v3d::type::Failure> & checked);
 
     /**
      * A parameter's declaration in a slot's kind or among its primvars. Called with the mutex
@@ -211,17 +240,20 @@ class Scene final {
      **/
     const Declaration & declaration(const Slot & slot, const std::string & parameter) const;
 
-    /** Check samples against a declaration. **/
-    void check(const Declaration & declaration, const Samples & samples) const;
+    /** Check samples against a declaration. Called with the mutex held. **/
+    std::expected<void, v3d::type::Failure> check(const Declaration & declaration, const Samples & samples) const;
+
+    /** Check samples over the shutter, which need times, against a declaration. **/
+    std::expected<void, v3d::type::Failure> checkMotion(const Declaration & declaration, const Samples & samples) const;
 
     /** Check the times of samples against a declaration. **/
-    static void checkTimes(const Declaration & declaration, const Samples & samples);
+    static std::expected<void, v3d::type::Failure> checkTimes(const Declaration & declaration, const Samples & samples);
 
     /**
      * Check that each handle of a value names a live object of one of the declaration's targets,
      * or is the null handle of a parameter that is not an array. Called with the mutex held.
      **/
-    void checkHandles(const Declaration & declaration, const Value & value) const;
+    std::expected<void, v3d::type::Failure> checkHandles(const Declaration & declaration, const Value & value) const;
 
     /** The applied object a client's edit names, which a client's checks made sure exists. **/
     Object & applied(const Handle & object);

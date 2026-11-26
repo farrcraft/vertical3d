@@ -5,9 +5,11 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -76,12 +78,11 @@ struct Declaration {
     static constexpr std::uint32_t kMostWidth = 4;
 
     /**
-     * Check a value's size and, for a string, its choices.
-     *
-     * @throws std::invalid_argument when the value breaks them, or the declaration's width is not
-     *         one for a type other than a float, or is more than four
+     * Whether a value fits the declaration: its size and, for a string, its choices. A
+     * declaration whose width is not one for a type other than a float, or is more than four,
+     * fits no value.
      **/
-    void admit(const Value & value) const;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> admits(const Value & value) const;
 };
 
 };  // namespace v3d::moya::scene

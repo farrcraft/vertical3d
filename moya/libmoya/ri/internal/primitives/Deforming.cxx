@@ -6,6 +6,7 @@
 #include "Deforming.h"
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kind.h>
@@ -16,7 +17,7 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <stdexcept>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -57,25 +58,26 @@ void Deforming::end(const std::vector<float> & times) {
         if (count < 2) {
             continue;
         }
-        try {
-            scene_->set(prototype_, name, std::vector<float>(times.begin(), times.begin() + static_cast<std::ptrdiff_t>(count)),
-                std::vector<scene::Value>(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(count)));
-        } catch (const std::invalid_argument & error) {
+        const std::vector<float> at(times.begin(), times.begin() + static_cast<std::ptrdiff_t>(count));
+        const std::vector<scene::Value> poses(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(count));
+        if (const std::expected<void, v3d::type::Failure> taken = scene_->admits(prototype_, name, at, poses); !taken) {
             logger_->get()->warn("a deforming primitive's poses differ in their points or its times are not in order, so it keeps its first pose - {}",
-                error.what());
+                taken.error().reason);
+            continue;
         }
+        scene_->set(prototype_, name, at, poses);
     }
     clear();
 }
 
-void Deforming::shaped(const Shape & shape) {
+v3d::rib::Accepted Deforming::shaped(const Shape & shape) {
     if (!prototype_.valid() || shape.kind != scene_->schema().kind(prototype_.kind).name) {
         warnings_->once("deform " + shape.kind, "a pose of a different primitive inside a motion block is left out");
-        return;
+        return {};
     }
     if (samples_.empty()) {
         warnings_->once("deform still " + shape.kind, "a " + shape.request + " holds nothing that moves, so a later pose of it inside a motion block is left out");
-        return;
+        return {};
     }
     for (const auto & [name, value] : shape.parameters) {
         const auto found = samples_.find(name);
@@ -83,6 +85,7 @@ void Deforming::shaped(const Shape & shape) {
             found->second.push_back(value);
         }
     }
+    return {};
 }
 
 const std::string & Deforming::basis() const {

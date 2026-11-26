@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/ri/internal/shading/Network.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/material/Library.h>
 #include <moya/libmoya/ri/internal/shading/Document.h>
 #include <moya/libmoya/ri/internal/Objects.h>
@@ -12,10 +13,12 @@
 #include <moya/libmoya/ri/internal/Warnings.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstddef>
 #include <exception>
+#include <expected>
 #include <optional>
 #include <set>
 #include <string>
@@ -24,6 +27,9 @@
 namespace v3d::moya::ri::internal::shading {
 
 namespace {
+
+/** The parameters of a document's Bxdf that name the document, not an input of its surface. **/
+const std::set<std::string> kDocumentParameters = { "file", "material" };
 
 /**
  * The type of a node definition's output, or empty when the definition is not defined or the
@@ -64,17 +70,17 @@ std::optional<Terminals> Network::terminals(const std::string & surface) {
         const std::optional<scene::Value> named = primitives::valueOf(document.parameters, "material");
         const std::string path = file && !file->stringArray().empty() ? file->stringArray().front() : std::string();
         const std::string chosen = named && !named->stringArray().empty() ? named->stringArray().front() : std::string();
-        std::string reason;
-        const std::optional<Terminals> read = documentMaterial(*scene_, *made_, path, chosen, reason);
+        const std::expected<Terminals, v3d::type::Failure> read = documentMaterial(*scene_, *made_, path, chosen);
         if (!read) {
-            warnings_->once("document " + path, "the MaterialX document \"" + path + "\" gives no material, because " + reason + ", so the surface is " + surface);
+            warnings_->once("document " + path,
+                "the MaterialX document \"" + path + "\" gives no material, because " + read.error().reason + ", so the surface is " + surface);
             return std::nullopt;
         }
         out = *read;
         // the Bxdf's other parameters override the inputs of the document's surface, or of its
         // volume when it has no surface
         const std::optional<scene::Handle> overridden = out.surface ? out.surface : out.volume;
-        inputsOf(*overridden, document.request.handle, document, *surfaceAt, { "file", "material" });
+        inputsOf(*overridden, document.request.handle, document, *surfaceAt, kDocumentParameters);
     } else if (surfaceAt) {
         out.surface = terminal(*surfaceAt);
     }
@@ -121,14 +127,27 @@ scene::Handle Network::node(std::size_t place) {
     return out;
 }
 
+std::set<std::string> Network::passed(const Node & node, const std::set<std::string> & except) {
+    std::set<std::string> out = except;
+    for (const std::string & input : node.parameters.names()) {
+        if (node.parameters.declaration(input)->reference()) {
+            out.insert(input);
+        }
+    }
+    return out;
+}
+
+std::expected<void, v3d::type::Failure> Network::admits(const scene::Schema & schema, const Node & node) {
+    const std::set<std::string> except = node.request.type == "materialx" ? kDocumentParameters : std::set<std::string>();
+    return primitives::admits(schema, "shader", node.parameters, passed(node, except), true);
+}
+
 void Network::inputsOf(const scene::Handle & made, const std::string & name, const Node & request, std::size_t place,
     const std::set<std::string> & except) {
-    std::set<std::string> constants = except;
     for (const std::string & input : request.parameters.names()) {
         if (!request.parameters.declaration(input)->reference()) {
             continue;
         }
-        constants.insert(input);
         const std::vector<std::string> & values = request.parameters.strings(input);
         const std::string value = values.empty() ? std::string() : values.front();
         const std::size_t colon = value.find(':');
@@ -159,7 +178,7 @@ void Network::inputsOf(const scene::Handle & made, const std::string & name, con
             scene_->set(connection, "output", scene::Value::string(output));
         }
     }
-    primitives::declare(scene_, made, request.parameters, constants, true);
+    primitives::declare(scene_, made, request.parameters, passed(request, except), true);
 }
 
 };  // namespace v3d::moya::ri::internal::shading
