@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/texture/Cache.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/texture/internal/Opened.h>
@@ -23,9 +24,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <memory>
 #include <mutex>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -43,7 +44,7 @@ namespace {
 constexpr std::size_t kHeld = 4;
 
 /** The channels of a header a texture reads: R, G, B and A, or Y and A, each where it has them. **/
-std::vector<std::string> channelsOf(const Imf::Header & header, const std::string & path) {
+std::expected<std::vector<std::string>, v3d::type::Failure> channelsOf(const Imf::Header & header, const std::string & path) {
     const Imf::ChannelList & list = header.channels();
     std::vector<std::string> out;
     if (list.findChannel("R") != nullptr || list.findChannel("G") != nullptr || list.findChannel("B") != nullptr) {
@@ -51,7 +52,7 @@ std::vector<std::string> channelsOf(const Imf::Header & header, const std::strin
     } else if (list.findChannel("Y") != nullptr) {
         out = { "Y" };
     } else {
-        throw std::runtime_error(path + " holds neither R, G and B nor Y");
+        return v3d::type::fail(path + " holds neither R, G and B nor Y");
     }
     if (list.findChannel("A") != nullptr) {
         out.emplace_back("A");
@@ -66,16 +67,24 @@ Cache::Cache(std::size_t bytes) : limit_(bytes), tiles_(std::make_unique<interna
 
 Cache::~Cache() = default;
 
-std::uint32_t Cache::open(const std::string & path) {
+std::expected<std::uint32_t, v3d::type::Failure> Cache::open(const std::string & path) {
     auto opened = boost::make_shared<internal::Opened>();
     opened->path = path;
-    opened->file = boost::make_shared<Imf::TiledInputFile>(path.c_str());
+    try {
+        opened->file = boost::make_shared<Imf::TiledInputFile>(path.c_str());
+    } catch (const std::exception & error) {
+        return v3d::type::fail(path + " cannot be read as a tiled file: " + error.what());
+    }
     const Imf::Header & header = opened->file->header();
     const Imf::TileDescription & tiles = header.tileDescription();
     if (tiles.mode != Imf::MIPMAP_LEVELS || tiles.roundingMode != Imf::ROUND_DOWN) {
-        throw std::runtime_error(path + " is not a texture of every level rounded down");
+        return v3d::type::fail(path + " is not a texture of every level rounded down");
     }
-    opened->channels = channelsOf(header, path);
+    std::expected<std::vector<std::string>, v3d::type::Failure> channels = channelsOf(header, path);
+    if (!channels) {
+        return std::unexpected(channels.error());
+    }
+    opened->channels = std::move(*channels);
     opened->tileWidth = tiles.xSize;
     opened->tileHeight = tiles.ySize;
     const Imath::Box2i & window = header.dataWindow();

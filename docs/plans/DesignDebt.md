@@ -657,6 +657,12 @@ makes the parts from the film. moya prints why a picture or a hit view was not w
 render session throws the failure of a checkpoint it reads or writes, as `output::Refused` and
 `std::runtime_error`, until integrate moves.
 
+texture is done: `make()` returns why it made no texture, and `Cache::open()` returns the texture
+or why the file is not one. What OpenEXR, OpenColorIO and `boost::filesystem` throw is caught in
+each. A width `widthAllowed()` refuses still throws, and RIB's `MakeTexture` now checks it first
+and logs it, as moya's `--maketexture` does. The textures a render reads log an image that cannot
+be made or opened with the reason, and give its node's default, as before.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

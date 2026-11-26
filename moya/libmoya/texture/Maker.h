@@ -6,9 +6,11 @@
 #pragma once
 
 #include <api/rib/Sampling.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/texture/Level.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -112,11 +114,11 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
  * @param picture the image, as UTF-8
  * @param texture the texture file written, as UTF-8
  * @param logger the log the image's readers and the maker's warnings write to, never null
- * @throws std::runtime_error when the image cannot be read, the colour space is not in the
- *         configuration, or the texture cannot be written
- * @throws std::invalid_argument for a width mipmap() refuses
+ * @throws std::invalid_argument for a width widthAllowed() refuses, which a caller checks first
+ * @return why no texture was made: the image cannot be read, its colour space is not in the
+ *         configuration, or the texture cannot be written. Nothing is left at the texture's path
  **/
-void make(const std::string & picture, const std::string & texture, const Making & making, const colour::Config & config,
+[[nodiscard]] std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making, const colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger);
 
 };  // namespace v3d::moya::texture

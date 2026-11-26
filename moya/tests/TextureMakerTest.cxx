@@ -10,6 +10,7 @@
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/Reader.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/output/Chromaticities.h>
@@ -36,6 +37,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -319,7 +321,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_data_texture_keeps_its_values_test) {
     making.swrap = texture::Wrap::Periodic;
     making.twrap = texture::Wrap::Clamp;
     making.colourSpace = "Raw";
-    texture::make(picture, made, making, v3d::moya::colour::Config(), logOf());
+    BOOST_TEST_REQUIRE(texture::make(picture, made, making, v3d::moya::colour::Config(), logOf()).has_value());
 
     BOOST_REQUIRE(boost::filesystem::exists(made));
     BOOST_TEST(!boost::filesystem::exists(made + ".partial"));
@@ -353,7 +355,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_colour_texture_is_converted_into_acescg_test
     const Imf::Chromaticities rec709(Imath::V2f(xy[0][0], xy[0][1]), Imath::V2f(xy[1][0], xy[1][1]), Imath::V2f(xy[2][0], xy[2][1]),
         Imath::V2f(xy[3][0], xy[3][1]));
     writeSource(picture, 2, 1, { "R", "G", "B", "A" }, { 1.0F, 0.0F, 0.0F, 0.5F, 0.0F, 0.0F, 1.0F, 1.0F }, Imf::HALF, rec709);
-    texture::make(picture, made, texture::Making(), config, logOf());
+    BOOST_TEST_REQUIRE(texture::make(picture, made, texture::Making(), config, logOf()).has_value());
 
     const Made read = readMade(made, { "R", "G", "B", "A" });
     BOOST_TEST((typeOf(read.header) == Imf::HALF));
@@ -387,7 +389,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_8_bit_image_is_read_in_srgb_test) {
     writePng(picture, 2, 2, 1, { 0, 64, 128, 255 });
 
     const std::string colour = sandbox.file("grey.tx");
-    texture::make(picture, colour, texture::Making(), config, logOf());
+    BOOST_TEST_REQUIRE(texture::make(picture, colour, texture::Making(), config, logOf()).has_value());
     const Made read = readMade(colour, { "R", "G", "B" });
     BOOST_TEST(channelsOf(read.header) == std::vector<std::string>({ "B", "G", "R" }), boost::test_tools::per_element());
     BOOST_TEST((typeOf(read.header) == Imf::HALF));
@@ -402,7 +404,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_8_bit_image_is_read_in_srgb_test) {
     texture::Making raw;
     raw.colourSpace = "Raw";
     const std::string data = sandbox.file("grey-data.tx");
-    texture::make(picture, data, raw, config, logOf());
+    BOOST_TEST_REQUIRE(texture::make(picture, data, raw, config, logOf()).has_value());
     // the PNG reader gives a grey image as red, green and blue
     const Made kept = readMade(data, { "R", "G", "B" });
     BOOST_TEST(channelsOf(kept.header) == std::vector<std::string>({ "B", "G", "R" }), boost::test_tools::per_element());
@@ -411,20 +413,30 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_8_bit_image_is_read_in_srgb_test) {
     BOOST_TEST(near(kept.levels[0].values[7], 128.0F / 255.0F, 1.0e-3F));
 }
 
-// an image that cannot be read, or a colour space the configuration lacks, writes no texture
+/** Whether making a texture failed with a reason that holds the words given. **/
+bool refusedFor(const std::expected<void, v3d::type::Failure> & made, const std::string & words) {
+    return !made.has_value() && made.error().reason.find(words) != std::string::npos;
+}
+
+// an image that cannot be read, a colour space the configuration lacks, or a texture that cannot
+// be written each give why, and write no texture
 BOOST_AUTO_TEST_CASE(moya_texture_make_refuses_what_it_cannot_read_test) {
     const Sandbox sandbox("refused");
     const v3d::moya::colour::Config config;
     const std::string made = sandbox.file("refused.tx");
-    BOOST_CHECK_THROW(texture::make(sandbox.file("absent.png"), made, texture::Making(), config, logOf()), std::exception);
+    BOOST_TEST(refusedFor(texture::make(sandbox.file("absent.png"), made, texture::Making(), config, logOf()), "absent.png cannot be read as an image"));
 
     const std::string picture = sandbox.file("colour.exr");
     writeSource(picture, 1, 1, { "R", "G", "B" }, { 1.0F, 1.0F, 1.0F }, Imf::HALF, std::nullopt);
     texture::Making unknown;
     unknown.colourSpace = "no such space";
-    BOOST_CHECK_THROW(texture::make(picture, made, unknown, config, logOf()), std::runtime_error);
+    BOOST_TEST(refusedFor(texture::make(picture, made, unknown, config, logOf()), "no colour space no such space"));
     BOOST_TEST(!boost::filesystem::exists(made));
     BOOST_TEST(!boost::filesystem::exists(made + ".partial"));
+
+    const std::string unwritten = sandbox.file("absent/refused.tx");
+    BOOST_TEST(refusedFor(texture::make(picture, unwritten, texture::Making(), config, logOf()), "cannot write the texture " + unwritten));
+    BOOST_TEST(!boost::filesystem::exists(unwritten + ".partial"));
 }
 
 // RIB's MakeTexture makes the texture through the scene client, with its colour space parameter
@@ -462,6 +474,12 @@ BOOST_AUTO_TEST_CASE(moya_texture_rib_make_texture_makes_one_test) {
     std::istringstream absent("MakeTexture \"absent.png\" \"absent.tx\" \"black\" \"black\" \"box\" 1 1\nFrameBegin 1\nFrameEnd\n");
     BOOST_REQUIRE(reader.read(absent, &client).has_value());
     BOOST_TEST(heard.said("the texture absent.tx cannot be made from absent.png"));
+
+    // so is a filter of no width
+    std::istringstream narrow("MakeTexture \"" + escaped + "\" \"narrow.tx\" \"black\" \"black\" \"box\" 0 1\nFrameBegin 1\nFrameEnd\n");
+    BOOST_REQUIRE(reader.read(narrow, &client).has_value());
+    BOOST_TEST(heard.said("filter widths have to be above zero and at most 64"));
+    BOOST_TEST(!boost::filesystem::exists("narrow.tx"));
 }
 
 };  // namespace

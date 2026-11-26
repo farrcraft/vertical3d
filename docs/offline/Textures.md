@@ -72,8 +72,13 @@ Each level is made from the level above it, not from the image.
 - **RIB's `MakeTexture`** makes one at once, through the scene client, with the request's wrap
   modes, filter and widths. Its parameter `"string colorspace"` names the image's colour space. A
   wrap mode or filter RI does not name is logged, and the texture is made with `black` or the box.
-  A texture that cannot be made is logged, and the file reads on.
+  A texture that cannot be made, or a width that is not allowed, is logged with the reason, and
+  the file reads on.
 - **A path is read as given**, relative to the folder moya runs from.
+- **`texture::make()` returns why it made no texture**: the image does not read, its colour space
+  is not in the configuration, or the texture cannot be written. Nothing is left at the texture's
+  path then. A caller checks the widths with `widthAllowed()` first, and `make()` throws
+  `std::invalid_argument` for a width it refuses.
 
 ## Finding a texture
 
@@ -96,8 +101,8 @@ file input names, and whether its output is a colour.
   `moya-textures` in the system's temporary directory. Its name is a hash of the image's bytes,
   its colour space and whether it is data. A texture made before from the same image is read
   again, and a changed image is made afresh.
-- **An image not found, or one that cannot be made or opened, is logged**, and reads as nothing,
-  so its node gives its default.
+- **An image not found, or one that cannot be made or opened, is logged** with the reason, and
+  reads as nothing, so its node gives its default.
 - **Images of one file read in one way share a texture.**
 
 ## The cache
@@ -108,6 +113,8 @@ file input names, and whether its output is a colour.
 - **A texel's tile is loaded when the cache does not hold it**, and the tile used longest ago is
   dropped when the tiles held pass the limit. The tile just loaded is never dropped, so a limit
   below one tile holds one tile.
+- **`open(path)` returns why a file is not a texture.** It may not read as a tiled EXR file, or
+  not hold every level rounded down. It may hold neither `R`, `G` and `B` nor `Y`.
 - **A tile is held as four floats for each texel**: grey as red, green and blue, an alpha of one
   where the file has none, and two channels as grey and alpha. The limit counts those floats.
 - **A texel's value never depends on what the cache holds**, so a render gives the same picture

@@ -7,8 +7,11 @@
 
 #include <moya/libmoya/kernel/texture/Texture.h>
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -49,11 +52,10 @@ class Cache final {
      * writes one, and gives its number. It reads the file's R, G, B and A, or its Y and A.
      *
      * @param path the file, as UTF-8
-     * @throws std::runtime_error when the file is not such a texture, or holds neither R, G and B
-     *         nor Y
-     * @throws std::exception, from OpenEXR, when it cannot be read
+     * @return the texture's number, or why it was not opened: the file is not such a texture,
+     *         holds neither R, G and B nor Y, or cannot be read
      **/
-    std::uint32_t open(const std::string & path);
+    [[nodiscard]] std::expected<std::uint32_t, v3d::type::Failure> open(const std::string & path);
 
     /**
      * Closes a texture: its file is released, and its tiles leave the cache. Its number is not

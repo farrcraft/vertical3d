@@ -324,10 +324,9 @@ int makeTexture(const boost::program_options::variables_map& var_map) {
         making.colourSpace = var_map["colorspace"].as<std::string>();
     }
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    try {
-        v3d::moya::texture::make(files[0], files[1], making, v3d::moya::colour::Config(), logger);
-    } catch (const std::exception& error) {
-        std::cout << "error making the texture - " << error.what() << "\n";
+    if (const std::expected<void, v3d::type::Failure> made = v3d::moya::texture::make(files[0], files[1], making, v3d::moya::colour::Config(), logger);
+        !made) {
+        std::cout << "error making the texture - " << made.error().describe() << "\n";
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;

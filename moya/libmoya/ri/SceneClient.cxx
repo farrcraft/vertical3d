@@ -24,6 +24,7 @@
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
 #include <api/type/Checked.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/ri/internal/Attributes.h>
 #include <moya/libmoya/ri/internal/Frame.h>
 #include <moya/libmoya/ri/internal/Lights.h>
@@ -54,7 +55,7 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <exception>
+#include <expected>
 #include <functional>
 #include <set>
 #include <stdexcept>
@@ -205,13 +206,14 @@ v3d::rib::Accepted SceneClient::makeTexture(const v3d::rib::requests::MakeTextur
     if (parameters.has("colorspace")) {
         making.colourSpace = parameters.string("colorspace");
     }
-    try {
-        if (!state_->colours) {
-            state_->colours.emplace();
-        }
-        texture::make(request.picture, request.texture, making, *state_->colours, logger_);
-    } catch (const std::exception & error) {
-        logger_->get()->error("the texture {} cannot be made from {}: {}", request.texture, request.picture, error.what());
+    if (!state_->colours) {
+        state_->colours.emplace();
+    }
+    const std::expected<void, v3d::type::Failure> made = texture::widthAllowed(making.width)
+        ? texture::make(request.picture, request.texture, making, *state_->colours, logger_)
+        : v3d::type::fail("its filter widths have to be above zero and at most 64");
+    if (!made) {
+        logger_->get()->error("the texture {} cannot be made from {}: {}", request.texture, request.picture, made.error().describe());
     }
     return {};
 }

@@ -10,6 +10,7 @@
 #include <api/image/Reader.h>
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Filter.h>
@@ -40,6 +41,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <expected>
 #include <iterator>
 #include <stdexcept>
 #include <string>
@@ -65,8 +68,8 @@ constexpr const char * kSrgb = "srgb_rec709_scene";
 /** The most an image's values reach for each 8-bit channel. **/
 constexpr float kByte = 255.0F;
 
-/** An EXR file's R, G, B and A, or its Y and A. **/
-internal::Picture readExrPicture(const std::string & path) {
+/** An EXR file's R, G, B and A, or its Y and A. It throws what OpenEXR throws. **/
+std::expected<internal::Picture, v3d::type::Failure> exrPictureOf(const std::string & path) {
     Imf::InputFile file(path.c_str());
     const Imf::Header & header = file.header();
     const Imf::ChannelList & list = header.channels();
@@ -76,7 +79,7 @@ internal::Picture readExrPicture(const std::string & path) {
     } else if (list.findChannel("Y") != nullptr) {
         names = { "Y" };
     } else {
-        throw std::runtime_error(path + " holds neither R, G and B nor Y");
+        return v3d::type::fail(path + " holds neither R, G and B nor Y");
     }
     if (list.findChannel("A") != nullptr) {
         names.emplace_back("A");
@@ -113,18 +116,27 @@ internal::Picture readExrPicture(const std::string & path) {
     return out;
 }
 
+/** An EXR file's R, G, B and A, or its Y and A, or why OpenEXR cannot read it. **/
+std::expected<internal::Picture, v3d::type::Failure> readExrPicture(const std::string & path) {
+    try {
+        return exrPictureOf(path);
+    } catch (const std::exception & error) {
+        return v3d::type::fail(path + " cannot be read: " + error.what());
+    }
+}
+
 /** A PNG, JPEG, TGA or BMP file's channels, each of 8 bits, as values from 0 to 1. **/
-internal::Picture readOtherPicture(const std::string & path) {
+std::expected<internal::Picture, v3d::type::Failure> readOtherPicture(const std::string & path) {
     image::Factory factory;
     const image::Decoded decoded = factory.read(path);
     if (!decoded || (*decoded)->data() == nullptr) {
-        throw std::runtime_error(path + " cannot be read as an image" + (decoded ? std::string() : ": " + decoded.error().reason));
+        return v3d::type::fail(path + " cannot be read as an image" + (decoded ? std::string() : ": " + decoded.error().reason));
     }
     const boost::shared_ptr<image::Image>& read = *decoded;
     internal::Picture out;
     out.channels = static_cast<std::uint32_t>(read->format());
     if (read->bpp() != out.channels * 8U) {
-        throw std::runtime_error(path + " does not hold 8 bits in each channel");
+        return v3d::type::fail(path + " does not hold 8 bits in each channel");
     }
     out.level.width = read->width();
     out.level.height = read->height();
@@ -138,9 +150,10 @@ internal::Picture readOtherPicture(const std::string & path) {
 }
 
 /**
- * The colour space a picture is read in, or empty when its values are data.
+ * The colour space a picture is read in, or empty when its values are data. It throws what
+ * OpenColorIO throws for a space the configuration lacks.
  **/
-std::string spaceOf(const internal::Picture & picture, const std::string & path, const Making & making, const colour::Config & config,
+std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture & picture, const std::string & path, const Making & making, const colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) {
     if (making.data) {
         return {};
@@ -153,9 +166,9 @@ std::string spaceOf(const internal::Picture & picture, const std::string & path,
         logger->get()->warn("the image {} has chromaticities of no space moya knows, so it is read as linear Rec. 709", path);
         id = output::kLinearIds[output::kRec709];
     }
-    const std::string space = config.spaceOf(id);
+    std::string space = config.spaceOf(id);
     if (space.empty()) {
-        throw std::runtime_error("the colour configuration has no colour space of ID " + id + ", which " + path + " is in");
+        return v3d::type::fail("the colour configuration has no colour space of ID " + id + ", which " + path + " is in");
     }
     return space;
 }
@@ -378,19 +391,34 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the image read, then the texture written
-void make(const std::string & picture, const std::string & texture, const Making & making, const colour::Config & config,
-    const boost::shared_ptr<log::Logger> & logger) {
+std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making,
+    const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) {
     if (!widthAllowed(making.width)) {
         throw std::invalid_argument("a texture's filter widths have to be above zero and at most 64");
     }
-    internal::Picture read = Imf::isOpenExrFile(picture.c_str()) ? readExrPicture(picture) : readOtherPicture(picture);
-    const std::string space = spaceOf(read, picture, making, config, logger);
-    const bool colour = !space.empty();
-    if (colour && !read.level.values.empty()) {
-        if (read.channels < 3U) {
-            spread(&read);
+    std::expected<internal::Picture, v3d::type::Failure> held = Imf::isOpenExrFile(picture.c_str()) ? readExrPicture(picture) : readOtherPicture(picture);
+    if (!held) {
+        return std::unexpected(held.error());
+    }
+    internal::Picture & read = *held;
+    if (read.level.width == 0U || read.level.height == 0U) {
+        return v3d::type::fail(picture + " holds no texels");
+    }
+    bool colour = false;
+    try {
+        const std::expected<std::string, v3d::type::Failure> space = spaceOf(read, picture, making, config, logger);
+        if (!space) {
+            return std::unexpected(space.error());
         }
-        config.input(space).apply(read.level.values.data(), read.level.values.size() / read.channels, read.channels);
+        colour = !space->empty();
+        if (colour) {
+            if (read.channels < 3U) {
+                spread(&read);
+            }
+            config.input(*space).apply(read.level.values.data(), read.level.values.size() / read.channels, read.channels);
+        }
+    } catch (const std::exception & error) {
+        return v3d::type::fail(picture + " cannot be read in its colour space: " + error.what());
     }
     const std::vector<Level> levels = mipmap(read.level, read.channels, making);
 
@@ -398,11 +426,16 @@ void make(const std::string & picture, const std::string & texture, const Making
     try {
         write(partial, levels, read.channels, read.floats, colour, making);
         boost::filesystem::rename(partial, texture);
-    } catch (...) {
+    } catch (const std::logic_error &) {
         boost::system::error_code ignored;
         boost::filesystem::remove(partial, ignored);
         throw;
+    } catch (const std::exception & error) {
+        boost::system::error_code ignored;
+        boost::filesystem::remove(partial, ignored);
+        return v3d::type::fail("cannot write the texture " + texture + ": " + error.what());
     }
+    return {};
 }
 
 };  // namespace v3d::moya::texture

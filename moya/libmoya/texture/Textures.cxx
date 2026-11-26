@@ -6,6 +6,7 @@
 #include <moya/libmoya/texture/Textures.h>
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/cpu/Textures.h>
@@ -29,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -99,9 +101,9 @@ std::string hexOf(std::uint64_t value) {
 
 /**
  * Whether a file is a texture read as it is: a tiled EXR file of every level rounded down, read
- * as data or with ACEScg's chromaticities.
+ * as data or with ACEScg's chromaticities. It throws what OpenEXR throws.
  **/
-bool ready(const std::string & path, const Request & request) {
+bool readyAs(const std::string & path, const Request & request) {
     bool tiled = false;
     if (!Imf::isOpenExrFile(path.c_str(), tiled) || !tiled) {
         return false;
@@ -123,6 +125,18 @@ bool ready(const std::string & path, const Request & request) {
         { given.red.x, given.red.y }, { given.green.x, given.green.y }, { given.blue.x, given.blue.y }, { given.white.x, given.white.y },
     };
     return output::linearIdOf(xy) == output::kLinearIds[output::kAp1];
+}
+
+/**
+ * Whether a file is a texture read as it is. A file OpenEXR cannot open is not, and is made into
+ * one, which reports why it cannot be read.
+ **/
+bool ready(const std::string & path, const Request & request) {
+    try {
+        return readyAs(path, request);
+    } catch (const std::exception &) {
+        return false;
+    }
 }
 
 template <typename T>
@@ -218,27 +232,34 @@ std::uint32_t Textures::textureOf(const std::string & file, const Request & requ
     if (held != opened_.end()) {
         return held->second;
     }
-    std::uint32_t out = kernel::texture::kNoTexture;
-    try {
-        out = cache_->open(ready(*path, request) ? *path : madeFrom(*path, request));
-    } catch (const std::exception & error) {
-        logger_->get()->warn("the image {} cannot be read as a texture, so its node gives its default: {}", *path, error.what());
+    const std::expected<std::string, v3d::type::Failure> texture = ready(*path, request) ? std::expected<std::string, v3d::type::Failure>(*path) : madeFrom(*path, request);
+    const std::expected<std::uint32_t, v3d::type::Failure> opened = texture.and_then([this](const std::string & made) { return cache_->open(made); });
+    if (!opened) {
+        logger_->get()->warn("the image {} cannot be read as a texture, so its node gives its default: {}", *path, opened.error().describe());
     }
+    const std::uint32_t out = opened.value_or(kernel::texture::kNoTexture);
     opened_.emplace(key, out);
     return out;
 }
 
-std::string Textures::madeFrom(const std::string & path, const Request & request) {
-    const boost::filesystem::path directory =
-        options_.directory.empty() ? boost::filesystem::temp_directory_path() / "moya-textures" : boost::filesystem::path(options_.directory);
-    boost::filesystem::create_directories(directory);
-    const std::string made = (directory / (hexOf(hashOf(path, readingOf(request))) + ".exr")).string();
+std::expected<std::string, v3d::type::Failure> Textures::madeFrom(const std::string & path, const Request & request) {
+    std::string made;
+    try {
+        const boost::filesystem::path directory =
+            options_.directory.empty() ? boost::filesystem::temp_directory_path() / "moya-textures" : boost::filesystem::path(options_.directory);
+        boost::filesystem::create_directories(directory);
+        made = (directory / (hexOf(hashOf(path, readingOf(request))) + ".exr")).string();
+    } catch (const std::exception & error) {
+        return v3d::type::fail("the directory of made textures cannot be made: " + std::string(error.what()));
+    }
     boost::system::error_code ignored;
     if (!boost::filesystem::exists(made, ignored)) {
         Making making;
         making.colourSpace = request.colourSpace;
         making.data = !request.colour;
-        make(path, made, making, config_, logger_);
+        if (const std::expected<void, v3d::type::Failure> written = make(path, made, making, config_, logger_); !written) {
+            return std::unexpected(written.error());
+        }
         logger_->get()->debug("made the texture {} from {}", made, path);
     }
     return made;

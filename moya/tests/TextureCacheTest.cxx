@@ -8,6 +8,7 @@
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/cpu/Textures.h>
@@ -41,6 +42,7 @@
 #include <cstdint>
 #include <ctime>
 #include <exception>
+#include <expected>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -246,13 +248,15 @@ BOOST_AUTO_TEST_CASE(moya_texture_cache_of_one_tile_reads_what_any_cache_reads_t
     writeY(picture, 150, 90, ramp(150 * 90));
     texture::Making data;
     data.data = true;
-    texture::make(picture, made, data, v3d::moya::colour::Config(), logOf());
+    BOOST_TEST_REQUIRE(texture::make(picture, made, data, v3d::moya::colour::Config(), logOf()).has_value());
 
     texture::Cache ample(std::size_t { 1 } << 30U);
     texture::Cache small(1);
-    const std::uint32_t inAmple = ample.open(made);
-    const std::uint32_t inSmall = small.open(made);
-    BOOST_TEST(everyTexel(ample, inAmple) == everyTexel(small, inSmall));
+    const std::expected<std::uint32_t, v3d::type::Failure> inAmple = ample.open(made);
+    const std::expected<std::uint32_t, v3d::type::Failure> inSmall = small.open(made);
+    BOOST_TEST_REQUIRE(inAmple.has_value());
+    BOOST_TEST_REQUIRE(inSmall.has_value());
+    BOOST_TEST(everyTexel(ample, *inAmple) == everyTexel(small, *inSmall));
     // three by two tiles at the first level, two by one at the second, and one at each other
     const std::uint64_t tiles = 6U + 2U + 6U;
     BOOST_TEST(ample.loads() == tiles);
@@ -260,8 +264,13 @@ BOOST_AUTO_TEST_CASE(moya_texture_cache_of_one_tile_reads_what_any_cache_reads_t
     BOOST_TEST(ample.failures().empty());
     BOOST_TEST(small.failures().empty());
 
-    // a file that is not tiled is refused
-    BOOST_CHECK_THROW(ample.open(picture), std::exception);
+    // a file that is not tiled, or that is not there, gives why it is refused
+    const std::expected<std::uint32_t, v3d::type::Failure> flat = ample.open(picture);
+    BOOST_TEST_REQUIRE(!flat.has_value());
+    BOOST_TEST(flat.error().reason.find(picture + " cannot be read as a tiled file") != std::string::npos, flat.error().reason);
+    const std::expected<std::uint32_t, v3d::type::Failure> absent = ample.open(sandbox.file("absent.tx"));
+    BOOST_TEST_REQUIRE(!absent.has_value());
+    BOOST_TEST(absent.error().reason.find("absent.tx cannot be read as a tiled file") != std::string::npos, absent.error().reason);
 }
 
 // a search path's directories are separated by colons and semicolons, but a drive's colon is kept

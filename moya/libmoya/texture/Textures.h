@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/kernel/texture/Image.h>
@@ -13,6 +14,7 @@
 #include <moya/libmoya/texture/Request.h>
 
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <set>
 #include <string>
@@ -88,8 +90,11 @@ class Textures final {
     /** The texture of one file, found, made and opened, or kNoTexture. **/
     std::uint32_t textureOf(const std::string & file, const Request & request);
 
-    /** The path of the texture an image is made into, made when it is not there. **/
-    std::string madeFrom(const std::string & path, const Request & request);
+    /**
+     * The path of the texture an image is made into, made when it is not there, or why it cannot
+     * be made.
+     **/
+    std::expected<std::string, v3d::type::Failure> madeFrom(const std::string & path, const Request & request);
 
     Options options_;
     const colour::Config & config_;
