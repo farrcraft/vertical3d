@@ -6,7 +6,9 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>
@@ -36,9 +38,9 @@ class ThemeReader final {
 
     /**
      * Read the "themes" array and the "theme" member of a document.
-     * @return false when the document is refused
+     * @return why the document is refused, naming the theme and the style the refusal is in
      **/
-    bool read(const boost::json::object& doc);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> read(const boost::json::object& doc);
 
     /**
      * @return the themes, in the order the document listed them
@@ -60,18 +62,18 @@ class ThemeReader final {
     /**
      * Read one theme and the styles in it. A theme holding no styles draws in the defaults.
      **/
-    bool readTheme(const boost::json::object& entry);
+    std::expected<void, v3d::type::Failure> readTheme(const boost::json::object& entry);
 
     /**
      * Read one style and everything in it into a theme.
      **/
-    bool readStyle(const boost::json::object& entry, const boost::shared_ptr<style::Theme>& theme);
+    std::expected<void, v3d::type::Failure> readStyle(const boost::json::object& entry, const boost::shared_ptr<style::Theme>& theme);
 
     /**
      * Read the three kinds of property a style may hold - colours, numbers and images - each
      * from its own array. Any other member of the style is not read.
      **/
-    bool readProperties(const boost::json::object& entry, const boost::shared_ptr<style::Style>& target);
+    std::expected<void, v3d::type::Failure> readProperties(const boost::json::object& entry, const boost::shared_ptr<style::Style>& target);
 
     /**
      * Build one style property as the class of the array it was written in.
@@ -79,9 +81,9 @@ class ThemeReader final {
      * @param section which of the three arrays the property came out of
      * @param propertyClass what the built property is filed under, which is the singular of
      *        the section
-     * @return the property, or null when it does not carry what its class needs
+     * @return the property, or why it does not carry what its class needs
      **/
-    boost::shared_ptr<style::Property> readProperty(const std::string& section,
+    static std::expected<boost::shared_ptr<style::Property>, v3d::type::Failure> readProperty(const std::string& section,
         const boost::json::object& property, const std::string& name, std::string* propertyClass);
 
     boost::shared_ptr<v3d::log::Logger> logger_;

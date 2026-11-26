@@ -58,7 +58,7 @@ boost::shared_ptr<v3d::ui::Interface> themed() {
     const boost::shared_ptr<entt::dispatcher> dispatcher = boost::make_shared<entt::dispatcher>();
     const boost::shared_ptr<v3d::ui::Interface> ui = boost::make_shared<v3d::ui::Interface>(
         boost::make_shared<v3d::event::Router>(dispatcher), dispatcher, boost::make_shared<v3d::log::Logger>());
-    const bool loaded = ui->load(boost::json::parse(R"({
+    const std::expected<void, v3d::type::Failure> loaded = ui->load(boost::json::parse(R"({
         "themes": [
             { "name": "dark" },
             { "name": "light", "styles": [ { "class": "tools", "name": "default",

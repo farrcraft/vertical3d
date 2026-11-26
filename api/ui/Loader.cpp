@@ -7,7 +7,9 @@
 
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -23,15 +25,15 @@ Loader::Loader(const boost::shared_ptr<v3d::event::Router>& router,
     components_(router, dispatcher, logger) {
 }
 
-bool Loader::load(const boost::json::object& doc) {
-    return themes_.read(doc) && components_.read(doc);
+std::expected<void, v3d::type::Failure> Loader::load(const boost::json::object& doc) {
+    return themes_.read(doc).and_then([this, &doc]() { return components_.read(doc); });
 }
 
-bool Loader::loadContainers(const boost::json::object& doc) {
+std::expected<void, v3d::type::Failure> Loader::loadContainers(const boost::json::object& doc) {
     return components_.read(doc);
 }
 
-bool Loader::loadThemes(const boost::json::object& doc) {
+std::expected<void, v3d::type::Failure> Loader::loadThemes(const boost::json::object& doc) {
     return themes_.read(doc);
 }
 

@@ -72,6 +72,7 @@ class TopBar final {
      *
      * @param band where it goes: from the end of the menus to the right edge of the window, as
      *        tall as the menu bar
+     * @throws std::logic_error when the ui refuses the container it builds, which is a bug here
      **/
     void sync(const State& state, const glm::vec4& band);
 

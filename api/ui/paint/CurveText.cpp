@@ -15,6 +15,7 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/canvas/DepthOrder.h>
 #include <api/render/realtime/canvas/World.h>
+#include <api/type/Failure.h>
 #include <api/ui/paint/internal/EffectQuad.h>
 #include <api/ui/paint/internal/PlacedEffect.h>
 
@@ -74,6 +75,19 @@ CurveText::~CurveText() = default;
 void CurveText::beginFrame() {
     fields_.beginFrame();
     pictures_.beginFrame();
+}
+
+/**
+ **/
+std::optional<v3d::type::Failure> CurveText::refused() {
+    // all three are taken, so the next call gives none of these again
+    std::optional<v3d::type::Failure> refused[] = { pages_.refused(), fieldPages_.refused(), picturePages_.refused() };
+    for (std::optional<v3d::type::Failure>& one : refused) {
+        if (one) {
+            return std::move(one);
+        }
+    }
+    return std::nullopt;
 }
 
 /**

@@ -175,6 +175,14 @@ void TextRenderer::beginFrame() {
 
 /**
  **/
+std::optional<v3d::type::Failure> TextRenderer::refused() {
+    const std::optional<v3d::type::Failure> refused = pages_.refused();
+    const std::optional<v3d::type::Failure> colour = colourPages_.refused();
+    return refused ? refused : colour;
+}
+
+/**
+ **/
 font::text::style::Style TextRenderer::style(float size, Weight weight) const {
     font::text::style::Style style;
     style.fonts = chain_;

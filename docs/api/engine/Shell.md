@@ -19,8 +19,8 @@ AppEngine::AppEngine(const std::string& path) :
 // in start(): the ui, its document and the menu, then the renderer, which builds the screen
 std::expected<void, v3d::type::Failure> AppEngine::start() {
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { scene_->pause(suspended); };
-    if (!shell_.start(pause)) {
-        return v3d::type::fail("the shell did not start");  // the shell logs its own reason
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(pause); !started) {
+        return started;
     }
     renderer_ = boost::make_shared<AppRenderer>(window(), logger(), assets(), &shell_);
     return {};
@@ -43,8 +43,8 @@ bool AppEngine::release() {
 - **`start(suspend)` builds the ui** and loads the `ui` config document into it, with the
   themes of `Options::theme` beneath its own. With `Options::menu` it builds a `GameMenu` on the
   document's `game-menu` container, which calls `suspend` as it opens and closes. An app with no
-  `ui` document has a ui with nothing in it but that theme. `start()` returns false when either
-  document does not load.
+  `ui` document has a ui with nothing in it but that theme. When either document does not load,
+  `start()` returns a failure that names the document and gives the reader's reason.
 - **`present(renderer, options)` builds the `Screen`** over the app's `WindowRenderer`. The options
   are the screen's own: the text size, the dressing, and whether it builds an overlay or an
   immediate layer. [ui/Setup.md](../ui/Setup.md#screen-the-renderers-and-the-canvas) covers

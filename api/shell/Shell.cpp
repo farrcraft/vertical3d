@@ -60,7 +60,7 @@ Shell::Shell(v3d::engine::Engine* engine, const Options& options) :
 
 /**
  **/
-bool Shell::start(const v3d::ui::shell::GameMenu::Suspend& suspend) {
+std::expected<void, v3d::type::Failure> Shell::start(const v3d::ui::shell::GameMenu::Suspend& suspend) {
     ui_ = boost::make_shared<v3d::ui::Interface>(engine_->events(), engine_->dispatcher(), engine_->logger());
     if (options_.menu) {
         menu_ = boost::make_shared<v3d::ui::shell::GameMenu>(ui_, suspend);
@@ -68,19 +68,25 @@ bool Shell::start(const v3d::ui::shell::GameMenu::Suspend& suspend) {
     const boost::shared_ptr<v3d::asset::Manifest>& manifest = engine_->manifest();
     const boost::shared_ptr<v3d::asset::kind::Json> document =
         manifest ? manifest->get(v3d::ui::Interface::DOCUMENT) : boost::shared_ptr<v3d::asset::kind::Json>();
-    if (document && !ui_->load(document->document())) {
-        return false;
+    if (document) {
+        if (const std::expected<void, v3d::type::Failure> loaded = ui_->load(document->document()); !loaded) {
+            return std::unexpected(v3d::type::Failure{ .reason = "the ui document did not load: " + loaded.error().reason,
+                .place = loaded.error().place });
+        }
     }
     if (options_.theme.empty()) {
-        return true;
+        return {};
     }
     const std::expected<boost::shared_ptr<v3d::asset::kind::Json>, v3d::type::Failure> beneath =
         engine_->assets()->load<v3d::asset::kind::Json>(options_.theme);
-    if (!beneath) {
-        engine_->logger()->get()->error("The theme beneath the ui, {}, did not load: {}", options_.theme, beneath.error().reason);
-        return false;
+    const std::expected<void, v3d::type::Failure> loaded = beneath
+        ? ui_->beneath((*beneath)->document())
+        : std::unexpected(beneath.error());
+    if (!loaded) {
+        return std::unexpected(v3d::type::Failure{ .reason = "the theme beneath the ui, " + options_.theme + ", did not load: " + loaded.error().reason,
+            .place = loaded.error().place });
     }
-    return ui_->beneath((*beneath)->document());
+    return {};
 }
 
 /**

@@ -5,6 +5,7 @@
 
 #include "TopBar.h"
 
+#include <api/type/Failure.h>
 #include <api/ui/Component.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
@@ -17,6 +18,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -74,10 +77,14 @@ void TopBar::sync(const State& state, const glm::vec4& band) {
         if (added_) {
             ui_->remove(std::string(NAME));
         }
-        added_ = ui_->add(document(state.workspaces), before_);
+        // the document is built here, so a refusal is a bug in what builds it
+        if (const std::expected<void, v3d::type::Failure> added = ui_->add(document(state.workspaces), before_); !added) {
+            throw std::logic_error("the top bar does not read: " + added.error().reason);
+        }
+        added_ = true;
         built_ = state.workspaces;
         // the icons are named, and resolved to images once the container holding them exists
-        const boost::shared_ptr<v3d::ui::Container> made = added_ ? ui_->container(std::string(NAME)) : nullptr;
+        const boost::shared_ptr<v3d::ui::Container> made = ui_->container(std::string(NAME));
         if (made && resolve_) {
             for (const boost::shared_ptr<v3d::ui::Component>& component : made->components()) {
                 resolve_(component);

@@ -7,9 +7,12 @@
 
 #include <api/font/glyph/curve/Store.h>
 #include <api/render/realtime/resource/Handle.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <optional>
 #include <utility>
 
 #include <glm/vec2.hpp>
@@ -42,7 +45,11 @@ void CurvePages::sync(Page* page, const float* floats, std::uint32_t rows, const
         if (page->texture.valid()) {
             release_(page->texture);
         }
-        page->texture = create_(floats, font::glyph::curve::Store::ROW, rows);
+        std::expected<render::realtime::resource::TextureHandle, v3d::type::Failure> made = create_(floats, font::glyph::curve::Store::ROW, rows);
+        if (!made && !refused_) {
+            refused_ = std::move(made.error());
+        }
+        page->texture = made.value_or(render::realtime::resource::TextureHandle());
         page->rows = rows;
         return;
     }
@@ -62,6 +69,12 @@ render::realtime::resource::TextureHandle CurvePages::curves() const noexcept {
  **/
 render::realtime::resource::TextureHandle CurvePages::bands() const noexcept {
     return bands_.texture;
+}
+
+/**
+ **/
+std::optional<v3d::type::Failure> CurvePages::refused() {
+    return std::exchange(refused_, std::nullopt);
 }
 
 };  // namespace v3d::ui::paint

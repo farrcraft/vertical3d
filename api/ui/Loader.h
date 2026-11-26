@@ -7,9 +7,11 @@
 
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/loader/ComponentReader.h>
 #include <api/ui/loader/ThemeReader.h>
 
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -41,7 +43,7 @@ class Loader final {
     /**
      * @param router where a command's context is looked up
      * @param dispatcher what a built menu or toolbar sends its events to
-     * @param logger where a document that does not read is reported
+     * @param logger where an optional member that is ignored is reported
      **/
     Loader(const boost::shared_ptr<v3d::event::Router>& router,
         const boost::shared_ptr<entt::dispatcher>& dispatcher,
@@ -49,21 +51,21 @@ class Loader final {
 
     /**
      * Read the themes and the containers a document names.
-     * @return false when the document is refused, leaving what was read incomplete
+     * @return why the document is refused, leaving what was read incomplete
      **/
-    bool load(const boost::json::object& doc);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object& doc);
 
     /**
      * Read only the containers a document names, from a document that need carry no themes.
-     * @return false when the document is refused, leaving what was read incomplete
+     * @return why the document is refused, leaving what was read incomplete
      **/
-    bool loadContainers(const boost::json::object& doc);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> loadContainers(const boost::json::object& doc);
 
     /**
      * Read only the themes a document names, from a document that need carry no containers.
-     * @return false when the document is refused, leaving what was read incomplete
+     * @return why the document is refused, leaving what was read incomplete
      **/
-    bool loadThemes(const boost::json::object& doc);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> loadThemes(const boost::json::object& doc);
 
     /**
      * @return the containers, in the order the document listed them

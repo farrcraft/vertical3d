@@ -63,9 +63,8 @@ std::expected<void, v3d::type::Failure> Engine::start() {
     window()->caption("Odyssey");
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { paused_ = suspended; };
-    if (!shell_.start(pause)) {
-        // the shell logs its own reason
-        return v3d::type::fail("the shell did not start");
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(pause); !started) {
+        return started;
     }
 
     worker_ = boost::make_shared<v3d::asset::Worker>();

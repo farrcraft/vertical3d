@@ -45,7 +45,9 @@ engine_.quads()->submit(screen_->canvas(), pass.get());
 - `begin(ui)` dresses the component renderer and the immediate layer from the ui's active theme
   when it has changed, then begins the frame through `WindowRenderer::beginFrame`, sizes the
   canvas to the frame, and clears it. It returns false when the window is minimised or there is
-  no renderer. A null ui keeps the theme drawn with. The theme is applied before anything draws,
+  no renderer. It returns a failure when the frame cannot begin, and when the device refused a
+  page of glyphs the frame before drew, as [Glyph pages](README.md#glyph-pages) says. A null ui
+  keeps the theme drawn with. The theme is applied before anything draws,
   so a theme change shows in full on the next frame.
 - `draw(ui, statistics)` draws the ui, then the statistics, then the tooltip of what the cursor
   rests on over both. See [Tooltips](Components.md#tooltips).
@@ -143,14 +145,17 @@ in `Shell::start()`. Without the game engine, build and load it directly:
 
 ```cpp
 vgui_ = boost::make_shared<v3d::ui::Interface>(events, dispatcher, logger);
-if (!vgui_->load(document)) {
-    return false;
+if (std::expected<void, v3d::type::Failure> loaded = vgui_->load(document); !loaded) {
+    return loaded;
 }
 vgui_->resolveImages(resolver);   // once the renderer exists; see Images
 ```
 
-`Interface::load()` reads the themes and containers. It returns false and logs the reason when
-the document is malformed, or when it names two containers alike. `container(name)` returns a
+`Interface::load()` reads the themes and containers. It returns a failure when the document is
+malformed, or when it names two containers alike, and the ui is left as it was. The reason
+names each part the refusal is inside, from the outermost, as in
+`the container "hud": the component "menus": the menu "File": a menu item needs a string "label"`.
+`activeTheme(name)` returns a failure for a name no loaded theme has. `container(name)` returns a
 loaded container, and `Container::get(name)` finds a component anywhere inside it. That
 includes the items a strip or a menu holds outside its children: a toolbar's buttons, a menu
 bar's menus, which are named by their labels, and a menu's items.
@@ -161,8 +166,8 @@ An app that builds part of its ui as it runs adds containers to a loaded ui:
   before the container named `before`, or after every container when `before` is empty or not
   held. Containers draw in the order they are held, so what is added before a container draws
   under it. They draw in the active theme. A document that does not read, or that names a
-  container already held, adds nothing. Resolve the images of what was added with
-  `resolveComponentImages()`.
+  container already held, adds nothing, and `add()` returns why. Resolve the images of what was
+  added with `resolveComponentImages()`.
 - `Interface::remove(name)` takes a container out. A component in it that held the focus or the
   cursor's rest stops holding it, a toolbar's button included.
 

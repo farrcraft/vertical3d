@@ -148,7 +148,8 @@ class Screen final {
      * @return false when there is no frame to draw into, because the window is minimised or
      *         there is no renderer. The app then draws nothing and returns. For a minimised
      *         window, the empty frame has already been presented, and this returns why that
-     *         frame failed when it did
+     *         frame failed when it did. It returns why a page of glyphs the frame before drew
+     *         could not be made, when the device refused one, before any frame is begun
      **/
     [[nodiscard]] std::expected<bool, v3d::type::Failure> begin(const Interface* ui);
 

@@ -59,8 +59,6 @@ const SOURCE = /\.(h|hpp|c|cc|cpp|cxx)$/;
  */
 const OLD_WAY = new Set([
     'api/rib/Reader.cxx',
-    'api/shell/Shell.cpp',
-    'api/ui/loader/ComponentReader.cpp',
     'moya/libmoya/light/Ies.cxx',
     'moya/libmoya/light/Ies.h',
     'moya/libmoya/ri/internal/shading/Document.cxx',

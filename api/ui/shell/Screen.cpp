@@ -31,6 +31,7 @@
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -63,19 +64,13 @@ Screen::Screen(v3d::render::realtime::WindowRenderer* engine, const boost::share
         textures = engine->textures();
     }
     paint::GlyphPages pages(
-        [textures, logger](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels) {
+        [textures](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels)
+            -> std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> {
             const boost::shared_ptr<v3d::render::realtime::resource::Textures> held = textures.lock();
             if (!held) {
                 return v3d::render::realtime::resource::TextureHandle();
             }
-            const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = held->texture(pixels, side, side, channels);
-            if (!made) {
-                // a page is made while text is drawn, where nothing can be returned, so its glyphs
-                // are drawn without it
-                logger->get()->warn("{}, so a page of glyphs is drawn blank", made.error().describe());
-                return v3d::render::realtime::resource::TextureHandle();
-            }
-            return *made;
+            return held->texture(pixels, side, side, channels);
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
             std::uint32_t channels) {
@@ -140,6 +135,14 @@ void Screen::build() {
 /**
  **/
 std::expected<bool, v3d::type::Failure> Screen::begin(const Interface* ui) {
+    // a page is made while text is drawn, so one the device refused is told here, a frame later.
+    // A shared text renderer is told by the screen that owns it
+    if (!options_.text) {
+        if (std::optional<v3d::type::Failure> refused = text_->refused()) {
+            refused->reason += ", so a page of glyphs could not be made";
+            return std::unexpected(std::move(*refused));
+        }
+    }
     if (ui != nullptr && ui->activeTheme() != components_->theme()) {
         theme(ui->activeTheme());
     }

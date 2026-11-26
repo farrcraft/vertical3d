@@ -10,6 +10,7 @@
 #include <api/event/Event.h>
 #include <api/event/State.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/shell/GameMenu.h>
 #include <api/ui/shell/Screen.h>
@@ -19,6 +20,7 @@
 #include <api/ui/style/Theme.h>
 
 #include <algorithm>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -120,13 +122,17 @@ BOOST_AUTO_TEST_CASE(shell_puts_the_game_theme_beneath_the_uis) {
 
 /**
  * A theme to put beneath that does not load fails start(), as a ui document that does not load
- * does.
+ * does. The failure names the theme and gives the reason it did not load.
  **/
 BOOST_AUTO_TEST_CASE(shell_refuses_a_theme_it_cannot_load) {
     TestEngine engine(game);
     v3d::shell::Shell shell(&engine, { .menu = true, .statistics = "", .theme = "ui/missing.json" });
     BOOST_REQUIRE(engine.initialize());
-    BOOST_TEST(!shell.start());
+    const std::expected<void, v3d::type::Failure> started = shell.start();
+    BOOST_REQUIRE(!started.has_value());
+    const std::string named = "the theme beneath the ui, ui/missing.json, did not load: ";
+    BOOST_TEST(started.error().reason.starts_with(named));
+    BOOST_TEST(started.error().reason.size() > named.size());
 }
 
 /**

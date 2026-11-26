@@ -7,10 +7,13 @@
 
 #include <api/font/glyph/Store.h>
 #include <api/render/realtime/resource/Handle.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -38,7 +41,11 @@ void GlyphPages::sync(font::glyph::Store* store) {
     const std::uint32_t side = store->spec().pageSize;
     const std::uint32_t channels = store->spec().channels;
     for (std::size_t page = kept; page < store->pages(); page++) {
-        textures_.push_back(create_(store->pixels(page).data(), side, channels));
+        std::expected<render::realtime::resource::TextureHandle, v3d::type::Failure> made = create_(store->pixels(page).data(), side, channels);
+        if (!made && !refused_) {
+            refused_ = std::move(made.error());
+        }
+        textures_.push_back(made.value_or(render::realtime::resource::TextureHandle()));
     }
     for (const font::glyph::Store::Region& region : store->regions()) {
         if (region.page >= kept) {
@@ -65,6 +72,12 @@ render::realtime::resource::TextureHandle GlyphPages::texture(std::size_t page) 
  **/
 std::size_t GlyphPages::pages() const noexcept {
     return textures_.size();
+}
+
+/**
+ **/
+std::optional<v3d::type::Failure> GlyphPages::refused() {
+    return std::exchange(refused_, std::nullopt);
 }
 
 };  // namespace v3d::ui::paint

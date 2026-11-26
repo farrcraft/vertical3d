@@ -43,6 +43,7 @@
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -57,24 +58,6 @@
 #include <glm/vec4.hpp>
 
 namespace diorama {
-
-namespace {
-
-/**
- * The texture made for a page of the sign's text. A page is made while the sign is drawn, where
- * nothing can be returned, so a page the device refuses is logged and its glyphs are drawn
- * blank.
- **/
-v3d::render::realtime::resource::TextureHandle page(const v3d::log::Logger& logger,
-    const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure>& made) {
-    if (!made) {
-        logger.get()->warn("{}, so a page of the sign is drawn blank", made.error().describe());
-        return v3d::render::realtime::resource::TextureHandle();
-    }
-    return *made;
-}
-
-};  // namespace
 
 /**
  **/
@@ -122,16 +105,16 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
     // the sign's curves, and the fields its effects are drawn from, are textures on the device
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = engine_.textures();
     signText_ = boost::make_shared<v3d::ui::paint::CurveText>(v3d::ui::paint::CurvePages(
-        [textures, logger = logger_](const float* texels, uint32_t width, uint32_t height) {
-            return page(*logger, textures->texture({.data = texels, .width = width, .height = height}));
+        [textures](const float* texels, uint32_t width, uint32_t height) {
+            return textures->texture({.data = texels, .width = width, .height = height});
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const float* texels, const glm::uvec2& size) {
             textures->update(page, at, {.data = texels, .width = size.x, .height = size.y});
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page) { textures->release(page); }),
         v3d::ui::paint::GlyphPages(
-        [textures, logger = logger_](const unsigned char* pixels, uint32_t side, uint32_t channels) {
-            return page(*logger, textures->texture(pixels, side, side, channels));
+        [textures](const unsigned char* pixels, uint32_t side, uint32_t channels) {
+            return textures->texture(pixels, side, side, channels);
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
             uint32_t channels) {
@@ -190,6 +173,12 @@ void Renderer::resize(uint32_t width, uint32_t height) {
  **/
 std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& light, float alpha,
     const entt::registry& registry) {
+    // the sign's textures are made while it is drawn, so one the device refused is told here, a
+    // frame later
+    if (std::optional<v3d::type::Failure> refused = signText_ ? signText_->refused() : std::nullopt) {
+        refused->reason += ", so the sign's text could not be drawn";
+        return std::unexpected(std::move(*refused));
+    }
     if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
         return begun.transform([](bool) {});
     }

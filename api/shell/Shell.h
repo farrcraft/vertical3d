@@ -7,11 +7,13 @@
 
 #include <api/engine/Engine.h>
 #include <api/event/kind/DisplayScale.h>
+#include <api/type/Failure.h>
 #include <api/ui/Interface.h>
 #include <api/ui/shell/GameMenu.h>
 #include <api/ui/shell/Screen.h>
 #include <api/ui/shell/StatisticsOverlay.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -94,10 +96,9 @@ class Shell final {
      *
      * @param suspend what the menu does to the game as it opens and closes. Unused without the
      *        menu
-     * @return false when the ui document or the theme beneath it does not load, which is
-     *         logged
+     * @return why the ui document or the theme beneath it does not load, naming which
      **/
-    bool start(const v3d::ui::shell::GameMenu::Suspend& suspend = v3d::ui::shell::GameMenu::Suspend());
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const v3d::ui::shell::GameMenu::Suspend& suspend = v3d::ui::shell::GameMenu::Suspend());
 
     /**
      * Build the screen over the app's renderer, which outlives it until release().

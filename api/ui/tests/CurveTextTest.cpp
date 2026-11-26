@@ -19,6 +19,7 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/canvas/DepthOrder.h>
 #include <api/render/realtime/canvas/World.h>
+#include <api/type/Failure.h>
 #include <api/ui/paint/CurvePages.h>
 #include <api/ui/paint/CurveText.h>
 #include <api/ui/paint/GlyphPages.h>
@@ -26,6 +27,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <optional>
 #include <string>
 
 #include <boost/make_shared.hpp>
@@ -60,6 +63,7 @@ constexpr v3d::font::text::style::Effect kShadow{ .colour = glm::vec4(0.0F, 0.0F
 struct Device {
     std::size_t created = 0;
     std::size_t updated = 0;
+    bool refuses = false;   /**< whether a curve texture asked for is refused **/
 };
 
 /**
@@ -71,7 +75,10 @@ struct Drawing {
         library(boost::make_shared<v3d::font::face::Library>()),
         cache(boost::make_shared<v3d::font::text::shaping::Cache>("", logger)),
         text(v3d::ui::paint::CurvePages(
-            [this](const float*, std::uint32_t, std::uint32_t) {
+            [this](const float*, std::uint32_t, std::uint32_t) -> std::expected<TextureHandle, v3d::type::Failure> {
+                if (device.refuses) {
+                    return v3d::type::fail("the device has no room");
+                }
                 device.created++;
                 return TextureHandle(static_cast<std::uint32_t>(device.created));
             },
@@ -349,6 +356,22 @@ BOOST_AUTO_TEST_CASE(a_variable_face_is_drawn_from_its_coordinates_curves) {
     const float regular = width();
     style.variations = { { "wght", 650.0F } };
     BOOST_CHECK_CLOSE(width() - regular, 10.0F, 5.0F);
+}
+
+/**
+ * A curve texture the device refuses is left unset, so no glyph is drawn, and the refusal is
+ * kept until it is taken, once.
+ **/
+BOOST_AUTO_TEST_CASE(a_texture_refused_is_kept_until_taken) {
+    BOOST_CHECK(!text.refused());
+    device.refuses = true;
+    draw("Hi");
+    BOOST_CHECK(canvas.vertices().empty());
+
+    const std::optional<v3d::type::Failure> refused = text.refused();
+    BOOST_REQUIRE(refused);
+    BOOST_CHECK_EQUAL(refused.value_or(v3d::type::Failure{}).reason, "the device has no room");
+    BOOST_CHECK(!text.refused());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

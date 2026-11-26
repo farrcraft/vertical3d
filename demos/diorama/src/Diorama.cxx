@@ -61,9 +61,8 @@ std::expected<void, v3d::type::Failure> Diorama::start() {
     }
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { paused_ = suspended; };
-    if (!shell_.start(pause)) {
-        // the shell logs its own reason
-        return v3d::type::fail("the shell did not start");
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(pause); !started) {
+        return started;
     }
 
     orbit_.start(v3d::type::camera::Isometric::DIAGONAL_START);

@@ -8,9 +8,11 @@
 #include <api/event/Event.h>
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/Layout.h>
 #include <api/ui/Length.h>
 
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>
@@ -66,7 +68,7 @@ class ComponentReader final {
     /**
      * @param router where a command's context is looked up
      * @param dispatcher what a built menu or toolbar sends its events to
-     * @param logger where a document that does not read is reported
+     * @param logger where an optional member that is ignored is reported
      **/
     ComponentReader(const boost::shared_ptr<v3d::event::Router>& router,
         const boost::shared_ptr<entt::dispatcher>& dispatcher,
@@ -74,9 +76,10 @@ class ComponentReader final {
 
     /**
      * Read the "containers" array of a document.
-     * @return false when the document is refused
+     * @return why the document is refused, naming the container and the components the
+     *      refusal is in
      **/
-    bool read(const boost::json::object& doc);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> read(const boost::json::object& doc);
 
     /**
      * @return the containers, in the order the document listed them
@@ -84,6 +87,12 @@ class ComponentReader final {
     std::vector<boost::shared_ptr<Container>>& containers() noexcept;
 
  private:
+    /**
+     * A component read, or why the document is refused.
+     **/
+    template <typename T>
+    using Read = std::expected<boost::shared_ptr<T>, v3d::type::Failure>;
+
     /**
      * Read one length: a number is pixels, and a string ending in % is a fraction of the parent.
      * @return the length, or nothing when the value is neither
@@ -93,40 +102,40 @@ class ComponentReader final {
     /**
      * Read one container and the components in it.
      **/
-    bool readContainer(const boost::json::object& entry);
+    std::expected<void, v3d::type::Failure> readContainer(const boost::json::object& entry);
 
     /**
      * Build one component from the type it names, read what it holds, and hand it back for
      * whatever is holding it.
      *
-     * @return the component, or null when the document is refused
+     * @return the component, or why the document is refused
      **/
-    boost::shared_ptr<Component> readComponent(const boost::json::object& entry);
+    Read<Component> readComponent(const boost::json::object& entry);
 
     /**
      * Read a component's "children" array, if it has one, into the component.
      **/
-    bool readChildren(const boost::json::object& entry, const boost::shared_ptr<Component>& component);
+    std::expected<void, v3d::type::Failure> readChildren(const boost::json::object& entry, const boost::shared_ptr<Component>& component);
 
     /**
      * Build the component one entry names, before anything every component has - its name,
      * its box, what it holds - has been read onto it.
      *
-     * @return the component, or null for a type the reader does not know
+     * @return the component, or why it cannot be built, such as a type the reader does not know
      **/
-    boost::shared_ptr<Component> buildComponent(const std::string& componentType,
+    Read<Component> buildComponent(const std::string& componentType,
         const boost::json::object& entry);
 
-    boost::shared_ptr<component::menu::Menu> readMenu(const boost::json::object& entry);
-    boost::shared_ptr<component::menu::Bar> readMenuBar(const boost::json::object& entry);
-    boost::shared_ptr<component::Toolbar> readToolbar(const boost::json::object& entry);
+    Read<component::menu::Menu> readMenu(const boost::json::object& entry);
+    Read<component::menu::Bar> readMenuBar(const boost::json::object& entry);
+    Read<component::Toolbar> readToolbar(const boost::json::object& entry);
     boost::shared_ptr<component::Button> readButton(const boost::json::object& entry);
     boost::shared_ptr<component::Label> readLabel(const boost::json::object& entry);
     boost::shared_ptr<component::Icon> readIcon(const boost::json::object& entry);
     boost::shared_ptr<component::Bar> readBar(const boost::json::object& entry);
     boost::shared_ptr<component::Scrollbar> readScrollbar(const boost::json::object& entry);
     boost::shared_ptr<component::Slider> readSlider(const boost::json::object& entry);
-    boost::shared_ptr<component::SelectList> readSelectList(const boost::json::object& entry);
+    Read<component::SelectList> readSelectList(const boost::json::object& entry);
     boost::shared_ptr<component::TextBox> readTextBox(const boost::json::object& entry);
     boost::shared_ptr<component::TabPage> readTabPage(const boost::json::object& entry);
     boost::shared_ptr<component::RadioButton> readRadioButton(const boost::json::object& entry);

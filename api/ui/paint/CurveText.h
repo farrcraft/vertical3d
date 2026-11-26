@@ -11,9 +11,11 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/canvas/DepthOrder.h>
 #include <api/render/realtime/canvas/World.h>
+#include <api/type/Failure.h>
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "CurvePages.h"
@@ -73,6 +75,13 @@ class CurveText final {
      * Start a frame. A field drawn in the frame before may now make room for another.
      **/
     void beginFrame();
+
+    /**
+     * Take the first texture the device refused since the last call: the curves', the bands', or
+     * a page of fields or of pictures. What it holds was not drawn.
+     * @return why the device refused it, or nothing when it refused none
+     **/
+    std::optional<v3d::type::Failure> refused();
 
     /**
      * Draw a paragraph's glyphs onto a canvas, each in the colour of its style, with its style's

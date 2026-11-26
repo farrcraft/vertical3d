@@ -13,11 +13,13 @@
 #include <api/font/text/style/Style.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -170,6 +172,13 @@ class TextRenderer {
      * Start a frame. A glyph drawn in the frame before may now make room for another.
      **/
     void beginFrame();
+
+    /**
+     * Take the first page of glyphs the device refused since the last call, of either store.
+     * The glyphs on a refused page are drawn blank.
+     * @return why the device refused it, or nothing when it refused none
+     **/
+    std::optional<v3d::type::Failure> refused();
 
     /**
      * How wide a string is when it is drawn at a size, in pixels, including any space at its end.

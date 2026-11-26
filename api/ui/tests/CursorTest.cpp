@@ -9,6 +9,7 @@
 #include <api/event/Type.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/type/Failure.h>
 #include <api/type/geometry/Bound2D.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
@@ -30,6 +31,7 @@
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/tests/Typeset.h>
 
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -60,9 +62,7 @@ struct Fixture final {
         ui = boost::make_shared<v3d::ui::Interface>(
             boost::make_shared<v3d::event::Router>(dispatcher), dispatcher,
             boost::make_shared<v3d::log::Logger>());
-        bool loaded = false;
-        loaded = ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "hud", "visible": true, "components": [] } ] })").as_object());
-        BOOST_REQUIRE(loaded);
+        BOOST_REQUIRE(ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "hud", "visible": true, "components": [] } ] })").as_object()));
         container = ui->container("hud");
         BOOST_REQUIRE(container);
         cursor = boost::make_shared<v3d::ui::input::Cursor>(ui, dispatcher);
@@ -693,7 +693,7 @@ BOOST_AUTO_TEST_CASE(a_document_marks_a_strip_as_scenery) {
     const boost::shared_ptr<v3d::ui::Interface> ui = boost::make_shared<v3d::ui::Interface>(
         boost::make_shared<v3d::event::Router>(dispatcher), dispatcher,
         boost::make_shared<v3d::log::Logger>());
-    const bool loaded = ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "hud", "visible": true, "components": [
+    const std::expected<void, v3d::type::Failure> loaded = ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "hud", "visible": true, "components": [
             { "type": "menubar", "name": "menus", "pickable": false, "menus": [] },
             { "type": "toolbar", "name": "hotbar", "pickable": false, "buttons": [] },
             { "type": "toolbar", "name": "tools", "buttons": [] }

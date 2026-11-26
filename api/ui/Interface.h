@@ -7,9 +7,11 @@
 
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/Image.h>
 
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -61,7 +63,14 @@ class Interface {
     Interface(const boost::shared_ptr<v3d::event::Router>& router, const boost::shared_ptr<entt::dispatcher>& dispatcher,
         const boost::shared_ptr<v3d::log::Logger>& logger);
 
-    bool load(const boost::json::object& config);
+    /**
+     * Read a ui config's themes and containers, in place of any held before. The first theme is
+     * active, unless the config names another.
+     *
+     * @return why the config does not read, naming the container, the component or the theme
+     *      the refusal is in. The ui is then left as it was
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object& config);
 
     /**
      * Add the containers a document names, as an app does for a part of its ui it builds as it
@@ -75,9 +84,9 @@ class Interface {
      * @param document the containers to add, in the form of a ui config's "containers"
      * @param before the container to put them before, or empty or a name not held to put them
      *        after every container
-     * @return whether the containers were added
+     * @return why nothing was added
      **/
-    bool add(const boost::json::object& document, std::string_view before = {});
+    [[nodiscard]] std::expected<void, v3d::type::Failure> add(const boost::json::object& document, std::string_view before = {});
 
     /**
      * Put the themes a document names beneath every loaded theme, as style::Theme::beneath()
@@ -86,9 +95,9 @@ class Interface {
      *
      * Called after load(), which replaces every theme.
      *
-     * @return false when the document does not read, leaving the themes as they were
+     * @return why the document does not read, leaving the themes as they were
      **/
-    bool beneath(const boost::json::object& document);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> beneath(const boost::json::object& document);
 
     /**
      * Take a container out. A component in it that held the focus or the cursor's rest stops
@@ -241,9 +250,10 @@ class Interface {
     /**
      * Set the active theme.
      * @param name the name of the theme to make active
-     * @return false when no theme of that name was loaded, leaving the active theme unchanged
+     * @return why not, which is that no theme of that name was loaded. The active theme is then
+     *      unchanged
      **/
-    bool activeTheme(const std::string_view& name);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> activeTheme(const std::string_view& name);
 
     /**
      * Take another interface's themes and its active theme, as a second window's interface does

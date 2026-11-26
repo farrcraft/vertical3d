@@ -207,9 +207,9 @@ class Controller final : public v3d::engine::Engine {
     /**
      * Read the ui tree, make the controllers that drive its parts, and find the menu bar and
      * the toolbars in it.
-     * @return whether there is a ui to draw
+     * @return why there is no ui to draw
      **/
-    bool buildUi();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> buildUi();
 
     /**
      * Make the pointer, which routes the mouse to the ui, the tabs, a view's gizmo or the tools.
@@ -218,9 +218,9 @@ class Controller final : public v3d::engine::Engine {
 
     /**
      * Find the menu bar and the toolbars in the editor's own container.
-     * @return whether the container and its menu bar are there
+     * @return why not, which is that the container or its menu bar is not there
      **/
-    bool findBars(const boost::shared_ptr<v3d::ui::Interface>& vgui);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> findBars(const boost::shared_ptr<v3d::ui::Interface>& vgui);
 
     /**
      * Log any command registered twice, and how many commands there are.

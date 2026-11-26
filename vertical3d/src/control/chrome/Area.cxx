@@ -12,6 +12,7 @@
 #include <api/ui/Interface.h>
 #include <api/ui/Layout.h>
 #include <api/ui/Length.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/geometry/Bound2D.h>
 #include <api/ui/component/Button.h>
@@ -38,9 +39,11 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
@@ -458,13 +461,15 @@ void Area::sync(const view::AreaViews& views, selection::SelectMask mask, float 
         }
         held_.clear();
         signature_ = now;
-        if (ui_->add(document(views, mask, cameras_), before_)) {
-            for (const view::AreaLayout::Area& area : layout.areas()) {
-                held_.push_back(name(area.id));
-                if (resolve_) {
-                    for (const boost::shared_ptr<v3d::ui::Component>& component : ui_->container(held_.back())->components()) {
-                        resolve_(component);
-                    }
+        // the document is built here, so a refusal is a bug in what builds it
+        if (const std::expected<void, v3d::type::Failure> added = ui_->add(document(views, mask, cameras_), before_); !added) {
+            throw std::logic_error("the areas' headers do not read: " + added.error().reason);
+        }
+        for (const view::AreaLayout::Area& area : layout.areas()) {
+            held_.push_back(name(area.id));
+            if (resolve_) {
+                for (const boost::shared_ptr<v3d::ui::Component>& component : ui_->container(held_.back())->components()) {
+                    resolve_(component);
                 }
             }
         }

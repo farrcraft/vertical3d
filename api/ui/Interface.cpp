@@ -7,6 +7,7 @@
 
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/DrawOrder.h>
 #include <api/ui/Image.h>
 #include <api/ui/component/Button.h>
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -42,10 +44,10 @@ const boost::shared_ptr<entt::dispatcher>& Interface::dispatcher() const noexcep
     return dispatcher_;
 }
 
-bool Interface::load(const boost::json::object& config) {
+std::expected<void, v3d::type::Failure> Interface::load(const boost::json::object& config) {
     Loader loader(router_, dispatcher_, logger_);
-    if (!loader.load(config)) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> read = loader.load(config); !read) {
+        return read;
     }
     containers_ = std::move(loader.containers());
     themes_ = std::move(loader.themes());
@@ -53,51 +55,51 @@ bool Interface::load(const boost::json::object& config) {
     // the first theme loaded is active unless the document names one, so a config with a
     // single theme needs no field for it
     activeTheme_ = themes_.empty() ? nullptr : themes_.front();
+    // the loader refuses a document whose active theme it does not hold
     if (!loader.active().empty()) {
-        activeTheme(loader.active());
+        return activeTheme(loader.active());
     }
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Interface::add(const boost::json::object& document, std::string_view before) {
+std::expected<void, v3d::type::Failure> Interface::add(const boost::json::object& document, std::string_view before) {
     Loader loader(router_, dispatcher_, logger_);
-    if (!loader.loadContainers(document)) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> loaded = loader.loadContainers(document); !loaded) {
+        return loaded;
     }
     std::vector<boost::shared_ptr<Container>>& read = loader.containers();
     for (const boost::shared_ptr<Container>& made : read) {
         if (container(made->name())) {
-            logger_->get()->error("The ui already holds a container named [{}]", made->name());
-            return false;
+            return v3d::type::fail("the ui already holds a container named \"" + std::string(made->name()) + "\"");
         }
     }
     const auto at = std::ranges::find_if(containers_,
         [before](const boost::shared_ptr<Container>& held) { return !before.empty() && held && held->name() == before; });
     containers_.insert(at, read.begin(), read.end());
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Interface::beneath(const boost::json::object& document) {
+std::expected<void, v3d::type::Failure> Interface::beneath(const boost::json::object& document) {
     Loader loader(router_, dispatcher_, logger_);
-    if (!loader.loadThemes(document)) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> loaded = loader.loadThemes(document); !loaded) {
+        return loaded;
     }
     std::vector<boost::shared_ptr<style::Theme>>& read = loader.themes();
     if (themes_.empty()) {
         themes_ = std::move(read);
         activeTheme_ = themes_.empty() ? nullptr : themes_.front();
-        return true;
+        return {};
     }
     for (const boost::shared_ptr<style::Theme>& theme : themes_) {
         for (const boost::shared_ptr<style::Theme>& lower : read) {
             theme->beneath(*lower);
         }
     }
-    return true;
+    return {};
 }
 
 /**
@@ -405,14 +407,13 @@ void Interface::shareThemes(const Interface& other) {
 
 /**
  **/
-bool Interface::activeTheme(const std::string_view& name) {
+std::expected<void, v3d::type::Failure> Interface::activeTheme(const std::string_view& name) {
     const boost::shared_ptr<style::Theme> found = theme(name);
     if (!found) {
-        logger_->get()->error("No such ui theme [{}]", name);
-        return false;
+        return v3d::type::fail("the ui holds no theme named \"" + std::string(name) + "\"");
     }
     activeTheme_ = found;
-    return true;
+    return {};
 }
 
 boost::shared_ptr<Container> Interface::container(const std::string_view& name) {

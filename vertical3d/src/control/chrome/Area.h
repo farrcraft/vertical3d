@@ -129,6 +129,7 @@ class Area final {
      * @param height how tall a header and a tab are
      * @param active the index of the active area
      * @param line how thick the line around each area is, which everything sits inside
+     * @throws std::logic_error when the ui refuses the containers it builds, which is a bug here
      **/
     void sync(const view::AreaViews& views, selection::SelectMask mask, float height, std::size_t active, float line);
 

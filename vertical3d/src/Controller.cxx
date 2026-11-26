@@ -194,9 +194,8 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     if (std::expected<void, v3d::type::Failure> built = buildRenderer(); !built) {
         return built;
     }
-    if (!buildUi()) {
-        // the shell logs its own reason
-        return v3d::type::fail("the editor's ui could not be built");
+    if (std::expected<void, v3d::type::Failure> built = buildUi(); !built) {
+        return built;
     }
     renderer_->ui(shell_.ui());
     renderer_->pointer(context_.pointer);
@@ -317,14 +316,13 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
 
 /**
  **/
-bool Controller::buildUi() {
+std::expected<void, v3d::type::Failure> Controller::buildUi() {
     const boost::json::object* config = document(v3d::ui::Interface::DOCUMENT);
     if (config == nullptr) {
-        logger()->get()->error("The editor has no ui config, so it would have no menus");
-        return false;
+        return v3d::type::fail("the editor has no ui config, so it would have no menus");
     }
-    if (!shell_.start()) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
+        return started;
     }
     const boost::shared_ptr<v3d::ui::Interface>& vgui = shell_.ui();
     buildPointer(vgui);
@@ -435,16 +433,14 @@ void Controller::navigated(view::ViewPort& view, tool::CameraControl::Navigated 
 
 /**
  **/
-bool Controller::findBars(const boost::shared_ptr<v3d::ui::Interface>& vgui) {
+std::expected<void, v3d::type::Failure> Controller::findBars(const boost::shared_ptr<v3d::ui::Interface>& vgui) {
     const boost::shared_ptr<v3d::ui::Container> container = vgui->container(uiContainer);
     if (!container) {
-        logger()->get()->error("The ui config has no {} container", uiContainer);
-        return false;
+        return v3d::type::fail(std::string("the ui config has no ") + uiContainer + " container");
     }
     menu_ = boost::dynamic_pointer_cast<v3d::ui::component::menu::Bar>(container->get(menuBar));
     if (!menu_) {
-        logger()->get()->error("The {} container has no {} in it", uiContainer, menuBar);
-        return false;
+        return v3d::type::fail(std::string("the ") + uiContainer + " container has no " + menuBar + " in it");
     }
     toolbars_.clear();
     for (const boost::shared_ptr<v3d::ui::Component>& component : container->components()) {
@@ -454,7 +450,7 @@ bool Controller::findBars(const boost::shared_ptr<v3d::ui::Interface>& vgui) {
             toolbars_.push_back(bar);
         }
     }
-    return true;
+    return {};
 }
 
 /**

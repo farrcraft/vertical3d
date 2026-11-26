@@ -597,6 +597,22 @@ That covers a scene, a render target, a pipeline and the lazy quads, lines and w
 an app builds or asks for once. The public calls above are where a refusal becomes a value, and
 with them 12f is done.
 
+12g moves the ui: its documents, then its pages of glyphs. The theme reader and the component
+reader return `std::expected`. The failure names the member that is wrong and each part it is
+inside, from the outermost: the theme and the style, or the container, the components and the
+menus. An optional member of the wrong type is still logged as a warning and read as absent.
+`Interface::load()`, `add()`, `beneath()` and `activeTheme(name)` return the failure, and so does
+the shell's `start()`, which names the document that did not load. The demos return the shell's
+failure from `start()`. The editor's `buildUi()` returns it too, or its own, such as a ui config
+with no menu bar. The editor's area headers and top bar build their documents in code, so a
+refusal of one is a bug and throws. `Shell.cpp` and `ComponentReader.cpp` are off `OLD_WAY`.
+
+For the pages, a glyph page's or a curve texture's create callback returns why the
+device refused it, and the pages keep the first refusal until `refused()` takes it. The page is
+still drawn blank, because it is made while text is drawn. `Screen::begin()` returns the refusal
+as the frame's failure a frame later, before it begins the frame, and diorama's renderer does the
+same for its sign. With them 12g is done.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

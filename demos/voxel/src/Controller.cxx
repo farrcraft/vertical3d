@@ -64,9 +64,8 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     window()->relativeMouse(true);
 
     const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { suspend(suspended); };
-    if (!shell_.start(pause)) {
-        // the shell logs its own reason
-        return v3d::type::fail("the shell did not start");
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(pause); !started) {
+        return started;
     }
 
     motion_ = dispatcher()->sink<v3d::event::kind::MouseMotion>().connect<&Controller::handleMotion>(*this);

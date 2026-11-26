@@ -8,6 +8,7 @@ target_link_libraries(v3dtest_shell PRIVATE
 	v3dlib_engine
 	v3dlib_event
 	v3dlib_shell
+	v3dlib_type
 	v3dlib_ui)
 
 # A fixture is an app path, not a data path: initialize() appends "data/" to it.

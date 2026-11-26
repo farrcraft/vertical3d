@@ -5,10 +5,13 @@
 
 #include <api/font/glyph/Store.h>
 #include <api/render/realtime/resource/Handle.h>
+#include <api/type/Failure.h>
 #include <api/ui/paint/GlyphPages.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <optional>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -31,6 +34,7 @@ struct Device {
     std::vector<glm::uvec2> updated;             /**< each region copied, by its place **/
     std::vector<unsigned char> firstTexels;      /**< the first pixel of each region copied **/
     std::vector<std::uint32_t> released;         /**< each texture released, by its id **/
+    bool refuses = false;                        /**< whether a texture asked for is refused **/
 };
 
 /**
@@ -39,7 +43,10 @@ struct Device {
 struct Recording {
     Recording() :
         pages(
-            [this](const unsigned char*, std::uint32_t side, std::uint32_t) {
+            [this](const unsigned char*, std::uint32_t side, std::uint32_t) -> std::expected<TextureHandle, v3d::type::Failure> {
+                if (device.refuses) {
+                    return v3d::type::fail("the device has no room");
+                }
                 device.created.push_back(side);
                 return TextureHandle(static_cast<std::uint32_t>(device.created.size()));
             },
@@ -106,6 +113,27 @@ BOOST_AUTO_TEST_CASE(a_page_let_go_is_released) {
     BOOST_CHECK_EQUAL(pages.pages(), 1U);
     BOOST_REQUIRE_EQUAL(device.released.size(), 1U);
     BOOST_CHECK_EQUAL(device.released[0], 2U);
+}
+
+/**
+ * A page the device refuses has no texture, and the refusal is kept until it is taken, once.
+ * Only the first refusal is kept.
+ **/
+BOOST_AUTO_TEST_CASE(a_page_refused_is_kept_until_taken) {
+    BOOST_CHECK(!pages.refused());
+    device.refuses = true;
+    for (unsigned int index = 1; index <= 5; index++) {
+        glyph(index);
+    }
+    pages.sync(&store);
+    BOOST_CHECK_EQUAL(pages.pages(), 2U);
+    BOOST_CHECK(!pages.texture(0).valid());
+    BOOST_CHECK(!pages.texture(1).valid());
+
+    const std::optional<v3d::type::Failure> refused = pages.refused();
+    BOOST_REQUIRE(refused);
+    BOOST_CHECK_EQUAL(refused.value_or(v3d::type::Failure{}).reason, "the device has no room");
+    BOOST_CHECK(!pages.refused());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

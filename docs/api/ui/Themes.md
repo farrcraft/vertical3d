@@ -186,6 +186,8 @@ beneath every game's document this way.
   base style is not read at all.
 - **A ui with no theme takes the document's themes** as its own, and the first is active.
 - It runs after `load()`, which replaces every theme.
+- A document that does not read puts nothing beneath, and `beneath()` returns why, as `load()`
+  does.
 
 ### Per-component classes
 

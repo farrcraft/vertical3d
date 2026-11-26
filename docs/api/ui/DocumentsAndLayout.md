@@ -31,7 +31,9 @@ A ui document is JSON with three top-level keys:
 out of the load.
 
 - A required member that is missing, of the wrong type, or a word it does not take fails the
-  load with a log line. An entry of an array that is of the wrong type fails it the same way.
+  load, and the failure says which member it was. An entry of an array that is of the wrong type
+  fails it the same way. The reason names each part the member is inside, from the outermost,
+  such as the container, its components and their menus, or the theme and its style.
 - An optional member of the wrong type, or a word it does not take, is logged as a warning and
   ignored, and the setting keeps its default. That includes an optional array such as
   `children` or `styles`, and a word such as an `anchor`, an `edge` or a button style's `state`.
