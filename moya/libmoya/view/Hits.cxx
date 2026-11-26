@@ -34,7 +34,7 @@
 
 namespace v3d::moya::view {
 
-film::Snapshot hits(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, float time,
+std::expected<film::Snapshot, v3d::type::Failure> hits(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, float time,
     Tracer tracer) {
     const kernel::camera::Camera camera = camera::fromScene(scene);
     // the brute-force traversal places the scene at the time every ray is drawn at
@@ -46,7 +46,11 @@ film::Snapshot hits(device::CpuDevice & device, const scene::Scene & scene, cons
     const kernel::view::HitChannels channels { .depth = picture.offset(kDepth), .normal = picture.offset(kNormal),
         .instance = picture.offset(kInstance), .face = picture.offset(kFace), .coverage = picture.offset(kCoverage) };
     if (tracer == Tracer::Hierarchy) {
-        const kernel::Function<device::cpu::HitParams> entry = device.module().hits;
+        const std::expected<device::cpu::Module, v3d::type::Failure> module = device.module();
+        if (!module) {
+            return std::unexpected(module.error());
+        }
+        const kernel::Function<device::cpu::HitParams> entry = module->hits;
         picture.pass([&](const kernel::film::Pixels & pixels) {
             const device::cpu::HitParams params { .pixels = pixels, .channels = channels, .camera = camera, .traversal = tracing.hierarchy(),
                 .surfaces = tracing.world().view(), .time = time };

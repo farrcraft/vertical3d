@@ -400,7 +400,7 @@ BOOST_AUTO_TEST_CASE(moya_curves_a_curve_in_each_basis_is_hit_where_the_bezier_c
             BOOST_REQUIRE(prototypes.reports.empty());
             eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
                 CpuDevice on(0, isa);
-                const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+                const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
                 if (want.empty()) {
                     want = traced.nearest;
                     BOOST_TEST(found(want) > rays.size() / 10);
@@ -436,7 +436,7 @@ BOOST_AUTO_TEST_CASE(moya_curves_a_thin_curve_is_met_in_proportion_to_its_width_
             const geometry::Prototypes prototypes = placedOnce(scene, { hair });
             eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
                 CpuDevice on(0, isa);
-                const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+                const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
                 const std::size_t hits = found(traced.nearest);
                 BOOST_TEST((hits >= (kRays / 10) - 2 && hits <= (kRays / 10) + 2), type << ", " << profile << ", " << tracerName(tracer, isa) << ": " << hits);
             });
@@ -462,7 +462,7 @@ BOOST_AUTO_TEST_CASE(moya_curves_a_joint_is_held_by_the_segment_after_it_test) {
         }
         eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
             CpuDevice on(0, isa);
-            const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+            const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
             const std::uint32_t want[3] = { 0, 1, 1 };
             for (std::size_t i = 0; i < rays.size(); ++i) {
                 BOOST_TEST(traced.nearest[i].primitive == want[i], profile << ", " << tracerName(tracer, isa) << ", ray " << i);
@@ -496,7 +496,7 @@ BOOST_AUTO_TEST_CASE(moya_curves_a_moving_curve_is_met_where_it_stands_at_the_ra
     }
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+        const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
         for (std::size_t i = 0; i < rays.size(); ++i) {
             // the ray at the curve's height at its time meets its front, and the others miss
             const bool level = i / 3 == i % 3;
@@ -626,12 +626,12 @@ BOOST_AUTO_TEST_CASE(moya_curves_the_hierarchy_finds_the_oracles_nearest_hit_on_
         rays.push_back(ray);
     }
     CpuDevice device;
-    const view::Traced reference = view::trace(device, gathered, rays, view::Tracer::BruteForce);
+    const view::Traced reference = view::trace(device, gathered, rays, view::Tracer::BruteForce).value();
     // the scene is hit often enough that agreeing says something
     BOOST_TEST(found(reference.nearest) > rays.size() / 10);
     for (const cpu::Isa isa : runnable()) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, gathered, rays, view::Tracer::Hierarchy);
+        const view::Traced traced = view::trace(on, gathered, rays, view::Tracer::Hierarchy).value();
         std::size_t disagreements = 0;
         for (std::size_t i = 0; i < rays.size(); ++i) {
             if (!agrees(reference.nearest[i], traced.nearest[i]) || reference.any[i] != traced.any[i]) {
@@ -664,7 +664,7 @@ BOOST_AUTO_TEST_CASE(moya_curves_the_hit_view_gives_a_curves_face_and_normal_tes
         scene.apply();
         for (const view::Tracer tracer : { view::Tracer::BruteForce, view::Tracer::Hierarchy }) {
             CpuDevice device;
-            const v3d::moya::film::Snapshot snapshot = view::hits(device, scene, {}, 0.0F, tracer);
+            const v3d::moya::film::Snapshot snapshot = view::hits(device, scene, {}, 0.0F, tracer).value();
             const std::uint32_t middle = kSide / 2;
             BOOST_TEST(snapshot.at(middle, middle, snapshot.offset(view::kFace)) == 1.0F, profile);
             BOOST_TEST(snapshot.at(middle, 0, snapshot.offset(view::kCoverage)) == 0.0F, profile);
@@ -733,7 +733,7 @@ std::vector<kernel::surface::ShadingPoint> acrossStraight(const std::string & ty
         rays.push_back(ray);
     }
     CpuDevice device;
-    const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, prototypes, v3d::moya::colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     std::vector<kernel::surface::ShadingPoint> out;

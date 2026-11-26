@@ -248,7 +248,7 @@ BOOST_AUTO_TEST_CASE(moya_shapes_a_flat_point_is_hit_from_any_direction_at_its_w
         }
         eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
             CpuDevice on(0, isa);
-            const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+            const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
             // a ray passes 0.99 from the centre, so it meets a sphere that far short of the plane
             const float distance = std::string(profile) == "flat" ? 10.0F : 10.0F - std::sqrt(1.0F - (0.99F * 0.99F));
             std::size_t wrong = 0;
@@ -323,7 +323,7 @@ BOOST_AUTO_TEST_CASE(moya_shapes_the_hierarchy_finds_the_oracles_nearest_hit_on_
         rays.push_back(ray);
     }
     CpuDevice device;
-    const view::Traced reference = view::trace(device, gathered, rays, view::Tracer::BruteForce);
+    const view::Traced reference = view::trace(device, gathered, rays, view::Tracer::BruteForce).value();
     std::size_t hits = 0;
     for (const kernel::geometry::Hit & hit : reference.nearest) {
         hits += hit.found() ? 1 : 0;
@@ -332,7 +332,7 @@ BOOST_AUTO_TEST_CASE(moya_shapes_the_hierarchy_finds_the_oracles_nearest_hit_on_
     BOOST_TEST(hits > rays.size() / 10);
     for (const cpu::Isa isa : runnable()) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, gathered, rays, view::Tracer::Hierarchy);
+        const view::Traced traced = view::trace(on, gathered, rays, view::Tracer::Hierarchy).value();
         std::size_t disagreements = 0;
         for (std::size_t i = 0; i < rays.size(); ++i) {
             if (!agrees(reference.nearest[i], traced.nearest[i]) || reference.any[i] != traced.any[i]) {
@@ -360,7 +360,7 @@ BOOST_AUTO_TEST_CASE(moya_shapes_the_hit_view_gives_a_quadrics_normal_test) {
 
     for (const view::Tracer tracer : { view::Tracer::BruteForce, view::Tracer::Hierarchy }) {
         CpuDevice device;
-        const v3d::moya::film::Snapshot snapshot = view::hits(device, scene, {}, 0.0F, tracer);
+        const v3d::moya::film::Snapshot snapshot = view::hits(device, scene, {}, 0.0F, tracer).value();
         const std::uint32_t middle = kSide / 2;
         BOOST_TEST(std::fabs(snapshot.at(middle, middle, snapshot.offset(view::kDepth)) - 4.0F) < 1.0e-4F);
         BOOST_TEST(std::fabs(snapshot.at(middle, middle, snapshot.offset(view::kNormal) + 2) + 1.0F) < 1.0e-4F);

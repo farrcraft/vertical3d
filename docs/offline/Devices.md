@@ -91,11 +91,12 @@ instruction sets, the node layout, the traversal and the table of entry points.
 - **The device chooses when it is made.** `CpuDevice(threads, newest)` takes the older of
   `newest` and what the processor and its operating system run, which `newestIsa()` reports.
   A test names each instruction set in turn. `isa()` gives the choice.
-- **The library is loaded the first time it is needed**, by `module()` through a `CpuLibrary`,
-  from the running
-  executable's directory, and stays loaded while the device lives. A library that cannot be
-  loaded, exports no table, or whose table is of another version or another instruction set,
-  throws `std::runtime_error`.
+- **The library is loaded the first time it is needed**, by `module()` through
+  `CpuLibrary::open()`, from the running executable's directory, and stays loaded while the
+  device lives. Both return `std::expected`. The library is refused when the platform cannot load
+  it, it exports no table, or its table is of another version or instruction set. The failure
+  names the file, and gives the platform's reason when it cannot load it. The device asks once,
+  and gives the same failure to each later call.
 - **Each executable that traces has the libraries beside it.** `v3d_moya_cpu_libraries(target)`
   copies them there on every build, and an install puts them beside the apps.
 

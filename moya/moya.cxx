@@ -189,8 +189,12 @@ int showHits(const std::string & infile, const std::string & outfile, const boos
     std::optional<v3d::type::Failure> unwritten;
     client.frame([&]() {
         scene.apply();
-        if (const std::expected<void, v3d::type::Failure> written = v3d::moya::view::writeHits(outfile, v3d::moya::view::hits(device, scene, logger));
-            !written) {
+        const std::expected<v3d::moya::film::Snapshot, v3d::type::Failure> traced = v3d::moya::view::hits(device, scene, logger);
+        if (!traced) {
+            unwritten = traced.error();
+            return;
+        }
+        if (const std::expected<void, v3d::type::Failure> written = v3d::moya::view::writeHits(outfile, *traced); !written) {
             unwritten = written.error();
         }
     });

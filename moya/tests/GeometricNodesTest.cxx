@@ -143,7 +143,7 @@ void place(scene::Scene & scene, const scene::Handle & geometry, const scene::Ha
 Shaded shadedAt(const scene::Scene & scene, const kernel::geometry::Ray & ray) {
     const geometry::Prototypes prototypes = geometry::gather(scene, {});
     v3d::moya::device::CpuDevice device;
-    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, prototypes, colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     Shaded out;
@@ -386,7 +386,7 @@ BOOST_AUTO_TEST_CASE(moya_geometric_a_footprint_is_given_in_texture_coordinates_
         const geometry::Prototypes prototypes = geometry::gather(scene, {});
         v3d::moya::device::CpuDevice device;
         const kernel::geometry::Ray ray = downAt(0.3F, -0.4F);
-        const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+        const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
         const geometry::Surfaces surfaces(device, prototypes, colour::Config());
         const kernel::surface::Surfaces held = surfaces.view();
         kernel::surface::ShadingPoint point = held.at(traced.nearest.front(), ray);
@@ -419,7 +419,7 @@ BOOST_AUTO_TEST_CASE(moya_geometric_corner_normals_give_a_curvature_test) {
         ray.direction = glm::vec3 { 0.0F, 0.0F, height > 0.0F ? -1.0F : 1.0F };
         const geometry::Prototypes prototypes = geometry::gather(scene, {});
         v3d::moya::device::CpuDevice device;
-        const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+        const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
         const geometry::Surfaces surfaces(device, prototypes, colour::Config());
         const kernel::surface::Surfaces held = surfaces.view();
         return held.curvature(held.at(traced.nearest.front(), ray));

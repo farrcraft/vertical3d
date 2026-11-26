@@ -89,7 +89,7 @@ BOOST_AUTO_TEST_CASE(moya_hitview_a_triangle_covers_the_pixels_its_projection_co
     scene.apply();
 
     v3d::moya::device::CpuDevice device;
-    const v3d::moya::film::Snapshot snapshot = view::hits(device, scene, {});
+    const v3d::moya::film::Snapshot snapshot = view::hits(device, scene, {}).value();
     const std::uint32_t depth = snapshot.offset(view::kDepth);
     const std::uint32_t normal = snapshot.offset(view::kNormal);
     const std::uint32_t coverage = snapshot.offset(view::kCoverage);
@@ -134,7 +134,7 @@ BOOST_AUTO_TEST_CASE(moya_hitview_a_pixels_depth_is_its_hits_distance_along_the_
     scene.apply();
 
     v3d::moya::device::CpuDevice device;
-    const v3d::moya::film::Snapshot snapshot = view::hits(device, scene, {});
+    const v3d::moya::film::Snapshot snapshot = view::hits(device, scene, {}).value();
     const std::uint32_t depth = snapshot.offset(view::kDepth);
     const std::uint32_t normal = snapshot.offset(view::kNormal);
     for (std::uint32_t y = 0; y < kSide; ++y) {

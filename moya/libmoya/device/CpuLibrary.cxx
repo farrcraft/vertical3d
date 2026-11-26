@@ -19,13 +19,16 @@
 #include <dlfcn.h>
 #endif
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/Executable.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/cpu/Module.h>
 
 #include <cstdint>
-#include <stdexcept>
+#include <expected>
 #include <string>
+#include <system_error>
+#include <utility>
 
 #include <boost/filesystem/path.hpp>
 
@@ -124,42 +127,76 @@ std::string isaName(cpu::Isa isa) {
     return "sse42";
 }
 
-CpuLibrary::CpuLibrary(cpu::Isa isa) {
-    const boost::filesystem::path at = file(isa);
+std::expected<CpuLibrary, v3d::type::Failure> CpuLibrary::open(cpu::Isa isa) {
+    return open(isa, file(isa));
+}
+
+std::expected<CpuLibrary, v3d::type::Failure> CpuLibrary::open(cpu::Isa isa, const boost::filesystem::path & at) {
+    const std::string named = "the CPU library " + at.string();
 #ifdef _WIN32
-    handle_ = LoadLibraryW(at.c_str());
-#else
-    handle_ = dlopen(at.c_str(), RTLD_NOW | RTLD_LOCAL);
-#endif
-    if (handle_ == nullptr) {
-        throw std::runtime_error("the CPU library " + at.string() + " cannot be loaded");
+    void * handle = LoadLibraryW(at.c_str());
+    if (handle == nullptr) {
+        // taken before anything else can set the thread's last error
+        const auto error = static_cast<int>(GetLastError());
+        return v3d::type::fail(named + " cannot be loaded: " + std::system_category().message(error));
     }
-#ifdef _WIN32
-    FARPROC found = GetProcAddress(static_cast<HMODULE>(handle_), cpu::kModuleEntry);
+    FARPROC found = GetProcAddress(static_cast<HMODULE>(handle), cpu::kModuleEntry);
     // a function's address converts to another function's type, which the table's entry is
     const auto entry = reinterpret_cast<cpu::ModuleEntry>(reinterpret_cast<void (*)()>(found));  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 #else
-    // POSIX defines the conversion of the object pointer dlsym returns to a function's
-    const auto entry = reinterpret_cast<cpu::ModuleEntry>(dlsym(handle_, cpu::kModuleEntry));  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-#endif
-    const cpu::Module * module = entry == nullptr ? nullptr : entry();
-    if (module == nullptr || module->version != cpu::kModuleVersion || module->isa != isa) {
-#ifdef _WIN32
-        FreeLibrary(static_cast<HMODULE>(handle_));
-#else
-        dlclose(handle_);
-#endif
-        throw std::runtime_error("the CPU library " + at.string() + " is not the " + isaName(isa) + " library of this build");
+    void * handle = dlopen(at.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (handle == nullptr) {
+        const char * why = dlerror();
+        return v3d::type::fail(named + " cannot be loaded: " + (why == nullptr ? std::string("the platform gives no reason") : std::string(why)));
     }
-    module_ = module;
+    // POSIX defines the conversion of the object pointer dlsym returns to a function's
+    const auto entry = reinterpret_cast<cpu::ModuleEntry>(dlsym(handle, cpu::kModuleEntry));  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+#endif
+    // the object takes the handle here, so each refusal below unloads it
+    CpuLibrary library(handle, entry == nullptr ? nullptr : entry());
+    if (library.module_ == nullptr) {
+        return v3d::type::fail(named + " exports no table of entry points");
+    }
+    if (library.module_->version != cpu::kModuleVersion) {
+        return v3d::type::fail(named + " has a table of version " + std::to_string(library.module_->version) + ", not the version " +
+            std::to_string(cpu::kModuleVersion) + " this build reads");
+    }
+    if (library.module_->isa != isa) {
+        return v3d::type::fail(named + " is not the " + isaName(isa) + " library of this build");
+    }
+    return library;
+}
+
+CpuLibrary::CpuLibrary(void * handle, const cpu::Module * module) : handle_(handle), module_(module) {
 }
 
 CpuLibrary::~CpuLibrary() {
+    close();
+}
+
+CpuLibrary::CpuLibrary(CpuLibrary && other) noexcept : handle_(std::exchange(other.handle_, nullptr)), module_(std::exchange(other.module_, nullptr)) {
+}
+
+CpuLibrary & CpuLibrary::operator=(CpuLibrary && other) noexcept {
+    if (this != &other) {
+        close();
+        handle_ = std::exchange(other.handle_, nullptr);
+        module_ = std::exchange(other.module_, nullptr);
+    }
+    return *this;
+}
+
+void CpuLibrary::close() noexcept {
+    if (handle_ == nullptr) {
+        return;
+    }
 #ifdef _WIN32
     FreeLibrary(static_cast<HMODULE>(handle_));
 #else
     dlclose(handle_);
 #endif
+    handle_ = nullptr;
+    module_ = nullptr;
 }
 
 const cpu::Module & CpuLibrary::module() const {

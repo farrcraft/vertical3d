@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/accel/Root.h>
 #include <moya/libmoya/device/Buffer.h>
@@ -17,6 +18,7 @@
 #include <moya/libmoya/view/Traced.h>
 
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <vector>
 
@@ -91,30 +93,29 @@ class Tracing final {
  * Traces each of a list of rays through a scene's prototypes, each at its own time. The
  * brute-force traversal places the scene again for each time a ray holds.
  *
- * @throws std::runtime_error when the hierarchy is asked for and the CPU device's library cannot be
- *         loaded
+ * @return the hits, or why the CPU device's library cannot be used when the hierarchy is asked for
  **/
-Traced trace(device::CpuDevice & device, const geometry::Prototypes & prototypes, const std::vector<kernel::geometry::Ray> & rays,
-    Tracer tracer);
+[[nodiscard]] std::expected<Traced, v3d::type::Failure> trace(device::CpuDevice & device, const geometry::Prototypes & prototypes,
+    const std::vector<kernel::geometry::Ray> & rays, Tracer tracer);
 
 /**
  * Traces each of a list of rays, each at its own time, through the hierarchies of an assembly
  * built from a scene's prototypes.
  *
- * @throws std::runtime_error when the CPU device's library cannot be loaded
+ * @return the hits, or why the CPU device's library cannot be used
  **/
-Traced trace(device::CpuDevice & device, const geometry::Prototypes & prototypes, const accel::Assembly & assembly,
+[[nodiscard]] std::expected<Traced, v3d::type::Failure> trace(device::CpuDevice & device, const geometry::Prototypes & prototypes, const accel::Assembly & assembly,
     const std::vector<kernel::geometry::Ray> & rays);
 
 /**
  * Traces each of a list of rays, each at its own time, through a tracing already on the device,
  * in one launch.
  *
- * @throws std::runtime_error when the hierarchy is traced through and the CPU device's library
- *         cannot be loaded
+ * @return the hits, or why the CPU device's library cannot be used when the hierarchy is traced
+ *         through
  * @throws std::logic_error when the brute-force traversal is asked of a tracing that holds no
  *         placed triangles
  **/
-Traced trace(device::CpuDevice & device, const Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays);
+[[nodiscard]] std::expected<Traced, v3d::type::Failure> trace(device::CpuDevice & device, const Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays);
 
 };  // namespace v3d::moya::view

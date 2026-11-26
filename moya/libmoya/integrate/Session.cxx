@@ -131,6 +131,15 @@ std::uint32_t resumed(const std::string & path, const std::vector<film::Channel>
     return state.passes;
 }
 
+/** The device's table of entry points, or a throw of std::runtime_error with why there is none. **/
+device::cpu::Module moduleOf(device::CpuDevice & device) {
+    const std::expected<device::cpu::Module, v3d::type::Failure> module = device.module();
+    if (!module) {
+        throw std::runtime_error(module.error().describe());
+    }
+    return *module;
+}
+
 /** Writes a checkpoint, and throws std::runtime_error with why it could not be written. **/
 void checkpointed(const std::string & path, const film::State & state, std::uint64_t print) {
     if (const std::expected<void, v3d::type::Failure> written = output::writeCheckpoint(path, state, print); !written) {
@@ -499,13 +508,14 @@ bool Session::sample(std::uint32_t samples, std::uint32_t run, const std::functi
     if (!state_->film) {
         throw std::logic_error(kUnbuilt);
     }
+    const device::cpu::Module module = moduleOf(device_);
     const auto launch = [&](const kernel::film::Pixels & pixels) {
         const device::cpu::PathParams params = pathsOf(*state_, pixels, state_->first, samples, run);
         if (state_->tallies) {
             return device_.launch(state_->window.size.x, state_->window.size.y, device::cpu::ProfileParams { .paths = params, .tallies = state_->tallies->view() },
-                device_.module().profiled, during);
+                module.profiled, during);
         }
-        return device_.launch(state_->window.size.x, state_->window.size.y, params, device_.module().paths, during);
+        return device_.launch(state_->window.size.x, state_->window.size.y, params, module.paths, during);
     };
     // a session that cannot stop keeps no copy of the film to go back to
     if (!during) {
@@ -529,6 +539,7 @@ bool Session::coarse(const std::function<bool()> & during) {
     const internal::LightPaths paths(device_, {}, film, state_->lights->labels(), logger_);
     const internal::Records records(device_, size, 1, false);
     const internal::TrailSteps trail(device_, size, false);
+    const device::cpu::Module module = moduleOf(device_);
     kernel::camera::Camera camera = state_->camera;
     camera.resolution /= static_cast<float>(block);
     const kernel::sample::ZSobol sampler(1, (state_->image + (block - 1U)) / block, 0, state_->frame, low);
@@ -542,7 +553,7 @@ bool Session::coarse(const std::function<bool()> & during) {
         params.trail = trail.view();
         params.expressions = paths.view();
         params.covered = records.view();
-        ran = device_.launch(size.x, size.y, params, device_.module().paths, during);
+        ran = device_.launch(size.x, size.y, params, module.paths, during);
     });
     if (!ran) {
         return false;

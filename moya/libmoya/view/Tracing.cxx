@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/view/Tracing.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/cpu/Geometry.h>
 #include <moya/libmoya/device/cpu/Instance.h>
@@ -30,6 +31,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <stdexcept>
 #include <utility>
@@ -55,8 +57,11 @@ boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::v
     return buffer;
 }
 
-/** Traces a list of rays through one traversal, writing each one's hits at its place in out. **/
-void traceList(device::CpuDevice & device, const Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays,
+/**
+ * Traces a list of rays through one traversal, writing each one's hits at its place in out.
+ * Returns why the CPU device's library cannot be used when the hierarchy is traced through.
+ **/
+std::expected<void, v3d::type::Failure> traceList(device::CpuDevice & device, const Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays,
     const std::vector<std::size_t> & places, Traced & out) {
     const auto input = uploaded(device, rays);
     const auto nearest = device.allocate(rays.size() * sizeof(kernel::geometry::Hit));
@@ -67,9 +72,13 @@ void traceList(device::CpuDevice & device, const Tracing & tracing, const std::v
     const kernel::Array<kernel::geometry::Hit> nearestArray = device::view<kernel::geometry::Hit>(*nearest);
     const kernel::Array<std::uint32_t> anyArray = device::view<std::uint32_t>(*any);
     if (tracing.tracer() == Tracer::Hierarchy) {
+        const std::expected<device::cpu::Module, v3d::type::Failure> module = device.module();
+        if (!module) {
+            return std::unexpected(module.error());
+        }
         const device::cpu::TraceParams params { .traversal = tracing.hierarchy(), .rays = rayArray, .nearest = nearestArray, .any = anyArray,
             .width = width };
-        device.launch(width, height, params, device.module().trace);
+        device.launch(width, height, params, module->trace);
     } else {
         const kernel::geometry::TraceRays<kernel::geometry::BruteForce> params { .traversal = tracing.bruteForce(), .rays = rayArray,
             .nearest = nearestArray, .any = anyArray, .width = width };
@@ -83,6 +92,7 @@ void traceList(device::CpuDevice & device, const Tracing & tracing, const std::v
         out.nearest[places[i]] = hits[i];
         out.any[places[i]] = flags[i] != 0U;
     }
+    return {};
 }
 
 };  // namespace
@@ -162,7 +172,7 @@ device::cpu::Traversal Tracing::hierarchy() const {
         .close = close_ };
 }
 
-Traced trace(device::CpuDevice & device, const geometry::Prototypes & prototypes, const accel::Assembly & assembly,
+std::expected<Traced, v3d::type::Failure> trace(device::CpuDevice & device, const geometry::Prototypes & prototypes, const accel::Assembly & assembly,
     const std::vector<kernel::geometry::Ray> & rays) {
     Traced out;
     if (rays.empty()) {
@@ -175,11 +185,13 @@ Traced trace(device::CpuDevice & device, const geometry::Prototypes & prototypes
         every[i] = i;
     }
     const Tracing tracing(device, prototypes, assembly);
-    traceList(device, tracing, rays, every, out);
+    if (std::expected<void, v3d::type::Failure> traced = traceList(device, tracing, rays, every, out); !traced) {
+        return std::unexpected(traced.error());
+    }
     return out;
 }
 
-Traced trace(device::CpuDevice & device, const Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays) {
+std::expected<Traced, v3d::type::Failure> trace(device::CpuDevice & device, const Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays) {
     Traced out;
     if (rays.empty()) {
         return out;
@@ -190,12 +202,14 @@ Traced trace(device::CpuDevice & device, const Tracing & tracing, const std::vec
     for (std::size_t i = 0; i < rays.size(); ++i) {
         every[i] = i;
     }
-    traceList(device, tracing, rays, every, out);
+    if (std::expected<void, v3d::type::Failure> traced = traceList(device, tracing, rays, every, out); !traced) {
+        return std::unexpected(traced.error());
+    }
     return out;
 }
 
-Traced trace(device::CpuDevice & device, const geometry::Prototypes & prototypes, const std::vector<kernel::geometry::Ray> & rays,
-    Tracer tracer) {
+std::expected<Traced, v3d::type::Failure> trace(device::CpuDevice & device, const geometry::Prototypes & prototypes,
+    const std::vector<kernel::geometry::Ray> & rays, Tracer tracer) {
     Traced out;
     if (rays.empty()) {
         return out;
@@ -208,7 +222,9 @@ Traced trace(device::CpuDevice & device, const geometry::Prototypes & prototypes
     }
     if (tracer == Tracer::Hierarchy) {
         const Tracing tracing(device, prototypes, tracer, prototypes.open);
-        traceList(device, tracing, rays, every, out);
+        if (std::expected<void, v3d::type::Failure> traced = traceList(device, tracing, rays, every, out); !traced) {
+            return std::unexpected(traced.error());
+        }
         return out;
     }
     // the brute-force traversal places the scene once for each time a ray is traced at
@@ -223,7 +239,9 @@ Traced trace(device::CpuDevice & device, const geometry::Prototypes & prototypes
             list.push_back(rays[place]);
         }
         const Tracing tracing(device, prototypes, tracer, time);
-        traceList(device, tracing, list, places, out);
+        if (std::expected<void, v3d::type::Failure> traced = traceList(device, tracing, list, places, out); !traced) {
+            return std::unexpected(traced.error());
+        }
     }
     return out;
 }

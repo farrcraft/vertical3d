@@ -90,8 +90,8 @@ std::vector<kernel::geometry::Ray> across() {
  **/
 void agrees(CpuDevice & device, const accel::Assembler & assembler, const scene::Scene & scene) {
     const std::vector<kernel::geometry::Ray> rays = across();
-    const view::Traced want = view::trace(device, geometry::gather(scene, {}), rays, view::Tracer::Hierarchy);
-    const view::Traced got = view::trace(device, assembler.prototypes(), assembler.assembly(), rays);
+    const view::Traced want = view::trace(device, geometry::gather(scene, {}), rays, view::Tracer::Hierarchy).value();
+    const view::Traced got = view::trace(device, assembler.prototypes(), assembler.assembly(), rays).value();
     std::size_t apart = 0;
     for (std::size_t i = 0; i < rays.size(); ++i) {
         const bool same = got.nearest[i].found() == want.nearest[i].found() &&

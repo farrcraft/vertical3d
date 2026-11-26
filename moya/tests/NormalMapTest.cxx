@@ -115,7 +115,7 @@ bsdf::Bsdf scatteringAt(const scene::Scene & scene, const glm::vec3 & outgoing, 
     kernel::geometry::Ray ray;
     ray.origin = glm::vec3 { 0.3F, -0.4F, 3.0F };
     ray.direction = glm::vec3 { 0.0F, 0.0F, -1.0F };
-    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, prototypes, colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     kernel::surface::ShadingPoint point = held.at(traced.nearest.front(), ray);

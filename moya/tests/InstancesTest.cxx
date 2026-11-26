@@ -82,7 +82,7 @@ BOOST_AUTO_TEST_CASE(moya_instances_a_prototype_instanced_twice_is_one_hierarchy
 
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, { down(-9.75F, 0.25F), down(10.25F, 0.25F), down(0.25F, 0.25F) }, tracer);
+        const view::Traced traced = view::trace(on, prototypes, { down(-9.75F, 0.25F), down(10.25F, 0.25F), down(0.25F, 0.25F) }, tracer).value();
         const std::string name = tracerName(tracer, isa);
         BOOST_TEST(traced.nearest[0].found(), name);
         BOOST_TEST(traced.nearest[0].instances[0] == left.index, name);
@@ -119,7 +119,7 @@ BOOST_AUTO_TEST_CASE(moya_instances_a_group_in_a_group_places_its_geometry_at_ev
     const std::vector<kernel::geometry::Ray> rays { down(-11.0F, 0.5F), down(9.0F, 0.5F), down(-9.0F, 0.5F), down(-11.0F, 1.5F) };
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+        const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
         const std::string name = tracerName(tracer, isa);
         for (std::size_t i = 0; i < 2; ++i) {
             const kernel::geometry::Hit & hit = traced.nearest[i];
@@ -155,7 +155,7 @@ BOOST_AUTO_TEST_CASE(moya_instances_a_group_that_holds_itself_is_left_out_of_the
     BOOST_TEST(prototypes.groups[0].instances.size() == 1U);
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, { down(0.25F, 0.25F) }, tracer);
+        const view::Traced traced = view::trace(on, prototypes, { down(0.25F, 0.25F) }, tracer).value();
         const std::string name = tracerName(tracer, isa);
         BOOST_TEST(traced.nearest[0].distance == 50.0F, name);
         BOOST_TEST(traced.nearest[0].depth == 2U, name);
@@ -212,7 +212,7 @@ BOOST_AUTO_TEST_CASE(moya_instances_a_chain_deeper_than_a_hit_records_is_not_tra
     BOOST_TEST(prototypes.reports.size() == 1U);
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, { down(0.25F, 0.25F), down(5.25F, 0.25F) }, tracer);
+        const view::Traced traced = view::trace(on, prototypes, { down(0.25F, 0.25F), down(5.25F, 0.25F) }, tracer).value();
         const std::string name = tracerName(tracer, isa);
         BOOST_TEST(traced.nearest[0].depth == 2U, name);
         BOOST_TEST(traced.nearest[0].instances[0] == shorter.index, name);
@@ -241,7 +241,7 @@ BOOST_AUTO_TEST_CASE(moya_instances_an_instance_hidden_from_shadows_casts_none_t
         down(5.25F, 0.25F, kernel::geometry::kCameraRay), down(5.25F, 0.25F, kernel::geometry::kShadowRay) };
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+        const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
         const std::string name = tracerName(tracer, isa);
         BOOST_TEST(!traced.any[0], name);
         BOOST_TEST(!traced.nearest[0].found(), name);
@@ -299,7 +299,7 @@ BOOST_AUTO_TEST_CASE(moya_instances_the_hierarchy_finds_the_oracles_nearest_hit_
         rays.push_back(ray);
     }
     CpuDevice device;
-    const view::Traced reference = view::trace(device, prototypes, rays, view::Tracer::BruteForce);
+    const view::Traced reference = view::trace(device, prototypes, rays, view::Tracer::BruteForce).value();
     std::size_t hits = 0;
     for (const kernel::geometry::Hit & hit : reference.nearest) {
         hits += hit.found() ? 1 : 0;
@@ -308,7 +308,7 @@ BOOST_AUTO_TEST_CASE(moya_instances_the_hierarchy_finds_the_oracles_nearest_hit_
     BOOST_TEST(hits > rays.size() / 10);
     for (const cpu::Isa isa : runnable()) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, rays, view::Tracer::Hierarchy);
+        const view::Traced traced = view::trace(on, prototypes, rays, view::Tracer::Hierarchy).value();
         std::size_t disagreements = 0;
         for (std::size_t i = 0; i < rays.size(); ++i) {
             if (!agrees(reference.nearest[i], traced.nearest[i]) || reference.any[i] != traced.any[i]) {

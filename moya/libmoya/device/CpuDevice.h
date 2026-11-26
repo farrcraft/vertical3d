@@ -5,15 +5,19 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/CpuLibrary.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/kernel/Launch.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -23,12 +27,6 @@ namespace v3d::moya::device {
 namespace internal {
 class Arena;
 };  // namespace internal
-
-namespace cpu {
-struct Module;
-};  // namespace cpu
-
-class CpuLibrary;
 
 /**
  * The CPU as a device. Its memory is host memory, and a launch runs a kernel function over the
@@ -65,11 +63,12 @@ class CpuDevice final : public Device {
 
     /**
      * The table of the library for the device's instruction set, which is loaded the first time it
-     * is asked for, and stays loaded while the device lives. Safe from any thread.
+     * is asked for, and stays loaded while the device lives. A library that cannot be used is
+     * asked for once, and each later call gives the same failure. Safe from any thread.
      *
-     * @throws std::runtime_error when the library cannot be loaded
+     * @return the table, or why the library cannot be used, as CpuLibrary::open() says
      **/
-    const cpu::Module & module();
+    [[nodiscard]] std::expected<cpu::Module, v3d::type::Failure> module();
 
     /**
      * Runs host work on the device's threads: the task once for each index below count, in any
@@ -129,7 +128,9 @@ class CpuDevice final : public Device {
 
     /** Held while the library is loaded, so two threads asking at once load it once. **/
     std::mutex loading_;
-    boost::shared_ptr<CpuLibrary> library_;
+
+    /** The library, or why it cannot be used, once it has been asked for. **/
+    std::optional<std::expected<CpuLibrary, v3d::type::Failure>> library_;
 };
 
 };  // namespace v3d::moya::device

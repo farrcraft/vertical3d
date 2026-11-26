@@ -113,7 +113,7 @@ kernel::spectrum::SampledSpectrum reflectanceOf(const scene::Scene & scene, cons
     ray.origin = glm::vec3 { 0.1F, 0.2F, 3.0F };
     ray.direction = glm::vec3 { 0.0F, 0.0F, -1.0F };
     CpuDevice device;
-    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, prototypes, colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     const kernel::surface::ShadingPoint point = held.at(traced.nearest.front(), ray);

@@ -177,17 +177,24 @@ std::size_t primitivesOf(const geometry::Prototypes & prototypes) {
     return out;
 }
 
-/** The fastest of some traces of a list, in millions of rays a second, and the share that met. **/
+/**
+ * The fastest of some traces of a list, in millions of rays a second, and the share that met.
+ *
+ * @throws std::runtime_error when the CPU device's library cannot be used
+ **/
 std::pair<double, double> rate(device::CpuDevice & device, const view::Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays,
     std::uint32_t repeats) {
     double fastest = std::numeric_limits<double>::infinity();
     std::size_t met = 0;
     for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
-        view::Traced traced;
+        std::expected<view::Traced, v3d::type::Failure> traced;
         fastest = std::min(fastest, seconds([&]() {
             traced = view::trace(device, tracing, rays);
         }));
-        met = static_cast<std::size_t>(std::ranges::count_if(traced.nearest, [](const kernel::geometry::Hit & hit) { return hit.found(); }));
+        if (!traced) {
+            throw std::runtime_error(traced.error().describe());
+        }
+        met = static_cast<std::size_t>(std::ranges::count_if(traced->nearest, [](const kernel::geometry::Hit & hit) { return hit.found(); }));
     }
     return { static_cast<double>(rays.size()) / fastest / kMillion, 100.0 * static_cast<double>(met) / static_cast<double>(rays.size()) };
 }

@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/device/CpuDevice.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuLibrary.h>
@@ -22,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <functional>
 #include <mutex>
 #include <stdexcept>
@@ -87,12 +89,15 @@ cpu::Isa CpuDevice::isa() const {
     return isa_;
 }
 
-const cpu::Module & CpuDevice::module() {
+std::expected<cpu::Module, v3d::type::Failure> CpuDevice::module() {
     const std::lock_guard<std::mutex> lock(loading_);
     if (!library_) {
-        library_ = boost::make_shared<CpuLibrary>(isa_);
+        library_.emplace(CpuLibrary::open(isa_));
     }
-    return library_->module();
+    if (!*library_) {
+        return std::unexpected(library_->error());
+    }
+    return (*library_)->module();
 }
 
 unsigned int CpuDevice::threads() const {

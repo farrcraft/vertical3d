@@ -385,7 +385,7 @@ BOOST_AUTO_TEST_CASE(moya_subdivision_a_subdivision_surface_is_traced_test) {
     }
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+        const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
         for (std::size_t i = 0; i < rays.size(); ++i) {
             const float want = 5.0F - (68.0F / 81.0F) - rays[i].time;
             BOOST_TEST(std::fabs(traced.nearest[i].distance - want) < 1.0e-4F, tracerName(tracer, isa) << ", ray " << i);
@@ -407,7 +407,7 @@ BOOST_AUTO_TEST_CASE(moya_subdivision_a_subdivision_surface_is_traced_test) {
     still.commit();
     still.apply();
     CpuDevice device;
-    const v3d::moya::film::Snapshot snapshot = view::hits(device, still, {}, 0.0F, view::Tracer::Hierarchy);
+    const v3d::moya::film::Snapshot snapshot = view::hits(device, still, {}, 0.0F, view::Tracer::Hierarchy).value();
     BOOST_TEST(snapshot.at(4, 4, snapshot.offset(view::kFace)) == 4.0F);
     BOOST_TEST(std::fabs(snapshot.at(4, 4, snapshot.offset(view::kDepth)) - (3.0F - (68.0F / 81.0F))) < 1.0e-4F);
 }
@@ -627,7 +627,7 @@ BOOST_AUTO_TEST_CASE(moya_subdivision_a_displaced_surface_is_hit_at_its_height_t
         const std::vector<kernel::geometry::Ray> rays = outward();
         eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
             CpuDevice on(0, isa);
-            const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+            const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
             for (std::size_t i = 0; i < rays.size(); ++i) {
                 const float want = (i < 6 ? 68.0F / 81.0F : std::sqrt(0.75F)) + raised;
                 BOOST_TEST(std::fabs(traced.nearest[i].distance - want) < 1.0e-4F, tracerName(tracer, isa) << ", height " << height << ", ray " << i);

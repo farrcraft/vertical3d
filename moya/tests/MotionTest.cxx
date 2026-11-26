@@ -157,7 +157,7 @@ BOOST_AUTO_TEST_CASE(moya_motion_a_rotating_instance_is_hit_at_the_middle_of_the
     BOOST_TEST(prototypes.instances.front().moves());
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, { down(6.5F, 6.5F, 0.5F), down(6.5F, 6.5F, 0.0F), down(0.0F, 8.0F, 1.0F), down(0.0F, 8.0F, 2.0F) }, tracer);
+        const view::Traced traced = view::trace(on, prototypes, { down(6.5F, 6.5F, 0.5F), down(6.5F, 6.5F, 0.0F), down(0.0F, 8.0F, 1.0F), down(0.0F, 8.0F, 2.0F) }, tracer).value();
         const std::string name = tracerName(tracer, isa);
         BOOST_TEST(traced.nearest[0].found(), name);
         BOOST_TEST(traced.nearest[0].instances[0] == spinner.index, name);
@@ -194,7 +194,7 @@ BOOST_AUTO_TEST_CASE(moya_motion_a_mesh_at_three_times_bends_through_its_middle_
     }
     eachTraversal([&](view::Tracer tracer, cpu::Isa isa) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, rays, tracer);
+        const view::Traced traced = view::trace(on, prototypes, rays, tracer).value();
         for (std::size_t i = 0; i < times.size(); ++i) {
             BOOST_TEST(std::fabs(traced.nearest[i].distance - (50.0F - heights[i])) < 1.0e-4F, tracerName(tracer, isa) << ", time " << times[i]);
         }
@@ -248,7 +248,7 @@ BOOST_AUTO_TEST_CASE(moya_motion_a_moving_scene_is_hit_as_the_still_scene_at_eac
         rays.push_back(ray);
     }
     CpuDevice device;
-    const view::Traced reference = view::trace(device, prototypes, rays, view::Tracer::BruteForce);
+    const view::Traced reference = view::trace(device, prototypes, rays, view::Tracer::BruteForce).value();
     std::size_t hits = 0;
     for (const kernel::geometry::Hit & hit : reference.nearest) {
         hits += hit.found() ? 1 : 0;
@@ -257,7 +257,7 @@ BOOST_AUTO_TEST_CASE(moya_motion_a_moving_scene_is_hit_as_the_still_scene_at_eac
     BOOST_TEST(hits > rays.size() / 10);
     for (const cpu::Isa isa : runnable()) {
         CpuDevice on(0, isa);
-        const view::Traced traced = view::trace(on, prototypes, rays, view::Tracer::Hierarchy);
+        const view::Traced traced = view::trace(on, prototypes, rays, view::Tracer::Hierarchy).value();
         std::size_t disagreements = 0;
         for (std::size_t i = 0; i < rays.size(); ++i) {
             if (!agrees(reference.nearest[i], traced.nearest[i]) || reference.any[i] != traced.any[i]) {

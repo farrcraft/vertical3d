@@ -693,6 +693,13 @@ is read the same way. A session's `show()` and a PNG output's write return a dis
 configuration cannot show, and the editor reports it. `output::readExr()` returns its failure too,
 which output's part missed.
 
+device is done: `CpuLibrary::open()` and `CpuDevice::module()` return why the CPU's library cannot
+be used. The platform cannot load it, it exports no table, or its table is of another version or
+instruction set. The failure names the file, with the platform's reason when it cannot load it,
+and the device keeps it for each later call. view's `hits()` and `trace()` return it when the
+hierarchy is asked for, and moya prints it for `--hits`. The render session throws it as
+`std::runtime_error`, until integrate moves.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

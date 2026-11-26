@@ -41,10 +41,10 @@ inline constexpr const char * kCoverage = "coverage";
  *
  * @param time where the rays are drawn over the shutter, from 0 at its opening to 1 at its close
  * @param tracer the traversal the rays are traced through
- * @throws std::runtime_error when the hierarchy is asked for and the CPU device's library cannot be
- *         loaded
+ * @return the hit view, or why the CPU device's library cannot be used when the hierarchy is
+ *         asked for
  **/
-film::Snapshot hits(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+[[nodiscard]] std::expected<film::Snapshot, v3d::type::Failure> hits(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
     float time = 0.0F, Tracer tracer = Tracer::Hierarchy);
 
 /**

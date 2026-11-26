@@ -316,7 +316,8 @@ triangles as they were placed, so it is right for a ray at the time they were pl
 The hit view is a picture of what rays hit, which lights nothing. `view::hits(device, scene, logger,
 time, tracer)` traces one camera ray through the centre of each pixel and of the lens, at a point
 over the shutter, through the hierarchy unless the brute-force traversal is asked for. The scene is
-placed at that time, for the brute-force traversal and for each hit's normal and face.
+placed at that time, for the brute-force traversal and for each hit's normal and face. It
+returns why the CPU device's library cannot be used, when the hierarchy is asked for.
 `view::writeHits()` writes it as an EXR file of float channels, and `moya --hits` writes the hit
 view of a RIB file. [CommandLine.md](../manual/moya/CommandLine.md) lists the options `--hits` takes
 and refuses.
@@ -514,7 +515,8 @@ from an assembly holds the hierarchies alone, and refuses the brute-force traver
 nearest hit and whether anything lies on it. Through the brute-force traversal it places the
 scene again for each time a ray holds, so each ray is traced against the scene at its own time.
 `view::trace(device, tracing, rays)` traces a list through a tracing already on the device, in
-one launch.
+one launch. Each returns why the CPU device's library cannot be used, when the hierarchy is
+traced through.
 
 The brute-force traversal is the oracle for instances, motion, points and quadrics too. Its
 triangles are moved into the world and the hierarchy's rays into each instance, so the two round

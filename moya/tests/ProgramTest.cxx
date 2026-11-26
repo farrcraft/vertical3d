@@ -726,7 +726,7 @@ kernel::bsdf::Bsdf bsdfOf(const scene::Scene & scene) {
     ray.origin = glm::vec3 { 0.1F, 0.2F, 3.0F };
     ray.direction = glm::vec3 { 0.0F, 0.0F, -1.0F };
     v3d::moya::device::CpuDevice device;
-    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, prototypes, colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     const kernel::surface::ShadingPoint point = held.at(traced.nearest.front(), ray);

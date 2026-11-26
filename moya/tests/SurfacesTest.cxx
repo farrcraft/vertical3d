@@ -81,7 +81,7 @@ kernel::geometry::Ray towards(const glm::vec3 & from, const glm::vec3 & to, floa
 Shaded shade(const scene::Scene & scene, const std::vector<kernel::geometry::Ray> & rays) {
     Shaded out { .prototypes = geometry::gather(scene, {}), .rays = rays, .points = {} };
     CpuDevice device;
-    const view::Traced traced = view::trace(device, out.prototypes, rays, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, out.prototypes, rays, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, out.prototypes, colour::Config());
     const kernel::surface::Surfaces view = surfaces.view();
     for (std::size_t i = 0; i < rays.size(); ++i) {
@@ -94,7 +94,7 @@ Shaded shade(const scene::Scene & scene, const std::vector<kernel::geometry::Ray
 bool readAt(const scene::Scene & scene, const kernel::geometry::Ray & ray, std::uint32_t name, glm::vec3 & out) {
     const geometry::Prototypes prototypes = geometry::gather(scene, {});
     CpuDevice device;
-    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, prototypes, colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     float value[3] {};
@@ -178,7 +178,7 @@ BOOST_AUTO_TEST_CASE(moya_surfaces_a_shading_point_agrees_with_the_placed_scene_
     std::size_t met = 0;
     for (const float time : { 0.0F, 0.3F, 0.75F, 1.0F }) {
         const std::vector<kernel::geometry::Ray> rays = inwards(1500, 6.0F, seed, time);
-        const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy);
+        const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy).value();
         const geometry::World world(device, geometry::flatten(prototypes, time));
         const kernel::geometry::Placed placed = world.view();
         for (std::size_t i = 0; i < rays.size(); ++i) {
@@ -340,7 +340,7 @@ BOOST_AUTO_TEST_CASE(moya_surfaces_a_space_the_configuration_lacks_is_read_in_th
     const kernel::geometry::Ray ray = towards({ 0.1F, 0.2F, 3.0F }, { 0.1F, 0.2F, 0.0F });
     const geometry::Prototypes prototypes = geometry::gather(scene, {});
     CpuDevice device;
-    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, prototypes, config);
     const kernel::surface::Surfaces held = surfaces.view();
     float value[3] {};

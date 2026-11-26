@@ -661,7 +661,7 @@ BOOST_AUTO_TEST_CASE(moya_hair_shades_a_curve_test) {
     ray.origin = glm::vec3 { 0.3F, 0.2F, 0.0F };
     ray.direction = glm::vec3 { 0.0F, 0.0F, 1.0F };
     CpuDevice device;
-    const view::Traced traced = view::trace(device, curved, { ray }, view::Tracer::Hierarchy);
+    const view::Traced traced = view::trace(device, curved, { ray }, view::Tracer::Hierarchy).value();
     const geometry::Surfaces surfaces(device, curved, v3d::moya::colour::Config());
     const kernel::surface::Surfaces view = surfaces.view();
     const kernel::surface::ShadingPoint point = view.at(traced.nearest.front(), ray);

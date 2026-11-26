@@ -172,7 +172,7 @@ BOOST_AUTO_TEST_CASE(moya_scenehits_every_scene_traces_as_committed_test) {
     for (const boost::filesystem::path & file : sceneFiles()) {
         const std::string name = file.stem().string();
         const FromFile read(file);
-        const Picture got = pictureOf(view::hits(device, read.scene(), read.logger()));
+        const Picture got = pictureOf(view::hits(device, read.scene(), read.logger()).value());
         const Picture want = readHits(boost::filesystem::path("data") / "scenes" / (name + ".exr"));
         BOOST_REQUIRE_EQUAL(got.width, want.width);
         BOOST_REQUIRE_EQUAL(got.height, want.height);
@@ -212,8 +212,8 @@ BOOST_AUTO_TEST_CASE(moya_scenehits_the_hierarchy_finds_the_brute_force_traversa
     for (const boost::filesystem::path & file : sceneFiles()) {
         const std::string name = file.stem().string();
         const FromFile read(file);
-        const Picture got = pictureOf(view::hits(device, read.scene(), read.logger(), 0.0F, view::Tracer::Hierarchy));
-        const Picture want = pictureOf(view::hits(device, read.scene(), read.logger(), 0.0F, view::Tracer::BruteForce));
+        const Picture got = pictureOf(view::hits(device, read.scene(), read.logger(), 0.0F, view::Tracer::Hierarchy).value());
+        const Picture want = pictureOf(view::hits(device, read.scene(), read.logger(), 0.0F, view::Tracer::BruteForce).value());
         BOOST_REQUIRE_EQUAL(got.width, want.width);
         BOOST_REQUIRE_EQUAL(got.height, want.height);
         std::size_t apart = 0;

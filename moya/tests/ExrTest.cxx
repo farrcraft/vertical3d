@@ -409,7 +409,7 @@ BOOST_AUTO_TEST_CASE(moya_exr_a_hit_view_reads_back_from_its_file_test) {
     const Sandbox sandbox("hits");
     const std::string path = sandbox.file("hits.exr");
     v3d::moya::device::CpuDevice device;
-    BOOST_TEST_REQUIRE(view::writeHits(path, view::hits(device, scene, {})).has_value());
+    BOOST_TEST_REQUIRE(view::writeHits(path, view::hits(device, scene, {}).value()).has_value());
 
     Imf::InputFile file(path.c_str());
     const std::vector<std::string> names = namesOf(file.header());

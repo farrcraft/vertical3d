@@ -17,11 +17,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <glm/geometric.hpp>
@@ -103,8 +103,8 @@ std::vector<kernel::geometry::Ray> rays(std::size_t count, std::uint32_t seed) {
  **/
 std::size_t disagreements(const geometry::Prototypes & prototypes, const std::vector<kernel::geometry::Ray> & list, cpu::Isa isa) {
     CpuDevice device(0, isa);
-    const view::Traced reference = view::trace(device, prototypes, list, view::Tracer::BruteForce);
-    const view::Traced traced = view::trace(device, prototypes, list, view::Tracer::Hierarchy);
+    const view::Traced reference = view::trace(device, prototypes, list, view::Tracer::BruteForce).value();
+    const view::Traced traced = view::trace(device, prototypes, list, view::Tracer::Hierarchy).value();
     std::size_t out = 0;
     for (std::size_t i = 0; i < list.size(); ++i) {
         const kernel::geometry::Hit & want = reference.nearest[i];
@@ -144,7 +144,7 @@ BOOST_AUTO_TEST_CASE(moya_traversal_a_ray_from_inside_a_closed_box_hits_it_test)
     }
     for (const cpu::Isa isa : runnable()) {
         CpuDevice device(0, isa);
-        const view::Traced traced = view::trace(device, placed(closedBox()), inside, view::Tracer::Hierarchy);
+        const view::Traced traced = view::trace(device, placed(closedBox()), inside, view::Tracer::Hierarchy).value();
         std::size_t missed = 0;
         for (std::size_t i = 0; i < inside.size(); ++i) {
             missed += traced.nearest[i].found() && traced.any[i] ? 0 : 1;
@@ -160,24 +160,46 @@ BOOST_AUTO_TEST_CASE(moya_traversal_a_device_takes_the_older_of_its_and_the_proc
     BOOST_TEST((CpuDevice(0, cpu::Isa::Sse42).isa() == cpu::Isa::Sse42));
     for (const cpu::Isa isa : runnable()) {
         CpuDevice device(0, isa);
-        BOOST_TEST((device.module().isa == isa), v3d::moya::device::isaName(isa));
+        BOOST_TEST_REQUIRE(device.module().has_value(), v3d::moya::device::isaName(isa));
+        BOOST_TEST((device.module()->isa == isa), v3d::moya::device::isaName(isa));
         BOOST_TEST(v3d::moya::device::CpuLibrary::path(isa).find("moya_cpu_" + v3d::moya::device::isaName(isa)) != std::string::npos);
     }
 }
 
 /**
- * A library whose table names another instruction set than the one asked for is refused. An
- * instruction set past the last is named as SSE4.2 is, so its library is the SSE4.2 one, whose
- * table names SSE4.2.
- *
- * Covers the base: 067d6944 added the check to CpuLibrary's constructor. Checked by deleting its
- * comparison of the table's instruction set, which fails this case.
+ * A library whose table names another instruction set than the one asked for is refused, and the
+ * failure names the file and the instruction set. An instruction set past the last is named as
+ * SSE4.2 is, so its library is the SSE4.2 one, whose table names SSE4.2.
  **/
 BOOST_AUTO_TEST_CASE(moya_traversal_a_library_for_another_instruction_set_is_refused_test) {
     const auto unknown = static_cast<cpu::Isa>(static_cast<std::uint8_t>(cpu::Isa::Avx512) + 1U);
     BOOST_TEST(v3d::moya::device::isaName(unknown) == "sse42");
-    BOOST_CHECK_THROW(static_cast<void>(v3d::moya::device::CpuLibrary(unknown)), std::runtime_error);
-    BOOST_CHECK_NO_THROW(static_cast<void>(v3d::moya::device::CpuLibrary(cpu::Isa::Sse42)));
+    const auto refused = v3d::moya::device::CpuLibrary::open(unknown);
+    BOOST_TEST_REQUIRE(!refused.has_value());
+    BOOST_TEST(refused.error().reason.find(v3d::moya::device::CpuLibrary::path(cpu::Isa::Sse42)) != std::string::npos, refused.error().reason);
+    BOOST_TEST(refused.error().reason.find("is not the sse42 library") != std::string::npos, refused.error().reason);
+    BOOST_TEST(v3d::moya::device::CpuLibrary::open(cpu::Isa::Sse42).has_value());
+}
+
+// a library that is not there is refused with the platform's reason, and the failure names the file
+BOOST_AUTO_TEST_CASE(moya_traversal_a_library_that_is_not_there_is_refused_test) {
+    const boost::filesystem::path absent = boost::filesystem::path(v3d::moya::device::CpuLibrary::path(cpu::Isa::Sse42)).parent_path() / "moya_cpu_absent.dll";
+    const auto refused = v3d::moya::device::CpuLibrary::open(cpu::Isa::Sse42, absent);
+    BOOST_TEST_REQUIRE(!refused.has_value());
+    BOOST_TEST(refused.error().reason.find(absent.string() + " cannot be loaded: ") != std::string::npos, refused.error().reason);
+    BOOST_TEST(!refused.error().reason.ends_with(": "), refused.error().reason);
+}
+
+// a library moved to another object stays loaded, and the object it left holds nothing to unload
+BOOST_AUTO_TEST_CASE(moya_traversal_a_library_moves_with_its_object_test) {
+    auto opened = v3d::moya::device::CpuLibrary::open(cpu::Isa::Sse42);
+    BOOST_TEST_REQUIRE(opened.has_value());
+    v3d::moya::device::CpuLibrary moved = std::move(*opened);
+    opened = v3d::moya::device::CpuLibrary::open(cpu::Isa::Sse42);
+    BOOST_TEST_REQUIRE(opened.has_value());
+    moved = std::move(*opened);
+    BOOST_TEST((moved.module().isa == cpu::Isa::Sse42));
+    BOOST_TEST(moved.module().trace != nullptr);
 }
 
 };  // namespace

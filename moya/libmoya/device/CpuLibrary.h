@@ -5,10 +5,14 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/cpu/Module.h>
 
+#include <expected>
 #include <string>
+
+#include <boost/filesystem/path.hpp>
 
 namespace v3d::moya::device {
 
@@ -23,7 +27,8 @@ cpu::Isa newestIsa();
 std::string isaName(cpu::Isa isa);
 
 /**
- * One of the CPU's libraries, loaded for as long as this object lives.
+ * One of the CPU's libraries, loaded for as long as this object lives. Moving one moves the
+ * library with it.
  *
  * A library is named moya_cpu_ and its instruction set's name, with the platform's extension for
  * a shared library, and is loaded from the directory of the running executable.
@@ -31,13 +36,22 @@ std::string isaName(cpu::Isa isa);
 class CpuLibrary final {
  public:
     /**
-     * @throws std::runtime_error when the library cannot be loaded, exports no table, or its table
-     *         is of another version or names another instruction set
+     * Loads the library of an instruction set from the directory of the running executable.
+     *
+     * @return the library, or why it cannot be used: the platform cannot load it, it exports no
+     *         table, or its table is of another version or names another instruction set. The
+     *         failure names the file.
      **/
-    explicit CpuLibrary(cpu::Isa isa);
+    [[nodiscard]] static std::expected<CpuLibrary, v3d::type::Failure> open(cpu::Isa isa);
+
+    /** Loads the library of an instruction set from the given file, and fails as open() does. **/
+    [[nodiscard]] static std::expected<CpuLibrary, v3d::type::Failure> open(cpu::Isa isa, const boost::filesystem::path & at);
+
     ~CpuLibrary();
     CpuLibrary(const CpuLibrary &) = delete;
     CpuLibrary & operator=(const CpuLibrary &) = delete;
+    CpuLibrary(CpuLibrary && other) noexcept;
+    CpuLibrary & operator=(CpuLibrary && other) noexcept;
 
     const cpu::Module & module() const;
 
@@ -45,6 +59,11 @@ class CpuLibrary final {
     static std::string path(cpu::Isa isa);
 
  private:
+    CpuLibrary(void * handle, const cpu::Module * module);
+
+    /** Unloads the library, if this object still holds it. **/
+    void close() noexcept;
+
     void * handle_ { nullptr };
     const cpu::Module * module_ { nullptr };
 };
