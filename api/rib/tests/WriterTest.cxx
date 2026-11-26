@@ -4,6 +4,7 @@
  */
 
 #include <api/log/Logger.h>
+#include <api/rib/Accepted.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/Declaration.h>
 #include <api/rib/Handler.h>

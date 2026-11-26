@@ -6,6 +6,7 @@
 #include "SceneClient.h"
 
 #include <api/log/Logger.h>
+#include <api/rib/Accepted.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/Bases.h>
 #include <api/rib/Geometry.h>

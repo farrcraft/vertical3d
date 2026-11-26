@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/rib/Accepted.h>
 #include <api/rib/Geometry.h>
 #include <api/rib/Handler.h>
 #include <api/rib/Parameters.h>

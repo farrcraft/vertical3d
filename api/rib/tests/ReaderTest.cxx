@@ -4,6 +4,7 @@
  */
 
 #include <api/log/Logger.h>
+#include <api/rib/Accepted.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/Bases.h>
 #include <api/rib/Declaration.h>
@@ -25,6 +26,7 @@
 #include <api/rib/requests/Sphere.h>
 #include <api/rib/requests/Volume.h>
 #include <api/type/Failure.h>
+#include <api/type/Place.h>
 
 #include <spdlog/sinks/ringbuffer_sink.h>
 
@@ -888,9 +890,10 @@ BOOST_AUTO_TEST_CASE(ribreader_refusal_stops_the_read_test) {
         BOOST_REQUIRE_MESSAGE(!read.has_value(), source);
         BOOST_TEST(read.error().reason == reason);
         BOOST_REQUIRE(read.error().place.has_value());
-        BOOST_TEST(read.error().place->source == "refused.rib");
-        BOOST_TEST(read.error().place->line == 2U);
-        BOOST_TEST(read.error().place->column == 3U);
+        const v3d::type::Place place = read.error().place.value_or(v3d::type::Place{});
+        BOOST_TEST(place.source == "refused.rib");
+        BOOST_TEST(place.line == 2U);
+        BOOST_TEST(place.column == 3U);
         BOOST_TEST(!handler.ended_);
     }
 }
@@ -1256,7 +1259,7 @@ BOOST_AUTO_TEST_CASE(ribreader_malformed_geometry_and_instancing_test) {
         CountingHandler handler;
         v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
         const std::string why = stopped(source, &handler, &reader);
-        BOOST_CHECK_MESSAGE(why.contains(error), source + " gave " + why);
+        BOOST_CHECK_MESSAGE(why.contains(error), source << " gave " << why);
     }
 }
 
