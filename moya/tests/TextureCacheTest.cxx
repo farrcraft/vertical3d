@@ -370,7 +370,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_image_node_compiles_to_a_lookup_test) {
         held.commit();
         held.apply();
         std::vector<std::string> primvars { "N", "Cs", "tangent", "st" };
-        const v3d::moya::material::Compiled compiled = v3d::moya::material::compile(v3d::moya::material::Library::installed(), held, material, primvars);
+        const v3d::moya::material::Compiled compiled = v3d::moya::material::compile(v3d::moya::material::Library::installed().value(), held, material, primvars);
         BOOST_TEST_REQUIRE(compiled.images.size() == 1U, definition);
         BOOST_TEST(compiled.images.front().file == "paint.png");
         BOOST_TEST(compiled.images.front().colour);

@@ -17,7 +17,6 @@
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstddef>
-#include <exception>
 #include <expected>
 #include <optional>
 #include <set>
@@ -39,11 +38,8 @@ const std::set<std::string> & documentParameters() {
  * libraries are not installed.
  **/
 std::string outputType(const std::string & definition) {
-    try {
-        return material::Library::installed().type(definition);
-    } catch (const std::exception &) {
-        return {};
-    }
+    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
+    return library ? library->type(definition) : std::string();
 }
 
 /** Whether a Bxdf's node gives the medium a material fills its geometry with, not its surface. **/

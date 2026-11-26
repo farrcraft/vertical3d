@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/geometry/internal/Programs.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/geometry/Cache.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/program/Instruction.h>
@@ -20,10 +21,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -49,16 +50,16 @@ std::optional<material::Compiled> enclose(const scene::Scene & scene, const scen
         }
         return std::nullopt;
     }
-    try {
-        material::Compiled medium = material::compileVolume(material::Library::installed(), scene, handle, names);
-        compiled.material.medium = medium.medium;
-        compiled.reports.insert(compiled.reports.end(), medium.reports.begin(), medium.reports.end());
-        medium.reports.clear();
-        return medium;
-    } catch (const std::runtime_error & refused) {
-        compiled.reports.push_back("material " + scene.name(handle) + " encloses no medium, because " + refused.what());
+    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
+    if (!library) {
+        compiled.reports.push_back("material " + scene.name(handle) + " encloses no medium, because " + library.error().reason);
         return std::nullopt;
     }
+    material::Compiled medium = material::compileVolume(*library, scene, handle, names);
+    compiled.material.medium = medium.medium;
+    compiled.reports.insert(compiled.reports.end(), medium.reports.begin(), medium.reports.end());
+    medium.reports.clear();
+    return medium;
 }
 
 /**
@@ -83,13 +84,13 @@ std::optional<material::Compiled> displacementOf(const scene::Scene & scene, con
     if (displacedBy != "materialx" && displacedBy != "ri") {
         return std::nullopt;
     }
-    try {
-        return material::compileDisplacement(material::Library::installed(), scene, handle, names);
-    } catch (const std::runtime_error & refused) {
+    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
+    if (!library) {
         material::Compiled none;
-        none.reports.push_back("material " + scene.name(handle) + " does not displace, because " + refused.what());
+        none.reports.push_back("material " + scene.name(handle) + " does not displace, because " + library.error().reason);
         return none;
     }
+    return material::compileDisplacement(*library, scene, handle, names);
 }
 
 /**
@@ -112,15 +113,15 @@ std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const sc
             return std::nullopt;
         }
     }
-    try {
-        material::Compiled out = material::compile(material::Library::installed(), scene, handle, names);
-        medium = enclose(scene, handle, out, names);
-        return out;
-    } catch (const std::runtime_error & refused) {
+    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
+    if (!library) {
         material::Compiled diffuse;
-        diffuse.reports.push_back("material " + scene.name(handle) + " is diffuse, because " + refused.what());
+        diffuse.reports.push_back("material " + scene.name(handle) + " is diffuse, because " + library.error().reason);
         return diffuse;
     }
+    material::Compiled out = material::compile(*library, scene, handle, names);
+    medium = enclose(scene, handle, out, names);
+    return out;
 }
 
 /** The scene's shader search path, or empty while it has no options. **/

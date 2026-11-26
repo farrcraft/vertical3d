@@ -28,7 +28,12 @@ material takes the material of an instance that places the group.
 ### Compiling a material
 
 `material::compile()` reads a material's network into a MaterialX document, through the standard
-libraries `material::Library::installed()` reads once from beside the executable.
+libraries `material::Library::installed()` reads once from beside the executable. It gives the
+libraries, or why there are none: the directory is missing, or a file in it is not a valid
+MaterialX document. Every later call gives the same. A material compiled with no libraries is
+diffuse, encloses no medium and does not displace, and its report gives the reason.
+`material::readDocument()` returns MaterialX's reason a document cannot be read, rather than
+let its exception through.
 
 - **The network is the surface node and every node that feeds it** through the scene's
   connections. Each node becomes the MaterialX node of the definition its `shader` names, such as

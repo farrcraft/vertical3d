@@ -17,7 +17,6 @@
 #include <MaterialXCore/Node.h>
 
 #include <array>
-#include <exception>
 #include <expected>
 #include <optional>
 #include <string>
@@ -32,12 +31,15 @@ namespace mx = MaterialX;
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file, then the material in it
 std::expected<Terminals, v3d::type::Failure> documentMaterial(scene::Scene & scene, Objects & made, const std::string & file,
     const std::string & material) {
-    mx::DocumentPtr document;
-    try {
-        document = material::readDocument(material::Library::installed(), file);
-    } catch (const std::exception & error) {
-        return v3d::type::fail(error.what());
+    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
+    if (!library) {
+        return std::unexpected(library.error());
     }
+    const std::expected<mx::DocumentPtr, v3d::type::Failure> read = material::readDocument(*library, file);
+    if (!read) {
+        return std::unexpected(read.error());
+    }
+    const mx::DocumentPtr & document = *read;
     mx::NodePtr chosen;
     for (const mx::NodePtr & node : document->getMaterialNodes()) {
         if (material.empty() || node->getName() == material) {

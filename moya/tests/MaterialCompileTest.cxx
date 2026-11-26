@@ -51,7 +51,7 @@ constexpr const char * kOpenPbr = "ND_open_pbr_surface_surfaceshader";
 /** A material compiled through the installed libraries, numbering primvars as the gather does. **/
 material::Compiled compileOf(const scene::Scene & scene, const scene::Handle & held) {
     std::vector<std::string> primvars { "N", "Cs", "tangent", "st" };
-    return material::compile(material::Library::installed(), scene, held, primvars);
+    return material::compile(material::Library::installed().value(), scene, held, primvars);
 }
 
 /** A MaterialX node of a definition. **/
@@ -154,7 +154,7 @@ BOOST_AUTO_TEST_CASE(moya_material_compile_a_node_graph_flattens_as_materialx_fl
     const scene::Handle held = materialOf(scene, "tiled", surface);
     apply(scene);
 
-    const material::Library & library = material::Library::installed();
+    const material::Library & library = material::Library::installed().value();
     const mx::DocumentPtr ours = mx::createDocument();
     mx::readFromXmlString(ours, material::flattened(library, scene, held));
 

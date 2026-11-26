@@ -78,7 +78,7 @@ material::Compiled compiled(scene::Scene & scene, const scene::Handle & held) {
     scene.commit();
     scene.apply();
     std::vector<std::string> primvars;
-    return material::compileVolume(material::Library::installed(), scene, held, primvars);
+    return material::compileVolume(material::Library::installed().value(), scene, held, primvars);
 }
 
 bool close(const glm::vec3 & given, const glm::vec3 & expected) {
@@ -213,7 +213,7 @@ kernel::surface::OpenPbr glass(const glm::vec3 & colour, float depth, const glm:
     scene.commit();
     scene.apply();
     std::vector<std::string> primvars;
-    return material::compile(material::Library::installed(), scene, held, primvars).material.surface;
+    return material::compile(material::Library::installed().value(), scene, held, primvars).material.surface;
 }
 
 // white light that travels an OpenPBR glass's depth through the medium inside it takes the
@@ -259,7 +259,7 @@ BOOST_AUTO_TEST_CASE(moya_volume_shader_openpbrs_subsurface_inputs_are_read_and_
     scene.commit();
     scene.apply();
     std::vector<std::string> primvars;
-    const material::Compiled made = material::compile(material::Library::installed(), scene, held, primvars);
+    const material::Compiled made = material::compile(material::Library::installed().value(), scene, held, primvars);
 
     BOOST_TEST(made.material.surface.subsurfaceRadius == 0.5F);
     BOOST_TEST(close(made.material.surface.subsurfaceRadiusScale, glm::vec3(1.0F, 0.25F, 0.125F)));

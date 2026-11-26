@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/material/Library.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/Executable.h>
 #include <moya/libmoya/material/internal/Definitions.h>
 #include <moya/libmoya/material/internal/HairGraphs.h>
@@ -18,11 +19,13 @@
 #include <MaterialXFormat/XmlIo.h>
 
 #include <algorithm>
-#include <stdexcept>
+#include <expected>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/directory.hpp>
+#include <boost/filesystem/exception.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
@@ -33,16 +36,23 @@ namespace {
 
 namespace mx = MaterialX;
 
-/** Every .mtlx file under a directory, in a fixed order so that every run reads them alike. **/
-std::vector<boost::filesystem::path> documentsUnder(const boost::filesystem::path & directory) {
-    if (!boost::filesystem::is_directory(directory)) {
-        throw std::runtime_error("MaterialX's standard libraries are not in " + directory.string());
-    }
+/**
+ * Every .mtlx file under a directory, in a fixed order so that every run reads them alike, or why
+ * there are none to read.
+ **/
+std::expected<std::vector<boost::filesystem::path>, v3d::type::Failure> documentsUnder(const boost::filesystem::path & directory) {
     std::vector<boost::filesystem::path> files;
-    for (const boost::filesystem::directory_entry & entry : boost::filesystem::recursive_directory_iterator(directory)) {
-        if (entry.status().type() == boost::filesystem::regular_file && entry.path().extension() == ".mtlx") {
-            files.push_back(entry.path());
+    try {
+        if (!boost::filesystem::is_directory(directory)) {
+            return v3d::type::fail("MaterialX's standard libraries are not in " + directory.string());
         }
+        for (const boost::filesystem::directory_entry & entry : boost::filesystem::recursive_directory_iterator(directory)) {
+            if (entry.status().type() == boost::filesystem::regular_file && entry.path().extension() == ".mtlx") {
+                files.push_back(entry.path());
+            }
+        }
+    } catch (const boost::filesystem::filesystem_error & error) {
+        return v3d::type::fail("MaterialX's standard libraries in " + directory.string() + " cannot be listed: " + error.what());
     }
     std::sort(files.begin(), files.end());
     return files;
@@ -54,17 +64,21 @@ mx::NodeDefPtr nodeDef(const internal::Definitions & definitions, const std::str
 
 };  // namespace
 
-Library::Library() : Library(executableDirectory() / kDirectory) {
+Library::Library(boost::shared_ptr<const internal::Definitions> definitions) : definitions_(std::move(definitions)) {
 }
 
-Library::Library(const boost::filesystem::path & directory) {
+std::expected<Library, v3d::type::Failure> Library::read(const boost::filesystem::path & directory) {
+    const std::expected<std::vector<boost::filesystem::path>, v3d::type::Failure> files = documentsUnder(directory);
+    if (!files) {
+        return std::unexpected(files.error());
+    }
     const mx::DocumentPtr document = mx::createDocument();
     const mx::FileSearchPath searchPath(mx::FilePath(directory.string()));
-    for (const boost::filesystem::path & file : documentsUnder(directory)) {
+    for (const boost::filesystem::path & file : *files) {
         try {
             mx::loadLibrary(mx::FilePath(file.string()), document, searchPath);
         } catch (const mx::Exception & error) {
-            throw std::runtime_error(file.string() + " is not a valid MaterialX document: " + error.what());
+            return v3d::type::fail(file.string() + " is not a valid MaterialX document: " + error.what());
         }
     }
     // moya's own translations, for the surface shaders MaterialX ships none of onto OpenPBR
@@ -76,12 +90,11 @@ Library::Library(const boost::filesystem::path & directory) {
     const mx::DocumentPtr hair = mx::createDocument();
     mx::readFromXmlString(hair, internal::hairGraphs());
     document->importLibrary(hair);
-    definitions_ = boost::make_shared<const internal::Definitions>(document);
+    return Library(boost::make_shared<const internal::Definitions>(document));
 }
 
-const Library & Library::installed() {
-    // a failed read leaves nothing behind, so the next call reads again and throws again
-    static const Library library;
+const std::expected<Library, v3d::type::Failure> & Library::installed() {
+    static const std::expected<Library, v3d::type::Failure> library = read(executableDirectory() / kDirectory);
     return library;
 }
 

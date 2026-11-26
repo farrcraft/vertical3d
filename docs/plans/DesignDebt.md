@@ -675,6 +675,13 @@ volume is done: `read()` returns why a grid cannot be read: OpenVDB cannot read 
 holds no grid of the name, or the grid is not of floats. The walk reports the field with the
 reason and no longer catches a throw.
 
+material is done: `Library::read()` returns why there are no libraries: the directory is
+missing or cannot be listed, or a file in it is not a valid MaterialX document.
+`Library::installed()` gives what its first read gave, the libraries or why there are none. A
+material compiled with no libraries is diffuse, encloses no medium and does not displace, with
+the reason in its report, as before, and geometry no longer catches a throw for it.
+`readDocument()` returns MaterialX's reason a document cannot be read.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

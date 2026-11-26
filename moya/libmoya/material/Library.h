@@ -5,6 +5,9 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <string>
 
 #include <boost/filesystem/path.hpp>
@@ -31,26 +34,18 @@ class Library final {
     static constexpr const char * kDirectory = "materialx";
 
     /**
-     * The libraries installed beside the running executable.
-     *
-     * @throws std::runtime_error when the directory is missing or a file in it is not valid
-     **/
-    Library();
-
-    /**
      * The libraries in a directory.
      *
-     * @throws std::runtime_error when the directory is missing or a file in it is not valid
+     * @return the libraries, or why there are none: the directory is missing or cannot be listed,
+     *         or a file in it is not a valid MaterialX document
      **/
-    explicit Library(const boost::filesystem::path & directory);
+    [[nodiscard]] static std::expected<Library, v3d::type::Failure> read(const boost::filesystem::path & directory);
 
     /**
      * The libraries installed beside the running executable, read the first time they are asked
-     * for and shared by every caller after.
-     *
-     * @throws std::runtime_error as Library() does, and again on each later call
+     * for. Every later call gives what the first gave: the libraries, or why there are none.
      **/
-    static const Library & installed();
+    [[nodiscard]] static const std::expected<Library, v3d::type::Failure> & installed();
 
     /** Whether a node definition is defined, such as ND_open_pbr_surface_surfaceshader. **/
     bool defines(const std::string & definition) const;
@@ -75,6 +70,8 @@ class Library final {
     }
 
  private:
+    explicit Library(boost::shared_ptr<const internal::Definitions> definitions);
+
     boost::shared_ptr<const internal::Definitions> definitions_;
 };
 

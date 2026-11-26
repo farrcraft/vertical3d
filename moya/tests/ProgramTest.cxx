@@ -215,7 +215,7 @@ struct NoiseCase {
 /** A material compiled through the installed libraries, numbering primvars as the gather does. **/
 material::Compiled compileOf(const scene::Scene & scene, const scene::Handle & held) {
     std::vector<std::string> primvars { "N", "Cs", "tangent", "st" };
-    return material::compile(material::Library::installed(), scene, held, primvars);
+    return material::compile(material::Library::installed().value(), scene, held, primvars);
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node's name, then its definition

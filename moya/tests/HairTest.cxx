@@ -518,7 +518,7 @@ scene::Handle hairMaterial(scene::Scene & scene, const std::string & name, const
 
 material::Compiled compileOf(const scene::Scene & scene, const scene::Handle & held) {
     std::vector<std::string> primvars { "N", "Cs", "tangent", "st" };
-    return material::compile(material::Library::installed(), scene, held, primvars);
+    return material::compile(material::Library::installed().value(), scene, held, primvars);
 }
 
 /** How many of the reports mention a text. **/
