@@ -5,21 +5,20 @@
 
 #include <moya/libmoya/lpe/Compile.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/lpe/Automaton.h>
 #include <moya/libmoya/lpe/Expression.h>
-#include <moya/libmoya/lpe/Failure.h>
 #include <moya/libmoya/lpe/internal/Threads.h>
 #include <moya/libmoya/lpe/Pattern.h>
-#include <moya/libmoya/lpe/Refused.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <expected>
 #include <map>
 #include <string>
-#include <variant>
 #include <vector>
 
 namespace v3d::moya::lpe {
@@ -55,8 +54,11 @@ std::vector<std::uint32_t> acceptedBy(const std::vector<internal::Threads::Loose
     return out;
 }
 
-/** Subset construction from state zero, each state's symbols visited in order. **/
-Automaton determined(const std::vector<internal::Threads::Loose> & states, std::uint32_t symbols) {
+/**
+ * Subset construction from state zero, each state's symbols visited in order, or why it stopped:
+ * the automaton grew past kMostStates states.
+ **/
+std::expected<Automaton, v3d::type::Failure> determined(const std::vector<internal::Threads::Loose> & states, std::uint32_t symbols) {
     Automaton out { .symbols = symbols };
     std::map<std::vector<std::uint32_t>, std::uint32_t> numbered;
     std::vector<std::vector<std::uint32_t>> sets { closure(states, { 0U }) };
@@ -74,7 +76,7 @@ Automaton determined(const std::vector<internal::Threads::Loose> & states, std::
             const auto [found, made] = numbered.emplace(reached, static_cast<std::uint32_t>(sets.size()));
             if (made) {
                 if (sets.size() == kMostStates) {
-                    throw Refused("the light path expressions' automaton holds more than " + std::to_string(kMostStates) + " states");
+                    return v3d::type::fail("the light path expressions' automaton holds more than " + std::to_string(kMostStates) + " states");
                 }
                 sets.push_back(reached);
             }
@@ -149,22 +151,26 @@ Automaton minimal(const Automaton & from) {
 
 };  // namespace
 
-Compiled compile(const std::vector<std::string> & expressions, const std::vector<std::string> & labels) {
+std::expected<Compiled, v3d::type::Failure> compile(const std::vector<std::string> & expressions, const std::vector<std::string> & labels) {
     Compiled out;
     internal::Threads threads;
     const std::uint32_t start = threads.add();
     for (std::size_t i = 0; i < expressions.size(); ++i) {
-        const std::variant<Pattern, Failure> read = parse(expressions[i], labels);
-        if (const Failure * failed = std::get_if<Failure>(&read)) {
-            out.unread.push_back(Compiled::Unread { .expression = i, .failure = *failed });
+        const std::expected<Pattern, v3d::type::Failure> read = parse(expressions[i], labels);
+        if (!read) {
+            out.unread.push_back(Compiled::Unread { .expression = i, .failure = read.error() });
             continue;
         }
         const std::uint32_t from = threads.add();
         threads.join(start, from);
-        const std::uint32_t end = threads.thread(std::get<Pattern>(read), from);
+        const std::uint32_t end = threads.thread(*read, from);
         threads.states[end].accepts.push_back(static_cast<std::uint32_t>(i));
     }
-    out.automaton = minimal(determined(threads.states, kernel::integrate::symbolsOf(static_cast<std::uint32_t>(labels.size()))));
+    const std::expected<Automaton, v3d::type::Failure> automaton = determined(threads.states, kernel::integrate::symbolsOf(static_cast<std::uint32_t>(labels.size())));
+    if (!automaton) {
+        return std::unexpected(automaton.error());
+    }
+    out.automaton = minimal(*automaton);
     return out;
 }
 

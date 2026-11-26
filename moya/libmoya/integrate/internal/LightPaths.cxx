@@ -6,16 +6,18 @@
 #include <moya/libmoya/integrate/internal/LightPaths.h>
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Film.h>
 #include <moya/libmoya/kernel/integrate/Expressions.h>
+#include <moya/libmoya/lpe/Automaton.h>
 #include <moya/libmoya/lpe/Compile.h>
-#include <moya/libmoya/lpe/Refused.h>
 #include <moya/libmoya/output/Channel.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -34,6 +36,20 @@ boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::v
     const std::size_t bytes = values.size() * sizeof(T);
     boost::shared_ptr<device::Buffer> out = device.allocate(bytes);
     device.upload(*out, values.data(), bytes);
+    return out;
+}
+
+/** What each state accepts, as one flag for each expression, by its place in the set. **/
+std::vector<std::uint32_t> flagsOf(const lpe::Automaton & automaton) {
+    std::vector<std::uint32_t> out;
+    out.reserve(automaton.accepts.size());
+    for (const std::vector<std::uint32_t> & accepted : automaton.accepts) {
+        std::uint32_t flags = 0;
+        for (const std::uint32_t expression : accepted) {
+            flags |= 1U << expression;
+        }
+        out.push_back(flags);
+    }
     return out;
 }
 
@@ -62,26 +78,20 @@ LightPaths::LightPaths(device::Device & device, const std::vector<output::Channe
     std::vector<std::uint32_t> next;
     std::vector<std::uint32_t> accepts;
     if (!filled.empty()) {
-        try {
-            const lpe::Compiled compiled = lpe::compile(expressions, labels);
-            for (const lpe::Compiled::Unread & unread : compiled.unread) {
+        const std::expected<lpe::Compiled, v3d::type::Failure> compiled = lpe::compile(expressions, labels);
+        if (compiled) {
+            for (const lpe::Compiled::Unread & unread : compiled->unread) {
                 if (logger) {
-                    logger->get()->warn("the light path expression {} cannot be read at {}: {}, so its channel holds zero", expressions[unread.expression],
-                        unread.failure.place, unread.failure.reason);
+                    logger->get()->warn("the light path expression {} cannot be read, so its channel holds zero: {}", expressions[unread.expression],
+                        unread.failure.describe());
                 }
             }
-            next = compiled.automaton.next;
-            symbols_ = compiled.automaton.symbols;
-            for (const std::vector<std::uint32_t> & accepted : compiled.automaton.accepts) {
-                std::uint32_t flags = 0;
-                for (const std::uint32_t expression : accepted) {
-                    flags |= 1U << expression;
-                }
-                accepts.push_back(flags);
-            }
-        } catch (const lpe::Refused & refused) {
+            next = compiled->automaton.next;
+            symbols_ = compiled->automaton.symbols;
+            accepts = flagsOf(compiled->automaton);
+        } else {
             if (logger) {
-                logger->get()->error("{}, so every channel of a light path expression holds zero", refused.what());
+                logger->get()->error("{}, so every channel of a light path expression holds zero", compiled.error().describe());
             }
             filled.clear();
         }

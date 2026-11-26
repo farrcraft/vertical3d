@@ -5,11 +5,11 @@
 
 #pragma once
 
-#include <moya/libmoya/lpe/Failure.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/lpe/Pattern.h>
 
+#include <expected>
 #include <string>
-#include <variant>
 #include <vector>
 
 /** Light path expressions, read from OSL's grammar and compiled for the device. Host code. **/
@@ -33,7 +33,10 @@ namespace v3d::moya::lpe {
  * place is left off or is '.'. A scattering's letter alone, such as D, matches no event in a
  * medium. Moya's paths have no background or straight events, so B and s match none. A label
  * that no light group holds matches none too.
+ *
+ * @return the pattern, or why the expression cannot be read, placed on line 1 at the column,
+ *         from 1, where reading stopped
  **/
-std::variant<Pattern, Failure> parse(const std::string & text, const std::vector<std::string> & labels);
+[[nodiscard]] std::expected<Pattern, v3d::type::Failure> parse(const std::string & text, const std::vector<std::string> & labels);
 
 };  // namespace v3d::moya::lpe

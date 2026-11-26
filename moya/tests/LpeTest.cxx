@@ -3,19 +3,19 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
+#include <api/type/Place.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/lpe/Automaton.h>
 #include <moya/libmoya/lpe/Compile.h>
 #include <moya/libmoya/lpe/Expression.h>
-#include <moya/libmoya/lpe/Failure.h>
 #include <moya/libmoya/lpe/Pattern.h>
-#include <moya/libmoya/lpe/Refused.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -66,7 +66,7 @@ std::vector<std::uint32_t> accepted(const lpe::Automaton & automaton, const Path
 
 /** Whether an expression, which reads, matches a path. **/
 bool matches(const std::string & expression, const Path & path) {
-    const lpe::Compiled compiled = lpe::compile({ expression }, labels());
+    const lpe::Compiled compiled = lpe::compile({ expression }, labels()).value();
     BOOST_TEST_REQUIRE(compiled.unread.empty(), expression);
     return accepted(compiled.automaton, path) == std::vector<std::uint32_t> { 0U };
 }
@@ -173,24 +173,24 @@ BOOST_AUTO_TEST_CASE(moya_lpe_equal_expressions_compile_to_one_automaton_test) {
     };
     for (const auto & [left, right] : equal) {
         BOOST_TEST_CONTEXT(left << " and " << right) {
-            const lpe::Compiled one = lpe::compile({ left }, labels());
-            const lpe::Compiled other = lpe::compile({ right }, labels());
+            const lpe::Compiled one = lpe::compile({ left }, labels()).value();
+            const lpe::Compiled other = lpe::compile({ right }, labels()).value();
             BOOST_TEST(one.unread.empty());
             BOOST_TEST(other.unread.empty());
             BOOST_TEST((one.automaton == other.automaton));
         }
     }
-    BOOST_TEST(!(lpe::compile({ "CD*L" }, labels()).automaton == lpe::compile({ "CD+L" }, labels()).automaton));
+    BOOST_TEST(!(lpe::compile({ "CD*L" }, labels()).value().automaton == lpe::compile({ "CD+L" }, labels()).value().automaton));
 }
 
 // one automaton holds every expression of a set: a path's state accepts each expression it
 // matches, by its place in the set. An expression that cannot be read matches nothing, and is
 // named with the place where reading it stopped
 BOOST_AUTO_TEST_CASE(moya_lpe_a_set_accepts_each_expression_a_path_matches_test) {
-    const lpe::Compiled compiled = lpe::compile({ "C<RD>L", "CD*L", "C<RD L", "C.*'key'" }, labels());
+    const lpe::Compiled compiled = lpe::compile({ "C<RD>L", "CD*L", "C<RD L", "C.*'key'" }, labels()).value();
     BOOST_TEST_REQUIRE(compiled.unread.size() == 1U);
     BOOST_TEST(compiled.unread.front().expression == 2U);
-    BOOST_TEST(compiled.unread.front().failure.place == 5U);
+    BOOST_TEST(compiled.unread.front().failure.place.value_or(v3d::type::Place {}).column == 6U);
     BOOST_TEST((accepted(compiled.automaton, { kC, kRD, kL }) == std::vector<std::uint32_t> { 0U, 1U }));
     BOOST_TEST((accepted(compiled.automaton, { kC, kTD, kL }) == std::vector<std::uint32_t> { 1U }));
     BOOST_TEST((accepted(compiled.automaton, { kC, kRD, kKey }) == std::vector<std::uint32_t> { 0U, 1U, 3U }));
@@ -199,31 +199,34 @@ BOOST_AUTO_TEST_CASE(moya_lpe_a_set_accepts_each_expression_a_path_matches_test)
     BOOST_TEST(compiled.automaton.symbols == events::symbolsOf(static_cast<std::uint32_t>(labels().size())));
 }
 
-// an expression that cannot be read is reported with the place where reading it stopped
+// an expression that cannot be read is reported on line 1, at the column, from 1, where reading
+// it stopped
 BOOST_AUTO_TEST_CASE(moya_lpe_an_expression_that_cannot_be_read_names_its_place_test) {
     const std::vector<std::pair<std::string, std::size_t>> unread {
-        { "", 0U },
-        { "C(DL", 4U },
-        { "CD)L", 2U },
-        { "CXL", 1U },
-        { "C<Q>L", 2U },
-        { "C<RX>L", 3U },
-        { "C<R.'a'.>L", 7U },
-        { "C<R.key>L", 4U },
-        { "C.*'key", 3U },
-        { "C[]L", 2U },
-        { "C[DL", 4U },
-        { "CD{3,1}L", 6U },
-        { "CD{33}L", 3U },
-        { "CD{x}L", 3U },
-        { "C|*L", 2U },
+        { "", 1U },
+        { "C(DL", 5U },
+        { "CD)L", 3U },
+        { "CXL", 2U },
+        { "C<Q>L", 3U },
+        { "C<RX>L", 4U },
+        { "C<R.'a'.>L", 8U },
+        { "C<R.key>L", 5U },
+        { "C.*'key", 4U },
+        { "C[]L", 3U },
+        { "C[DL", 5U },
+        { "CD{3,1}L", 7U },
+        { "CD{33}L", 4U },
+        { "CD{x}L", 4U },
+        { "C|*L", 3U },
     };
-    for (const auto & [expression, place] : unread) {
+    for (const auto & [expression, column] : unread) {
         BOOST_TEST_CONTEXT(expression) {
-            const std::variant<lpe::Pattern, lpe::Failure> read = lpe::parse(expression, labels());
-            BOOST_TEST_REQUIRE(std::holds_alternative<lpe::Failure>(read));
-            BOOST_TEST(std::get<lpe::Failure>(read).place == place);
-            BOOST_TEST(!std::get<lpe::Failure>(read).reason.empty());
+            const std::expected<lpe::Pattern, v3d::type::Failure> read = lpe::parse(expression, labels());
+            BOOST_TEST_REQUIRE(!read.has_value());
+            const v3d::type::Place place = read.error().place.value_or(v3d::type::Place {});
+            BOOST_TEST(place.line == 1U);
+            BOOST_TEST(place.column == column);
+            BOOST_TEST(!read.error().reason.empty());
         }
     }
 }
@@ -231,18 +234,20 @@ BOOST_AUTO_TEST_CASE(moya_lpe_an_expression_that_cannot_be_read_names_its_place_
 // a set of no expression, or of none that reads, gives an automaton that accepts nothing
 BOOST_AUTO_TEST_CASE(moya_lpe_a_set_of_nothing_accepts_nothing_test) {
     for (const std::vector<std::string> & set : { std::vector<std::string> {}, std::vector<std::string> { "C(" } }) {
-        const lpe::Compiled compiled = lpe::compile(set, labels());
+        const lpe::Compiled compiled = lpe::compile(set, labels()).value();
         BOOST_TEST(compiled.automaton.states() == 1U);
         BOOST_TEST(accepted(compiled.automaton, { kC, kRD, kL }).empty());
     }
 }
 
-// an automaton that grows past kMostStates is refused. A diffuse event some count of events
-// before the light needs about twice the states for each one more: eight give 770 states, within
-// the limit, and nine more than it allows
+// an automaton that grows past kMostStates is refused, and says so. A diffuse event some count
+// of events before the light needs about twice the states for each one more: eight give 770
+// states, within the limit, and nine more than it allows
 BOOST_AUTO_TEST_CASE(moya_lpe_an_automaton_past_its_limit_is_refused_test) {
-    BOOST_TEST(lpe::compile({ "C.*D.{8}L" }, labels()).automaton.states() == 770U);
-    BOOST_CHECK_THROW(lpe::compile({ "C.*D.{9}L" }, labels()), lpe::Refused);
+    BOOST_TEST(lpe::compile({ "C.*D.{8}L" }, labels()).value().automaton.states() == 770U);
+    const std::expected<lpe::Compiled, v3d::type::Failure> refused = lpe::compile({ "C.*D.{9}L" }, labels());
+    BOOST_TEST_REQUIRE(!refused.has_value());
+    BOOST_TEST(refused.error().reason == "the light path expressions' automaton holds more than 1024 states");
 }
 
 };  // namespace

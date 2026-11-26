@@ -5,11 +5,11 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/lpe/Automaton.h>
-#include <moya/libmoya/lpe/Failure.h>
-#include <moya/libmoya/lpe/Refused.h>
 
 #include <cstddef>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -20,7 +20,7 @@ struct Compiled {
     /** An expression of the set that cannot be read: its place in the set, and why. **/
     struct Unread {
         std::size_t expression { 0 };
-        Failure failure;
+        v3d::type::Failure failure;
     };
 
     Automaton automaton;
@@ -32,8 +32,9 @@ struct Compiled {
  * automaton. It is built by subset construction, visiting each state's symbols in order, then
  * made minimal. An expression that cannot be read matches nothing, and is named in unread.
  *
- * @throws Refused when the automaton holds more than kMostStates states while it is built
+ * @return the set compiled, or why it is refused: its automaton holds more than kMostStates
+ *         states while it is built
  **/
-Compiled compile(const std::vector<std::string> & expressions, const std::vector<std::string> & labels);
+[[nodiscard]] std::expected<Compiled, v3d::type::Failure> compile(const std::vector<std::string> & expressions, const std::vector<std::string> & labels);
 
 };  // namespace v3d::moya::lpe

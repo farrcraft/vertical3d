@@ -700,6 +700,12 @@ and the device keeps it for each later call. view's `hits()` and `trace()` retur
 hierarchy is asked for, and moya prints it for `--hits`. The render session throws it as
 `std::runtime_error`, until integrate moves.
 
+lpe is done, though the list above leaves it out. `parse()` and `compile()` return `std::expected`
+of `type::Failure`, and `lpe::Failure` and `lpe::Refused` are gone. An expression that cannot be
+read is placed on line 1, at the column from 1 where reading stopped. A set whose automaton grows
+past `kMostStates` is a failure, and the light paths log it and leave the channels at zero
+without catching a throw.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

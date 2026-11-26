@@ -92,13 +92,14 @@ and a state names each expression the events so far match.
   repeats by `*`, `+`, `?`, `{n}`, `{n,}` or `{n,m}`, a count at most `lpe::kMostRepeats`, 32.
   Spaces between parts are ignored.
 - **A label no light group holds matches no light.** A light in no group carries no label.
-- **An expression that cannot be read** matches nothing. `compile()` names it with the place,
-  from zero, where reading it stopped, and why.
+- **An expression that cannot be read** matches nothing. `compile()` names it with a
+  `type::Failure` that says why, placed on line 1 at the column, from 1, where reading it stopped.
+  `parse()` returns the same failure.
 - **The automaton is built by subset construction**, visiting each state's symbols in order,
   and is then made minimal. Its states are numbered as a walk from the start first reaches them,
   so two sets of expressions that match the same paths give the same automaton.
-- **A set is refused** with `lpe::Refused` when its automaton holds more than
-  `lpe::kMostStates`, 1024, states while it is built.
+- **A set is refused** when its automaton holds more than `lpe::kMostStates`, 1024, states
+  while it is built, and `compile()` returns why.
 
 ### Channels of light path expressions
 
