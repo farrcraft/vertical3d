@@ -6,6 +6,7 @@
 #include "Deforming.h"
 
 #include <api/log/Logger.h>
+#include <api/rib/Accepted.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>

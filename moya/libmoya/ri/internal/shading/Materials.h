@@ -53,7 +53,7 @@ class Materials final {
 
  private:
     /** The parameters of an RI shader that are its node's own, not its inputs. **/
-    static const std::set<std::string> kOwn;
+    static const std::set<std::string> & own();
 
     /** A shader node of a shader, in RI's language, named after it. **/
     scene::Handle shaderNode(const Shader & shader);

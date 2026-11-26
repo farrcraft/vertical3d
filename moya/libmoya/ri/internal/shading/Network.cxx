@@ -29,7 +29,10 @@ namespace v3d::moya::ri::internal::shading {
 namespace {
 
 /** The parameters of a document's Bxdf that name the document, not an input of its surface. **/
-const std::set<std::string> kDocumentParameters = { "file", "material" };
+const std::set<std::string> & documentParameters() {
+    static const std::set<std::string> kNames { "file", "material" };
+    return kNames;
+}
 
 /**
  * The type of a node definition's output, or empty when the definition is not defined or the
@@ -80,7 +83,7 @@ std::optional<Terminals> Network::terminals(const std::string & surface) {
         // the Bxdf's other parameters override the inputs of the document's surface, or of its
         // volume when it has no surface
         const std::optional<scene::Handle> overridden = out.surface ? out.surface : out.volume;
-        inputsOf(*overridden, document.request.handle, document, *surfaceAt, kDocumentParameters);
+        inputsOf(*overridden, document.request.handle, document, *surfaceAt, documentParameters());
     } else if (surfaceAt) {
         out.surface = terminal(*surfaceAt);
     }
@@ -138,7 +141,7 @@ std::set<std::string> Network::passed(const Node & node, const std::set<std::str
 }
 
 std::expected<void, v3d::type::Failure> Network::admits(const scene::Schema & schema, const Node & node) {
-    const std::set<std::string> except = node.request.type == "materialx" ? kDocumentParameters : std::set<std::string>();
+    const std::set<std::string> except = node.request.type == "materialx" ? documentParameters() : std::set<std::string>();
     return primitives::admits(schema, "shader", node.parameters, passed(node, except), true);
 }
 
