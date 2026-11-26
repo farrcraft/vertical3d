@@ -264,11 +264,20 @@ BOOST_AUTO_TEST_CASE(moya_texture_cache_of_one_tile_reads_what_any_cache_reads_t
     BOOST_TEST(ample.failures().empty());
     BOOST_TEST(small.failures().empty());
 
-    // a file that is not tiled, or that is not there, gives why it is refused
-    const std::expected<std::uint32_t, v3d::type::Failure> flat = ample.open(picture);
+    // a file that is not tiled is refused
+    BOOST_TEST(!ample.open(picture).has_value());
+}
+
+// a file that is not tiled, or that is not there, gives why the cache cannot open it
+BOOST_AUTO_TEST_CASE(moya_texture_cache_says_why_a_file_is_not_a_texture_test) {
+    const Sandbox sandbox("refused");
+    const std::string picture = sandbox.file("ramp.exr");
+    writeY(picture, 4, 4, ramp(16));
+    texture::Cache cache(std::size_t { 1 } << 20U);
+    const std::expected<std::uint32_t, v3d::type::Failure> flat = cache.open(picture);
     BOOST_TEST_REQUIRE(!flat.has_value());
     BOOST_TEST(flat.error().reason.find(picture + " cannot be read as a tiled file") != std::string::npos, flat.error().reason);
-    const std::expected<std::uint32_t, v3d::type::Failure> absent = ample.open(sandbox.file("absent.tx"));
+    const std::expected<std::uint32_t, v3d::type::Failure> absent = cache.open(sandbox.file("absent.tx"));
     BOOST_TEST_REQUIRE(!absent.has_value());
     BOOST_TEST(absent.error().reason.find("absent.tx cannot be read as a tiled file") != std::string::npos, absent.error().reason);
 }

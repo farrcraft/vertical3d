@@ -418,8 +418,8 @@ bool refusedFor(const std::expected<void, v3d::type::Failure> & made, const std:
     return !made.has_value() && made.error().reason.find(words) != std::string::npos;
 }
 
-// an image that cannot be read, a colour space the configuration lacks, or a texture that cannot
-// be written each give why, and write no texture
+// an image that cannot be read, or a colour space the configuration lacks, gives why, and writes
+// no texture
 BOOST_AUTO_TEST_CASE(moya_texture_make_refuses_what_it_cannot_read_test) {
     const Sandbox sandbox("refused");
     const v3d::moya::colour::Config config;
@@ -433,7 +433,14 @@ BOOST_AUTO_TEST_CASE(moya_texture_make_refuses_what_it_cannot_read_test) {
     BOOST_TEST(refusedFor(texture::make(picture, made, unknown, config, logOf()), "no colour space no such space"));
     BOOST_TEST(!boost::filesystem::exists(made));
     BOOST_TEST(!boost::filesystem::exists(made + ".partial"));
+}
 
+// a texture that cannot be written gives why, naming it, and leaves no partial file
+BOOST_AUTO_TEST_CASE(moya_texture_make_says_why_a_texture_cannot_be_written_test) {
+    const Sandbox sandbox("unwritten");
+    const v3d::moya::colour::Config config;
+    const std::string picture = sandbox.file("colour.exr");
+    writeSource(picture, 1, 1, { "R", "G", "B" }, { 1.0F, 1.0F, 1.0F }, Imf::HALF, std::nullopt);
     const std::string unwritten = sandbox.file("absent/refused.tx");
     BOOST_TEST(refusedFor(texture::make(picture, unwritten, texture::Making(), config, logOf()), "cannot write the texture " + unwritten));
     BOOST_TEST(!boost::filesystem::exists(unwritten + ".partial"));
