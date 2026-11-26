@@ -10,9 +10,11 @@
 #include <moya/libmoya/geometry/Triangulate.h>
 #include <moya/libmoya/scene/Declaration.h>
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
 #include <cstdint>
-#include <stdexcept>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -21,11 +23,12 @@ namespace v3d::moya::geometry::internal {
 namespace {
 
 /** Refuses values of another count than a class gives. **/
-void expect(const std::vector<float> & values, std::size_t width, std::size_t elements, scene::Interpolation interpolation) {
+std::expected<void, v3d::type::Failure> expect(const std::vector<float> & values, std::size_t width, std::size_t elements, scene::Interpolation interpolation) {
     if (values.size() != elements * width) {
-        throw std::invalid_argument(std::string("a ") + scene::name(interpolation) + " primvar of " + std::to_string(values.size() / width) +
+        return v3d::type::fail(std::string("a ") + scene::name(interpolation) + " primvar of " + std::to_string(values.size() / width) +
             " values where it needs " + std::to_string(elements));
     }
+    return {};
 }
 
 /** Appends the element-th value of width floats. **/
@@ -35,22 +38,23 @@ void append(std::vector<float> & out, const std::vector<float> & values, std::si
 }
 
 /** The one value of a constant primvar. **/
-Spread constant(const std::vector<float> & values, std::size_t width) {
-    expect(values, width, 1, scene::Interpolation::Constant);
-    return Spread { .perPrimitive = 0, .values = values };
+std::expected<Spread, v3d::type::Failure> constant(const std::vector<float> & values, std::size_t width) {
+    return expect(values, width, 1, scene::Interpolation::Constant).transform([&values]() { return Spread { .perPrimitive = 0, .values = values }; });
 }
 
 };  // namespace
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the mesh's counts of points, then of faces
-Spread spreadOverMesh(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width, const Triangles & triangles,
+std::expected<Spread, v3d::type::Failure> spreadOverMesh(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width, const Triangles & triangles,
     const std::vector<std::int32_t> & indices, std::size_t points, std::size_t faces) {
     Spread out;
     switch (interpolation) {
         case scene::Interpolation::Constant:
             return constant(values, width);
         case scene::Interpolation::Uniform: {
-            expect(values, width, faces, interpolation);
+            if (const std::expected<void, v3d::type::Failure> fits = expect(values, width, faces, interpolation); !fits) {
+                return std::unexpected(fits.error());
+            }
             out.perPrimitive = 1;
             for (const std::uint32_t face : triangles.faces) {
                 append(out.values, values, width, face);
@@ -59,14 +63,18 @@ Spread spreadOverMesh(scene::Interpolation interpolation, const std::vector<floa
         }
         case scene::Interpolation::Varying:
         case scene::Interpolation::Vertex:
-            expect(values, width, points, interpolation);
+            if (const std::expected<void, v3d::type::Failure> fits = expect(values, width, points, interpolation); !fits) {
+                return std::unexpected(fits.error());
+            }
             out.perPrimitive = 3;
             for (const std::uint32_t corner : triangles.corners) {
                 append(out.values, values, width, static_cast<std::size_t>(indices[corner]));
             }
             return out;
         case scene::Interpolation::FaceVarying:
-            expect(values, width, indices.size(), interpolation);
+            if (const std::expected<void, v3d::type::Failure> fits = expect(values, width, indices.size(), interpolation); !fits) {
+                return std::unexpected(fits.error());
+            }
             out.perPrimitive = 3;
             for (const std::uint32_t corner : triangles.corners) {
                 append(out.values, values, width, corner);
@@ -76,10 +84,13 @@ Spread spreadOverMesh(scene::Interpolation interpolation, const std::vector<floa
     return out;
 }
 
-Spread spreadOverSurface(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width,
+std::expected<Spread, v3d::type::Failure> spreadOverSurface(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width,
     const subdivision::Surface & surface, const subdivision::Tessellation & tessellation) {
     if (interpolation == scene::Interpolation::Constant) {
         return constant(values, width);
+    }
+    if (const std::expected<void, v3d::type::Failure> fits = expect(values, width, surface.count(interpolation), interpolation); !fits) {
+        return std::unexpected(fits.error());
     }
     const std::vector<float> places = surface.at(values, width, interpolation, tessellation);
     Spread out { .perPrimitive = 3, .values = {} };
@@ -90,37 +101,39 @@ Spread spreadOverSurface(scene::Interpolation interpolation, const std::vector<f
     return out;
 }
 
-Spread spreadOverPoints(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width, std::size_t points) {
+std::expected<Spread, v3d::type::Failure> spreadOverPoints(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width,
+    std::size_t points) {
     switch (interpolation) {
         case scene::Interpolation::Constant:
         case scene::Interpolation::Uniform:
             return constant(values, width);
         case scene::Interpolation::Varying:
         case scene::Interpolation::Vertex:
-            expect(values, width, points, interpolation);
-            return Spread { .perPrimitive = 1, .values = values };
+            return expect(values, width, points, interpolation).transform([&values]() { return Spread { .perPrimitive = 1, .values = values }; });
         case scene::Interpolation::FaceVarying:
             break;
     }
-    throw std::invalid_argument("a facevarying primvar on points, which have no faces");
+    return v3d::type::fail("a facevarying primvar on points, which have no faces");
 }
 
-Spread spreadOverQuadric(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width) {
+std::expected<Spread, v3d::type::Failure> spreadOverQuadric(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width) {
     if (interpolation == scene::Interpolation::Constant || interpolation == scene::Interpolation::Uniform) {
         return constant(values, width);
     }
-    throw std::invalid_argument(std::string("a ") + scene::name(interpolation) + " primvar on a quadric, which moya does not yet read");
+    return v3d::type::fail(std::string("a ") + scene::name(interpolation) + " primvar on a quadric, which moya does not yet read");
 }
 
-Spread spreadOverCurves(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width,
+std::expected<Spread, v3d::type::Failure> spreadOverCurves(scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width,
     const std::vector<std::uint32_t> & curves, std::size_t curveCount) {
     if (interpolation == scene::Interpolation::Constant) {
         return constant(values, width);
     }
     if (interpolation != scene::Interpolation::Uniform) {
-        throw std::invalid_argument(std::string("a ") + scene::name(interpolation) + " primvar on curves, which moya does not yet read");
+        return v3d::type::fail(std::string("a ") + scene::name(interpolation) + " primvar on curves, which moya does not yet read");
     }
-    expect(values, width, curveCount, interpolation);
+    if (const std::expected<void, v3d::type::Failure> fits = expect(values, width, curveCount, interpolation); !fits) {
+        return std::unexpected(fits.error());
+    }
     Spread out { .perPrimitive = 1, .values = {} };
     for (const std::uint32_t curve : curves) {
         append(out.values, values, width, curve);

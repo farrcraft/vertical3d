@@ -5,7 +5,10 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include <cstdint>
+#include <expected>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -45,10 +48,10 @@ struct Triangles {
  * @param points the mesh's P
  * @param vertices the count of each face's vertices
  * @param indices into points, face after face
- * @throws std::invalid_argument when a count is negative, the counts do not add up to the
- *         indices, or an index lies outside the points
+ * @return the triangles, or why the faces cannot be cut: a count is negative, the counts do not
+ *         add up to the indices, or an index lies outside the points
  **/
-Triangles triangulate(const std::vector<glm::vec3> & points, const std::vector<std::int32_t> & vertices,
+[[nodiscard]] std::expected<Triangles, v3d::type::Failure> triangulate(const std::vector<glm::vec3> & points, const std::vector<std::int32_t> & vertices,
     const std::vector<std::int32_t> & indices);
 
 };  // namespace v3d::moya::geometry

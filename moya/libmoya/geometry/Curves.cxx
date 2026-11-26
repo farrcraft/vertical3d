@@ -7,12 +7,14 @@
 
 #include <moya/libmoya/geometry/Segments.h>
 
+#include <api/type/Failure.h>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -81,18 +83,18 @@ Matrix toBezier(const std::string & basis) {
     return out;
 }
 
-/** How many segments a curve of a count of vertices has. Throws when they make none whole. **/
+/** How many segments a curve of a count of vertices has, or why they make none whole. **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the count, then the step
-std::size_t segmentsOf(std::int32_t count, bool cubic, std::uint32_t step, bool periodic) {
+std::expected<std::size_t, v3d::type::Failure> segmentsOf(std::int32_t count, bool cubic, std::uint32_t step, bool periodic) {
     const auto whole = static_cast<std::size_t>(std::max(count, 0));
     if (count < 2) {
-        throw std::invalid_argument("a curve of " + std::to_string(count) + " vertices has no segment");
+        return v3d::type::fail("a curve of " + std::to_string(count) + " vertices has no segment");
     }
     if (!cubic) {
         return periodic ? whole : whole - 1;
     }
     if (periodic ? whole % step != 0 : (whole < 4 || (whole - 4) % step != 0)) {
-        throw std::invalid_argument("a cubic curve of " + std::to_string(count) + " vertices does not make whole segments at a step of " +
+        return v3d::type::fail("a cubic curve of " + std::to_string(count) + " vertices does not make whole segments at a step of " +
             std::to_string(step));
     }
     return periodic ? whole / step : ((whole - 4) / step) + 1;
@@ -104,20 +106,21 @@ std::size_t varyingOf(std::size_t segments, bool periodic) {
 }
 
 /**
- * Whether a set of curves' widths are one per varying value rather than one per vertex. Throws
- * when the counts of vertices do not add up to the points, or the widths are of neither count.
+ * Whether a set of curves' widths are one per varying value rather than one per vertex. Counts of
+ * vertices that do not add up to the points, or widths of neither count, give why.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the counts of points, then of widths
-bool perVaryingValue(std::size_t points, std::size_t widths, const std::vector<std::int32_t> & vertices, std::size_t varying) {
+std::expected<bool, v3d::type::Failure> perVaryingValue(std::size_t points, std::size_t widths, const std::vector<std::int32_t> & vertices,
+    std::size_t varying) {
     std::size_t total = 0;
     for (const std::int32_t count : vertices) {
         total += static_cast<std::size_t>(count);
     }
     if (total != points) {
-        throw std::invalid_argument("its counts of vertices do not add up to its points");
+        return v3d::type::fail("its counts of vertices do not add up to its points");
     }
     if (widths != varying && widths != points) {
-        throw std::invalid_argument("its widths are neither one per vertex nor one per varying value");
+        return v3d::type::fail("its widths are neither one per vertex nor one per varying value");
     }
     return widths == varying;
 }
@@ -154,21 +157,10 @@ void appendCubic(const std::array<glm::dvec4, 4> & given, const Matrix & matrix,
     }
 }
 
-};  // namespace
-
-std::size_t varyingCount(const std::vector<std::int32_t> & vertices, bool cubic, const std::string & basis, bool periodic) {
-    const std::uint32_t step = stepOf(basis);
-    std::size_t out = 0;
-    for (const std::int32_t count : vertices) {
-        const std::size_t segments = segmentsOf(count, cubic, step, periodic);
-        out += cubic ? varyingOf(segments, periodic) : static_cast<std::size_t>(count);
-    }
-    return out;
-}
-
-Segments cut(const std::vector<glm::vec3> & points, const std::vector<float> & widths, const std::vector<std::int32_t> & vertices, bool cubic,
-    const std::string & basis, bool periodic) {
-    const bool perVarying = perVaryingValue(points.size(), widths.size(), vertices, varyingCount(vertices, cubic, basis, periodic));
+/** Curves whose counts were checked, cut into segments, with widths per varying value or not. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the points, then the widths
+Segments segmentsOf(const std::vector<glm::vec3> & points, const std::vector<float> & widths, const std::vector<std::int32_t> & vertices,
+    bool cubic, const std::string & basis, bool periodic, bool perVarying) {
     const std::uint32_t step = cubic ? stepOf(basis) : 1U;
     const std::size_t corners = cubic ? 4 : 2;
     const Matrix matrix = toBezier(basis);
@@ -177,7 +169,8 @@ Segments cut(const std::vector<glm::vec3> & points, const std::vector<float> & w
     std::size_t firstVarying = 0;
     for (std::size_t curve = 0; curve < vertices.size(); ++curve) {
         const auto count = static_cast<std::size_t>(vertices[curve]);
-        const std::size_t segments = segmentsOf(vertices[curve], cubic, step, periodic);
+        // every curve's segments were counted when the varying values were
+        const std::size_t segments = segmentsOf(vertices[curve], cubic, step, periodic).value_or(0);
         const std::size_t values = cubic ? varyingOf(segments, periodic) : count;
         for (std::size_t segment = 0; segment < segments; ++segment) {
             std::array<glm::dvec4, 4> given {};
@@ -201,6 +194,29 @@ Segments cut(const std::vector<glm::vec3> & points, const std::vector<float> & w
         firstVarying += values;
     }
     return out;
+}
+
+};  // namespace
+
+std::expected<std::size_t, v3d::type::Failure> varyingCount(const std::vector<std::int32_t> & vertices, bool cubic, const std::string & basis,
+    bool periodic) {
+    const std::uint32_t step = stepOf(basis);
+    std::size_t out = 0;
+    for (const std::int32_t count : vertices) {
+        const std::expected<std::size_t, v3d::type::Failure> segments = segmentsOf(count, cubic, step, periodic);
+        if (!segments) {
+            return std::unexpected(segments.error());
+        }
+        out += cubic ? varyingOf(*segments, periodic) : static_cast<std::size_t>(count);
+    }
+    return out;
+}
+
+std::expected<Segments, v3d::type::Failure> cut(const std::vector<glm::vec3> & points, const std::vector<float> & widths,
+    const std::vector<std::int32_t> & vertices, bool cubic, const std::string & basis, bool periodic) {
+    return varyingCount(vertices, cubic, basis, periodic)
+        .and_then([&](std::size_t varying) { return perVaryingValue(points.size(), widths.size(), vertices, varying); })
+        .transform([&](bool perVarying) { return segmentsOf(points, widths, vertices, cubic, basis, periodic, perVarying); });
 }
 
 };  // namespace v3d::moya::geometry

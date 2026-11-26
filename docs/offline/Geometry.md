@@ -20,7 +20,7 @@ the rays and the tests kernel code runs against it.
   sliver along a straight edge.
 - **A face whose edges cross** is cut as far as ears can be found, and what remains as a fan.
 - **A face of fewer than three vertices, or whose points cover no area, is dropped** and counted.
-- **Counts that do not fit are refused** with `std::invalid_argument`: a negative count, counts
+- **Counts that do not fit are returned as a failure** that says which: a negative count, counts
   that do not add up to the indices, or an index outside the points.
 
 ## Subdivision surfaces
@@ -61,10 +61,12 @@ points and every primvar is evaluated over them.
   interpolated linearly at the corners of its seams, as RI's facevaryinginterpolateboundary does
   by default, and smoothly elsewhere.
 - **A surface of no faces has no patches**, and is cut into nothing.
-- **What cannot be refined is refused** with `std::invalid_argument`. A face may have fewer than
+- **`Surface::validate()` says why a topology cannot be refined.** A face may have fewer than
   three vertices, or a Loop face more. The counts may not add up to the indices, an index or a
   tagged vertex may lie outside the points, the tags' counts may not match, or a hole may name no
-  face. Values of another count than their interpolation gives are refused too.
+  face. The constructor throws `std::invalid_argument` for what `validate()` refuses, so a caller
+  holding a scene's topology checks it first. Values of another count than their interpolation
+  gives throw too, and `count()` gives the count each interpolation takes.
 
 ## Tessellation and displacement
 
@@ -148,6 +150,6 @@ Background: [ADR-0209](../adr/offline/0209-offline-surfaces-are-tessellated-when
   them. A radius that the basis takes below zero is held at zero.
 - **The last segment of a curve that is not periodic closes it.** Every other segment shares its
   end with the next segment's start.
-- **Counts that do not fit are refused** with `std::invalid_argument`. A curve may have fewer
+- **Counts that do not fit are returned as a failure** that says which. A curve may have fewer
   than two vertices, or vertices that make no whole segments. The counts may not add up to the
   points, or the widths may be of neither count.

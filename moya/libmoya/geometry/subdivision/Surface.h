@@ -9,8 +9,11 @@
 #include <moya/libmoya/geometry/subdivision/Topology.h>
 #include <moya/libmoya/scene/Declaration.h>
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <vector>
 
@@ -35,12 +38,21 @@ class Patches;
 class Surface final {
  public:
     /**
+     * Why OpenSubdiv cannot refine a topology, or nothing when it can. It refuses a face of fewer
+     * than three vertices, or a Loop face of more. It refuses counts that do not add up to the
+     * indices, and an index outside the points. It refuses tags whose counts do not match, and a
+     * hole that names no face.
+     **/
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> validate(const Topology & topology);
+
+    /**
      * The surface of a topology, which may have no faces. Throws std::invalid_argument for what
-     * OpenSubdiv cannot refine: a face of fewer than three vertices, or a Loop face of more. It
-     * throws for counts that do not add up to the indices, and an index outside the points. It
-     * throws for tags whose counts do not match, and a hole that names no face.
+     * validate() refuses, which a caller holding a file's topology checks first.
      **/
     explicit Surface(const Topology & topology);
+
+    /** How many values a primvar of an interpolation gives this surface. **/
+    std::size_t count(scene::Interpolation interpolation) const;
 
     /** How many pieces an edge is cut into, from points along it on the limit surface. **/
     typedef std::function<std::size_t(const std::vector<glm::vec3> & along)> Measure;

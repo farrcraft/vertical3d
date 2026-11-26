@@ -248,9 +248,9 @@ world into a `geometry::Prototypes`, each in its own space, with the instances t
   - an instance that would be deeper in a chain than a hit records. It is still held where a
     shorter chain reaches it, and each traversal leaves it out where it is too deep.
   - an instance of a subdivision surface that cannot be refined, for the reasons
-    `geometry::subdivision::Surface()` refuses it.
+    `geometry::subdivision::Surface::validate()` gives.
   - an instance of curves that cannot be cut into segments, for the reasons `geometry::cut()`
-    refuses them.
+    gives.
   - an instance of a mesh whose faces cannot be cut: a negative count of vertices, counts that
     do not add up to the indices, or an index outside the points.
 

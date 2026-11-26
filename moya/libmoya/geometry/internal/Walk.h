@@ -24,8 +24,11 @@
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/volume/Grid.h>
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <optional>
@@ -198,7 +201,7 @@ class Walk final {
      * left out.
      **/
     void addPrimvars(const scene::Handle & handle, Geometry & geometry,
-        const std::function<Spread(scene::Interpolation, const std::vector<float> &, std::size_t)> & spread);
+        const std::function<std::expected<Spread, v3d::type::Failure>(scene::Interpolation, const std::vector<float> &, std::size_t)> & spread);
 
     /** Appends one primvar of a geometry, already spread. **/
     void addPrimvar(Geometry & geometry, std::uint32_t name, std::uint32_t components, const Spread & spread, const std::optional<std::string> & space);

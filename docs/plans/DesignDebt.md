@@ -663,6 +663,13 @@ each. A width `widthAllowed()` refuses still throws, and RIB's `MakeTexture` now
 and logs it, as moya's `--maketexture` does. The textures a render reads log an image that cannot
 be made or opened with the reason, and give its node's default, as before.
 
+geometry is done: `triangulate()`, `varyingCount()` and `cut()` return `std::expected`, and
+so do the spreads of a primvar over each kind of primitive. `subdivision::Surface::validate()`
+says why OpenSubdiv cannot refine a topology, and the constructor throws for what it refuses, as
+animation's constructors do. The walk reports each refusal and leaves the primitive or primvar
+out, as it did, without catching a throw. film reports no failure on good use: each of its throws
+is a check of its caller, since the RIB reader refuses a filter width before the scene holds it.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

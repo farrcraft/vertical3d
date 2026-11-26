@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/geometry/Triangulate.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shear.h>
 #include <moya/libmoya/kernel/geometry/primitive/Triangle.h>
@@ -12,6 +13,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <string>
+#include <utility>
 #include <stdexcept>
 #include <vector>
 
@@ -62,7 +66,9 @@ BOOST_AUTO_TEST_CASE(moya_triangulate_a_concave_face_is_cut_inside_itself_test) 
     for (std::size_t i = 0; i < points.size(); ++i) {
         indices.push_back(static_cast<std::int32_t>(i));
     }
-    const geometry::Triangles triangles = geometry::triangulate(points, { static_cast<std::int32_t>(points.size()) }, indices);
+    const std::expected<geometry::Triangles, v3d::type::Failure> trianglesMade = geometry::triangulate(points, { static_cast<std::int32_t>(points.size()) }, indices);
+    BOOST_TEST_REQUIRE(trianglesMade.has_value());
+    const geometry::Triangles & triangles = *trianglesMade;
     BOOST_TEST(triangles.faces.size() == points.size() - 2);
     float total = 0.0F;
     for (std::size_t t = 0; t < triangles.faces.size(); ++t) {
@@ -89,7 +95,9 @@ BOOST_AUTO_TEST_CASE(moya_triangulate_a_triangle_keeps_its_face_winding_test) {
     for (std::size_t i = points.size(); i > 0; --i) {
         indices.push_back(static_cast<std::int32_t>(i - 1));
     }
-    const geometry::Triangles triangles = geometry::triangulate(points, { static_cast<std::int32_t>(points.size()) }, indices);
+    const std::expected<geometry::Triangles, v3d::type::Failure> trianglesMade = geometry::triangulate(points, { static_cast<std::int32_t>(points.size()) }, indices);
+    BOOST_TEST_REQUIRE(trianglesMade.has_value());
+    const geometry::Triangles & triangles = *trianglesMade;
     BOOST_TEST(triangles.faces.size() == points.size() - 2);
     float total = 0.0F;
     for (std::size_t t = 0; t < triangles.faces.size(); ++t) {
@@ -112,7 +120,9 @@ BOOST_AUTO_TEST_CASE(moya_triangulate_a_hit_on_any_triangle_of_a_face_names_the_
         { 4.0F, 0.0F, -1.0F }, { 5.0F, 0.0F, -1.0F }, { 5.5F, 0.6F, -1.0F }, { 4.5F, 1.0F, -1.0F }, { 3.6F, 0.6F, -1.0F } };
     const std::vector<std::int32_t> vertices { 3, 4, 5 };
     const std::vector<std::int32_t> indices { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
-    const geometry::Triangles triangles = geometry::triangulate(points, vertices, indices);
+    const std::expected<geometry::Triangles, v3d::type::Failure> trianglesMade = geometry::triangulate(points, vertices, indices);
+    BOOST_TEST_REQUIRE(trianglesMade.has_value());
+    const geometry::Triangles & triangles = *trianglesMade;
     BOOST_TEST(triangles.faces.size() == 6U);
 
     const std::vector<float> xs { 0.5F, 2.2F, 2.8F, 4.0F, 4.5F, 5.2F };
@@ -149,7 +159,9 @@ BOOST_AUTO_TEST_CASE(moya_triangulate_a_face_that_covers_no_area_is_dropped_test
     // two vertices, three in a line, four in a line, and one good triangle
     const std::vector<std::int32_t> vertices { 2, 3, 4, 3 };
     const std::vector<std::int32_t> indices { 0, 1, 0, 1, 2, 0, 1, 2, 1, 0, 1, 3 };
-    const geometry::Triangles triangles = geometry::triangulate(points, vertices, indices);
+    const std::expected<geometry::Triangles, v3d::type::Failure> trianglesMade = geometry::triangulate(points, vertices, indices);
+    BOOST_TEST_REQUIRE(trianglesMade.has_value());
+    const geometry::Triangles & triangles = *trianglesMade;
     BOOST_TEST(triangles.dropped == 3U);
     BOOST_TEST(triangles.faces.size() == 1U);
     BOOST_TEST(triangles.faces[0] == 3U);
@@ -159,17 +171,34 @@ BOOST_AUTO_TEST_CASE(moya_triangulate_a_face_that_covers_no_area_is_dropped_test
 BOOST_AUTO_TEST_CASE(moya_triangulate_a_corner_in_line_adds_no_triangle_test) {
     const std::vector<glm::vec3> points { { 0.0F, 0.0F, 0.0F }, { 1.0F, 0.0F, 0.0F }, { 2.0F, 0.0F, 0.0F },
         { 2.0F, 1.0F, 0.0F }, { 0.0F, 1.0F, 0.0F } };
-    const geometry::Triangles triangles = geometry::triangulate(points, { 5 }, { 0, 1, 2, 3, 4 });
+    const std::expected<geometry::Triangles, v3d::type::Failure> trianglesMade = geometry::triangulate(points, { 5 }, { 0, 1, 2, 3, 4 });
+    BOOST_TEST_REQUIRE(trianglesMade.has_value());
+    const geometry::Triangles & triangles = *trianglesMade;
     BOOST_TEST(triangles.faces.size() == 2U);
     BOOST_TEST(triangles.dropped == 0U);
 }
 
+// counts that do not fit give why the faces cannot be cut
+BOOST_AUTO_TEST_CASE(moya_triangulate_says_why_counts_do_not_fit_test) {
+    const std::vector<glm::vec3> points { { 0.0F, 0.0F, 0.0F }, { 1.0F, 0.0F, 0.0F }, { 0.0F, 1.0F, 0.0F } };
+    const std::vector<std::pair<std::expected<geometry::Triangles, v3d::type::Failure>, std::string>> refused {
+        { geometry::triangulate(points, { 4 }, { 0, 1, 2 }), "the faces' vertices count more than the 3 indices" },
+        { geometry::triangulate(points, { 3 }, { 0, 1, 2, 0 }), "the faces' vertices count 3 of the 4 indices" },
+        { geometry::triangulate(points, { 3 }, { 0, 1, 3 }), "index 3 lies outside the 3 points" },
+        { geometry::triangulate(points, { -1 }, {}), "face 0 has a negative count of vertices" },
+    };
+    for (const auto & [cut, reason] : refused) {
+        BOOST_TEST_REQUIRE(!cut.has_value());
+        BOOST_TEST(cut.error().reason == reason);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(moya_triangulate_counts_that_do_not_fit_are_refused_test) {
     const std::vector<glm::vec3> points { { 0.0F, 0.0F, 0.0F }, { 1.0F, 0.0F, 0.0F }, { 0.0F, 1.0F, 0.0F } };
-    BOOST_CHECK_THROW(geometry::triangulate(points, { 4 }, { 0, 1, 2 }), std::invalid_argument);
-    BOOST_CHECK_THROW(geometry::triangulate(points, { 3 }, { 0, 1, 2, 0 }), std::invalid_argument);
-    BOOST_CHECK_THROW(geometry::triangulate(points, { 3 }, { 0, 1, 3 }), std::invalid_argument);
-    BOOST_CHECK_THROW(geometry::triangulate(points, { -1 }, {}), std::invalid_argument);
+    BOOST_TEST(!geometry::triangulate(points, { 4 }, { 0, 1, 2 }).has_value());
+    BOOST_TEST(!geometry::triangulate(points, { 3 }, { 0, 1, 2, 0 }).has_value());
+    BOOST_TEST(!geometry::triangulate(points, { 3 }, { 0, 1, 3 }).has_value());
+    BOOST_TEST(!geometry::triangulate(points, { -1 }, {}).has_value());
 }
 
 };  // namespace

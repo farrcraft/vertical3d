@@ -5,10 +5,12 @@
 
 #include <moya/libmoya/geometry/Triangulate.h>
 
+#include <api/type/Failure.h>
+
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <stdexcept>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -150,24 +152,24 @@ void clip(const std::vector<glm::vec2> & plane, std::uint32_t first, std::uint32
 
 };  // namespace
 
-Triangles triangulate(const std::vector<glm::vec3> & points, const std::vector<std::int32_t> & vertices,
+std::expected<Triangles, v3d::type::Failure> triangulate(const std::vector<glm::vec3> & points, const std::vector<std::int32_t> & vertices,
     const std::vector<std::int32_t> & indices) {
     Triangles out;
     std::size_t first = 0;
     for (std::size_t face = 0; face < vertices.size(); ++face) {
         if (vertices[face] < 0) {
-            throw std::invalid_argument("face " + std::to_string(face) + " has a negative count of vertices");
+            return v3d::type::fail("face " + std::to_string(face) + " has a negative count of vertices");
         }
         const auto count = static_cast<std::size_t>(vertices[face]);
         if (first + count > indices.size()) {
-            throw std::invalid_argument("the faces' vertices count more than the " + std::to_string(indices.size()) + " indices");
+            return v3d::type::fail("the faces' vertices count more than the " + std::to_string(indices.size()) + " indices");
         }
         std::vector<glm::vec3> corners;
         corners.reserve(count);
         for (std::size_t i = 0; i < count; ++i) {
             const std::int32_t index = indices[first + i];
             if (index < 0 || static_cast<std::size_t>(index) >= points.size()) {
-                throw std::invalid_argument("index " + std::to_string(index) + " lies outside the " + std::to_string(points.size()) + " points");
+                return v3d::type::fail("index " + std::to_string(index) + " lies outside the " + std::to_string(points.size()) + " points");
             }
             corners.push_back(points[static_cast<std::size_t>(index)]);
         }
@@ -189,7 +191,7 @@ Triangles triangulate(const std::vector<glm::vec3> & points, const std::vector<s
         first += count;
     }
     if (first != indices.size()) {
-        throw std::invalid_argument("the faces' vertices count " + std::to_string(first) + " of the " + std::to_string(indices.size()) + " indices");
+        return v3d::type::fail("the faces' vertices count " + std::to_string(first) + " of the " + std::to_string(indices.size()) + " indices");
     }
     return out;
 }

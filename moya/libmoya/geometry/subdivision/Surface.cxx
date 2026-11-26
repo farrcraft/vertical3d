@@ -22,10 +22,13 @@
 #include <opensubdiv/sdc/options.h>
 #include <opensubdiv/sdc/types.h>
 
+#include <api/type/Failure.h>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -51,52 +54,6 @@ constexpr unsigned int kIsolation = 6;
 /** The most points one of OpenSubdiv's patches weighs: a Gregory basis patch's. **/
 constexpr std::size_t kMostPatchPoints = 20;
 
-/** Throws std::invalid_argument when a vertex is outside the points. **/
-void checkVertex(std::int32_t vertex, std::uint32_t points) {
-    if (vertex < 0 || static_cast<std::uint32_t>(vertex) >= points) {
-        throw std::invalid_argument("vertex " + std::to_string(vertex) + " lies outside its " + std::to_string(points) + " points");
-    }
-}
-
-/** Throws std::invalid_argument for a topology OpenSubdiv cannot refine, as Surface() lists. **/
-void check(const Topology & topology) {
-    std::size_t total = 0;
-    for (const std::int32_t count : topology.vertices) {
-        if (count < 3) {
-            throw std::invalid_argument("a face of " + std::to_string(count) + " vertices is not a surface");
-        }
-        if (topology.scheme == Scheme::Loop && count != 3) {
-            throw std::invalid_argument("a Loop surface's faces are triangles, and one has " + std::to_string(count) + " vertices");
-        }
-        total += static_cast<std::size_t>(count);
-    }
-    if (total != topology.indices.size()) {
-        throw std::invalid_argument("its counts of vertices do not add up to its indices");
-    }
-    std::size_t creased = 0;
-    for (const std::int32_t length : topology.creaseLengths) {
-        if (length < 2) {
-            throw std::invalid_argument("a crease of " + std::to_string(length) + " vertices has no edge");
-        }
-        creased += static_cast<std::size_t>(length);
-    }
-    if (creased != topology.creases.size() || topology.creaseSharpness.size() != topology.creaseLengths.size()) {
-        throw std::invalid_argument("its crease lengths and sharpnesses do not match its creases");
-    }
-    if (topology.corners.size() != topology.cornerSharpness.size()) {
-        throw std::invalid_argument("its corners and their sharpnesses do not match");
-    }
-    for (const std::vector<std::int32_t> * vertices : { &topology.indices, &topology.creases, &topology.corners }) {
-        for (const std::int32_t vertex : *vertices) {
-            checkVertex(vertex, topology.points);
-        }
-    }
-    for (const std::int32_t hole : topology.holes) {
-        if (hole < 0 || static_cast<std::size_t>(hole) >= topology.vertices.size()) {
-            throw std::invalid_argument("hole " + std::to_string(hole) + " names no face");
-        }
-    }
-}
 
 sdc::SchemeType schemeOf(Scheme scheme) {
     switch (scheme) {
@@ -306,8 +263,52 @@ void checkPoints(const std::vector<float> & points, const Topology & topology) {
 
 };  // namespace
 
+std::expected<void, v3d::type::Failure> Surface::validate(const Topology & topology) {
+    std::size_t total = 0;
+    for (const std::int32_t count : topology.vertices) {
+        if (count < 3) {
+            return v3d::type::fail("a face of " + std::to_string(count) + " vertices is not a surface");
+        }
+        if (topology.scheme == Scheme::Loop && count != 3) {
+            return v3d::type::fail("a Loop surface's faces are triangles, and one has " + std::to_string(count) + " vertices");
+        }
+        total += static_cast<std::size_t>(count);
+    }
+    if (total != topology.indices.size()) {
+        return v3d::type::fail("its counts of vertices do not add up to its indices");
+    }
+    std::size_t creased = 0;
+    for (const std::int32_t length : topology.creaseLengths) {
+        if (length < 2) {
+            return v3d::type::fail("a crease of " + std::to_string(length) + " vertices has no edge");
+        }
+        creased += static_cast<std::size_t>(length);
+    }
+    if (creased != topology.creases.size() || topology.creaseSharpness.size() != topology.creaseLengths.size()) {
+        return v3d::type::fail("its crease lengths and sharpnesses do not match its creases");
+    }
+    if (topology.corners.size() != topology.cornerSharpness.size()) {
+        return v3d::type::fail("its corners and their sharpnesses do not match");
+    }
+    for (const std::vector<std::int32_t> * vertices : { &topology.indices, &topology.creases, &topology.corners }) {
+        for (const std::int32_t vertex : *vertices) {
+            if (vertex < 0 || static_cast<std::uint32_t>(vertex) >= topology.points) {
+                return v3d::type::fail("vertex " + std::to_string(vertex) + " lies outside its " + std::to_string(topology.points) + " points");
+            }
+        }
+    }
+    for (const std::int32_t hole : topology.holes) {
+        if (hole < 0 || static_cast<std::size_t>(hole) >= topology.vertices.size()) {
+            return v3d::type::fail("hole " + std::to_string(hole) + " names no face");
+        }
+    }
+    return {};
+}
+
 Surface::Surface(const Topology & topology) : topology_(topology) {
-    check(topology_);
+    if (const std::expected<void, v3d::type::Failure> valid = validate(topology_); !valid) {
+        throw std::invalid_argument(valid.error().reason);
+    }
     // a surface of no faces has no patches, and OpenSubdiv is not asked to refine it
     if (!topology_.vertices.empty()) {
         patches_ = patchesOf(topology_, {}, 0);
@@ -396,16 +397,24 @@ std::vector<float> Surface::normals(const std::vector<float> & points, const Tes
     return out;
 }
 
+std::size_t Surface::count(scene::Interpolation interpolation) const {
+    switch (interpolation) {
+        case scene::Interpolation::Constant:
+            return 1;
+        case scene::Interpolation::Uniform:
+            return topology_.vertices.size();
+        case scene::Interpolation::FaceVarying:
+            return topology_.indices.size();
+        case scene::Interpolation::Varying:
+        case scene::Interpolation::Vertex:
+            break;
+    }
+    return topology_.points;
+}
+
 std::vector<float> Surface::at(const std::vector<float> & values, std::size_t width, scene::Interpolation interpolation,
     const Tessellation & tessellation) const {
-    std::size_t count = topology_.points;
-    if (interpolation == scene::Interpolation::Constant) {
-        count = 1;
-    } else if (interpolation == scene::Interpolation::Uniform) {
-        count = topology_.vertices.size();
-    } else if (interpolation == scene::Interpolation::FaceVarying) {
-        count = topology_.indices.size();
-    }
+    const std::size_t count = this->count(interpolation);
     if (width == 0 || values.size() != count * width) {
         throw std::invalid_argument("a primvar of " + std::to_string(values.size()) + " floats is not " + std::to_string(count) + " values");
     }

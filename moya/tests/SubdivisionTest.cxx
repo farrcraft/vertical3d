@@ -6,6 +6,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/geometry/Flat.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/subdivision/Surface.h>
@@ -27,6 +28,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -289,6 +291,30 @@ BOOST_AUTO_TEST_CASE(moya_subdivision_varying_uniform_and_constant_values_test) 
     BOOST_TEST((uniform == std::vector<float> { 14.0F, 14.0F, 10.0F }));
     BOOST_TEST((surface.at({ 7.0F }, 1, Interpolation::Constant, places) == std::vector<float> { 7.0F, 7.0F, 7.0F }));
     BOOST_CHECK_THROW(surface.at({ 1.0F, 2.0F }, 1, Interpolation::Vertex, places), std::invalid_argument);
+}
+
+// validate() says why OpenSubdiv cannot refine a topology, and admits one it can
+BOOST_AUTO_TEST_CASE(moya_subdivision_validate_says_why_a_topology_cannot_be_refined_test) {
+    BOOST_TEST(geometry::subdivision::Surface::validate(cube()).has_value());
+    geometry::subdivision::Topology edge = cube();
+    edge.vertices = { 2, 4, 4, 4, 4, 4, 2 };
+    geometry::subdivision::Topology quads = cube();
+    quads.scheme = geometry::subdivision::Scheme::Loop;
+    geometry::subdivision::Topology outside = cube();
+    outside.indices[3] = 8;
+    geometry::subdivision::Topology holed = cube();
+    holed.holes = { 6 };
+    const std::vector<std::pair<geometry::subdivision::Topology, std::string>> refused {
+        { edge, "a face of 2 vertices is not a surface" },
+        { quads, "a Loop surface's faces are triangles, and one has 4 vertices" },
+        { outside, "vertex 8 lies outside its 8 points" },
+        { holed, "hole 6 names no face" },
+    };
+    for (const auto & [topology, reason] : refused) {
+        const std::expected<void, v3d::type::Failure> valid = geometry::subdivision::Surface::validate(topology);
+        BOOST_TEST_REQUIRE(!valid.has_value());
+        BOOST_TEST(valid.error().reason == reason);
+    }
 }
 
 // a topology OpenSubdiv cannot refine is refused, and the scene's subdivision is left out and

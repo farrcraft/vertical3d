@@ -7,8 +7,11 @@
 
 #include <moya/libmoya/geometry/Segments.h>
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -26,10 +29,10 @@ namespace v3d::moya::geometry {
  * vertices from there reach, and a periodic one wraps back to its first vertices. The bezier
  * basis steps by 3, b-spline and catmull-rom by 1, hermite by 2, and power by 4.
  *
- * Throws std::invalid_argument for a curve of fewer than two vertices, or whose vertices do not
- * make whole segments.
+ * A curve of fewer than two vertices, or whose vertices do not make whole segments, gives why
+ * the curves cannot be cut.
  **/
-std::size_t varyingCount(const std::vector<std::int32_t> & vertices, bool cubic, const std::string & basis, bool periodic);
+[[nodiscard]] std::expected<std::size_t, v3d::type::Failure> varyingCount(const std::vector<std::int32_t> & vertices, bool cubic, const std::string & basis, bool periodic);
 
 /**
  * A set of curves cut into segments, a cubic curve's converted exactly to Bézier segments from
@@ -41,10 +44,10 @@ std::size_t varyingCount(const std::vector<std::int32_t> & vertices, bool cubic,
  * as RI declares them. A radius that the basis takes below zero is held at zero. The last
  * segment of a curve that is not periodic closes it.
  *
- * Throws std::invalid_argument for the reasons varyingCount() does, for counts of vertices that
- * do not add up to the points, and for widths of neither count.
+ * Curves that cannot be cut give why: for the reasons varyingCount() gives, for counts of
+ * vertices that do not add up to the points, or for widths of neither count.
  **/
-Segments cut(const std::vector<glm::vec3> & points, const std::vector<float> & widths, const std::vector<std::int32_t> & vertices, bool cubic,
-    const std::string & basis, bool periodic);
+[[nodiscard]] std::expected<Segments, v3d::type::Failure> cut(const std::vector<glm::vec3> & points, const std::vector<float> & widths,
+    const std::vector<std::int32_t> & vertices, bool cubic, const std::string & basis, bool periodic);
 
 };  // namespace v3d::moya::geometry

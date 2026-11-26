@@ -9,6 +9,7 @@
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuLibrary.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/geometry/Curves.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/Segments.h>
@@ -40,6 +41,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -229,7 +231,9 @@ geometry::Prototypes placedOnce(scene::Scene & scene, const std::vector<scene::H
 BOOST_AUTO_TEST_CASE(moya_curves_each_basis_converts_to_the_bezier_segment_it_describes_test) {
     const std::vector<glm::vec3> bezier = archLine();
     for (const std::string & basis : bases()) {
-        const geometry::Segments segments = geometry::cut(inBasis(basis, bezier), { 0.2F, 0.4F }, { 4 }, true, basis, false);
+        const std::expected<geometry::Segments, v3d::type::Failure> segmentsMade = geometry::cut(inBasis(basis, bezier), { 0.2F, 0.4F }, { 4 }, true, basis, false);
+        BOOST_TEST_REQUIRE(segmentsMade.has_value());
+        const geometry::Segments & segments = *segmentsMade;
         BOOST_REQUIRE_MESSAGE(segments.controls.size() == 4U, basis);
         float off = 0.0F;
         for (std::size_t control = 0; control < 4; ++control) {
@@ -244,43 +248,68 @@ BOOST_AUTO_TEST_CASE(moya_curves_each_basis_converts_to_the_bezier_segment_it_de
 // a curve has as many segments as RI gives it, and as many varying values. A periodic curve
 // closes on itself, and counts that make no whole segments are refused
 BOOST_AUTO_TEST_CASE(moya_curves_a_curve_has_the_segments_ri_gives_it_test) {
-    BOOST_TEST(geometry::varyingCount({ 7, 4 }, true, "bezier", false) == 5U);
-    BOOST_TEST(geometry::varyingCount({ 6 }, true, "b-spline", false) == 4U);
-    BOOST_TEST(geometry::varyingCount({ 6 }, true, "b-spline", true) == 6U);
-    BOOST_TEST(geometry::varyingCount({ 6 }, true, "hermite", true) == 3U);
-    BOOST_TEST(geometry::varyingCount({ 3, 2 }, false, "bezier", true) == 5U);
-    BOOST_CHECK_THROW(geometry::varyingCount({ 6 }, true, "bezier", false), std::invalid_argument);
-    BOOST_CHECK_THROW(geometry::varyingCount({ 5 }, true, "hermite", true), std::invalid_argument);
-    BOOST_CHECK_THROW(geometry::varyingCount({ 1 }, false, "bezier", false), std::invalid_argument);
+    BOOST_TEST(geometry::varyingCount({ 7, 4 }, true, "bezier", false).value_or(0) == 5U);
+    BOOST_TEST(geometry::varyingCount({ 6 }, true, "b-spline", false).value_or(0) == 4U);
+    BOOST_TEST(geometry::varyingCount({ 6 }, true, "b-spline", true).value_or(0) == 6U);
+    BOOST_TEST(geometry::varyingCount({ 6 }, true, "hermite", true).value_or(0) == 3U);
+    BOOST_TEST(geometry::varyingCount({ 3, 2 }, false, "bezier", true).value_or(0) == 5U);
+    BOOST_TEST(!geometry::varyingCount({ 6 }, true, "bezier", false).has_value());
+    BOOST_TEST(!geometry::varyingCount({ 5 }, true, "hermite", true).has_value());
+    BOOST_TEST(!geometry::varyingCount({ 1 }, false, "bezier", false).has_value());
 
     std::vector<glm::vec3> ring;
     ring.reserve(6);
     for (int vertex = 0; vertex < 6; ++vertex) {
         ring.emplace_back(std::cos(static_cast<float>(vertex)), std::sin(static_cast<float>(vertex)), 0.0F);
     }
-    const geometry::Segments closed = geometry::cut(ring, std::vector<float>(6, 0.1F), { 6 }, true, "b-spline", true);
+    const std::expected<geometry::Segments, v3d::type::Failure> closedMade = geometry::cut(ring, std::vector<float>(6, 0.1F), { 6 }, true, "b-spline", true);
+    BOOST_TEST_REQUIRE(closedMade.has_value());
+    const geometry::Segments & closed = *closedMade;
     BOOST_REQUIRE(closed.controls.size() == 24U);
     BOOST_TEST(glm::length(closed.controls[23] - closed.controls[0]) < 1.0e-5F);
 
-    const geometry::Segments lines = geometry::cut({ glm::vec3(0.0F), glm::vec3(1.0F), glm::vec3(2.0F), glm::vec3(5.0F), glm::vec3(6.0F) },
+    const std::expected<geometry::Segments, v3d::type::Failure> linesMade = geometry::cut({ glm::vec3(0.0F), glm::vec3(1.0F), glm::vec3(2.0F), glm::vec3(5.0F), glm::vec3(6.0F) },
         { 1.0F, 1.0F, 1.0F, 1.0F, 1.0F }, { 3, 2 }, false, "bezier", false);
+    BOOST_TEST_REQUIRE(linesMade.has_value());
+    const geometry::Segments & lines = *linesMade;
     BOOST_TEST((lines.curves == std::vector<std::uint32_t> { 0, 0, 1 }));
     BOOST_TEST(lines.controls.size() == 6U);
-    BOOST_CHECK_THROW(geometry::cut(ring, { 0.1F }, { 6 }, true, "b-spline", true), std::invalid_argument);
-    BOOST_CHECK_THROW(geometry::cut(ring, std::vector<float>(6, 0.1F), { 5 }, true, "b-spline", true), std::invalid_argument);
+    BOOST_TEST(!geometry::cut(ring, { 0.1F }, { 6 }, true, "b-spline", true).has_value());
+    BOOST_TEST(!geometry::cut(ring, std::vector<float>(6, 0.1F), { 5 }, true, "b-spline", true).has_value());
+}
+
+// curves that cannot be cut give why
+BOOST_AUTO_TEST_CASE(moya_curves_say_why_they_cannot_be_cut_test) {
+    const std::expected<std::size_t, v3d::type::Failure> whole = geometry::varyingCount({ 6 }, true, "bezier", false);
+    BOOST_TEST_REQUIRE(!whole.has_value());
+    BOOST_TEST(whole.error().reason == "a cubic curve of 6 vertices does not make whole segments at a step of 3");
+    const std::expected<std::size_t, v3d::type::Failure> single = geometry::varyingCount({ 1 }, false, "bezier", false);
+    BOOST_TEST_REQUIRE(!single.has_value());
+    BOOST_TEST(single.error().reason == "a curve of 1 vertices has no segment");
+    const std::vector<glm::vec3> points(4, glm::vec3(0.0F));
+    const std::expected<geometry::Segments, v3d::type::Failure> narrow = geometry::cut(points, { 0.1F }, { 4 }, true, "bezier", false);
+    BOOST_TEST_REQUIRE(!narrow.has_value());
+    BOOST_TEST(narrow.error().reason == "its widths are neither one per vertex nor one per varying value");
+    const std::expected<geometry::Segments, v3d::type::Failure> more = geometry::cut(points, std::vector<float>(5, 0.1F), { 5 }, false, "bezier", false);
+    BOOST_TEST_REQUIRE(!more.has_value());
+    BOOST_TEST(more.error().reason == "its counts of vertices do not add up to its points");
 }
 
 // a width at each vertex is converted by the basis as the points are, so equal widths on a
 // b-spline give one radius all along it
 BOOST_AUTO_TEST_CASE(moya_curves_a_width_at_each_vertex_follows_the_basis_test) {
     const std::vector<glm::vec3> points { { 0.0F, 0.0F, 0.0F }, { 1.0F, 1.0F, 0.0F }, { 2.0F, 0.0F, 0.0F }, { 3.0F, 1.0F, 0.0F }, { 4.0F, 0.0F, 0.0F } };
-    const geometry::Segments even = geometry::cut(points, std::vector<float>(5, 0.5F), { 5 }, true, "b-spline", false);
+    const std::expected<geometry::Segments, v3d::type::Failure> evenMade = geometry::cut(points, std::vector<float>(5, 0.5F), { 5 }, true, "b-spline", false);
+    BOOST_TEST_REQUIRE(evenMade.has_value());
+    const geometry::Segments & even = *evenMade;
     BOOST_REQUIRE(even.controls.size() == 8U);
     for (const glm::vec4 & control : even.controls) {
         BOOST_TEST(std::fabs(control.w - 0.25F) < 1.0e-6F);
     }
     // a b-spline's ends lie a sixth of the way along from its outer vertices, its widths too
-    const geometry::Segments rising = geometry::cut(points, { 0.0F, 0.6F, 1.2F, 1.8F, 2.4F }, { 5 }, true, "b-spline", false);
+    const std::expected<geometry::Segments, v3d::type::Failure> risingMade = geometry::cut(points, { 0.0F, 0.6F, 1.2F, 1.8F, 2.4F }, { 5 }, true, "b-spline", false);
+    BOOST_TEST_REQUIRE(risingMade.has_value());
+    const geometry::Segments & rising = *risingMade;
     BOOST_TEST(std::fabs(rising.controls[0].w - 0.3F) < 1.0e-6F);
     BOOST_TEST(std::fabs(rising.controls[7].w - 0.9F) < 1.0e-6F);
 }

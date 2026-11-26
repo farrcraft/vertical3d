@@ -6,6 +6,7 @@
 #include <moya/libmoya/geometry/internal/Walk.h>
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/camera/Camera.h>
 #include <moya/libmoya/geometry/Cache.h>
 #include <moya/libmoya/geometry/Curves.h>
@@ -47,6 +48,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <limits>
 #include <map>
@@ -554,13 +556,12 @@ std::optional<std::uint32_t> Walk::mesh(const scene::Handle & handle) {
         points.push_back(firstSample.triple(i));
     }
     const std::vector<std::int32_t> & indices = scene_.value(handle, "indices").integerArray();
-    Triangles triangles;
-    try {
-        triangles = triangulate(points, scene_.value(handle, "vertices").integerArray(), indices);
-    } catch (const std::invalid_argument & refused) {
-        report("mesh " + scene_.name(handle) + " is left out, because " + refused.what());
+    const std::expected<Triangles, v3d::type::Failure> cut = triangulate(points, scene_.value(handle, "vertices").integerArray(), indices);
+    if (!cut) {
+        report("mesh " + scene_.name(handle) + " is left out, because " + cut.error().reason);
         return std::nullopt;
     }
+    const Triangles & triangles = *cut;
     if (triangles.dropped > 0) {
         report("mesh " + scene_.name(handle) + " has " + std::to_string(triangles.dropped) + " faces that cover no area");
     }
@@ -655,13 +656,13 @@ std::optional<std::uint32_t> Walk::subdivision(const scene::Handle & handle) {
             surface = held->second.surface;
         }
     }
-    try {
-        if (!surface) {
-            surface.emplace(topologyOf(scene_, handle, static_cast<std::uint32_t>(count)));
+    if (!surface) {
+        const subdivision::Topology topology = topologyOf(scene_, handle, static_cast<std::uint32_t>(count));
+        if (const std::expected<void, v3d::type::Failure> valid = subdivision::Surface::validate(topology); !valid) {
+            report("subdivision " + scene_.name(handle) + " is left out, because " + valid.error().reason);
+            return std::nullopt;
         }
-    } catch (const std::invalid_argument & refused) {
-        report("subdivision " + scene_.name(handle) + " is left out, because " + refused.what());
-        return std::nullopt;
+        surface.emplace(topology);
     }
     const auto index = static_cast<std::uint32_t>(prototypes_.geometries.size());
     prototypes_.geometries.emplace_back().id = handle.index;
@@ -830,13 +831,12 @@ std::optional<std::uint32_t> Walk::curves(const scene::Handle & handle) {
     const bool periodic = scene_.value(handle, "wrap").stringArray().front() == "periodic";
     const bool flat = scene_.value(handle, "profile").stringArray().front() == "flat";
     const std::size_t count = positions.values.front().size();
-    std::size_t varying = 0;
-    try {
-        varying = varyingCount(vertices, cubic, basis, periodic);
-    } catch (const std::invalid_argument & refused) {
-        report("curves " + scene_.name(handle) + " is left out, because " + refused.what());
+    const std::expected<std::size_t, v3d::type::Failure> counted = varyingCount(vertices, cubic, basis, periodic);
+    if (!counted) {
+        report("curves " + scene_.name(handle) + " is left out, because " + counted.error().reason);
         return std::nullopt;
     }
+    const std::size_t varying = *counted;
     // a width for each varying value or each vertex at each sample, or the one constant width
     const std::size_t given = widths.values.front().floatArray().size();
     const bool constant = given != varying && given != count;
@@ -852,25 +852,25 @@ std::optional<std::uint32_t> Walk::curves(const scene::Handle & handle) {
     const std::vector<float> at = times.size() > 1 ? std::vector<float>(times.begin(), times.end()) : std::vector<float> { 0.0F };
     const float constantWidth = scene_.value(handle, "constantWidth").floatArray().front();
     std::vector<Segments> cut;
-    try {
-        for (const float time : at) {
-            std::vector<glm::vec3> points;
-            points.reserve(count);
-            for (std::size_t point = 0; point < count; ++point) {
-                points.push_back(pointOf(positions, point, time));
-            }
-            std::vector<float> diameters(varying, constantWidth);
-            if (!constant) {
-                diameters.resize(given);
-                for (std::size_t width = 0; width < given; ++width) {
-                    diameters[width] = numberAt(widths, width, time);
-                }
-            }
-            cut.push_back(geometry::cut(points, diameters, vertices, cubic, basis, periodic));
+    for (const float time : at) {
+        std::vector<glm::vec3> points;
+        points.reserve(count);
+        for (std::size_t point = 0; point < count; ++point) {
+            points.push_back(pointOf(positions, point, time));
         }
-    } catch (const std::invalid_argument & refused) {
-        report("curves " + scene_.name(handle) + " is left out, because " + refused.what());
-        return std::nullopt;
+        std::vector<float> diameters(varying, constantWidth);
+        if (!constant) {
+            diameters.resize(given);
+            for (std::size_t width = 0; width < given; ++width) {
+                diameters[width] = numberAt(widths, width, time);
+            }
+        }
+        std::expected<Segments, v3d::type::Failure> segments = geometry::cut(points, diameters, vertices, cubic, basis, periodic);
+        if (!segments) {
+            report("curves " + scene_.name(handle) + " is left out, because " + segments.error().reason);
+            return std::nullopt;
+        }
+        cut.push_back(std::move(*segments));
     }
     Geometry shape;
     if (cubic) {
@@ -909,7 +909,7 @@ kernel::geometry::Sampled Walk::sampled(std::size_t first, std::size_t count, co
 }
 
 void Walk::addPrimvars(const scene::Handle & handle, Geometry & geometry,
-    const std::function<Spread(scene::Interpolation, const std::vector<float> &, std::size_t)> & spread) {
+    const std::function<std::expected<Spread, v3d::type::Failure>(scene::Interpolation, const std::vector<float> &, std::size_t)> & spread) {
     const std::vector<std::string> & names = programs_.names();
     for (std::uint32_t number = 0; number < names.size(); ++number) {
         // a primvar the geometry already holds, such as a subdivision surface's limit normal, stays
@@ -931,10 +931,11 @@ void Walk::addPrimvars(const scene::Handle & handle, Geometry & geometry,
             }
             const scene::Value & value = scene_.value(handle, declaration.name);
             const std::optional<std::string> space = declaration.type == scene::Type::Colour ? std::optional<std::string>(value.space()) : std::nullopt;
-            try {
-                addPrimvar(geometry, number, static_cast<std::uint32_t>(width), spread(declaration.interpolation, value.floatArray(), width), space);
-            } catch (const std::invalid_argument & refused) {
-                report(what + " is left out, because " + refused.what());
+            const std::expected<Spread, v3d::type::Failure> spreadOut = spread(declaration.interpolation, value.floatArray(), width);
+            if (spreadOut) {
+                addPrimvar(geometry, number, static_cast<std::uint32_t>(width), *spreadOut, space);
+            } else {
+                report(what + " is left out, because " + spreadOut.error().reason);
             }
             break;
         }
