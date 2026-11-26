@@ -16,7 +16,10 @@ What the engine calls each frame, and which call a piece of work belongs in.
 4. **`render()`**, once.
 5. **Clear the input edges**, so the next frame starts with no presses or releases recorded.
 
-If `tick`, `simulate` or `render` returns false, the loop ends and the run fails.
+If `tick` or `simulate` returns false, or `render` returns a failure, the loop ends and the run
+fails. `render()` returns `std::expected<void, type::Failure>`, and `run<T>` writes its reason
+to the log as `"<application> stopped: <reason>"`. A frame the device refuses, as when it is
+lost, comes back this way from the renderer's `renderFrame()`.
 
 **While the window is minimised, the loop sleeps.** After step 1 it waits for the next event,
 routes it, and starts again. It does not tick, simulate or render. A minimised window shows

@@ -59,13 +59,20 @@ namespace diorama {
 
 /**
  **/
-Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assets, v3d::shell::Shell* shell) :
+Renderer::Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::shell::Shell* shell) :
     logger_(logger),
     shell_(shell),
     engine_(logger) {
-    engine_.initialize(window);
-    meshes_ = boost::make_shared<v3d::render::realtime::resource::MeshRegistry>(logger, engine_.context(), assets);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<v3d::window::Window>& window,
+    const boost::shared_ptr<v3d::asset::Manager>& assets) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
+    meshes_ = boost::make_shared<v3d::render::realtime::resource::MeshRegistry>(logger_, engine_.context(), assets);
     camera_.profile().clipping(CLIPPING);
 
     // after the engine is initialized, because the screen's atlas is uploaded through it
@@ -76,8 +83,8 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const b
     const std::expected<boost::shared_ptr<v3d::font::face::Face>, v3d::type::Failure> face =
         v3d::font::face::Face::open(boost::make_shared<v3d::font::face::Library>(), assets->path(SIGN_FONT));
     if (!face) {
-        logger->get()->warn("{}, so the well has no sign", face.error().describe());
-        return;
+        logger_->get()->warn("{}, so the well has no sign", face.error().describe());
+        return {};
     }
     const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>("sign");
     family->add(*face);
@@ -90,7 +97,7 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const b
     style.effects = {
         v3d::font::text::style::Effect{.colour = SIGN_SHADOW_COLOUR, .width = SIGN_OUTLINE_WIDTH, .softness = SIGN_SHADOW_SOFTNESS, .offset = SIGN_SHADOW_OFFSET},
         v3d::font::text::style::Effect{.colour = SIGN_OUTLINE_COLOUR, .width = SIGN_OUTLINE_WIDTH}};
-    shaping_ = boost::make_shared<v3d::font::text::shaping::Cache>("", logger);
+    shaping_ = boost::make_shared<v3d::font::text::shaping::Cache>("", logger_);
     sign_.emplace(shaping_, SIGN, style);
 
     // the sign's curves, and the fields its effects are drawn from, are textures on the device
@@ -108,6 +115,7 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const b
             textures->update(page, at, {.data = pixels, .width = size.x, .height = size.y, .channels = channels});
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page) { textures->release(page); }));
+    return {};
 }
 
 /**
@@ -158,10 +166,10 @@ void Renderer::resize(uint32_t width, uint32_t height) {
 
 /**
  **/
-void Renderer::draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& light, float alpha,
+std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& light, float alpha,
     const entt::registry& registry) {
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     if (screen_->resized()) {
         resize(screen_->canvas().width(), screen_->canvas().height());
@@ -188,7 +196,7 @@ void Renderer::draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& 
     shell_->draw();
     engine_.quads()->submit(screen_->canvas(), colour.get());
 
-    engine_.renderFrame();
+    return engine_.renderFrame();
 }
 
 /**

@@ -10,6 +10,7 @@
 #include <api/render/realtime/SharedInstance.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/device/Instance.h>
+#include <api/render/realtime/vulkan/device/Result.h>
 #include <api/render/realtime/vulkan/device/Surface.h>
 #include <api/render/realtime/vulkan/frame/Presenter.h>
 #include <api/render/realtime/vulkan/frame/Swapchain.h>
@@ -122,8 +123,7 @@ boost::shared_ptr<WindowContext::Attached> WindowContext::attach(const boost::sh
     const boost::shared_ptr<vulkan::device::Surface> surface =
         boost::make_shared<vulkan::device::Surface>(sharedInstance(logger()), window->sdl());
     if (!device()->presents(*surface)) {
-        logger()->get()->error("The device cannot present to another window's surface");
-        return nullptr;
+        throw vulkan::device::Refused("The device cannot present to another window's surface");
     }
     // every pipeline is built against the context's format, so the window has to take it
     const boost::shared_ptr<vulkan::frame::Swapchain>& mine = own_->swapchain_;
@@ -131,8 +131,7 @@ boost::shared_ptr<WindowContext::Attached> WindowContext::attach(const boost::sh
         static_cast<uint32_t>(window->width()), static_cast<uint32_t>(window->height()), mine->format(),
         std::vector<VkPresentModeKHR>{ mine->presenting() }, surface);
     if (swapchain->valid() && swapchain->format() != mine->format()) {
-        logger()->get()->error("Another window's surface does not offer the format the context draws in");
-        return nullptr;
+        throw vulkan::device::Refused("Another window's surface does not offer the format the context draws in");
     }
     const boost::shared_ptr<Attached> attached = join(window, swapchain);
     attached_.push_back(attached);

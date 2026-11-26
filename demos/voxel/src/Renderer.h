@@ -12,6 +12,7 @@
 #include <api/render/realtime/vulkan/memory/DeviceBuffer.h>
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/shell/Screen.h>
 #include <api/ui/shell/StatisticsOverlay.h>
@@ -20,6 +21,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <limits>
 #include <string>
 #include <vector>
@@ -46,10 +48,8 @@ class Renderer {
     /**
      * @param shell the app's shell, which builds its screen over this renderer's engine. It
      *        outlives the renderer
-     * @throw std::runtime_error if the pipeline or its uniforms cannot be built
      **/
-    Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_ptr<v3d::window::Window>& window,
-        const boost::shared_ptr<v3d::log::Logger> & logger, v3d::shell::Shell* shell);
+    Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_ptr<v3d::log::Logger> & logger, v3d::shell::Shell* shell);
 
     /**
      **/
@@ -64,12 +64,22 @@ class Renderer {
     const std::vector<v3d::render::realtime::vulkan::frame::Timings::Timing>& timings() const;
 
     /**
+     * Build the engine for the window, the terrain's pipeline and uniforms, and the shell's
+     * screen over the engine.
+     *
+     * @return why the engine could not be built
+     * @throw std::runtime_error if the pipeline or its uniforms cannot be built
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::shared_ptr<v3d::window::Window>& window);
+
+    /**
      * Draw the frame.
      * @param statistics what the loop measured about its own pacing and the device's pass
      *        times, which the debug window reads
      * @param tools what the cursor did, for the immediate layer - Controller::tools()
+     * @return why the frame could not be drawn
      **/
-    void draw(const v3d::ui::shell::StatisticsOverlay::Sample& statistics,
+    [[nodiscard]] std::expected<void, v3d::type::Failure> draw(const v3d::ui::shell::StatisticsOverlay::Sample& statistics,
         const v3d::ui::Immediate::Input& tools);
     /**
      * Give the camera's projection the aspect of a frame this size.

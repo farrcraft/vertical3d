@@ -77,15 +77,21 @@ namespace v3d::editor {
 
 /**
  **/
-Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window,
-    const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assetManager, v3d::shell::Shell* shell) :
+Renderer::Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::shared_ptr<v3d::asset::Manager>& assetManager,
+    v3d::shell::Shell* shell) :
     logger_(logger),
     assetManager_(assetManager),
     engine_(logger),
     shell_(shell),
     background_(background) {
-    engine_.initialize(window);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<v3d::window::Window>& window) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
     engine_.clearColour(background_);
 
     shell_->present(&engine_, screenOptions());
@@ -95,6 +101,7 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window,
     if (!shaded_->nonSolid()) {
         logger_->get()->warn("the device cannot draw a triangle as its edges or its corners, so a view asked to draws it filled");
     }
+    return {};
 }
 
 /**
@@ -127,11 +134,12 @@ void Renderer::opened(const Opened& draw) {
 
 /**
  **/
-bool Renderer::open(const boost::shared_ptr<v3d::window::Window>& window, const Shown& shown) {
-    const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = engine_.open(window);
-    if (!output) {
-        return false;
+std::expected<void, v3d::type::Failure> Renderer::open(const boost::shared_ptr<v3d::window::Window>& window, const Shown& shown) {
+    std::expected<boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output>, v3d::type::Failure> opened = engine_.open(window);
+    if (!opened) {
+        return std::unexpected(std::move(opened.error()));
     }
+    const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = std::move(*opened);
     v3d::ui::shell::Screen::Options options = screenOptions();
     options.statistics = false;
     options.window = window;
@@ -142,7 +150,7 @@ bool Renderer::open(const boost::shared_ptr<v3d::window::Window>& window, const 
     other->screen = boost::make_shared<v3d::ui::shell::Screen>(&engine_, assetManager_, logger_, options);
     other->shown = shown;
     others_.push_back(other);
-    return true;
+    return {};
 }
 
 /**
@@ -214,7 +222,9 @@ void Renderer::drawOthers() {
         // the window follows the ui's scale and the monitor's, as the editor's own does
         screen.scale(screen_->scale());
         screen.display(screen_->display());
-        if (!screen.begin(shown.ui.get())) {
+        // another window's frame is begun with the editor's own, so its begin() only reads the
+        // window's size and cannot fail
+        if (const std::expected<bool, v3d::type::Failure> begun = screen.begin(shown.ui.get()); !begun || !*begun) {
             continue;
         }
         v3d::render::realtime::canvas::Canvas& canvas = screen.canvas();
@@ -420,15 +430,15 @@ view::OverlayMetrics Renderer::overlay() const {
 
 /**
  **/
-void Renderer::draw() {
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+std::expected<void, v3d::type::Failure> Renderer::draw() {
+    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     // a change of scale changes the icon size, and the icons are drawn again at the new one
     drawIcons();
     const boost::shared_ptr<v3d::render::realtime::frame::Frame> frame = engine_.frame();
     if (!frame) {
-        return;
+        return {};
     }
 
     static const std::vector<boost::shared_ptr<view::ViewPort>> none;
@@ -437,10 +447,11 @@ void Renderer::draw() {
     drawUi(frame);
     drawOthers();
 
-    engine_.renderFrame();
+    std::expected<void, v3d::type::Failure> rendered = engine_.renderFrame();
     if (shaded_) {
         shaded_->collect();
     }
+    return rendered;
 }
 
 /**

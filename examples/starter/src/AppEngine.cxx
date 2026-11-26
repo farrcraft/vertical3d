@@ -29,7 +29,9 @@ std::expected<void, v3d::type::Failure> AppEngine::start() {
     window()->caption("vertical3d starter");
 
     renderer_ = boost::make_shared<v3d::render::realtime::WindowRenderer>(logger());
-    renderer_->initialize(window());
+    if (std::expected<void, v3d::type::Failure> initialized = renderer_->initialize(window()); !initialized) {
+        return initialized;
+    }
     renderer_->clearColour(glm::vec4(0.1F, 0.1F, 0.15F, 1.0F));
 
     return {};
@@ -39,12 +41,12 @@ bool AppEngine::tick(unsigned int /* delta */) {
     return true;
 }
 
-bool AppEngine::render() {
+std::expected<void, v3d::type::Failure> AppEngine::render() {
     // beginFrame() returns false while the window has no area, after presenting an empty
     // frame. A canvas with no area has no projection to build geometry against
     glm::ivec2 size;
-    if (!renderer_->beginFrame(&size)) {
-        return true;
+    if (const std::expected<bool, v3d::type::Failure> begun = renderer_->beginFrame(&size); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     if (canvas_.width() != static_cast<uint32_t>(size.x) || canvas_.height() != static_cast<uint32_t>(size.y)) {
         canvas_.resize(glm::uvec2(static_cast<uint32_t>(size.x), static_cast<uint32_t>(size.y)));
@@ -58,8 +60,8 @@ bool AppEngine::render() {
     boost::shared_ptr<v3d::render::realtime::frame::Pass> pass = renderer_->frame()->pass(v3d::render::realtime::WindowRenderer::colourPass);
     renderer_->quads()->submit(canvas_, pass.get());
 
-    renderer_->renderFrame();
-    return true;
+    // why the frame failed, such as a lost device, ends the loop, and run() logs it
+    return renderer_->renderFrame();
 }
 
 bool AppEngine::release() {

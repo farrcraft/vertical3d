@@ -264,7 +264,8 @@ class MinimizedEngine final : public v3d::engine::Engine {
 
 /**
  * An engine with no features that counts the frames it renders. It stops itself after
- * LIMIT frames, so a loop the capture does not end still returns.
+ * LIMIT frames, so a loop the capture does not end still returns. Given failAt, that frame's
+ * render() fails.
  **/
 class CapturingEngine final : public v3d::engine::Engine {
  public:
@@ -274,15 +275,19 @@ class CapturingEngine final : public v3d::engine::Engine {
         Engine(path) {
     }
 
-    bool render() override {
+    std::expected<void, v3d::type::Failure> render() override {
         rendered_++;
+        if (rendered_ == failAt_) {
+            return v3d::type::fail("the device was lost");
+        }
         if (rendered_ == LIMIT) {
             quit();
         }
-        return true;
+        return {};
     }
 
     int rendered_ = 0;
+    int failAt_ = 0;
 
  protected:
     v3d::engine::Features features() const override {
@@ -694,7 +699,7 @@ BOOST_AUTO_TEST_CASE(engine_base_tick_and_render_test) {
     TestEngine engine(appPath("good"));
 
     BOOST_TEST(engine.tick(16));
-    BOOST_TEST(engine.render());
+    BOOST_TEST(engine.render().has_value());
 }
 
 /**
@@ -986,7 +991,7 @@ BOOST_AUTO_TEST_CASE(engine_waits_while_the_window_is_minimized_test) {
     {
         MinimizedEngine engine(appPath("good"));
         BOOST_REQUIRE(engine.initialize());
-        BOOST_TEST(engine.eventLoop());
+        BOOST_TEST(engine.eventLoop().has_value());
 
         BOOST_TEST(engine.restored_);
         BOOST_CHECK_EQUAL(engine.ticksWhileMinimized_, 0);
@@ -1005,12 +1010,12 @@ BOOST_AUTO_TEST_CASE(engine_captures_the_named_frame_and_then_quits_test) {
         CapturingEngine engine(appPath("good"));
         engine.launch({ .capture = "frame.png", .captureAfter = 3 });
         std::vector<std::pair<std::string, int>> captured;
-        engine.capturer([&engine, &captured](const std::string& file) {
+        engine.capturer([&engine, &captured](const std::string& file) -> std::expected<void, v3d::type::Failure> {
             captured.emplace_back(file, engine.rendered_);
-            return true;
+            return {};
         });
         BOOST_REQUIRE(engine.initialize());
-        BOOST_TEST(engine.eventLoop());
+        BOOST_TEST(engine.eventLoop().has_value());
 
         BOOST_REQUIRE_EQUAL(captured.size(), 1U);
         BOOST_CHECK_EQUAL(captured[0].first, "frame.png");
@@ -1031,8 +1036,46 @@ BOOST_AUTO_TEST_CASE(engine_a_capture_nothing_can_take_fails_the_loop_test) {
         CapturingEngine engine(appPath("good"));
         engine.launch({ .capture = "frame.png", .captureAfter = 3 });
         BOOST_REQUIRE(engine.initialize());
-        BOOST_TEST(!engine.eventLoop());
+        const std::expected<void, v3d::type::Failure> ran = engine.eventLoop();
+        BOOST_REQUIRE(!ran);
+        BOOST_CHECK_EQUAL(ran.error().reason, "Frame 3 cannot be captured: nothing that draws took the capture");
         BOOST_CHECK_EQUAL(engine.rendered_, 2);
+    }
+    SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+
+/**
+ * A capturer that cannot take the capture says why, and the loop stops with its reason.
+ **/
+BOOST_AUTO_TEST_CASE(engine_a_capture_refused_stops_the_loop_with_its_reason_test) {
+    BOOST_REQUIRE(SDL_InitSubSystem(SDL_INIT_EVENTS));
+    {
+        CapturingEngine engine(appPath("good"));
+        engine.launch({ .capture = "frame.png", .captureAfter = 3 });
+        engine.capturer([](const std::string& /* file */) -> std::expected<void, v3d::type::Failure> {
+            return v3d::type::fail("the swapchain images cannot be copied out of");
+        });
+        BOOST_REQUIRE(engine.initialize());
+        const std::expected<void, v3d::type::Failure> ran = engine.eventLoop();
+        BOOST_REQUIRE(!ran);
+        BOOST_CHECK_EQUAL(ran.error().reason, "Frame 3 cannot be captured to frame.png: the swapchain images cannot be copied out of");
+    }
+    SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+
+/**
+ * A frame that cannot be drawn stops the loop, and the loop returns why.
+ **/
+BOOST_AUTO_TEST_CASE(engine_a_render_that_fails_stops_the_loop_with_its_reason_test) {
+    BOOST_REQUIRE(SDL_InitSubSystem(SDL_INIT_EVENTS));
+    {
+        CapturingEngine engine(appPath("good"));
+        engine.failAt_ = 4;
+        BOOST_REQUIRE(engine.initialize());
+        const std::expected<void, v3d::type::Failure> ran = engine.eventLoop();
+        BOOST_REQUIRE(!ran);
+        BOOST_CHECK_EQUAL(ran.error().reason, "the device was lost");
+        BOOST_CHECK_EQUAL(engine.rendered_, 4);
     }
     SDL_QuitSubSystem(SDL_INIT_EVENTS);
 }

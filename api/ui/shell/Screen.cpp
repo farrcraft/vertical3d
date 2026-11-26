@@ -11,6 +11,7 @@
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/WindowRenderer.h>
+#include <api/type/Failure.h>
 #include <api/ui/Component.h>
 #include <api/ui/Interface.h>
 #include <api/ui/Clock.h>
@@ -29,6 +30,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <utility>
 
@@ -127,7 +129,7 @@ void Screen::build() {
 
 /**
  **/
-bool Screen::begin(const Interface* ui) {
+std::expected<bool, v3d::type::Failure> Screen::begin(const Interface* ui) {
     if (ui != nullptr && ui->activeTheme() != components_->theme()) {
         theme(ui->activeTheme());
     }
@@ -139,8 +141,10 @@ bool Screen::begin(const Interface* ui) {
         if (frame.x <= 0 || frame.y <= 0) {
             return false;
         }
-    } else if (engine_ == nullptr || !engine_->beginFrame(&frame)) {
+    } else if (engine_ == nullptr) {
         return false;
+    } else if (const std::expected<bool, v3d::type::Failure> begun = engine_->beginFrame(&frame); !begun || !*begun) {
+        return begun;
     }
     const auto width = static_cast<std::uint32_t>(frame.x);
     const auto height = static_cast<std::uint32_t>(frame.y);

@@ -6,6 +6,7 @@
 #include "DepthBuffer.h"
 
 #include <api/render/realtime/vulkan/device/Device.h>
+#include <api/render/realtime/vulkan/device/Result.h>
 #include <api/render/realtime/vulkan/memory/Image.h>
 #include <api/render/realtime/vulkan/pipeline/Sampler.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
@@ -56,9 +57,9 @@ VkFormat DepthBuffer::chooseFormat(VkPhysicalDevice device, bool sampled) {
         }
     }
     if (sampled) {
-        throw std::runtime_error("No vulkan depth format the device offers can be both drawn into and sampled");
+        throw device::Refused("No vulkan depth format the device offers can be both drawn into and sampled");
     }
-    throw std::runtime_error("No vulkan depth format the device offers can be used as an attachment");
+    throw device::Refused("No vulkan depth format the device offers can be used as an attachment");
 }
 
 /**

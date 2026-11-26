@@ -166,7 +166,7 @@ Swapchain::Support Swapchain::querySupport() const {
     }
 
     if (support.formats.empty() || support.presentModes.empty()) {
-        throw std::runtime_error("The vulkan surface offers no format or no present mode to draw with");
+        throw device::Refused("The vulkan surface offers no format or no present mode to draw with");
     }
 
     return support;

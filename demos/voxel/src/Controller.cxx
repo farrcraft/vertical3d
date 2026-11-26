@@ -74,7 +74,10 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     scene_ = boost::make_shared<Scene>();
 
     const boost::shared_ptr<v3d::window::Window> win = window();
-    renderer_ = boost::make_shared<Renderer>(scene_, win, logger(), &shell_);
+    renderer_ = boost::make_shared<Renderer>(scene_, logger(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(win); !started) {
+        return started;
+    }
 
     // give the camera's projection the window's aspect
     renderer_->resize(glm::ivec2(window()->width(), window()->height()));
@@ -114,14 +117,13 @@ bool Controller::simulate(float step) {
 
 /**
  **/
-bool Controller::render() {
+std::expected<void, v3d::type::Failure> Controller::render() {
     v3d::ui::shell::StatisticsOverlay::Sample sample = shell_.sample();
     // the device's own times, for the passes it drew a few frames ago
     for (const v3d::render::realtime::vulkan::frame::Timings::Timing& pass : renderer_->timings()) {
         sample.spans.push_back({ "gpu " + pass.name, nanoseconds(pass.milliseconds) });
     }
-    renderer_->draw(sample, tools());
-    return true;
+    return renderer_->draw(sample, tools());
 }
 
 /**

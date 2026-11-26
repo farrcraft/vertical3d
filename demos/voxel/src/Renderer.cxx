@@ -18,6 +18,7 @@
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/resource/Material.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/geometry/Frustum.h>
 #include <api/shell/Shell.h>
@@ -39,11 +40,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <functional>
 #include <ios>
 #include <limits>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -99,8 +100,7 @@ constexpr glm::vec3 palette[materialCount] = {
 
 /**
  **/
-Renderer::Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_ptr<v3d::window::Window>& window,
-    const boost::shared_ptr<v3d::log::Logger> & logger, v3d::shell::Shell* shell) :
+Renderer::Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_ptr<v3d::log::Logger> & logger, v3d::shell::Shell* shell) :
     scene_(scene),
     logger_(logger),
     engine_(logger),
@@ -108,14 +108,17 @@ Renderer::Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_p
     meshedChunks_(0),
     debug_(false),
     shell_(shell) {
-    engine_.initialize(window);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<v3d::window::Window>& window) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
     engine_.clearColour(sky);
 
     const boost::shared_ptr<v3d::render::realtime::DeviceContext> context = engine_.context();
-    if (!context) {
-        throw std::runtime_error("The voxel renderer needs a device to build its pipeline against, and the window renderer did not start");
-    }
-
     createLayout(*context);
     createUniforms(*context);
     createPipeline(*context);
@@ -133,6 +136,7 @@ Renderer::Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_p
     options.immediate = true;
     shell_->present(&engine_, options);
     screen_ = shell_->screen();
+    return {};
 }
 
 /**
@@ -288,10 +292,10 @@ void Renderer::drawDebug(const v3d::ui::shell::StatisticsOverlay::Sample& statis
 
 /**
  **/
-void Renderer::draw(const v3d::ui::shell::StatisticsOverlay::Sample& statistics,
+std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::ui::shell::StatisticsOverlay::Sample& statistics,
     const v3d::ui::Immediate::Input& tools) {
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     const v3d::render::realtime::canvas::Canvas& canvas = screen_->canvas();
     if (screen_->resized()) {
@@ -318,7 +322,7 @@ void Renderer::draw(const v3d::ui::shell::StatisticsOverlay::Sample& statistics,
     overlay->depth(false);
     engine_.quads()->submit(canvas, overlay.get());
 
-    engine_.renderFrame();
+    return engine_.renderFrame();
 }
 
 /**

@@ -73,8 +73,8 @@ struct StubEngine final {
         return {};
     }
 
-    static bool eventLoop() {
-        return true;
+    static std::expected<void, v3d::type::Failure> eventLoop() {
+        return {};
     }
     static bool shutdown() {
         return true;
@@ -104,8 +104,8 @@ struct PathOnlyEngine final {
         }
         return {};
     }
-    static bool eventLoop() {
-        return true;
+    static std::expected<void, v3d::type::Failure> eventLoop() {
+        return {};
     }
     static bool shutdown() {
         return true;

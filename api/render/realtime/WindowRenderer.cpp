@@ -6,6 +6,7 @@
 #include "WindowRenderer.h"
 
 #include <api/log/Logger.h>
+#include <api/render/realtime/vulkan/device/Result.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/vulkan/frame/DepthBuffer.h>
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
@@ -16,6 +17,7 @@
 #include <api/render/realtime/renderer/Line.h>
 #include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/renderer/World.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
 
 #include "DeviceContext.h"
@@ -26,9 +28,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <expected>
+#include <format>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -50,15 +56,19 @@ WindowRenderer::WindowRenderer(const boost::shared_ptr<v3d::log::Logger>& logger
 
 /**
  **/
-void WindowRenderer::initialize(const boost::shared_ptr<v3d::window::Window>& window) {
-    window_ = window;
-
+std::expected<void, v3d::type::Failure> WindowRenderer::initialize(const boost::shared_ptr<v3d::window::Window>& window) {
     // the context can only be built once there is a created window to take a device from
-    context_ = boost::make_shared<WindowContext>(logger_, window, preferred_, allocations_, present_);
+    try {
+        context_ = boost::make_shared<WindowContext>(logger_, window, preferred_, allocations_, present_);
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
+    }
+    window_ = window;
     pendingPresent_.reset();
 
     frame_ = boost::make_shared<frame::Frame>();
     frame_->pass(colourPass)->clearColour(clearColour_);
+    return {};
 }
 
 /**
@@ -103,15 +113,18 @@ boost::shared_ptr<vulkan::frame::DepthBuffer> WindowRenderer::Output::depth() co
 
 /**
  **/
-boost::shared_ptr<WindowRenderer::Output> WindowRenderer::open(const boost::shared_ptr<v3d::window::Window>& window) {
+std::expected<boost::shared_ptr<WindowRenderer::Output>, v3d::type::Failure> WindowRenderer::open(
+    const boost::shared_ptr<v3d::window::Window>& window) {
     if (!context_) {
-        return nullptr;
+        throw std::logic_error("A renderer opens another window only once it is initialized");
     }
-    const boost::shared_ptr<WindowContext::Attached> attached = context_->attach(window);
-    if (!attached) {
-        return nullptr;
+    boost::shared_ptr<WindowContext::Attached> attached;
+    try {
+        attached = context_->attach(window);
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
     }
-    const boost::shared_ptr<Output> output = boost::make_shared<Output>();
+    boost::shared_ptr<Output> output = boost::make_shared<Output>();
     output->attached_ = attached;
     output->frame_ = boost::make_shared<frame::Frame>();
     output->frame_->pass(colourPass)->clearColour(clearColour_);
@@ -183,25 +196,30 @@ void WindowRenderer::clearColour(const glm::vec4& colour) {
 
 /**
  **/
-bool WindowRenderer::capture(std::string_view path) {
-    if (!context_ || !context_->swapchain()->copyable()) {
-        return false;
+std::expected<void, v3d::type::Failure> WindowRenderer::capture(std::string_view path) {
+    if (!context_) {
+        throw std::logic_error("A renderer captures a frame only once it is initialized");
+    }
+    if (!context_->swapchain()->copyable()) {
+        return v3d::type::fail("The window's surface does not let its images be copied out of");
     }
     if (!capture_) {
         capture_ = boost::make_shared<vulkan::frame::Capture>(context_->device(), context_->ring(), logger_);
     }
     capturePath_ = path;
-    return true;
+    return {};
 }
 
 /**
  **/
-bool WindowRenderer::beginFrame(glm::ivec2* size) {
+std::expected<bool, v3d::type::Failure> WindowRenderer::beginFrame(glm::ivec2* size) {
     const boost::shared_ptr<v3d::window::Window> target = window_;
     const int width = target ? target->width() : 0;
     const int height = target ? target->height() : 0;
     if (width <= 0 || height <= 0) {
-        renderFrame();
+        if (std::expected<void, v3d::type::Failure> rendered = renderFrame(); !rendered) {
+            return std::unexpected(std::move(rendered.error()));
+        }
         return false;
     }
     if (size != nullptr) {
@@ -227,11 +245,20 @@ frame::Present WindowRenderer::presenting() const noexcept {
 
 /**
  **/
-void WindowRenderer::renderFrame() {
+std::expected<void, v3d::type::Failure> WindowRenderer::renderFrame() {
     if (!context_ || !frame_) {
-        return;
+        return {};
     }
+    try {
+        return drawFrame();
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
+    }
+}
 
+/**
+ **/
+std::expected<void, v3d::type::Failure> WindowRenderer::drawFrame() {
     if (pendingPresent_) {
         // a new present mode needs a new swapchain. It is built here, at the start of a frame,
         // so that nothing is rebuilt while a tick is building the frame
@@ -239,7 +266,7 @@ void WindowRenderer::renderFrame() {
         pendingPresent_.reset();
         context_->ring()->skip();
         endFrame();
-        return;
+        return {};
     }
 
     const boost::shared_ptr<vulkan::frame::Presenter> presenter = context_->presenter();
@@ -250,7 +277,7 @@ void WindowRenderer::renderFrame() {
         // recreated at a new size
         context_->ring()->skip();
         endFrame();
-        return;
+        return {};
     }
 
     const boost::shared_ptr<vulkan::frame::FrameUniforms> uniforms = context_->frameUniforms();
@@ -267,8 +294,10 @@ void WindowRenderer::renderFrame() {
     // for that. A frame that does not draw the renderer's own window keeps the request
     const boost::shared_ptr<vulkan::frame::Swapchain> swapchain = own->swapchain();
     const bool capturing = !capturePath_.empty() && ownImage && swapchain->copyable();
+    std::expected<void, v3d::type::Failure> captured;
     if (!capturePath_.empty() && ownImage && !capturing) {
-        logger_->get()->error("Cannot capture a frame to {}: the swapchain images cannot be copied out of", capturePath_);
+        captured = v3d::type::fail(std::format("Cannot capture a frame to {}: the window's surface no longer lets its images be copied out of",
+            capturePath_));
         capturePath_.clear();
     }
     if (capturing) {
@@ -282,13 +311,12 @@ void WindowRenderer::renderFrame() {
 
     if (capturing) {
         context_->ring()->waitIdle();
-        if (!capture_->write(capturePath_)) {
-            logger_->get()->error("Cannot write a captured frame to {}", capturePath_);
-        }
+        captured = capture_->write(capturePath_);
         capturePath_.clear();
     }
 
     endFrame();
+    return captured;
 }
 
 /**

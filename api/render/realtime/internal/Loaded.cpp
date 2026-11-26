@@ -6,6 +6,7 @@
 #include "Loaded.h"
 
 #include <api/log/Logger.h>
+#include <api/render/realtime/vulkan/device/Result.h>
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_vulkan.h>
@@ -30,7 +31,7 @@ std::vector<const char*> Loaded::extensions() {
     uint32_t count = 0;
     const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
     if (names == nullptr) {
-        throw std::runtime_error("SDL could not name the Vulkan extensions a window needs: " + std::string(SDL_GetError()));
+        throw vulkan::device::Refused("SDL could not name the Vulkan extensions a window needs: " + std::string(SDL_GetError()));
     }
     return std::vector<const char*>(names, names + count);
 }

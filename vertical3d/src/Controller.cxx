@@ -177,13 +177,7 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     context_.logger = logger();
     context_.settings = settings();
     context_.keptWindows = [this]() { return keptWindows(); };
-    context_.keyed = [this]() -> std::optional<app::Context::Placed> {
-        const auto opened = std::ranges::find_if(opened_, [this](const Opened& each) { return each.window->id() == keyWindow_; });
-        if (opened == opened_.end()) {
-            return std::nullopt;
-        }
-        return app::Context::Placed{ .layout = opened->layout, .views = opened->views, .area = opened->pointer->activeArea() };
-    };
+    context_.keyed = [this]() { return keyed(); };
     context_.reopen = [this](const boost::json::array& windows) { reopenWindows(windows); };
     if (std::expected<void, v3d::type::Failure> built = buildDocument(); !built) {
         return built;
@@ -197,7 +191,9 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     button_ = dispatcher()->sink<v3d::event::kind::MouseButton>().connect<&Controller::handleButton>(*this);
     resize_ = dispatcher()->sink<v3d::event::kind::WindowResize>().connect<&Controller::handleResize>(*this);
     close_ = dispatcher()->sink<v3d::event::kind::WindowClose>().connect<&Controller::handleClose>(*this);
-    buildRenderer();
+    if (std::expected<void, v3d::type::Failure> built = buildRenderer(); !built) {
+        return built;
+    }
     if (!buildUi()) {
         // the shell logs its own reason
         return v3d::type::fail("the editor's ui could not be built");
@@ -294,8 +290,11 @@ void Controller::buildTools() {
 
 /**
  **/
-void Controller::buildRenderer() {
-    renderer_ = boost::make_shared<Renderer>(window(), logger(), assets(), &shell_);
+std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
+    renderer_ = boost::make_shared<Renderer>(logger(), assets(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(window()); !started) {
+        return started;
+    }
     control::IconSheet icons;
     const boost::json::object* sheet = document(control::IconSheet::DOCUMENT);
     if (sheet == nullptr || !icons.load(*sheet)) {
@@ -313,6 +312,7 @@ void Controller::buildRenderer() {
     context_.notices = boost::make_shared<control::chrome::Notices>();
     context_.journal = table_.journal();
     renderer_->notices(context_.notices);
+    return {};
 }
 
 /**
@@ -856,7 +856,7 @@ void Controller::layoutViews(int width, int height) {
 
 /**
  **/
-bool Controller::render() {
+std::expected<void, v3d::type::Failure> Controller::render() {
     // the gaps and the reach follow the ui's scale, so a change of scale divides the window again
     const float scale = renderer_->scale();
     if (scale != metricsScale_) {
@@ -886,8 +886,7 @@ bool Controller::render() {
     }
     syncOpened();
     renderer_->status(status());
-    renderer_->draw();
-    return true;
+    return renderer_->draw();
 }
 
 /**

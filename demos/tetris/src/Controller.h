@@ -31,7 +31,7 @@ class Controller final : public v3d::engine::Engine {
 
     /**
      **/
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
  protected:
     std::expected<void, v3d::type::Failure> start() override;

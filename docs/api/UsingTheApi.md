@@ -261,9 +261,11 @@ the `<api/...>` includes go above `<string>` and the other C++ standard headers.
 
 1. Call `renderer_->beginFrame(&size)`. It returns false while the window has no area, such as
    when it is minimized. The renderer has already presented an empty frame, so skip drawing.
+   It returns a failure when that empty frame failed.
 2. Fill a `v3d::render::realtime::canvas::Canvas` with rectangles.
 3. Submit it with `renderer_->quads()->submit(canvas_, pass.get())`.
-4. Call `renderer_->renderFrame()`.
+4. Return `renderer_->renderFrame()` from `render()`. It says why the frame failed, when it
+   did, and the loop ends with that reason.
 
 [rendering/](rendering/README.md) covers drawing in full.
 

@@ -56,13 +56,20 @@ Windowed::Windowed(std::optional<render::realtime::vulkan::memory::Allocator::Ki
     }
     renderer = allocations ? boost::make_shared<render::realtime::WindowRenderer>(logger, VK_FORMAT_UNDEFINED, *allocations)
         : boost::make_shared<render::realtime::WindowRenderer>(logger);
+    std::expected<void, v3d::type::Failure> initialized;
     try {
-        renderer->initialize(window);
+        initialized = renderer->initialize(window);
     } catch (...) {
         renderer.reset();
         window->destroy();
         SDL_Quit();
         throw;
+    }
+    if (!initialized) {
+        renderer.reset();
+        window->destroy();
+        SDL_Quit();
+        throw std::runtime_error(initialized.error().describe());
     }
 }
 

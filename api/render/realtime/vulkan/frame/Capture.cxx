@@ -14,12 +14,15 @@
 #include <api/render/realtime/vulkan/memory/Barriers.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
 #include <api/render/realtime/vulkan/memory/BufferSpec.h>
+#include <api/type/Failure.h>
 
 #include "Ring.h"
 #include "Swapchain.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <format>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -108,9 +111,12 @@ void Capture::record(VkCommandBuffer commands, const Swapchain& swapchain, uint3
 
 /**
  **/
-bool Capture::write(std::string_view filename) {
-    if (!readback_ || width_ == 0 || height_ == 0 || depth_) {
-        return false;
+std::expected<void, v3d::type::Failure> Capture::write(std::string_view filename) {
+    if (!readback_ || width_ == 0 || height_ == 0) {
+        throw std::logic_error("A capture is written only once an image has been recorded");
+    }
+    if (depth_) {
+        throw std::logic_error("A capture of depth is read with depth(), not written");
     }
 
     std::vector<unsigned char> pixels(static_cast<std::size_t>(width_) * height_ * 4);
@@ -119,15 +125,14 @@ bool Capture::write(std::string_view filename) {
     image::writer::Png png;
     const image::Encoded encoded = png.encode(convert(pixels.data(), width_, height_, format_));
     if (!encoded) {
-        logger_->get()->error("A capture could not be encoded as a png: {}", encoded.error().reason);
-        return false;
+        return v3d::type::fail(std::format("A capture could not be encoded as a png: {}", encoded.error().reason));
     }
     if (!v3d::asset::writeFile(std::string(filename), *encoded)) {
-        return false;
+        return v3d::type::fail(std::format("A capture could not be written to {}", filename));
     }
 
     logger_->get()->info("Wrote a {} x {} capture to {}", width_, height_, std::string(filename));
-    return true;
+    return {};
 }
 
 /**

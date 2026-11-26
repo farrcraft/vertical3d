@@ -70,7 +70,10 @@ std::expected<void, v3d::type::Failure> Diorama::start() {
     orbit_.zoom(START_ZOOM);
     controller_ = boost::make_shared<v3d::engine::IsometricController>(&orbit_, *this);
 
-    renderer_ = boost::make_shared<Renderer>(window(), logger(), assets(), &shell_);
+    renderer_ = boost::make_shared<Renderer>(logger(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(window(), assets()); !started) {
+        return started;
+    }
     if (!renderer_->place(&registry(), layout())) {
         // the renderer logs the model it could not load
         return v3d::type::fail("the diorama's scene could not be placed");
@@ -123,9 +126,8 @@ bool Diorama::simulate(float step) {
 
 /**
  **/
-bool Diorama::render() {
-    renderer_->draw(orbit_, sunlight(time_), alpha(), registry());
-    return true;
+std::expected<void, v3d::type::Failure> Diorama::render() {
+    return renderer_->draw(orbit_, sunlight(time_), alpha(), registry());
 }
 
 /**

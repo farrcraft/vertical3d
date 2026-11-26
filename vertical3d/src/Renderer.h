@@ -13,6 +13,7 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/Interface.h>
@@ -34,6 +35,7 @@
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
 
+#include <expected>
 #include <functional>
 #include <map>
 #include <string>
@@ -70,15 +72,21 @@ class Renderer final {
     /**
      * @param shell the editor's shell, which builds its screen over this renderer's engine.
      *        It outlives the renderer
-     * @throw std::runtime_error if the device or the line pipelines cannot be built
      **/
-    Renderer(const boost::shared_ptr<v3d::window::Window>& window,
-        const boost::shared_ptr<v3d::log::Logger>& logger,
-        const boost::shared_ptr<v3d::asset::Manager>& assetManager, v3d::shell::Shell* shell);
+    Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::shared_ptr<v3d::asset::Manager>& assetManager,
+        v3d::shell::Shell* shell);
 
     /**
      **/
     ~Renderer();
+
+    /**
+     * Build the engine for the window, the shell's screen over it, and the shaded pass.
+     *
+     * @return why the engine could not be built
+     * @throw std::runtime_error if the line pipelines cannot be built
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::shared_ptr<v3d::window::Window>& window);
 
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
@@ -178,9 +186,9 @@ class Renderer final {
      * ui's text, scale and dressing. Each frame its panels are drawn, then the frame around its
      * areas, then its ui.
      *
-     * @return whether the device can draw to the window
+     * @return why the device cannot draw to the window
      **/
-    bool open(const boost::shared_ptr<v3d::window::Window>& window, const Shown& shown);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> open(const boost::shared_ptr<v3d::window::Window>& window, const Shown& shown);
 
     /**
      * @return the screen a window open() opened draws with, or null for any other window
@@ -239,8 +247,10 @@ class Renderer final {
 
     /**
      * Draw one frame: two passes per view, then the ui pass.
+     *
+     * @return why the frame could not be drawn
      **/
-    void draw();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> draw();
 
     /**
      * Upload a rendered picture as a texture, in place of the last one uploaded to the same slot.

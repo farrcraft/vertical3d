@@ -6,6 +6,7 @@
 #include "Surface.h"
 
 #include "Instance.h"
+#include "Result.h"
 
 #include <SDL3/SDL_vulkan.h>
 
@@ -22,7 +23,7 @@ Surface::Surface(const boost::shared_ptr<Instance>& instance, SDL_Window* window
     if (!SDL_Vulkan_CreateSurface(window, instance_->handle(), nullptr, &surface_)) {
         std::stringstream msg;
         msg << "Unable to create vulkan surface - " << SDL_GetError();
-        throw std::runtime_error(msg.str());
+        throw Refused(msg.str());
     }
 }
 

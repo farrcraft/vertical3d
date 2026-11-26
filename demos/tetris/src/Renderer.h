@@ -9,8 +9,10 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/shell/Screen.h>
 
+#include <expected>
 #include <map>
 #include <string>
 
@@ -36,10 +38,20 @@ class TetrisRenderer final {
      * @param shell the app's shell, which builds its screen over this renderer's engine. It
      *        outlives the renderer
      **/
-     TetrisRenderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-         const boost::shared_ptr<v3d::asset::Manager>& assetManager, v3d::shell::Shell* shell);
+    TetrisRenderer(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::shell::Shell* shell);
 
-    void draw();
+    /**
+     * Build the engine for the window, the pieces' atlas, and the shell's screen over the engine.
+     *
+     * @return why the engine could not be built
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::shared_ptr<v3d::window::Window>& window,
+        const boost::shared_ptr<v3d::asset::Manager>& assetManager);
+
+    /**
+     * @return why the frame could not be drawn
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> draw();
     void resize(int width, int height);
 
     void scene(const boost::shared_ptr<TetrisScene>& scene);

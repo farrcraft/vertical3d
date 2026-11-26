@@ -75,7 +75,7 @@ class Controller final : public v3d::engine::Engine {
 
     /**
      **/
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
     /**
      * Offer every event to the ui keyboard before the bindings map it. While the command
@@ -199,8 +199,10 @@ class Controller final : public v3d::engine::Engine {
     /**
      * Make the renderer, and give it the icons, the views, the scene, the tools and the notices
      * it draws.
+     *
+     * @return why the renderer could not be built
      **/
-    void buildRenderer();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> buildRenderer();
 
     /**
      * Read the ui tree, make the controllers that drive its parts, and find the menu bar and
@@ -294,6 +296,12 @@ class Controller final : public v3d::engine::Engine {
      *         its layout
      **/
     boost::json::array keptWindows() const;
+
+    /**
+     * @return the active area of the window the editor opened that the keyboard is in, or nothing
+     *         while it is in the editor's own window
+     **/
+    std::optional<app::Context::Placed> keyed() const;
 
     /**
      * Close the windows the editor opened, and open those a workspace kept. Before the ui is

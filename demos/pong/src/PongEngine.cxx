@@ -90,7 +90,10 @@ std::expected<void, v3d::type::Failure> PongEngine::start() {
         }
     }
     const boost::shared_ptr<v3d::window::Window> win = window();
-    renderer_ = boost::make_shared<PongRenderer>(win, logger(), &shell_);
+    renderer_ = boost::make_shared<PongRenderer>(logger(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(win); !started) {
+        return started;
+    }
     scene_ = boost::make_shared<PongScene>(&registry(), dispatcher());
     renderer_->scene(scene_);
     // the Options menu shows the rounds played to from the start, not only after a change
@@ -124,9 +127,8 @@ bool PongEngine::simulate(float step) {
     return true;
 }
 
-bool PongEngine::render() {
-    renderer_->draw(alpha());
-    return true;
+std::expected<void, v3d::type::Failure> PongEngine::render() {
+    return renderer_->draw(alpha());
 }
 
 /**

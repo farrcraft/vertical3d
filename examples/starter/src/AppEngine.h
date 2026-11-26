@@ -24,7 +24,7 @@ class AppEngine final : public v3d::engine::Engine {
     explicit AppEngine(const std::string& path);
 
     bool tick(unsigned int delta) override;
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
  protected:
     v3d::engine::Features features() const override;

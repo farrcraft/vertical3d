@@ -8,12 +8,14 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
 
 #include "PongScene.h"
 
+#include <expected>
 #include <string>
 
 #include <boost/lexical_cast.hpp>
@@ -21,11 +23,17 @@
 
 /**
  **/
-PongRenderer::PongRenderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-    v3d::shell::Shell* shell) :
+PongRenderer::PongRenderer(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::shell::Shell* shell) :
     shell_(shell),
     engine_(logger) {
-    engine_.initialize(window);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> PongRenderer::start(const boost::shared_ptr<v3d::window::Window>& window) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
     engine_.clearColour(barColour);
 
     // the rules are written in the court's units, and the court is fitted to the window
@@ -33,6 +41,7 @@ PongRenderer::PongRenderer(const boost::shared_ptr<v3d::window::Window>& window,
 
     // after the engine is initialized, because the screen's atlas is uploaded through it
     shell_->present(&engine_, v3d::shell::Shell::game());
+    return {};
 }
 
 /**
@@ -49,14 +58,14 @@ void PongRenderer::shutdown() {
 
 /**
  **/
-void PongRenderer::draw(float alpha) {
+std::expected<void, v3d::type::Failure> PongRenderer::draw(float alpha) {
     v3d::ui::shell::Screen* screen = shell_->screen();
     if (!scene_ || screen == nullptr) {
-        return;
+        return {};
     }
 
-    if (!screen->begin(shell_->ui().get())) {
-        return;
+    if (const std::expected<bool, v3d::type::Failure> begun = screen->begin(shell_->ui().get()); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     const v3d::render::realtime::canvas::Canvas& ui = screen->canvas();
     court_.resize(glm::uvec2(ui.width(), ui.height()));
@@ -76,7 +85,7 @@ void PongRenderer::draw(float alpha) {
     engine_.quads()->submit(court_, pass.get(), 0);
     engine_.quads()->submit(ui, pass.get(), 1);
 
-    engine_.renderFrame();
+    return engine_.renderFrame();
 }
 
 /**

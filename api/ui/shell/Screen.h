@@ -17,9 +17,11 @@
 #include <api/ui/paint/TextRenderer.h>
 #include <api/ui/shell/StatisticsOverlay.h>
 #include <api/ui/shell/Tooltip.h>
+#include <api/type/Failure.h>
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <string>
 
@@ -145,9 +147,10 @@ class Screen final {
      * @param ui the ui whose theme is drawn with, or null to keep the theme drawn with now
      * @return false when there is no frame to draw into, because the window is minimised or
      *         there is no renderer. The app then draws nothing and returns. For a minimised
-     *         window, the empty frame has already been presented
+     *         window, the empty frame has already been presented, and this returns why that
+     *         frame failed when it did
      **/
-    bool begin(const Interface* ui);
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> begin(const Interface* ui);
 
     /**
      * @return whether the last begin() found the frame a different size from the one before,

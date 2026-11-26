@@ -73,8 +73,17 @@ messenger that routes messages through the logger and counts errors and warnings
 reports nowhere, which reads the same as a clean run. Check `validating()` alongside the
 counts. How the tests use this is in [contributing/Testing.md](../../contributing/Testing.md).
 
-A `VkResult` that is not a success throws through `device::check(result, what)`, naming the call
-and the result. A destructor or a teardown must not throw, so it waits for the device to go idle
+A `VkResult` that is not a success throws `device::Refused` through `device::check(result,
+what)`, naming the call and the result. Vulkan returns an error code only for what a correct
+caller can meet, such as memory running out or a lost device, since a misuse is undefined rather
+than reported. Every other refusal by the driver, the device or the platform throws `Refused`
+too. Those are no Vulkan loader, no device that qualifies, a surface SDL cannot make, a surface
+with no format, no depth format, and a window the device cannot present to.
+`WindowRenderer`'s public calls catch `Refused` and return it as a `type::Failure`. A broken
+precondition throws `std::logic_error` or a plain `std::runtime_error`, which those calls let
+pass.
+
+A destructor or a teardown must not throw, so it waits for the device to go idle
 through `Ring::waitIdleNoThrow()`, which ignores the result. `Ring::waitIdle()` checks it.
 
 Background: [ADR-0001](../../adr/rendering/0001-rendering-replace-opengl-with-vulkan.md),

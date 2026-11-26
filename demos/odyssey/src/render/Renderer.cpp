@@ -45,13 +45,20 @@ glm::vec4 Renderer::tileColour(odyssey::tile::Kind kind) {
 
 /**
  **/
-Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assetManager, entt::registry* registry, v3d::shell::Shell* shell) :
+Renderer::Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, entt::registry* registry, v3d::shell::Shell* shell) :
     logger_(logger),
     registry_(registry),
     shell_(shell),
     engine_(logger) {
-    engine_.initialize(window);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<v3d::window::Window>& window,
+    const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
     engine_.clearColour(clearColour);
 
     // after the engine is initialized, because the screen's atlas is uploaded through it
@@ -63,11 +70,12 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const b
     if (!asset || !(*asset)->image()) {
         // sprite_ stays unset, and an unset handle draws with the renderer's white texture, so the
         // player is drawn as a plain white square
-        logger_->get()->error("the player sprite is missing, so it is drawn untextured: {}",
+        logger_->get()->warn("the player sprite is missing, so it is drawn untextured: {}",
             asset ? "it holds no image" : asset.error().reason);
-        return;
+        return {};
     }
     sprite_ = engine_.textures()->texture((*asset)->image());
+    return {};
 }
 
 /**
@@ -90,9 +98,9 @@ void Renderer::shutdown() {
 
 /**
  **/
-void Renderer::draw() {
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+std::expected<void, v3d::type::Failure> Renderer::draw() {
+    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
 
     const v3d::grid::TileCoord topLeft = view();
@@ -105,7 +113,7 @@ void Renderer::draw() {
         engine_.frame()->pass(v3d::render::realtime::WindowRenderer::colourPass);
     engine_.quads()->submit(screen_->canvas(), pass.get());
 
-    engine_.renderFrame();
+    return engine_.renderFrame();
 }
 
 /**

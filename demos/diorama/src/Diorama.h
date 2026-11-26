@@ -44,7 +44,7 @@ class Diorama final : public v3d::engine::Engine {
      **/
     bool simulate(float step) override;
 
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
  protected:
     /**

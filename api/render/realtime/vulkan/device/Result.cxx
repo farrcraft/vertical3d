@@ -49,6 +49,8 @@ std::string resultString(VkResult result) {
             return "surface lost";
         case VK_ERROR_NATIVE_WINDOW_IN_USE_KHR:
             return "native window in use";
+        case VK_SUBOPTIMAL_KHR:
+            return "suboptimal";
         case VK_ERROR_OUT_OF_DATE_KHR:
             return "out of date";
         case VK_ERROR_UNKNOWN:
@@ -63,8 +65,8 @@ std::string resultString(VkResult result) {
 
 /**
  **/
-std::runtime_error failure(VkResult result, const std::string& what) {
-    return std::runtime_error(what + " - " + resultString(result));
+Refused failure(VkResult result, const std::string& what) {
+    return Refused(what + " - " + resultString(result));
 }
 
 /**

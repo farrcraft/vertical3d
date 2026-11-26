@@ -563,6 +563,25 @@ returns its camera failure. A shell, a ui or a script that does not start still 
 reason, and the app returns that it did not start, until 12g and 12k. `World.cpp`,
 `GameBoard.cxx` and `Controller.cxx` are off `OLD_WAY`, and with them 12e is done.
 
+12f moves render in two commits, because render throws from its constructors and changing
+every one would change nearly every class in realtime. The owner chose to catch at the
+renderer's public calls instead, as Dawn and wgpu report a lost device or memory running out at
+the device or the frame rather than at each call. The first commit is the frame's edge.
+`device::check()` throws `device::Refused` for a failed `VkResult`. Each other refusal
+of the driver, the device or the platform throws it too, such as no loader, no device that qualifies
+or a window the device cannot present to.
+`WindowRenderer`'s `initialize()`, `open()`, `beginFrame()`, `renderFrame()` and `capture()`
+catch it and return `std::expected`. `open()` and `capture()` before `initialize()` throw
+`std::logic_error`. A capture that cannot be taken or written is the frame's failure, where it
+was only logged, and `Capture::write()` returns why. An app's `render()` and the engine's
+`eventLoop()` return `std::expected`, so `run<T>` logs why a run stopped. The shell's
+`Screen::begin()` passes on the frame's failure, and each app's renderer has a `start()` that
+returns the engine's. The editor logs a window it cannot open with the reason and opens none,
+until 12k. `Capture.cxx` is off `OLD_WAY`. `asset::writeFile()` still returns a bool, so a
+capture that cannot be written does not say why, until 12j moves the store's writes. The second
+commit is render's loads: a texture and a model that do not load, a model's notes, and an
+albedo drawn white.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

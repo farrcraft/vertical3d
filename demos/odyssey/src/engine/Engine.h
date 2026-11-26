@@ -61,7 +61,7 @@ class Engine final : public v3d::engine::Engine {
      * Draw the current frame
      * @return bool
      **/
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
  protected:
     /**

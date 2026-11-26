@@ -5,6 +5,8 @@
 
 #include "Allocator.h"
 
+#include <api/render/realtime/vulkan/device/Result.h>
+
 // MSVC reports warnings in the allocator's header, which this tree does not own
 #ifdef _MSC_VER
 #pragma warning(push, 0)
@@ -16,8 +18,6 @@
 
 #include <cstdint>
 #include <optional>
-#include <sstream>
-#include <stdexcept>
 
 #include "Allocation.h"
 #include "Memory.h"
@@ -108,11 +108,7 @@ Allocator::Allocator(VkDevice device, VkPhysicalDevice physical, VkInstance inst
     info.vulkanApiVersion = VK_API_VERSION_1_3;
 
     const VkResult result = vmaCreateAllocator(&info, &suballocator_);
-    if (result != VK_SUCCESS) {
-        std::stringstream msg;
-        msg << "Unable to create the suballocating vulkan memory allocator - " << result;
-        throw std::runtime_error(msg.str());
-    }
+    device::check(result, "Unable to create the suballocating vulkan memory allocator");
 }
 
 /**

@@ -10,11 +10,13 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/shell/Screen.h>
 #include <demos/odyssey/src/engine/Player.h>
 #include <demos/odyssey/src/tile/Tile.h>
 #include <demos/odyssey/src/tile/World.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -36,18 +38,26 @@ class Renderer final {
     /**
      * @param shell the app's shell, which builds its screen over this renderer's engine. It
      *        outlives the renderer
-     * @throw std::runtime_error if the device or the swapchain cannot be built
      **/
-    Renderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-        const boost::shared_ptr<v3d::asset::Manager>& assetManager, entt::registry* registry, v3d::shell::Shell* shell);
+    Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, entt::registry* registry, v3d::shell::Shell* shell);
 
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
     /**
-     * Build the frame and present it.
+     * Build the engine for the window, the shell's screen over it, and the player's sprite.
+     *
+     * @return why the engine could not be built
      **/
-    void draw();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::shared_ptr<v3d::window::Window>& window,
+        const boost::shared_ptr<v3d::asset::Manager>& assetManager);
+
+    /**
+     * Build the frame and present it.
+     *
+     * @return why the frame could not be drawn
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> draw();
 
     /**
      * The player whose position the sprite is drawn at, or null to draw none.

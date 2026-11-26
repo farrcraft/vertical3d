@@ -31,8 +31,8 @@ BOOST_AUTO_TEST_CASE(window_renderer_builds_the_allocator_it_is_asked_for_test) 
     const v3d::test::Windowed windowed(Kind::Direct);
     BOOST_TEST((built(windowed) == Kind::Direct));
 
-    windowed.renderer->renderFrame();
-    windowed.renderer->renderFrame();
+    BOOST_REQUIRE(windowed.renderer->renderFrame());
+    BOOST_REQUIRE(windowed.renderer->renderFrame());
     BOOST_TEST(windowed.silent());
 }
 

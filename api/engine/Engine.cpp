@@ -38,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -166,17 +167,15 @@ void Engine::capturer(const Capturer& capturer) {
 
 /**
  **/
-bool Engine::requestCapture() {
+std::expected<void, v3d::type::Failure> Engine::requestCapture() {
     if (!capturer_) {
-        logger_->get()->error("Frame {} cannot be captured: nothing that draws took the capture", frames_);
-        return false;
+        return v3d::type::fail(std::format("Frame {} cannot be captured: nothing that draws took the capture", frames_));
     }
-    if (!capturer_(launch_.capture)) {
-        logger_->get()->error("Frame {} cannot be captured to {}", frames_, launch_.capture);
-        return false;
+    if (std::expected<void, v3d::type::Failure> requested = capturer_(launch_.capture); !requested) {
+        return v3d::type::fail(std::format("Frame {} cannot be captured to {}: {}", frames_, launch_.capture, requested.error().describe()));
     }
     logger_->get()->info("Capturing frame {} to {}", frames_, launch_.capture);
-    return true;
+    return {};
 }
 
 /**
@@ -492,8 +491,8 @@ std::vector<std::string> Engine::unhandled(const boost::json::object& document) 
 
 /**
  **/
-bool Engine::render() {
-    return true;
+std::expected<void, v3d::type::Failure> Engine::render() {
+    return {};
 }
 
 /**
@@ -619,7 +618,7 @@ void Engine::removeWindow(const boost::shared_ptr<v3d::window::Window>& window) 
 
 /**
  **/
-bool Engine::eventLoop() {
+std::expected<void, v3d::type::Failure> Engine::eventLoop() {
     SDL_Event event;
     // nanoseconds, not SDL_GetTicks(): a whole millisecond cannot express 60 Hz, and a frame
     // faster than 1 ms measures as no elapsed time at all
@@ -651,34 +650,36 @@ bool Engine::eventLoop() {
         const uint64_t elapsed = now - lastTick;
         lastTick = now;
         if (!tick(static_cast<unsigned int>(elapsed / SDL_NS_PER_MS))) {
-            return false;
+            return v3d::type::fail("The app's tick() stopped the loop");
         }
         // advance the simulation by each whole fixed step now due. The accumulator clamps
         // the frame and carries the remainder forward
         statistics_.frame(std::chrono::nanoseconds(elapsed), accumulator_.accumulate(elapsed));
         while (accumulator_.drain()) {
             if (!step(Accumulator::seconds)) {
-                return false;
+                return v3d::type::fail("The app's simulate() stopped the loop");
             }
         }
-        if (!presentFrame()) {
-            return false;
+        if (std::expected<void, v3d::type::Failure> presented = presentFrame(); !presented) {
+            return presented;
         }
     }
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Engine::presentFrame() {
+std::expected<void, v3d::type::Failure> Engine::presentFrame() {
     // the frame the command line names is written as it is presented, and the loop ends after
     // it without asking the app
     const bool capturing = launch_.due(++frames_);
-    if (capturing && !requestCapture()) {
-        return false;
+    if (capturing) {
+        if (std::expected<void, v3d::type::Failure> requested = requestCapture(); !requested) {
+            return requested;
+        }
     }
-    if (!render()) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> rendered = render(); !rendered) {
+        return rendered;
     }
     // the edges belong to this frame, and everything that reads them has now run. The loop
     // clears them so that an app does not have to
@@ -688,7 +689,7 @@ bool Engine::presentFrame() {
     if (capturing) {
         quit();
     }
-    return true;
+    return {};
 }
 
 /**

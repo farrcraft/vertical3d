@@ -105,9 +105,10 @@ class WindowContext : public DeviceContext {
     /**
      * Present to another window too, from the next frame.
      *
-     * @return the window's hold on the context, or null when the device cannot present to its
-     *         surface or the surface does not offer the context's format
-     * @throw std::runtime_error if the window has not been created, or the device fails
+     * @return the window's hold on the context
+     * @throw vulkan::device::Refused when the device cannot present to the window's surface, the
+     *        surface does not offer the context's format, or the device refuses a call
+     * @throw std::runtime_error if the window has not been created
      **/
     boost::shared_ptr<Attached> attach(const boost::shared_ptr<v3d::window::Window>& window);
 

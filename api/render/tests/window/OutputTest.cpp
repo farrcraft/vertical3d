@@ -49,7 +49,7 @@ BOOST_AUTO_TEST_CASE(window_renderer_draws_a_second_window_test) {
     const v3d::test::Windowed windowed;
     {
         const Second second(windowed);
-        const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second.window);
+        const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second.window).value();
         BOOST_REQUIRE(output);
         BOOST_TEST(output->window() == second.window);
         BOOST_REQUIRE(output->frame());
@@ -58,12 +58,12 @@ BOOST_AUTO_TEST_CASE(window_renderer_draws_a_second_window_test) {
 
         output->frame()->pass(v3d::render::realtime::WindowRenderer::colourPass)->clearColour(glm::vec4(0.0F, 0.0F, 1.0F, 1.0F));
         for (int frame = 0; frame < 4; frame++) {
-            windowed.renderer->renderFrame();
+            BOOST_REQUIRE(windowed.renderer->renderFrame());
         }
         windowed.renderer->close(output);
     }
     // the renderer's own window goes on after the other is closed and destroyed
-    windowed.renderer->renderFrame();
+    BOOST_REQUIRE(windowed.renderer->renderFrame());
     BOOST_TEST(windowed.silent());
 }
 
@@ -74,13 +74,13 @@ BOOST_AUTO_TEST_CASE(window_renderer_draws_a_second_window_test) {
 BOOST_AUTO_TEST_CASE(window_renderer_gives_another_window_depth_test) {
     const v3d::test::Windowed windowed;
     const Second second(windowed);
-    const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second.window);
+    const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second.window).value();
     BOOST_REQUIRE(output);
     BOOST_CHECK(!output->depth());
     for (int frame = 0; frame < 3; frame++) {
         output->frame()->pass(v3d::render::realtime::WindowRenderer::colourPass)->depth(true);
         BOOST_REQUIRE(output->frame()->swapchainDepth());
-        windowed.renderer->renderFrame();
+        BOOST_REQUIRE(windowed.renderer->renderFrame());
     }
     const boost::shared_ptr<v3d::render::realtime::vulkan::frame::DepthBuffer> depth = output->depth();
     BOOST_REQUIRE(depth);
@@ -97,12 +97,12 @@ BOOST_AUTO_TEST_CASE(window_renderer_gives_another_window_depth_test) {
 BOOST_AUTO_TEST_CASE(window_renderer_closes_a_window_once_test) {
     const v3d::test::Windowed windowed;
     const Second second(windowed);
-    const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second.window);
+    const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second.window).value();
     BOOST_REQUIRE(output);
     windowed.renderer->close(output);
     windowed.renderer->close(output);
     windowed.renderer->close(nullptr);
-    windowed.renderer->renderFrame();
+    BOOST_REQUIRE(windowed.renderer->renderFrame());
     BOOST_TEST(windowed.silent());
 }
 
@@ -113,7 +113,7 @@ BOOST_AUTO_TEST_CASE(window_renderer_shutdown_closes_its_windows_test) {
     const v3d::test::Windowed windowed;
     const Second second(windowed);
     BOOST_REQUIRE(windowed.renderer->open(second.window));
-    windowed.renderer->renderFrame();
+    BOOST_REQUIRE(windowed.renderer->renderFrame());
     windowed.renderer->shutdown();
     BOOST_TEST(windowed.silent());
 }

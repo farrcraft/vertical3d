@@ -16,7 +16,7 @@ class AppEngine : public v3d::engine::Engine {
     explicit AppEngine(const std::string& appPath) : Engine(appPath) {}
     bool tick(unsigned int delta) override;    // per-frame work, milliseconds
     bool simulate(float step) override;        // simulation, seconds
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;   // why a frame failed
 
  protected:
     std::expected<void, v3d::type::Failure> start() override;  // build the renderer and the scene
@@ -52,9 +52,10 @@ in order:
 4. Gives the engine the `Launch`, and the app's `engine::Identity`: the organization and the
    application the player's files are kept under.
    [Files.md](Files.md#settings-and-the-players-files) says how to choose them.
-5. Calls `initialize()` and then `eventLoop()` inside a `try` block. `initialize()` returns a
-   `std::expected`, and a startup that stops is written to the log as
-   `"<application> cannot start: <reason>"`. An exception is written to the log as
+5. Calls `initialize()` and then `eventLoop()` inside a `try` block. Each returns a
+   `std::expected`. A startup that stops is written to the log as
+   `"<application> cannot start: <reason>"`, and a loop that stops early as
+   `"<application> stopped: <reason>"`. An exception is written to the log as
    `"<application> failed: <message>"`. A windowed app has no console, so the log is the only
    place an error is readable.
 6. Calls `shutdown()` after the `try` block, so it runs whether the loop ended normally or by
@@ -84,7 +85,10 @@ none may call it.
 - **Whatever presents to the window takes the capture.** `shell::Shell::present()` hands the
   engine its renderer through `Engine::capturer()`, and `Shell::release()` takes it back. An app
   that presents without the shell names a capturer itself.
-- **A capture nothing can take fails the loop**, and the app exits with `EXIT_FAILURE`. A
+- **A capture that cannot be taken or written fails the loop**, and the app exits with
+  `EXIT_FAILURE`. A capturer returns `std::expected`, with why it cannot take the capture, and a
+  write that fails comes back from the frame's `render()`. The log names the frame and the
+  reason. A
   command line that names no file after `--capture`, or a `--capture-after` that is not a whole
   number from 1 up, stops the app before it starts.
 - **`--version` writes to standard output.** A windowed app on Windows has none of its own, so

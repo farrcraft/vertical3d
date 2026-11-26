@@ -66,7 +66,10 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     }
 
     const boost::shared_ptr<v3d::window::Window> win = window();
-    renderer_ = boost::make_shared<TetrisRenderer>(win, logger(), assets(), &shell_);
+    renderer_ = boost::make_shared<TetrisRenderer>(logger(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(win, assets()); !started) {
+        return started;
+    }
     renderer_->scene(scene_);
 
     // TetrisScene::resize() ignores the size. TetrisRenderer::layout() places the well from the
@@ -88,9 +91,8 @@ bool Controller::simulate(float step) {
     return true;
 }
 
-bool Controller::render() {
-    renderer_->draw();
-    return true;
+std::expected<void, v3d::type::Failure> Controller::render() {
+    return renderer_->draw();
 }
 
 /**

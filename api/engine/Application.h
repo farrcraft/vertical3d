@@ -128,15 +128,17 @@ int runLaunched(const Launch& launch, const Identity& identity, Args&&... args) 
     engine.launch(launch);
     const std::string& name = identity.application;
 
-    // the renderer reports failures by throwing, and an uncaught exception on Windows shows
-    // an abort dialog with no message, so the exception is caught and logged here
+    // a broken precondition throws, and an uncaught exception on Windows shows an abort
+    // dialog with no message, so the exception is caught and logged here
     int exitStatus = EXIT_SUCCESS;
     try {
         if (const std::expected<void, v3d::type::Failure> started = engine.initialize(); !started) {
             const v3d::log::Logger logger;
             logger.get()->error("{} cannot start: {}", name, started.error().describe());
             exitStatus = EXIT_FAILURE;
-        } else if (!engine.eventLoop()) {
+        } else if (const std::expected<void, v3d::type::Failure> ran = engine.eventLoop(); !ran) {
+            const v3d::log::Logger logger;
+            logger.get()->error("{} stopped: {}", name, ran.error().describe());
             exitStatus = EXIT_FAILURE;
         }
     } catch (const std::exception& error) {

@@ -83,7 +83,10 @@ std::expected<void, v3d::type::Failure> Engine::start() {
 
     movementSystem_ = boost::make_shared<odyssey::system::Movement>(&registry());
 
-    renderer_ = boost::make_shared<odyssey::render::Renderer>(window(), logger(), assets(), &registry(), &shell_);
+    renderer_ = boost::make_shared<odyssey::render::Renderer>(logger(), &registry(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(window(), assets()); !started) {
+        return started;
+    }
     renderer_->player(player_);
     renderer_->world(world_);
 
@@ -158,12 +161,8 @@ bool Engine::release() {
 
 /**
  **/
-bool Engine::render() {
-    if (!v3d::engine::Engine::render()) {
-        return false;
-    }
-    renderer_->draw();
-    return true;
+std::expected<void, v3d::type::Failure> Engine::render() {
+    return renderer_->draw();
 }
 
 /**

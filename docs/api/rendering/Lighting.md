@@ -15,10 +15,11 @@ auto context = renderer_->context();
 scene_ = boost::make_shared<lighting::LitScene>(*context, lighting::LitScene::Spec{.width = width, .height = height,
     .output = context->colourFormat(), .shadowTexels = 2048, .cascades = 3});
 
-void MyApp::tick(unsigned int delta) {
+std::expected<void, v3d::type::Failure> MyApp::render() {
     glm::ivec2 size;
-    if (!renderer_->beginFrame(&size)) {
-        return;
+    const std::expected<bool, v3d::type::Failure> begun = renderer_->beginFrame(&size);
+    if (!begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     const auto cascades = lighting::fitCascades(camera.projection() * camera.view(),
         lighting::splitView(near, 120.0F, 3, 0.75F), settings.light, {.texels = 2048});
@@ -32,7 +33,7 @@ void MyApp::tick(unsigned int delta) {
         .shadows = shadows, .alpha = alpha(), .poses = entity::poses(registry(), alpha(), *meshes_)});
     worldQuads_->submit(effects, lit);  // a World built against scene_->target()'s formats
     // anything else drawn into the colour pass goes after the grade, such as the ui
-    renderer_->renderFrame();
+    return renderer_->renderFrame();
 }
 ```
 

@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <stdexcept>
+#include <tuple>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -37,21 +38,21 @@ BOOST_AUTO_TEST_CASE(window_renderer_draws_another_window_while_its_own_is_minim
     const boost::shared_ptr<v3d::window::Window> second = boost::make_shared<v3d::window::Window>(windowed.logger);
     BOOST_REQUIRE(second->create(glm::ivec2(160, 120)));
     {
-        const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second);
+        const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second).value();
         BOOST_REQUIRE(output);
-        windowed.renderer->renderFrame();
+        BOOST_REQUIRE(windowed.renderer->renderFrame());
 
         BOOST_REQUIRE(SDL_MinimizeWindow(windowed.window->sdl()));
         SDL_SyncWindow(windowed.window->sdl());
         // the first frames after the minimise find the swapchain out of date and remake it at
         // the surface's empty extent
         for (int frame = 0; frame < 3; frame++) {
-            windowed.renderer->renderFrame();
+            BOOST_REQUIRE(windowed.renderer->renderFrame());
         }
         const boost::shared_ptr<v3d::render::realtime::vulkan::frame::Ring> ring = windowed.renderer->context()->ring();
         const std::uint64_t before = ring->begun();
         for (int frame = 0; frame < 3; frame++) {
-            windowed.renderer->renderFrame();
+            BOOST_REQUIRE(windowed.renderer->renderFrame());
         }
         BOOST_TEST(ring->begun() == before + 3);
 
@@ -85,12 +86,12 @@ BOOST_AUTO_TEST_CASE(window_renderer_draws_again_after_a_recording_throws_test) 
     frame->pass("first")->reads(other);
     frame->pass("other")->target(other);
     frame->pass("other")->reads(first);
-    BOOST_CHECK_THROW(windowed.renderer->renderFrame(), std::runtime_error);
+    BOOST_CHECK_THROW(std::ignore = windowed.renderer->renderFrame(), std::runtime_error);
 
     BOOST_REQUIRE(frame->remove("first"));
     BOOST_REQUIRE(frame->remove("other"));
     for (int each = 0; each < 3; each++) {
-        windowed.renderer->renderFrame();
+        BOOST_REQUIRE(windowed.renderer->renderFrame());
     }
     BOOST_TEST(windowed.silent());
 }

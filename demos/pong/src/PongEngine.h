@@ -36,7 +36,7 @@ class PongEngine final : public v3d::engine::Engine {
 
     /**
      **/
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
     void handleSource(const v3d::event::Source& source);
 

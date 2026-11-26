@@ -34,17 +34,25 @@
 
 /**
  **/
-TetrisRenderer::TetrisRenderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assetManager, v3d::shell::Shell* shell) :
+TetrisRenderer::TetrisRenderer(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::shell::Shell* shell) :
     shell_(shell), logger_(logger), engine_(logger) {
-    engine_.initialize(window);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> TetrisRenderer::start(const boost::shared_ptr<v3d::window::Window>& window,
+    const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
     engine_.clearColour(backgroundColour);
 
-    loadPieces(assetManager, logger);
+    loadPieces(assetManager, logger_);
 
     // after the engine is initialized, because the screen's atlas is uploaded through it
     shell_->present(&engine_, v3d::shell::Shell::game());
     screen_ = shell_->screen();
+    return {};
 }
 
 /**
@@ -130,13 +138,13 @@ TetrisRenderer::Layout TetrisRenderer::layout() const {
 
 /**
  **/
-void TetrisRenderer::draw() {
+std::expected<void, v3d::type::Failure> TetrisRenderer::draw() {
     if (!scene_) {
-        return;
+        return {};
     }
 
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     if (screen_->resized()) {
         resize(static_cast<int>(screen_->canvas().width()), static_cast<int>(screen_->canvas().height()));
@@ -154,7 +162,7 @@ void TetrisRenderer::draw() {
         engine_.frame()->pass(v3d::render::realtime::WindowRenderer::colourPass);
     engine_.quads()->submit(screen_->canvas(), pass.get());
 
-    engine_.renderFrame();
+    return engine_.renderFrame();
 }
 
 /**

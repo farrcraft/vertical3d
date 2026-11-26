@@ -11,10 +11,11 @@ the whole of a 2D app's drawing, taken from
 [examples/starter](../../../examples/starter/src/AppEngine.cxx):
 
 ```cpp
-bool AppEngine::render() {
+std::expected<void, v3d::type::Failure> AppEngine::render() {
     glm::ivec2 size;
-    if (!renderer_->beginFrame(&size)) {
-        return true;    // the window has no area; nothing to draw
+    const std::expected<bool, v3d::type::Failure> begun = renderer_->beginFrame(&size);
+    if (!begun || !*begun) {
+        return begun.transform([](bool) {});    // the frame failed, or the window has no area
     }
     canvas_.resize(size.x, size.y);
     canvas_.clear();
@@ -24,12 +25,14 @@ bool AppEngine::render() {
     boost::shared_ptr<frame::Pass> pass = renderer_->frame()->pass(WindowRenderer::colourPass);
     renderer_->quads()->submit(canvas_, pass.get());
 
-    renderer_->renderFrame();
-    return true;
+    return renderer_->renderFrame();
 }
 ```
 
 `renderFrame()` records the frame, presents it, and empties every pass ready for the next frame.
+It returns `std::expected<void, type::Failure>`, with why the frame failed: the device refused
+it, as when it is lost or out of memory, or a capture could not be written. An app returns that
+from its `render()`, and the loop ends with the reason.
 A pass keeps its settings (target, clear colour, camera, depth) across frames. Only its draw
 items are dropped.
 
@@ -192,11 +195,12 @@ renderer_->capture("frame.png");   // the next frame that presents is written to
 - **The file holds the next frame that is presented.** It is copied after the frame is recorded
   and before it is presented. A frame that is skipped, because the window has no area or the
   chain is being rebuilt, keeps the request for the next one.
-- **A request is answered once.** The frame that tries to write the file clears the request, so
-  a path that cannot be written is reported in the log once.
-- **`capture()` returns false before `initialize()`, and when the chain cannot be copied out of.**
-  The chain has `TRANSFER_SRC` usage only where the surface supports it. Nothing is requested
-  then.
+- **A request is answered once.** The frame that tries to write the file clears the request, and
+  that `renderFrame()` returns why the file could not be written.
+- **`capture()` returns a failure when the chain cannot be copied out of**, and nothing is
+  requested. The chain has `TRANSFER_SRC` usage only where the surface supports it. A chain
+  rebuilt without it before the frame fails that frame. `capture()` before `initialize()`
+  throws `std::logic_error`.
 - The captured frame waits for the device to go idle before it reads the copy back, so it does
   not overlap the next frame.
 
@@ -264,14 +268,15 @@ renderer_->close(output);                              // before the window is d
 - **Another window has a depth buffer of its own,** made the first frame one of its passes tests
   depth and made again whenever its swapchain changes size. `Output::depth()` returns it, or null
   before a pass has tested depth.
-- **`open()` returns null** before `initialize()`, and when the device cannot present to the
-  window or its surface does not offer the renderer's format.
+- **`open()` returns a failure** when the device cannot present to the window, its surface does
+  not offer the renderer's format, or the device refuses what the window needs. Before
+  `initialize()` it throws `std::logic_error`.
 - **Close a window before it is destroyed.** `close()` waits for the device. `shutdown()` closes
   every window still open.
 - A window that is minimized, or whose swapchain goes out of date, sits out the frames until it
   is rebuilt, and the other windows go on. The renderer's own window is one of them: while it is
   minimized, the windows `open()` opened are still drawn.
-- **A frame that throws while it is recorded** can be followed by another. The next
+- **A frame that fails or throws while it is recorded** can be followed by another. The next
   `renderFrame()` draws into the images the failed one acquired.
 
 ## Vsync

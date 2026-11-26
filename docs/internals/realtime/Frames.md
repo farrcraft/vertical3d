@@ -82,7 +82,8 @@ holds one.
 **Every window is drawn by the one device.** `WindowContext::attach(window)` makes a surface for
 another window, checks that the device's present queue can present to it with
 `Device::presents()`, and builds a swapchain on it in the context's format. A surface that cannot
-be presented to, or that does not offer that format, is refused and `attach()` returns null. The
+be presented to, or that does not offer that format, is refused, and `attach()` throws
+`device::Refused`, which `WindowRenderer::open()` returns as a failure. The
 device stays the one picked for the first window's surface.
 
 **Every window is one chain among the others.** `WindowContext` keeps its own window as an
@@ -118,11 +119,13 @@ Background: [ADR-0155](../../adr/rendering/0155-rendering-one-device-presents-to
    tests depth and replaced through the ring when the swapchain's extent changes.
 4. If `capture()` named a file and the renderer's own window gave an image, `Capture::record()`
    copies it, which the recorder left in `PRESENT_SRC_KHR`. A swapchain that is not `copyable()`
-   logs an error and drops the request instead, since `Capture` throws for it.
+   drops the request instead, since `Capture` throws for it, and the frame returns that failure
+   once it is presented.
 5. `Presenter::present()` ends the buffer, submits it with `vkQueueSubmit2`, and presents.
 6. With a capture recorded, `Ring::waitIdle()` waits for the submit and `Capture::write()` writes
-   the file, and the request is cleared whether or not the write succeeded. The submit stands
-   when presenting reports a swapchain out of date, so the file is written in that case too.
+   the file, and the request is cleared whether or not the write succeeded. The frame returns
+   the write's failure. The submit stands when presenting reports a swapchain out of date, so the
+   file is written in that case too.
 7. `frame::Frame::reset()` drops every pass's items, in every window's frame, and
    `WindowContext::refresh()` rebuilds each window's swapchain that needs it.
 

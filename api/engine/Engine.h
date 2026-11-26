@@ -87,9 +87,10 @@ class Engine {
      * simulates nor renders. A minimized window shows nothing, so a game pauses there and
      * resumes where it stopped. The time spent minimized is not counted as a frame.
      *
-     * @return false when tick(), simulate() or render() returned false
+     * @return why the loop stopped early: tick() or simulate() returned false, or render() or
+     *         the capture the command line asked for returned a failure
      **/
-    bool eventLoop();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> eventLoop();
 
     /**
      * Offered every SDL event before the input devices see it.
@@ -143,9 +144,10 @@ class Engine {
      * Render the current frame. Called once per frame, after tick() and the frame's
      * simulate() steps.
      *
-     * @return bool
+     * @return why the frame could not be drawn, such as a lost device or a capture that could
+     *         not be written. The loop stops, and run<T> reports it
      **/
-    virtual bool render();
+    [[nodiscard]] virtual std::expected<void, v3d::type::Failure> render();
 
     /**
      * Stop the game loop, without asking the app. The ui::quit command and a closed window go
@@ -179,10 +181,11 @@ class Engine {
     const Launch& launch() const noexcept;
 
     /**
-     * Writes the frame being rendered to a png file, and returns whether it asked for that. The
-     * capture is written when the frame is presented.
+     * Asks for the frame being rendered to be written to a png file, or returns why it cannot
+     * be. The capture is written when the frame is presented, and a write that fails is
+     * returned from render().
      **/
-    using Capturer = std::function<bool(const std::string& file)>;
+    using Capturer = std::function<std::expected<void, v3d::type::Failure>(const std::string& file)>;
 
     /**
      * Name what writes a frame when the command line asks for a capture. The shell's present()
@@ -416,17 +419,17 @@ class Engine {
       * Ask the capturer to write the frame about to be rendered to the file the command line
       * names.
       *
-      * @return false, which is logged, when nothing is named to capture or it cannot capture
+      * @return why not, when nothing is named to capture or it cannot capture
       **/
-     bool requestCapture();
+     [[nodiscard]] std::expected<void, v3d::type::Failure> requestCapture();
 
      /**
       * Render one frame, capturing it first when it is the frame the command line names, and
       * clear the input edges it read.
       *
-      * @return false when the capture or render() fails
+      * @return why the capture or render() failed
       **/
-     bool presentFrame();
+     [[nodiscard]] std::expected<void, v3d::type::Failure> presentFrame();
 
      /** The settings key the player's key bindings are kept under. **/
      static constexpr const char* BINDINGS = "bindings";

@@ -125,7 +125,9 @@ bool Controller::openWindow(const boost::json::object& layout, const glm::ivec2&
         syncUi();
         return true;
     });
-    if (!renderer_->open(opened.window, { .ui = opened.ui, .views = opened.views, .pointer = opened.pointer })) {
+    if (std::expected<void, v3d::type::Failure> shown = renderer_->open(opened.window, { .ui = opened.ui, .views = opened.views, .pointer = opened.pointer });
+        !shown) {
+        logger()->get()->warn("{}, so the layout opens in no window", shown.error().describe());
         removeWindow(opened.window);
         return false;
     }
@@ -138,6 +140,16 @@ bool Controller::openWindow(const boost::json::object& layout, const glm::ivec2&
     context_.others.push_back({ .layout = opened.layout, .views = opened.views });
     opened_.push_back(opened);
     return true;
+}
+
+/**
+ **/
+std::optional<app::Context::Placed> Controller::keyed() const {
+    const auto opened = std::ranges::find_if(opened_, [this](const Opened& each) { return each.window->id() == keyWindow_; });
+    if (opened == opened_.end()) {
+        return std::nullopt;
+    }
+    return app::Context::Placed{ .layout = opened->layout, .views = opened->views, .area = opened->pointer->activeArea() };
 }
 
 /**
