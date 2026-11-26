@@ -81,7 +81,7 @@ const scene::Value & option(const scene::Scene & scene, const std::string & name
             return declaration.fallback;
         }
     }
-    throw std::invalid_argument("the options have no parameter " + name);
+    throw std::out_of_range("the options have no parameter " + name);
 }
 
 /** The floats of a sample of points, three to a point. **/

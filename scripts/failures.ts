@@ -58,8 +58,6 @@ const SOURCE = /\.(h|hpp|c|cc|cpp|cxx)$/;
  * std::expected with the rest of its library, and its entry is then removed.
  */
 const OLD_WAY = new Set([
-    'moya/libmoya/light/Ies.cxx',
-    'moya/libmoya/light/Ies.h',
     'vertical3d/src/app/Scripting.cxx',
 ]);
 

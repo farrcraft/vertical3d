@@ -219,7 +219,7 @@ shaped by one. A mesh light's is not read, as its cone is not.
   parted by spaces, line breaks or commas.
 - **Only type C photometry is read**, the photometry of luminaires. A file of type A or B, one
   whose `TILT` names another file, or one moya cannot read is reported, once for each path, and
-  its light is not shaped.
+  its light is not shaped. `parseIes()` returns a `std::expected` whose failure says why.
 - **Its candela are the file's**, times its candela multiplier, its ballast factor and its
   ballast-lamp photometric factor.
 - **A vertical angle is measured from the light's -z axis**, its nadir, towards its +z, and a

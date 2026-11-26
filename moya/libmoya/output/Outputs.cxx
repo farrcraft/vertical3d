@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
 #include <string>
@@ -41,7 +42,11 @@ namespace v3d::moya::output {
 
 namespace {
 
-/** An integer of the scene's options, or the fallback while the scene has none. **/
+/**
+ * An integer of the scene's options, or the fallback while the scene has none.
+ *
+ * @throws std::out_of_range when the options have no such parameter, as a read of the scene does
+ **/
 std::int32_t option(const scene::Scene & scene, const std::string & name) {
     const std::vector<scene::Handle> options = scene.objects("options");
     if (!options.empty()) {
@@ -52,7 +57,7 @@ std::int32_t option(const scene::Scene & scene, const std::string & name) {
             return declaration.fallback.integerArray().front();
         }
     }
-    return 0;
+    throw std::out_of_range("the options have no parameter " + name);
 }
 
 const std::string & stringOf(const scene::Scene & scene, const scene::Handle & object, const std::string & parameter) {

@@ -638,6 +638,14 @@ document gives no material. A document whose node has an input the scene would n
 gives none and is heard, where it ended the run. `Document.cxx` and `Document.h` are off
 `OLD_WAY`.
 
+The third commit is the IES reader and the readers of an option. `parseIes()` returns
+`std::expected` of the photometry, and `Ies.cxx` and `Ies.h` are off `OLD_WAY`. Each of the four
+readers of an option throws `std::out_of_range` for one the options kind does not declare, as a
+read of the scene does. The outputs' reader returned zero for one, and the other three threw
+`std::invalid_argument` (MR2's error half). A name an option reader is given is the renderer's own,
+so one the kind lacks is a bug and stays a throw. The four become one in step 14. With them 12h
+is done.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

@@ -29,7 +29,7 @@ const scene::Value & option(const scene::Scene & scene, const char * name) {
             return declaration.fallback;
         }
     }
-    throw std::invalid_argument(std::string("the options have no parameter ") + name);
+    throw std::out_of_range(std::string("the options have no parameter ") + name);
 }
 
 std::uint32_t count(const scene::Scene & scene, const char * name) {

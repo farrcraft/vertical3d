@@ -4,6 +4,7 @@
  */
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/accel/Assembler.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
@@ -50,6 +51,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <map>
@@ -1693,15 +1695,16 @@ BOOST_AUTO_TEST_CASE(moya_lights_an_ies_angle_scale_narrows_a_profile_test) {
 // type C does not allow, a candela below zero, or for being cut short
 BOOST_AUTO_TEST_CASE(moya_lights_an_ies_file_is_read_as_lm_63_says_test) {
     const std::string numbers = iesNumbers({ 0.0F, 90.0F }, { 0.0F, 180.0F }, { 1.0F, 2.0F, 3.0F, 4.0F });
-    light::Photometry plain;
-    std::string why;
-    BOOST_TEST_REQUIRE(light::parseIes("IESNA91\nTILT=NONE\n" + numbers, plain, why));
+    const std::expected<light::Photometry, v3d::type::Failure> read = light::parseIes("IESNA91\nTILT=NONE\n" + numbers);
+    BOOST_TEST_REQUIRE(read.has_value());
+    const light::Photometry & plain = *read;
     BOOST_TEST((plain.candela == std::vector<float> { 1.0F, 2.0F, 3.0F, 4.0F }));
     BOOST_TEST(std::fabs(plain.horizontal.back() - kPi) < 1.0e-6F);
     std::string commas = numbers;
     std::replace(commas.begin(), commas.end(), ' ', ',');
-    light::Photometry tilted;
-    BOOST_TEST_REQUIRE(light::parseIes("[TEST] tilted\nTILT=INCLUDE\n1\n2\n0 90\n1 0.5\n" + commas, tilted, why));
+    const std::expected<light::Photometry, v3d::type::Failure> tiltedRead = light::parseIes("[TEST] tilted\nTILT=INCLUDE\n1\n2\n0 90\n1 0.5\n" + commas);
+    BOOST_TEST_REQUIRE(tiltedRead.has_value());
+    const light::Photometry & tilted = *tiltedRead;
     BOOST_TEST((tilted.candela == plain.candela));
     BOOST_TEST((tilted.vertical == plain.vertical));
     const std::vector<std::pair<std::string, std::string>> refused {
@@ -1715,10 +1718,9 @@ BOOST_AUTO_TEST_CASE(moya_lights_an_ies_file_is_read_as_lm_63_says_test) {
     };
     for (const auto & [text, reason] : refused) {
         BOOST_TEST_CONTEXT(reason) {
-            light::Photometry read;
-            std::string said;
-            BOOST_TEST(!light::parseIes(text, read, said));
-            BOOST_TEST(said.find(reason) != std::string::npos, said);
+            const std::expected<light::Photometry, v3d::type::Failure> refusal = light::parseIes(text);
+            BOOST_TEST_REQUIRE(!refusal.has_value());
+            BOOST_TEST(refusal.error().reason.find(reason) != std::string::npos, refusal.error().reason);
         }
     }
 }

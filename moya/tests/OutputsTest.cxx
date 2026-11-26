@@ -14,16 +14,21 @@
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kind.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/texture/Options.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfHeader.h>
 #include <OpenEXR/ImfInputFile.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -88,6 +93,18 @@ struct Outputs {
 
 // a channel two outputs name is one film channel, and channels follow the order the outputs name
 // them in
+/**
+ * A read of an option the options kind does not declare is a bug in the reader. Whichever part
+ * reads it throws the error a read of the scene throws for a parameter it does not hold.
+ **/
+BOOST_AUTO_TEST_CASE(moya_outputs_an_option_the_options_do_not_declare_is_out_of_range_test) {
+    scene::Schema bare;
+    bare.add(scene::Kind { .name = "options" });
+    const scene::Scene made(bare);
+    BOOST_CHECK_THROW(std::ignore = v3d::moya::output::denoisesBeauty(made), std::out_of_range);
+    BOOST_CHECK_THROW(std::ignore = v3d::moya::texture::optionsOf(made), std::out_of_range);
+}
+
 BOOST_AUTO_TEST_CASE(moya_outputs_each_channel_an_output_names_is_rendered_once_test) {
     const Outputs outputs;
     const std::vector<output::Channel> channels = output::channelsOf(outputs.made);

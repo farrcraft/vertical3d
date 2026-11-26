@@ -6,6 +6,7 @@
 #include <moya/libmoya/light/internal/Profiles.h>
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/light/Light.h>
@@ -15,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -44,13 +46,14 @@ std::uint32_t Profiles::load(const std::string & path, float angleScale, bool no
     auto found = byPath_.find(path);
     if (found == byPath_.end()) {
         kernel::light::Profile read;
-        Photometry photometry;
         std::string why;
         std::ifstream stream(path, std::ios::binary);
         const std::string text = stream ? std::string((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>()) : std::string();
-        if (!stream) {
-            why = "it cannot be opened";
-        } else if (parseIes(text, photometry, why)) {
+        const std::expected<Photometry, v3d::type::Failure> parsed = stream ? parseIes(text) : v3d::type::fail("it cannot be opened");
+        if (!parsed) {
+            why = parsed.error().reason;
+        } else {
+            const Photometry & photometry = *parsed;
             read.vertical = static_cast<std::uint32_t>(photometry_.size());
             read.verticalCount = static_cast<std::uint32_t>(photometry.vertical.size());
             photometry_.insert(photometry_.end(), photometry.vertical.begin(), photometry.vertical.end());

@@ -5,9 +5,12 @@
 
 #include <moya/libmoya/light/Ies.h>
 
+#include <api/type/Failure.h>
+
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -138,21 +141,18 @@ std::size_t afterTilt(const std::string & text, std::string & tilt) {
 
 };  // namespace
 
-bool parseIes(const std::string & text, Photometry & out, std::string & why) {
+std::expected<Photometry, v3d::type::Failure> parseIes(const std::string & text) {
     std::string tilt;
     const std::size_t from = afterTilt(text, tilt);
     if (from == std::string::npos) {
-        why = "it has no TILT line";
-        return false;
+        return v3d::type::fail("it has no TILT line");
     }
     if (tilt != "NONE" && tilt != "INCLUDE") {
-        why = "its TILT names the file " + tilt + ", which moya does not read";
-        return false;
+        return v3d::type::fail("its TILT names the file " + tilt + ", which moya does not read");
     }
     std::vector<double> numbers;
     if (!numbersOf(text, from, numbers)) {
-        why = "it holds a word that is not a number after its TILT line";
-        return false;
+        return v3d::type::fail("it holds a word that is not a number after its TILT line");
     }
     std::size_t at = 0;
     if (tilt == "INCLUDE") {
@@ -160,29 +160,24 @@ bool parseIes(const std::string & text, Photometry & out, std::string & why) {
         const std::size_t pairs = numbers.size() > 1 ? countOf(numbers[1]) : 0;
         at = 2 + (2 * pairs);
         if (pairs == 0 || numbers.size() < at) {
-            why = "its tilt is cut short";
-            return false;
+            return v3d::type::fail("its tilt is cut short");
         }
     }
     if (numbers.size() < at + kHeaderNumbers) {
-        why = "it is cut short before its angles";
-        return false;
+        return v3d::type::fail("it is cut short before its angles");
     }
     const double * header = &numbers[at];
     const std::size_t verticals = countOf(header[kVerticals]);
     const std::size_t horizontals = countOf(header[kHorizontals]);
     if (verticals == 0 || horizontals == 0) {
-        why = "its counts of angles are not whole numbers of one or more";
-        return false;
+        return v3d::type::fail("its counts of angles are not whole numbers of one or more");
     }
     if (header[kType] != kTypeC) {
-        why = "its photometry is not of type C, the only type moya reads";
-        return false;
+        return v3d::type::fail("its photometry is not of type C, the only type moya reads");
     }
     at += kHeaderNumbers;
     if (numbers.size() < at + verticals + horizontals + (verticals * horizontals)) {
-        why = "it is cut short before its last candela";
-        return false;
+        return v3d::type::fail("it is cut short before its last candela");
     }
     const std::vector<double> vertical(numbers.begin() + static_cast<std::ptrdiff_t>(at), numbers.begin() + static_cast<std::ptrdiff_t>(at + verticals));
     at += verticals;
@@ -190,12 +185,10 @@ bool parseIes(const std::string & text, Photometry & out, std::string & why) {
         numbers.begin() + static_cast<std::ptrdiff_t>(at + horizontals));
     at += horizontals;
     if (!rising(vertical) || vertical.front() < -kSlack || vertical.back() > kHalf + kSlack) {
-        why = "its vertical angles do not rise within 0 to 180 degrees";
-        return false;
+        return v3d::type::fail("its vertical angles do not rise within 0 to 180 degrees");
     }
     if (!rising(horizontal) || !spanned(horizontal)) {
-        why = "its horizontal angles do not rise over a span type C photometry allows";
-        return false;
+        return v3d::type::fail("its horizontal angles do not rise over a span type C photometry allows");
     }
     const double scale = header[kMultiplier] * header[kBallast] * header[kBallastLamp];
     Photometry made;
@@ -208,13 +201,11 @@ bool parseIes(const std::string & text, Photometry & out, std::string & why) {
     for (std::size_t i = 0; i < verticals * horizontals; ++i) {
         const double candela = numbers[at + i] * scale;
         if (!(candela >= 0.0)) {
-            why = "it holds a candela below zero";
-            return false;
+            return v3d::type::fail("it holds a candela below zero");
         }
         made.candela.push_back(static_cast<float>(candela));
     }
-    out = made;
-    return true;
+    return made;
 }
 
 };  // namespace v3d::moya::light

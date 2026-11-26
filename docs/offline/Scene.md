@@ -242,6 +242,9 @@ A kind that holds primvars takes a declaration of each one from its client, per 
   `primvars()`. A read of
   an object the scene does not hold throws `std::out_of_range`. An object a client created is not
   held until its batch is applied.
+- **A read of an option takes the options' fallback while the scene holds no options.** An
+  option the options kind does not declare is a bug in the reader, and throws
+  `std::out_of_range` as a read of the scene does.
 
 ## Changes
 
