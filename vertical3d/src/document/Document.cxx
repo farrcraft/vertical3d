@@ -13,6 +13,7 @@
 #include <api/interchange/Imported.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Create.h>
@@ -44,6 +45,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <expected>
 #include <fstream>
 #include <set>
 #include <string>
@@ -462,7 +464,11 @@ Outcome Document::exportRib(const boost::filesystem::path& file, const v3d::type
     if (!stream.is_open()) {
         return { .done = false, .message = "could not write " + file.string() };
     }
-    writeShot(&stream, *scene_, scene_->evaluate(), from, render::RIBExportVisitor::Output{ .settings = scene_->renderSettings(), .file = picture });
+    const std::expected<void, v3d::type::Failure> written =
+        writeShot(&stream, *scene_, scene_->evaluate(), from, render::RIBExportVisitor::Output{ .settings = scene_->renderSettings(), .file = picture });
+    if (!written) {
+        return { .done = false, .message = "could not write " + file.string() + ": " + written.error().describe() };
+    }
     return { .done = true, .message = "exported " + items(scene_->count()) + " to " + file.string() };
 }
 

@@ -6,8 +6,10 @@
 #pragma once
 
 #include <api/rib/source/Characters.h>
+#include <api/type/Failure.h>
 
 #include <iosfwd>
+#include <optional>
 #include <string>
 
 #include "Token.h"
@@ -31,7 +33,7 @@ class Lexer final {
  public:
     /**
      * Detects binary and gzipped RIB from the stream's opening bytes, which this lexer cannot
-     * read. Either one sets error(), and next() then returns END. A UTF-8 byte order mark is
+     * read. Either one sets failure(), and next() then returns END. A UTF-8 byte order mark is
      * skipped.
      *
      * The stream is read as tokens are requested, and must outlive the lexer.
@@ -39,7 +41,7 @@ class Lexer final {
     explicit Lexer(std::istream & stream);
 
     /**
-     * The next token, consuming it. END once the stream is exhausted or an error is set.
+     * The next token, consuming it. END once the stream is exhausted or a failure is set.
      **/
     Token next();
 
@@ -49,9 +51,10 @@ class Lexer final {
     const Token & peek();
 
     /**
-     * What went wrong, or empty. A lexer with an error set yields nothing but END.
+     * What stopped the lexer, at the line and column it was found, or nothing. A lexer with a
+     * failure set yields nothing but END.
      **/
-    const std::string & error() const;
+    const std::optional<v3d::type::Failure> & failure() const;
 
  private:
     /** The three bytes of a UTF-8 byte order mark. **/
@@ -80,7 +83,7 @@ class Lexer final {
     v3d::rib::source::Characters in_;
     Token peeked_;
     bool peeking_ = false;
-    std::string error_;
+    std::optional<v3d::type::Failure> failure_;
 };
 
 };  // namespace v3d::rib

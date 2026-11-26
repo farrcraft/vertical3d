@@ -35,6 +35,7 @@
 #include <string>
 #include <vector>
 
+#include "Accepted.h"
 #include "Geometry.h"
 #include "Handler.h"
 #include "Parameters.h"
@@ -67,92 +68,94 @@ class Recorder final : public Handler {
     /**
      * Pass every request kept so far to a handler, in the order they arrived. The recording
      * is unchanged, so it can be replayed again.
+     *
+     * @return the first refusal, after which no later request is passed
      **/
-    void replay(Handler * handler) const;
+    [[nodiscard]] Accepted replay(Handler * handler) const;
 
     /** Whether no request has been kept. **/
     bool empty() const;
 
-    void version(float number) override;
-    void declare(const requests::Declare & request) override;
-    void option(const std::string & name, const ParameterList & parameters) override;
-    void hider(const std::string & name, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted version(float number) override;
+    [[nodiscard]] Accepted declare(const requests::Declare & request) override;
+    [[nodiscard]] Accepted option(const std::string & name, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted hider(const std::string & name, const ParameterList & parameters) override;
 
-    void format(const requests::Format & request) override;
-    void frameAspectRatio(float aspect) override;
-    void screenWindow(const requests::ScreenWindow & request) override;
-    void cropWindow(const requests::CropWindow & request) override;
-    void projection(const std::string & name, const ParameterList & parameters) override;
-    void clipping(const requests::Clipping & request) override;
-    void depthOfField(const requests::DepthOfField & request) override;
-    void shutter(const requests::Shutter & request) override;
+    [[nodiscard]] Accepted format(const requests::Format & request) override;
+    [[nodiscard]] Accepted frameAspectRatio(float aspect) override;
+    [[nodiscard]] Accepted screenWindow(const requests::ScreenWindow & request) override;
+    [[nodiscard]] Accepted cropWindow(const requests::CropWindow & request) override;
+    [[nodiscard]] Accepted projection(const std::string & name, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted clipping(const requests::Clipping & request) override;
+    [[nodiscard]] Accepted depthOfField(const requests::DepthOfField & request) override;
+    [[nodiscard]] Accepted shutter(const requests::Shutter & request) override;
 
-    void pixelSamples(const glm::uvec2 & samples) override;
-    void pixelFilter(Filter filter, float xwidth, float ywidth) override;
-    void pixelVariance(float variation) override;
-    void display(const requests::Display & request, const ParameterList & parameters) override;
-    void displayChannel(const requests::DisplayChannel & request, const ParameterList & parameters) override;
-    void sampleFilter(const requests::ShadingNode & request, const ParameterList & parameters) override;
-    void displayFilter(const requests::ShadingNode & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted pixelSamples(const glm::uvec2 & samples) override;
+    [[nodiscard]] Accepted pixelFilter(Filter filter, float xwidth, float ywidth) override;
+    [[nodiscard]] Accepted pixelVariance(float variation) override;
+    [[nodiscard]] Accepted display(const requests::Display & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted displayChannel(const requests::DisplayChannel & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted sampleFilter(const requests::ShadingNode & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted displayFilter(const requests::ShadingNode & request, const ParameterList & parameters) override;
 
-    void frameBegin(int frame) override;
-    void frameEnd() override;
-    void worldBegin() override;
-    void worldEnd() override;
-    void attributeBegin() override;
-    void attributeEnd() override;
-    void transformBegin() override;
-    void transformEnd() override;
+    [[nodiscard]] Accepted frameBegin(int frame) override;
+    [[nodiscard]] Accepted frameEnd() override;
+    [[nodiscard]] Accepted worldBegin() override;
+    [[nodiscard]] Accepted worldEnd() override;
+    [[nodiscard]] Accepted attributeBegin() override;
+    [[nodiscard]] Accepted attributeEnd() override;
+    [[nodiscard]] Accepted transformBegin() override;
+    [[nodiscard]] Accepted transformEnd() override;
 
-    void identity() override;
-    void transform(const glm::mat4x4 & matrix) override;  // NOLINT(build/include_what_you_use)
-    void concatTransform(const glm::mat4x4 & matrix) override;
-    void translate(float dx, float dy, float dz) override;
-    void rotate(float angle, const glm::vec3 & axis) override;
-    void scale(float sx, float sy, float sz) override;
-    void coordinateSystem(const std::string & space) override;
-    void coordSysTransform(const std::string & space) override;
-    void motionBegin(const std::vector<float> & times) override;
-    void motionEnd() override;
+    [[nodiscard]] Accepted identity() override;
+    [[nodiscard]] Accepted transform(const glm::mat4x4 & matrix) override;  // NOLINT(build/include_what_you_use)
+    [[nodiscard]] Accepted concatTransform(const glm::mat4x4 & matrix) override;
+    [[nodiscard]] Accepted translate(float dx, float dy, float dz) override;
+    [[nodiscard]] Accepted rotate(float angle, const glm::vec3 & axis) override;
+    [[nodiscard]] Accepted scale(float sx, float sy, float sz) override;
+    [[nodiscard]] Accepted coordinateSystem(const std::string & space) override;
+    [[nodiscard]] Accepted coordSysTransform(const std::string & space) override;
+    [[nodiscard]] Accepted motionBegin(const std::vector<float> & times) override;
+    [[nodiscard]] Accepted motionEnd() override;
 
-    void color(const glm::vec3 & value) override;
-    void basis(const requests::Basis & request) override;
-    void opacity(const glm::vec3 & value) override;
-    void shadingRate(float size) override;
-    void sides(int count) override;
-    void attribute(const std::string & name, const ParameterList & parameters) override;
-    void surface(const std::string & name, const ParameterList & parameters) override;
-    void displacement(const std::string & name, const ParameterList & parameters) override;
-    void pattern(const requests::ShadingNode & request, const ParameterList & parameters) override;
-    void bxdf(const requests::ShadingNode & request, const ParameterList & parameters) override;
-    void lightSource(const requests::LightSource & request, const ParameterList & parameters) override;
-    void light(const requests::LightSource & request, const ParameterList & parameters) override;
-    void areaLightSource(const requests::LightSource & request, const ParameterList & parameters) override;
-    void illuminate(const std::string & handle, bool on) override;
-    void makeTexture(const requests::MakeTexture & request, const ParameterList & parameters) override;
-    void imager(const std::string & name, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted color(const glm::vec3 & value) override;
+    [[nodiscard]] Accepted basis(const requests::Basis & request) override;
+    [[nodiscard]] Accepted opacity(const glm::vec3 & value) override;
+    [[nodiscard]] Accepted shadingRate(float size) override;
+    [[nodiscard]] Accepted sides(int count) override;
+    [[nodiscard]] Accepted attribute(const std::string & name, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted surface(const std::string & name, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted displacement(const std::string & name, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted pattern(const requests::ShadingNode & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted bxdf(const requests::ShadingNode & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted lightSource(const requests::LightSource & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted light(const requests::LightSource & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted areaLightSource(const requests::LightSource & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted illuminate(const std::string & handle, bool on) override;
+    [[nodiscard]] Accepted makeTexture(const requests::MakeTexture & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted imager(const std::string & name, const ParameterList & parameters) override;
 
     Geometry* deformation() override;
-    void polygon(unsigned int vertices, const ParameterList & parameters) override;
-    void pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) override;
-    void sphere(const requests::Sphere & request, const ParameterList & parameters) override;
-    void curves(const requests::Curves & request, const ParameterList & parameters) override;
-    void points(unsigned int count, const ParameterList & parameters) override;
-    void cone(const requests::Cone & request, const ParameterList & parameters) override;
-    void cylinder(const requests::Cylinder & request, const ParameterList & parameters) override;
-    void hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) override;
-    void paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) override;
-    void disk(const requests::Disk & request, const ParameterList & parameters) override;
-    void torus(const requests::Torus & request, const ParameterList & parameters) override;
-    void subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) override;
-    void volume(const requests::Volume & request, const ParameterList & parameters) override;
-    void objectBegin(const std::string & handle) override;
-    void objectEnd() override;
-    void objectInstance(const std::string & handle) override;
+    [[nodiscard]] Accepted polygon(unsigned int vertices, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted sphere(const requests::Sphere & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted curves(const requests::Curves & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted points(unsigned int count, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted cone(const requests::Cone & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted cylinder(const requests::Cylinder & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted disk(const requests::Disk & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted torus(const requests::Torus & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted volume(const requests::Volume & request, const ParameterList & parameters) override;
+    [[nodiscard]] Accepted objectBegin(const std::string & handle) override;
+    [[nodiscard]] Accepted objectEnd() override;
+    [[nodiscard]] Accepted objectInstance(const std::string & handle) override;
 
  private:
-    typedef std::function<void(Handler &)> Request;
-    typedef std::function<void(Geometry &)> Primitive;
+    typedef std::function<Accepted(Handler &)> Request;
+    typedef std::function<Accepted(Geometry &)> Primitive;
 
     /**
      * The deformations of a recording: each primitive it receives is kept in the recording,
@@ -161,19 +164,19 @@ class Recorder final : public Handler {
     class Deforming final : public Geometry {
      public:
         explicit Deforming(Recorder * recording);
-        void polygon(unsigned int vertices, const ParameterList & parameters) override;
-        void pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) override;
-        void sphere(const requests::Sphere & request, const ParameterList & parameters) override;
-        void curves(const requests::Curves & request, const ParameterList & parameters) override;
-        void points(unsigned int count, const ParameterList & parameters) override;
-        void cone(const requests::Cone & request, const ParameterList & parameters) override;
-        void cylinder(const requests::Cylinder & request, const ParameterList & parameters) override;
-        void hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) override;
-        void paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) override;
-        void disk(const requests::Disk & request, const ParameterList & parameters) override;
-        void torus(const requests::Torus & request, const ParameterList & parameters) override;
-        void subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) override;
-        void volume(const requests::Volume & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted polygon(unsigned int vertices, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted sphere(const requests::Sphere & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted curves(const requests::Curves & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted points(unsigned int count, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted cone(const requests::Cone & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted cylinder(const requests::Cylinder & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted disk(const requests::Disk & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted torus(const requests::Torus & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) override;
+        [[nodiscard]] Accepted volume(const requests::Volume & request, const ParameterList & parameters) override;
 
      private:
         /** Keep a primitive, for the deformation() of the handler replayed to. **/

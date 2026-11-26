@@ -6,6 +6,7 @@
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/Reader.h>
+#include <api/type/Failure.h>
 #include <api/version/Version.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
@@ -29,6 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <expected>
 #include <initializer_list>
 #include <iostream>
 #include <string>
@@ -167,8 +169,8 @@ int describe(const std::string & infile, const boost::shared_ptr<v3d::log::Logge
         std::cout << v3d::moya::scene::describe(scene) << std::flush;
     });
     v3d::rib::Reader reader(logger);
-    if (!reader.read(infile, &client)) {
-        std::cout << "error reading rib file - " << reader.error() << "\n";
+    if (const std::expected<void, v3d::type::Failure> read = reader.read(infile, &client); !read) {
+        std::cout << "error reading rib file - " << read.error().describe() << "\n";
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
@@ -188,8 +190,8 @@ int showHits(const std::string & infile, const std::string & outfile, const boos
         v3d::moya::view::writeHits(outfile, v3d::moya::view::hits(device, scene, logger));
     });
     v3d::rib::Reader reader(logger);
-    if (!reader.read(infile, &client)) {
-        std::cout << "error reading rib file - " << reader.error() << "\n";
+    if (const std::expected<void, v3d::type::Failure> read = reader.read(infile, &client); !read) {
+        std::cout << "error reading rib file - " << read.error().describe() << "\n";
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
@@ -272,8 +274,8 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
         std::cout << "Rendering scene file: " << infile << "\n" << std::flush;
     }
     v3d::rib::Reader reader(logger);
-    if (!reader.read(infile, &client)) {
-        std::cout << "error reading rib file - " << reader.error() << "\n";
+    if (const std::expected<void, v3d::type::Failure> read = reader.read(infile, &client); !read) {
+        std::cout << "error reading rib file - " << read.error().describe() << "\n";
         return EXIT_FAILURE;
     }
     if (!unwritten.empty()) {

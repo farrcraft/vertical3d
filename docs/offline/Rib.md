@@ -22,7 +22,16 @@ the reader and the handler.
 
 - **`rib::Reader` takes each request's name and calls the handler.** It reads a request's
   arguments through `rib::internal::Operands`, which holds the stream's declarations and the
-  first error, and the geometric primitives through `rib::internal::Primitives`.
+  first failure, and the geometric primitives through `rib::internal::Primitives`.
+- **A read returns why it stopped.** `Reader::read()` returns a `std::expected` whose failure
+  gives the reason, and the source, the line and the column where the read stopped. A read of a
+  file names the file as the source, and a read of a stream names what its caller passes. The
+  read stops at the first request whose arguments do not parse, or that the handler refuses.
+- **A handler method returns its refusal.** Each method returns `rib::Accepted`, a
+  `std::expected` of nothing. A handler refuses a request it cannot take, such as one whose
+  values its scene does not admit. The reader stops there, and its failure is the request's name
+  and the handler's reason, at the line and column of the request's name. A request for a feature
+  the renderer does not support is accepted, not refused.
 - **Only ASCII RIB is read.** A binary or gzipped stream is rejected with a message naming
   which it is. A stream is read from where it stands rather than from its beginning.
 - **A request whose number cannot be used is skipped with a warning.**
@@ -356,7 +365,8 @@ Two handlers in `api/rib` take requests from anything that sends them, such as
 the editor's export, rather than from the reader.
 
 - **`rib::Writer` writes each request as a line of ASCII RIB**, which the reader reads back as
-  the same request. A number takes the fewest digits that read back as the same float. A
+  the same request. It refuses a request when its stream has failed, as it does when a disk
+  fills. A number takes the fewest digits that read back as the same float. A
   parameter is written by its name when its declaration is the one in force. Otherwise it
   carries its declaration inline, as in `"uniform float Ks"`. A deforming primitive is written
   as it was given, because RIB carries a deformation as the same primitive given again.
@@ -364,7 +374,8 @@ the editor's export, rather than from the reader.
   float of its sign and a NaN as 0. `DepthOfField`'s infinite fstop is the exception, and is
   written as the request with no arguments, which is a pinhole.
 - **`rib::Recorder` keeps each request with copies of its arguments**, and `replay()` passes them
-  in order to another handler, as often as it is called. A deforming primitive goes to that
+  in order to another handler, as often as it is called. A replay stops at the first request
+  the handler refuses, and returns the refusal. A deforming primitive goes to that
   handler's `deformation()`, and is dropped when that is null, as the reader drops it. A
   recording cannot be copied or moved, so one passed to another thread is held by a pointer.
 

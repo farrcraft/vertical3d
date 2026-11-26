@@ -24,12 +24,14 @@
 #include <api/rib/requests/Shutter.h>
 #include <api/rib/requests/Sphere.h>
 #include <api/rib/requests/Volume.h>
+#include <api/type/Failure.h>
 
 #include <spdlog/sinks/ringbuffer_sink.h>
 
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -47,151 +49,199 @@ namespace {
  **/
 class CountingHandler final : public v3d::rib::Handler {
  public:
-    void version(float number) override {
+    v3d::rib::Accepted version(float number) override {
         version_ = number;
         counts_["version"]++;
+        return {};
     }
-    void declare(const v3d::rib::requests::Declare & request) override {
+    v3d::rib::Accepted declare(const v3d::rib::requests::Declare & request) override {
         declared_.push_back(request.name);
         counts_["Declare"]++;
+        return {};
     }
-    void option(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted option(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         (void)name;
         bucket_ = parameters.floats("bucketsize");
         if (parameters.has("texture")) {
             texturePath_ = parameters.string("texture");
         }
         counts_["Option"]++;
+        return {};
     }
-    void hider(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted hider(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
         hider_ = name;
         counts_["Hider"]++;
+        return {};
     }
-    void format(const v3d::rib::requests::Format & request) override {
+    v3d::rib::Accepted format(const v3d::rib::requests::Format & request) override {
         width_ = request.width;
         height_ = request.height;
         pixelAspect_ = request.pixelAspect;
         counts_["Format"]++;
+        return {};
     }
-    void projection(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted projection(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         projection_ = name;
         fov_ = parameters.number("fov", 90.0F);
         counts_["Projection"]++;
+        return {};
     }
-    void clipping(const v3d::rib::requests::Clipping & request) override {
+    v3d::rib::Accepted clipping(const v3d::rib::requests::Clipping & request) override {
         hither_ = request.hither;
         yon_ = request.yon;
         counts_["Clipping"]++;
+        return {};
     }
-    void display(const v3d::rib::requests::Display & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted display(const v3d::rib::requests::Display & request, const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
         display_ = request.name + "|" + request.type + "|" + request.mode;
         counts_["Display"]++;
+        return {};
     }
-    void depthOfField(const v3d::rib::requests::DepthOfField & request) override {
+    v3d::rib::Accepted depthOfField(const v3d::rib::requests::DepthOfField & request) override {
         lens_ = glm::vec3(request.fstop, request.focalLength, request.focalDistance);
         counts_["DepthOfField"]++;
+        return {};
     }
-    void shutter(const v3d::rib::requests::Shutter & request) override {
+    v3d::rib::Accepted shutter(const v3d::rib::requests::Shutter & request) override {
         shutter_ = glm::vec2(request.open, request.close);
         counts_["Shutter"]++;
+        return {};
     }
-    void pixelSamples(const glm::uvec2 & samples) override {
+    v3d::rib::Accepted pixelSamples(const glm::uvec2 & samples) override {
         samples_ = samples;
         counts_["PixelSamples"]++;
+        return {};
     }
-    void pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) override {
+    v3d::rib::Accepted pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) override {
         filter_ = filter;
         filterWidth_ = glm::vec2(xwidth, ywidth);
         counts_["PixelFilter"]++;
+        return {};
     }
-    void pixelVariance(float variation) override {
+    v3d::rib::Accepted pixelVariance(float variation) override {
         variance_ = variation;
         counts_["PixelVariance"]++;
+        return {};
     }
-    void motionBegin(const std::vector<float> & times) override {
+    v3d::rib::Accepted motionBegin(const std::vector<float> & times) override {
         motionTimes_ = times;
         counts_["MotionBegin"]++;
+        return {};
     }
-    void motionEnd() override { counts_["MotionEnd"]++; }
-    void frameBegin(int frame) override {
+    v3d::rib::Accepted motionEnd() override {
+        counts_["MotionEnd"]++;
+        return {};
+    }
+    v3d::rib::Accepted frameBegin(int frame) override {
         frame_ = frame;
         counts_["FrameBegin"]++;
+        return {};
     }
-    void frameEnd() override { counts_["FrameEnd"]++; }
-    void worldBegin() override { counts_["WorldBegin"]++; }
-    void worldEnd() override { counts_["WorldEnd"]++; }
-    void attributeBegin() override { counts_["AttributeBegin"]++; }
-    void attributeEnd() override { counts_["AttributeEnd"]++; }
-    void transform(const glm::mat4x4 & matrix) override {  // NOLINT(build/include_what_you_use)
+    v3d::rib::Accepted frameEnd() override {
+        counts_["FrameEnd"]++;
+        return {};
+    }
+    v3d::rib::Accepted worldBegin() override {
+        counts_["WorldBegin"]++;
+        return {};
+    }
+    v3d::rib::Accepted worldEnd() override {
+        counts_["WorldEnd"]++;
+        return {};
+    }
+    v3d::rib::Accepted attributeBegin() override {
+        counts_["AttributeBegin"]++;
+        return {};
+    }
+    v3d::rib::Accepted attributeEnd() override {
+        counts_["AttributeEnd"]++;
+        return {};
+    }
+    v3d::rib::Accepted transform(const glm::mat4x4 & matrix) override {  // NOLINT(build/include_what_you_use)
         transform_ = matrix;
         counts_["Transform"]++;
+        return {};
     }
-    void concatTransform(const glm::mat4x4 & matrix) override {
+    v3d::rib::Accepted concatTransform(const glm::mat4x4 & matrix) override {
         transform_ = matrix;
         counts_["ConcatTransform"]++;
+        return {};
     }
-    void translate(float dx, float dy, float dz) override {
+    v3d::rib::Accepted translate(float dx, float dy, float dz) override {
         translate_ = glm::vec3(dx, dy, dz);
         counts_["Translate"]++;
+        return {};
     }
-    void coordinateSystem(const std::string & space) override {
+    v3d::rib::Accepted coordinateSystem(const std::string & space) override {
         spaces_.push_back("save " + space);
         counts_["CoordinateSystem"]++;
+        return {};
     }
-    void coordSysTransform(const std::string & space) override {
+    v3d::rib::Accepted coordSysTransform(const std::string & space) override {
         spaces_.push_back("use " + space);
         counts_["CoordSysTransform"]++;
+        return {};
     }
-    void color(const glm::vec3 & value) override {
+    v3d::rib::Accepted color(const glm::vec3 & value) override {
         color_ = value;
         counts_["Color"]++;
+        return {};
     }
-    void surface(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted surface(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         surface_ = name;
         roughness_ = parameters.number("roughness", -1.0F);
         counts_["Surface"]++;
+        return {};
     }
-    void displacement(const std::string & name, const v3d::rib::ParameterList & /* parameters */) override {
+    v3d::rib::Accepted displacement(const std::string & name, const v3d::rib::ParameterList & /* parameters */) override {
         displacement_ = name;
         counts_["Displacement"]++;
+        return {};
     }
-    void lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override {
         lights_.push_back(request.shader + "|" + request.handle + "|" +
             std::to_string(parameters.number("intensity", -1.0F)));
         counts_["LightSource"]++;
+        return {};
     }
-    void illuminate(const std::string & handle, bool on) override {
+    v3d::rib::Accepted illuminate(const std::string & handle, bool on) override {
         illuminated_.push_back(handle + (on ? "|on" : "|off"));
         counts_["Illuminate"]++;
+        return {};
     }
-    void imager(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted imager(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         imager_ = name;
         background_ = parameters.points("background");
         counts_["Imager"]++;
+        return {};
     }
-    void attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         (void)name;
         identifier_ = parameters.string("name");
         counts_["Attribute"]++;
+        return {};
     }
-    void polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override {
         vertices_ = vertices;
         points_ = parameters.points("P");
         colors_ = parameters.points("Cs");
         counts_["Polygon"]++;
+        return {};
     }
-    void pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) override {
         perPolygon_ = request.counts;
         indices_ = request.indices;
         points_ = parameters.points("P");
         counts_["PointsPolygons"]++;
+        return {};
     }
-    void sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) override {
         colors_ = parameters.points("Cs");
         radius_ = request.radius;
         counts_["Sphere"]++;
+        return {};
     }
 
     unsigned int count(const std::string & name) const {
@@ -246,13 +296,15 @@ class CountingHandler final : public v3d::rib::Handler {
  **/
 class CurveHandler final : public v3d::rib::Handler {
  public:
-    void basis(const v3d::rib::requests::Basis & request) override {
+    v3d::rib::Accepted basis(const v3d::rib::requests::Basis & request) override {
         bases_.push_back(request);
+        return {};
     }
-    void curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) override {
         curves_.push_back(request);
         points_.push_back(parameters.floats("P").size() / 3);
         widths_.push_back(parameters.floats("constantwidth"));
+        return {};
     }
     std::vector<v3d::rib::requests::Basis> bases_;
     std::vector<v3d::rib::requests::Curves> curves_;
@@ -265,9 +317,10 @@ class CurveHandler final : public v3d::rib::Handler {
  **/
 class VolumeHandler final : public v3d::rib::Handler {
  public:
-    void volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) override {
         volumes_.push_back(request);
         parameters_.push_back(parameters);
+        return {};
     }
     std::vector<v3d::rib::requests::Volume> volumes_;
     std::vector<v3d::rib::ParameterList> parameters_;
@@ -279,27 +332,32 @@ class VolumeHandler final : public v3d::rib::Handler {
  **/
 class CapableHandler final : public v3d::rib::Handler {
  public:
-    void areaLightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted areaLightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
         area_ = request.shader + "|" + request.handle;
+        return {};
     }
-    void lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override {
         (void)request;
         (void)parameters;
         lights_++;
+        return {};
     }
-    void light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override {
         renderman_ = request.shader + "|" + request.handle + "|" + std::to_string(parameters.number("intensity", 0.0F)) + "|" +
             std::to_string(parameters.points("lightColor").front().y);
+        return {};
     }
-    void makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
         made_ = request.picture + "|" + request.texture + "|" + request.swrap + "|" + request.twrap + "|" + request.filter + "|" +
             std::to_string(static_cast<int>(request.swidth)) + "|" + std::to_string(static_cast<int>(request.twidth));
+        return {};
     }
-    void polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
         vertices_.push_back(vertices);
+        return {};
     }
     Handler* deformation() override {
         return &later_;
@@ -308,9 +366,10 @@ class CapableHandler final : public v3d::rib::Handler {
     /** Receives the later poses, kept apart from the first. **/
     class Later final : public v3d::rib::Handler {
      public:
-        void polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override {
+        v3d::rib::Accepted polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override {
             (void)parameters;
             vertices_.push_back(vertices);
+            return {};
         }
         std::vector<unsigned int> vertices_;
     };
@@ -326,21 +385,52 @@ class CapableHandler final : public v3d::rib::Handler {
 /** A handler that keeps the Pattern and Bxdf requests it is given, and their parameters. **/
 class NetworkHandler final : public v3d::rib::Handler {
  public:
-    void pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override {
         nodes_.push_back("Pattern|" + request.type + "|" + request.handle + "|" + std::to_string(parameters.floats("value").size()));
+        return {};
     }
-    void bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override {
         const v3d::rib::Declaration * declared = parameters.declaration("base_color");
         nodes_.push_back("Bxdf|" + request.type + "|" + request.handle + "|" + (declared != nullptr && declared->reference() ? "reference " : "") +
             parameters.strings("base_color").front());
+        return {};
     }
 
     std::vector<std::string> nodes_;
 };
 
+/**
+ * A handler that refuses each sphere and each attribute, as a renderer refuses a request whose
+ * values its scene does not admit.
+ **/
+class RefusingHandler final : public v3d::rib::Handler {
+ public:
+    v3d::rib::Accepted sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) override {
+        (void)request;
+        (void)parameters;
+        return v3d::type::fail("a sphere cannot be made here");
+    }
+    v3d::rib::Accepted attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+        (void)parameters;
+        return v3d::type::fail("no attribute " + name);
+    }
+    v3d::rib::Accepted worldEnd() override {
+        ended_ = true;
+        return {};
+    }
+    bool ended_ = false;
+};
+
 bool read(const std::string & source, v3d::rib::Handler * handler, v3d::rib::Reader * reader) {
     std::istringstream stream(source);
-    return reader->read(stream, handler);
+    return reader->read(stream, handler).has_value();
+}
+
+/** Read a source, and say what stopped the read, or nothing when it read to the end. **/
+std::string stopped(const std::string & source, v3d::rib::Handler * handler, v3d::rib::Reader * reader) {
+    std::istringstream stream(source);
+    const std::expected<void, v3d::type::Failure> read = reader->read(stream, handler);
+    return read ? std::string() : read.error().describe();
 }
 
 BOOST_AUTO_TEST_CASE(ribreader_camera_requests_test) {
@@ -460,7 +550,6 @@ BOOST_AUTO_TEST_CASE(ribreader_declare_then_use_test) {
     BOOST_REQUIRE_EQUAL(handler.declared_.size(), 1U);
     BOOST_CHECK_EQUAL(handler.declared_[0], "squish");
     BOOST_CHECK_EQUAL(handler.count("Surface"), 1U);
-    BOOST_CHECK(reader.error().empty());
 }
 
 /**
@@ -477,8 +566,7 @@ BOOST_AUTO_TEST_CASE(ribreader_undeclared_parameter_test) {
 
     CountingHandler bare;
     v3d::rib::Reader second(boost::make_shared<v3d::log::Logger>());
-    BOOST_CHECK(!read("Surface \"marble\" \"veins\" 3\n", &bare, &second));
-    BOOST_CHECK(second.error().contains("undeclared parameter 'veins'"));
+    BOOST_CHECK(stopped("Surface \"marble\" \"veins\" 3\n", &bare, &second).contains("undeclared parameter 'veins'"));
 }
 
 /**
@@ -760,9 +848,9 @@ BOOST_AUTO_TEST_CASE(ribreader_error_position_test) {
     CountingHandler handler;
     v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
 
-    BOOST_CHECK(!read("Format 640 480 1\nClipping 1 \"near\"\n", &handler, &reader));
-    BOOST_CHECK(reader.error().contains("expected a number"));
-    BOOST_CHECK(reader.error().contains("line 2"));
+    const std::string why = stopped("Format 640 480 1\nClipping 1 \"near\"\n", &handler, &reader);
+    BOOST_CHECK(why.contains("expected a number"));
+    BOOST_CHECK(why.contains("line 2"));
 }
 
 /**
@@ -773,22 +861,47 @@ BOOST_AUTO_TEST_CASE(ribreader_lexer_error_is_the_cause_test) {
     CountingHandler handler;
     v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
 
-    BOOST_CHECK(!read("Format 640 480 1\nProjection \"perspective\n", &handler, &reader));
-    BOOST_TEST(reader.error().contains("unterminated string"));
-    BOOST_TEST(!reader.error().contains("expected"));
+    const std::string string = stopped("Format 640 480 1\nProjection \"perspective\n", &handler, &reader);
+    BOOST_TEST(string.contains("unterminated string"));
+    BOOST_TEST(!string.contains("expected"));
 
     v3d::rib::Reader number(boost::make_shared<v3d::log::Logger>());
-    BOOST_CHECK(!read("Clipping 1 -\n", &handler, &number));
-    BOOST_TEST(number.error().contains("is not a number"));
-    BOOST_TEST(!number.error().contains("expected"));
+    const std::string sign = stopped("Clipping 1 -\n", &handler, &number);
+    BOOST_TEST(sign.contains("is not a number"));
+    BOOST_TEST(!sign.contains("expected"));
+}
+
+/**
+ * A request the handler refuses stops the read there. The failure gives the handler's reason, the
+ * request it refused, and the request's line and column in the source named, and no later request
+ * reaches the handler. A primitive and a request of a name and a parameter list are refused alike.
+ **/
+BOOST_AUTO_TEST_CASE(ribreader_refusal_stops_the_read_test) {
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        { "WorldBegin\n  Sphere 1 -1 1 360\nWorldEnd\n", "Sphere was refused - a sphere cannot be made here" },
+        { "WorldBegin\n  Attribute \"shade\" \"float intersectpriority\" [1]\nWorldEnd\n", "Attribute was refused - no attribute shade" } };
+    for (const auto & [source, reason] : cases) {
+        RefusingHandler handler;
+        v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
+        std::istringstream stream(source);
+        const std::expected<void, v3d::type::Failure> read = reader.read(stream, &handler, "refused.rib");
+        BOOST_REQUIRE_MESSAGE(!read.has_value(), source);
+        BOOST_TEST(read.error().reason == reason);
+        BOOST_REQUIRE(read.error().place.has_value());
+        BOOST_TEST(read.error().place->source == "refused.rib");
+        BOOST_TEST(read.error().place->line == 2U);
+        BOOST_TEST(read.error().place->column == 3U);
+        BOOST_TEST(!handler.ended_);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(ribreader_missing_file_test) {
     CountingHandler handler;
     v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
 
-    BOOST_CHECK(!reader.read("data/no-such-scene.rib", &handler));
-    BOOST_CHECK(reader.error().contains("could not open"));
+    const std::expected<void, v3d::type::Failure> read = reader.read("data/no-such-scene.rib", &handler);
+    BOOST_REQUIRE(!read.has_value());
+    BOOST_CHECK(read.error().reason.contains("could not open"));
 }
 
 /**
@@ -799,8 +912,7 @@ BOOST_AUTO_TEST_CASE(ribreader_example_file_test) {
     CountingHandler handler;
     v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
 
-    BOOST_REQUIRE(reader.read("data/example.rib", &handler));
-    BOOST_CHECK_EQUAL(reader.error(), "");
+    BOOST_REQUIRE(reader.read("data/example.rib", &handler).has_value());
 
     BOOST_CHECK_EQUAL(handler.count("FrameBegin"), 2U);
     BOOST_CHECK_EQUAL(handler.count("FrameEnd"), 2U);
@@ -992,7 +1104,7 @@ BOOST_AUTO_TEST_CASE(ribreader_capable_handler_test) {
         "Polygon \"P\" [0 0 2  2 0 2  2 2 2  0 2 2]\n"
         "MotionEnd\n"
         "WorldEnd\n");
-    BOOST_REQUIRE(reader.read(stream, &handler));
+    BOOST_REQUIRE(reader.read(stream, &handler).has_value());
 
     BOOST_CHECK_EQUAL(handler.made_, "grid.png|grid.tx|periodic|clamp|gaussian|2|3");
     BOOST_CHECK_EQUAL(handler.area_, "arealight|3");
@@ -1074,12 +1186,10 @@ BOOST_AUTO_TEST_CASE(ribreader_default_pixel_aspect_test) {
 BOOST_AUTO_TEST_CASE(ribreader_counts_and_handles_out_of_range_test) {
     CountingHandler handler;
     v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
-    BOOST_CHECK(!read("PointsPolygons [1e39] [0 1 2] \"P\" [0 0 0 1 0 0 0 1 0]\n", &handler, &reader));
-    BOOST_CHECK(reader.error().contains("expected a count"));
+    BOOST_CHECK(stopped("PointsPolygons [1e39] [0 1 2] \"P\" [0 0 0 1 0 0 0 1 0]\n", &handler, &reader).contains("expected a count"));
 
     v3d::rib::Reader second(boost::make_shared<v3d::log::Logger>());
-    BOOST_CHECK(!read("Illuminate 1e39 1\n", &handler, &second));
-    BOOST_CHECK(second.error().contains("expected a handle"));
+    BOOST_CHECK(stopped("Illuminate 1e39 1\n", &handler, &second).contains("expected a handle"));
 }
 
 /**
@@ -1123,7 +1233,7 @@ BOOST_AUTO_TEST_CASE(ribreader_geometry_and_instancing_are_recognised_test) {
 BOOST_AUTO_TEST_CASE(ribreader_the_geometry_fixture_reads_test) {
     CountingHandler handler;
     v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
-    BOOST_REQUIRE(reader.read("data/geometry.rib", &handler));
+    BOOST_REQUIRE(reader.read("data/geometry.rib", &handler).has_value());
     BOOST_TEST(reader.unrecognised().empty());
 }
 
@@ -1145,8 +1255,8 @@ BOOST_AUTO_TEST_CASE(ribreader_malformed_geometry_and_instancing_test) {
     for (const auto & [source, error] : cases) {
         CountingHandler handler;
         v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
-        BOOST_CHECK_MESSAGE(!read(source, &handler, &reader), source);
-        BOOST_CHECK_MESSAGE(reader.error().contains(error), source + " gave " + reader.error());
+        const std::string why = stopped(source, &handler, &reader);
+        BOOST_CHECK_MESSAGE(why.contains(error), source + " gave " + why);
     }
 }
 

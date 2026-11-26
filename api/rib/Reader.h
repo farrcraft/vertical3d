@@ -6,14 +6,17 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstdint>
+#include <expected>
 #include <iosfwd>
 #include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "Accepted.h"
 #include "Geometry.h"
 #include "Handler.h"
 #include "Lexer.h"
@@ -41,6 +44,9 @@ class Operands;
  * argument is always a string, a number or an array, so the next identifier begins the next
  * request. The report matters because **a scene that rendered nothing looks, from outside,
  * the same as a scene that was not understood**.
+ *
+ * The read stops at the first request whose arguments do not parse, or that the handler refuses,
+ * and returns why, at the line and column where it stopped.
  **/
 class Reader final {
  public:
@@ -50,17 +56,15 @@ class Reader final {
     ~Reader();
 
     /**
-     * @param path the file to read
+     * @param path the file to read, which a failure's place names
      * @param handler where the requests go
-     * @return whether the whole stream was understood
+     * @return what stopped the read, when it stopped before the end of the stream
      **/
-    bool read(const std::string & path, Handler * handler);
-    bool read(std::istream & stream, Handler * handler);
-
+    [[nodiscard]] std::expected<void, v3d::type::Failure> read(const std::string & path, Handler * handler);
     /**
-     * What stopped the parse, or empty.
+     * @param source what a failure's place names the stream as, or empty
      **/
-    const std::string & error() const;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> read(std::istream & stream, Handler * handler, const std::string & source = {});
 
     /**
      * The requests this reader does not implement, in the order they were first met.
@@ -89,6 +93,9 @@ class Reader final {
     };
 
     bool request(const std::string & name, Lexer * lexer, Handler * handler);
+
+    /** Handled when the handler took the request, and Failed, keeping its refusal, when not. **/
+    Result taken(const Accepted & accepted);
 
     /**
      * The request set, split the way the RI standard groups it. Each group takes a request's

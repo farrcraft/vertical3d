@@ -54,7 +54,7 @@ class Read final {
         });
         v3d::rib::Reader reader(logger_);
         std::istringstream stream(source);
-        BOOST_REQUIRE(reader.read(stream, &client));
+        BOOST_REQUIRE(reader.read(stream, &client).has_value());
         warned_ = heard.said("changes nothing") || heard.said("not in order");
         projections_ = heard.times("Projection \"");
     }
@@ -127,7 +127,7 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_a_resolution_set_first_wins_over_the_forma
     client.frame([&made]() { made.apply(); });
     v3d::rib::Reader reader(logger);
     std::istringstream stream("Format 640 480 1.5\nWorldBegin\nWorldEnd\n");
-    BOOST_REQUIRE(reader.read(stream, &client));
+    BOOST_REQUIRE(reader.read(stream, &client).has_value());
     const scene::Handle options = *made.find("options", "options");
     BOOST_TEST((made.value(options, "resolution") == scene::Value::integers({ 32, 24 })));
     BOOST_TEST((made.value(options, "pixelAspect") == scene::Value::number(1.5F)));

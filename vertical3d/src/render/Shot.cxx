@@ -7,6 +7,7 @@
 
 #include <api/rib/Handler.h>
 #include <api/rib/Writer.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -15,6 +16,7 @@
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <expected>
 #include <ostream>
 
 #include "RIBExportVisitor.h"
@@ -47,27 +49,27 @@ v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, con
 
 /**
  **/
-void shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::Evaluation& evaluation,
+std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::Evaluation& evaluation,
     const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output) {
     if (handler == nullptr) {
-        return;
+        return {};
     }
     RIBExportVisitor visitor(handler);
     visitor.begin(shotCamera(from, output.settings), output);
     scene.accept(&visitor, evaluation, scene::Scene::Showing::Renders);
-    visitor.end();
+    return visitor.end();
 }
 
 /**
  **/
-void writeShot(std::ostream* stream, const scene::Scene& scene, const scene::Evaluation& evaluation,
+std::expected<void, v3d::type::Failure> writeShot(std::ostream* stream, const scene::Scene& scene, const scene::Evaluation& evaluation,
     const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output) {
     if (stream == nullptr) {
-        return;
+        return {};
     }
     *stream << "##RenderMan RIB-Structure 1.1" << "\n" << "##Creator Vertical3D" << "\n";
     v3d::rib::Writer writer(stream);
-    shoot(&writer, scene, evaluation, from, output);
+    return shoot(&writer, scene, evaluation, from, output);
 }
 
 };  // namespace v3d::editor::render

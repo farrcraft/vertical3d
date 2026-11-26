@@ -29,7 +29,7 @@ std::vector<Token> lex(const std::string & source, std::string * error = nullptr
         tokens.push_back(token);
     }
     if (error != nullptr) {
-        *error = lexer.error();
+        *error = lexer.failure() ? lexer.failure()->describe() : std::string();
     }
     return tokens;
 }
@@ -162,7 +162,7 @@ BOOST_AUTO_TEST_CASE(riblexer_example_file_test) {
         count++;
     }
 
-    BOOST_CHECK_EQUAL(lexer.error(), "");
+    BOOST_CHECK(!lexer.failure());
     BOOST_CHECK_GT(count, 200U);
     // one per request, and the file holds two frames of them
     BOOST_CHECK_GT(identifiers, 40U);

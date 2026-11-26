@@ -55,7 +55,7 @@ class FromFile final {
         });
         std::ifstream stream(file.string(), std::ios::binary);
         v3d::rib::Reader reader(logger_);
-        BOOST_REQUIRE(reader.read(stream, &client));
+        BOOST_REQUIRE(reader.read(stream, &client).has_value());
     }
 
     const scene::Scene & scene() const {

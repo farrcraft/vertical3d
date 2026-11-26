@@ -72,7 +72,7 @@ std::string exported(const scene::Scene& editor) {
     moya::Scene made(moya::kinds());
     v3d::moya::ri::SceneClient client(made, boost::make_shared<v3d::log::Logger>());
     client.frame([&made]() { made.apply(); });
-    v3d::editor::render::shoot(&client, editor, editor.evaluate(), view(), output());
+    BOOST_REQUIRE(v3d::editor::render::shoot(&client, editor, editor.evaluate(), view(), output()).has_value());
     return moya::describe(made);
 }
 

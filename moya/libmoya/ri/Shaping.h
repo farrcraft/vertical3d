@@ -47,24 +47,24 @@ struct Shape;
 template <class Base>
 class Shaping : public Base {
  public:
-    void polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) final;
-    void pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) final;
-    void sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) final;
-    void curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) final;
-    void points(unsigned int count, const v3d::rib::ParameterList & parameters) final;
-    void cone(const v3d::rib::requests::Cone & request, const v3d::rib::ParameterList & parameters) final;
-    void cylinder(const v3d::rib::requests::Cylinder & request, const v3d::rib::ParameterList & parameters) final;
-    void hyperboloid(const v3d::rib::requests::Hyperboloid & request, const v3d::rib::ParameterList & parameters) final;
-    void paraboloid(const v3d::rib::requests::Paraboloid & request, const v3d::rib::ParameterList & parameters) final;
-    void disk(const v3d::rib::requests::Disk & request, const v3d::rib::ParameterList & parameters) final;
-    void torus(const v3d::rib::requests::Torus & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted sphere(const v3d::rib::requests::Sphere & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted points(unsigned int count, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted cone(const v3d::rib::requests::Cone & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted cylinder(const v3d::rib::requests::Cylinder & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted hyperboloid(const v3d::rib::requests::Hyperboloid & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted paraboloid(const v3d::rib::requests::Paraboloid & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted disk(const v3d::rib::requests::Disk & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted torus(const v3d::rib::requests::Torus & request, const v3d::rib::ParameterList & parameters) final;
     /**
      * A tag RI names, `crease`, `corner`, `hole` or `interpolateboundary`, becomes the mesh's
      * parameters. Another tag is logged.
      **/
-    void subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const v3d::rib::ParameterList & parameters) final;
     /** The OpenVDB grids a volume reads. A volume that reads none is logged, and makes nothing. **/
-    void volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) final;
+    [[nodiscard]] v3d::rib::Accepted volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters) final;
 
  private:
     /** Take a primitive's shape. **/

@@ -448,7 +448,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_rib_make_texture_makes_one_test) {
     v3d::moya::ri::SceneClient client(scene, logger);
     v3d::rib::Reader reader(logger);
     std::istringstream stream("MakeTexture \"" + escaped + "\" \"" + written + "\" \"periodic\" \"mirror\" \"gaussian\" 2 2 \"string colorspace\" \"Raw\"\n");
-    BOOST_REQUIRE(reader.read(stream, &client));
+    BOOST_REQUIRE(reader.read(stream, &client).has_value());
     BOOST_TEST(heard.said("wrap mode mirror is not one RI names"));
 
     const Made read = readMade(written, { "Y" });
@@ -460,7 +460,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_rib_make_texture_makes_one_test) {
 
     // a picture that cannot be read is logged, and the file reads on
     std::istringstream absent("MakeTexture \"absent.png\" \"absent.tx\" \"black\" \"black\" \"box\" 1 1\nFrameBegin 1\nFrameEnd\n");
-    BOOST_REQUIRE(reader.read(absent, &client));
+    BOOST_REQUIRE(reader.read(absent, &client).has_value());
     BOOST_TEST(heard.said("the texture absent.tx cannot be made from absent.png"));
 }
 

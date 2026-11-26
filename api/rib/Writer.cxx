@@ -30,6 +30,7 @@
 #include <api/rib/requests/SubdivisionMesh.h>
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
+#include <api/type/Failure.h>
 
 #include <array>
 #include <charconv>
@@ -42,6 +43,7 @@
 #include <utility>
 #include <vector>
 
+#include "Accepted.h"
 #include "Bases.h"
 #include "Declaration.h"
 #include "Declarations.h"
@@ -150,171 +152,175 @@ Writer & Writer::parameters(const ParameterList & list) {
     return *this;
 }
 
-void Writer::end() {
+Accepted Writer::end() {
     *stream_ << '\n';
+    if (!*stream_) {
+        return v3d::type::fail("the RIB could not be written");
+    }
+    return {};
 }
 
-void Writer::version(float number) {
-    start("version").number(number).end();
+Accepted Writer::version(float number) {
+    return start("version").number(number).end();
 }
 
-void Writer::declare(const requests::Declare & request) {
+Accepted Writer::declare(const requests::Declare & request) {
     // a declaration that does not parse declares nothing here, as it declares nothing in a reader
     (void)declarations_.declare(request);
-    start("Declare").text(request.name).text(request.type).end();
+    return start("Declare").text(request.name).text(request.type).end();
 }
 
-void Writer::option(const std::string & name, const ParameterList & parameters) {
-    start("Option").text(name).parameters(parameters).end();
+Accepted Writer::option(const std::string & name, const ParameterList & parameters) {
+    return start("Option").text(name).parameters(parameters).end();
 }
 
-void Writer::hider(const std::string & name, const ParameterList & parameters) {
-    start("Hider").text(name).parameters(parameters).end();
+Accepted Writer::hider(const std::string & name, const ParameterList & parameters) {
+    return start("Hider").text(name).parameters(parameters).end();
 }
 
-void Writer::format(const requests::Format & request) {
+Accepted Writer::format(const requests::Format & request) {
     *stream_ << "Format " << request.width << ' ' << request.height;
-    number(request.pixelAspect).end();
+    return number(request.pixelAspect).end();
 }
 
-void Writer::frameAspectRatio(float aspect) {
-    start("FrameAspectRatio").number(aspect).end();
+Accepted Writer::frameAspectRatio(float aspect) {
+    return start("FrameAspectRatio").number(aspect).end();
 }
 
-void Writer::screenWindow(const requests::ScreenWindow & request) {
-    start("ScreenWindow").number(request.left).number(request.right).number(request.bottom).number(request.top).end();
+Accepted Writer::screenWindow(const requests::ScreenWindow & request) {
+    return start("ScreenWindow").number(request.left).number(request.right).number(request.bottom).number(request.top).end();
 }
 
-void Writer::cropWindow(const requests::CropWindow & request) {
-    start("CropWindow").number(request.xmin).number(request.xmax).number(request.ymin).number(request.ymax).end();
+Accepted Writer::cropWindow(const requests::CropWindow & request) {
+    return start("CropWindow").number(request.xmin).number(request.xmax).number(request.ymin).number(request.ymax).end();
 }
 
-void Writer::projection(const std::string & name, const ParameterList & parameters) {
-    start("Projection").text(name).parameters(parameters).end();
+Accepted Writer::projection(const std::string & name, const ParameterList & parameters) {
+    return start("Projection").text(name).parameters(parameters).end();
 }
 
-void Writer::clipping(const requests::Clipping & request) {
-    start("Clipping").number(request.hither).number(request.yon).end();
+Accepted Writer::clipping(const requests::Clipping & request) {
+    return start("Clipping").number(request.hither).number(request.yon).end();
 }
 
-void Writer::depthOfField(const requests::DepthOfField & request) {
+Accepted Writer::depthOfField(const requests::DepthOfField & request) {
     start("DepthOfField");
     if (!std::isinf(request.fstop)) {
         number(request.fstop).number(request.focalLength).number(request.focalDistance);
     }
-    end();
+    return end();
 }
 
-void Writer::shutter(const requests::Shutter & request) {
-    start("Shutter").number(request.open).number(request.close).end();
+Accepted Writer::shutter(const requests::Shutter & request) {
+    return start("Shutter").number(request.open).number(request.close).end();
 }
 
-void Writer::pixelSamples(const glm::uvec2 & samples) {
+Accepted Writer::pixelSamples(const glm::uvec2 & samples) {
     *stream_ << "PixelSamples " << samples.x << ' ' << samples.y;
-    end();
+    return end();
 }
 
-void Writer::pixelFilter(Filter filter, float xwidth, float ywidth) {
-    start("PixelFilter").text(filterName(filter)).number(xwidth).number(ywidth).end();
+Accepted Writer::pixelFilter(Filter filter, float xwidth, float ywidth) {
+    return start("PixelFilter").text(filterName(filter)).number(xwidth).number(ywidth).end();
 }
 
-void Writer::pixelVariance(float variation) {
-    start("PixelVariance").number(variation).end();
+Accepted Writer::pixelVariance(float variation) {
+    return start("PixelVariance").number(variation).end();
 }
 
-void Writer::display(const requests::Display & request, const ParameterList & parameters) {
-    start("Display").text(request.name).text(request.type).text(request.mode).parameters(parameters).end();
+Accepted Writer::display(const requests::Display & request, const ParameterList & parameters) {
+    return start("Display").text(request.name).text(request.type).text(request.mode).parameters(parameters).end();
 }
 
-void Writer::displayChannel(const requests::DisplayChannel & request, const ParameterList & parameters) {
-    start("DisplayChannel").text(request.declaration).parameters(parameters).end();
+Accepted Writer::displayChannel(const requests::DisplayChannel & request, const ParameterList & parameters) {
+    return start("DisplayChannel").text(request.declaration).parameters(parameters).end();
 }
 
-void Writer::sampleFilter(const requests::ShadingNode & request, const ParameterList & parameters) {
-    start("SampleFilter").text(request.type).text(request.handle).parameters(parameters).end();
+Accepted Writer::sampleFilter(const requests::ShadingNode & request, const ParameterList & parameters) {
+    return start("SampleFilter").text(request.type).text(request.handle).parameters(parameters).end();
 }
 
-void Writer::displayFilter(const requests::ShadingNode & request, const ParameterList & parameters) {
-    start("DisplayFilter").text(request.type).text(request.handle).parameters(parameters).end();
+Accepted Writer::displayFilter(const requests::ShadingNode & request, const ParameterList & parameters) {
+    return start("DisplayFilter").text(request.type).text(request.handle).parameters(parameters).end();
 }
 
-void Writer::frameBegin(int frame) {
+Accepted Writer::frameBegin(int frame) {
     *stream_ << "FrameBegin " << frame;
-    end();
+    return end();
 }
 
-void Writer::frameEnd() {
-    start("FrameEnd").end();
+Accepted Writer::frameEnd() {
+    return start("FrameEnd").end();
 }
 
-void Writer::worldBegin() {
-    start("WorldBegin").end();
+Accepted Writer::worldBegin() {
+    return start("WorldBegin").end();
 }
 
-void Writer::worldEnd() {
-    start("WorldEnd").end();
+Accepted Writer::worldEnd() {
+    return start("WorldEnd").end();
 }
 
-void Writer::attributeBegin() {
-    start("AttributeBegin").end();
+Accepted Writer::attributeBegin() {
+    return start("AttributeBegin").end();
 }
 
-void Writer::attributeEnd() {
-    start("AttributeEnd").end();
+Accepted Writer::attributeEnd() {
+    return start("AttributeEnd").end();
 }
 
-void Writer::transformBegin() {
-    start("TransformBegin").end();
+Accepted Writer::transformBegin() {
+    return start("TransformBegin").end();
 }
 
-void Writer::transformEnd() {
-    start("TransformEnd").end();
+Accepted Writer::transformEnd() {
+    return start("TransformEnd").end();
 }
 
-void Writer::identity() {
-    start("Identity").end();
+Accepted Writer::identity() {
+    return start("Identity").end();
 }
 
 // the sixteen floats in the order glm stores them, which is RIB's order, as ParameterList::matrix
 // explains
-void Writer::transform(const glm::mat4x4 & matrix) {
-    start("Transform").array(std::vector<float>(&matrix[0][0], &matrix[0][0] + 16)).end();
+Accepted Writer::transform(const glm::mat4x4 & matrix) {
+    return start("Transform").array(std::vector<float>(&matrix[0][0], &matrix[0][0] + 16)).end();
 }
 
-void Writer::concatTransform(const glm::mat4x4 & matrix) {
-    start("ConcatTransform").array(std::vector<float>(&matrix[0][0], &matrix[0][0] + 16)).end();
+Accepted Writer::concatTransform(const glm::mat4x4 & matrix) {
+    return start("ConcatTransform").array(std::vector<float>(&matrix[0][0], &matrix[0][0] + 16)).end();
 }
 
-void Writer::translate(float dx, float dy, float dz) {
-    start("Translate").number(dx).number(dy).number(dz).end();
+Accepted Writer::translate(float dx, float dy, float dz) {
+    return start("Translate").number(dx).number(dy).number(dz).end();
 }
 
-void Writer::rotate(float angle, const glm::vec3 & axis) {
-    start("Rotate").number(angle).number(axis.x).number(axis.y).number(axis.z).end();
+Accepted Writer::rotate(float angle, const glm::vec3 & axis) {
+    return start("Rotate").number(angle).number(axis.x).number(axis.y).number(axis.z).end();
 }
 
-void Writer::scale(float sx, float sy, float sz) {
-    start("Scale").number(sx).number(sy).number(sz).end();
+Accepted Writer::scale(float sx, float sy, float sz) {
+    return start("Scale").number(sx).number(sy).number(sz).end();
 }
 
-void Writer::coordinateSystem(const std::string & space) {
-    start("CoordinateSystem").text(space).end();
+Accepted Writer::coordinateSystem(const std::string & space) {
+    return start("CoordinateSystem").text(space).end();
 }
 
-void Writer::coordSysTransform(const std::string & space) {
-    start("CoordSysTransform").text(space).end();
+Accepted Writer::coordSysTransform(const std::string & space) {
+    return start("CoordSysTransform").text(space).end();
 }
 
-void Writer::motionBegin(const std::vector<float> & times) {
-    start("MotionBegin").array(times).end();
+Accepted Writer::motionBegin(const std::vector<float> & times) {
+    return start("MotionBegin").array(times).end();
 }
 
-void Writer::motionEnd() {
-    start("MotionEnd").end();
+Accepted Writer::motionEnd() {
+    return start("MotionEnd").end();
 }
 
 // a standard basis is written by its name, and any other as its sixteen numbers
-void Writer::basis(const requests::Basis & request) {
+Accepted Writer::basis(const requests::Basis & request) {
     start("Basis");
     for (const auto& [matrix, step] : { std::pair(request.u, request.ustep), std::pair(request.v, request.vstep) }) {
         const std::string name = basisName(matrix);
@@ -325,71 +331,71 @@ void Writer::basis(const requests::Basis & request) {
         }
         number(static_cast<float>(step));
     }
-    end();
+    return end();
 }
 
-void Writer::color(const glm::vec3 & value) {
-    start("Color").array({ value.x, value.y, value.z }).end();
+Accepted Writer::color(const glm::vec3 & value) {
+    return start("Color").array({ value.x, value.y, value.z }).end();
 }
 
-void Writer::opacity(const glm::vec3 & value) {
-    start("Opacity").array({ value.x, value.y, value.z }).end();
+Accepted Writer::opacity(const glm::vec3 & value) {
+    return start("Opacity").array({ value.x, value.y, value.z }).end();
 }
 
-void Writer::shadingRate(float size) {
-    start("ShadingRate").number(size).end();
+Accepted Writer::shadingRate(float size) {
+    return start("ShadingRate").number(size).end();
 }
 
-void Writer::sides(int count) {
+Accepted Writer::sides(int count) {
     *stream_ << "Sides " << count;
-    end();
+    return end();
 }
 
-void Writer::attribute(const std::string & name, const ParameterList & parameters) {
-    start("Attribute").text(name).parameters(parameters).end();
+Accepted Writer::attribute(const std::string & name, const ParameterList & parameters) {
+    return start("Attribute").text(name).parameters(parameters).end();
 }
 
-void Writer::surface(const std::string & name, const ParameterList & parameters) {
-    start("Surface").text(name).parameters(parameters).end();
+Accepted Writer::surface(const std::string & name, const ParameterList & parameters) {
+    return start("Surface").text(name).parameters(parameters).end();
 }
 
-void Writer::displacement(const std::string & name, const ParameterList & parameters) {
-    start("Displacement").text(name).parameters(parameters).end();
+Accepted Writer::displacement(const std::string & name, const ParameterList & parameters) {
+    return start("Displacement").text(name).parameters(parameters).end();
 }
 
-void Writer::pattern(const requests::ShadingNode & request, const ParameterList & parameters) {
-    start("Pattern").text(request.type).text(request.handle).parameters(parameters).end();
+Accepted Writer::pattern(const requests::ShadingNode & request, const ParameterList & parameters) {
+    return start("Pattern").text(request.type).text(request.handle).parameters(parameters).end();
 }
 
-void Writer::bxdf(const requests::ShadingNode & request, const ParameterList & parameters) {
-    start("Bxdf").text(request.type).text(request.handle).parameters(parameters).end();
+Accepted Writer::bxdf(const requests::ShadingNode & request, const ParameterList & parameters) {
+    return start("Bxdf").text(request.type).text(request.handle).parameters(parameters).end();
 }
 
-void Writer::lightSource(const requests::LightSource & request, const ParameterList & parameters) {
-    start("LightSource").text(request.shader).handle(request.handle).parameters(parameters).end();
+Accepted Writer::lightSource(const requests::LightSource & request, const ParameterList & parameters) {
+    return start("LightSource").text(request.shader).handle(request.handle).parameters(parameters).end();
 }
 
-void Writer::light(const requests::LightSource & request, const ParameterList & parameters) {
-    start("Light").text(request.shader).handle(request.handle).parameters(parameters).end();
+Accepted Writer::light(const requests::LightSource & request, const ParameterList & parameters) {
+    return start("Light").text(request.shader).handle(request.handle).parameters(parameters).end();
 }
 
-void Writer::areaLightSource(const requests::LightSource & request, const ParameterList & parameters) {
-    start("AreaLightSource").text(request.shader).handle(request.handle).parameters(parameters).end();
+Accepted Writer::areaLightSource(const requests::LightSource & request, const ParameterList & parameters) {
+    return start("AreaLightSource").text(request.shader).handle(request.handle).parameters(parameters).end();
 }
 
-void Writer::illuminate(const std::string & handle, bool on) {
+Accepted Writer::illuminate(const std::string & handle, bool on) {
     start("Illuminate").handle(handle);
     *stream_ << (on ? " 1" : " 0");
-    end();
+    return end();
 }
 
-void Writer::makeTexture(const requests::MakeTexture & request, const ParameterList & parameters) {
-    start("MakeTexture").text(request.picture).text(request.texture).text(request.swrap).text(request.twrap)
+Accepted Writer::makeTexture(const requests::MakeTexture & request, const ParameterList & parameters) {
+    return start("MakeTexture").text(request.picture).text(request.texture).text(request.swrap).text(request.twrap)
         .text(request.filter).number(request.swidth).number(request.twidth).parameters(parameters).end();
 }
 
-void Writer::imager(const std::string & name, const ParameterList & parameters) {
-    start("Imager").text(name).parameters(parameters).end();
+Accepted Writer::imager(const std::string & name, const ParameterList & parameters) {
+    return start("Imager").text(name).parameters(parameters).end();
 }
 
 Geometry* Writer::deformation() {
@@ -397,41 +403,41 @@ Geometry* Writer::deformation() {
 }
 
 // RIB carries no vertex count: a reader takes it from the length of "P"
-void Writer::polygon(unsigned int vertices, const ParameterList & parameters) {
+Accepted Writer::polygon(unsigned int vertices, const ParameterList & parameters) {
     (void)vertices;
-    start("Polygon").parameters(parameters).end();
+    return start("Polygon").parameters(parameters).end();
 }
 
-void Writer::pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
-    start("PointsPolygons").counts(request.counts).counts(request.indices).parameters(parameters).end();
+Accepted Writer::pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
+    return start("PointsPolygons").counts(request.counts).counts(request.indices).parameters(parameters).end();
 }
 
-void Writer::sphere(const requests::Sphere & request, const ParameterList & parameters) {
-    start("Sphere").number(request.radius).number(request.zmin).number(request.zmax).number(request.thetamax)
+Accepted Writer::sphere(const requests::Sphere & request, const ParameterList & parameters) {
+    return start("Sphere").number(request.radius).number(request.zmin).number(request.zmax).number(request.thetamax)
         .parameters(parameters).end();
 }
 
-void Writer::curves(const requests::Curves & request, const ParameterList & parameters) {
-    start("Curves").text(request.cubic ? "cubic" : "linear").counts(request.vertices)
+Accepted Writer::curves(const requests::Curves & request, const ParameterList & parameters) {
+    return start("Curves").text(request.cubic ? "cubic" : "linear").counts(request.vertices)
         .text(request.periodic ? "periodic" : "nonperiodic").parameters(parameters).end();
 }
 
 // RIB carries no count: a reader takes it from the length of "P"
-void Writer::points(unsigned int count, const ParameterList & parameters) {
+Accepted Writer::points(unsigned int count, const ParameterList & parameters) {
     (void)count;
-    start("Points").parameters(parameters).end();
+    return start("Points").parameters(parameters).end();
 }
 
-void Writer::cone(const requests::Cone & request, const ParameterList & parameters) {
-    start("Cone").number(request.height).number(request.radius).number(request.thetamax).parameters(parameters).end();
+Accepted Writer::cone(const requests::Cone & request, const ParameterList & parameters) {
+    return start("Cone").number(request.height).number(request.radius).number(request.thetamax).parameters(parameters).end();
 }
 
-void Writer::cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
-    start("Cylinder").number(request.radius).number(request.zmin).number(request.zmax).number(request.thetamax)
+Accepted Writer::cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
+    return start("Cylinder").number(request.radius).number(request.zmin).number(request.zmax).number(request.thetamax)
         .parameters(parameters).end();
 }
 
-void Writer::hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
+Accepted Writer::hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
     start("Hyperboloid");
     for (const float value : request.point1) {
         number(value);
@@ -439,48 +445,48 @@ void Writer::hyperboloid(const requests::Hyperboloid & request, const ParameterL
     for (const float value : request.point2) {
         number(value);
     }
-    number(request.thetamax).parameters(parameters).end();
+    return number(request.thetamax).parameters(parameters).end();
 }
 
-void Writer::paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
-    start("Paraboloid").number(request.rmax).number(request.zmin).number(request.zmax).number(request.thetamax)
+Accepted Writer::paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
+    return start("Paraboloid").number(request.rmax).number(request.zmin).number(request.zmax).number(request.thetamax)
         .parameters(parameters).end();
 }
 
-void Writer::disk(const requests::Disk & request, const ParameterList & parameters) {
-    start("Disk").number(request.height).number(request.radius).number(request.thetamax).parameters(parameters).end();
+Accepted Writer::disk(const requests::Disk & request, const ParameterList & parameters) {
+    return start("Disk").number(request.height).number(request.radius).number(request.thetamax).parameters(parameters).end();
 }
 
-void Writer::torus(const requests::Torus & request, const ParameterList & parameters) {
-    start("Torus").number(request.majorRadius).number(request.minorRadius).number(request.phimin).number(request.phimax)
+Accepted Writer::torus(const requests::Torus & request, const ParameterList & parameters) {
+    return start("Torus").number(request.majorRadius).number(request.minorRadius).number(request.phimin).number(request.phimax)
         .number(request.thetamax).parameters(parameters).end();
 }
 
 // the strings' array follows only when each tag gives three counts, as RIB after RI 3.2 does
-void Writer::subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
+Accepted Writer::subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
     start("SubdivisionMesh").text(request.scheme).counts(request.counts).counts(request.indices).strings(request.tags)
         .counts(request.arguments).counts(request.integers).array(request.floats);
     if (!request.tags.empty() && request.arguments.size() == 3 * request.tags.size()) {
         strings(request.strings);
     }
-    this->parameters(parameters).end();
+    return this->parameters(parameters).end();
 }
 
-void Writer::volume(const requests::Volume & request, const ParameterList & parameters) {
-    start("Volume").text(request.type).array({ request.bound.begin(), request.bound.end() })
+Accepted Writer::volume(const requests::Volume & request, const ParameterList & parameters) {
+    return start("Volume").text(request.type).array({ request.bound.begin(), request.bound.end() })
         .counts({ request.voxels.begin(), request.voxels.end() }).parameters(parameters).end();
 }
 
-void Writer::objectBegin(const std::string & handle) {
-    start("ObjectBegin").handle(handle).end();
+Accepted Writer::objectBegin(const std::string & handle) {
+    return start("ObjectBegin").handle(handle).end();
 }
 
-void Writer::objectEnd() {
-    start("ObjectEnd").end();
+Accepted Writer::objectEnd() {
+    return start("ObjectEnd").end();
 }
 
-void Writer::objectInstance(const std::string & handle) {
-    start("ObjectInstance").handle(handle).end();
+Accepted Writer::objectInstance(const std::string & handle) {
+    return start("ObjectInstance").handle(handle).end();
 }
 
 };  // namespace v3d::rib

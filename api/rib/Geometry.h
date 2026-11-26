@@ -17,6 +17,7 @@
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
 
+#include "Accepted.h"
 #include "Parameters.h"
 
 namespace v3d::rib {
@@ -27,7 +28,7 @@ namespace v3d::rib {
  * handler's deformation() returns, which takes nothing else.
  *
  * Every method has an empty body, as a Handler's has, so a primitive a renderer does not make is
- * accepted and ignored.
+ * accepted and ignored. A method returns its refusal of a primitive, as a Handler's does.
  **/
 class Geometry {
  public:
@@ -38,65 +39,78 @@ class Geometry {
      * from the length of "P", or of "Pw" when there is no "P". RI gives "Pz" a position only on a
      * patch, so it is not counted.
      **/
-    virtual void polygon(unsigned int vertices, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted polygon(unsigned int vertices, const ParameterList & parameters) {
         (void)vertices;
         (void)parameters;
+        return {};
     }
-    virtual void pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
-    virtual void sphere(const requests::Sphere & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted sphere(const requests::Sphere & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
-    virtual void curves(const requests::Curves & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted curves(const requests::Curves & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
     /**
      * Points, each a small sphere or disk. RIB carries no count. The reader takes it from the
      * length of "P", or of "Pw" when there is no "P".
      **/
-    virtual void points(unsigned int count, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted points(unsigned int count, const ParameterList & parameters) {
         (void)count;
         (void)parameters;
+        return {};
     }
-    virtual void cone(const requests::Cone & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted cone(const requests::Cone & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
-    virtual void cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
-    virtual void hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
-    virtual void paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
-    virtual void disk(const requests::Disk & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted disk(const requests::Disk & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
-    virtual void torus(const requests::Torus & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted torus(const requests::Torus & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
-    virtual void subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
     /**
      * RenderMan's `Volume`: a volume of a shape or a plugin. A varying or vertex parameter holds
      * one value per voxel. RI has no such request, so the default body ignores it.
      **/
-    virtual void volume(const requests::Volume & request, const ParameterList & parameters) {
+    [[nodiscard]] virtual Accepted volume(const requests::Volume & request, const ParameterList & parameters) {
         (void)request;
         (void)parameters;
+        return {};
     }
 };
 

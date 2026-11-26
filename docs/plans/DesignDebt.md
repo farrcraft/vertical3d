@@ -613,6 +613,17 @@ still drawn blank, because it is made while text is drawn. `Screen::begin()` ret
 as the frame's failure a frame later, before it begins the frame, and diorama's renderer does the
 same for its sign. With them 12g is done.
 
+12h moves rib, then moya's scene. The first commit is rib's handler. Every method of `Handler`
+and `Geometry` returns `rib::Accepted`, a `std::expected` of nothing, and the reader stops at a
+refusal. `Reader::read()` returns `std::expected`, whose failure gives the reason and the
+source, the line and the column where the read stopped. A refusal's reason names the request it
+refused. The lexer's failure carries its place too. The writer refuses a request once its stream
+has failed, and a recording's replay stops at a refusal. The editor's export sends nothing after
+a refusal, and `shoot()` and `writeShot()` return it, so an export whose file cannot be written
+says why. `moya.cxx` prints the reader's failure with its place. moya's scene client accepts
+every request until the scene's checks become values, and a check that throws still ends a
+read with no line. `Reader.cxx` is off `OLD_WAY`.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

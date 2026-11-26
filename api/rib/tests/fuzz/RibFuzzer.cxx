@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <sstream>
 #include <string>
+#include <tuple>
 
 #include <boost/make_shared.hpp>
 
@@ -28,6 +29,6 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     std::istringstream stream(std::string(reinterpret_cast<const char*>(data), size));
     v3d::rib::Reader reader(logger);
     v3d::rib::Recorder recorder;
-    reader.read(stream, &recorder);
+    std::ignore = reader.read(stream, &recorder);
     return 0;
 }

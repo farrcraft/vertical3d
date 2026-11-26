@@ -5,6 +5,7 @@
 
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Channel.h>
@@ -34,6 +35,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <sstream>
@@ -127,7 +129,8 @@ Picture rendered(const std::string & name, const std::function<void(scene::Scene
         out.snapshot = v3d::moya::integrate::render(device, made, logger, v3d::moya::colour::Config());
     });
     v3d::rib::Reader reader(logger);
-    BOOST_TEST_REQUIRE(reader.read("data/" + name + ".rib", &client), reader.error());
+    const std::expected<void, v3d::type::Failure> read = reader.read("data/" + name + ".rib", &client);
+    BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
     out.manifests = out.snapshot.manifests;
     if (!out.snapshot.deep.empty()) {
         out.deep.assign(out.snapshot.deep.size() * kDeepFloats, 0.0F);

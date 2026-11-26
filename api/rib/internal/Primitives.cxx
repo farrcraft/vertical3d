@@ -78,8 +78,7 @@ bool Primitives::polygon(Lexer * lexer, Geometry * handler) {
     if (vertices == 0) {
         vertices = static_cast<unsigned int>(list.floats("Pw").size() / 4);
     }
-    handler->polygon(vertices, list);
-    return true;
+    return operands_->taken(handler->polygon(vertices, list));
 }
 
 bool Primitives::pointsPolygons(Lexer * lexer, Geometry * handler) {
@@ -89,8 +88,7 @@ bool Primitives::pointsPolygons(Lexer * lexer, Geometry * handler) {
     if (!operands_->counts(lexer, &perPolygon) || !operands_->counts(lexer, &indices) || !operands_->parameters(lexer, 0, &list)) {
         return false;
     }
-    handler->pointsPolygons({.counts = std::move(perPolygon), .indices = std::move(indices)}, list);
-    return true;
+    return operands_->taken(handler->pointsPolygons({.counts = std::move(perPolygon), .indices = std::move(indices)}, list));
 }
 
 bool Primitives::points(Lexer * lexer, Geometry * handler) {
@@ -104,8 +102,7 @@ bool Primitives::points(Lexer * lexer, Geometry * handler) {
     if (count == 0) {
         count = static_cast<unsigned int>(list.floats("Pw").size() / 4);
     }
-    handler->points(count, list);
-    return true;
+    return operands_->taken(handler->points(count, list));
 }
 
 bool Primitives::curves(Lexer * lexer, Geometry * handler) {
@@ -125,8 +122,7 @@ bool Primitives::curves(Lexer * lexer, Geometry * handler) {
     if (!operands_->parameters(lexer, 0, &list)) {
         return false;
     }
-    handler->curves({.cubic = type == "cubic", .vertices = std::move(vertices), .periodic = wrap == "periodic"}, list);
-    return true;
+    return operands_->taken(handler->curves({.cubic = type == "cubic", .vertices = std::move(vertices), .periodic = wrap == "periodic"}, list));
 }
 
 bool Primitives::subdivision(Lexer * lexer, Geometry * handler) {
@@ -159,8 +155,7 @@ bool Primitives::subdivision(Lexer * lexer, Geometry * handler) {
     if (!operands_->parameters(lexer, 0, &list)) {
         return false;
     }
-    handler->subdivisionMesh(mesh, list);
-    return true;
+    return operands_->taken(handler->subdivisionMesh(mesh, list));
 }
 
 bool Primitives::volume(Lexer * lexer, Geometry * handler) {
@@ -183,8 +178,7 @@ bool Primitives::volume(Lexer * lexer, Geometry * handler) {
     if (!operands_->parameters(lexer, count, &list)) {
         return false;
     }
-    handler->volume(request, list);
-    return true;
+    return operands_->taken(handler->volume(request, list));
 }
 
 bool Primitives::quadric(const std::string & name, Lexer * lexer, Geometry * handler) {
@@ -194,25 +188,28 @@ bool Primitives::quadric(const std::string & name, Lexer * lexer, Geometry * han
         return false;
     }
     if (name == "Sphere") {
-        handler->sphere({.radius = values[0], .zmin = values[1], .zmax = values[2], .thetamax = values[3]}, list);
-    } else if (name == "Cone") {
-        handler->cone({.height = values[0], .radius = values[1], .thetamax = values[2]}, list);
-    } else if (name == "Cylinder") {
-        handler->cylinder({.radius = values[0], .zmin = values[1], .zmax = values[2], .thetamax = values[3]}, list);
-    } else if (name == "Hyperboloid") {
+        return operands_->taken(handler->sphere({.radius = values[0], .zmin = values[1], .zmax = values[2], .thetamax = values[3]}, list));
+    }
+    if (name == "Cone") {
+        return operands_->taken(handler->cone({.height = values[0], .radius = values[1], .thetamax = values[2]}, list));
+    }
+    if (name == "Cylinder") {
+        return operands_->taken(handler->cylinder({.radius = values[0], .zmin = values[1], .zmax = values[2], .thetamax = values[3]}, list));
+    }
+    if (name == "Hyperboloid") {
         // two points of three numbers each, then the sweep
         requests::Hyperboloid hyperboloid { .thetamax = values.back() };
         std::copy_n(values.begin(), hyperboloid.point1.size(), hyperboloid.point1.begin());
         std::copy_n(values.begin() + static_cast<std::ptrdiff_t>(hyperboloid.point1.size()), hyperboloid.point2.size(), hyperboloid.point2.begin());
-        handler->hyperboloid(hyperboloid, list);
-    } else if (name == "Paraboloid") {
-        handler->paraboloid({.rmax = values[0], .zmin = values[1], .zmax = values[2], .thetamax = values[3]}, list);
-    } else if (name == "Disk") {
-        handler->disk({.height = values[0], .radius = values[1], .thetamax = values[2]}, list);
-    } else {
-        handler->torus({.majorRadius = values[0], .minorRadius = values[1], .phimin = values[2], .phimax = values[3], .thetamax = values[4]}, list);
+        return operands_->taken(handler->hyperboloid(hyperboloid, list));
     }
-    return true;
+    if (name == "Paraboloid") {
+        return operands_->taken(handler->paraboloid({.rmax = values[0], .zmin = values[1], .zmax = values[2], .thetamax = values[3]}, list));
+    }
+    if (name == "Disk") {
+        return operands_->taken(handler->disk({.height = values[0], .radius = values[1], .thetamax = values[2]}, list));
+    }
+    return operands_->taken(handler->torus({.majorRadius = values[0], .minorRadius = values[1], .phimin = values[2], .phimax = values[3], .thetamax = values[4]}, list));
 }
 
 };  // namespace v3d::rib::internal

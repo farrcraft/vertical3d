@@ -34,6 +34,7 @@
 #include <string>
 #include <vector>
 
+#include "Accepted.h"
 #include "Geometry.h"
 #include "Handler.h"
 #include "Parameters.h"
@@ -44,294 +45,366 @@
 
 namespace v3d::rib {
 
-void Recorder::replay(Handler * handler) const {
+Accepted Recorder::replay(Handler * handler) const {
     for (const Request & request : requests_) {
-        request(*handler);
+        if (Accepted taken = request(*handler); !taken) {
+            return taken;
+        }
     }
+    return {};
 }
 
 bool Recorder::empty() const {
     return requests_.empty();
 }
 
-void Recorder::version(float number) {
-    requests_.emplace_back([number](Handler & to) { to.version(number); });
+Accepted Recorder::version(float number) {
+    requests_.emplace_back([number](Handler & to) { return to.version(number); });
+    return {};
 }
 
-void Recorder::declare(const requests::Declare & request) {
-    requests_.emplace_back([request](Handler & to) { to.declare(request); });
+Accepted Recorder::declare(const requests::Declare & request) {
+    requests_.emplace_back([request](Handler & to) { return to.declare(request); });
+    return {};
 }
 
-void Recorder::option(const std::string & name, const ParameterList & parameters) {
-    requests_.emplace_back([name, parameters](Handler & to) { to.option(name, parameters); });
+Accepted Recorder::option(const std::string & name, const ParameterList & parameters) {
+    requests_.emplace_back([name, parameters](Handler & to) { return to.option(name, parameters); });
+    return {};
 }
 
-void Recorder::hider(const std::string & name, const ParameterList & parameters) {
-    requests_.emplace_back([name, parameters](Handler & to) { to.hider(name, parameters); });
+Accepted Recorder::hider(const std::string & name, const ParameterList & parameters) {
+    requests_.emplace_back([name, parameters](Handler & to) { return to.hider(name, parameters); });
+    return {};
 }
 
-void Recorder::format(const requests::Format & request) {
-    requests_.emplace_back([request](Handler & to) { to.format(request); });
+Accepted Recorder::format(const requests::Format & request) {
+    requests_.emplace_back([request](Handler & to) { return to.format(request); });
+    return {};
 }
 
-void Recorder::frameAspectRatio(float aspect) {
-    requests_.emplace_back([aspect](Handler & to) { to.frameAspectRatio(aspect); });
+Accepted Recorder::frameAspectRatio(float aspect) {
+    requests_.emplace_back([aspect](Handler & to) { return to.frameAspectRatio(aspect); });
+    return {};
 }
 
-void Recorder::screenWindow(const requests::ScreenWindow & request) {
-    requests_.emplace_back([request](Handler & to) { to.screenWindow(request); });
+Accepted Recorder::screenWindow(const requests::ScreenWindow & request) {
+    requests_.emplace_back([request](Handler & to) { return to.screenWindow(request); });
+    return {};
 }
 
-void Recorder::cropWindow(const requests::CropWindow & request) {
-    requests_.emplace_back([request](Handler & to) { to.cropWindow(request); });
+Accepted Recorder::cropWindow(const requests::CropWindow & request) {
+    requests_.emplace_back([request](Handler & to) { return to.cropWindow(request); });
+    return {};
 }
 
-void Recorder::projection(const std::string & name, const ParameterList & parameters) {
-    requests_.emplace_back([name, parameters](Handler & to) { to.projection(name, parameters); });
+Accepted Recorder::projection(const std::string & name, const ParameterList & parameters) {
+    requests_.emplace_back([name, parameters](Handler & to) { return to.projection(name, parameters); });
+    return {};
 }
 
-void Recorder::clipping(const requests::Clipping & request) {
-    requests_.emplace_back([request](Handler & to) { to.clipping(request); });
+Accepted Recorder::clipping(const requests::Clipping & request) {
+    requests_.emplace_back([request](Handler & to) { return to.clipping(request); });
+    return {};
 }
 
-void Recorder::depthOfField(const requests::DepthOfField & request) {
-    requests_.emplace_back([request](Handler & to) { to.depthOfField(request); });
+Accepted Recorder::depthOfField(const requests::DepthOfField & request) {
+    requests_.emplace_back([request](Handler & to) { return to.depthOfField(request); });
+    return {};
 }
 
-void Recorder::shutter(const requests::Shutter & request) {
-    requests_.emplace_back([request](Handler & to) { to.shutter(request); });
+Accepted Recorder::shutter(const requests::Shutter & request) {
+    requests_.emplace_back([request](Handler & to) { return to.shutter(request); });
+    return {};
 }
 
-void Recorder::pixelSamples(const glm::uvec2 & samples) {
-    requests_.emplace_back([samples](Handler & to) { to.pixelSamples(samples); });
+Accepted Recorder::pixelSamples(const glm::uvec2 & samples) {
+    requests_.emplace_back([samples](Handler & to) { return to.pixelSamples(samples); });
+    return {};
 }
 
-void Recorder::pixelFilter(Filter filter, float xwidth, float ywidth) {
-    requests_.emplace_back([filter, xwidth, ywidth](Handler & to) { to.pixelFilter(filter, xwidth, ywidth); });
+Accepted Recorder::pixelFilter(Filter filter, float xwidth, float ywidth) {
+    requests_.emplace_back([filter, xwidth, ywidth](Handler & to) { return to.pixelFilter(filter, xwidth, ywidth); });
+    return {};
 }
 
-void Recorder::pixelVariance(float variation) {
-    requests_.emplace_back([variation](Handler & to) { to.pixelVariance(variation); });
+Accepted Recorder::pixelVariance(float variation) {
+    requests_.emplace_back([variation](Handler & to) { return to.pixelVariance(variation); });
+    return {};
 }
 
-void Recorder::display(const requests::Display & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.display(request, parameters); });
+Accepted Recorder::display(const requests::Display & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.display(request, parameters); });
+    return {};
 }
 
-void Recorder::displayChannel(const requests::DisplayChannel & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.displayChannel(request, parameters); });
+Accepted Recorder::displayChannel(const requests::DisplayChannel & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.displayChannel(request, parameters); });
+    return {};
 }
 
-void Recorder::sampleFilter(const requests::ShadingNode & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.sampleFilter(request, parameters); });
+Accepted Recorder::sampleFilter(const requests::ShadingNode & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.sampleFilter(request, parameters); });
+    return {};
 }
 
-void Recorder::displayFilter(const requests::ShadingNode & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.displayFilter(request, parameters); });
+Accepted Recorder::displayFilter(const requests::ShadingNode & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.displayFilter(request, parameters); });
+    return {};
 }
 
-void Recorder::frameBegin(int frame) {
-    requests_.emplace_back([frame](Handler & to) { to.frameBegin(frame); });
+Accepted Recorder::frameBegin(int frame) {
+    requests_.emplace_back([frame](Handler & to) { return to.frameBegin(frame); });
+    return {};
 }
 
-void Recorder::frameEnd() {
-    requests_.emplace_back([](Handler & to) { to.frameEnd(); });
+Accepted Recorder::frameEnd() {
+    requests_.emplace_back([](Handler & to) { return to.frameEnd(); });
+    return {};
 }
 
-void Recorder::worldBegin() {
-    requests_.emplace_back([](Handler & to) { to.worldBegin(); });
+Accepted Recorder::worldBegin() {
+    requests_.emplace_back([](Handler & to) { return to.worldBegin(); });
+    return {};
 }
 
-void Recorder::worldEnd() {
-    requests_.emplace_back([](Handler & to) { to.worldEnd(); });
+Accepted Recorder::worldEnd() {
+    requests_.emplace_back([](Handler & to) { return to.worldEnd(); });
+    return {};
 }
 
-void Recorder::attributeBegin() {
-    requests_.emplace_back([](Handler & to) { to.attributeBegin(); });
+Accepted Recorder::attributeBegin() {
+    requests_.emplace_back([](Handler & to) { return to.attributeBegin(); });
+    return {};
 }
 
-void Recorder::attributeEnd() {
-    requests_.emplace_back([](Handler & to) { to.attributeEnd(); });
+Accepted Recorder::attributeEnd() {
+    requests_.emplace_back([](Handler & to) { return to.attributeEnd(); });
+    return {};
 }
 
-void Recorder::transformBegin() {
-    requests_.emplace_back([](Handler & to) { to.transformBegin(); });
+Accepted Recorder::transformBegin() {
+    requests_.emplace_back([](Handler & to) { return to.transformBegin(); });
+    return {};
 }
 
-void Recorder::transformEnd() {
-    requests_.emplace_back([](Handler & to) { to.transformEnd(); });
+Accepted Recorder::transformEnd() {
+    requests_.emplace_back([](Handler & to) { return to.transformEnd(); });
+    return {};
 }
 
-void Recorder::identity() {
-    requests_.emplace_back([](Handler & to) { to.identity(); });
+Accepted Recorder::identity() {
+    requests_.emplace_back([](Handler & to) { return to.identity(); });
+    return {};
 }
 
-void Recorder::transform(const glm::mat4x4 & matrix) {
-    requests_.emplace_back([matrix](Handler & to) { to.transform(matrix); });  // NOLINT(build/include_what_you_use)
+Accepted Recorder::transform(const glm::mat4x4 & matrix) {
+    requests_.emplace_back([matrix](Handler & to) { return to.transform(matrix); });  // NOLINT(build/include_what_you_use)
+    return {};
 }
 
-void Recorder::concatTransform(const glm::mat4x4 & matrix) {
-    requests_.emplace_back([matrix](Handler & to) { to.concatTransform(matrix); });
+Accepted Recorder::concatTransform(const glm::mat4x4 & matrix) {
+    requests_.emplace_back([matrix](Handler & to) { return to.concatTransform(matrix); });
+    return {};
 }
 
-void Recorder::translate(float dx, float dy, float dz) {
-    requests_.emplace_back([dx, dy, dz](Handler & to) { to.translate(dx, dy, dz); });
+Accepted Recorder::translate(float dx, float dy, float dz) {
+    requests_.emplace_back([dx, dy, dz](Handler & to) { return to.translate(dx, dy, dz); });
+    return {};
 }
 
-void Recorder::rotate(float angle, const glm::vec3 & axis) {
-    requests_.emplace_back([angle, axis](Handler & to) { to.rotate(angle, axis); });
+Accepted Recorder::rotate(float angle, const glm::vec3 & axis) {
+    requests_.emplace_back([angle, axis](Handler & to) { return to.rotate(angle, axis); });
+    return {};
 }
 
-void Recorder::scale(float sx, float sy, float sz) {
-    requests_.emplace_back([sx, sy, sz](Handler & to) { to.scale(sx, sy, sz); });
+Accepted Recorder::scale(float sx, float sy, float sz) {
+    requests_.emplace_back([sx, sy, sz](Handler & to) { return to.scale(sx, sy, sz); });
+    return {};
 }
 
-void Recorder::coordinateSystem(const std::string & space) {
-    requests_.emplace_back([space](Handler & to) { to.coordinateSystem(space); });
+Accepted Recorder::coordinateSystem(const std::string & space) {
+    requests_.emplace_back([space](Handler & to) { return to.coordinateSystem(space); });
+    return {};
 }
 
-void Recorder::coordSysTransform(const std::string & space) {
-    requests_.emplace_back([space](Handler & to) { to.coordSysTransform(space); });
+Accepted Recorder::coordSysTransform(const std::string & space) {
+    requests_.emplace_back([space](Handler & to) { return to.coordSysTransform(space); });
+    return {};
 }
 
-void Recorder::motionBegin(const std::vector<float> & times) {
-    requests_.emplace_back([times](Handler & to) { to.motionBegin(times); });
+Accepted Recorder::motionBegin(const std::vector<float> & times) {
+    requests_.emplace_back([times](Handler & to) { return to.motionBegin(times); });
+    return {};
 }
 
-void Recorder::motionEnd() {
-    requests_.emplace_back([](Handler & to) { to.motionEnd(); });
+Accepted Recorder::motionEnd() {
+    requests_.emplace_back([](Handler & to) { return to.motionEnd(); });
+    return {};
 }
 
-void Recorder::basis(const requests::Basis & request) {
-    requests_.emplace_back([request](Handler & to) { to.basis(request); });
+Accepted Recorder::basis(const requests::Basis & request) {
+    requests_.emplace_back([request](Handler & to) { return to.basis(request); });
+    return {};
 }
 
-void Recorder::color(const glm::vec3 & value) {
-    requests_.emplace_back([value](Handler & to) { to.color(value); });
+Accepted Recorder::color(const glm::vec3 & value) {
+    requests_.emplace_back([value](Handler & to) { return to.color(value); });
+    return {};
 }
 
-void Recorder::opacity(const glm::vec3 & value) {
-    requests_.emplace_back([value](Handler & to) { to.opacity(value); });
+Accepted Recorder::opacity(const glm::vec3 & value) {
+    requests_.emplace_back([value](Handler & to) { return to.opacity(value); });
+    return {};
 }
 
-void Recorder::shadingRate(float size) {
-    requests_.emplace_back([size](Handler & to) { to.shadingRate(size); });
+Accepted Recorder::shadingRate(float size) {
+    requests_.emplace_back([size](Handler & to) { return to.shadingRate(size); });
+    return {};
 }
 
-void Recorder::sides(int count) {
-    requests_.emplace_back([count](Handler & to) { to.sides(count); });
+Accepted Recorder::sides(int count) {
+    requests_.emplace_back([count](Handler & to) { return to.sides(count); });
+    return {};
 }
 
-void Recorder::attribute(const std::string & name, const ParameterList & parameters) {
-    requests_.emplace_back([name, parameters](Handler & to) { to.attribute(name, parameters); });
+Accepted Recorder::attribute(const std::string & name, const ParameterList & parameters) {
+    requests_.emplace_back([name, parameters](Handler & to) { return to.attribute(name, parameters); });
+    return {};
 }
 
-void Recorder::surface(const std::string & name, const ParameterList & parameters) {
-    requests_.emplace_back([name, parameters](Handler & to) { to.surface(name, parameters); });
+Accepted Recorder::surface(const std::string & name, const ParameterList & parameters) {
+    requests_.emplace_back([name, parameters](Handler & to) { return to.surface(name, parameters); });
+    return {};
 }
 
-void Recorder::displacement(const std::string & name, const ParameterList & parameters) {
-    requests_.emplace_back([name, parameters](Handler & to) { to.displacement(name, parameters); });
+Accepted Recorder::displacement(const std::string & name, const ParameterList & parameters) {
+    requests_.emplace_back([name, parameters](Handler & to) { return to.displacement(name, parameters); });
+    return {};
 }
 
-void Recorder::pattern(const requests::ShadingNode & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.pattern(request, parameters); });
+Accepted Recorder::pattern(const requests::ShadingNode & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.pattern(request, parameters); });
+    return {};
 }
 
-void Recorder::bxdf(const requests::ShadingNode & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.bxdf(request, parameters); });
+Accepted Recorder::bxdf(const requests::ShadingNode & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.bxdf(request, parameters); });
+    return {};
 }
 
-void Recorder::lightSource(const requests::LightSource & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.lightSource(request, parameters); });
+Accepted Recorder::lightSource(const requests::LightSource & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.lightSource(request, parameters); });
+    return {};
 }
 
-void Recorder::light(const requests::LightSource & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.light(request, parameters); });
+Accepted Recorder::light(const requests::LightSource & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.light(request, parameters); });
+    return {};
 }
 
-void Recorder::areaLightSource(const requests::LightSource & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.areaLightSource(request, parameters); });
+Accepted Recorder::areaLightSource(const requests::LightSource & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.areaLightSource(request, parameters); });
+    return {};
 }
 
-void Recorder::illuminate(const std::string & handle, bool on) {
-    requests_.emplace_back([handle, on](Handler & to) { to.illuminate(handle, on); });
+Accepted Recorder::illuminate(const std::string & handle, bool on) {
+    requests_.emplace_back([handle, on](Handler & to) { return to.illuminate(handle, on); });
+    return {};
 }
 
-void Recorder::makeTexture(const requests::MakeTexture & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.makeTexture(request, parameters); });
+Accepted Recorder::makeTexture(const requests::MakeTexture & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.makeTexture(request, parameters); });
+    return {};
 }
 
-void Recorder::imager(const std::string & name, const ParameterList & parameters) {
-    requests_.emplace_back([name, parameters](Handler & to) { to.imager(name, parameters); });
+Accepted Recorder::imager(const std::string & name, const ParameterList & parameters) {
+    requests_.emplace_back([name, parameters](Handler & to) { return to.imager(name, parameters); });
+    return {};
 }
 
 Geometry* Recorder::deformation() {
     return &deforming_;
 }
 
-void Recorder::polygon(unsigned int vertices, const ParameterList & parameters) {
-    requests_.emplace_back([vertices, parameters](Handler & to) { to.polygon(vertices, parameters); });
+Accepted Recorder::polygon(unsigned int vertices, const ParameterList & parameters) {
+    requests_.emplace_back([vertices, parameters](Handler & to) { return to.polygon(vertices, parameters); });
+    return {};
 }
 
-void Recorder::pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.pointsPolygons(request, parameters); });
+Accepted Recorder::pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.pointsPolygons(request, parameters); });
+    return {};
 }
 
-void Recorder::sphere(const requests::Sphere & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.sphere(request, parameters); });
+Accepted Recorder::sphere(const requests::Sphere & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.sphere(request, parameters); });
+    return {};
 }
 
-void Recorder::curves(const requests::Curves & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.curves(request, parameters); });
+Accepted Recorder::curves(const requests::Curves & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.curves(request, parameters); });
+    return {};
 }
 
-void Recorder::points(unsigned int count, const ParameterList & parameters) {
-    requests_.emplace_back([count, parameters](Handler & to) { to.points(count, parameters); });
+Accepted Recorder::points(unsigned int count, const ParameterList & parameters) {
+    requests_.emplace_back([count, parameters](Handler & to) { return to.points(count, parameters); });
+    return {};
 }
 
-void Recorder::cone(const requests::Cone & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.cone(request, parameters); });
+Accepted Recorder::cone(const requests::Cone & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.cone(request, parameters); });
+    return {};
 }
 
-void Recorder::cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.cylinder(request, parameters); });
+Accepted Recorder::cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.cylinder(request, parameters); });
+    return {};
 }
 
-void Recorder::hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.hyperboloid(request, parameters); });
+Accepted Recorder::hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.hyperboloid(request, parameters); });
+    return {};
 }
 
-void Recorder::paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.paraboloid(request, parameters); });
+Accepted Recorder::paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.paraboloid(request, parameters); });
+    return {};
 }
 
-void Recorder::disk(const requests::Disk & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.disk(request, parameters); });
+Accepted Recorder::disk(const requests::Disk & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.disk(request, parameters); });
+    return {};
 }
 
-void Recorder::torus(const requests::Torus & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.torus(request, parameters); });
+Accepted Recorder::torus(const requests::Torus & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.torus(request, parameters); });
+    return {};
 }
 
-void Recorder::subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.subdivisionMesh(request, parameters); });
+Accepted Recorder::subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.subdivisionMesh(request, parameters); });
+    return {};
 }
 
-void Recorder::volume(const requests::Volume & request, const ParameterList & parameters) {
-    requests_.emplace_back([request, parameters](Handler & to) { to.volume(request, parameters); });
+Accepted Recorder::volume(const requests::Volume & request, const ParameterList & parameters) {
+    requests_.emplace_back([request, parameters](Handler & to) { return to.volume(request, parameters); });
+    return {};
 }
 
-void Recorder::objectBegin(const std::string & handle) {
-    requests_.emplace_back([handle](Handler & to) { to.objectBegin(handle); });
+Accepted Recorder::objectBegin(const std::string & handle) {
+    requests_.emplace_back([handle](Handler & to) { return to.objectBegin(handle); });
+    return {};
 }
 
-void Recorder::objectEnd() {
-    requests_.emplace_back([](Handler & to) { to.objectEnd(); });
+Accepted Recorder::objectEnd() {
+    requests_.emplace_back([](Handler & to) { return to.objectEnd(); });
+    return {};
 }
 
-void Recorder::objectInstance(const std::string & handle) {
-    requests_.emplace_back([handle](Handler & to) { to.objectInstance(handle); });
+Accepted Recorder::objectInstance(const std::string & handle) {
+    requests_.emplace_back([handle](Handler & to) { return to.objectInstance(handle); });
+    return {};
 }
 
 Recorder::Deforming::Deforming(Recorder * recording) : recording_(recording) {
@@ -339,64 +412,78 @@ Recorder::Deforming::Deforming(Recorder * recording) : recording_(recording) {
 
 // a handler with no deformation() drops the primitive, as a reader does
 void Recorder::Deforming::keep(const Primitive & primitive) {
-    recording_->requests_.emplace_back([primitive](Handler & to) {
+    recording_->requests_.emplace_back([primitive](Handler & to) -> Accepted {
         Geometry* deformation = to.deformation();
-        if (deformation != nullptr) {
-            primitive(*deformation);
+        if (deformation == nullptr) {
+            return {};
         }
+        return primitive(*deformation);
     });
 }
 
-void Recorder::Deforming::polygon(unsigned int vertices, const ParameterList & parameters) {
-    keep([vertices, parameters](Geometry & to) { to.polygon(vertices, parameters); });
+Accepted Recorder::Deforming::polygon(unsigned int vertices, const ParameterList & parameters) {
+    keep([vertices, parameters](Geometry & to) { return to.polygon(vertices, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.pointsPolygons(request, parameters); });
+Accepted Recorder::Deforming::pointsPolygons(const requests::PointsPolygons & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.pointsPolygons(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::sphere(const requests::Sphere & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.sphere(request, parameters); });
+Accepted Recorder::Deforming::sphere(const requests::Sphere & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.sphere(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::curves(const requests::Curves & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.curves(request, parameters); });
+Accepted Recorder::Deforming::curves(const requests::Curves & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.curves(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::points(unsigned int count, const ParameterList & parameters) {
-    keep([count, parameters](Geometry & to) { to.points(count, parameters); });
+Accepted Recorder::Deforming::points(unsigned int count, const ParameterList & parameters) {
+    keep([count, parameters](Geometry & to) { return to.points(count, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::cone(const requests::Cone & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.cone(request, parameters); });
+Accepted Recorder::Deforming::cone(const requests::Cone & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.cone(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.cylinder(request, parameters); });
+Accepted Recorder::Deforming::cylinder(const requests::Cylinder & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.cylinder(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.hyperboloid(request, parameters); });
+Accepted Recorder::Deforming::hyperboloid(const requests::Hyperboloid & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.hyperboloid(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.paraboloid(request, parameters); });
+Accepted Recorder::Deforming::paraboloid(const requests::Paraboloid & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.paraboloid(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::disk(const requests::Disk & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.disk(request, parameters); });
+Accepted Recorder::Deforming::disk(const requests::Disk & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.disk(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::torus(const requests::Torus & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.torus(request, parameters); });
+Accepted Recorder::Deforming::torus(const requests::Torus & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.torus(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.subdivisionMesh(request, parameters); });
+Accepted Recorder::Deforming::subdivisionMesh(const requests::SubdivisionMesh & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.subdivisionMesh(request, parameters); });
+    return {};
 }
 
-void Recorder::Deforming::volume(const requests::Volume & request, const ParameterList & parameters) {
-    keep([request, parameters](Geometry & to) { to.volume(request, parameters); });
+Accepted Recorder::Deforming::volume(const requests::Volume & request, const ParameterList & parameters) {
+    keep([request, parameters](Geometry & to) { return to.volume(request, parameters); });
+    return {};
 }
 
 };  // namespace v3d::rib

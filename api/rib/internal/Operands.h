@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/rib/Accepted.h>
 #include <api/rib/Declaration.h>
 #include <api/rib/Declarations.h>
 #include <api/rib/Lexer.h>
@@ -13,7 +14,9 @@
 #include <api/rib/Token.h>
 #include <api/rib/requests/Basis.h>
 #include <api/rib/requests/Declare.h>
+#include <api/type/Failure.h>
 
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -29,7 +32,8 @@ namespace v3d::rib::internal {
  * parameter's name through it.
  *
  * Each read returns false when the stream does not give what it asks for. The first such failure
- * is kept as the error, with the line and column of the token that caused it.
+ * is kept, with the line and column of the token that caused it. A handler's refusal of a request
+ * is kept the same way, at the line and column of the request's name.
  **/
 class Operands final {
  public:
@@ -38,6 +42,16 @@ class Operands final {
     /** Forget what an earlier stream declared and reported, and what stopped it. **/
     void reset();
 
+    /** The name of the request whose arguments are read next, where a refusal of it is placed. **/
+    void begin(const Token & request);
+
+    /**
+     * Whether a handler took the request begin() named. A refusal is kept as the failure, unless
+     * an earlier failure is kept. Its place, when it has one, becomes part of its reason, since
+     * the failure's place is the request's.
+     **/
+    bool taken(const Accepted & accepted);
+
     /**
      * Ri Declare.
      *
@@ -45,24 +59,21 @@ class Operands final {
      **/
     bool declare(const requests::Declare & request);
 
-    /** What stopped the parse, or empty. **/
-    const std::string & error() const;
+    /** What stopped the parse, or nothing. **/
+    const std::optional<v3d::type::Failure> & failure() const;
 
     /**
-     * Keep a message and the token's position as the error, unless an earlier failure is kept.
+     * Keep a message and the token's position as the failure, unless an earlier failure is kept.
      *
      * @return false
      **/
     bool fail(const std::string & message, const Token & token);
 
-    /** Keep a message that has no token as the error, unless an earlier failure is kept. **/
+    /** Keep a message that has no token as the failure, unless an earlier failure is kept. **/
     void stop(const std::string & message);
 
-    /**
-     * Keep a message as the error in place of any kept, as the cause of the failures that
-     * followed it.
-     **/
-    void cause(const std::string & message);
+    /** Keep a failure in place of any kept, as the cause of the failures that followed it. **/
+    void cause(const v3d::type::Failure & failure);
 
     bool number(Lexer * lexer, float * value);
     bool text(Lexer * lexer, std::string * value);
@@ -99,8 +110,6 @@ class Operands final {
  private:
     typedef Token::Kind Kind;
 
-    static std::string position(const Token & token);
-
     /** One parameter's values: a bracketed array, or the bare values its declaration counts. **/
     bool values(Lexer * lexer, const Declaration & declaration, unsigned int vertices,
         const std::string & name, std::vector<float> * floats, std::vector<std::string> * strings);
@@ -109,7 +118,9 @@ class Operands final {
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     Declarations declarations_;
-    std::string error_;
+    std::optional<v3d::type::Failure> failure_;
+    /** The request whose arguments are being read. **/
+    Token request_;
     /** The parameters already reported, so each is reported once. **/
     std::set<std::string> reported_;
 };

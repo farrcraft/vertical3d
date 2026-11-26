@@ -87,89 +87,107 @@ bool SceneClient::resolution(int width, int height) {
     return state_->frame.resolution(width, height);
 }
 
-void SceneClient::format(const v3d::rib::requests::Format & request) {
+v3d::rib::Accepted SceneClient::format(const v3d::rib::requests::Format & request) {
     state_->frame.format(request);
+    return {};
 }
 
-void SceneClient::frameAspectRatio(float aspect) {
+v3d::rib::Accepted SceneClient::frameAspectRatio(float aspect) {
     state_->frame.frameAspectRatio(aspect);
+    return {};
 }
 
-void SceneClient::screenWindow(const v3d::rib::requests::ScreenWindow & request) {
+v3d::rib::Accepted SceneClient::screenWindow(const v3d::rib::requests::ScreenWindow & request) {
     state_->frame.screenWindow(request);
+    return {};
 }
 
-void SceneClient::cropWindow(const v3d::rib::requests::CropWindow & request) {
+v3d::rib::Accepted SceneClient::cropWindow(const v3d::rib::requests::CropWindow & request) {
     state_->frame.cropWindow(request);
+    return {};
 }
 
-void SceneClient::projection(const std::string & name, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::projection(const std::string & name, const v3d::rib::ParameterList & parameters) {
     state_->frame.projection(name, parameters);
+    return {};
 }
 
-void SceneClient::clipping(const v3d::rib::requests::Clipping & request) {
+v3d::rib::Accepted SceneClient::clipping(const v3d::rib::requests::Clipping & request) {
     state_->frame.clipping(request);
+    return {};
 }
 
-void SceneClient::depthOfField(const v3d::rib::requests::DepthOfField & request) {
+v3d::rib::Accepted SceneClient::depthOfField(const v3d::rib::requests::DepthOfField & request) {
     state_->frame.depthOfField(request);
+    return {};
 }
 
-void SceneClient::shutter(const v3d::rib::requests::Shutter & request) {
+v3d::rib::Accepted SceneClient::shutter(const v3d::rib::requests::Shutter & request) {
     state_->frame.shutter(request);
+    return {};
 }
 
-void SceneClient::pixelSamples(const glm::uvec2 & samples) {
+v3d::rib::Accepted SceneClient::pixelSamples(const glm::uvec2 & samples) {
     state_->frame.pixelSamples(samples);
+    return {};
 }
 
-void SceneClient::pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) {
+v3d::rib::Accepted SceneClient::pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) {
     state_->frame.pixelFilter(filter, xwidth, ywidth);
+    return {};
 }
 
-void SceneClient::pixelVariance(float variation) {
+v3d::rib::Accepted SceneClient::pixelVariance(float variation) {
     state_->frame.pixelVariance(variation);
+    return {};
 }
 
-void SceneClient::display(const v3d::rib::requests::Display & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::display(const v3d::rib::requests::Display & request, const v3d::rib::ParameterList & parameters) {
     state_->warnings.unread("Display", "", parameters, {});
     state_->outputs.display(request);
+    return {};
 }
 
-void SceneClient::displayChannel(const v3d::rib::requests::DisplayChannel & request,
+v3d::rib::Accepted SceneClient::displayChannel(const v3d::rib::requests::DisplayChannel & request,
     const v3d::rib::ParameterList & parameters) {
     if (!state_->outputs.declare(request, parameters)) {
         state_->warnings.once("display channel", "a DisplayChannel that declares no name makes no channel");
     }
+    return {};
 }
 
-void SceneClient::displayFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::displayFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     state_->frame.displayFilter(request, parameters);
+    return {};
 }
 
-void SceneClient::imager(const std::string & name, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::imager(const std::string & name, const v3d::rib::ParameterList & parameters) {
     state_->frame.imager(name, parameters);
+    return {};
 }
 
-void SceneClient::sampleFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::sampleFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     if (request.type != "PxrCryptomatte") {
         state_->warnings.once("sample filter " + request.type, "the sample filter " + request.type + " is not one moya reads, so it changes nothing");
-        return;
+        return {};
     }
     if (!state_->outputs.cryptomatte(parameters)) {
         state_->warnings.once("cryptomatte layer", "a PxrCryptomatte layer other than Name, Material or Path makes no output");
     }
+    return {};
 }
 
-void SceneClient::option(const std::string & name, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::option(const std::string & name, const v3d::rib::ParameterList & parameters) {
     state_->frame.option(name, parameters);
+    return {};
 }
 
-void SceneClient::hider(const std::string & name, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::hider(const std::string & name, const v3d::rib::ParameterList & parameters) {
     state_->frame.hider(name, parameters);
+    return {};
 }
 
-void SceneClient::makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) {
     texture::Making making;
     for (const auto & [given, wrap] : { std::pair { &request.swrap, &making.swrap }, std::pair { &request.twrap, &making.twrap } }) {
         if (!texture::wrapNamed(*given, wrap)) {
@@ -193,13 +211,15 @@ void SceneClient::makeTexture(const v3d::rib::requests::MakeTexture & request, c
     } catch (const std::exception & error) {
         logger_->get()->error("the texture {} cannot be made from {}: {}", request.texture, request.picture, error.what());
     }
+    return {};
 }
 
-void SceneClient::frameBegin(int frame) {
+v3d::rib::Accepted SceneClient::frameBegin(int frame) {
     state_->frame.frameBegin(frame);
+    return {};
 }
 
-void SceneClient::worldBegin() {
+v3d::rib::Accepted SceneClient::worldBegin() {
     state_->frame.worldBegin(state_->transformations.worldBegin());
 
     // a new world replaces everything the world before it made
@@ -210,9 +230,10 @@ void SceneClient::worldBegin() {
     internal::shading::Materials::reshade(&state_->current);
     state_->worldAttributes = state_->attributes.size();
     state_->world = true;
+    return {};
 }
 
-void SceneClient::worldEnd() {
+v3d::rib::Accepted SceneClient::worldEnd() {
     // a block the world opened ends with it, so no object of this world reaches the next
     if (state_->attributes.size() > state_->worldAttributes) {
         state_->warnings.once("open at WorldEnd", "an AttributeBegin or ObjectBegin left open at WorldEnd ends there");
@@ -226,71 +247,84 @@ void SceneClient::worldEnd() {
     if (committed_) {
         committed_();
     }
+    return {};
 }
 
-void SceneClient::attributeBegin() {
+v3d::rib::Accepted SceneClient::attributeBegin() {
     state_->current.transformation = state_->transformations.current();
     state_->attributes.push_back(state_->current);
+    return {};
 }
 
-void SceneClient::attributeEnd() {
+v3d::rib::Accepted SceneClient::attributeEnd() {
     if (state_->attributes.empty()) {
-        return;
+        return {};
     }
     state_->current = state_->attributes.back();
     state_->attributes.pop_back();
     state_->transformations.restore(state_->current.transformation);
+    return {};
 }
 
-void SceneClient::transformBegin() {
+v3d::rib::Accepted SceneClient::transformBegin() {
     state_->transformations.push();
+    return {};
 }
 
-void SceneClient::transformEnd() {
+v3d::rib::Accepted SceneClient::transformEnd() {
     state_->transformations.pop();
+    return {};
 }
 
-void SceneClient::identity() {
+v3d::rib::Accepted SceneClient::identity() {
     state_->transformations.replace(glm::mat4(1.0F));
+    return {};
 }
 
-void SceneClient::transform(const glm::mat4x4 & matrix) {  // NOLINT(build/include_what_you_use)
+v3d::rib::Accepted SceneClient::transform(const glm::mat4x4 & matrix) {  // NOLINT(build/include_what_you_use)
     state_->transformations.replace(matrix);
+    return {};
 }
 
-void SceneClient::concatTransform(const glm::mat4x4 & matrix) {
+v3d::rib::Accepted SceneClient::concatTransform(const glm::mat4x4 & matrix) {
     state_->transformations.concat(matrix);
+    return {};
 }
 
-void SceneClient::translate(float dx, float dy, float dz) {
+v3d::rib::Accepted SceneClient::translate(float dx, float dy, float dz) {
     state_->transformations.concat(glm::translate(glm::mat4(1.0F), glm::vec3(dx, dy, dz)));
+    return {};
 }
 
 // RiRotate takes its angle in degrees and glm takes radians
-void SceneClient::rotate(float angle, const glm::vec3 & axis) {
+v3d::rib::Accepted SceneClient::rotate(float angle, const glm::vec3 & axis) {
     state_->transformations.concat(glm::rotate(glm::mat4(1.0F), glm::radians(angle), axis));
+    return {};
 }
 
-void SceneClient::scale(float sx, float sy, float sz) {
+v3d::rib::Accepted SceneClient::scale(float sx, float sy, float sz) {
     state_->transformations.concat(glm::scale(glm::mat4(1.0F), glm::vec3(sx, sy, sz)));
+    return {};
 }
 
-void SceneClient::motionBegin(const std::vector<float> & times) {
+v3d::rib::Accepted SceneClient::motionBegin(const std::vector<float> & times) {
     state_->transformations.motionBegin(times);
     state_->deformations.clear();
+    return {};
 }
 
-void SceneClient::motionEnd() {
+v3d::rib::Accepted SceneClient::motionEnd() {
     if (!state_->transformations.inMotion()) {
-        return;
+        return {};
     }
     // a deforming primitive's poses become samples of its prototype, one at each of the block's
     // times
     state_->deformations.end(state_->transformations.times());
     state_->transformations.motionEnd();
+    return {};
 }
 
-void SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "identifier", { "name" } },
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
         { "shade", { "intersectpriority" } } };
@@ -313,6 +347,7 @@ void SceneClient::attribute(const std::string & name, const v3d::rib::ParameterL
             state_->current.priority = *priority;
         }
     }
+    return {};
 }
 
 void SceneClient::displacementBound(const v3d::rib::ParameterList & parameters) {
@@ -419,132 +454,146 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
     return placed;
 }
 
-void SceneClient::coordinateSystem(const std::string & space) {
+v3d::rib::Accepted SceneClient::coordinateSystem(const std::string & space) {
     state_->transformations.name(space);
+    return {};
 }
 
-void SceneClient::coordSysTransform(const std::string & space) {
+v3d::rib::Accepted SceneClient::coordSysTransform(const std::string & space) {
     if (!state_->transformations.use(space)) {
         state_->warnings.once("space " + space, "the space \"" + space + "\" was not named, so CoordSysTransform changes nothing");
     }
+    return {};
 }
 
-void SceneClient::color(const glm::vec3 & value) {
+v3d::rib::Accepted SceneClient::color(const glm::vec3 & value) {
     state_->current.colour = value;
     internal::shading::Materials::reshade(&state_->current);
+    return {};
 }
 
-void SceneClient::opacity(const glm::vec3 & value) {
+v3d::rib::Accepted SceneClient::opacity(const glm::vec3 & value) {
     state_->current.opacity = value;
     internal::shading::Materials::reshade(&state_->current);
+    return {};
 }
 
-void SceneClient::sides(int count) {
+v3d::rib::Accepted SceneClient::sides(int count) {
     state_->current.twoSided = count == 2;
+    return {};
 }
 
-void SceneClient::basis(const v3d::rib::requests::Basis & request) {
+v3d::rib::Accepted SceneClient::basis(const v3d::rib::requests::Basis & request) {
     std::string name = v3d::rib::basisName(request.v);
     if (name.empty()) {
         state_->warnings.once("basis", "moya's curves take a basis RI names, so a basis of its own numbers is taken as bezier");
         name = "bezier";
     }
     state_->current.basis = name;
+    return {};
 }
 
-void SceneClient::surface(const std::string & name, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::surface(const std::string & name, const v3d::rib::ParameterList & parameters) {
     if (name.empty()) {
-        return;
+        return {};
     }
     state_->current.surface = internal::shading::Shader { .name = name, .parameters = parameters };
     state_->current.network.clear();
     internal::shading::Materials::reshade(&state_->current);
+    return {};
 }
 
-void SceneClient::pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     if (request.type.empty()) {
-        return;
+        return {};
     }
     state_->current.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = false });
     internal::shading::Materials::reshade(&state_->current);
+    return {};
 }
 
-void SceneClient::bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
     if (request.type.empty()) {
-        return;
+        return {};
     }
     state_->current.network.push_back(internal::shading::Network::Node { .request = request, .parameters = parameters, .bxdf = true });
     internal::shading::Materials::reshade(&state_->current);
+    return {};
 }
 
-void SceneClient::displacement(const std::string & name, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::displacement(const std::string & name, const v3d::rib::ParameterList & parameters) {
     if (name.empty()) {
-        return;
+        return {};
     }
     state_->current.displacement = internal::shading::Shader { .name = name, .parameters = parameters };
     internal::shading::Materials::reshade(&state_->current);
+    return {};
 }
 
-void SceneClient::lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
     if (request.shader.empty()) {
-        return;
+        return {};
     }
     if (!inWorld("a light", "makes no light")) {
-        return;
+        return {};
     }
     const std::string name = state_->current.lightName(request.handle);
     if (state_->lights.source(request, parameters, name, state_->transformations.current())) {
         state_->current.lights.insert(request.handle);
     }
+    return {};
 }
 
-void SceneClient::areaLightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::areaLightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
     if (request.shader.empty()) {
         state_->current.area.reset();
-        return;
+        return {};
     }
     if (request.shader != "arealight") {
         // another area light is a shader written for RI, which moya does not run
         state_->warnings.once("area light " + request.shader, "moya runs no area light shader \"" + request.shader + "\", so it changes nothing");
         state_->current.area.reset();
-        return;
+        return {};
     }
     state_->current.area = internal::shading::Shader { .name = state_->current.lightName(request.handle), .parameters = parameters, .light = request.shader };
+    return {};
 }
 
-void SceneClient::light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
+v3d::rib::Accepted SceneClient::light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) {
     if (request.shader.empty()) {
-        return;
+        return {};
     }
     if (!inWorld("a light", "makes no light")) {
-        return;
+        return {};
     }
     const std::string name = state_->current.lightName(request.handle);
     if (request.shader == "PxrMeshLight") {
         state_->current.area = internal::shading::Shader { .name = name, .parameters = parameters, .light = request.shader };
-        return;
+        return {};
     }
     if (state_->lights.renderman(request, parameters, name, state_->transformations.current())) {
         state_->current.lights.insert(request.handle);
     }
+    return {};
 }
 
-void SceneClient::illuminate(const std::string & handle, bool on) {
+v3d::rib::Accepted SceneClient::illuminate(const std::string & handle, bool on) {
     if (!state_->lights.named(handle)) {
-        return;
+        return {};
     }
     if (on) {
         state_->current.lights.insert(handle);
     } else {
         state_->current.lights.erase(handle);
     }
+    return {};
 }
 
 v3d::rib::Geometry* SceneClient::deformation() {
     return &state_->deformations;
 }
 
-void SceneClient::objectBegin(const std::string & handle) {
+v3d::rib::Accepted SceneClient::objectBegin(const std::string & handle) {
     inWorld("an object", "is not kept");
     state_->current.transformation = state_->transformations.current();
     state_->attributes.push_back(state_->current);
@@ -552,24 +601,27 @@ void SceneClient::objectBegin(const std::string & handle) {
     state_->objects[handle] = group;
     state_->transformations.reset();
     state_->current.group = group;
+    return {};
 }
 
-void SceneClient::objectEnd() {
+v3d::rib::Accepted SceneClient::objectEnd() {
     if (state_->attributes.empty() || !state_->current.group.valid()) {
-        return;
+        return {};
     }
     state_->current = state_->attributes.back();
     state_->attributes.pop_back();
     state_->transformations.restore(state_->current.transformation);
+    return {};
 }
 
-void SceneClient::objectInstance(const std::string & handle) {
+v3d::rib::Accepted SceneClient::objectInstance(const std::string & handle) {
     const auto found = state_->objects.find(handle);
     if (found == state_->objects.end()) {
         state_->warnings.once("object " + handle, "ObjectInstance names the object " + handle + ", which no ObjectBegin made");
-        return;
+        return {};
     }
     instance(found->second, nameFor("instance", "object " + handle), !state_->current.group.valid());
+    return {};
 }
 
 };  // namespace v3d::moya::ri

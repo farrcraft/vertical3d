@@ -45,7 +45,7 @@ class Read final {
         });
         std::istringstream stream("WorldBegin\n" + requests + "WorldEnd\n");
         v3d::rib::Reader reader(logger_);
-        BOOST_REQUIRE(reader.read(stream, &client));
+        BOOST_REQUIRE(reader.read(stream, &client).has_value());
         heard_ = !listen.empty() && heard.said(listen);
     }
 

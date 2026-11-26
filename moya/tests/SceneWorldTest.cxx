@@ -78,7 +78,7 @@ class Read final {
             described_ += describe(scene_);
         });
         v3d::rib::Reader reader(logger_);
-        BOOST_REQUIRE(reader.read(*stream, &client));
+        BOOST_REQUIRE(reader.read(*stream, &client).has_value());
         for (const char * text : { "makes no light", "not drawn", "not made", "no ObjectBegin", "does not read", "left out", "subdivided by", "left open",
                  "makes nothing", "does not hold floats", "beyond what an integer holds", "holds nothing that moves",
                  "reads no" }) {

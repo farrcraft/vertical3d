@@ -13,6 +13,7 @@ target_link_libraries(moya
 	v3dlib_moya
 	v3dlib_log
 	v3dlib_rib
+	v3dlib_type
 	v3dlib_version
 	Boost::program_options
 )

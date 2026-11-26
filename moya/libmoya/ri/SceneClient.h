@@ -146,22 +146,22 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      **/
     bool resolution(int width, int height);
 
-    void format(const v3d::rib::requests::Format & request) override;
-    void frameAspectRatio(float aspect) override;
-    void screenWindow(const v3d::rib::requests::ScreenWindow & request) override;
-    void cropWindow(const v3d::rib::requests::CropWindow & request) override;
+    [[nodiscard]] v3d::rib::Accepted format(const v3d::rib::requests::Format & request) override;
+    [[nodiscard]] v3d::rib::Accepted frameAspectRatio(float aspect) override;
+    [[nodiscard]] v3d::rib::Accepted screenWindow(const v3d::rib::requests::ScreenWindow & request) override;
+    [[nodiscard]] v3d::rib::Accepted cropWindow(const v3d::rib::requests::CropWindow & request) override;
     /**
      * `"perspective"` or `"orthographic"`, with a perspective one's `"fov"`. Another projection
      * is logged once and changes nothing.
      **/
-    void projection(const std::string & name, const v3d::rib::ParameterList & parameters) override;
-    void clipping(const v3d::rib::requests::Clipping & request) override;
-    void depthOfField(const v3d::rib::requests::DepthOfField & request) override;
-    void shutter(const v3d::rib::requests::Shutter & request) override;
+    [[nodiscard]] v3d::rib::Accepted projection(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted clipping(const v3d::rib::requests::Clipping & request) override;
+    [[nodiscard]] v3d::rib::Accepted depthOfField(const v3d::rib::requests::DepthOfField & request) override;
+    [[nodiscard]] v3d::rib::Accepted shutter(const v3d::rib::requests::Shutter & request) override;
     /** The samples per pixel are the two counts multiplied. **/
-    void pixelSamples(const glm::uvec2 & samples) override;
-    void pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) override;
-    void pixelVariance(float variation) override;
+    [[nodiscard]] v3d::rib::Accepted pixelSamples(const glm::uvec2 & samples) override;
+    [[nodiscard]] v3d::rib::Accepted pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) override;
+    [[nodiscard]] v3d::rib::Accepted pixelVariance(float variation) override;
     /**
      * `Option "searchpath" "texture"` sets the options' textureSearchPath, and `"shader"` their
      * shaderSearchPath, each `&` in either standing for the path before, as RI says.
@@ -173,13 +173,13 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * The limits' `bucketsize` and `gridsize` are passed over. Any
      * other parameter is logged once by its option and name, and changes nothing.
      **/
-    void option(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted option(const std::string & name, const v3d::rib::ParameterList & parameters) override;
     /**
      * `"raytrace"` and `"hidden"` are passed over, since both name the renderer's default and moya
      * renders by path tracing alone. Another hider is logged once. Each parameter is logged once
      * by its name, and changes nothing.
      **/
-    void hider(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted hider(const std::string & name, const v3d::rib::ParameterList & parameters) override;
     /**
      * A display whose name starts with `+` adds an output. Any other replaces every output
      * before it, as RI says. A file ending in `.png` is written as PNG, and any other as EXR,
@@ -189,7 +189,7 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * of that source, named after it, as displayChannel() reads a source. Each parameter is
      * logged once by its name, and changes nothing.
      **/
-    void display(const v3d::rib::requests::Display & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted display(const v3d::rib::requests::Display & request, const v3d::rib::ParameterList & parameters) override;
 
     /**
      * Declares a channel of the declaration's name, of three components for a colour, point,
@@ -202,7 +202,7 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * `"int denoise"` of 1 writes it denoised beside it. A channel declared again replaces the one
      * before it in every output.
      **/
-    void displayChannel(const v3d::rib::requests::DisplayChannel & request,
+    [[nodiscard]] v3d::rib::Accepted displayChannel(const v3d::rib::requests::DisplayChannel & request,
         const v3d::rib::ParameterList & parameters) override;
 
     /**
@@ -212,17 +212,17 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * named CryptoObject, CryptoMaterial or CryptoAsset, and a second filter of one layer names
      * the same channel. Any other sample filter is reported.
      **/
-    void sampleFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted sampleFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
     /**
      * RenderMan's `PxrBackgroundDisplayFilter` sets the options' background to its
      * `"color backgroundColor"`, black by default. Any other display filter is logged once by name.
      **/
-    void displayFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted displayFilter(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
     /**
      * RI's `background` imager sets the options' background to its `"color background"`, black by
      * default. Any other imager is logged once by name.
      **/
-    void imager(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted imager(const std::string & name, const v3d::rib::ParameterList & parameters) override;
 
     /**
      * Makes the texture file at once, as texture::make() does, in the colour space the
@@ -230,24 +230,24 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * not name is logged once for each texture, and the texture is made with black or the box.
      * A texture that cannot be made is logged, and the file reads on.
      **/
-    void makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted makeTexture(const v3d::rib::requests::MakeTexture & request, const v3d::rib::ParameterList & parameters) override;
 
-    void frameBegin(int frame) override;
-    void worldBegin() override;
-    void worldEnd() override;
-    void attributeBegin() override;
-    void attributeEnd() override;
-    void transformBegin() override;
-    void transformEnd() override;
+    [[nodiscard]] v3d::rib::Accepted frameBegin(int frame) override;
+    [[nodiscard]] v3d::rib::Accepted worldBegin() override;
+    [[nodiscard]] v3d::rib::Accepted worldEnd() override;
+    [[nodiscard]] v3d::rib::Accepted attributeBegin() override;
+    [[nodiscard]] v3d::rib::Accepted attributeEnd() override;
+    [[nodiscard]] v3d::rib::Accepted transformBegin() override;
+    [[nodiscard]] v3d::rib::Accepted transformEnd() override;
 
-    void identity() override;
-    void transform(const glm::mat4x4 & matrix) override;  // NOLINT(build/include_what_you_use)
-    void concatTransform(const glm::mat4x4 & matrix) override;
-    void translate(float dx, float dy, float dz) override;
-    void rotate(float angle, const glm::vec3 & axis) override;
-    void scale(float sx, float sy, float sz) override;
-    void motionBegin(const std::vector<float> & times) override;
-    void motionEnd() override;
+    [[nodiscard]] v3d::rib::Accepted identity() override;
+    [[nodiscard]] v3d::rib::Accepted transform(const glm::mat4x4 & matrix) override;  // NOLINT(build/include_what_you_use)
+    [[nodiscard]] v3d::rib::Accepted concatTransform(const glm::mat4x4 & matrix) override;
+    [[nodiscard]] v3d::rib::Accepted translate(float dx, float dy, float dz) override;
+    [[nodiscard]] v3d::rib::Accepted rotate(float angle, const glm::vec3 & axis) override;
+    [[nodiscard]] v3d::rib::Accepted scale(float sx, float sy, float sz) override;
+    [[nodiscard]] v3d::rib::Accepted motionBegin(const std::vector<float> & times) override;
+    [[nodiscard]] v3d::rib::Accepted motionEnd() override;
 
     /**
      * `"identifier"`'s `"name"` names the objects made after it in the attribute block, and
@@ -263,40 +263,40 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * each bounce. Any other parameter is logged once by its attribute and name, and changes
      * nothing.
      **/
-    void attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override;
 
     /**
      * A space a scene names, or `"world"` and `"camera"`. Another of RI's own spaces is logged
      * and changes nothing.
      **/
-    void coordinateSystem(const std::string & space) override;
-    void coordSysTransform(const std::string & space) override;
+    [[nodiscard]] v3d::rib::Accepted coordinateSystem(const std::string & space) override;
+    [[nodiscard]] v3d::rib::Accepted coordSysTransform(const std::string & space) override;
 
-    void color(const glm::vec3 & value) override;
-    void opacity(const glm::vec3 & value) override;
+    [[nodiscard]] v3d::rib::Accepted color(const glm::vec3 & value) override;
+    [[nodiscard]] v3d::rib::Accepted opacity(const glm::vec3 & value) override;
     /** Whether each instance made after it is two-sided: with 2, RI's default, and not with 1. **/
-    void sides(int count) override;
+    [[nodiscard]] v3d::rib::Accepted sides(int count) override;
     /** The basis a cubic curve takes. A basis RI does not name is logged, and Bezier is used. **/
-    void basis(const v3d::rib::requests::Basis & request) override;
-    void surface(const std::string & name, const v3d::rib::ParameterList & parameters) override;
-    void pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
-    void bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
-    void displacement(const std::string & name, const v3d::rib::ParameterList & parameters) override;
-    void lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted basis(const v3d::rib::requests::Basis & request) override;
+    [[nodiscard]] v3d::rib::Accepted surface(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted displacement(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted lightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override;
     /**
      * RI's `arealight` makes a mesh light of each geometry after it in its attribute block. Another
      * shader is logged once, and makes no light.
      **/
-    void areaLightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override;
-    void light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override;
-    void illuminate(const std::string & handle, bool on) override;
+    [[nodiscard]] v3d::rib::Accepted areaLightSource(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted light(const v3d::rib::requests::LightSource & request, const v3d::rib::ParameterList & parameters) override;
+    [[nodiscard]] v3d::rib::Accepted illuminate(const std::string & handle, bool on) override;
 
     v3d::rib::Geometry* deformation() override;
 
-    void objectBegin(const std::string & handle) override;
-    void objectEnd() override;
+    [[nodiscard]] v3d::rib::Accepted objectBegin(const std::string & handle) override;
+    [[nodiscard]] v3d::rib::Accepted objectEnd() override;
     /** An object no objectBegin() named is logged, and places nothing. **/
-    void objectInstance(const std::string & handle) override;
+    [[nodiscard]] v3d::rib::Accepted objectInstance(const std::string & handle) override;
 
  private:
     /**

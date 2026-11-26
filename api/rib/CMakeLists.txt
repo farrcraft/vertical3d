@@ -38,6 +38,7 @@ v3d_add_api_library(rib
 	"requests/SubdivisionMesh.h"
 	"requests/Torus.h"
 	"requests/Volume.h"
+	"Accepted.h"
 	"Geometry.h"
 	"Handler.h"
 	"internal/Operands.h" "internal/Operands.cxx"
@@ -47,11 +48,9 @@ v3d_add_api_library(rib
 	"Writer.h" "Writer.cxx"
 )
 
-# PUBLIC: the reader and its handlers log through Logger.h, and the requests name glm types.
-target_link_libraries(v3dlib_rib PUBLIC v3dlib_log glm::glm)
-
-# PRIVATE: a count read from a number is checked through api/type, in sources alone.
-target_link_libraries(v3dlib_rib PRIVATE v3dlib_type)
+# PUBLIC: the reader and its handlers log through Logger.h, a handler returns its refusal as
+# api/type's Failure, and the requests name glm types.
+target_link_libraries(v3dlib_rib PUBLIC v3dlib_log v3dlib_type glm::glm)
 
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")

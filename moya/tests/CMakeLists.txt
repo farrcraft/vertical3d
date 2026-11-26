@@ -112,7 +112,7 @@ v3d_add_test(moya
 # check the materials libmoya flattens against MaterialX's own. It denoises through OIDN, which
 # libmoya links PRIVATE. It writes and reads grids through OpenVDB, which libmoya links PRIVATE
 # too, and converts them with NanoVDB's tools, which build from OpenVDB's grids only when told to.
-target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib
+target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
 	Imath::Imath MaterialXCore MaterialXFormat OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 target_compile_definitions(v3dtest_moya PRIVATE NANOVDB_USE_OPENVDB)
 

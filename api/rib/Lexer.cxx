@@ -6,6 +6,8 @@
 #include "Lexer.h"
 
 #include <api/rib/source/Characters.h>
+#include <api/type/Failure.h>
+#include <api/type/Place.h>
 
 #include "Token.h"
 
@@ -13,6 +15,7 @@
 #include <ios>
 #include <iosfwd>
 #include <istream>
+#include <optional>
 #include <string>
 
 namespace v3d::rib {
@@ -38,9 +41,9 @@ Lexer::Lexer(std::istream & stream) : in_(stream) {
         return;
     }
     if (count >= 2 && first == GZIP_ID1 && second == GZIP_ID2) {
-        error_ = "gzipped RIB is not supported - the stream opens with a gzip header";
+        failure_ = v3d::type::Failure { .reason = "gzipped RIB is not supported - the stream opens with a gzip header", .place = {} };
     } else if (count >= 1 && first >= FIRST_ENCODED_BYTE) {
-        error_ = "binary RIB is not supported - the stream opens with an encoded request";
+        failure_ = v3d::type::Failure { .reason = "binary RIB is not supported - the stream opens with an encoded request", .place = {} };
     }
 }
 
@@ -60,8 +63,8 @@ void Lexer::skipSpace() {
 }
 
 Token Lexer::fail(const std::string & message, unsigned int line, unsigned int column) {
-    if (error_.empty()) {
-        error_ = message + source::Characters::position(line, column);
+    if (!failure_) {
+        failure_ = v3d::type::Failure { .reason = message, .place = v3d::type::Place { .source = {}, .line = line, .column = column } };
     }
     return Token(Token::Kind::END, {.line = line, .column = column});
 }
@@ -116,7 +119,7 @@ Token Lexer::scanIdentifier(unsigned int line, unsigned int column) {
 }
 
 Token Lexer::scan() {
-    if (!error_.empty()) {
+    if (failure_) {
         return Token(Token::Kind::END, {.line = in_.line(), .column = in_.column()});
     }
     skipSpace();
@@ -164,8 +167,8 @@ const Token & Lexer::peek() {
     return peeked_;
 }
 
-const std::string & Lexer::error() const {
-    return error_;
+const std::optional<v3d::type::Failure> & Lexer::failure() const {
+    return failure_;
 }
 
 };  // namespace v3d::rib

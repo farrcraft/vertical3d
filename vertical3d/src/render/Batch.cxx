@@ -6,6 +6,7 @@
 #include "Batch.h"
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/Evaluation.h>
@@ -15,6 +16,7 @@
 #include <vertical3d/src/scene/Timeline.h>
 
 #include <cstddef>
+#include <expected>
 #include <fstream>
 #include <iomanip>
 #include <mutex>
@@ -95,8 +97,13 @@ std::vector<Batch::Job> Batch::start(const scene::Scene* scene, const v3d::type:
             }
             // a RIB string is read with backslashes as escapes, so the picture's path is written
             // with forward slashes
-            writeShot(&file, *scene, evaluation, shotFrom(evaluation, camera, view),
+            const std::expected<void, v3d::type::Failure> shot = writeShot(&file, *scene, evaluation, shotFrom(evaluation, camera, view),
                 RIBExportVisitor::Output{ .settings = settings, .file = job.picture.generic_string() });
+            if (!shot) {
+                logger_->get()->error("could not write {}: {}", job.rib.string(), shot.error().describe());
+                written = false;
+                break;
+            }
             jobs.push_back(job);
         }
     }

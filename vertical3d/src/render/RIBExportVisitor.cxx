@@ -13,6 +13,7 @@
 #include <api/curve/Curves.h>
 #include <api/rib/Bases.h>
 #include <api/rib/Declaration.h>
+#include <api/rib/Accepted.h>
 #include <api/rib/Handler.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/Basis.h>
@@ -20,6 +21,7 @@
 #include <api/rib/requests/PointsPolygons.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/type/camera/Camera.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -33,6 +35,7 @@
 
 #include <array>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <utility>
@@ -70,13 +73,13 @@ void RIBExportVisitor::begin(const v3d::type::camera::Camera& camera, const Outp
     eye_ = profile.eye();
     looks_ = profile.direction();
 
-    handler_->version(RIB_VERSION);
-    handler_->format({.width = settings.size.x, .height = settings.size.y, .pixelAspect = 1.0F});
-    handler_->pixelSamples(glm::uvec2(settings.samples));
+    send(handler_->version(RIB_VERSION));
+    send(handler_->format({.width = settings.size.x, .height = settings.size.y, .pixelAspect = 1.0F}));
+    send(handler_->pixelSamples(glm::uvec2(settings.samples)));
     if (output.file.empty()) {
-        handler_->display({.name = FRAMEBUFFER, .type = "framebuffer", .mode = "rgb"}, ParameterList());
+        send(handler_->display({.name = FRAMEBUFFER, .type = "framebuffer", .mode = "rgb"}, ParameterList()));
     } else {
-        handler_->display({.name = output.file, .type = "file", .mode = "rgb"}, ParameterList());
+        send(handler_->display({.name = output.file, .type = "file", .mode = "rgb"}, ParameterList()));
     }
 
     /*
@@ -85,35 +88,47 @@ void RIBExportVisitor::begin(const v3d::type::camera::Camera& camera, const Outp
         to derive the window from those.
     */
     if (profile.orthographic()) {
-        handler_->projection("orthographic", ParameterList());
+        send(handler_->projection("orthographic", ParameterList()));
     } else {
         ParameterList fov;
         fov.add("fov", UNIFORM_FLOAT, { profile.fov() }, {});
-        handler_->projection("perspective", fov);
+        send(handler_->projection("perspective", fov));
     }
-    handler_->screenWindow(screen(profile));
-    handler_->clipping({.hither = clipping.x, .yon = clipping.y});
+    send(handler_->screenWindow(screen(profile)));
+    send(handler_->clipping({.hither = clipping.x, .yon = clipping.y}));
 
     // the transform set between Projection and WorldBegin is the world to camera
     // transformation, which a view matrix already is
-    handler_->transform(camera.view());  // NOLINT(build/include_what_you_use)
+    send(handler_->transform(camera.view()));  // NOLINT(build/include_what_you_use)
 
-    handler_->worldBegin();
-    handler_->surface(SURFACE, ParameterList());
+    send(handler_->worldBegin());
+    send(handler_->surface(SURFACE, ParameterList()));
 }
 
-void RIBExportVisitor::end() {
+std::expected<void, v3d::type::Failure> RIBExportVisitor::end() {
     // the lights were sent as they were visited, so every mesh comes after every light
     if (lights_ == 0) {
         ParameterList light;
         light.add("intensity", UNIFORM_FLOAT, { 1.0F }, {});
         light.add("from", UNIFORM_POINT, floats(eye_), {});
         light.add("to", UNIFORM_POINT, floats(eye_ + looks_), {});
-        handler_->attribute("identifier", identifier(CAMERA_LIGHT));
-        handler_->lightSource({.shader = "distantlight", .handle = "1"}, light);
+        send(handler_->attribute("identifier", identifier(CAMERA_LIGHT)));
+        send(handler_->lightSource({.shader = "distantlight", .handle = "1"}, light));
     }
-    body_.replay(handler_);
-    handler_->worldEnd();
+    send(body_.replay(handler_));
+    send(handler_->worldEnd());
+    if (refused_) {
+        return std::unexpected(*refused_);
+    }
+    return {};
+}
+
+void RIBExportVisitor::send(const v3d::rib::Accepted& accepted) {
+    if (accepted || refused_) {
+        return;
+    }
+    refused_ = accepted.error();
+    handler_ = &nobody_;
 }
 
 void RIBExportVisitor::enter(const std::string& name, const glm::mat4x4& local) {
@@ -138,9 +153,9 @@ ParameterList RIBExportVisitor::identifier(const std::string& name) {
 void RIBExportVisitor::open() {
     for (Block& block : blocks_) {
         if (!block.written) {
-            body_.attributeBegin();
-            body_.attribute("identifier", identifier(block.name));
-            body_.concatTransform(block.local);
+            send(body_.attributeBegin());
+            send(body_.attribute("identifier", identifier(block.name)));
+            send(body_.concatTransform(block.local));
             block.written = true;
         }
     }
@@ -151,7 +166,7 @@ void RIBExportVisitor::leave(const boost::shared_ptr<scene::item::Item>& /*item*
         return;
     }
     if (blocks_.back().written) {
-        body_.attributeEnd();
+        send(body_.attributeEnd());
     }
     blocks_.pop_back();
 }
@@ -188,7 +203,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
     }
     ParameterList list;
     list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), points, {});
-    body_.pointsPolygons(faces, list);
+    send(body_.pointsPolygons(faces, list));
 }
 
 /**
@@ -216,7 +231,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve,
     // curves are sent in runs that share both
     const v3d::curve::Curves& geometry = *curve->geometry();
     std::vector<v3d::curve::BasisCurve> run;
-    const auto send = [this, &run, &curve]() {
+    const auto sendRun = [this, &run, &curve]() {
         if (run.empty()) {
             return;
         }
@@ -225,7 +240,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve,
             v3d::rib::requests::Basis basis;
             v3d::rib::namedBasis(first.basis == v3d::curve::Basis::Bezier ? "bezier" : "catmull-rom", &basis.v);
             basis.vstep = first.basis == v3d::curve::Basis::Bezier ? v3d::rib::requests::Basis::BEZIER_STEP : 1;
-            body_.basis(basis);
+            send(body_.basis(basis));
         }
         v3d::rib::requests::Curves request{ .cubic = first.basis != v3d::curve::Basis::Linear, .periodic = first.periodic };
         std::vector<float> points;
@@ -238,17 +253,17 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve,
         ParameterList list;
         list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), points, {});
         list.add("constantwidth", Declaration(Declaration::Storage::CONSTANT, Declaration::Type::FLOAT, 1), { curve->style().width }, {});
-        body_.curves(request, list);
+        send(body_.curves(request, list));
         run.clear();
     };
     for (std::size_t index = 0; index < geometry.size(); index++) {
         v3d::curve::BasisCurve converted = v3d::curve::toBasis(geometry.curve(index), APPROXIMATION_PIECES);
         if (!run.empty() && (run.front().basis != converted.basis || run.front().periodic != converted.periodic)) {
-            send();
+            sendRun();
         }
         run.push_back(std::move(converted));
     }
-    send();
+    sendRun();
 }
 
 /**
@@ -287,8 +302,8 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Light>& light,
         list.add("conedeltaangle", UNIFORM_FLOAT, { emission.delta }, {});
     }
     // a light is written at world level, so its name is set there and holds until the next one
-    handler_->attribute("identifier", identifier(light->name()));
-    handler_->lightSource({.shader = shader, .handle = std::to_string(lights_)}, list);
+    send(handler_->attribute("identifier", identifier(light->name())));
+    send(handler_->lightSource({.shader = shader, .handle = std::to_string(lights_)}, list));
 }
 
 };  // namespace v3d::editor::render

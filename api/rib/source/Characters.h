@@ -66,12 +66,6 @@ class Characters final {
     static bool alpha(int character);
     static bool space(int character);
 
-    /**
-     * Formats a position as " at line 3, column 7". Every lexer error message ends with it,
-     * and every parser error message ends with the same text.
-     **/
-    static std::string position(unsigned int line, unsigned int column);
-
  private:
     std::istream & stream_;
     int pushback_ = 0;

@@ -332,4 +332,9 @@ its default colour. RI treats a polygon as planar and convex without checking. m
 first four vertices of a polygon, so a face with more than four vertices renders as a quad.
 [offline/](../offline/README.md) covers what moya does with the file.
 
+A request the handler refuses ends the export. The handler is sent nothing after it, and
+`shoot()` and `writeShot()` return the refusal. A file that cannot be written is such a
+refusal, and the export's notice gives the file and the reason. The batch logs it and starts no
+render.
+
 Background: [ADR-0023](../adr/offline/0023-offline-rib-is-the-scene-format.md)

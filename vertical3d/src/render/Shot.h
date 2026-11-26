@@ -6,11 +6,13 @@
 #pragma once
 
 #include <api/rib/Handler.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <expected>
 #include <iosfwd>
 
 #include "RIBExportVisitor.h"
@@ -39,14 +41,18 @@ v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, con
  *
  * The camera takes the picture's size and frame aspect from the settings, so the picture is
  * not stretched whatever the shape of the view it came from.
+ *
+ * @return the first request the handler refused, and why
  **/
-void shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::Evaluation& evaluation,
+[[nodiscard]] std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::Evaluation& evaluation,
     const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output);
 
 /**
  * Write the shot shoot() sends as a RIB file, with the structure comments that open one.
+ *
+ * @return why the file could not be written
  **/
-void writeShot(std::ostream* stream, const scene::Scene& scene, const scene::Evaluation& evaluation,
+[[nodiscard]] std::expected<void, v3d::type::Failure> writeShot(std::ostream* stream, const scene::Scene& scene, const scene::Evaluation& evaluation,
     const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output);
 
 };  // namespace v3d::editor::render

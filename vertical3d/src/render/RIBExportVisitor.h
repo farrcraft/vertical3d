@@ -5,11 +5,13 @@
 
 #pragma once
 
+#include <api/rib/Accepted.h>
 #include <api/rib/Handler.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/Recorder.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/type/camera/Camera.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/Evaluation.h>
@@ -20,6 +22,8 @@
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Visitor.h>
 
+#include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,6 +64,9 @@ namespace v3d::editor::render {
  *
  * **A mesh is one PointsPolygons**: every vertex of the mesh, and the triangles each face is
  * cut into, since RI draws a polygon only when it is flat and convex.
+ *
+ * **A refusal ends the export.** The handler sees no request after the first it refuses, and
+ * end() returns the refusal.
  **/
 class RIBExportVisitor final : public scene::Visitor {
  public:
@@ -111,8 +118,10 @@ class RIBExportVisitor final : public scene::Visitor {
     /**
      * Send the camera's light when the scene had none, then the meshes, and close the world
      * block. A render without this renders nothing.
+     *
+     * @return the first request the handler refused, and why
      **/
-    void end();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> end();
 
     /**
      * One mesh: its block with its local matrix, then one PointsPolygons. It is held until
@@ -162,7 +171,13 @@ class RIBExportVisitor final : public scene::Visitor {
      **/
     void open();
 
+    /** Keep the first refusal, and send every request after it nowhere. **/
+    void send(const v3d::rib::Accepted& accepted);
+
     v3d::rib::Handler* handler_;
+    /** Where the requests go after a refusal: a handler that takes each and does nothing. **/
+    v3d::rib::Handler nobody_;
+    std::optional<v3d::type::Failure> refused_;
     // the meshes, held until every light has been sent
     v3d::rib::Recorder body_;
     // the blocks of the item being visited and of each item above it, outermost first

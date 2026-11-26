@@ -231,7 +231,7 @@ std::string optionOf(const std::string & source, const std::string & name) {
     v3d::moya::ri::SceneClient client(held, logger);
     v3d::rib::Reader reader(logger);
     std::istringstream stream(source);
-    BOOST_REQUIRE(reader.read(stream, &client));
+    BOOST_REQUIRE(reader.read(stream, &client).has_value());
     held.commit();
     held.apply();
     const scene::Value & value = held.value(*held.find("options", "options"), name);

@@ -49,71 +49,84 @@ void Shaping<Base>::take(const internal::primitives::Shape & shape) {
 }
 
 template <class Base>
-void Shaping<Base>::polygon(unsigned int vertices, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::polygon(unsigned int vertices, const ParameterList & parameters) {
     take(Shapes::polygon(vertices, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const ParameterList & parameters) {
     take(Shapes::mesh(request, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::sphere(const v3d::rib::requests::Sphere & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::sphere(const v3d::rib::requests::Sphere & request, const ParameterList & parameters) {
     take(Shapes::sphere(request, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters) {
     take(Shapes::curves(request, parameters, basis()));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::points(unsigned int count, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::points(unsigned int count, const ParameterList & parameters) {
     (void)count;
     take(Shapes::points(parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::cone(const v3d::rib::requests::Cone & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::cone(const v3d::rib::requests::Cone & request, const ParameterList & parameters) {
     take(Shapes::cone(request, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::cylinder(const v3d::rib::requests::Cylinder & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::cylinder(const v3d::rib::requests::Cylinder & request, const ParameterList & parameters) {
     take(Shapes::cylinder(request, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::hyperboloid(const v3d::rib::requests::Hyperboloid & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::hyperboloid(const v3d::rib::requests::Hyperboloid & request, const ParameterList & parameters) {
     take(Shapes::hyperboloid(request, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::paraboloid(const v3d::rib::requests::Paraboloid & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::paraboloid(const v3d::rib::requests::Paraboloid & request, const ParameterList & parameters) {
     take(Shapes::paraboloid(request, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::disk(const v3d::rib::requests::Disk & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::disk(const v3d::rib::requests::Disk & request, const ParameterList & parameters) {
     take(Shapes::disk(request, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::torus(const v3d::rib::requests::Torus & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::torus(const v3d::rib::requests::Torus & request, const ParameterList & parameters) {
     take(Shapes::torus(request, parameters));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::subdivisionMesh(const v3d::rib::requests::SubdivisionMesh & request, const ParameterList & parameters) {
     take(Shapes::subdivision(request, parameters, warnings()));
+    return {};
 }
 
 template <class Base>
-void Shaping<Base>::volume(const v3d::rib::requests::Volume & request, const ParameterList & parameters) {
+v3d::rib::Accepted Shaping<Base>::volume(const v3d::rib::requests::Volume & request, const ParameterList & parameters) {
     if (const std::optional<internal::primitives::Shape> shape = Shapes::volume(request, parameters, warnings())) {
         take(*shape);
     }
+    return {};
 }
 
 template class Shaping<v3d::rib::Handler>;

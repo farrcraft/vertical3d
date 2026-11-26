@@ -110,8 +110,4 @@ bool Characters::space(int character) {
     return character == ' ' || character == '\t' || character == '\r' || character == '\n' || character == '\f' || character == '\v';
 }
 
-std::string Characters::position(unsigned int line, unsigned int column) {
-    return " at line " + std::to_string(line) + ", column " + std::to_string(column);
-}
-
 };  // namespace v3d::rib::source

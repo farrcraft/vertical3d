@@ -320,7 +320,7 @@ BOOST_AUTO_TEST_CASE(moya_volume_a_fog_read_from_rib_absorbs_as_its_closed_form_
         });
         std::istringstream stream(requests);
         v3d::rib::Reader reader(logger);
-        BOOST_TEST_REQUIRE(reader.read(stream, &client));
+        BOOST_TEST_REQUIRE(reader.read(stream, &client).has_value());
         BOOST_TEST(reader.unrecognised().empty());
     }
     CpuDevice device;

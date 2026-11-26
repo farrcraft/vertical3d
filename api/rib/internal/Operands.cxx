@@ -6,6 +6,7 @@
 #include "Operands.h"
 
 #include <api/log/Logger.h>
+#include <api/rib/Accepted.h>
 #include <api/rib/Bases.h>
 #include <api/rib/Declaration.h>
 #include <api/rib/Declarations.h>
@@ -15,6 +16,8 @@
 #include <api/rib/requests/Basis.h>
 #include <api/rib/requests/Declare.h>
 #include <api/type/Checked.h>
+#include <api/type/Failure.h>
+#include <api/type/Place.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -35,35 +38,47 @@ Operands::Operands(const boost::shared_ptr<v3d::log::Logger> & logger) : logger_
 
 void Operands::reset() {
     declarations_ = Declarations();
-    error_.clear();
+    failure_.reset();
+    request_ = Token();
     reported_.clear();
+}
+
+void Operands::begin(const Token & request) {
+    request_ = request;
+}
+
+bool Operands::taken(const Accepted & accepted) {
+    if (accepted) {
+        return true;
+    }
+    if (!failure_) {
+        failure_ = v3d::type::Failure { .reason = request_.text() + " was refused - " + accepted.error().describe(),
+            .place = v3d::type::Place { .source = {}, .line = request_.line(), .column = request_.column() } };
+    }
+    return false;
 }
 
 bool Operands::declare(const requests::Declare & request) {
     return declarations_.declare(request);
 }
 
-const std::string & Operands::error() const {
-    return error_;
+const std::optional<v3d::type::Failure> & Operands::failure() const {
+    return failure_;
 }
 
 void Operands::stop(const std::string & message) {
-    if (error_.empty()) {
-        error_ = message;
+    if (!failure_) {
+        failure_ = v3d::type::Failure { .reason = message, .place = {} };
     }
 }
 
-void Operands::cause(const std::string & message) {
-    error_ = message;
-}
-
-std::string Operands::position(const Token & token) {
-    return " at line " + std::to_string(token.line()) + ", column " + std::to_string(token.column());
+void Operands::cause(const v3d::type::Failure & failure) {
+    failure_ = failure;
 }
 
 bool Operands::fail(const std::string & message, const Token & token) {
-    if (error_.empty()) {
-        error_ = message + position(token);
+    if (!failure_) {
+        failure_ = v3d::type::Failure { .reason = message, .place = v3d::type::Place { .source = {}, .line = token.line(), .column = token.column() } };
     }
     return false;
 }

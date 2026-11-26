@@ -9,6 +9,7 @@
 #include <api/curve/Curves.h>
 #include <api/curve/Poly.h>
 #include <api/log/Logger.h>
+#include <api/rib/Accepted.h>
 #include <api/rib/Declaration.h>
 #include <api/rib/Handler.h>
 #include <api/rib/Parameters.h>
@@ -20,6 +21,7 @@
 #include <api/rib/requests/LightSource.h>
 #include <api/rib/requests/PointsPolygons.h>
 #include <api/rib/requests/ScreenWindow.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
@@ -36,6 +38,7 @@
 
 #include <array>
 #include <cstddef>
+#include <expected>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -56,55 +59,78 @@ namespace {
  **/
 class ImportHandler final : public v3d::rib::Handler {
  public:
-    void format(const v3d::rib::requests::Format & request) override {
+    v3d::rib::Accepted format(const v3d::rib::requests::Format & request) override {
         width_ = request.width;
         height_ = request.height;
+        return {};
     }
-    void projection(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted projection(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
         projection_ = name;
+        return {};
     }
-    void screenWindow(const v3d::rib::requests::ScreenWindow & request) override {
+    v3d::rib::Accepted screenWindow(const v3d::rib::requests::ScreenWindow & request) override {
         right_ = request.right;
         top_ = request.top;
+        return {};
     }
-    void clipping(const v3d::rib::requests::Clipping & request) override {
+    v3d::rib::Accepted clipping(const v3d::rib::requests::Clipping & request) override {
         hither_ = request.hither;
         yon_ = request.yon;
+        return {};
     }
-    void transform(const glm::mat4x4 & matrix) override {  // NOLINT(build/include_what_you_use)
+    v3d::rib::Accepted transform(const glm::mat4x4 & matrix) override {  // NOLINT(build/include_what_you_use)
         camera_ = matrix;
+        return {};
     }
-    void concatTransform(const glm::mat4x4 & matrix) override {
+    v3d::rib::Accepted concatTransform(const glm::mat4x4 & matrix) override {
         placements_.push_back(matrix);
+        return {};
     }
-    void pixelSamples(const glm::uvec2 & samples) override { samples_ = samples; }
-    void hider(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted pixelSamples(const glm::uvec2 & samples) override {
+        samples_ = samples;
+        return {};
+    }
+    v3d::rib::Accepted hider(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         (void)name;
         (void)parameters;
         hid_ = true;
+        return {};
     }
-    void display(const v3d::rib::requests::Display & request,
+    v3d::rib::Accepted display(const v3d::rib::requests::Display & request,
         const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
         display_ = request;
+        return {};
     }
-    void surface(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted surface(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
         surface_ = name;
+        return {};
     }
-    void worldBegin() override { worlds_++; }
-    void worldEnd() override { worlds_++; }
-    void attributeBegin() override {
+    v3d::rib::Accepted worldBegin() override {
+        worlds_++;
+        return {};
+    }
+    v3d::rib::Accepted worldEnd() override {
+        worlds_++;
+        return {};
+    }
+    v3d::rib::Accepted attributeBegin() override {
         blocks_++;
         shape_ += "(";
+        return {};
     }
-    void attributeEnd() override { shape_ += ")"; }
-    void attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted attributeEnd() override {
+        shape_ += ")";
+        return {};
+    }
+    v3d::rib::Accepted attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         (void)name;
         names_.push_back(parameters.string("name"));
+        return {};
     }
-    void lightSource(const v3d::rib::requests::LightSource & request,
+    v3d::rib::Accepted lightSource(const v3d::rib::requests::LightSource & request,
         const v3d::rib::ParameterList & parameters) override {
         lights_.push_back(request.shader);
         order_ += "L";
@@ -112,8 +138,9 @@ class ImportHandler final : public v3d::rib::Handler {
         tos_.push_back(parameters.points("to").empty() ? glm::vec3(-99.0F) : parameters.points("to").front());
         cones_.push_back(parameters.number("coneangle", -1.0F));
         intensities_.push_back(parameters.number("intensity", -1.0F));
+        return {};
     }
-    void polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override {
+    v3d::rib::Accepted polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters) override {
         order_ += "P";
         if (shape_.empty() || shape_.back() != 'P') {
             shape_ += "P";
@@ -124,13 +151,14 @@ class ImportHandler final : public v3d::rib::Handler {
         if (points_.size() == 3) {
             triangles_.push_back({ points_[0], points_[1], points_[2] });
         }
+        return {};
     }
 
     /**
      * A mesh's faces, each booked as polygon() books a polygon, with its corners taken from the
      * mesh's points by index.
      **/
-    void pointsPolygons(const v3d::rib::requests::PointsPolygons & request,
+    v3d::rib::Accepted pointsPolygons(const v3d::rib::requests::PointsPolygons & request,
         const v3d::rib::ParameterList & parameters) override {
         const std::vector<glm::vec3> points = parameters.points("P");
         std::size_t at = 0;
@@ -143,9 +171,12 @@ class ImportHandler final : public v3d::rib::Handler {
             }
             face.add("P", v3d::rib::Declaration(v3d::rib::Declaration::Storage::VERTEX,
                 v3d::rib::Declaration::Type::POINT, 1), corners, {});
-            polygon(count, face);
+            if (v3d::rib::Accepted taken = polygon(count, face); !taken) {
+                return taken;
+            }
             at += count;
         }
+        return {};
     }
 
     std::vector<std::string> lights_;
@@ -179,6 +210,24 @@ class ImportHandler final : public v3d::rib::Handler {
     unsigned int blocks_ = 0;
 };
 
+/**
+ * A handler that refuses each mesh, as a renderer refuses one its scene does not admit, and
+ * counts the world blocks it is sent.
+ **/
+class RefusingHandler final : public v3d::rib::Handler {
+ public:
+    v3d::rib::Accepted pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters) override {
+        (void)request;
+        (void)parameters;
+        return v3d::type::fail("no mesh here");
+    }
+    v3d::rib::Accepted worldEnd() override {
+        ended_ = true;
+        return {};
+    }
+    bool ended_ = false;
+};
+
 v3d::type::camera::Camera camera(bool orthographic) {
     v3d::type::camera::Profile profile("export");
     profile.orthographic(orthographic);
@@ -201,7 +250,7 @@ std::string exportScene(const boost::shared_ptr<v3d::editor::scene::Scene> & sce
     v3d::editor::render::RIBExportVisitor visitor(&writer);
     visitor.begin(camera(false), output);
     scene->accept(&visitor);
-    visitor.end();
+    BOOST_REQUIRE(visitor.end().has_value());
     return stream.str();
 }
 
@@ -214,14 +263,32 @@ std::string exportScene(const boost::shared_ptr<v3d::editor::scene::Scene> & sce
     output.settings.size = glm::uvec2(320, 240);
     visitor.begin(view, output);
     scene->accept(&visitor);
-    visitor.end();
+    BOOST_REQUIRE(visitor.end().has_value());
     return stream.str();
 }
 
 bool reimport(const std::string & source, ImportHandler * handler) {
     v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());
     std::istringstream stream(source);
-    return reader.read(stream, handler);
+    return reader.read(stream, handler).has_value();
+}
+
+/**
+ * A request the handler refuses ends the export. The shot returns the refusal, and the handler is
+ * sent nothing after it, so the world block it was in is never closed.
+ **/
+BOOST_AUTO_TEST_CASE(ribexport_refusal_ends_the_shot_test) {
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    scene->add(boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube()));
+    v3d::editor::render::RIBExportVisitor::Output output;
+    output.settings.size = glm::uvec2(320, 240);
+
+    RefusingHandler handler;
+    const std::expected<void, v3d::type::Failure> shot =
+        v3d::editor::render::shoot(&handler, *scene, scene->evaluate(), camera(false).profile(), output);
+    BOOST_REQUIRE(!shot.has_value());
+    BOOST_TEST(shot.error().reason == "no mesh here");
+    BOOST_TEST(!handler.ended_);
 }
 
 /**
@@ -369,7 +436,7 @@ BOOST_AUTO_TEST_CASE(ribexport_leaves_out_what_renders_do_not_show_test) {
         std::ostringstream stream;
         v3d::editor::render::RIBExportVisitor::Output output;
         output.settings.size = glm::uvec2(320, 240);
-        v3d::editor::render::writeShot(&stream, *scene, scene->evaluate(), camera(false).profile(), output);
+        BOOST_REQUIRE(v3d::editor::render::writeShot(&stream, *scene, scene->evaluate(), camera(false).profile(), output).has_value());
         ImportHandler handler;
         BOOST_REQUIRE(reimport(stream.str(), &handler));
         return handler.faces_;
