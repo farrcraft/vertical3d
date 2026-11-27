@@ -82,8 +82,8 @@ std::expected<void, v3d::type::Failure> writePng(const std::string & path, const
     if (!encoded) {
         return v3d::type::fail("the picture for " + path + " did not encode as a PNG: " + encoded.error().reason);
     }
-    if (!asset::writeFile(path, *encoded)) {
-        return v3d::type::fail("cannot write " + path);
+    if (const std::expected<void, v3d::type::Failure> written = asset::writeFile(path, *encoded); !written) {
+        return v3d::type::fail("cannot write " + path + ": " + written.error().reason);
     }
     return {};
 }

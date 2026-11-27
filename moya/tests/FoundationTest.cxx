@@ -103,7 +103,7 @@ void keep(const boost::shared_ptr<v3d::image::Image> & image) {
     v3d::image::Factory factory;
     const v3d::image::Encoded encoded = factory.encode(image, v3d::image::Factory::kind(kRendered));
     if (encoded) {
-        v3d::asset::writeFile(kRendered, *encoded);
+        BOOST_REQUIRE(v3d::asset::writeFile(kRendered, *encoded));
     }
 }
 #endif

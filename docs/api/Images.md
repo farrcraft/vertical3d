@@ -32,9 +32,10 @@ if (!picture) {
     return v3d::type::fail(picture.error().reason);
 }
 const v3d::image::Encoded bytes = factory.encode(*picture, v3d::image::Factory::kind("out.tga"));
-if (bytes) {
-    v3d::asset::writeFile("out.tga", *bytes);
+if (!bytes) {
+    return v3d::type::fail(bytes.error().reason);
 }
+return v3d::asset::writeFile("out.tga", *bytes);
 ```
 
 - `read(data, size, kind)` decodes from memory. Pass the format key, such as `"png"`, because a

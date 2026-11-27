@@ -61,7 +61,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [9](#step-9--the-uis-held-items-and-menus) | The ui's held items and menus | `api/ui` | U-D1 to U-D6 | done |
 | [10](#step-10--moyas-and-ribs-other-defects) | moya's and rib's other defects | `moya`, `api/rib` | MS-D4 to MS-D7, MR-D2 to MR-D5 | done |
 | [11](#step-11--the-editors-and-the-engines-other-defects) | The editor's and the engine's other defects | `vertical3d/src`, `api/engine`, `api/log` | EA-D2, EA-D4, EV-D4, EV-D6, EV-D7, A-D2, A-D3 | done |
-| [12](#step-12--failures-reported-by-the-record) | Failures reported by the record | the tree | X3 | open |
+| [12](#step-12--failures-reported-by-the-record) | Failures reported by the record | the tree | X3 | done |
 | [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | open |
 | [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | open |
 | [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | open |
@@ -445,14 +445,14 @@ return values. Each part is one commit.
 * **12k. The editor's commands and scripts.** A command returns its outcome, and
   `CommandTable::run` takes it rather than reading the journal. `document::Outcome` becomes the
   error type, and a script sees a failed command as an error (EA3).
-* **12l. What the parts left.** The editor's layout reader and the api's file writers, which no
-  part above moved.
+* **12l. What the parts left.** The editor's layout reader, its view factory and the api's file
+  writers, which no part above moved.
 
 **Tests:** each part adds a case that a failure's reason reaches the caller, and the case fails
 or fails to build before the part. A throw that becomes a value changes its callers' suites only
 where they expected the throw. Every other suite passes unchanged.
 
-**State: open.** 12a is done. `v3d::type::Failure` holds the reason and an optional `Place`, which
+**State: done.** 12a is done. `v3d::type::Failure` holds the reason and an optional `Place`, which
 is the source, the line and the column. `describe()` writes it as one line, and `fail()` makes the
 `std::unexpected` a call returns. Types.md states the type, and Conventions.md names it.
 
@@ -764,11 +764,12 @@ start returns it, and a window that would hold such a viewport does not open and
 sync after the areas change ignores it, since each viewport an area gains takes a profile that
 exists.
 
-One is open:
-
-* `asset::writeFile()` and `writeDocument()` return a bool, so a capture, a workspace export
-  and the editor's settings writes cannot say why a file was not written. They return the
-  failure, with the file and the platform's reason.
+The file writers are done. `asset::writeFile()` and `writeDocument()` return why a file was
+not written. The temporary beside it could not be opened, could not take every byte, or could
+not replace the file, which gives the platform's reason. Or the document holds a number JSON
+cannot.
+The settings, a capture, a project's manifest, a workspace export, moya's PNG output and
+imagetool pass the reason on. With them 12l is done, and with it step 12.
 
 ### Step 13 — The kernel's copies
 

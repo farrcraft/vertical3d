@@ -90,8 +90,8 @@ std::expected<void, v3d::type::Failure> Settings::save() {
     boost::json::object root;
     root[FORMAT] = VERSION;
     root[ENTRIES] = entries_;
-    if (!v3d::asset::writeDocument(path_, root)) {
-        return v3d::type::fail(path_ + " could not be written");
+    if (std::expected<void, v3d::type::Failure> written = v3d::asset::writeDocument(path_, root); !written) {
+        return written;
     }
     return {};
 }

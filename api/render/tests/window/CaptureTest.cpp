@@ -100,7 +100,7 @@ BOOST_AUTO_TEST_CASE(window_renderer_a_capture_not_written_fails_the_frame_test)
     BOOST_REQUIRE(windowed.renderer->capture(path));
     const std::expected<void, v3d::type::Failure> rendered = windowed.renderer->renderFrame();
     BOOST_REQUIRE(!rendered);
-    BOOST_CHECK_EQUAL(rendered.error().reason, "A capture could not be written to " + path);
+    BOOST_CHECK_EQUAL(rendered.error().reason, "A capture could not be written: the temporary file " + path + ".tmp cannot be opened");
     BOOST_TEST(!boost::filesystem::exists(path));
 
     BOOST_TEST(windowed.renderer->renderFrame().has_value());

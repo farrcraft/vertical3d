@@ -249,8 +249,9 @@ void WorkspaceSwitcher::exportShown() {
             if (file.extension() != ".json") {
                 file += ".json";
             }
-            if (!v3d::asset::writeDocument(file, boost::json::value(control::Workspaces::exported(layout)))) {
-                std::ignore = context_->refuse("The workspace could not be written to " + file.generic_string());
+            if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeDocument(file, boost::json::value(control::Workspaces::exported(layout)));
+                !written) {
+                std::ignore = context_->refuse("The workspace could not be exported: " + written.error().reason);
                 return;
             }
             context_->logger->get()->info("Exported the {} workspace to {}", shown_, file.generic_string());

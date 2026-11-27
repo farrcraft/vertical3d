@@ -287,8 +287,8 @@ std::expected<void, v3d::type::Failure> Project::write(const boost::filesystem::
     root["format"] = FORMAT;
     root["name"] = name_;
     root["scenes"] = scenes;
-    if (!v3d::asset::writeDocument(directory / MANIFEST, root)) {
-        return v3d::type::fail("Cannot write the project manifest in " + directory.string());
+    if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeDocument(directory / MANIFEST, root); !written) {
+        return v3d::type::fail("Cannot write the project manifest: " + written.error().reason);
     }
     logger_->get()->info("saved {} to {}", name_, directory.string());
     return {};

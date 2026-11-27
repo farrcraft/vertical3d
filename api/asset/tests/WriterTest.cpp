@@ -4,7 +4,9 @@
  */
 
 #include <api/asset/Writer.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <limits>
@@ -160,7 +162,9 @@ BOOST_AUTO_TEST_CASE(writer_refuses_a_non_finite_number_test) {
 
     boost::json::object infinite;
     infinite["scale"] = boost::json::array{ 1.0, std::numeric_limits<double>::infinity() };
-    BOOST_CHECK(!v3d::asset::writeDocument(path, infinite));
+    const std::expected<void, v3d::type::Failure> refused = v3d::asset::writeDocument(path, infinite);
+    BOOST_REQUIRE(!refused);
+    BOOST_CHECK_EQUAL(refused.error().reason, "the document for " + path.string() + " holds a number that is infinite or not a number");
 
     boost::json::object undefined;
     undefined["nested"] = boost::json::object{ { "value", std::numeric_limits<double>::quiet_NaN() } };
@@ -201,7 +205,12 @@ BOOST_AUTO_TEST_CASE(writer_failed_write_keeps_the_previous_document_test) {
     // a target that is a directory cannot be renamed onto
     const boost::filesystem::path blocked = sandbox.file("blocked.json");
     boost::filesystem::create_directories(blocked / "occupied");
-    BOOST_CHECK(!v3d::asset::writeFile(blocked, "second"));
+    const std::expected<void, v3d::type::Failure> refused = v3d::asset::writeFile(blocked, "second");
+    BOOST_REQUIRE(!refused);
+    // the platform's own words follow the file
+    const std::string replace = blocked.string() + ".tmp cannot replace " + blocked.string() + ": ";
+    BOOST_CHECK_EQUAL(refused.error().reason.rfind(replace, 0), 0U);
+    BOOST_CHECK_GT(refused.error().reason.size(), replace.size());
     BOOST_CHECK(boost::filesystem::is_directory(blocked));
 
     // and the temporary it wrote on the way is gone
@@ -218,7 +227,10 @@ BOOST_AUTO_TEST_CASE(writer_failed_write_keeps_the_previous_document_test) {
  **/
 BOOST_AUTO_TEST_CASE(writer_missing_directory_test) {
     const Sandbox sandbox("missing");
-    BOOST_CHECK(!v3d::asset::writeFile(sandbox.file("absent") / "file.json", "bytes"));
+    const boost::filesystem::path file = sandbox.file("absent") / "file.json";
+    const std::expected<void, v3d::type::Failure> refused = v3d::asset::writeFile(file, "bytes");
+    BOOST_REQUIRE(!refused);
+    BOOST_CHECK_EQUAL(refused.error().reason, "the temporary file " + file.string() + ".tmp cannot be opened");
 }
 
 };  // namespace

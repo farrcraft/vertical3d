@@ -93,6 +93,6 @@ Background: [ADR-0089](../../adr/engine/0089-paths-narrow-strings-are-utf-8-unde
 [Assets.md](../Assets.md#writing-documents). In short:
 
 - **Every write is atomic.** The new contents go to a temporary file beside the target, which is
-  then renamed over it. A failed write leaves the previous file intact.
+  then renamed over it. A failed write leaves the previous file intact, and returns why.
 - **A versioned JSON document is read forward one version at a time** with
   `asset::readForward()`. See [Assets.md](../Assets.md#reading-old-documents-forward).

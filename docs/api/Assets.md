@@ -198,13 +198,15 @@ The write functions are in [api/asset/Writer.h](../../api/asset/Writer.h).
 | `serializeDocument(value)` | Returns the readable text without writing it, with no trailing newline. |
 
 **Every write is atomic.** The bytes go to a temporary file beside the target, which is then
-renamed over it. If anything fails before the rename, the old file is untouched, the
-temporary is removed, and the function returns false.
+renamed over it. If anything fails before the rename, the old file is untouched and the
+temporary is removed. Both functions return `std::expected<void, Failure>`, and the failure says
+which step failed: the temporary could not be opened or could not take every byte, or it could
+not replace the target, with the platform's reason.
 
 - The process needs permission to create files in the target's directory, not only to write the
   target.
-- On Windows, renaming over a file that another process holds open fails. The function returns
-  false; report it so the player can close whatever holds the file.
+- On Windows, renaming over a file that another process holds open fails. Report the failure so
+  the player can close whatever holds the file.
 - The write is not flushed to disk. It is safe against a crash, not against power loss: after a
   power cut the player finds either the old document or the new one, never half of one.
 - A temporary left by a process killed during a write is not cleaned up, but the next successful
@@ -215,8 +217,8 @@ temporary is removed, and the function returns false.
 objects of those stay on one line. Everything else is indented two spaces per level. A double
 that a float holds exactly prints as that float, so `0.1F` prints as `0.1` rather than
 `0.10000000149011612`. Any other double prints as a double, so `1e-50` and `123456789.123` keep
-their values. JSON has no form for infinity or NaN, so `writeDocument()` returns false for a
-document holding one and leaves the file untouched. Call `asset::serializeDocument()` by its full
+their values. JSON has no form for infinity or NaN, so `writeDocument()` refuses a document
+holding one and leaves the file untouched. Call `asset::serializeDocument()` by its full
 name. An unqualified `serialize()` on a `boost::json::value` finds `boost::json::serialize` by
 argument-dependent lookup, and that writes the whole document on one line.
 

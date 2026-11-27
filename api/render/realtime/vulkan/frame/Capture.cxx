@@ -127,8 +127,8 @@ std::expected<void, v3d::type::Failure> Capture::write(std::string_view filename
     if (!encoded) {
         return v3d::type::fail(std::format("A capture could not be encoded as a png: {}", encoded.error().reason));
     }
-    if (!v3d::asset::writeFile(std::string(filename), *encoded)) {
-        return v3d::type::fail(std::format("A capture could not be written to {}", filename));
+    if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(std::string(filename), *encoded); !written) {
+        return v3d::type::fail("A capture could not be written: " + written.error().reason);
     }
 
     logger_->get()->info("Wrote a {} x {} capture to {}", width_, height_, std::string(filename));

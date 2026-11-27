@@ -16,9 +16,11 @@
 #include <api/asset/Writer.h>
 #include <api/image/Icon.h>
 #include <api/image/Writer.h>
+#include <api/type/Failure.h>
 
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <optional>
 #include <string>
 
@@ -44,8 +46,8 @@ int main(int argc, char* argv[]) {
         std::fprintf(stderr, "error: %s cannot be encoded: %s\n", argv[2], icon.error().reason.c_str());
         return EXIT_FAILURE;
     }
-    if (!v3d::asset::writeFile(boost::filesystem::path(argv[2]), *icon)) {
-        std::fprintf(stderr, "error: %s could not be written\n", argv[2]);
+    if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(boost::filesystem::path(argv[2]), *icon); !written) {
+        std::fprintf(stderr, "error: %s\n", written.error().reason.c_str());
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;

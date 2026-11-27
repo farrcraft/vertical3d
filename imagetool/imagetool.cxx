@@ -15,6 +15,7 @@
 #include <api/image/Unpacking.h>
 #include <api/image/Reader.h>
 #include <api/image/Writer.h>
+#include <api/type/Failure.h>
 #include <api/log/Logger.h>
 #include <api/version/Version.h>
 #include <imagetool/SheetRequest.h>
@@ -24,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <exception>
 #include <iostream>
 #include <optional>
@@ -125,15 +127,15 @@ int packSheet(const SheetRequest & request, const boost::shared_ptr<v3d::log::Lo
         std::cout << "error: " << encoded.error().reason << "\n";
         return EXIT_FAILURE;
     }
-    if (!v3d::asset::writeFile(image, *encoded)) {
-        std::cout << "error writing file!" << "\n";
+    if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(image, *encoded); !written) {
+        std::cout << "error: " << written.error().reason << "\n";
         return EXIT_FAILURE;
     }
     if (!request.silent) {
         std::cout << "Writing: " << document.string() << "\n";
     }
-    if (!v3d::asset::writeDocument(document, sheets.document())) {
-        std::cout << "error writing " << document.string() << "!\n";
+    if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeDocument(document, sheets.document()); !written) {
+        std::cout << "error: " << written.error().reason << "\n";
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
@@ -191,8 +193,8 @@ int unpackSheet(const boost::filesystem::path & document, const v3d::asset::medi
             std::cout << "error: " << encoded.error().reason << "\n";
             return EXIT_FAILURE;
         }
-        if (!v3d::asset::writeFile(file, *encoded)) {
-            std::cout << "error writing " << file.string() << "!\n";
+        if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(file, *encoded); !written) {
+            std::cout << "error: " << written.error().reason << "\n";
             return EXIT_FAILURE;
         }
     }
@@ -384,8 +386,8 @@ int writeImage(v3d::image::Factory* factory, boost::shared_ptr<v3d::image::Image
             std::cout << "error: " << encoded.error().reason << "\n";
             exit(EXIT_FAILURE);
         }
-        if (!v3d::asset::writeFile(outfile, *encoded)) {
-            std::cout << "error writing file!" << "\n";
+        if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(outfile, *encoded); !written) {
+            std::cout << "error: " << written.error().reason << "\n";
             exit(EXIT_FAILURE);
         }
     }

@@ -5,10 +5,13 @@
 
 #include "Writer.h"
 
+#include <api/type/Failure.h>
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <limits>
@@ -205,19 +208,19 @@ std::string serializeDocument(const boost::json::value& document) {
 
 /**
  **/
-bool writeFile(const boost::filesystem::path& path, const std::string& bytes) {
+std::expected<void, v3d::type::Failure> writeFile(const boost::filesystem::path& path, const std::string& bytes) {
     const boost::filesystem::path temporary = temporaryFor(path);
     boost::system::error_code error;
     {
         std::ofstream file(temporary.c_str(), std::ios::binary | std::ios::trunc);
         if (!file) {
-            return false;
+            return v3d::type::fail("the temporary file " + temporary.string() + " cannot be opened");
         }
         file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         file.close();
         if (!file) {
             boost::filesystem::remove(temporary, error);
-            return false;
+            return v3d::type::fail("the temporary file " + temporary.string() + " could not take every byte");
         }
     }
     // rename() replaces the target in one step, so a reader sees the old document or the new
@@ -226,17 +229,17 @@ bool writeFile(const boost::filesystem::path& path, const std::string& bytes) {
     if (error) {
         boost::system::error_code ignored;
         boost::filesystem::remove(temporary, ignored);
-        return false;
+        return v3d::type::fail(temporary.string() + " cannot replace " + path.string() + ": " + error.message());
     }
-    return true;
+    return {};
 }
 
 /**
  **/
-bool writeDocument(const boost::filesystem::path& path, const boost::json::value& document) {
+std::expected<void, v3d::type::Failure> writeDocument(const boost::filesystem::path& path, const boost::json::value& document) {
     // a document holding inf or nan would be written as text no JSON parser reads back
     if (!allFinite(document)) {
-        return false;
+        return v3d::type::fail("the document for " + path.string() + " holds a number that is infinite or not a number");
     }
     return writeFile(path, serializeDocument(document) + "\n");
 }
