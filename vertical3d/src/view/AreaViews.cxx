@@ -5,9 +5,14 @@
 
 #include "AreaViews.h"
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
+#include <expected>
 #include <map>
 #include <set>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "AreaLayout.h"
@@ -24,8 +29,8 @@ AreaViews::AreaViews(const boost::shared_ptr<AreaLayout>& layout, const Make& ma
 
 /**
  **/
-bool AreaViews::sync() {
-    bool made = true;
+std::expected<void, v3d::type::Failure> AreaViews::sync() {
+    std::expected<void, v3d::type::Failure> made;
     std::set<std::size_t> held;
     for (const AreaLayout::Area& area : layout_->areas()) {
         for (const AreaLayout::Editor& editor : area.editors) {
@@ -36,12 +41,17 @@ bool AreaViews::sync() {
             if (views_.contains(editor.id)) {
                 continue;
             }
-            const boost::shared_ptr<ViewPort> view = make_ ? make_(editor) : nullptr;
+            if (!make_) {
+                throw std::logic_error("the views of a layout are made by a factory, and none was given");
+            }
+            const Made view = make_(editor);
             if (!view) {
-                made = false;
+                if (made) {
+                    made = v3d::type::fail("the viewport editor " + std::to_string(editor.id) + " has no view: " + view.error().reason);
+                }
                 continue;
             }
-            views_[editor.id] = view;
+            views_[editor.id] = *view;
         }
     }
     std::erase_if(views_, [&held](const auto& entry) { return !held.contains(entry.first); });

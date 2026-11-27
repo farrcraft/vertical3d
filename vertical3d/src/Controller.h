@@ -184,9 +184,9 @@ class Controller final : public v3d::engine::Engine {
 
     /**
      * Give each viewport editor of the layout a viewport, from the camera profile it names.
-     * @return whether every view could be built
+     * @return nothing, or why a view could not be built
      **/
-    bool buildViews();
+    std::expected<void, v3d::type::Failure> buildViews();
 
     /**
      * Make the camera, select and transform tools, and the router one button drives them
@@ -282,10 +282,10 @@ class Controller final : public v3d::engine::Engine {
     [[nodiscard]] std::expected<void, v3d::type::Failure> openWindow(const boost::json::object& layout, const glm::ivec2& size);
 
     /**
-     * @return the view a viewport editor shows, from the camera profile its state names, or null
-     *         when it names none that exists
+     * @return the view a viewport editor shows, from the camera profile its state names, or why
+     *         there is none: it names no profile that exists
      **/
-    boost::shared_ptr<view::ViewPort> makeView(const view::AreaLayout::Editor& editor) const;
+    view::AreaViews::Made makeView(const view::AreaLayout::Editor& editor) const;
 
     /**
      * Close a window the editor opened.

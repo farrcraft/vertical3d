@@ -186,8 +186,8 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     if (std::expected<void, v3d::type::Failure> started = workspaces_.start(document(view::AreaLayout::DOCUMENT)); !started) {
         return started;
     }
-    if (!buildViews()) {
-        return v3d::type::fail("the editor's views could not be built, and the log says why");
+    if (std::expected<void, v3d::type::Failure> built = buildViews(); !built) {
+        return built;
     }
     buildTools();
     motion_ = dispatcher()->sink<v3d::event::kind::MouseMotion>().connect<&Controller::handleMotion>(*this);
@@ -250,24 +250,23 @@ std::expected<void, v3d::type::Failure> Controller::buildDocument() {
 
 /**
  **/
-bool Controller::buildViews() {
+std::expected<void, v3d::type::Failure> Controller::buildViews() {
     context_.views = boost::make_shared<view::AreaViews>(context_.layout, [this](const view::AreaLayout::Editor& editor) { return makeView(editor); });
     return context_.views->sync();
 }
 
 /**
  **/
-boost::shared_ptr<view::ViewPort> Controller::makeView(const view::AreaLayout::Editor& editor) const {
+view::AreaViews::Made Controller::makeView(const view::AreaLayout::Editor& editor) const {
     const std::optional<std::string> camera = v3d::asset::readString(editor.state, "camera");
     // a view that follows the scene's camera starts as a free perspective view
     const bool follows = camera == view::SCENE_CAMERA;
     const std::string profile = follows ? std::string(view::ViewPort::FREE_VIEW) : camera.value_or(std::string());
     if (!context_.profiles->has(profile)) {
-        logger()->get()->error("A viewport in the layout names no camera profile that exists");
-        return nullptr;
+        return v3d::type::fail(profile.empty() ? "it names no camera profile" : "it names the camera profile " + profile + ", which does not exist");
     }
     // the name is the view's pass name, so the editor's id keeps two views of a profile apart
-    const boost::shared_ptr<view::ViewPort> made = boost::make_shared<view::ViewPort>(profile + " " + std::to_string(editor.id), context_.profiles->get(profile));
+    boost::shared_ptr<view::ViewPort> made = boost::make_shared<view::ViewPort>(profile + " " + std::to_string(editor.id), context_.profiles->get(profile));
     made->through({ .camera = v3d::asset::readInt(editor.state, "through").value_or(0), .scene = follows,
         .locked = v3d::asset::readBool(editor.state, "locked").value_or(false) });
     // the view starts in the shading its state names, as the Shading workspace's view names smooth
@@ -606,7 +605,7 @@ void Controller::areasChanged() {
         context_.pointer->place();
     }
     for (const Opened& opened : opened_) {
-        opened.views->sync();
+        std::ignore = opened.views->sync();  // checked: the window's views were made when it opened
         opened.pointer->place();
     }
     syncPointerShape();

@@ -758,11 +758,14 @@ why it left out each other, and the log says why. The editor's start returns the
 workspace can be shown. A window says why its layout cannot be read. An import that keeps
 nothing, and a save that cannot keep the workspace, show the reason as a notice.
 
-Two are open:
+The view factory is done. `Controller::makeView()` returns why a viewport editor has no view,
+and `AreaViews::sync()` makes the rest and returns which editor has none and why. The editor's
+start returns it, and a window that would hold such a viewport does not open and says why. A
+sync after the areas change ignores it, since each viewport an area gains takes a profile that
+exists.
 
-* `Controller::makeView()` logs a viewport that names no camera profile and returns null, and
-  `AreaViews::sync()` returns false for it. The factory returns the failure, and `sync()` says
-  which editor has no view and why.
+One is open:
+
 * `asset::writeFile()` and `writeDocument()` return a bool, so a capture, a workspace export
   and the editor's settings writes cannot say why a file was not written. They return the
   failure, with the file and the platform's reason.

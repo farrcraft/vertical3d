@@ -5,7 +5,10 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <map>
 #include <string_view>
@@ -34,20 +37,25 @@ class AreaViews final {
     static constexpr std::string_view KIND = "viewport";
 
     /**
-     * Makes the viewport for an editor, or returns null when its state cannot be shown.
+     * A viewport, never null, or why an editor's state cannot be shown.
      **/
-    typedef std::function<boost::shared_ptr<ViewPort>(const AreaLayout::Editor& editor)> Make;
+    using Made = std::expected<boost::shared_ptr<ViewPort>, v3d::type::Failure>;
+
+    /**
+     * Makes the viewport for an editor.
+     **/
+    using Make = std::function<Made(const AreaLayout::Editor& editor)>;
 
     AreaViews(const boost::shared_ptr<AreaLayout>& layout, const Make& make);
 
     /**
      * Make a viewport for each viewport editor that has none, drop those of editors that are
      * gone, and give each view shown where its area's editor draws. Call it after any change to
-     * the layout.
+     * the layout. An editor whose view cannot be made has none, and the others are still made.
      *
-     * @return whether every viewport editor has a viewport
+     * @return nothing, or why the first editor with no viewport has none
      **/
-    bool sync();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> sync();
 
     /**
      * @return the views shown, in the order of their areas

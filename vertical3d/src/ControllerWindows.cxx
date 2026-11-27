@@ -102,7 +102,10 @@ std::expected<void, v3d::type::Failure> Controller::openWindow(const boost::json
     nextOpened_ += OPENED_IDS;
     opened.layout->metrics(context_.layout->metrics());
     opened.views = boost::make_shared<view::AreaViews>(opened.layout, [this](const view::AreaLayout::Editor& editor) { return makeView(editor); });
-    opened.views->sync();
+    if (std::expected<void, v3d::type::Failure> made = opened.views->sync(); !made) {
+        removeWindow(opened.window);
+        return made;
+    }
     opened.ui = boost::make_shared<v3d::ui::Interface>(events(), dispatcher(), logger());
     opened.ui->shareThemes(*shell_.ui());
     opened.chrome = boost::make_shared<control::chrome::Area>(opened.ui, std::string(),

@@ -353,7 +353,8 @@ profile its state names, and drops the viewport when its editor goes. A viewport
 change of tab, so it keeps its camera and display while its area shows another editor. Each
 viewport's pass is named for its profile and its editor's id, so two views of one profile draw
 apart. The views drawn are the viewports their areas show. A viewport that names no profile the
-editor holds stops the editor at startup.
+editor holds has no view. `sync()` makes the rest and returns which editor has none and why. At
+startup that stops the editor with the reason, and a window that would hold one does not open.
 
 **Shares and gaps.** A split divides its room between its children by their shares. A node's
 `share` is a number above zero, a weight against the other children of its split, and a node with
