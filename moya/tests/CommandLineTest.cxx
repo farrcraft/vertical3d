@@ -311,6 +311,19 @@ BOOST_AUTO_TEST_CASE(moya_command_line_writes_and_resumes_a_checkpoint_test) {
     boost::filesystem::remove(kept, ignored);
 }
 
+// --resume from a checkpoint that cannot be read names it once the scene is read, and the render
+// fails
+BOOST_AUTO_TEST_CASE(moya_command_line_a_checkpoint_it_cannot_read_fails_the_render_test) {
+    const boost::filesystem::path written = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_unresumed.exr";
+    const boost::filesystem::path kept = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_no_checkpoint.exr";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(kept, ignored);
+    const Run run = moya(std::string(kScene) + " --silent --output \"" + written.string() + "\" --checkpoint \"" + kept.string() + "\" --resume");
+    BOOST_TEST(!run.succeeded, run.printed);
+    BOOST_TEST(run.printed.find("error rendering the scene - cannot read the checkpoint " + kept.string()) != std::string::npos, run.printed);
+    boost::filesystem::remove(written, ignored);
+}
+
 /**
  * --hits writes an output named .exr in any case.
  *

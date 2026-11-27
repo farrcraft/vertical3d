@@ -222,7 +222,7 @@ std::vector<float> squareOf(const std::string & file, std::int32_t memory) {
     scene::Scene held(scene::kinds());
     framedSquare(held, file.empty() ? scene::Handle {} : imaged(held, file, "ND_image_color3"), memory);
     v3d::moya::device::CpuDevice device;
-    return v3d::moya::integrate::render(device, held, logOf(), v3d::moya::colour::Config()).values;
+    return v3d::moya::integrate::render(device, held, logOf(), v3d::moya::colour::Config()).value().values;
 }
 
 /** An option of the scene a RIB text gives through the scene client, as text. **/

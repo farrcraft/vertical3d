@@ -192,7 +192,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_a_file_given_replaces_the_first_outputs_test) 
 BOOST_AUTO_TEST_CASE(moya_outputs_the_render_holds_the_scenes_channels_test) {
     const Outputs outputs;
     v3d::moya::device::CpuDevice device;
-    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config());
+    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config()).value();
     const std::vector<std::string> names { "albedo", "depth", "diffuse" };
     BOOST_TEST_REQUIRE(picture.channels.size() == names.size());
     for (std::size_t index = 0; index < names.size(); ++index) {
@@ -207,7 +207,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_the_render_holds_the_scenes_channels_test) {
 BOOST_AUTO_TEST_CASE(moya_outputs_an_output_says_why_it_cannot_be_written_test) {
     const Outputs outputs;
     v3d::moya::device::CpuDevice device;
-    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config());
+    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config()).value();
     const boost::filesystem::path absent = boost::filesystem::temp_directory_path() / "v3d_moya_outputs_absent";
     boost::filesystem::remove_all(absent);
     for (const char * const name : { "unwritten.exr", "unwritten.png" }) {
@@ -224,7 +224,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_an_output_says_why_it_cannot_be_written_test) 
 BOOST_AUTO_TEST_CASE(moya_outputs_an_exr_output_holds_the_beauty_and_its_channels_test) {
     const Outputs outputs;
     v3d::moya::device::CpuDevice device;
-    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config());
+    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config()).value();
     output::Output second = output::outputsOf(outputs.made)[1];
     const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_moya_outputs_second.exr";
     second.file = file.string();
@@ -251,9 +251,9 @@ BOOST_AUTO_TEST_CASE(moya_outputs_a_checkpoint_resumes_the_channels_test) {
     const std::string path = (boost::filesystem::temp_directory_path() / "v3d_moya_outputs_checkpoint.exr").string();
     boost::system::error_code ignored;
     boost::filesystem::remove(path, ignored);
-    const film::Snapshot whole = integrate::render(device, outputs.made, {}, colour::Config());
-    integrate::render(device, outputs.made, {}, colour::Config(), { .path = path, .stop = [](std::uint32_t passes) { return passes == 2U; } });
-    const film::Snapshot resumed = integrate::render(device, outputs.made, {}, colour::Config(), { .path = path, .resume = true });
+    const film::Snapshot whole = integrate::render(device, outputs.made, {}, colour::Config()).value();
+    BOOST_TEST(integrate::render(device, outputs.made, {}, colour::Config(), { .path = path, .stop = [](std::uint32_t passes) { return passes == 2U; } }).has_value());
+    const film::Snapshot resumed = integrate::render(device, outputs.made, {}, colour::Config(), { .path = path, .resume = true }).value();
     boost::filesystem::remove(path, ignored);
     BOOST_TEST(resumed.channels.size() == 3U);
     BOOST_TEST(resumed.passes == whole.passes);
@@ -287,7 +287,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_an_output_writes_over_the_options_background_t
     BOOST_TEST((*second.background == glm::vec3 { 0.0F, 1.0F, 0.0F }));
 
     v3d::moya::device::CpuDevice device;
-    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config());
+    const film::Snapshot picture = integrate::render(device, outputs.made, {}, colour::Config()).value();
     const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_moya_outputs_background.exr";
     second.file = file.string();
     BOOST_TEST_REQUIRE(output::write(second, picture, colour::Config(), {}).has_value());

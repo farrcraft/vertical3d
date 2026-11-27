@@ -360,7 +360,7 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_an_expression_and_a_light_group_from_ri_re
         "Polygon \"P\" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]\n"
         "WorldEnd\n");
     v3d::moya::device::CpuDevice device;
-    const v3d::moya::film::Snapshot picture = v3d::moya::integrate::render(device, read.scene(), {}, v3d::moya::colour::Config());
+    const v3d::moya::film::Snapshot picture = v3d::moya::integrate::render(device, read.scene(), {}, v3d::moya::colour::Config()).value();
     BOOST_TEST(picture.at(8, 8, picture.offset("keyed")) > 0.0F);
     BOOST_TEST(picture.at(8, 8, picture.offset("diffuse")) > 0.0F);
 }
@@ -440,7 +440,7 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_an_ambient_light_lights_without_shadows_te
         "AttributeBegin\nColor 0 0 0\nPolygon \"P\" [0 -1 0  0 -1 -1  0 1 -1  0 1 0]\nAttributeEnd\n"
         "WorldEnd\n");
     v3d::moya::device::CpuDevice device;
-    const v3d::moya::film::Snapshot picture = v3d::moya::integrate::render(device, read.scene(), {}, v3d::moya::colour::Config());
+    const v3d::moya::film::Snapshot picture = v3d::moya::integrate::render(device, read.scene(), {}, v3d::moya::colour::Config()).value();
     // the wall's pixels lie left of the middle, and the card's edge on is at the middle
     const v3d::moya::film::Estimate wall = v3d::moya::film::mean(picture, { 8, 10 }, { 15, 22 });
     BOOST_TEST(v3d::moya::film::sigmas(wall, 0.3F) < 3.0F);

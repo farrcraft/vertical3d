@@ -706,6 +706,15 @@ read is placed on line 1, at the column from 1 where reading stopped. A set whos
 past `kMostStates` is a failure, and the light paths log it and leave the channels at zero
 without catching a throw.
 
+integrate is done, and with it 12i. `render()` returns `integrate::Rendered`, a `std::expected`
+of the snapshot, and a session's `advance()` returns the failure in place of a pass. A render
+fails when the CPU device's library cannot be used, or a checkpoint cannot be written. It fails
+too when the checkpoint to resume from cannot be read, is of another scene, or lacks the coverage
+or deep lists the render keeps. `wait()` and `stop()` return the failure that stopped the session's
+thread, and still rethrow what it threw. `output::Refused` is gone. moya prints why a frame was not
+rendered once the scene is read, and the render fails. The editor reports an advance's failure as
+the render's. The session's checks of its own structures stay `std::logic_error`.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Channel.h>
@@ -16,6 +17,7 @@
 #include <moya/libmoya/scene/Scene.h>
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <string>
 #include <vector>
@@ -70,6 +72,9 @@ struct Checkpoints {
     std::function<bool(std::uint32_t)> stop;
 };
 
+/** A render's picture, or why the render stopped. **/
+using Rendered = std::expected<film::Snapshot, v3d::type::Failure>;
+
 /**
  * The scene's fingerprint, which a checkpoint holds: a 64-bit FNV-1a hash of the scene's
  * description, the film's channels and kSamplesPerPass. A scene changed by less than the
@@ -92,20 +97,18 @@ std::uint64_t fingerprint(const scene::Scene & scene, const std::vector<film::Ch
  * A render given a profile fills it. A counted render gives the same picture as one that is not.
  * A render given trails fills them, and gives the same picture as one that is not.
  *
- * @throws std::runtime_error when the CPU device's library cannot be loaded, or from OpenColorIO
- *         when a colour names a space the configuration cannot convert into ACEScg
- * @throws output::Refused when the checkpoint to resume from is not one of this scene's
- * @throws std::exception, from OpenEXR or the file system, when a checkpoint cannot be read or
- *         written
+ * @return the picture, or why the render stopped. The CPU device's library may not be usable, or
+ *         a checkpoint may not be written. The checkpoint to resume from may not be readable, or
+ *         not be one of this scene's
  **/
-film::Snapshot render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+[[nodiscard]] Rendered render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
     const colour::Config & config, const Checkpoints & checkpoints = {}, Profile * profile = nullptr, Trails * trails = nullptr);
 
 /**
  * A scene rendered as render() renders it, from the prototypes gathered from it, which the caller
- * may have changed since. It throws what render() throws.
+ * may have changed since. It fails as render() fails.
  **/
-film::Snapshot render(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
+[[nodiscard]] Rendered render(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
     const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints = {}, Profile * profile = nullptr,
     Trails * trails = nullptr);
 

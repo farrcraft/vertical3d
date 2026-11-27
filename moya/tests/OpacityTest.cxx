@@ -221,7 +221,7 @@ BOOST_AUTO_TEST_CASE(moya_opacity_a_card_of_no_opacity_changes_nothing_test) {
         scene.commit();
         scene.apply();
         CpuDevice device;
-        return integrate::render(device, scene, {}, v3d::moya::colour::Config());
+        return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
     };
     BOOST_TEST(sameBytes(render(false), render(true)));
 }
@@ -234,7 +234,7 @@ BOOST_AUTO_TEST_CASE(moya_opacity_a_half_opaque_card_shows_half_of_what_lies_beh
     scene.commit();
     scene.apply();
     CpuDevice device;
-    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
     BOOST_TEST(film::sigmas(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)), 0.5F) < 3.0F);
     BOOST_TEST(film::sigmas(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)), 0.6F) > 10.0F);
 }
@@ -259,7 +259,7 @@ BOOST_AUTO_TEST_CASE(moya_opacity_alpha_is_the_share_of_samples_that_meet_someth
     scene.commit();
     scene.apply();
     CpuDevice device;
-    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
     BOOST_TEST(snapshot.at(kSide / 2, kSide / 2, 3) == 1.0F);
     BOOST_TEST(snapshot.at(0, 0, 3) == 0.0F);
     BOOST_TEST(snapshot.at(0, 0, 0) > 0.0F);
@@ -278,7 +278,7 @@ BOOST_AUTO_TEST_CASE(moya_opacity_a_quarter_opaque_card_has_a_quarter_alpha_test
     scene.commit();
     scene.apply();
     CpuDevice device;
-    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
     // 576 pixels of 64 samples each give a standard error near two thousandths
     BOOST_TEST(meanAlpha(snapshot, kInsideFrom, kInsideTo) == 0.25F, boost::test_tools::tolerance(0.05F));
 }
@@ -291,7 +291,7 @@ BOOST_AUTO_TEST_CASE(moya_opacity_a_half_opaque_card_lets_half_of_the_light_thro
             scene::Scene scene(scene::kinds());
             buildShaded(scene, strategy, materialOf(scene, "half", blackSurface(scene, "half", 0.5F)), 100.0F);
             CpuDevice device;
-            const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config());
+            const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
             BOOST_TEST(film::sigmas(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)), 0.5F) < 3.0F);
             BOOST_TEST(film::sigmas(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)), 0.6F) > 10.0F);
         }
@@ -318,7 +318,7 @@ BOOST_AUTO_TEST_CASE(moya_opacity_a_card_cut_out_by_a_texture_casts_the_shadow_o
         connect(scene, node(scene, "read", "ND_image_float", { { "file", scene::Value::string(file) } }), surface, "geometry_opacity");
         buildShaded(scene, "mis", materialOf(scene, "leaf", surface), 3.0F);
         CpuDevice device(threads);
-        return integrate::render(device, scene, boost::make_shared<v3d::log::Logger>(), v3d::moya::colour::Config());
+        return integrate::render(device, scene, boost::make_shared<v3d::log::Logger>(), v3d::moya::colour::Config()).value();
     };
     const film::Snapshot snapshot = render(0);
     const film::Snapshot single = render(1);
@@ -379,7 +379,7 @@ BOOST_AUTO_TEST_CASE(moya_opacity_a_ray_through_a_cut_out_sphere_meets_its_far_s
     scene.commit();
     scene.apply();
     CpuDevice device;
-    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
     BOOST_TEST(meanAlpha(snapshot, 12, 20) == 0.75F, boost::test_tools::tolerance(0.05F));
 }
 

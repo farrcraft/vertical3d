@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/accel/Assembler.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/colour/Transform.h>
@@ -87,6 +88,7 @@ struct State {
     std::mutex mutex{};
     std::condition_variable woken{};
     std::exception_ptr failed{};
+    std::optional<v3d::type::Failure> refused{};
 
     std::uint64_t version { 0 };
     std::uint64_t print { 0 };

@@ -11,17 +11,10 @@
 
 #include <cstdint>
 #include <expected>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace v3d::moya::output {
-
-/** A checkpoint that cannot be resumed from, such as one that lacks what the render keeps. **/
-class Refused : public std::runtime_error {
- public:
-    using std::runtime_error::runtime_error;
-};
 
 /**
  * Writes a film's state to a checkpoint: an EXR file of one part, of floats, compressed without

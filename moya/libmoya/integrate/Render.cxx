@@ -8,7 +8,6 @@
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Channel.h>
-#include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/integrate/Profile.h>
 #include <moya/libmoya/integrate/Session.h>
@@ -75,23 +74,17 @@ std::uint64_t fingerprint(const scene::Scene & scene, const std::vector<film::Ch
     return hash;
 }
 
-film::Snapshot render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+Rendered render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
     const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails) {
     Session session(device, scene, nullptr, logger, config, checkpoints, profile, trails);
-    while (session.advance()) {
-    }
-    session.finish();
-    return session.picture();
+    return session.rendered();
 }
 
-film::Snapshot render(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
+Rendered render(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
     const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile,
     Trails * trails) {
     Session session(device, scene, &prototypes, logger, config, checkpoints, profile, trails);
-    while (session.advance()) {
-    }
-    session.finish();
-    return session.picture();
+    return session.rendered();
 }
 
 std::uint32_t passesOf(const scene::Scene & scene) {

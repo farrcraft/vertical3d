@@ -150,7 +150,7 @@ film::Snapshot rendered(const std::string & name, const std::function<void(scene
             scene.commit();
             scene.apply();
         }
-        out = v3d::moya::integrate::render(device, scene, logger, v3d::moya::colour::Config());
+        out = v3d::moya::integrate::render(device, scene, logger, v3d::moya::colour::Config()).value();
     });
     v3d::rib::Reader reader(logger);
     const std::expected<void, v3d::type::Failure> read = reader.read("data/" + name + ".rib", &client);

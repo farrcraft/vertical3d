@@ -108,7 +108,7 @@ film::Snapshot sphereIn(float grey, std::uint32_t depth, std::uint32_t samples =
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, colour::Config());
+    return integrate::render(device, scene, {}, colour::Config()).value();
 }
 
 /**
@@ -143,7 +143,7 @@ film::Snapshot sphereOnPlane(std::uint32_t roulette, unsigned int threads = 0, f
     scene::Scene scene(scene::kinds());
     buildSphereOnPlane(scene, 256, roulette, threshold);
     CpuDevice device(threads);
-    return integrate::render(device, scene, {}, colour::Config());
+    return integrate::render(device, scene, {}, colour::Config()).value();
 }
 
 /** A checkpoint's path in the temporary directory, with no file there. **/
@@ -156,14 +156,20 @@ std::string checkpointNamed(const std::string & name) {
 
 /**
  * The sphere on the plane at 128 samples per pixel, eight passes, rendered on a number of threads
- * with checkpoints.
+ * with checkpoints, or why the render stopped.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the threshold, then the threads
-film::Snapshot checkpointed(float threshold, unsigned int threads, const integrate::Checkpoints & checkpoints, float grey = 0.7F) {
+integrate::Rendered rendered(float threshold, unsigned int threads, const integrate::Checkpoints & checkpoints, float grey = 0.7F) {
     scene::Scene scene(scene::kinds());
     buildSphereOnPlane(scene, 128, 3, threshold, grey);
     CpuDevice device(threads);
     return integrate::render(device, scene, {}, colour::Config(), checkpoints);
+}
+
+/** The picture of rendered(), which the test expects to render. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the threshold, then the threads
+film::Snapshot checkpointed(float threshold, unsigned int threads, const integrate::Checkpoints & checkpoints, float grey = 0.7F) {
+    return rendered(threshold, threads, checkpoints, grey).value();
 }
 
 /** The fingerprint of checkpointed()'s scene at a threshold. **/
@@ -276,7 +282,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_depth_limit_of_zero_shows_the_environment_alon
     scene.commit();
     scene.apply();
     CpuDevice device;
-    BOOST_TEST(film::mean(integrate::render(device, scene, {}, colour::Config()), glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 0.0F);
+    BOOST_TEST(film::mean(integrate::render(device, scene, {}, colour::Config()).value(), glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 0.0F);
 }
 
 // Russian roulette ends paths early and weighs the survivors up, so a picture with it from the
@@ -368,7 +374,7 @@ film::Snapshot tiled(unsigned int threads, const integrate::Checkpoints & checkp
     scene.commit();
     scene.apply();
     CpuDevice device(threads);
-    return integrate::render(device, scene, {}, colour::Config(), checkpoints);
+    return integrate::render(device, scene, {}, colour::Config(), checkpoints).value();
 }
 
 // a render stopped part way through its third pass holds the bytes of one stopped before it, and
@@ -410,12 +416,15 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_resumed_render_keeps_its_stopped_pixels_test) 
     boost::filesystem::remove(path, ignored);
 }
 
-// a checkpoint of a scene is refused by the same scene changed, which has another fingerprint
+// a checkpoint of a scene is refused by the same scene changed, which has another fingerprint,
+// and the render says why
 BOOST_AUTO_TEST_CASE(moya_paths_a_resume_against_a_changed_scene_is_refused_test) {
     const std::string path = checkpointNamed("changed");
     checkpointed(0.0F, 0, { .path = path, .stop = [](std::uint32_t passes) { return passes == 1U; } });
-    BOOST_CHECK_THROW(checkpointed(0.0F, 0, { .path = path, .resume = true }, 0.5F), output::Refused);
-    BOOST_CHECK_NO_THROW(checkpointed(0.0F, 0, { .path = path, .resume = true }));
+    const integrate::Rendered refused = rendered(0.0F, 0, { .path = path, .resume = true }, 0.5F);
+    BOOST_TEST_REQUIRE(!refused.has_value());
+    BOOST_TEST(refused.error().reason == path + " is a checkpoint of another scene or film");
+    BOOST_TEST(rendered(0.0F, 0, { .path = path, .resume = true }).has_value());
 
     scene::Scene first(scene::kinds());
     scene::Scene again(scene::kinds());
@@ -439,7 +448,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_counted_render_counts_its_rays_test) {
     empty.apply();
     CpuDevice device;
     integrate::Profile counted { .counted = true };
-    integrate::render(device, empty, {}, colour::Config(), {}, &counted);
+    BOOST_TEST(integrate::render(device, empty, {}, colour::Config(), {}, &counted).has_value());
     BOOST_TEST(counted.nearest == std::uint64_t { kSide } * kSide * 32U);
     BOOST_TEST(counted.any == 0U);
     BOOST_TEST(counted.seconds > 0.0);
@@ -447,9 +456,9 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_counted_render_counts_its_rays_test) {
     scene::Scene lit(scene::kinds());
     buildSphereOnPlane(lit, 32, 3, 0.0F);
     integrate::Profile timed;
-    const film::Snapshot plain = integrate::render(device, lit, {}, colour::Config(), {}, &timed);
+    const film::Snapshot plain = integrate::render(device, lit, {}, colour::Config(), {}, &timed).value();
     integrate::Profile profiled { .counted = true };
-    const film::Snapshot measured = integrate::render(device, lit, {}, colour::Config(), {}, &profiled);
+    const film::Snapshot measured = integrate::render(device, lit, {}, colour::Config(), {}, &profiled).value();
     BOOST_TEST(sameBytes(plain, measured));
     BOOST_TEST(timed.nearest == 0U);
     BOOST_TEST(profiled.nearest > std::uint64_t { kSide } * kSide * 32U);
@@ -464,9 +473,9 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_counted_render_stops_where_an_uncounted_one_do
     scene::Scene scene(scene::kinds());
     buildSphereOnPlane(scene, 128, 3, kThreshold);
     CpuDevice device;
-    const film::Snapshot plain = integrate::render(device, scene, {}, colour::Config());
+    const film::Snapshot plain = integrate::render(device, scene, {}, colour::Config()).value();
     integrate::Profile profiled { .counted = true };
-    const film::Snapshot counted = integrate::render(device, scene, {}, colour::Config(), {}, &profiled);
+    const film::Snapshot counted = integrate::render(device, scene, {}, colour::Config(), {}, &profiled).value();
     BOOST_TEST(plain.count(0, 0) < 128U);
     BOOST_TEST(counted.samples == plain.samples, boost::test_tools::per_element());
     BOOST_TEST(sameBytes(plain, counted));
@@ -512,14 +521,14 @@ BOOST_AUTO_TEST_CASE(moya_paths_two_halves_of_a_diffuse_lobe_render_as_one_test)
     scene.apply();
     CpuDevice device;
     geometry::Prototypes prototypes = geometry::gather(scene, {});
-    const film::Snapshot whole = integrate::render(device, scene, prototypes, {}, colour::Config());
-    BOOST_TEST(sameBytes(whole, integrate::render(device, scene, {}, colour::Config())));
+    const film::Snapshot whole = integrate::render(device, scene, prototypes, {}, colour::Config()).value();
+    BOOST_TEST(sameBytes(whole, integrate::render(device, scene, {}, colour::Config()).value()));
     BOOST_TEST_REQUIRE(prototypes.materials.size() == 1U);
     kernel::surface::Material & halved = closured(prototypes, 0.5F);
     halved.closures[0] = kernel::surface::MaterialClosure { .model = kernel::bsdf::Model::Diffuse, .scale = 0.5F };
     halved.closures[1] = kernel::surface::MaterialClosure { .model = kernel::bsdf::Model::Diffuse, .scale = 0.5F };
     halved.count = 2;
-    const film::Snapshot halves = integrate::render(device, scene, prototypes, {}, colour::Config());
+    const film::Snapshot halves = integrate::render(device, scene, prototypes, {}, colour::Config()).value();
     BOOST_TEST(!sameBytes(whole, halves));
     const film::Furthest furthest = film::furthest(whole, halves);
     BOOST_TEST(furthest.sigmas < 5.0F);
@@ -535,7 +544,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_mirror_shows_a_light_with_its_whole_weight_tes
         BOOST_TEST_CONTEXT(strategy) {
             scene::Scene direct(scene::kinds());
             buildMirrored(direct, strategy, false);
-            const film::Estimate seen = film::mean(integrate::render(device, direct, {}, colour::Config()), glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo));
+            const film::Estimate seen = film::mean(integrate::render(device, direct, {}, colour::Config()).value(), glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo));
             BOOST_TEST_REQUIRE(seen.value > 0.5F);
 
             scene::Scene mirrored(scene::kinds());
@@ -544,7 +553,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_mirror_shows_a_light_with_its_whole_weight_tes
             BOOST_TEST_REQUIRE(prototypes.materials.size() == 1U);
             closured(prototypes, 0.8F).closures[0].model = kernel::bsdf::Model::Mirror;
             const film::Estimate reflected =
-                film::mean(integrate::render(device, mirrored, prototypes, {}, colour::Config()), glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo));
+                film::mean(integrate::render(device, mirrored, prototypes, {}, colour::Config()).value(), glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo));
             BOOST_TEST(reflected.value == 0.8F * seen.value, boost::test_tools::tolerance(0.01F));
         }
     }
@@ -565,7 +574,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_white_metal_sphere_in_a_white_furnace_is_white
     closured(prototypes, 1.0F).closures[0] =
         kernel::surface::MaterialClosure { .model = kernel::bsdf::Model::Conductor, .scale = 1.0F, .roughness = 0.7F, .anisotropy = 0.0F, .tint = glm::vec3 { 1.0F } };
     CpuDevice device;
-    const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config());
+    const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config()).value();
     const film::Furthest furthest = film::furthest(snapshot, [](const glm::uvec2 &) { return 1.0F; });
     BOOST_TEST(furthest.sigmas < 5.0F);
     BOOST_TEST(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 1.0F, boost::test_tools::tolerance(0.01F));
@@ -587,7 +596,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_glossy_bounce_past_the_diffuse_limit_is_lit_te
     closured(prototypes, 1.0F).closures[0] =
         kernel::surface::MaterialClosure { .model = kernel::bsdf::Model::Conductor, .scale = 1.0F, .roughness = 0.7F, .anisotropy = 0.0F, .tint = glm::vec3 { 1.0F } };
     CpuDevice device;
-    const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config());
+    const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config()).value();
     BOOST_TEST(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 1.0F, boost::test_tools::tolerance(0.01F));
 }
 
@@ -612,7 +621,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_clear_sphere_in_a_white_furnace_vanishes_test)
                 closured(prototypes, 1.0F).closures[0] =
                     kernel::surface::MaterialClosure { .model = kernel::bsdf::Model::Dielectric, .scale = 1.0F, .roughness = roughness, .ior = 1.5F, .thin = thin ? 1U : 0U };
                 CpuDevice device;
-                const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config());
+                const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config()).value();
                 const film::Furthest furthest = film::furthest(snapshot, [](const glm::uvec2 &) { return 1.0F; });
                 BOOST_TEST(furthest.sigmas < 5.0F);
                 BOOST_TEST(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 1.0F, boost::test_tools::tolerance(0.01F));
@@ -639,7 +648,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_ris_white_surfaces_in_a_white_furnace_are_white_
             BOOST_TEST_REQUIRE(gathered.materials.size() == 1U);
             BOOST_TEST(gathered.materials.front().layered == 1U);
             CpuDevice device;
-            const film::Snapshot snapshot = integrate::render(device, scene, {}, colour::Config());
+            const film::Snapshot snapshot = integrate::render(device, scene, {}, colour::Config()).value();
             const film::Furthest furthest = film::furthest(snapshot, [](const glm::uvec2 &) { return 1.0F; });
             BOOST_TEST(furthest.sigmas < 5.0F);
             BOOST_TEST(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 1.0F, boost::test_tools::tolerance(0.01F));
@@ -671,7 +680,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_white_openpbr_sphere_in_a_white_furnace_is_whi
     material.surface.coatWeight = 1.0F;
     material.surface.coatRoughness = 0.2F;
     CpuDevice device;
-    const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config());
+    const film::Snapshot snapshot = integrate::render(device, scene, prototypes, {}, colour::Config()).value();
     const film::Furthest furthest = film::furthest(snapshot, [](const glm::uvec2 &) { return 1.0F; });
     BOOST_TEST(furthest.sigmas < 5.0F);
     BOOST_TEST(film::mean(snapshot, glm::uvec2(kInsideFrom), glm::uvec2(kInsideTo)).value == 1.0F, boost::test_tools::tolerance(0.02F));

@@ -94,7 +94,7 @@ struct Carded {
         staged.made.commit();
         staged.made.apply();
         device::CpuDevice device;
-        return integrate::render(device, staged.made, {}, colour::Config(), checkpoints);
+        return integrate::render(device, staged.made, {}, colour::Config(), checkpoints).value();
     }
 };
 
@@ -278,7 +278,7 @@ BOOST_AUTO_TEST_CASE(moya_deep_a_crop_of_no_pixels_renders_the_whole_image_test)
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
     const v3d::moya::handling::Heard heard(logger->get());
     device::CpuDevice device;
-    const film::Snapshot picture = integrate::render(device, cropping.staged.made, logger, colour::Config());
+    const film::Snapshot picture = integrate::render(device, cropping.staged.made, logger, colour::Config()).value();
     BOOST_TEST(heard.said("covers no pixel"));
     BOOST_TEST((picture.resolution == glm::uvec2(kSide)));
     BOOST_TEST((picture.origin == glm::uvec2(0U)));

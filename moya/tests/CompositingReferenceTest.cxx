@@ -126,7 +126,7 @@ Picture rendered(const std::string & name, const std::function<void(scene::Scene
             made.commit();
             made.apply();
         }
-        out.snapshot = v3d::moya::integrate::render(device, made, logger, v3d::moya::colour::Config());
+        out.snapshot = v3d::moya::integrate::render(device, made, logger, v3d::moya::colour::Config()).value();
     });
     v3d::rib::Reader reader(logger);
     const std::expected<void, v3d::type::Failure> read = reader.read("data/" + name + ".rib", &client);

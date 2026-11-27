@@ -199,6 +199,30 @@ std::pair<double, double> rate(device::CpuDevice & device, const view::Tracing &
     return { static_cast<double>(rays.size()) / fastest / kMillion, 100.0 * static_cast<double>(met) / static_cast<double>(rays.size()) };
 }
 
+/**
+ * The picture a render gave.
+ *
+ * @throws std::runtime_error with why the render stopped
+ **/
+film::Snapshot pictureOf(const integrate::Rendered & rendered) {
+    if (!rendered) {
+        throw std::runtime_error(rendered.error().describe());
+    }
+    return *rendered;
+}
+
+/**
+ * Whether a session's advance ran a pass.
+ *
+ * @throws std::runtime_error with why the session cannot go on
+ **/
+bool ranOf(const std::expected<bool, v3d::type::Failure> & advanced) {
+    if (!advanced) {
+        throw std::runtime_error(advanced.error().describe());
+    }
+    return *advanced;
+}
+
 /** A number written to a count of decimal places. **/
 std::string fixed(double value, int places) {
     std::ostringstream out;
@@ -233,12 +257,12 @@ Measured measured(const scene::Scene & scene, cpu::Isa isa, std::uint32_t repeat
     film::Snapshot picture;
     for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
         integrate::Profile once;
-        picture = integrate::render(device, scene, logger, colour::Config(), {}, &once);
+        picture = pictureOf(integrate::render(device, scene, logger, colour::Config(), {}, &once));
         timed.seconds = std::min(timed.seconds, once.seconds);
     }
     Measured out;
     out.counted.counted = true;
-    integrate::render(device, scene, logger, colour::Config(), {}, &out.counted);
+    pictureOf(integrate::render(device, scene, logger, colour::Config(), {}, &out.counted));
     std::uint64_t taken = 0;
     for (const std::uint32_t count : picture.samples) {
         taken += count;
@@ -310,9 +334,9 @@ void outputs(const scene::Scene & plain, const scene::Scene & covered, const std
         integrate::Profile fastestPlain { .seconds = std::numeric_limits<double>::infinity() };
         for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
             integrate::Profile once;
-            integrate::render(device, plain, logger, colour::Config(), {}, &once);
+            pictureOf(integrate::render(device, plain, logger, colour::Config(), {}, &once));
             fastestPlain = once.seconds < fastestPlain.seconds ? once : fastestPlain;
-            integrate::render(device, covered, logger, colour::Config(), {}, &once);
+            pictureOf(integrate::render(device, covered, logger, colour::Config(), {}, &once));
             fastest = once.seconds < fastest.seconds ? once : fastest;
         }
         std::cout << "| lit room with outputs | " << device::isaName(isa) << " | " << fixed(taken / fastest.seconds / kMillion, 3) << " | "
@@ -376,8 +400,8 @@ std::string rebuiltOf(const integrate::Built & built) {
  * structure's build, what it rebuilt, and the milliseconds from the edit to the session's first
  * picture, which is coarse. The session samples each version to its end before the next edit.
  *
- * @throws std::runtime_error when a camera move rebuilds anything but the film, or the built-in
- *         configuration cannot show its default display
+ * @throws std::runtime_error when a camera move rebuilds anything but the film, the built-in
+ *         configuration cannot show its default display, or the session cannot go on
  **/
 void interactive(const std::function<boost::shared_ptr<scene::Scene>()> & make, const std::vector<cpu::Isa> & isas) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
@@ -399,14 +423,14 @@ void interactive(const std::function<boost::shared_ptr<scene::Scene>()> & make, 
         const auto timed = [&](const std::string & name) {
             began = std::chrono::steady_clock::now();
             first = -1.0;
-            session.advance();
+            ranOf(session.advance());
             const integrate::Built & built = session.lastBuild();
             std::cout << "| painted room | " << device::isaName(isa) << " | " << name << " | " << fixed(built.geometry * kMilliseconds, 1) << " | "
                       << fixed(built.surfaces * kMilliseconds, 1) << " | " << fixed(built.volumes * kMilliseconds, 1) << " | "
                       << fixed(built.textures * kMilliseconds, 1) << " | " << fixed(built.lights * kMilliseconds, 1) << " | "
                       << fixed(built.filter * kMilliseconds, 1) << " | " << fixed(built.film * kMilliseconds, 1) << " | " << rebuiltOf(built) << " | "
                       << fixed(first * kMilliseconds, 1) << " |\n";
-            while (session.advance()) {
+            while (ranOf(session.advance())) {
             }
             return built;
         };

@@ -117,34 +117,25 @@ std::uint32_t wholeOf(const internal::State & state) {
     return state.first / std::min(kSamplesPerPass, state.sampler->samplesPerPixel());
 }
 
-/** Restores a film and what it keeps from a checkpoint, and gives the passes it held. **/
+/**
+ * Restores a film and what it keeps from a checkpoint, and gives the passes it held, or why the
+ * checkpoint cannot be resumed from.
+ **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path, then the fingerprint
-std::uint32_t resumed(const std::string & path, const std::vector<film::Channel> & channels, std::uint64_t print, film::Film & picture, internal::Kept & kept) {
+std::expected<std::uint32_t, v3d::type::Failure> resumed(const std::string & path, const std::vector<film::Channel> & channels, std::uint64_t print,
+    film::Film & picture, internal::Kept & kept) {
     const std::expected<film::State, v3d::type::Failure> read = output::readCheckpoint(path, channels, print);
     if (!read) {
-        throw output::Refused(read.error().describe());
+        return std::unexpected(read.error());
     }
     const film::State & state = *read;
+    for (const std::expected<void, v3d::type::Failure> & restored : { kept.coverage.restore(state), kept.deep.restore(state) }) {
+        if (!restored) {
+            return v3d::type::fail("cannot resume from " + path + ": " + restored.error().reason);
+        }
+    }
     picture.restore(state);
-    kept.coverage.restore(state);
-    kept.deep.restore(state);
     return state.passes;
-}
-
-/** The device's table of entry points, or a throw of std::runtime_error with why there is none. **/
-device::cpu::Module moduleOf(device::CpuDevice & device) {
-    const std::expected<device::cpu::Module, v3d::type::Failure> module = device.module();
-    if (!module) {
-        throw std::runtime_error(module.error().describe());
-    }
-    return *module;
-}
-
-/** Writes a checkpoint, and throws std::runtime_error with why it could not be written. **/
-void checkpointed(const std::string & path, const film::State & state, std::uint64_t print) {
-    if (const std::expected<void, v3d::type::Failure> written = output::writeCheckpoint(path, state, print); !written) {
-        throw std::runtime_error(written.error().describe());
-    }
 }
 
 /**
@@ -219,9 +210,11 @@ Session::Session(device::CpuDevice & device, const scene::Scene & scene, const g
 
 Session::~Session() {
     try {
-        stop();
+        // a destructor cannot return or throw, so why the thread stopped is only reported
+        if (const std::expected<void, v3d::type::Failure> stopped = stop(); !stopped && logger_) {
+            logger_->get()->error("a render session ended on a failure: {}", stopped.error().describe());
+        }
     } catch (const std::exception & error) {
-        // a destructor cannot throw, so what the thread threw is only reported
         if (logger_) {
             logger_->get()->error("a render session ended on an error: {}", error.what());
         }
@@ -255,18 +248,19 @@ const geometry::Prototypes & Session::prototypes() const {
     return state_->assembler ? state_->assembler->prototypes() : *state_->given;
 }
 
-void Session::refresh() {
+std::expected<void, v3d::type::Failure> Session::refresh() {
     if (edits_ != nullptr) {
         // an edit said after this is applied by the next refresh, and drops the next pass
         state_->edited.store(false);
         edits_->apply();
     }
     if (!state_->built || scene_.version() != state_->version) {
-        build();
+        return build();
     }
+    return {};
 }
 
-void Session::build() {
+std::expected<void, v3d::type::Failure> Session::build() {
     Built record;
     auto mark = std::chrono::steady_clock::now();
     // the seconds since the last lap, or since the build began
@@ -277,7 +271,9 @@ void Session::build() {
         return out;
     };
     buildScene(&record, lap);
-    buildFilm();
+    if (const std::expected<void, v3d::type::Failure> film = buildFilm(); !film) {
+        return film;
+    }
     record.film = lap();
     if (!state_->lights || !state_->volumes) {
         throw std::logic_error(kUnbuilt);
@@ -292,6 +288,7 @@ void Session::build() {
     record.laidOut = state_->volumes->laidOut();
     record.madeFilm = state_->madeFilm;
     state_->lastBuild = record;
+    return {};
 }
 
 void Session::buildScene(Built * record, const std::function<double()> & lap) {
@@ -355,7 +352,7 @@ void Session::buildScene(Built * record, const std::function<double()> & lap) {
     record->filter = lap();
 }
 
-void Session::buildFilm() {
+std::expected<void, v3d::type::Failure> Session::buildFilm() {
     if (!state_->lights) {
         throw std::logic_error(kUnbuilt);
     }
@@ -398,7 +395,14 @@ void Session::buildFilm() {
     state_->trail.emplace(device_, resolution, trails_ != nullptr);
 
     state_->print = checkpoints_.path.empty() ? 0U : fingerprint(scene_, channels);
-    const std::uint32_t held = !state_->built && checkpoints_.resume ? resumed(checkpoints_.path, channels, state_->print, *state_->film, *state_->kept) : 0U;
+    std::uint32_t held = 0U;
+    if (!state_->built && checkpoints_.resume) {
+        const std::expected<std::uint32_t, v3d::type::Failure> restored = resumed(checkpoints_.path, channels, state_->print, *state_->film, *state_->kept);
+        if (!restored) {
+            return std::unexpected(restored.error());
+        }
+        held = *restored;
+    }
     state_->written = held;
     state_->last = std::chrono::steady_clock::now();
     state_->first = static_cast<std::uint32_t>(std::min<std::uint64_t>(std::uint64_t { held } * kSamplesPerPass, state_->sampler->samplesPerPixel()));
@@ -417,6 +421,7 @@ void Session::buildFilm() {
     if (edits_ != nullptr) {
         edits_->forget(state_->version);
     }
+    return {};
 }
 
 bool Session::stopping() {
@@ -431,8 +436,10 @@ bool Session::stopping() {
     return state_->asked;
 }
 
-bool Session::advance() {
-    refresh();
+std::expected<bool, v3d::type::Failure> Session::advance() {
+    if (const std::expected<void, v3d::type::Failure> refreshed = refresh(); !refreshed) {
+        return std::unexpected(refreshed.error());
+    }
     if (!state_->sampler || !state_->film || !state_->kept || !state_->records) {
         throw std::logic_error(kUnbuilt);
     }
@@ -449,7 +456,9 @@ bool Session::advance() {
     // render it continues made before this pass
     if (state_->first >= total || (checkpoints_.stop && checkpoints_.stop(wholeOf(*state_))) ||
         (state_->first != 0 && state_->first % run == 0 && state_->threshold > 0.0F && state_->first >= state_->least && film.converge(state_->threshold) == 0U)) {
-        close();
+        if (const std::expected<void, v3d::type::Failure> closed = close(); !closed) {
+            return std::unexpected(closed.error());
+        }
         return false;
     }
 
@@ -459,15 +468,12 @@ bool Session::advance() {
     if (checkpoints_.stop || edits_ != nullptr) {
         during = [this] { return stopping(); };
     }
-    // an edit or a stop of the thread drops a pass, and the next advance goes on
-    const auto dropped = [this] {
-        if (state_->asked) {
-            close();
-        }
-        return !state_->asked;
-    };
     if (state_->block > 1U) {
-        if (!coarse(during)) {
+        const std::expected<bool, v3d::type::Failure> ran = coarse(during);
+        if (!ran) {
+            return std::unexpected(ran.error());
+        }
+        if (!*ran) {
             return dropped();
         }
         state_->block /= 2U;
@@ -478,7 +484,11 @@ bool Session::advance() {
     // holds a whole pass
     const std::uint32_t samples = std::min(state_->pictures && state_->first < run ? std::max(state_->first, 1U) : run, total - state_->first);
     const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
-    if (!sample(samples, run, during)) {
+    const std::expected<bool, v3d::type::Failure> ran = sample(samples, run, during);
+    if (!ran) {
+        return std::unexpected(ran.error());
+    }
+    if (!*ran) {
         return dropped();
     }
     kept.add(records.taken(samples), samples);
@@ -486,29 +496,60 @@ bool Session::advance() {
     state_->unseen = true;
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     state_->passing += std::chrono::duration<double>(now - began).count();
-    if (!checkpoints_.path.empty() && state_->first % run == 0 && std::chrono::duration<double>(now - state_->last).count() >= checkpoints_.interval) {
-        checkpointed(checkpoints_.path, stateOf(film, kept, wholeOf(*state_)), state_->print);
-        state_->written = wholeOf(*state_);
-        state_->last = now;
+    if (const std::expected<void, v3d::type::Failure> wrote = due(now); !wrote) {
+        return std::unexpected(wrote.error());
     }
     pictured(state_->fresh || state_->first >= total, state_->first >= total);
     return true;
 }
 
-void Session::close() {
+std::expected<bool, v3d::type::Failure> Session::dropped() {
+    if (state_->asked) {
+        if (const std::expected<void, v3d::type::Failure> closed = close(); !closed) {
+            return std::unexpected(closed.error());
+        }
+    }
+    return !state_->asked;
+}
+
+std::expected<void, v3d::type::Failure> Session::due(std::chrono::steady_clock::time_point now) {
+    if (!state_->sampler || !state_->film || !state_->kept) {
+        throw std::logic_error(kUnbuilt);
+    }
+    const std::uint32_t run = std::min(kSamplesPerPass, state_->sampler->samplesPerPixel());
+    if (checkpoints_.path.empty() || state_->first % run != 0 || std::chrono::duration<double>(now - state_->last).count() < checkpoints_.interval) {
+        return {};
+    }
+    if (const std::expected<void, v3d::type::Failure> wrote = output::writeCheckpoint(checkpoints_.path, stateOf(*state_->film, *state_->kept, wholeOf(*state_)), state_->print);
+        !wrote) {
+        return wrote;
+    }
+    state_->written = wholeOf(*state_);
+    state_->last = now;
+    return {};
+}
+
+std::expected<void, v3d::type::Failure> Session::close() {
     state_->ended = true;
-    written();
+    if (const std::expected<void, v3d::type::Failure> wrote = written(); !wrote) {
+        return wrote;
+    }
     // the version ends on a picture of every sample, denoised as a batch render is
     if (state_->first != 0U && (state_->unseen || (state_->denoiser && !state_->settled))) {
         pictured(true, true);
     }
+    return {};
 }
 
-bool Session::sample(std::uint32_t samples, std::uint32_t run, const std::function<bool()> & during) {
+std::expected<bool, v3d::type::Failure> Session::sample(std::uint32_t samples, std::uint32_t run, const std::function<bool()> & during) {
     if (!state_->film) {
         throw std::logic_error(kUnbuilt);
     }
-    const device::cpu::Module module = moduleOf(device_);
+    const std::expected<device::cpu::Module, v3d::type::Failure> loaded = device_.module();
+    if (!loaded) {
+        return std::unexpected(loaded.error());
+    }
+    const device::cpu::Module & module = *loaded;
     const auto launch = [&](const kernel::film::Pixels & pixels) {
         const device::cpu::PathParams params = pathsOf(*state_, pixels, state_->first, samples, run);
         if (state_->tallies) {
@@ -525,7 +566,7 @@ bool Session::sample(std::uint32_t samples, std::uint32_t run, const std::functi
     return state_->film->attempt(launch);
 }
 
-bool Session::coarse(const std::function<bool()> & during) {
+std::expected<bool, v3d::type::Failure> Session::coarse(const std::function<bool()> & during) {
     if (!state_->lights || !state_->sampler || !state_->display) {
         throw std::logic_error(kUnbuilt);
     }
@@ -539,7 +580,11 @@ bool Session::coarse(const std::function<bool()> & during) {
     const internal::LightPaths paths(device_, {}, film, state_->lights->labels(), logger_);
     const internal::Records records(device_, size, 1, false);
     const internal::TrailSteps trail(device_, size, false);
-    const device::cpu::Module module = moduleOf(device_);
+    const std::expected<device::cpu::Module, v3d::type::Failure> loaded = device_.module();
+    if (!loaded) {
+        return std::unexpected(loaded.error());
+    }
+    const device::cpu::Module & module = *loaded;
     kernel::camera::Camera camera = state_->camera;
     camera.resolution /= static_cast<float>(block);
     const kernel::sample::ZSobol sampler(1, (state_->image + (block - 1U)) / block, 0, state_->frame, low);
@@ -651,15 +696,19 @@ void Session::resume() {
     state_->ended = false;
 }
 
-void Session::written() {
+std::expected<void, v3d::type::Failure> Session::written() {
     if (!state_->sampler || !state_->film || !state_->kept) {
         throw std::logic_error(kUnbuilt);
     }
     const std::uint32_t run = std::min(kSamplesPerPass, state_->sampler->samplesPerPixel());
     if (!checkpoints_.path.empty() && state_->written != wholeOf(*state_) && state_->first % run == 0) {
-        checkpointed(checkpoints_.path, stateOf(*state_->film, *state_->kept, wholeOf(*state_)), state_->print);
+        const film::State state = stateOf(*state_->film, *state_->kept, wholeOf(*state_));
+        if (const std::expected<void, v3d::type::Failure> wrote = output::writeCheckpoint(checkpoints_.path, state, state_->print); !wrote) {
+            return wrote;
+        }
         state_->written = wholeOf(*state_);
     }
+    return {};
 }
 
 void Session::finish() {
@@ -678,6 +727,20 @@ void Session::finish() {
         state_->trail->into(*trails_, state_->lights->labels());
     }
     state_->textures->report();
+}
+
+Rendered Session::rendered() {
+    for (;;) {
+        const std::expected<bool, v3d::type::Failure> ran = advance();
+        if (!ran) {
+            return std::unexpected(ran.error());
+        }
+        if (!*ran) {
+            break;
+        }
+    }
+    finish();
+    return picture();
 }
 
 film::Snapshot Session::picture() const {
@@ -702,6 +765,7 @@ void Session::start() {
     state_->quit = false;
     state_->idle = false;
     state_->failed = nullptr;
+    state_->refused.reset();
     state_->thread = std::thread([this] {
         for (;;) {
             {
@@ -711,7 +775,7 @@ void Session::start() {
                 }
                 state_->told = false;
             }
-            bool more = false;
+            std::expected<bool, v3d::type::Failure> more = false;
             try {
                 more = advance();
             } catch (...) {
@@ -722,6 +786,13 @@ void Session::start() {
                 return;
             }
             if (!more) {
+                const std::scoped_lock held(state_->mutex);
+                state_->refused = more.error();
+                state_->idle = true;
+                state_->woken.notify_all();
+                return;
+            }
+            if (!*more) {
                 std::unique_lock held(state_->mutex);
                 state_->idle = true;
                 state_->woken.notify_all();
@@ -732,19 +803,23 @@ void Session::start() {
     });
 }
 
-void Session::wait() {
+std::expected<void, v3d::type::Failure> Session::wait() {
     std::unique_lock lock(state_->mutex);
-    state_->woken.wait(lock, [this] { return !state_->running || state_->failed || (state_->idle && !state_->told); });
+    state_->woken.wait(lock, [this] { return !state_->running || state_->failed || state_->refused || (state_->idle && !state_->told); });
     if (state_->failed) {
         std::rethrow_exception(state_->failed);
     }
+    if (state_->refused) {
+        return std::unexpected(*state_->refused);
+    }
+    return {};
 }
 
-void Session::stop() {
+std::expected<void, v3d::type::Failure> Session::stop() {
     {
         const std::scoped_lock lock(state_->mutex);
         if (!state_->running) {
-            return;
+            return {};
         }
         state_->quit = true;
         state_->woken.notify_all();
@@ -753,6 +828,7 @@ void Session::stop() {
     state_->thread.join();
     state_->quitting.store(false);
     std::exception_ptr failed;
+    std::optional<v3d::type::Failure> refused;
     {
         const std::scoped_lock lock(state_->mutex);
         state_->running = false;
@@ -760,11 +836,16 @@ void Session::stop() {
         state_->idle = false;
         failed = state_->failed;
         state_->failed = nullptr;
+        refused.swap(state_->refused);
         state_->woken.notify_all();
     }
     if (failed) {
         std::rethrow_exception(failed);
     }
+    if (refused) {
+        return std::unexpected(*refused);
+    }
+    return {};
 }
 
 };  // namespace v3d::moya::integrate

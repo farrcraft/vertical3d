@@ -198,7 +198,7 @@ film::Snapshot pictured(std::int32_t samples, float reach, F && build) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
 }
 
 /** The mean of each component of a picture's beauty, over every pixel. **/

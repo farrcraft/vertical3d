@@ -191,7 +191,7 @@ film::Snapshot rendered(F && build) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
 }
 
 /** Whether two snapshots hold the same floats, bit for bit, and the same counts of samples. **/
@@ -401,7 +401,7 @@ film::Snapshot pictured(std::int32_t samples, F && build) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
 }
 
 /** The mean of each component of a picture's beauty, over every pixel. **/

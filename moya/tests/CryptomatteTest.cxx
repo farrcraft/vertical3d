@@ -246,7 +246,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_a_resumed_render_keeps_its_coverage_test) 
         squares.staged.made.commit();
         squares.staged.made.apply();
         device::CpuDevice device;
-        return integrate::render(device, squares.staged.made, {}, colour::Config(), checkpoints);
+        return integrate::render(device, squares.staged.made, {}, colour::Config(), checkpoints).value();
     };
     const film::Snapshot whole = rendered({});
     const std::string checkpoint = "cryptomatte-checkpoint.exr";

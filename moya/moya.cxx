@@ -238,8 +238,9 @@ v3d::moya::integrate::Checkpoints checkpointsOf(const boost::program_options::va
  * frame, so a resume continues the first frame, and each frame after it starts afresh and writes
  * its checkpoint over the one before.
  *
- * A file that cannot be written is logged, and the frames after it still render. The last such
- * file is printed once the whole scene is read, and the render fails.
+ * A frame that cannot be rendered, and a file that cannot be written, are logged, and the frames
+ * after them still render. The last of each is printed once the whole scene is read, and the
+ * render fails.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file read, then the file written
 int render(const boost::program_options::variables_map& var_map, const std::string & infile, const std::string & outfile,
@@ -255,6 +256,7 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
     const v3d::moya::colour::Config config;
     v3d::moya::integrate::Checkpoints kept = checkpointsOf(var_map);
     const bool denoising = var_map.count("denoise") != 0;
+    std::string unrendered;
     std::string unwritten;
     client.frame([&]() {
         scene.apply();
@@ -268,10 +270,16 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
             scene.apply();
         }
         const auto started = std::chrono::steady_clock::now();
-        const v3d::moya::film::Snapshot picture = v3d::moya::integrate::render(device, scene, logger, config, kept);
+        const v3d::moya::integrate::Rendered rendered = v3d::moya::integrate::render(device, scene, logger, config, kept);
+        kept.resume = false;
+        if (!rendered) {
+            logger->get()->error("the frame could not be rendered - {}", rendered.error().describe());
+            unrendered = rendered.error().describe();
+            return;
+        }
+        const v3d::moya::film::Snapshot & picture = *rendered;
         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
         logger->get()->info("rendered {} by {} pixels in {:.3f} s", picture.resolution.x, picture.resolution.y, took.count());
-        kept.resume = false;
         for (const v3d::moya::output::Output & output : v3d::moya::output::outputsWritten(scene, outfile, stemOf(infile) + ".exr")) {
             if (const std::expected<void, v3d::type::Failure> written = v3d::moya::output::write(output, picture, config, logger); !written) {
                 logger->get()->error("the picture could not be written - {}", written.error().describe());
@@ -287,6 +295,10 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
     v3d::rib::Reader reader(logger);
     if (const std::expected<void, v3d::type::Failure> read = reader.read(infile, &client); !read) {
         std::cout << "error reading rib file - " << read.error().describe() << "\n";
+        return EXIT_FAILURE;
+    }
+    if (!unrendered.empty()) {
+        std::cout << "error rendering the scene - " << unrendered << "\n";
         return EXIT_FAILURE;
     }
     if (!unwritten.empty()) {

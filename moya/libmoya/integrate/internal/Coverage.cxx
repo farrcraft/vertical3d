@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/integrate/internal/Coverage.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/integrate/internal/Names.h>
 
 #include <moya/libmoya/film/Covering.h>
@@ -13,13 +14,13 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
 #include <moya/libmoya/output/Channel.h>
-#include <moya/libmoya/output/Checkpoint.h>
 #include <moya/libmoya/output/Cryptomatte.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <set>
 #include <string>
@@ -143,12 +144,12 @@ void Coverage::into(film::State & state) const {
     }
 }
 
-void Coverage::restore(const film::State & state) {
+std::expected<void, v3d::type::Failure> Coverage::restore(const film::State & state) {
     if (layers_.empty()) {
-        return;
+        return {};
     }
     if (state.coverage.size() != pixels_) {
-        throw output::Refused("a checkpoint that holds no Cryptomatte coverage for every pixel");
+        return v3d::type::fail("the checkpoint holds no Cryptomatte coverage for every pixel");
     }
     for (std::size_t pixel = 0; pixel < pixels_; ++pixel) {
         whole_[pixel] = 0.0;
@@ -161,10 +162,11 @@ void Coverage::restore(const film::State & state) {
             } else if (entry.layer < layers_.size()) {
                 held_[(entry.layer * pixels_) + pixel].push_back(Held { .id = entry.id, .weight = entry.weight });
             } else {
-                throw output::Refused("a checkpoint whose Cryptomatte coverage names a layer the render does not have");
+                return v3d::type::fail("the checkpoint's Cryptomatte coverage names a layer the render does not have");
             }
         }
     }
+    return {};
 }
 
 };  // namespace v3d::moya::integrate::internal

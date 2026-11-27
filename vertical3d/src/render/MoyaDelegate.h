@@ -7,6 +7,7 @@
 
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
@@ -22,6 +23,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <expected>
 #include <mutex>
 #include <optional>
 #include <stop_token>
@@ -97,6 +99,16 @@ class MoyaDelegate final : public Delegate {
      * Make the session and run its passes, on the render's thread, until the thread is stopped.
      **/
     void run(const std::stop_token& stop);
+
+    /**
+     * Take what was asked since the last pass, on the render's thread, and run the next. A caller's
+     * new showing, when there is one, replaces the one applied, and a version the checkpoints'
+     * stop ended samples on when resumed.
+     *
+     * @return whether a pass ran, or why the session cannot show the pictures or go on
+     **/
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> step(v3d::moya::integrate::Session& session, Showing& applied, const Showing* showing,
+        bool resumed);
 
     /**
      * How the session makes pictures of what a caller asked show() for.

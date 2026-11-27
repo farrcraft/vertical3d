@@ -192,7 +192,7 @@ film::Snapshot pictured(std::int32_t samples, F && build, float reach = 0.05F) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
 }
 
 /** The mean of each component of a picture's beauty, over every pixel. **/
@@ -324,7 +324,7 @@ BOOST_AUTO_TEST_CASE(moya_volume_a_fog_read_from_rib_absorbs_as_its_closed_form_
         BOOST_TEST(reader.unrecognised().empty());
     }
     CpuDevice device;
-    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
     boost::filesystem::remove(path);
     const float depth = 2.0F + static_cast<float>(kVoxel);
     const glm::vec3 expected = passedOf([&](const spectrum::SampledWavelengths & wavelengths) {

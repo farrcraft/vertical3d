@@ -130,7 +130,7 @@ struct Staged {
         made.commit();
         made.apply();
         v3d::moya::device::CpuDevice device;
-        return v3d::moya::integrate::render(device, made, {}, colour::Config(), {}, nullptr, trails);
+        return v3d::moya::integrate::render(device, made, {}, colour::Config(), {}, nullptr, trails).value();
     }
 };
 

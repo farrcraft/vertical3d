@@ -20,7 +20,8 @@ from one version of the scene to the next, and rebuilds only what the edits touc
 - **`advance()` applies, rebuilds and runs one pass.** It applies every batch committed since the
   last. At a new version it brings the structures up to it, and starts the film again at the
   first sample. It gives false once the film holds every sample the version takes, every pixel
-  has stopped, or the checkpoints' `stop` answered true.
+  has stopped, or the checkpoints' `stop` answered true. It returns why it cannot go on, as
+  `render()` does, in place of a pass.
 - **A pass never sees half a batch.** A batch committed during a pass is applied after it, so
   its samples are not in the pass. `edited()` says that a batch was committed. A pass in progress
   then stops before its next tile and is dropped, so the film holds the passes before it, and the
@@ -35,10 +36,11 @@ from one version of the scene to the next, and rebuilds only what the edits touc
   are called by one thread while no thread of the session's runs. `start()` runs passes on a
   thread of the session's, which waits for `edited()` once a version has every sample. `wait()`
   returns once that thread runs no pass and nothing was said since. `stop()` drops the pass in
-  progress and ends the thread. What the thread threw is thrown again by `wait()` and `stop()`.
+  progress and ends the thread. The failure an advance returned on the thread stops it, and
+  `wait()` and `stop()` return it. What the thread threw is thrown again by both.
 - **`render()` is a session that takes no edits.** It never applies the scene, and runs
-  `advance()` until it gives false. Its overload that takes prototypes builds one assembly over
-  them in place of the assembler.
+  `advance()` until it gives false or fails. Its overload that takes prototypes builds one
+  assembly over them in place of the assembler.
 
 Background: [ADR-0253](../adr/offline/0253-offline-a-render-is-a-session-that-takes-edits-between-passes.md)
 

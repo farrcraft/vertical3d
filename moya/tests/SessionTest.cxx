@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -24,11 +25,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <functional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <glm/vec3.hpp>
@@ -86,7 +91,7 @@ film::Snapshot fresh(const std::vector<Edit> & edits) {
     }
     made.made.apply();
     CpuDevice device;
-    return integrate::render(device, made.made, {}, colour::Config());
+    return integrate::render(device, made.made, {}, colour::Config()).value();
 }
 
 /** Whether two pictures hold the same samples and the same bytes in every channel. **/
@@ -101,7 +106,7 @@ film::Snapshot stoppedAfterOne() {
     lit(made);
     made.made.apply();
     CpuDevice device;
-    return integrate::render(device, made.made, {}, colour::Config(), { .stop = [](std::uint32_t passes) { return passes == 1U; } });
+    return integrate::render(device, made.made, {}, colour::Config(), { .stop = [](std::uint32_t passes) { return passes == 1U; } }).value();
 }
 
 /**
@@ -114,14 +119,14 @@ film::Snapshot edited(const std::vector<Edit> & edits, bool * madeFilm = nullptr
     CpuDevice device;
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST(session.passes() == 1U);
     for (const Edit & edit : edits) {
         edit(made);
         made.made.commit();
     }
     session.edited();
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     BOOST_TEST(session.version() == made.made.version());
     if (madeFilm != nullptr) {
@@ -282,7 +287,7 @@ BOOST_AUTO_TEST_CASE(moya_session_unedited_ends_where_a_render_does_test) {
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
     std::uint32_t ran = 0;
-    while (session.advance()) {
+    while (session.advance().value()) {
         ++ran;
     }
     BOOST_TEST(ran == 4U);
@@ -323,16 +328,16 @@ BOOST_AUTO_TEST_CASE(moya_session_takes_every_batch_committed_between_passes_tes
     CpuDevice device;
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     const std::uint64_t before = session.version();
     for (const Edit & edit : edits) {
         edit(made);
         made.made.commit();
     }
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST(session.version() == before + edits.size());
     BOOST_TEST(session.passes() == 1U);
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     BOOST_TEST(sameBytes(session.picture(), fresh(edits)));
 }
@@ -356,15 +361,15 @@ BOOST_AUTO_TEST_CASE(moya_session_a_commit_during_a_pass_waits_for_its_end_test)
     } };
     integrate::Session session(device, made.made, {}, config, checkpoints);
     const std::uint64_t before = made.made.version();
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST_REQUIRE(asks >= 2U);
     BOOST_TEST(session.passes() == 1U);
     BOOST_TEST(session.version() == before);
     // the first pass of the scene before the edit
     BOOST_TEST(sameBytes(session.picture(), stoppedAfterOne()));
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST(session.version() == before + 1U);
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     BOOST_TEST(sameBytes(session.picture(), fresh({ materialChanged })));
 }
@@ -391,17 +396,17 @@ BOOST_AUTO_TEST_CASE(moya_session_an_edit_drops_the_pass_in_progress_test) {
     } };
     integrate::Session session(device, made.made, {}, config, checkpoints);
     held = &session;
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     const std::uint64_t before = session.version();
     // the edit is said before the second pass, whose one tile it then drops
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST(said);
     BOOST_TEST(session.passes() == 1U);
     BOOST_TEST(session.version() == before);
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST(session.version() == before + 1U);
     BOOST_TEST(session.passes() == 1U);
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     BOOST_TEST(sameBytes(session.picture(), fresh({ materialChanged })));
 }
@@ -416,7 +421,7 @@ BOOST_AUTO_TEST_CASE(moya_session_a_build_keeps_what_its_edit_did_not_touch_test
     CpuDevice device;
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     const integrate::Built first = session.lastBuild();
     BOOST_TEST(first.geometries > 0U);
     BOOST_TEST(first.madeLights > 0U);
@@ -426,12 +431,12 @@ BOOST_AUTO_TEST_CASE(moya_session_a_build_keeps_what_its_edit_did_not_touch_test
     BOOST_TEST(first.madeFilm);
 
     const auto after = [&](const Edit & edit) {
-        while (session.advance()) {
+        while (session.advance().value()) {
         }
         edit(made);
         made.made.commit();
         session.edited();
-        BOOST_TEST_REQUIRE(session.advance());
+        BOOST_TEST_REQUIRE(session.advance().value());
         return session.lastBuild();
     };
     const integrate::Built moved = after(cameraMoved);
@@ -451,7 +456,7 @@ BOOST_AUTO_TEST_CASE(moya_session_a_build_keeps_what_its_edit_did_not_touch_test
 
     const integrate::Built filtered = after([](Staged & staged) { staged.made.set(staged.options, "filterWidth", scene::Value::floats({ 3.0F, 3.0F })); });
     BOOST_TEST(filtered.madeFilter);
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     BOOST_TEST(sameBytes(session.picture(), fresh({ cameraMoved, materialChanged, [](Staged & staged) {
         staged.made.set(staged.options, "filterWidth", scene::Value::floats({ 3.0F, 3.0F }));
@@ -477,14 +482,14 @@ BOOST_AUTO_TEST_CASE(moya_session_a_stopped_version_resumes_where_it_stopped_tes
             return !during || ++asks == 2U;
         } };
         integrate::Session session(device, made.made, {}, config, checkpoints);
-        BOOST_TEST_REQUIRE(session.advance());
-        BOOST_TEST_REQUIRE(!session.advance());
+        BOOST_TEST_REQUIRE(session.advance().value());
+        BOOST_TEST_REQUIRE(!session.advance().value());
         BOOST_TEST(session.passes() == 1U);
-        BOOST_TEST(!session.advance(), "during " << during);
+        BOOST_TEST(!session.advance().value(), "during " << during);
 
         halted = false;
         session.resume();
-        while (session.advance()) {
+        while (session.advance().value()) {
         }
         BOOST_TEST(session.passes() > 1U);
         BOOST_TEST(sameBytes(session.picture(), fresh({})), "during " << during);
@@ -513,8 +518,8 @@ BOOST_AUTO_TEST_CASE(moya_session_on_its_own_thread_takes_edits_test) {
     made.made.set(bulb, "intensity", scene::Value::number(4.0F));
     made.made.commit();
     session.edited();
-    session.wait();
-    session.stop();
+    BOOST_TEST(session.wait().has_value());
+    BOOST_TEST(session.stop().has_value());
     BOOST_TEST(session.passes() == 4U);
     BOOST_TEST(sameBytes(session.picture(), fresh({ cameraMoved, objectRemoved, lightChanged })));
 }
@@ -526,13 +531,42 @@ BOOST_AUTO_TEST_CASE(moya_session_forgets_the_removals_it_built_past_test) {
     CpuDevice device;
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     objectRemoved(made);
     made.made.commit();
     const std::uint64_t built = session.version();
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     const std::vector<scene::Change> changes = made.made.changes(built);
     BOOST_TEST(std::none_of(changes.begin(), changes.end(), [](const scene::Change & change) { return change.what == scene::Change::What::Removed; }));
+}
+
+// a session that resumes from a checkpoint it cannot read says why, from advance() on its
+// caller's thread, and from wait() and stop() on a thread of its own
+BOOST_AUTO_TEST_CASE(moya_session_a_checkpoint_it_cannot_read_is_its_failure_test) {
+    const boost::filesystem::path path = boost::filesystem::temp_directory_path() / "v3d_session_missing.exr";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(path, ignored);
+    const integrate::Checkpoints checkpoints { .path = path.string(), .resume = true };
+    const std::string want = "cannot read the checkpoint " + path.string();
+    Staged made = staged();
+    lit(made);
+    made.made.apply();
+    CpuDevice device;
+    const colour::Config config;
+    {
+        integrate::Session session(device, made.made, {}, config, checkpoints);
+        const std::expected<bool, v3d::type::Failure> advanced = session.advance();
+        BOOST_TEST_REQUIRE(!advanced.has_value());
+        BOOST_TEST(advanced.error().reason.starts_with(want), advanced.error().reason);
+    }
+    integrate::Session session(device, made.made, {}, config, checkpoints);
+    session.start();
+    const std::expected<void, v3d::type::Failure> waited = session.wait();
+    BOOST_TEST_REQUIRE(!waited.has_value());
+    BOOST_TEST(waited.error().reason.starts_with(want), waited.error().reason);
+    const std::expected<void, v3d::type::Failure> stopped = session.stop();
+    BOOST_TEST_REQUIRE(!stopped.has_value());
+    BOOST_TEST(stopped.error().reason.starts_with(want), stopped.error().reason);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -549,7 +583,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_come_before_the_last_pass_and_each_ho
     integrate::Session session(device, made.made, {}, config);
     std::vector<integrate::Picture> pictures;
     BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     std::vector<std::uint32_t> blocks;
     std::vector<std::uint32_t> samples;
@@ -589,12 +623,12 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_count_the_whole_passes_held_test) {
     BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     // two coarse passes, then passes of one, one, two and four samples
     for (std::uint32_t i = 0; i < 6U; ++i) {
-        BOOST_TEST_REQUIRE(session.advance());
+        BOOST_TEST_REQUIRE(session.advance().value());
     }
     BOOST_TEST_REQUIRE(pictures.back().samples == 8U);
     BOOST_TEST(session.passes() == 0U);
     BOOST_TEST(std::all_of(asked.begin(), asked.end(), [](std::uint32_t passes) { return passes == 0U; }));
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST_REQUIRE(pictures.back().samples == 16U);
     BOOST_TEST(session.passes() == 1U);
 }
@@ -609,7 +643,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_after_an_edit_name_the_new_version_te
     std::vector<integrate::Picture> pictures;
     BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     for (std::uint32_t i = 0; i < 4U; ++i) {
-        BOOST_TEST_REQUIRE(session.advance());
+        BOOST_TEST_REQUIRE(session.advance().value());
     }
     const std::uint64_t before = session.version();
     BOOST_TEST_REQUIRE(!pictures.empty());
@@ -619,11 +653,11 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_after_an_edit_name_the_new_version_te
     made.made.commit();
     session.edited();
     pictures.clear();
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST_REQUIRE(pictures.size() == 1U);
     BOOST_TEST(pictures.front().version == before + 1U);
     BOOST_TEST(pictures.front().block == 4U);
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     BOOST_TEST(pictures.back().version == before + 1U);
     BOOST_TEST(pictures.back().samples == 64U);
@@ -655,15 +689,15 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_an_edit_drops_a_coarse_pass_test) {
     std::vector<integrate::Picture> pictures;
     BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     const std::uint64_t before = made.made.version();
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST(said);
     BOOST_TEST(pictures.empty());
     BOOST_TEST(session.version() == before);
-    BOOST_TEST_REQUIRE(session.advance());
+    BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST_REQUIRE(pictures.size() == 1U);
     BOOST_TEST(pictures.front().version == before + 1U);
     BOOST_TEST(pictures.front().block == 4U);
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     BOOST_TEST(sameBytes(session.picture(), fresh({ materialChanged })));
 }
@@ -681,7 +715,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_end_on_a_render_that_made_none_test) 
     integrate::Session session(device, made.made, {}, config);
     std::vector<integrate::Picture> pictures;
     BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     const film::Snapshot want = fresh({ adaptive });
     BOOST_TEST(std::any_of(want.samples.begin(), want.samples.end(), [](std::uint32_t count) { return count < 64U; }));
@@ -706,7 +740,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_are_denoised_from_the_samples_set_tes
         const colour::Config config;
         integrate::Session session(device, made.made, {}, config);
         BOOST_TEST_REQUIRE(session.show(run == 0 ? every(runs[run]) : denoisedFrom(runs[run], 8U)).has_value());
-        while (session.advance()) {
+        while (session.advance().value()) {
         }
     }
     const std::vector<integrate::Picture> & raw = runs[0];
@@ -736,7 +770,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_a_denoised_picture_is_nearer_the_conv
     integrate::Session session(device, made.made, {}, config);
     std::vector<integrate::Picture> pictures;
     BOOST_TEST_REQUIRE(session.show(denoisedFrom(pictures, 4U)).has_value());
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     const auto found = std::find_if(pictures.begin(), pictures.end(), [](const integrate::Picture & each) { return each.samples == 8U; });
     BOOST_TEST_REQUIRE((found != pictures.end()));
@@ -764,7 +798,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_the_last_is_denoised_as_a_render_is_t
         integrate::Session session(device, made.made, {}, config);
         std::vector<integrate::Picture> pictures;
         BOOST_TEST_REQUIRE(session.show(denoisedFrom(pictures, 1U)).has_value());
-        while (session.advance()) {
+        while (session.advance().value()) {
         }
         const film::Snapshot want = early ? fresh({ denoising, settledEarly }) : fresh({ denoising });
         BOOST_TEST_REQUIRE(pictures.size() >= 2U);
@@ -795,7 +829,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_show_the_guides_test) {
             integrate::Pictures pictures = every(runs[run]);
             pictures.guides = run == 1;
             BOOST_TEST_REQUIRE(session.show(pictures).has_value());
-            while (session.advance()) {
+            while (session.advance().value()) {
             }
         }
         const std::vector<integrate::Picture> & plain = runs[0];
@@ -836,7 +870,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_again_shows_the_latest_as_now_asked_t
     // nothing is made before a full pass
     session.again();
     BOOST_TEST(pictures.empty());
-    while (session.advance()) {
+    while (session.advance().value()) {
     }
     BOOST_TEST_REQUIRE(!pictures.empty());
     const integrate::Picture ended = pictures.back();
@@ -854,7 +888,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_again_shows_the_latest_as_now_asked_t
     BOOST_TEST(again.samples == ended.samples);
     BOOST_TEST((again.denoised == shownAt(want, want.offset(output::denoisedOf(std::string(output::kBeauty))))));
     BOOST_TEST(!again.albedo.empty());
-    BOOST_TEST(!session.advance());
+    BOOST_TEST(!session.advance().value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -398,13 +398,17 @@ fallback, a render keeps no checkpoint.
   picture is the same, byte for byte, as that of a render that never stopped, on any thread
   count. A pixel that adaptive sampling stopped stays stopped, and the noise check before the
   next pass is made again from the same sums.
-- **A checkpoint of another scene or film is refused** with `output::Refused`, by its
-  fingerprint. The sampler's samples depend on the samples per pixel, so a render resumed to more
+- **A checkpoint of another scene or film is refused** by its fingerprint, and `render()`
+  returns why. The sampler's samples depend on the samples per pixel, so a render resumed to more
   samples than it began with is another render, and is refused too.
 - **`stop` is asked before each pass and before each tile** with the passes the film holds, one
   thread at a time. A render it answers true for before a pass stops there. One it answers true
   for during a pass lets the tiles already running end and drops the pass, so the film holds the
   passes before it. Either writes its checkpoint and returns the snapshot of what it holds.
+- **A render returns why it stopped**, as an `integrate::Rendered`, a `std::expected` of the
+  snapshot. It stops when the CPU device's library cannot be used, or when a checkpoint cannot be
+  written. It also stops when the checkpoint to resume from cannot be read, is of another scene,
+  or lacks the coverage or deep lists the render keeps.
 
 ## Profiling a render
 

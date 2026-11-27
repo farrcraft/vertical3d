@@ -173,7 +173,7 @@ film::Snapshot rendered(scene::Scene & scene) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, colour::Config());
+    return integrate::render(device, scene, {}, colour::Config()).value();
 }
 
 /**
@@ -761,7 +761,7 @@ film::Snapshot renderedGlowing(scene::Scene & scene, float luminance) {
         material.surface.emissionLuminance = luminance;
     }
     CpuDevice device;
-    return integrate::render(device, scene, prototypes, {}, colour::Config());
+    return integrate::render(device, scene, prototypes, {}, colour::Config()).value();
 }
 
 /**
@@ -1736,7 +1736,7 @@ BOOST_AUTO_TEST_CASE(moya_lights_a_malformed_ies_file_is_reported_and_the_light_
     const auto logger = boost::make_shared<v3d::log::Logger>();
     const handling::Heard heard(logger->get());
     CpuDevice device;
-    const film::Snapshot shaped = integrate::render(device, scene, logger, colour::Config());
+    const film::Snapshot shaped = integrate::render(device, scene, logger, colour::Config()).value();
     BOOST_TEST(heard.said("cannot be read"));
     const film::Snapshot plain = underProfile("", 0.2F, 1.0F, 0.5F, false);
     BOOST_TEST(film::furthest(shaped, plain).sigmas < 5.0F);

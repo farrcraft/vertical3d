@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -15,6 +16,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -58,8 +60,13 @@ class Coverage final {
     /** Gives a film's state every pixel's coverage, for a checkpoint, or none with no layer. **/
     void into(film::State & state) const;
 
-    /** Continues from the coverage a film's state holds, which a checkpoint gave it. **/
-    void restore(const film::State & state);
+    /**
+     * Continues from the coverage a film's state holds, which a checkpoint gave it.
+     *
+     * @return nothing, or why the state cannot be continued from: it holds no coverage for every
+     *         pixel, or names a layer the render does not have
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> restore(const film::State & state);
 
  private:
     std::size_t pixels_ { 0 };

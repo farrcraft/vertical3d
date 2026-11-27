@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/DeepPoint.h>
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -15,6 +16,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -54,8 +56,12 @@ class Deep final {
     /** Gives a film's state every pixel's list, for a checkpoint, or none with no lists. **/
     void into(film::State & state) const;
 
-    /** Continues from the lists a film's state holds, which a checkpoint gave it. **/
-    void restore(const film::State & state);
+    /**
+     * Continues from the lists a film's state holds, which a checkpoint gave it.
+     *
+     * @return nothing, or why the state cannot be continued from: it holds no list for every pixel
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> restore(const film::State & state);
 
  private:
     std::size_t pixels_ { 0 };

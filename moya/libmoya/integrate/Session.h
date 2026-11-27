@@ -18,6 +18,7 @@
 #include <moya/libmoya/integrate/Trails.h>
 #include <moya/libmoya/scene/Scene.h>
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -65,11 +66,7 @@ struct State;
  **/
 class Session final {
  public:
-    /**
-     * A session over a scene, which builds nothing until the first advance().
-     *
-     * @throws std::runtime_error when the CPU device's library cannot be loaded
-     **/
+    /** A session over a scene, which builds nothing until the first advance(). **/
     Session(device::CpuDevice & device, scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, const colour::Config & config,
         const Checkpoints & checkpoints = {});
 
@@ -78,7 +75,7 @@ class Session final {
     Session(Session &&) = delete;
     Session & operator=(Session &&) = delete;
 
-    /** Stops the session's thread, if it runs. **/
+    /** Stops the session's thread, if it runs, and logs why it stopped when it failed. **/
     ~Session();
 
     /**
@@ -93,10 +90,10 @@ class Session final {
      * edit or the checkpoints' stop dropped is not counted.
      *
      * @return whether a pass ran, which is false once the film holds every sample this version
-     *         takes, every pixel has stopped, or the checkpoints' stop answered true
-     * @throws what render() throws
+     *         takes, every pixel has stopped, or the checkpoints' stop answered true. Or why the
+     *         session cannot go on, as render() gives it, which leaves the film as it was
      **/
-    bool advance();
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> advance();
 
     /**
      * The film as the last pass left it, with each Cryptomatte layer's ranks and manifest, its
@@ -158,21 +155,23 @@ class Session final {
      * Waits until the session's thread runs no pass and nothing was said to be committed since.
      * Returns at once while no thread runs.
      *
-     * @throws what advance() threw on the session's thread, which stops it
+     * @return nothing, or the failure advance() returned on the session's thread, which stops it
+     * @throws what advance() threw on the session's thread
      **/
-    void wait();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> wait();
 
     /**
      * Stops the session's thread after the pass in progress, which is dropped, and waits for it.
      *
+     * @return nothing, or the failure advance() returned on the session's thread
      * @throws what advance() threw on the session's thread
      **/
-    void stop();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> stop();
 
  private:
-    friend film::Snapshot render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+    friend Rendered render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
         const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
-    friend film::Snapshot render(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
+    friend Rendered render(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
         const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile,
         Trails * trails);
 
@@ -183,11 +182,19 @@ class Session final {
     Session(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes * prototypes, const boost::shared_ptr<log::Logger> & logger,
         const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
 
-    /** Applies what was committed and, at a new version or the first, rebuilds. **/
-    void refresh();
+    /**
+     * Applies what was committed and, at a new version or the first, rebuilds.
+     *
+     * @return nothing, or why the build failed
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> refresh();
 
-    /** Brings every structure up to the scene's version, and starts the film again. **/
-    void build();
+    /**
+     * Brings every structure up to the scene's version, and starts the film again.
+     *
+     * @return nothing, or why the film could not be made, as buildFilm() gives it
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> build();
 
     /**
      * Brings the scene's structures up to its version: the hierarchies, the materials, the
@@ -195,14 +202,37 @@ class Session final {
      **/
     void buildScene(Built * record, const std::function<double()> & lap);
 
-    /** Makes the camera, the sampler and the film of the scene's version, or empties the film. **/
-    void buildFilm();
+    /**
+     * Makes the camera, the sampler and the film of the scene's version, or empties the film. The
+     * first build of a session that resumes restores the film from the checkpoint.
+     *
+     * @return nothing, or why the checkpoint cannot be resumed from
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> buildFilm();
 
     /**
      * Writes the checkpoint when the passes since it was last written are not in it, and the film
      * holds whole passes of kSamplesPerPass.
+     *
+     * @return nothing, or why the checkpoint could not be written
      **/
-    void written();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> written();
+
+    /**
+     * Ends a pass that was dropped. An edit or a stop of the thread drops a pass, and the next
+     * advance goes on. The checkpoints' stop ends the version, as close() does.
+     *
+     * @return whether the session goes on, or why the checkpoint could not be written
+     **/
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> dropped();
+
+    /**
+     * Writes the checkpoint after a pass when the interval has passed since the last write, and
+     * the film holds whole passes of kSamplesPerPass.
+     *
+     * @return nothing, or why the checkpoint could not be written
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> due(std::chrono::steady_clock::time_point now);
 
     /** Whether a pass in progress stops before its next tile. **/
     bool stopping();
@@ -210,22 +240,25 @@ class Session final {
     /**
      * Ends the version: writes the checkpoint, and makes the last picture when samples are left
      * that no picture shows, or when the last is yet to be denoised.
+     *
+     * @return nothing, or why the checkpoint could not be written
      **/
-    void close();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> close();
 
     /**
      * Runs one pass of a number of samples into the film, from the first the film lacks.
      *
-     * @return whether the pass ran to its end, which a pass that cannot stop always does
+     * @return whether the pass ran to its end, which a pass that cannot stop always does, or why
+     *         the device cannot run it
      **/
-    bool sample(std::uint32_t samples, std::uint32_t run, const std::function<bool()> & during);
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> sample(std::uint32_t samples, std::uint32_t run, const std::function<bool()> & during);
 
     /**
      * Runs the next coarse pass, into a film of its own, and makes its picture.
      *
-     * @return whether the pass ran to its end
+     * @return whether the pass ran to its end, or why the device cannot run it
      **/
-    bool coarse(const std::function<bool()> & during);
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> coarse(const std::function<bool()> & during);
 
     /**
      * Makes a picture of the film, when one is due or when forced. The last picture of a version
@@ -238,6 +271,13 @@ class Session final {
 
     /** Fills the profile and the trails, and reports the textures read. **/
     void finish();
+
+    /**
+     * Advances until no pass runs, then fills the profile and the trails as finish() does.
+     *
+     * @return the picture, or the failure that stopped an advance
+     **/
+    [[nodiscard]] Rendered rendered();
 
     /** The prototypes the structures were built from. **/
     const geometry::Prototypes & prototypes() const;

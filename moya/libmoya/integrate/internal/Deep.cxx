@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/integrate/internal/Deep.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/film/DeepPoint.h>
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -12,7 +13,6 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/integrate/internal/Names.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
-#include <moya/libmoya/output/Checkpoint.h>
 #include <moya/libmoya/output/Cryptomatte.h>
 #include <moya/libmoya/scene/Scene.h>
 
@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -172,12 +173,12 @@ void Deep::into(film::State & state) const {
     }
 }
 
-void Deep::restore(const film::State & state) {
+std::expected<void, v3d::type::Failure> Deep::restore(const film::State & state) {
     if (!wanted_) {
-        return;
+        return {};
     }
     if (state.deep.size() != pixels_) {
-        throw output::Refused("a checkpoint that holds no deep list for every pixel");
+        return v3d::type::fail("the checkpoint holds no deep list for every pixel");
     }
     for (std::size_t pixel = 0; pixel < pixels_; ++pixel) {
         lists_[pixel].clear();
@@ -190,6 +191,7 @@ void Deep::restore(const film::State & state) {
             }
         }
     }
+    return {};
 }
 
 };  // namespace v3d::moya::integrate::internal

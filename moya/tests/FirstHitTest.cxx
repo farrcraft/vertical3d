@@ -106,7 +106,7 @@ struct Squared {
         made.commit();
         made.apply();
         v3d::moya::device::CpuDevice device;
-        return integrate::render(device, made, {}, colour::Config(), {}, profile);
+        return integrate::render(device, made, {}, colour::Config(), {}, profile).value();
     }
 };
 

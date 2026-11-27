@@ -104,7 +104,7 @@ film::Snapshot sphereOf(const std::string & definition, const Inputs & inputs) {
     scene::Scene scene(scene::kinds());
     buildSphere(scene, definition, inputs);
     CpuDevice device;
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config());
+    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
 }
 
 /** Whether two colours are each within kNear of the other in every component. **/

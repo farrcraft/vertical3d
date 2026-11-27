@@ -211,23 +211,12 @@ void MoyaDelegate::run(const std::stop_token& stop) {
         }
         bool more = false;
         try {
-            // a change of what the pictures show remakes the latest picture, since a render that
-            // has finished makes no more
-            if (reshown) {
-                const bool remade = showing.denoised != applied.denoised || showing.guides != applied.guides;
-                applied = showing;
-                if (const std::expected<void, v3d::type::Failure> shown = session->show(picturesOf(applied)); !shown) {
-                    failed(shown.error().reason);
-                    return;
-                }
-                if (remade) {
-                    session->again();
-                }
+            const std::expected<bool, v3d::type::Failure> stepped = step(*session, applied, reshown ? &showing : nullptr, resumed);
+            if (!stepped) {
+                failed(stepped.error().describe());
+                return;
             }
-            if (resumed) {
-                session->resume();
-            }
-            more = session->advance();
+            more = *stepped;
         } catch (const std::exception& error) {
             failed(error.what());
             return;
@@ -255,6 +244,25 @@ void MoyaDelegate::run(const std::stop_token& stop) {
 
 /**
  **/
+std::expected<bool, v3d::type::Failure> MoyaDelegate::step(v3d::moya::integrate::Session& session, Showing& applied, const Showing* showing, bool resumed) {
+    // a change of what the pictures show remakes the latest picture, since a render that has
+    // finished makes no more
+    if (showing != nullptr) {
+        const bool remade = showing->denoised != applied.denoised || showing->guides != applied.guides;
+        applied = *showing;
+        if (const std::expected<void, v3d::type::Failure> shown = session.show(picturesOf(applied)); !shown) {
+            return std::unexpected(shown.error());
+        }
+        if (remade) {
+            session.again();
+        }
+    }
+    if (resumed) {
+        session.resume();
+    }
+    return session.advance();
+}
+
 v3d::moya::integrate::Pictures MoyaDelegate::picturesOf(const Showing& showing) {
     return { .interval = showing.interval,
         .denoised = showing.denoised,
