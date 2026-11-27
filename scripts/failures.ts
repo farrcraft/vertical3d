@@ -16,9 +16,9 @@
  *                    it are left out, because they are other paths.
  *
  * A logged-failure is reported on the return when that line is added, and otherwise on the log
- * call when that line is added. A test file is not checked, and neither is third-party code,
- * generated code or a file on the list OLD_WAY. Comments and the insides of string and
- * character literals are not read, and whether a line is code is known from the whole file.
+ * call when that line is added. A test file is not checked, and neither is third-party code or
+ * generated code. Comments and the insides of string and character literals are not read, and
+ * whether a line is code is known from the whole file.
  *
  * Both rules read text, not types. problem-out tells a parameter only by its type and its name,
  * so it misses a reason passed under another name, and reports a declaration of that shape
@@ -52,14 +52,6 @@ import { ROOT, isGenerated, isTestPath, isThirdParty } from './lib/tree.ts';
 export type Report = { path: string; number: number; rule: string; excerpt: string };
 
 const SOURCE = /\.(h|hpp|c|cc|cpp|cxx)$/;
-
-/**
- * Files that report a failure the old way on lines the branch already adds. Each moves to
- * std::expected with the rest of its library, and its entry is then removed.
- */
-const OLD_WAY = new Set([
-    'vertical3d/src/app/Scripting.cxx',
-]);
 
 const NAMES = '(?:problem|error|err|reason|why|failure|message|diagnostic)s?';
 const PROBLEM_OUT = new RegExp('(?<!\\bconst\\s+)\\bstd::string\\s*[*&]\\s*' + NAMES + '\\b', 'g');
@@ -112,7 +104,7 @@ function enclosing(code: string, offset: number): { start: number; text: string 
 
 /** Returns the reports for one C++ file, given its text and the lines the change added to it. */
 export function check(path: string, text: string, added: Added): Report[] {
-    if (OLD_WAY.has(path) || !SOURCE.test(path) || isTestPath(path) || isThirdParty(path) || isGenerated(path)) {
+    if (!SOURCE.test(path) || isTestPath(path) || isThirdParty(path) || isGenerated(path)) {
         return [];
     }
     const lines = text.split(/\r?\n/);

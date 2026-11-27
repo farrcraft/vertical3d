@@ -84,28 +84,25 @@ void Scripting::line(const std::string& source) {
 
 /**
  **/
-bool Scripting::startup(const v3d::engine::Launch& launch, const v3d::log::Logger& logger) {
+std::expected<void, v3d::type::Failure> Scripting::startup(const v3d::engine::Launch& launch, const v3d::log::Logger& logger) {
     if (std::ranges::find(launch.rest, std::string_view(SCRIPT)) == launch.rest.end()) {
-        return true;
+        return {};
     }
     const std::optional<std::string> file = launch.option(SCRIPT);
     if (!file) {
-        logger.get()->error("{} needs the script file to run", SCRIPT);
-        return false;
+        return v3d::type::fail(std::string(SCRIPT) + " needs the script file to run");
     }
     std::ifstream stream(*file, std::ios::binary);
     if (!stream) {
-        logger.get()->error("The script {} cannot be read", *file);
-        return false;
+        return v3d::type::fail("the script " + *file + " cannot be read");
     }
     const std::string source{ std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
     const std::expected<std::string, v3d::type::Failure> result = runtime_.run(source, *file);
     if (!result) {
-        logger.get()->error("The script {} stopped: {}", *file, result.error().describe());
-        return false;
+        return v3d::type::fail("the script " + *file + " stopped: " + result.error().describe());
     }
     logger.get()->info("Ran the script {}", *file);
-    return true;
+    return {};
 }
 
 /**

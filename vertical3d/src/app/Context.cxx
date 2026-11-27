@@ -137,8 +137,12 @@ void Context::show(std::string_view kind, bool windowed) const {
             return;
         }
     }
-    if (windowed && window && window(kind)) {
-        return;
+    if (windowed && window) {
+        const std::expected<void, v3d::type::Failure> opened = window(kind);
+        if (opened) {
+            return;
+        }
+        logger->get()->warn("The {} opens as a tab, since no window could be opened for it: {}", kind, opened.error().describe());
     }
     const std::size_t active = pointer ? pointer->activeArea() : 0;
     if (layout->add(active, boost::json::object{ { "kind", kind } })) {

@@ -5,6 +5,7 @@
 
 #include <api/brep/Primitives.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -17,6 +18,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -100,6 +102,13 @@ std::string read(const boost::filesystem::path& path) {
     return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
+/**
+ * The jobs a batch started, or none when it refused.
+ **/
+std::vector<v3d::editor::render::Batch::Job> started(const std::expected<std::vector<v3d::editor::render::Batch::Job>, v3d::type::Failure>& jobs) {
+    return jobs.value_or(std::vector<v3d::editor::render::Batch::Job>());
+}
+
 BOOST_FIXTURE_TEST_CASE(batch_renders_each_frame_test, Shots) {
     const Scratch scratch("frames");
     v3d::animation::Curve slide;
@@ -111,7 +120,7 @@ BOOST_FIXTURE_TEST_CASE(batch_renders_each_frame_test, Shots) {
 
     // with no scene camera, every frame is seen through the view, as a RIB file and the
     // picture moya.exe writes from it
-    const std::vector<v3d::editor::render::Batch::Job> jobs = batch.start(&scene, view, settings, scratch.path());
+    const std::vector<v3d::editor::render::Batch::Job> jobs = started(batch.start(&scene, view, settings, scratch.path()));
     BOOST_REQUIRE_EQUAL(jobs.size(), 2U);
     BOOST_CHECK_EQUAL(jobs[0].rib.filename().string(), "view.0001.rib");
     BOOST_CHECK_EQUAL(jobs[1].picture.filename().string(), "view.0002.png");
@@ -142,7 +151,7 @@ BOOST_FIXTURE_TEST_CASE(batch_each_camera_test, Shots) {
     v3d::editor::render::Batch batch(boost::make_shared<v3d::log::Logger>(), moya());
 
     // every scene camera renders every frame, each into a directory of its own
-    const std::vector<v3d::editor::render::Batch::Job> jobs = batch.start(&scene, view, settings, scratch.path());
+    const std::vector<v3d::editor::render::Batch::Job> jobs = started(batch.start(&scene, view, settings, scratch.path()));
     BOOST_REQUIRE_EQUAL(jobs.size(), 4U);
     BOOST_CHECK_EQUAL(jobs[0].rib.parent_path().filename().string(), "camera" + std::to_string(first->documentId()));
     BOOST_CHECK_EQUAL(jobs[1].rib.parent_path().filename().string(), "camera" + std::to_string(second->documentId()));
@@ -157,11 +166,26 @@ BOOST_FIXTURE_TEST_CASE(batch_cancel_test, Shots) {
     v3d::editor::render::Batch batch(boost::make_shared<v3d::log::Logger>(), moya());
 
     // a stop ends the frame being rendered and starts no other
-    BOOST_REQUIRE_EQUAL(batch.start(&scene, view, settings, scratch.path()).size(), 50U);
+    BOOST_REQUIRE_EQUAL(started(batch.start(&scene, view, settings, scratch.path())).size(), 50U);
     batch.cancel();
     const v3d::editor::render::Batch::Status status = batch.status();
     BOOST_CHECK(!status.running);
     BOOST_CHECK_LT(status.done, 50U);
+}
+
+BOOST_FIXTURE_TEST_CASE(batch_unwritable_test, Shots) {
+    const Scratch scratch("unwritable");
+    // a file where the camera's directory should be, so no frame can be written into it
+    boost::filesystem::create_directories(scratch.path());
+    std::ofstream((scratch.path() / "view").string()) << "not a directory";
+    v3d::editor::render::Batch batch(boost::make_shared<v3d::log::Logger>(), moya());
+
+    // a frame that cannot be written stops the batch before anything runs, and says which
+    const std::expected<std::vector<v3d::editor::render::Batch::Job>, v3d::type::Failure> jobs =
+        batch.start(&scene, view, settings, scratch.path());
+    BOOST_REQUIRE(!jobs);
+    BOOST_CHECK_EQUAL(jobs.error().reason, "could not write " + (scratch.path() / "view" / "view.0001.rib").string());
+    BOOST_CHECK(!batch.status().running);
 }
 
 BOOST_AUTO_TEST_CASE(batch_missing_program_test) {
@@ -172,8 +196,8 @@ BOOST_AUTO_TEST_CASE(batch_missing_program_test) {
     v3d::editor::render::Batch batch(boost::make_shared<v3d::log::Logger>(), scratch.path() / "no-such-program.exe");
 
     // a renderer that cannot be started fails each frame, and the batch still ends
-    BOOST_REQUIRE_EQUAL(batch.start(&scene, v3d::type::camera::Profile("front"), v3d::editor::scene::RenderSettings(),
-        scratch.path()).size(), 1U);
+    BOOST_REQUIRE_EQUAL(started(batch.start(&scene, v3d::type::camera::Profile("front"), v3d::editor::scene::RenderSettings(),
+        scratch.path())).size(), 1U);
     const v3d::editor::render::Batch::Status status = settle(batch);
     BOOST_CHECK(!status.running);
     BOOST_CHECK_EQUAL(status.failed, 1U);

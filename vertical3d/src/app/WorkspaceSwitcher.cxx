@@ -24,6 +24,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -240,7 +241,7 @@ void WorkspaceSwitcher::exportShown() {
                 file += ".json";
             }
             if (!v3d::asset::writeDocument(file, boost::json::value(control::Workspaces::exported(layout)))) {
-                context_->logger->get()->error("The workspace could not be written to {}", file.generic_string());
+                std::ignore = context_->refuse("The workspace could not be written to " + file.generic_string());
                 return;
             }
             context_->logger->get()->info("Exported the {} workspace to {}", shown_, file.generic_string());
@@ -257,7 +258,7 @@ void WorkspaceSwitcher::importChosen() {
             const boost::json::value file = text ? boost::json::parse(*text, error) : boost::json::value();
             const std::vector<std::string> names = !error && file.is_object() ? context_->workspaces->imported(file.as_object()) : std::vector<std::string>();
             if (names.empty()) {
-                context_->logger->get()->error("{} holds no workspace the editor can read", chosen.generic_string());
+                std::ignore = context_->refuse(chosen.generic_string() + " holds no workspace the editor can read");
                 return;
             }
             record();

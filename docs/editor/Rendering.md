@@ -83,7 +83,8 @@ file stands between the render and its picture.
   makes any more is removed. An update that changes nothing commits nothing.
 
 **A batch writes files and runs moya.exe.** `Batch` writes one RIB file per frame per camera,
-then runs `moya.exe --file <job>.rib --silent` on each in turn on a thread of its own. moya.exe
+then runs `moya.exe --file <job>.rib --silent` on each in turn on a thread of its own. A file
+that cannot be written stops the batch before anything runs, and `start()` returns which. moya.exe
 renders each by path tracing and writes the PNG the file's `Display` names. A frame is rendered
 when moya.exe ends with 0 and its PNG exists. The files stay, so a farm or another
 RenderMan renderer can render them instead. `runProgram()` in `src/render/Process.h` starts the
@@ -158,7 +159,7 @@ Background: [ADR-0256](../adr/editor/0256-editor-a-rendered-view-has-its-own-ses
 
 To show an editor, Render and Settings choose the first area's tab that holds one. When no area
 holds one, Render opens a window of its own showing a render view, and Settings adds one as a tab
-of the active area. Render adds a tab too when no window can be opened.
+of the active area. Render adds a tab too when no window can be opened, and logs why.
 
 **The render's window** is a second window of the platform's, 800 by 600 at first, holding one
 area that shows the render view. It is a window of areas as [Scene.md](Scene.md#other-windows)

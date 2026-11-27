@@ -21,6 +21,7 @@
 #include <iomanip>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -60,11 +61,11 @@ Batch::~Batch() {
 
 /**
  **/
-std::vector<Batch::Job> Batch::start(const scene::Scene* scene, const v3d::type::camera::Profile& view, const scene::RenderSettings& settings,
+std::expected<std::vector<Batch::Job>, v3d::type::Failure> Batch::start(const scene::Scene* scene, const v3d::type::camera::Profile& view, const scene::RenderSettings& settings,
     const boost::filesystem::path& directory) {
     cancel();
     if (scene == nullptr) {
-        return {};
+        throw std::invalid_argument("a batch renders a scene, and was given none");
     }
 
     // each camera is named by its document id, which no other camera of the document has
@@ -81,8 +82,7 @@ std::vector<Batch::Job> Batch::start(const scene::Scene* scene, const v3d::type:
 
     const scene::Timeline timeline = scene->timeline();
     std::vector<Job> jobs;
-    bool written = true;
-    for (int frame = timeline.start; frame <= timeline.end && written; frame++) {
+    for (int frame = timeline.start; frame <= timeline.end; frame++) {
         const scene::Evaluation evaluation = scene->evaluate(static_cast<float>(frame));
         for (const auto& [name, camera] : sources) {
             const boost::filesystem::path folder = directory / name;
@@ -91,24 +91,17 @@ std::vector<Batch::Job> Batch::start(const scene::Scene* scene, const v3d::type:
             const Job job{ .rib = folder / frameName(name, frame, ".rib"), .picture = folder / frameName(name, frame, ".png") };
             std::ofstream file(job.rib.string());
             if (!file.is_open()) {
-                logger_->get()->error("could not write {}", job.rib.string());
-                written = false;
-                break;
+                return v3d::type::fail("could not write " + job.rib.string());
             }
             // a RIB string is read with backslashes as escapes, so the picture's path is written
             // with forward slashes
             const std::expected<void, v3d::type::Failure> shot = writeShot(&file, *scene, evaluation, shotFrom(evaluation, camera, view),
                 RIBExportVisitor::Output{ .settings = settings, .file = job.picture.generic_string() });
             if (!shot) {
-                logger_->get()->error("could not write {}: {}", job.rib.string(), shot.error().describe());
-                written = false;
-                break;
+                return v3d::type::fail("could not write " + job.rib.string() + ": " + shot.error().describe());
             }
             jobs.push_back(job);
         }
-    }
-    if (!written) {
-        return {};
     }
 
     {

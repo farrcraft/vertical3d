@@ -21,6 +21,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -125,7 +126,8 @@ void ViewCommands::display(CommandTable* table, const std::string& name,
  **/
 void ViewCommands::look(const Context::Placed& at, view::ViewPort* view, const std::string& profile) const {
     if (!context_.profiles->has(profile)) {
-        context_.logger->get()->error("There is no camera profile called {}", profile);
+        // a key has no one to give the refusal to, and the notice says it
+        std::ignore = context_.refuse("there is no camera profile called " + profile);
         return;
     }
     view->through({});

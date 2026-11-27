@@ -71,14 +71,14 @@ std::vector<control::RenderView::Channel> Controller::renderChannels() const {
 
 /**
  **/
-bool Controller::openWindow(std::string_view kind) {
+std::expected<void, v3d::type::Failure> Controller::openWindow(std::string_view kind) {
     for (const Opened& opened : opened_) {
         const std::vector<view::AreaLayout::Area>& areas = opened.layout->areas();
         for (std::size_t area = 0; area < areas.size(); area++) {
             const auto found = std::ranges::find(areas[area].editors, kind, &view::AreaLayout::Editor::kind);
             if (found != areas[area].editors.end()) {
                 opened.layout->choose(area, static_cast<std::size_t>(found - areas[area].editors.begin()));
-                return true;
+                return {};
             }
         }
     }
@@ -88,16 +88,15 @@ bool Controller::openWindow(std::string_view kind) {
 
 /**
  **/
-bool Controller::openWindow(const boost::json::object& layout, const glm::ivec2& size) {
+std::expected<void, v3d::type::Failure> Controller::openWindow(const boost::json::object& layout, const glm::ivec2& size) {
     Opened opened;
     opened.layout = boost::make_shared<view::AreaLayout>(logger(), nextOpened_);
     if (!opened.layout->load(layout)) {
-        return false;
+        return v3d::type::fail("a window's layout cannot be read");
     }
     std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> added = addWindow(size);
     if (!added) {
-        logger()->get()->warn("{}, so the layout opens in no window", added.error().describe());
-        return false;
+        return std::unexpected(added.error());
     }
     opened.window = std::move(*added);
     nextOpened_ += OPENED_IDS;
@@ -127,9 +126,8 @@ bool Controller::openWindow(const boost::json::object& layout, const glm::ivec2&
     });
     if (std::expected<void, v3d::type::Failure> shown = renderer_->open(opened.window, { .ui = opened.ui, .views = opened.views, .pointer = opened.pointer });
         !shown) {
-        logger()->get()->warn("{}, so the layout opens in no window", shown.error().describe());
         removeWindow(opened.window);
-        return false;
+        return std::unexpected(shown.error());
     }
     opened.window->caption("Vertical|3D");
     opened.keys = boost::make_shared<v3d::ui::shell::Keyboard>(opened.ui, dispatcher(), opened.window);
@@ -139,7 +137,7 @@ bool Controller::openWindow(const boost::json::object& layout, const glm::ivec2&
     opened.pointer->resize(glm::vec4(0.0F, 0.0F, static_cast<float>(size.x), static_cast<float>(size.y)));
     context_.others.push_back({ .layout = opened.layout, .views = opened.views });
     opened_.push_back(opened);
-    return true;
+    return {};
 }
 
 /**
@@ -183,8 +181,14 @@ void Controller::reopenWindows(const boost::json::array& windows) {
         const auto side = [](const std::optional<int>& kept, int first) {
             return kept && *kept >= MIN_OPENED && *kept <= MAX_OPENED ? *kept : first;
         };
-        if (layout == nullptr || !openWindow(*layout, glm::ivec2(side(width, OPENED_WIDTH), side(height, OPENED_HEIGHT)))) {
-            logger()->get()->warn("A workspace's window could not be opened again");
+        if (layout == nullptr) {
+            logger()->get()->warn("A workspace's window has no layout, so it is not opened again");
+            continue;
+        }
+        // the workspace is shown without the window, so nothing waits on the reason but the log
+        if (const std::expected<void, v3d::type::Failure> opened = openWindow(*layout, glm::ivec2(side(width, OPENED_WIDTH), side(height, OPENED_HEIGHT)));
+            !opened) {
+            logger()->get()->warn("A workspace's window could not be opened again: {}", opened.error().describe());
         }
     }
 }

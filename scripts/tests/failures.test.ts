@@ -122,9 +122,9 @@ test('failures reads only the added lines, and reports a logged failure on its l
     assert.deepEqual(failures(text, [3, 6]), []);
 });
 
-test('failures leaves out tests, third-party code, the files on its list and other files', () => {
+test('failures leaves out tests, third-party code and other files', () => {
     const text = 'bool read(std::string* problem);\n';
-    for (const path of ['api/type/tests/FailureTest.cxx', 'vendor/x/a.cpp', 'out/build/x/a.h', 'moya/libmoya/light/Ies.h', 'docs/a.md']) {
+    for (const path of ['api/type/tests/FailureTest.cxx', 'vendor/x/a.cpp', 'out/build/x/a.h', 'docs/a.md']) {
         assert.deepEqual(failures(text, null, path), [], path);
     }
     assert.deepEqual(failures(text, null, 'vertical3d/src/store/Codec.h'), ['1: problem-out']);

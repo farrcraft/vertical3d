@@ -270,15 +270,16 @@ class Controller final : public v3d::engine::Engine {
     /**
      * Show an editor of a kind in a window of its own: the first an opened window holds, or a
      * new window holding it in one area.
-     * @return whether it is shown
+     * @return nothing, or why no window could be opened
      **/
-    bool openWindow(std::string_view kind);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> openWindow(std::string_view kind);
 
     /**
      * Open a window beside the editor's own, its areas laid out as a layout says.
-     * @return whether it opened
+     * @return nothing, or why it did not open: the layout cannot be read, or the platform or the
+     *         device refused the window
      **/
-    bool openWindow(const boost::json::object& layout, const glm::ivec2& size);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> openWindow(const boost::json::object& layout, const glm::ivec2& size);
 
     /**
      * @return the view a viewport editor shows, from the camera profile its state names, or null

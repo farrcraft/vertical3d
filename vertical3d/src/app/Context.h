@@ -105,7 +105,7 @@ struct Context final {
     /**
      * Show an editor of a kind: the first one an area holds. When no area holds one, it is shown
      * in a window of its own when windowed asks for one and a window can be opened, and as a new
-     * tab of the active area otherwise.
+     * tab of the active area otherwise. A window that cannot be opened is logged with the reason.
      **/
     void show(std::string_view kind, bool windowed = false) const;
 
@@ -175,9 +175,9 @@ struct Context final {
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt;
     // run after the areas change, so the views take their regions again
     std::function<void()> areasChanged;
-    // shows an editor of a kind in a window of its own, the one already open or a new one, and
-    // says whether it could
-    std::function<bool(std::string_view kind)> window;
+    // shows an editor of a kind in a window of its own, the one already open or a new one, or
+    // says why it could not
+    std::function<std::expected<void, v3d::type::Failure>(std::string_view kind)> window;
     // the windows the editor opened, as a workspace keeps them: each one's size and layout
     std::function<boost::json::array()> keptWindows;
     // closes the windows the editor opened, and opens those a workspace kept

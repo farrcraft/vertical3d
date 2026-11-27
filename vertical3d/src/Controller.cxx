@@ -216,13 +216,15 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     // editor is open, a script that stops on a problem quits it rather than leaving it open on
     // a scene the script did not finish.
     const bool asked = files_.offerRecovery([this]() {
-        if (!scripting_.startup(launch(), *logger())) {
+        // the answer comes once the editor is open, so there is no caller to return the
+        // script's failure to
+        if (const std::expected<void, v3d::type::Failure> ran = scripting_.startup(launch(), *logger()); !ran) {
+            logger()->get()->error("The editor quits: {}", ran.error().describe());
             quit();
         }
     });
-    if (!asked && !scripting_.startup(launch(), *logger())) {
-        // the scripting logs the script's own failure
-        return v3d::type::fail("the startup script did not finish");
+    if (!asked) {
+        return scripting_.startup(launch(), *logger());
     }
     return {};
 }

@@ -128,7 +128,8 @@ bool same(v3d::image::Image& one, v3d::image::Image& other) {
 boost::shared_ptr<v3d::image::Image> exported(const boost::shared_ptr<v3d::log::Logger>& logger, const v3d::editor::scene::Scene& scene,
     const v3d::type::camera::Profile& view, const v3d::editor::scene::RenderSettings& settings, const boost::filesystem::path& into) {
     v3d::editor::render::Batch batch(logger, boost::filesystem::path(V3D_MOYA));
-    const std::vector<v3d::editor::render::Batch::Job> jobs = batch.start(&scene, view, settings, into);
+    const std::vector<v3d::editor::render::Batch::Job> jobs =
+        batch.start(&scene, view, settings, into).value_or(std::vector<v3d::editor::render::Batch::Job>());
     if (jobs.size() != 1U) {
         return {};
     }

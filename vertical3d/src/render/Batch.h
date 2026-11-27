@@ -6,11 +6,13 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
+#include <expected>
 #include <mutex>
 #include <stop_token>
 #include <string>
@@ -68,10 +70,10 @@ class Batch final {
      *
      * @param view the camera to render from when the scene has none, and whose picture shape
      *        a scene camera takes
-     * @return the jobs, or none when a file could not be written, in which case nothing runs
+     * @return the jobs, or why a file could not be written, in which case nothing runs
      **/
-    std::vector<Job> start(const scene::Scene* scene, const v3d::type::camera::Profile& view, const scene::RenderSettings& settings,
-        const boost::filesystem::path& directory);
+    [[nodiscard]] std::expected<std::vector<Job>, v3d::type::Failure> start(const scene::Scene* scene, const v3d::type::camera::Profile& view,
+        const scene::RenderSettings& settings, const boost::filesystem::path& directory);
 
     /**
      * Stop the batch: end the render that is running and start no other.

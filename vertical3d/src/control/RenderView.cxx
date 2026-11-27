@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -83,11 +84,11 @@ void RenderView::stop() {
 }
 
 document::Outcome RenderView::batch(const scene::Scene* scene, const v3d::type::camera::Profile& view, const boost::filesystem::path& into) {
-    const std::vector<render::Batch::Job> jobs = batch_->start(scene, view, scene->renderSettings(), into);
-    if (jobs.empty()) {
-        return v3d::type::fail("a batch could not write its RIB files into " + into.string());
+    const std::expected<std::vector<render::Batch::Job>, v3d::type::Failure> jobs = batch_->start(scene, view, scene->renderSettings(), into);
+    if (!jobs) {
+        return v3d::type::fail("a batch " + jobs.error().reason);
     }
-    return document::Done{ .message = "rendering " + std::to_string(jobs.size()) + " frame(s) into " + into.string() };
+    return document::Done{ .message = "rendering " + std::to_string(jobs->size()) + " frame(s) into " + into.string() };
 }
 
 render::Batch::Status RenderView::batchStatus() const {

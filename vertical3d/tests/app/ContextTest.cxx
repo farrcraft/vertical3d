@@ -5,10 +5,12 @@
 
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -36,9 +38,13 @@ struct Shown {
             R"({"editors": [{"kind": "outliner"}, {"kind": "properties"}]}]}})").as_object()));
         context.layout = layout;
         context.areasChanged = [this]() { changes++; };
-        context.window = [this](std::string_view kind) {
+        context.logger = boost::make_shared<v3d::log::Logger>();
+        context.window = [this](std::string_view kind) -> std::expected<void, v3d::type::Failure> {
             asked.emplace_back(kind);
-            return windows;
+            if (!windows) {
+                return v3d::type::fail("no window can be opened");
+            }
+            return {};
         };
     }
 

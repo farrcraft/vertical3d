@@ -4,7 +4,9 @@
  */
 
 #include <api/event/Commands.h>
+#include <api/engine/Launch.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/app/EditCommands.h>
@@ -17,6 +19,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <expected>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -146,6 +149,34 @@ BOOST_FIXTURE_TEST_CASE(what_a_line_says_is_listed, Console) {
     BOOST_CHECK(typed("let n: number = 6; n * 7") == (Added{ { Journal::Kind::Typed, "let n: number = 6; n * 7" }, { Journal::Kind::Said, "42" } }));
     BOOST_CHECK(typed("enum E { A }").back() == (std::pair<Journal::Kind, std::string>{ Journal::Kind::Failed,
         "1:1 an enum cannot be erased, so a script cannot hold one. An object of constants can stand in for it" }));
+}
+
+/**
+ * A startup script that does not run to its end gives the reason to the editor, which refuses to
+ * start with it. A command line with no script runs nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_startup_script_that_stops_says_why, Console) {
+    const boost::filesystem::path file = project.parent_path() / "v3d_scripting_startup.ts";
+    std::ofstream(file.string()) << "edit.hide({ items: ['Sphere'] });";
+    v3d::engine::Launch launch;
+    BOOST_CHECK(scripting.startup(launch, *logger));
+
+    launch.rest = { "--script" };
+    const std::expected<void, v3d::type::Failure> none = scripting.startup(launch, *logger);
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, "--script needs the script file to run");
+
+    launch.rest = { "--script", (project / "missing.ts").string() };
+    const std::expected<void, v3d::type::Failure> missing = scripting.startup(launch, *logger);
+    BOOST_REQUIRE(!missing);
+    BOOST_CHECK_EQUAL(missing.error().reason, "the script " + (project / "missing.ts").string() + " cannot be read");
+
+    launch.rest = { "--script", file.string() };
+    const std::expected<void, v3d::type::Failure> stopped = scripting.startup(launch, *logger);
+    boost::system::error_code error;
+    boost::filesystem::remove(file, error);
+    BOOST_REQUIRE(!stopped);
+    BOOST_CHECK(stopped.error().reason.find("hide: there is no item called Sphere") != std::string::npos);
 }
 
 /**

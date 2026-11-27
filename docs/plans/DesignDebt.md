@@ -445,6 +445,8 @@ return values. Each part is one commit.
 * **12k. The editor's commands and scripts.** A command returns its outcome, and
   `CommandTable::run` takes it rather than reading the journal. `document::Outcome` becomes the
   error type, and a script sees a failed command as an error (EA3).
+* **12l. What the parts left.** The editor's layout reader and the api's file writers, which no
+  part above moved.
 
 **Tests:** each part adds a case that a failure's reason reaches the caller, and the case fails
 or fails to build before the part. A throw that becomes a value changes its callers' suites only
@@ -737,6 +739,24 @@ returned rather than reading the journal for a refusal (EA3). `Context::report()
 `refuse()` return the refusal they show, and `items()` returns the failure for its caller to
 report. A command with no timeline to delete keys in refuses, where it did nothing. A batch that
 cannot write its files is a refusal, where it said it was rendering no frames.
+
+The third is the scripts and the windows. `Scripting::startup()` returns why a startup script
+did not run to its end, and `start()` returns it. A script run once recovery is answered has
+no caller, so the editor logs the reason and quits. `Batch::start()` returns which file it
+could not write, and the batch's notice gives it. `openWindow()` returns why a window did not
+open, and an editor shown in a tab instead logs it. A camera profile a key names that does not
+exist, and a workspace that cannot be exported or imported, are notices, where they were only
+logged. `Scripting.cxx` is off `OLD_WAY`, which is then empty, and the gate no longer has the
+list. With them 12k is done.
+
+**12l. What the parts left.** Two failures follow no part above, and are open:
+
+* `AreaLayout::load()` and `Workspaces::load()` log why a layout cannot be read and return
+  false. They become `std::expected` with the member at fault, and the editor's workspace
+  switcher, its windows and its import report the reason.
+* `asset::writeFile()` and `writeDocument()` return a bool, so a capture, a workspace export
+  and the editor's settings writes cannot say why a file was not written. They return the
+  failure, with the file and the platform's reason.
 
 ### Step 13 — The kernel's copies
 
