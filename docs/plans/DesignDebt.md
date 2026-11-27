@@ -730,6 +730,14 @@ and say which face, corner or vertex stopped them. A merge says which of its ref
 the editor gave both. The editor's modelling commands return `command::Modelled`, the change or
 why there is none, and no longer fill a problem string.
 
+The second is the commands. `document::Outcome` is a `std::expected` of `Done`, the message
+and whether undo takes the change back, or of the failure. A command a script can run returns
+`Ran`, a `std::expected` of nothing, and `CommandTable::run()` returns what the command
+returned rather than reading the journal for a refusal (EA3). `Context::report()` and
+`refuse()` return the refusal they show, and `items()` returns the failure for its caller to
+report. A command with no timeline to delete keys in refuses, where it did nothing. A batch that
+cannot write its files is a refusal, where it said it was rendering no frames.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

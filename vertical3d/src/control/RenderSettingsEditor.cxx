@@ -6,6 +6,7 @@
 #include "RenderSettingsEditor.h"
 
 #include <api/type/Checked.h>
+#include <api/type/Failure.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
@@ -69,8 +70,8 @@ void RenderSettingsEditor::take(const State& state) const {
     const std::optional<int> samples = v3d::type::toInteger(std::round(state.samples), { .minimum = 1, .maximum = most });
     if (!width || !height || !samples) {
         if (report_) {
-            report_({ .done = false, .message = "the render settings need a width and a height of 1 to " + std::to_string(largest) +
-                " and samples of 1 to " + std::to_string(most) });
+            report_(v3d::type::fail("the render settings need a width and a height of 1 to " + std::to_string(largest) +
+                " and samples of 1 to " + std::to_string(most)));
         }
         return;
     }

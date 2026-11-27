@@ -7,6 +7,7 @@
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
@@ -24,6 +25,7 @@
 
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -36,6 +38,7 @@
 
 namespace {
 
+using v3d::editor::app::Ran;
 using v3d::editor::script::Journal;
 using v3d::editor::script::Type;
 
@@ -77,7 +80,7 @@ struct Edits : Table {
         context.selectTool = boost::make_shared<v3d::editor::tool::Select>(context.document->scene(), logger);
         context.journal = table.journal();
         v3d::editor::app::EditCommands(context).registerCommands(&table);
-        context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+        std::ignore = context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
         cube = context.document->scene()->named("Cube");
         BOOST_REQUIRE(cube);
     }
@@ -96,6 +99,13 @@ struct Edits : Table {
     boost::shared_ptr<v3d::editor::scene::item::Item> cube;
 };
 
+/**
+ * Why a command refused, or nothing when it did not.
+ **/
+std::string refusal(const Ran& ran) {
+    return ran ? std::string() : ran.error().reason;
+}
+
 BOOST_AUTO_TEST_SUITE(command_table_test)
 
 /**
@@ -104,9 +114,10 @@ BOOST_AUTO_TEST_SUITE(command_table_test)
  **/
 BOOST_FIXTURE_TEST_CASE(a_key_runs_a_command_and_lists_its_line, Table) {
     int ran = 0;
-    table.script("timeline::set", { { "items", Type::Items }, { "frame", Type::Integer } }, [&ran](v3d::editor::script::Arguments* arguments) {
+    table.script("timeline::set", { { "items", Type::Items }, { "frame", Type::Integer } }, [&ran](v3d::editor::script::Arguments* arguments) -> Ran {
         arguments->integer("frame", []() { return 24; });
         ran++;
+        return {};
     });
     BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::set")));
     BOOST_CHECK_EQUAL(ran, 1);
@@ -121,23 +132,35 @@ BOOST_FIXTURE_TEST_CASE(a_key_runs_a_command_and_lists_its_line, Table) {
  **/
 BOOST_FIXTURE_TEST_CASE(a_script_runs_a_command_with_its_arguments, Table) {
     std::optional<int> frame;
-    table.script("timeline::set", { { "frame", Type::Integer } }, [&frame](v3d::editor::script::Arguments* arguments) {
+    table.script("timeline::set", { { "frame", Type::Integer } }, [&frame](v3d::editor::script::Arguments* arguments) -> Ran {
         frame = arguments->integer("frame", []() { return 1; });
+        return {};
     });
     table.press("search::open", []() {});
 
-    BOOST_CHECK(!table.run("timeline::set", boost::json::parse(R"({"frame": 7})").as_object()));
+    BOOST_CHECK(table.run("timeline::set", boost::json::parse(R"({"frame": 7})").as_object()));
     BOOST_CHECK_EQUAL(frame.value_or(0), 7);
     BOOST_CHECK_EQUAL(after, 1);
 
     frame.reset();
-    BOOST_CHECK_EQUAL(table.run("timeline::set", boost::json::parse(R"({"frame": "7"})").as_object()).value_or(""),
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::set", boost::json::parse(R"({"frame": "7"})").as_object())),
         "timeline.set: frame is a whole number");
-    BOOST_CHECK_EQUAL(table.run("search::open", {}).value_or(""), "no command a script can run is called search.open");
-    BOOST_CHECK_EQUAL(table.run("nothing::here", {}).value_or(""), "no command a script can run is called nothing.here");
+    BOOST_CHECK_EQUAL(refusal(table.run("search::open", {})), "no command a script can run is called search.open");
+    BOOST_CHECK_EQUAL(refusal(table.run("nothing::here", {})), "no command a script can run is called nothing.here");
     BOOST_CHECK(!frame);
     BOOST_CHECK_EQUAL(after, 1);
     BOOST_CHECK(journal() == std::vector<std::string>{ "timeline.set({ frame: 7 })" });
+}
+
+/**
+ * What a command returns is what a script is told, whatever the journal lists: a refusal it
+ * did not say in a notice is still a refusal.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_command_s_refusal_is_the_script_s, Table) {
+    table.script("edit::undo", []() -> Ran { return v3d::type::fail("nothing to undo"); });
+    BOOST_CHECK_EQUAL(refusal(table.run("edit::undo", {})), "nothing to undo");
+    BOOST_CHECK(journal() == std::vector<std::string>{ "edit.undo()" });
+    BOOST_CHECK_EQUAL(after, 1);
 }
 
 /**
@@ -145,12 +168,18 @@ BOOST_FIXTURE_TEST_CASE(a_script_runs_a_command_with_its_arguments, Table) {
  **/
 BOOST_FIXTURE_TEST_CASE(a_second_script_of_a_name_is_refused, Table) {
     int first = 0;
-    table.script("edit::undo", [&first]() { first++; });
-    table.script("edit::undo", []() { BOOST_ERROR("the second handler ran"); });
+    table.script("edit::undo", [&first]() -> Ran {
+        first++;
+        return {};
+    });
+    table.script("edit::undo", []() -> Ran {
+        BOOST_ERROR("the second handler ran");
+        return {};
+    });
     table.press("edit::redo", []() {});
-    table.script("edit::redo", []() {});
+    table.script("edit::redo", []() -> Ran { return {}; });
     BOOST_CHECK(table.refused() == (std::vector<std::string>{ "edit::undo", "edit::redo" }));
-    BOOST_CHECK(!table.run("edit::undo", {}));
+    BOOST_CHECK(table.run("edit::undo", {}));
     BOOST_CHECK_EQUAL(first, 1);
     BOOST_CHECK(!table.scripted().contains("edit::redo"));
 }
@@ -168,12 +197,12 @@ BOOST_FIXTURE_TEST_CASE(set_key_takes_its_items_and_frame, Edits) {
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Done);
 
     cube->selected(false);
-    BOOST_CHECK(!table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 24})").as_object()));
+    BOOST_CHECK(table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 24})").as_object()));
     const std::vector<float> frames = context.document->scene()->keyedFrames({ cube });
     BOOST_CHECK(frames == (std::vector<float>{ 1.0F, 24.0F }));
 
     // a refusal in a notice is the run's refusal too
-    BOOST_CHECK_EQUAL(table.run("timeline::set", boost::json::parse(R"({"items": ["Sphere"]})").as_object()).value_or(""),
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::set", boost::json::parse(R"({"items": ["Sphere"]})").as_object())),
         "set key: there is no item called Sphere");
     BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "set key: there is no item called Sphere");
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Refused);
@@ -190,7 +219,7 @@ BOOST_FIXTURE_TEST_CASE(auto_key_is_listed_with_its_state, Edits) {
     const std::string line = std::string("timeline.auto_key({ on: ") + (was ? "false" : "true") + " })";
     BOOST_CHECK_EQUAL(table.journal()->entries().front().text, line);
 
-    BOOST_CHECK_EQUAL(table.run("timeline::auto_key", boost::json::parse(was ? R"({"on": false})" : R"({"on": true})").as_object()).value_or(""),
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::auto_key", boost::json::parse(was ? R"({"on": false})" : R"({"on": true})").as_object())),
         was ? "auto key is already off" : "auto key is already on");
     BOOST_CHECK_EQUAL(context.document->scene()->timeline().autoKey, !was);
 }
@@ -205,7 +234,7 @@ BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Refused);
     BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, "transform.poly.inset_face()");
 
-    BOOST_CHECK(!table.run("transform::poly::inset_face", boost::json::parse(R"({"parts": ["Cube.f[0]"]})").as_object()));
+    BOOST_CHECK(table.run("transform::poly::inset_face", boost::json::parse(R"({"parts": ["Cube.f[0]"]})").as_object()));
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Done);
     BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, R"(transform.poly.inset_face({ parts: ["Cube.f[0]"] }))");
     BOOST_CHECK(cube->selected());
@@ -216,7 +245,7 @@ BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
     BOOST_CHECK(commands.invoke(v3d::event::Event("transform::poly::extrude_face")));
     BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, R"(transform.poly.extrude_face({ parts: ["Cube.f[0]"] }))");
 
-    BOOST_CHECK_EQUAL(table.run("transform::poly::extrude_face", boost::json::parse(R"({"parts": ["Cube.f[99]"]})").as_object()).value_or(""),
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::extrude_face", boost::json::parse(R"({"parts": ["Cube.f[99]"]})").as_object())),
         "extrude face: Cube has no part 99 of the kind Cube.f[99] names");
     BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "extrude face: Cube has no part 99 of the kind Cube.f[99] names");
 }

@@ -7,6 +7,7 @@
 
 #include <api/asset/Json.h>
 #include <api/image/Image.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
@@ -83,7 +84,10 @@ void RenderView::stop() {
 
 document::Outcome RenderView::batch(const scene::Scene* scene, const v3d::type::camera::Profile& view, const boost::filesystem::path& into) {
     const std::vector<render::Batch::Job> jobs = batch_->start(scene, view, scene->renderSettings(), into);
-    return { .done = !jobs.empty(), .message = "rendering " + std::to_string(jobs.size()) + " frame(s) into " + into.string() };
+    if (jobs.empty()) {
+        return v3d::type::fail("a batch could not write its RIB files into " + into.string());
+    }
+    return document::Done{ .message = "rendering " + std::to_string(jobs.size()) + " frame(s) into " + into.string() };
 }
 
 render::Batch::Status RenderView::batchStatus() const {

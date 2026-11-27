@@ -5,17 +5,24 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <string>
 
 namespace v3d::editor::document {
 
 /**
- * What an operation did, for whoever asked for it to say.
+ * What an operation that did what it was asked says, for whoever asked for it to say.
  **/
-struct Outcome final {
-    bool done = false;    /**< whether it did what it was asked, rather than refusing **/
-    std::string message;  /**< what to tell the user, whether it changed or not **/
+struct Done final {
+    std::string message;    /**< what to tell the user **/
     bool undoable = false;  /**< whether it is a change undo takes back **/
 };
+
+/**
+ * What an operation did, or why it refused. A refusal's reason is what to tell the user.
+ **/
+using Outcome = std::expected<Done, v3d::type::Failure>;
 
 };  // namespace v3d::editor::document

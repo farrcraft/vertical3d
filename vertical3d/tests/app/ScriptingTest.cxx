@@ -21,6 +21,7 @@
 #include <ios>
 #include <iterator>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -53,7 +54,7 @@ struct Console {
         context.journal = table.journal();
         v3d::editor::app::EditCommands(context).registerCommands(&table);
         scripting.bind();
-        context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+        std::ignore = context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
         cube = context.document->scene()->named("Cube");
         BOOST_REQUIRE(cube);
     }

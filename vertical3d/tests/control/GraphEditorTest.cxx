@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <vector>
 
@@ -151,6 +152,13 @@ struct Panel {
     GraphEditor editor;
 };
 
+/**
+ * What an outcome tells the user: its message, or the reason it refused.
+ **/
+std::string said(const v3d::editor::document::Outcome& outcome) {
+    return outcome ? outcome->message : outcome.error().reason;
+}
+
 BOOST_AUTO_TEST_SUITE(graph_editor_test)
 
 /**
@@ -255,9 +263,9 @@ BOOST_AUTO_TEST_CASE(a_key_is_chosen_and_moved) {
     BOOST_CHECK_CLOSE(moved.keys()[1].value, 0.5F, 0.5F);
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 1U);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK_EQUAL(panel.reported.back().message, "edited translation.x");
+    BOOST_CHECK_EQUAL(said(panel.reported.back()), "edited translation.x");
 
-    panel.document->undo();
+    std::ignore = panel.document->undo();
     BOOST_CHECK_EQUAL(panel.curve().keys()[1].frame, 40.0F);
 
     panel.drag(panel.at(glm::vec2(30.0F, 0.9F)), panel.at(glm::vec2(30.0F, 0.9F)));

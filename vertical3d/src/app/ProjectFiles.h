@@ -51,9 +51,9 @@ class ProjectFiles final {
     /**
      * Write the document to its project. A save that fails is refused, so the user sees it and
      * a script that saved stops there.
-     * @return whether the project was written
+     * @return nothing, or why the project was not written
      **/
-    bool save() const;
+    [[nodiscard]] Ran save() const;
 
     /**
      * Choose a project to read over the document, or a name to write it under.

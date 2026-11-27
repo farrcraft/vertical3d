@@ -50,8 +50,8 @@ void Scripting::bind() {
             if (!arguments.empty() && arguments.front().is_object()) {
                 given = arguments.front().as_object();
             }
-            if (const std::optional<std::string> problem = table->run(command, given)) {
-                throw v3d::script::Refused(*problem);
+            if (const Ran ran = table->run(command, given); !ran) {
+                throw v3d::script::Refused(ran.error().reason);
             }
             return boost::json::value();
         });

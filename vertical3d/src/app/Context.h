@@ -9,9 +9,11 @@
 #include <api/engine/Settings.h>
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Prompt.h>
+#include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/control/chrome/Notices.h>
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
@@ -31,6 +33,7 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <optional>
 #include <string>
@@ -50,13 +53,15 @@ namespace v3d::editor::app {
 struct Context final {
     /**
      * Log what an operation said, show it as a notice, and list it in the journal.
+     * @return nothing, or why it refused, for a command to return
      **/
-    void report(const document::Outcome& outcome) const;
+    Ran report(const document::Outcome& outcome) const;
 
     /**
      * Log something the user asked for that could not be done, and show it as a notice.
+     * @return the refusal, for a command to return
      **/
-    void refuse(const std::string& message) const;
+    Ran refuse(const std::string& message) const;
 
     /**
      * @return the view the pointer last chose, or nothing before there is one
@@ -108,25 +113,28 @@ struct Context final {
      * Run something that needs a view's camera, with the active view's. Without an active
      * view it says why nothing happened.
      * @param what what needs it, for the log
+     * @return what it returned, or the refusal when there is no active view
      **/
-    void atView(const std::string& what, const std::function<void(const v3d::type::camera::Profile&)>& run) const;
+    Ran atView(const std::string& what, const std::function<Ran(const v3d::type::camera::Profile&)>& run) const;
 
     /**
      * Run an operation on the parts a command's "parts" names, which are selected first, as
      * script::select() does. When it names none, the operation runs on the selected parts if the
      * select mask selects the kind it works on, and they fill the parameter. Under any other
      * mask it says so and does nothing.
+     * @return nothing, or why it refused
      **/
-    void masked(script::Arguments* arguments, selection::SelectMask mask, const std::string& name,
+    Ran masked(script::Arguments* arguments, selection::SelectMask mask, const std::string& name,
         const std::function<document::Outcome()>& operation) const;
 
     /**
      * The items a command's parameter names, or the selected items when it names none, which
      * then fill it. A name no item has is refused.
-     * @param what what the command does, for the refusal
-     * @return the items, or nothing when one was refused
+     * @param what what the command does, which begins the refusal
+     * @return the items, or why one was refused, which it has not reported
      **/
-    std::optional<scene::Items> items(script::Arguments* arguments, std::string_view parameter, const std::string& what) const;
+    [[nodiscard]] std::expected<scene::Items, v3d::type::Failure> items(script::Arguments* arguments, std::string_view parameter,
+        const std::string& what) const;
 
     /**
      * The camera a render sees through, as view::shot() chooses it from the active view.

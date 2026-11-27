@@ -7,6 +7,7 @@
 
 #include <api/animation/Curve.h>
 #include <api/type/Checked.h>
+#include <api/type/Failure.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/paint/Dressing.h>
 #include <vertical3d/src/control/Outliner.h>
@@ -152,14 +153,15 @@ const std::vector<scene::FrameKey>& TimelineEditor::chosen() const noexcept {
 
 /**
  **/
-void TimelineEditor::deleteChosen() {
+document::Outcome TimelineEditor::deleteChosen() {
     const document::Outcome outcome = document_->deleteKeys(chosen_);
-    if (outcome.done) {
+    if (outcome) {
         chosen_.clear();
     }
     if (report_) {
         report_(outcome);
     }
+    return outcome;
 }
 
 /**
@@ -281,7 +283,7 @@ void TimelineEditor::fields(v3d::ui::Immediate* ui, State* state, Flow* flow) {
         const std::optional<int> start = whole(state->start);
         const std::optional<int> end = whole(state->end);
         const document::Outcome outcome = start && end ? document_->timing(timeline.rate, *start, *end)
-            : document::Outcome{ .done = false, .message = "a frame is a whole number within a million of 0" };
+            : document::Outcome(v3d::type::fail("a frame is a whole number within a million of 0"));
         if (report_) {
             report_(outcome);
         }
@@ -423,7 +425,7 @@ void TimelineEditor::follow(const v3d::ui::Immediate::Surface& surface, const Sp
     }
     if (state->drag == Drag::Move && state->offset != 0) {
         const document::Outcome outcome = document_->moveKeys(chosen_, state->offset);
-        if (outcome.done) {
+        if (outcome) {
             for (scene::FrameKey& key : chosen_) {
                 key.frame += static_cast<float>(state->offset);
             }

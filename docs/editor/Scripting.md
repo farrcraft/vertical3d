@@ -30,7 +30,8 @@ had been given.
 `CommandTable::run()` runs a command as a script does. It refuses, and runs nothing, when no
 command a script can run has the name, when an argument names no parameter, or when a value is
 not of its parameter's type. A command that runs and then cannot do what it was asked says so
-as a notice, as it does from a menu, and `run()` returns that notice's text as its refusal.
+as a notice, as it does from a menu, and returns the refusal, which `run()` returns in turn. A
+script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `PlaybackCommands` and
 `RenderCommands`, the select masks, the transform modes, and `project::save`. A command that

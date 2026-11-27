@@ -86,6 +86,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -302,7 +303,7 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     renderer_->icons(icons);
     outliner_.icons([this](const std::string& source) { return renderer_->image(source); });
     outliner_.eye([this](const boost::shared_ptr<scene::item::Item>& item) {
-        context_.report(item->shown().views ? context_.document->hide({ item }) : context_.document->show({ item }));
+        std::ignore = context_.report(item->shown().views ? context_.document->hide({ item }) : context_.document->show({ item }));
     });
     renderer_->views(context_.views);
     renderer_->scene(context_.document->scene());
@@ -333,13 +334,13 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
     uiKeys_->immediate(renderer_->immediate());
     properties_ = boost::make_shared<control::PropertiesEditor>(context_.document->history());
     context_.timeline = boost::make_shared<control::TimelineEditor>(context_.document, context_.playback,
-        [this](const document::Outcome& outcome) { context_.report(outcome); });
+        [this](const document::Outcome& outcome) { std::ignore = context_.report(outcome); });
     context_.timeline->icons([this](const std::string& source) { return renderer_->image(source); });
     context_.timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });
     console_ = boost::make_shared<control::ConsoleEditor>(table_.journal(), [this](const std::string& line) { scripting_.line(line); });
-    graph_ = boost::make_shared<control::GraphEditor>(context_.document, [this](const document::Outcome& outcome) { context_.report(outcome); });
+    graph_ = boost::make_shared<control::GraphEditor>(context_.document, [this](const document::Outcome& outcome) { std::ignore = context_.report(outcome); });
     renderSettings_ = boost::make_shared<control::RenderSettingsEditor>(context_.document,
-        [this](const document::Outcome& outcome) { context_.report(outcome); });
+        [this](const document::Outcome& outcome) { std::ignore = context_.report(outcome); });
     renderer_->panels([this](v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas) { drawPanels(layer, canvas); });
     renderer_->opened([this](v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas, std::uint32_t window) {
         drawOpened(layer, canvas, window);
@@ -752,7 +753,7 @@ void Controller::runSearch() {
     const std::optional<v3d::event::Event> command = search_->chosen();
     search_->close();
     if (command && !commands().invoke(*command)) {
-        context_.refuse("nothing runs " + command->str());
+        std::ignore = context_.refuse("nothing runs " + command->str());
     }
 }
 

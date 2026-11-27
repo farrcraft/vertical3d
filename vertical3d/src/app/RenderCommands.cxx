@@ -24,16 +24,24 @@ RenderCommands::RenderCommands(const Context& context) :
 void RenderCommands::registerCommands(CommandTable* table) const {
     const Context& context = context_;
     table->script("render::view", [&context]() {
-        context.atView("a render is seen", [&context](const v3d::type::camera::Profile&) {
+        return context.atView("a render is seen", [&context](const v3d::type::camera::Profile&) -> Ran {
             context.renderView->render(*context.document->scene(), context.shot());
             context.show(control::RenderView::KIND, true);
+            return {};
         });
     });
-    table->script("render::stop", [&context]() { context.renderView->stop(); });
-    table->script("render::settings", [&context]() { context.show(control::RenderSettingsEditor::KIND); });
+    table->script("render::stop", [&context]() -> Ran {
+        context.renderView->stop();
+        return {};
+    });
+    table->script("render::settings", [&context]() -> Ran {
+        context.show(control::RenderSettingsEditor::KIND);
+        return {};
+    });
     table->script("render::batch", [&context]() {
-        context.atView("a batch with no scene camera is seen", [&context](const v3d::type::camera::Profile&) {
-            context.report(context.renderView->batch(context.document->scene().get(), context.shot(), context.document->project()->directory() / "renders"));
+        return context.atView("a batch with no scene camera is seen", [&context](const v3d::type::camera::Profile&) {
+            return context.report(context.renderView->batch(context.document->scene().get(), context.shot(),
+                context.document->project()->directory() / "renders"));
         });
     });
 }

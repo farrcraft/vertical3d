@@ -136,7 +136,7 @@ BOOST_AUTO_TEST_CASE(samples_out_of_range_are_refused) {
     BOOST_CHECK_EQUAL(panel.settings().samples, RenderSettings().samples);
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK(!panel.reported.back().done);
+    BOOST_CHECK(!panel.reported.back().has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

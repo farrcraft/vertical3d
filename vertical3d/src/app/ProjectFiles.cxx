@@ -17,6 +17,7 @@
 #include <expected>
 #include <functional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/filesystem/path.hpp>
@@ -35,7 +36,7 @@ ProjectFiles::ProjectFiles(const Context& context, WorkspaceSwitcher* workspaces
 void ProjectFiles::registerCommands(CommandTable* table) const {
     const Context& context = context_;
     table->press("project::load", [this]() { open(); });
-    table->script("project::save", [this]() { save(); });
+    table->script("project::save", [this]() { return save(); });
     table->press("project::saveAs", [this]() { saveAs(); });
     table->press("project::chooser::pick", [&context]() { context.chooser->pick(); });
     table->press("project::chooser::accept", [&context]() { context.chooser->accept(); });
@@ -85,7 +86,7 @@ bool ProjectFiles::offerRecovery(const std::function<void()>& answered) const {
         { "Recover", [&context, after]() {
             context.transformTool->cancel();
             if (const std::expected<void, v3d::type::Failure> recovered = context.document->recover(); !recovered) {
-                context.refuse("The unsaved changes could not be recovered: " + recovered.error().describe());
+                std::ignore = context.refuse("The unsaved changes could not be recovered: " + recovered.error().describe());
             }
             after();
         } },
@@ -99,12 +100,12 @@ bool ProjectFiles::offerRecovery(const std::function<void()>& answered) const {
 
 /**
  **/
-bool ProjectFiles::save() const {
+Ran ProjectFiles::save() const {
     const std::expected<void, v3d::type::Failure> saved = context_.document->save();
     if (!saved) {
-        context_.refuse("The project could not be saved: " + saved.error().describe());
+        return context_.refuse("The project could not be saved: " + saved.error().describe());
     }
-    return saved.has_value();
+    return {};
 }
 
 /**
@@ -119,7 +120,7 @@ void ProjectFiles::open() const {
                 context_.transformTool->cancel();
                 workspaces_->record();
                 if (const std::expected<void, v3d::type::Failure> opened = context_.document->open(chosen); !opened) {
-                    context_.refuse("The project could not be opened: " + opened.error().describe());
+                    std::ignore = context_.refuse("The project could not be opened: " + opened.error().describe());
                     return;
                 }
                 workspaces_->projectChanged();
@@ -135,7 +136,7 @@ void ProjectFiles::saveAs() const {
     context_.chooser->open(v3d::ui::shell::FileChooser::Mode::Save, context_.document->project()->directory().parent_path(), {},
         [this](const boost::filesystem::path& chosen) {
             if (const std::expected<void, v3d::type::Failure> saved = context_.document->saveAs(chosen); !saved) {
-                context_.refuse("The project could not be saved: " + saved.error().describe());
+                std::ignore = context_.refuse("The project could not be saved: " + saved.error().describe());
                 return;
             }
             workspaces_->projectChanged();
@@ -147,18 +148,18 @@ void ProjectFiles::saveAs() const {
 void ProjectFiles::importScene(const std::vector<std::string>& extensions) const {
     const Context& context = context_;
     context.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, context.document->project()->directory().parent_path(), extensions,
-        [&context](const boost::filesystem::path& chosen) { context.report(context.document->importScene(chosen)); });
+        [&context](const boost::filesystem::path& chosen) { std::ignore = context.report(context.document->importScene(chosen)); });
 }
 
 /**
  **/
 void ProjectFiles::exportRib() const {
     const Context& context = context_;
-    context.atView("a scene is exported", [&context](const v3d::type::camera::Profile&) {
+    std::ignore = context.atView("a scene is exported", [&context](const v3d::type::camera::Profile&) {
         // the export goes in the project's directory, and the picture is named beside it, so
         // rendering the file writes it there
         const boost::filesystem::path& directory = context.document->project()->directory();
-        context.report(context.document->exportRib(directory / "export.rib", context.shot(), (directory / "export.png").generic_string()));
+        return context.report(context.document->exportRib(directory / "export.rib", context.shot(), (directory / "export.png").generic_string()));
     });
 }
 

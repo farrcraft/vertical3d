@@ -13,8 +13,8 @@
 #include <vertical3d/src/tool/Transform.h>
 
 #include <fstream>
-#include <optional>
 #include <string>
+#include <tuple>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -70,11 +70,11 @@ BOOST_AUTO_TEST_SUITE(project_files_test)
 BOOST_FIXTURE_TEST_CASE(a_save_that_fails_is_refused, Files) {
     // a file where the project's directory should be, so nothing can be written into it
     std::ofstream(project.string()) << "not a project";
-    context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    std::ignore = context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
 
-    const std::optional<std::string> refused = table.run("project::save", boost::json::object());
-    BOOST_REQUIRE(refused);
-    BOOST_CHECK(refused.value_or(std::string()).find(project.string()) != std::string::npos);
+    const v3d::editor::app::Ran refused = table.run("project::save", boost::json::object());
+    BOOST_REQUIRE(!refused);
+    BOOST_CHECK(refused.error().reason.find(project.string()) != std::string::npos);
     BOOST_CHECK(context.document->dirty());
 }
 
@@ -82,8 +82,8 @@ BOOST_FIXTURE_TEST_CASE(a_save_that_fails_is_refused, Files) {
  * A save that writes the project is not refused, and leaves the document saved.
  **/
 BOOST_FIXTURE_TEST_CASE(a_save_that_writes_is_not_refused, Files) {
-    context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
-    BOOST_CHECK(!table.run("project::save", boost::json::object()));
+    std::ignore = context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    BOOST_CHECK(table.run("project::save", boost::json::object()));
     BOOST_CHECK(!context.document->dirty());
 }
 
@@ -92,7 +92,7 @@ BOOST_FIXTURE_TEST_CASE(a_save_that_writes_is_not_refused, Files) {
  * on the scene the answer left, and a Recover given after it cannot replace what it did.
  **/
 BOOST_FIXTURE_TEST_CASE(what_follows_recovery_waits_for_the_answer, Files) {
-    context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    std::ignore = context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
     context.document->tick(v3d::editor::document::Document::autosaveInterval);
     BOOST_REQUIRE(context.document->recoverable());
 

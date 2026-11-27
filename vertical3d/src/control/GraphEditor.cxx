@@ -613,7 +613,7 @@ void GraphEditor::reshape(const v3d::ui::Immediate::Surface& plot, State* state)
 void GraphEditor::commit(State* state) {
     if (state->draft && chosen_ && *state->draft != state->original) {
         const document::Outcome outcome = document_->reshape(chosen_->item, chosen_->path, *state->draft);
-        if (outcome.done && state->drag == Drag::Key) {
+        if (outcome && state->drag == Drag::Key) {
             chosen_->frame = state->landing;
         }
         if (report_) {

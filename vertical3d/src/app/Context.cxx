@@ -6,8 +6,10 @@
 #include "Context.h"
 
 #include <api/event/Event.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -21,6 +23,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <optional>
 #include <string>
@@ -37,22 +40,27 @@ namespace v3d::editor::app {
 
 /**
  **/
-void Context::report(const document::Outcome& outcome) const {
-    if (!outcome.message.empty()) {
-        logger->get()->info("{}", outcome.message);
+Ran Context::report(const document::Outcome& outcome) const {
+    const std::string& message = outcome ? outcome->message : outcome.error().reason;
+    if (!message.empty()) {
+        logger->get()->info("{}", message);
         if (notices) {
-            notices->post({ .text = outcome.message, .done = outcome.done, .undoable = outcome.undoable });
+            notices->post({ .text = message, .done = outcome.has_value(), .undoable = outcome && outcome->undoable });
         }
         if (journal) {
-            journal->add(outcome.done ? script::Journal::Kind::Done : script::Journal::Kind::Refused, outcome.message);
+            journal->add(outcome ? script::Journal::Kind::Done : script::Journal::Kind::Refused, message);
         }
     }
+    if (!outcome) {
+        return std::unexpected(outcome.error());
+    }
+    return {};
 }
 
 /**
  **/
-void Context::refuse(const std::string& message) const {
-    report({ .done = false, .message = message });
+Ran Context::refuse(const std::string& message) const {
+    return report(v3d::type::fail(message));
 }
 
 /**
@@ -140,44 +148,41 @@ void Context::show(std::string_view kind, bool windowed) const {
 
 /**
  **/
-void Context::atView(const std::string& what, const std::function<void(const v3d::type::camera::Profile&)>& run) const {
+Ran Context::atView(const std::string& what, const std::function<Ran(const v3d::type::camera::Profile&)>& run) const {
     const boost::shared_ptr<view::ViewPort> view = activeView();
     if (!view || !view->camera()) {
-        refuse(what + " at a view, and there is no active view");
-        return;
+        return refuse(what + " at a view, and there is no active view");
     }
-    run(view->camera()->profile());
+    return run(view->camera()->profile());
 }
 
 /**
  **/
-void Context::masked(script::Arguments* arguments, selection::SelectMask mask, const std::string& name,
+Ran Context::masked(script::Arguments* arguments, selection::SelectMask mask, const std::string& name,
     const std::function<document::Outcome()>& operation) const {
     const boost::shared_ptr<scene::Scene> scene = document->scene();
     if (arguments->has("parts")) {
         if (const std::optional<std::string> problem = script::select(scene.get(), arguments->names("parts", {}))) {
-            refuse(name + ": " + *problem);
-            return;
+            return refuse(name + ": " + *problem);
         }
     } else {
         if (selectTool->mask() != mask) {
-            refuse(name + " needs the " + selectMaskName(mask) + " select mask");
-            return;
+            return refuse(name + " needs the " + selectMaskName(mask) + " select mask");
         }
         arguments->names("parts", [&scene]() { return script::selectedParts(*scene, scene->selection()); });
     }
-    report(operation());
+    return report(operation());
 }
 
 /**
  **/
-std::optional<scene::Items> Context::items(script::Arguments* arguments, std::string_view parameter, const std::string& what) const {
+std::expected<scene::Items, v3d::type::Failure> Context::items(script::Arguments* arguments, std::string_view parameter,
+    const std::string& what) const {
     const boost::shared_ptr<scene::Scene> scene = document->scene();
     scene::Items found;
     const std::vector<std::string> named = arguments->names(parameter, [&scene]() { return script::names(scene->selection()); });
     if (const std::optional<std::string> problem = script::resolve(*scene, named, &found)) {
-        refuse(what + ": " + *problem);
-        return std::nullopt;
+        return v3d::type::fail(what + ": " + *problem);
     }
     return found;
 }

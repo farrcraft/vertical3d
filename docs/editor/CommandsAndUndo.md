@@ -10,9 +10,10 @@ made and recorded so it can be undone, and how the mouse reaches the tools.
 them. It is in `src/document/`.
 
 **Every change a user can ask for is an operation on the document.** An operation applies
-itself, records itself in the history, and returns an `Outcome`: whether it did what it was
-asked, and a message to show. An operation that cannot run changes nothing, records nothing,
-and says why.
+itself, records itself in the history, and returns an `Outcome`. That is a `std::expected` of
+`Done`, which holds the message to show and whether undo takes the change back, or of the
+`type::Failure` whose reason says why it refused. An operation that cannot run changes nothing
+and records nothing.
 
 - **What an operation acts on is in its arguments or its name.** `group(items)` and
   `key(items, frame)` take the items. `createCamera(at, projection)` takes the view's camera
@@ -202,8 +203,10 @@ Mouse motion and window resizes reach the editor as `event::kind::MouseMotion` a
    command that acts on items, parts or a frame declares a parameter for each, and fills it from
    the context when it is left out. A handler that runs an operation passes it what it acts on,
    and reports its `Outcome`. `Context::report()` logs the message and shows it as a notice, and
-   `Context::refuse()` does the same for a request the handler turns down itself. A command for
-   a part with no class yet gets a class of its own.
+   `Context::refuse()` does the same for a request the handler turns down itself. Both return
+   the refusal, and a handler registered with `script()` returns it in turn, as `Ran`. A
+   command that cannot refuse returns nothing. A command for a part with no class yet gets a
+   class of its own.
 3. Bind it in `data/mappings.json`, add it to a menu or toolbar in `data/vgui.json`, or both,
    with the same context and name. A command on a menu can be searched for.
 4. If it describes on/off state, mark it in `syncUi()`.

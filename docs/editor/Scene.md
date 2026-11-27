@@ -720,7 +720,7 @@ with a `hairline` along its top. `StatusBar` in `src/control/chrome/` says what 
 area, 16 pixels above its edge and centred. The message starts with a capital, on a plate in the
 theme's `panel` and `border`, with a menu's shadow. A green check before it says the operation
 was done, and a red cross that it was refused. A change undo takes back, the operation's
-`Outcome::undoable`, ends with the undo key, as in "Ctrl+Z to undo", in secondary text. Undo and
+`Done::undoable`, ends with the undo key, as in "Ctrl+Z to undo", in secondary text. Undo and
 redo say the name of what they undid or redid, and a redo can itself be undone. A notice shows
 for 2.5 seconds on the ui's clock, from the first frame it is drawn, and fades in and out over
 0.15 seconds of that. A new notice replaces the one showing. `Notices` in

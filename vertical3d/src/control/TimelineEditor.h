@@ -145,9 +145,10 @@ class TimelineEditor final {
     const std::vector<scene::FrameKey>& chosen() const noexcept;
 
     /**
-     * Delete the chosen keys, and choose none.
+     * Delete the chosen keys, and choose none once they are deleted.
+     * @return what it did, which it has already reported
      **/
-    void deleteChosen();
+    document::Outcome deleteChosen();
 
  private:
     /**

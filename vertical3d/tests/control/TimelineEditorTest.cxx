@@ -21,6 +21,7 @@
 #include <cmath>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <vector>
 
@@ -167,6 +168,13 @@ struct Panel {
     TimelineEditor editor;
 };
 
+/**
+ * What an outcome tells the user: its message, or the reason it refused.
+ **/
+std::string said(const v3d::editor::document::Outcome& outcome) {
+    return outcome ? outcome->message : outcome.error().reason;
+}
+
 BOOST_AUTO_TEST_SUITE(timeline_editor_test)
 
 /**
@@ -216,7 +224,7 @@ BOOST_AUTO_TEST_CASE(a_key_is_chosen_and_moved) {
     BOOST_REQUIRE_EQUAL(panel.editor.chosen().size(), 1U);
     BOOST_CHECK_EQUAL(panel.editor.chosen()[0].frame, 30.0F);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK_EQUAL(panel.reported.back().message, "moved 1 key 10 frames later");
+    BOOST_CHECK_EQUAL(said(panel.reported.back()), "moved 1 key 10 frames later");
 
     panel.drag(panel.at("Cube", 80.0F), panel.at("Cube", 80.0F));
     BOOST_CHECK(panel.editor.chosen().empty());
@@ -233,14 +241,14 @@ BOOST_AUTO_TEST_CASE(the_chosen_keys_are_deleted) {
     BOOST_REQUIRE_EQUAL(panel.editor.chosen().size(), 1U);
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
 
-    panel.editor.deleteChosen();
+    std::ignore = panel.editor.deleteChosen();
     BOOST_CHECK(panel.keyed() == std::vector<float>({ 20.0F }));
     BOOST_CHECK(panel.editor.chosen().empty());
-    BOOST_CHECK_EQUAL(panel.reported.back().message, "deleted 1 key");
+    BOOST_CHECK_EQUAL(said(panel.reported.back()), "deleted 1 key");
 
     // with none chosen there is nothing to delete
-    panel.editor.deleteChosen();
-    BOOST_CHECK(!panel.reported.back().done);
+    std::ignore = panel.editor.deleteChosen();
+    BOOST_CHECK(!panel.reported.back().has_value());
 }
 
 /**
@@ -318,9 +326,9 @@ BOOST_AUTO_TEST_CASE(the_rate_is_chosen_from_a_menu) {
     panel.drag(choice, choice);
     BOOST_CHECK_EQUAL(panel.document->scene()->timeline().rate, 30.0F);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK(panel.reported.back().done);
+    BOOST_CHECK(panel.reported.back().has_value());
 
-    panel.document->timing(17.0F, 1, 120);
+    std::ignore = panel.document->timing(17.0F, 1, 120);
     panel.frame(Panel::hover(glm::vec2(690.0F, 490.0F)));
     BOOST_CHECK(panel.pen("17 fps"));
 }
@@ -359,7 +367,7 @@ BOOST_AUTO_TEST_CASE(the_range_is_set_when_its_drag_ends) {
     panel.drag(panel.on("Range"), panel.on("Range") + glm::vec2(30.0F, 0.0F));
     BOOST_CHECK_GT(panel.document->scene()->timeline().start, start);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK(panel.reported.back().done);
+    BOOST_CHECK(panel.reported.back().has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
