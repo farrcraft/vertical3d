@@ -15,6 +15,7 @@
 #include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/media/Collisions.h>
 #include <moya/libmoya/kernel/integrate/media/Crossings.h>
+#include <moya/libmoya/kernel/integrate/media/Flight.h>
 #include <moya/libmoya/kernel/integrate/media/Enclosure.h>
 #include <moya/libmoya/kernel/integrate/media/Glowing.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
@@ -159,14 +160,20 @@ template <geometry::Traversal T, texture::Texels X>
 MOYA_KERNEL light::LightSample drawLight(const Paths<T, X> & paths, std::uint32_t place, std::uint32_t primitive, const glm::vec3 & from, float time,
     const glm::vec2 & u, const glm::vec2 & more) {  // NOLINT(bugprone-easily-swappable-parameters)
     const light::Light & chosen = paths.lights.lights[place];
-    if (chosen.shape == light::Shape::Volume) {
-        return media::glowingSample(paths, place, primitive, from, time, u, more);
-    }
-    if (chosen.shape == light::Shape::Dome) {
-        return light::domeSample(paths.lights, place, paths.lights.placement(place, time), from, u, paths.settings.strategy == Strategy::Mis);
-    }
-    if (chosen.shape != light::Shape::Mesh) {
-        return light::sample(chosen, paths.lights.placement(place, time), from, u);
+    switch (chosen.shape) {
+        case light::Shape::Volume:
+            return media::glowingSample(paths, place, primitive, from, time, u, more);
+        case light::Shape::Dome:
+            return light::domeSample(paths.lights, place, paths.lights.placement(place, time), from, u, paths.settings.strategy == Strategy::Mis);
+        case light::Shape::Rect:
+        case light::Shape::Disk:
+        case light::Shape::Sphere:
+        case light::Shape::Cylinder:
+        case light::Shape::Point:
+        case light::Shape::Distant:
+            return light::sample(chosen, paths.lights.placement(place, time), from, u);
+        case light::Shape::Mesh:
+            break;
     }
     glm::vec3 corners[3];
     glm::vec3 normal { 0.0F };
@@ -188,14 +195,20 @@ template <geometry::Traversal T, texture::Texels X>
 MOYA_KERNEL float lightDensity(const Paths<T, X> & paths, std::uint32_t place, std::uint32_t primitive, const glm::vec3 & from, const glm::vec3 & met,
     float time) {  // NOLINT(bugprone-easily-swappable-parameters)
     const light::Light & light = paths.lights.lights[place];
-    if (light.shape == light::Shape::Volume) {
-        return media::glowingDensity(paths, place, primitive, from, met, time);
-    }
-    if (light.shape == light::Shape::Dome) {
-        return light::domeDensity(paths.lights, place, paths.lights.placement(place, time), glm::normalize(met - from), true);
-    }
-    if (light.shape != light::Shape::Mesh) {
-        return light::density(light, paths.lights.placement(place, time), from, met);
+    switch (light.shape) {
+        case light::Shape::Volume:
+            return media::glowingDensity(paths, place, primitive, from, met, time);
+        case light::Shape::Dome:
+            return light::domeDensity(paths.lights, place, paths.lights.placement(place, time), glm::normalize(met - from), true);
+        case light::Shape::Rect:
+        case light::Shape::Disk:
+        case light::Shape::Sphere:
+        case light::Shape::Cylinder:
+        case light::Shape::Point:
+        case light::Shape::Distant:
+            return light::density(light, paths.lights.placement(place, time), from, met);
+        case light::Shape::Mesh:
+            break;
     }
     glm::vec3 corners[3];
     glm::vec3 normal { 0.0F };
@@ -212,16 +225,22 @@ template <geometry::Traversal T, texture::Texels X>
 MOYA_KERNEL spectrum::SampledSpectrum arrivingFrom(const Paths<T, X> & paths, std::uint32_t place, float time, const glm::vec3 & from,
     const light::LightSample & drawn, const spectrum::SampledWavelengths & wavelengths) {
     const light::Light & chosen = paths.lights.lights[place];
-    if (chosen.shape == light::Shape::Mesh) {
-        return light::glow(chosen, paths.table, wavelengths);
-    }
-    if (chosen.shape == light::Shape::Volume) {
-        return media::glowingEmission(paths, place, drawn.point, time, wavelengths);
+    switch (chosen.shape) {
+        case light::Shape::Mesh:
+            return light::glow(chosen, paths.table, wavelengths);
+        case light::Shape::Volume:
+            return media::glowingEmission(paths, place, drawn.point, time, wavelengths);
+        case light::Shape::Dome:
+            return light::domeRadiance(paths.lights, place, paths.lights.placement(place, time), drawn.incoming, paths.table, wavelengths);
+        case light::Shape::Rect:
+        case light::Shape::Disk:
+        case light::Shape::Sphere:
+        case light::Shape::Cylinder:
+        case light::Shape::Point:
+        case light::Shape::Distant:
+            break;
     }
     const glm::mat4 toWorld = paths.lights.placement(place, time);
-    if (chosen.shape == light::Shape::Dome) {
-        return light::domeRadiance(paths.lights, place, toWorld, drawn.incoming, paths.table, wavelengths);
-    }
     return light::arriving(chosen, toWorld, from, drawn.point, drawn.incoming, paths.lights.tint(place, toWorld, drawn.point), paths.table, wavelengths) *
         paths.lights.shaping(place, toWorld, -drawn.incoming);
 }
@@ -297,7 +316,6 @@ MOYA_KERNEL bool passVolumes(const Paths<T, X> & paths, const PathState & state,
     const std::uint32_t sample = MOYA_PATH(state, sample);
     const std::uint32_t bounce = MOYA_PATH(state, bounces);
     const int chosen = media::trackedOf(pixel, sample);
-    const float length = glm::length(shadow.direction);
     const auto weigh = [&](const spectrum::SampledSpectrum & value, const spectrum::SampledSpectrum & density) {
         const float average = media::lighten(shadowed, density);
         if (!(average > 0.0F)) {
@@ -307,35 +325,20 @@ MOYA_KERNEL bool passVolumes(const Paths<T, X> & paths, const PathState & state,
         tracked *= value / average;
         return !out.through.black();
     };
-    spectrum::SampledSpectrum passed(1.0F);
-    float t = shadow.start;
-    for (std::uint32_t step = 0; step < media::kMostCollisions; ++step) {
-        spectrum::SampledSpectrum majorant;
-        const float next = std::fmin(media::advanceTo(paths, crossings, t, wavelengths, shadow.time, majorant), to);
-        float flight = std::numeric_limits<float>::infinity();
-        if (majorant[chosen] > 0.0F) {
-            flight = volume::freeFlight(majorant[chosen], media::collisionDraw(pixel, sample, bounce, collisions).x) / length;
-            ++collisions;
-        }
-        if (!(t + flight < next)) {
-            passed *= volume::transmittance(majorant, (next - t) * length);
-            t = next;
-            if (t < to) {
-                continue;
-            }
-            ending = majorant;
-            return weigh(passed, passed);
-        }
-        passed *= volume::transmittance(majorant, flight * length);
-        t += flight;
+    const auto draw = [&pixel, sample, bounce, &collisions]() { return media::collisionDraw(pixel, sample, bounce, collisions++); };
+    media::Flight flight { .t = shadow.start, .end = to, .length = glm::length(shadow.direction), .tracked = chosen };
+    while (flight.fly(paths, crossings, wavelengths, shadow.time, draw)) {
         volume::Coefficients here;
-        media::joinCrossed(paths, crossings, t, wavelengths, shadow.time, here);
-        if (!weigh(passed * media::leftOf(majorant, here.extinction()), passed * majorant)) {
+        media::joinCrossed(paths, crossings, flight.t, wavelengths, shadow.time, here);
+        if (!weigh(flight.passed * media::leftOf(flight.majorant, here.extinction()), flight.passed * flight.majorant)) {
             return false;
         }
-        passed = spectrum::SampledSpectrum(1.0F);
     }
-    return false;
+    if (!flight.reached) {
+        return false;
+    }
+    ending = flight.majorant;
+    return weigh(flight.passed, flight.passed);
 }
 
 /**

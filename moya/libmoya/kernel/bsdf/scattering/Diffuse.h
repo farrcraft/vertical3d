@@ -5,7 +5,14 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Drawn.h>
+#include <moya/libmoya/kernel/bsdf/Lobe.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/sample/Warp.h>
+#include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
 #include <cmath>
 
@@ -13,9 +20,6 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::kernel::bsdf::scattering {
-
-/** One over pi. **/
-inline constexpr float kInversePi = 0.318309886F;
 
 /**
  * Lambert's diffuse reflection, in a frame whose z is the shading normal. It reflects into the
@@ -39,28 +43,34 @@ struct Diffuse {
      * and lifted onto the hemisphere.
      **/
     MOYA_KERNEL static glm::vec3 sample(const glm::vec3 & outgoing, const glm::vec2 & u) {
-        const glm::vec2 disk = concentric(u);
+        const glm::vec2 disk = sample::concentric(u);
         const float lift = std::sqrt(std::fmax(0.0F, 1.0F - (disk.x * disk.x) - (disk.y * disk.y)));
         return glm::vec3 { disk.x, disk.y, outgoing.z < 0.0F ? -lift : lift };
     }
 
-    /** A point of the unit disk from one of the unit square, keeping areas in proportion. **/
-    MOYA_KERNEL static glm::vec2 concentric(const glm::vec2 & u) {
-        constexpr float kQuarterPi = 0.785398163F;
-        const glm::vec2 centred = (u * 2.0F) - 1.0F;
-        if (centred.x == 0.0F && centred.y == 0.0F) {
-            return glm::vec2 { 0.0F };
-        }
-        float radius = 0.0F;
-        float angle = 0.0F;
-        if (std::fabs(centred.x) > std::fabs(centred.y)) {
-            radius = centred.x;
-            angle = kQuarterPi * (centred.y / centred.x);
-        } else {
-            radius = centred.y;
-            angle = (2.0F * kQuarterPi) - (kQuarterPi * (centred.x / centred.y));
-        }
-        return glm::vec2 { radius * std::cos(angle), radius * std::sin(angle) };
+    /** The value for two directions, before the closure's weight. **/
+    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & /*closure*/, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return spectrum::SampledSpectrum(evaluate(outgoing, incoming));
+    }
+
+    /** The density sample() draws incoming with, for outgoing. **/
+    MOYA_KERNEL static float density(const Closure & /*closure*/, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return density(outgoing, incoming);
+    }
+
+    /** A direction light comes in from, on outgoing's side, drawn by the cosine. **/
+    MOYA_KERNEL static Drawn sample(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec2 & u, float /*choice*/) {
+        return Drawn { sample(outgoing, u), closure.lobe(false) };
+    }
+
+    /** The kind of bounce between two directions. **/
+    MOYA_KERNEL static Lobe lobe(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return closure.lobe(outgoing.z * incoming.z < 0.0F);
+    }
+
+    /** What it reflects at each wavelength, by which a BSDF estimates its albedo: all of it. **/
+    MOYA_KERNEL static spectrum::SampledSpectrum reflects(const Closure & /*closure*/, const Shared & /*shared*/) {
+        return spectrum::SampledSpectrum(1.0F);
     }
 };
 

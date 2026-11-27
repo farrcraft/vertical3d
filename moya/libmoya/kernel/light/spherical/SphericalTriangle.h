@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/light/LightSample.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -36,7 +37,7 @@ MOYA_KERNEL inline float angleBetween(const glm::vec3 & first, const glm::vec3 &
         return std::asin(sine > 1.0F ? 1.0F : sine);
     };
     if (glm::dot(first, second) < 0.0F) {
-        return kHalfTurn - (2.0F * halfAngle(0.5F * glm::length(first + second)));
+        return kPi - (2.0F * halfAngle(0.5F * glm::length(first + second)));
     }
     return 2.0F * halfAngle(0.5F * glm::length(second - first));
 }
@@ -91,7 +92,7 @@ MOYA_KERNEL inline glm::vec3 arvo(const glm::vec3 & first, const glm::vec3 & sec
     const float beta = angleBetween(acrossBc, -acrossAb);
     const float gamma = angleBetween(acrossCa, -acrossBc);
     // the area swept, plus half a turn
-    const float swept = kHalfTurn + (u.x * (alpha + beta + gamma - kHalfTurn));
+    const float swept = kPi + (u.x * (alpha + beta + gamma - kPi));
     const float cosAlpha = std::cos(alpha);
     const float sinAlpha = std::sin(alpha);
     const float sinPhi = (std::sin(swept) * cosAlpha) - (std::cos(swept) * sinAlpha);

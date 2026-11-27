@@ -4,9 +4,9 @@
  */
 
 #include <moya/libmoya/colour/RgbTables.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>
 #include <moya/libmoya/kernel/bsdf/scattering/F82.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/bsdf/Layering.h>
@@ -113,7 +113,7 @@ BOOST_AUTO_TEST_CASE(moya_layering_a_smooth_oren_nayar_lobe_is_lamberts_test) {
     for (int i = 0; i < 100; ++i) {
         const glm::vec3 one = towards(0.05F + (0.95F * next(seed)), 6.2831853F * next(seed));
         const glm::vec3 other = towards(0.05F + (0.95F * next(seed)), 6.2831853F * next(seed));
-        BOOST_TEST(lobe.evaluate(one, other)[0] == 0.6F * bsdf::scattering::kInversePi, boost::test_tools::tolerance(1.0e-5F));
+        BOOST_TEST(lobe.evaluate(one, other)[0] == 0.6F * kernel::kInversePi, boost::test_tools::tolerance(1.0e-5F));
     }
     BOOST_TEST(bsdf::scattering::OrenNayar::albedo(0.4F, 0.0F) == 1.0F, boost::test_tools::tolerance(1.0e-6F));
 }

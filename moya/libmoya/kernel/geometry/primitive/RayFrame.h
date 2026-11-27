@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/sample/Warp.h>
 
 #include <cmath>
 
@@ -39,11 +40,7 @@ struct RayFrame {
         out.origin = ray.origin;
         out.length = length;
         out.z = ray.direction / length;
-        const float sign = std::copysign(1.0F, out.z.z);
-        const float scale = -1.0F / (sign + out.z.z);
-        const float skew = out.z.x * out.z.y * scale;
-        out.x = glm::vec3 { 1.0F + (sign * out.z.x * out.z.x * scale), sign * skew, -sign * out.z.x };
-        out.y = glm::vec3 { skew, sign + (out.z.y * out.z.y * scale), -out.z.y };
+        sample::basisAround(out.z, out.x, out.y);
         return out;
     }
 

@@ -149,4 +149,9 @@ MOYA_KERNEL inline glm::vec3 toXyz(const SampledSpectrum & spectrum, [[maybe_unu
 #endif
 }
 
+/** One sample's estimate of a spectrum's ACEScg colour, from its XYZ as toXyz() gives it. **/
+MOYA_KERNEL inline glm::vec3 toAcescg(const SampledSpectrum & spectrum, const SampledWavelengths & wavelengths) {
+    return acescgFromXyz(toXyz(spectrum, wavelengths));
+}
+
 };  // namespace v3d::moya::kernel::spectrum

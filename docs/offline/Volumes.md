@@ -126,6 +126,10 @@ them on the device beside the NanoVDB buffer of each grid they read.
   grid's most. A program that reads anything but its fields and constants, such as a position or
   an image, cannot be bounded that way. Its volume takes that majorant over the whole volume, with
   the walked field at its grid's most too. A node's most counts its active values alone.
+- **A ray flies through media from one collision to the next**, `media::Flight`. Its majorant is
+  a homogeneous medium's extinction and the sum of each crossed volume's bound over the cell the
+  ray is in. A distance is drawn against the majorant at the tracked wavelength, and drawn again
+  wherever the majorant changes. A tracked path and a shadow ray both fly this way.
 - **A path crossing volumes is tracked by null scattering**, `trackCrossed()`. The majorant is the
   homogeneous medium's extinction and the sum of each crossed volume's over the cell the ray is
   in, and a distance is drawn again wherever it changes. At a collision the coefficients of every

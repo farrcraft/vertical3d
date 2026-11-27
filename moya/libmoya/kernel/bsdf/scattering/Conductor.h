@@ -7,8 +7,15 @@
 
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Drawn.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Mirror.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
+#include <moya/libmoya/kernel/bsdf/Lobe.h>
+#include <moya/libmoya/kernel/bsdf/Singular.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
@@ -37,34 +44,33 @@ namespace v3d::moya::kernel::bsdf::scattering {
  **/
 struct Conductor {
     /** The value for two directions, before the closure's weight. **/
-    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, const Albedos & albedos, const spectrum::SampledWavelengths & wavelengths,
-        glm::vec3 outgoing, glm::vec3 incoming) {
+    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming) {
         if (!(outgoing.z * incoming.z > 0.0F)) {
             return spectrum::SampledSpectrum(0.0F);
         }
-        upward(outgoing, incoming);
+        Compensation::upward(outgoing, incoming);
         const Ggx ggx { closure.alpha };
         const glm::vec3 normal = glm::normalize(outgoing + incoming);
-        return (reflectance(closure, glm::dot(outgoing, normal), wavelengths) * ggx.reflected(outgoing, incoming)) +
-            compensation(closure, albedos, outgoing.z, incoming.z);
+        return (reflectance(closure, glm::dot(outgoing, normal), shared.wavelengths) * ggx.reflected(outgoing, incoming)) +
+            compensation(closure, shared.albedos, outgoing.z, incoming.z);
     }
 
     /** The density sample() draws incoming with, for outgoing. **/
-    MOYA_KERNEL static float density(const Closure & closure, const Albedos & albedos, glm::vec3 outgoing, glm::vec3 incoming) {
+    MOYA_KERNEL static float density(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming) {
         if (!(outgoing.z * incoming.z > 0.0F)) {
             return 0.0F;
         }
-        upward(outgoing, incoming);
+        Compensation::upward(outgoing, incoming);
         const Ggx ggx { closure.alpha };
-        const float single = share(closure, albedos, outgoing.z);
+        const float single = Compensation::share(shared.albedos, Compensation::alphaOf(closure.alpha), outgoing.z);
         return (single * ggx.reflectedDensity(outgoing, incoming)) + ((1.0F - single) * incoming.z * kInversePi);
     }
 
     /** A direction light comes in from, on outgoing's side, drawn from two random numbers. **/
-    MOYA_KERNEL static glm::vec3 sample(const Closure & closure, const Albedos & albedos, const glm::vec3 & outgoing, const glm::vec2 & u) {
+    MOYA_KERNEL static Drawn sample(const Closure & closure, const Shared & shared, const glm::vec3 & outgoing, const glm::vec2 & u, float /*choice*/) {
         const float side = outgoing.z < 0.0F ? -1.0F : 1.0F;
         const glm::vec3 up { outgoing.x, outgoing.y, outgoing.z * side };
-        const float single = share(closure, albedos, up.z);
+        const float single = Compensation::share(shared.albedos, Compensation::alphaOf(closure.alpha), up.z);
         glm::vec3 out { 0.0F };
         if (u.x < single) {
             const Ggx ggx { closure.alpha };
@@ -73,12 +79,25 @@ struct Conductor {
         } else {
             out = Diffuse::sample(up, glm::vec2 { (u.x - single) / (1.0F - single), u.y });
         }
-        return glm::vec3 { out.x, out.y, out.z * side };
+        return Drawn { glm::vec3 { out.x, out.y, out.z * side }, closure.lobe(false) };
     }
 
-    /** What a smooth conductor reflects along the mirror direction of outgoing. **/
-    MOYA_KERNEL static spectrum::SampledSpectrum mirrored(const Closure & closure, const spectrum::SampledWavelengths & wavelengths, const glm::vec3 & outgoing) {
-        return reflectance(closure, std::fabs(outgoing.z), wavelengths);
+    /** What a smooth conductor reflects of outgoing, along its mirror direction. **/
+    MOYA_KERNEL static Singular scatter(const Closure & closure, const Shared & shared, const glm::vec3 & outgoing, float /*choice*/) {
+        Singular out;
+        out.direction = Mirror::sample(outgoing);
+        out.value = reflectance(closure, std::fabs(outgoing.z), shared.wavelengths);
+        return out;
+    }
+
+    /** The kind of bounce between two directions. **/
+    MOYA_KERNEL static Lobe lobe(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return closure.lobe(outgoing.z * incoming.z < 0.0F);
+    }
+
+    /** What it reflects at each wavelength, its Fresnel factor's mean. **/
+    MOYA_KERNEL static spectrum::SampledSpectrum reflects(const Closure & closure, const Shared & /*shared*/) {
+        return closure.fresnel.average();
     }
 
     /**
@@ -95,41 +114,20 @@ struct Conductor {
         return bare + ((filmed - bare) * closure.filmWeight);
     }
 
-    /** The alpha the table is read at for a closure's two: their geometric mean. **/
-    MOYA_KERNEL static float shared(const Closure & closure) {
-        return std::sqrt(closure.alpha.x * closure.alpha.y);
-    }
-
     /** The compensation's value for two cosines above the surface. **/
     MOYA_KERNEL static spectrum::SampledSpectrum compensation(const Closure & closure, const Albedos & albedos, float outgoing, float incoming) {
-        const float alpha = shared(closure);
-        const float mean = albedos.averageAt(alpha);
-        if (!(mean < 1.0F)) {
+        const float alpha = Compensation::alphaOf(closure.alpha);
+        const float shape = Compensation::shape(albedos, alpha, outgoing, incoming);
+        if (!(shape > 0.0F)) {
             return spectrum::SampledSpectrum(0.0F);
         }
-        const float shape = (1.0F - albedos.at(outgoing, alpha)) * (1.0F - albedos.at(incoming, alpha)) * kInversePi / (1.0F - mean);
-        // light that leaves the first microfacet meets more, each time by the Fresnel factor's
-        // mean, and each bounce after the first escapes with the mean albedo
+        const float mean = albedos.averageAt(alpha);
         const spectrum::SampledSpectrum fresnel = closure.fresnel.average();
         spectrum::SampledSpectrum out;
         for (int i = 0; i < spectrum::kSamples; ++i) {
-            out[i] = shape * fresnel[i] * fresnel[i] * mean / (1.0F - (fresnel[i] * (1.0F - mean)));
+            out[i] = shape * Compensation::bounced(fresnel[i], mean);
         }
         return out;
-    }
-
- private:
-    /** Turns two directions on one side to face up. **/
-    MOYA_KERNEL static void upward(glm::vec3 & outgoing, glm::vec3 & incoming) {
-        if (outgoing.z < 0.0F) {
-            outgoing.z = -outgoing.z;
-            incoming.z = -incoming.z;
-        }
-    }
-
-    /** The chance a sample draws a visible normal: outgoing's albedo, from zero to one. **/
-    MOYA_KERNEL static float share(const Closure & closure, const Albedos & albedos, float outgoing) {
-        return std::fmin(std::fmax(albedos.at(outgoing, shared(closure)), 0.0F), 1.0F);
     }
 };
 

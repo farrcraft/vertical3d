@@ -7,10 +7,15 @@
 
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Drawn.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
+#include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Singular.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
@@ -55,20 +60,21 @@ inline constexpr float kLeastLoss = 1.0e-5F;
  **/
 struct Dielectric {
     /** The value for two directions, before the closure's weight. **/
-    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, const Albedos & albedos, glm::vec3 outgoing, glm::vec3 incoming) {
-        const bool inside = upward(outgoing, incoming);
+    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming) {
+        const Albedos & albedos = shared.albedos;
+        const bool inside = Compensation::upward(outgoing, incoming);
         if (!(outgoing.z > 0.0F) || incoming.z == 0.0F) {
             return spectrum::SampledSpectrum(0.0F);
         }
         const Ggx ggx { closure.alpha };
-        const float alpha = shared(closure);
+        const float alpha = Compensation::alphaOf(closure.alpha);
         if (closure.thin) {
             const bool crossed = incoming.z < 0.0F;
             const glm::vec3 mirrored { incoming.x, incoming.y, std::fabs(incoming.z) };
             const float reflected = Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), index(closure));
             const float share = crossed ? 1.0F - albedos.slabAt(index(closure)) : albedos.slabAt(index(closure));
             const float value = ((crossed ? 1.0F - reflected : reflected) * ggx.reflected(outgoing, mirrored)) +
-                (share * slabCompensation(albedos, alpha, outgoing.z, mirrored.z));
+                (share * Compensation::shape(albedos, alpha, outgoing.z, mirrored.z));
             return (crossed ? closure.transmitted : closure.colour) * value;
         }
         const float eta = inside ? 1.0F / index(closure) : index(closure);
@@ -90,8 +96,9 @@ struct Dielectric {
     }
 
     /** The density sample() draws incoming with, for outgoing. **/
-    MOYA_KERNEL static float density(const Closure & closure, const Albedos & albedos, glm::vec3 outgoing, glm::vec3 incoming) {
-        const bool inside = upward(outgoing, incoming);
+    MOYA_KERNEL static float density(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming) {
+        const Albedos & albedos = shared.albedos;
+        const bool inside = Compensation::upward(outgoing, incoming);
         if (!(outgoing.z > 0.0F) || incoming.z == 0.0F) {
             return 0.0F;
         }
@@ -100,7 +107,7 @@ struct Dielectric {
         if (closure.thin) {
             const bool crossed = incoming.z < 0.0F;
             const glm::vec3 mirrored { incoming.x, incoming.y, std::fabs(incoming.z) };
-            const float single = slabShare(albedos, shared(closure), outgoing.z);
+            const float single = Compensation::share(albedos, Compensation::alphaOf(closure.alpha), outgoing.z);
             const float reflected = Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), index(closure));
             const float side = crossed ? 1.0F - albedos.slabAt(index(closure)) : albedos.slabAt(index(closure));
             return (single * (crossed ? 1.0F - reflected : reflected) * ggx.reflectedDensity(outgoing, mirrored)) + ((1.0F - single) * side * cosine);
@@ -127,7 +134,8 @@ struct Dielectric {
      * side. A zero direction is no sample: a microfacet's reflection that falls below the surface,
      * or its refraction that comes out above it.
      **/
-    MOYA_KERNEL static glm::vec3 sample(const Closure & closure, const Albedos & albedos, const glm::vec3 & outgoing, const glm::vec2 & u, float choice) {
+    MOYA_KERNEL static Drawn sample(const Closure & closure, const Shared & shared, const glm::vec3 & outgoing, const glm::vec2 & u, float choice) {
+        const Albedos & albedos = shared.albedos;
         const bool inside = outgoing.z < 0.0F;
         const float side = inside ? -1.0F : 1.0F;
         const glm::vec3 up { outgoing.x, outgoing.y, outgoing.z * side };
@@ -136,7 +144,7 @@ struct Dielectric {
         float crosses = 0.0F;
         float eta = index(closure);
         if (closure.thin) {
-            single = slabShare(albedos, shared(closure), up.z);
+            single = Compensation::share(albedos, Compensation::alphaOf(closure.alpha), up.z);
             crosses = 1.0F - albedos.slabAt(index(closure));
         } else {
             const Lost lost = lostOf(closure, albedos, up.z, inside);
@@ -153,10 +161,10 @@ struct Dielectric {
             const bool crossed = !(choice < reflected);
             if (crossed && !closure.thin) {
                 if (!Fresnel::refract(up, normal, eta, out) || !(out.z < 0.0F)) {
-                    return glm::vec3 { 0.0F };
+                    return Drawn {};
                 }
             } else if (!(out.z > 0.0F)) {
-                return glm::vec3 { 0.0F };
+                return Drawn {};
             } else if (crossed) {
                 out.z = -out.z;
             }
@@ -166,7 +174,7 @@ struct Dielectric {
                 out.z = -out.z;
             }
         }
-        return glm::vec3 { out.x, out.y, out.z * side };
+        return Drawn { glm::vec3 { out.x, out.y, out.z * side }, closure.lobe(out.z < 0.0F) };
     }
 
     /**
@@ -174,7 +182,7 @@ struct Dielectric {
      * or straight on through it, by the third random number. A thin slab passes light through
      * unbent, and an interface bends it by the ratio of the indices.
      **/
-    MOYA_KERNEL static Singular scatter(const Closure & closure, const glm::vec3 & outgoing, float choice) {
+    MOYA_KERNEL static Singular scatter(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, float choice) {
         const bool inside = outgoing.z < 0.0F;
         const float cosine = std::fabs(outgoing.z);
         const float eta = closure.thin || !inside ? index(closure) : 1.0F / index(closure);
@@ -199,6 +207,27 @@ struct Dielectric {
         out.direction = glm::vec3 { bent.x, bent.y, bent.z * side };
         out.value = closure.transmitted * (transmitted / (eta * eta));
         return out;
+    }
+
+    /** The kind of bounce between two directions. **/
+    MOYA_KERNEL static Lobe lobe(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return closure.lobe(outgoing.z * incoming.z < 0.0F);
+    }
+
+    /**
+     * What it scatters at each wavelength, by which a BSDF estimates its albedo: whichever of its
+     * colour and its transmitted colour has the larger mean.
+     **/
+    MOYA_KERNEL static spectrum::SampledSpectrum reflects(const Closure & closure, const Shared & /*shared*/) {
+        return closure.colour.average() >= closure.transmitted.average() ? closure.colour : closure.transmitted;
+    }
+
+    /** A closure whose ratio of indices is below one, turned over to read its inverse. **/
+    MOYA_KERNEL static void upright(Closure & closure) {
+        if (closure.ior > 0.0F && closure.ior < 1.0F) {
+            closure.ior = 1.0F / closure.ior;
+            closure.flipped = !closure.flipped;
+        }
     }
 
  private:
@@ -232,21 +261,6 @@ struct Dielectric {
         return std::fmax(closure.ior, 1.0F);
     }
 
-    /** The alpha the tables are read at for a closure's two: their geometric mean. **/
-    MOYA_KERNEL static float shared(const Closure & closure) {
-        return std::sqrt(closure.alpha.x * closure.alpha.y);
-    }
-
-    /** Turns two directions to put outgoing above the surface. Whether it lay below, inside. **/
-    MOYA_KERNEL static bool upward(glm::vec3 & outgoing, glm::vec3 & incoming) {
-        if (outgoing.z < 0.0F) {
-            outgoing.z = -outgoing.z;
-            incoming.z = -incoming.z;
-            return true;
-        }
-        return false;
-    }
-
     /** The refraction between outgoing, above the surface, and incoming, below it. **/
     MOYA_KERNEL static Refraction refraction(const glm::vec3 & outgoing, const glm::vec3 & incoming, float eta) {
         Refraction out;
@@ -268,7 +282,7 @@ struct Dielectric {
     /** What an interface's single scattering loses at a cosine on a side, and how it returns. **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the cosine, then the side
     MOYA_KERNEL static Lost lostOf(const Closure & closure, const Albedos & albedos, float cosine, bool inside) {
-        const float alpha = shared(closure);
+        const float alpha = Compensation::alphaOf(closure.alpha);
         const float eta = index(closure);
         const float outside = 1.0F - albedos.dielectricAverageAt(alpha, eta, false);
         const float within = 1.0F - albedos.dielectricAverageAt(alpha, eta, true);
@@ -288,22 +302,6 @@ struct Dielectric {
         out.reflected = (1.0F - out.crosses) * kInversePi / (inside ? within : outside);
         out.crossed = out.crosses * kInversePi / (inside ? outside : within);
         return out;
-    }
-
-    /** A reflection's compensation for two cosines above the surface, white, before its share. **/
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the alpha, then the two cosines
-    MOYA_KERNEL static float slabCompensation(const Albedos & albedos, float alpha, float outgoing, float incoming) {
-        const float mean = albedos.averageAt(alpha);
-        if (!(mean < 1.0F)) {
-            return 0.0F;
-        }
-        return (1.0F - albedos.at(outgoing, alpha)) * (1.0F - albedos.at(incoming, alpha)) * kInversePi / (1.0F - mean);
-    }
-
-    /** The chance a thin slab's sample draws a visible normal: outgoing's albedo, clamped. **/
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the alpha, then the cosine
-    MOYA_KERNEL static float slabShare(const Albedos & albedos, float alpha, float outgoing) {
-        return std::fmin(std::fmax(albedos.at(outgoing, alpha), 0.0F), 1.0F);
     }
 };
 

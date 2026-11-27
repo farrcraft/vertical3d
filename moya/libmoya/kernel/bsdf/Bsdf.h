@@ -7,20 +7,17 @@
 
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Drawn.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Conductor.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Dielectric.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Fuzz.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Fibre.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Mirror.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
-#include <moya/libmoya/kernel/bsdf/scattering/OrenNayar.h>
+#include <moya/libmoya/kernel/bsdf/Models.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Dielectric.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Fibre.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
 #include <moya/libmoya/kernel/bsdf/Sample.h>
 #include <moya/libmoya/kernel/bsdf/Singular.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/sample/Pick.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
@@ -36,9 +33,6 @@ namespace v3d::moya::kernel::bsdf {
 
 /** The most closures a BSDF holds. **/
 inline constexpr std::uint32_t kMostClosures = 8;
-
-/** The largest float below one. **/
-inline constexpr float kBelowOne = 0x1.fffffep-1F;
 
 /**
  * How a shading point scatters light: a list of weighted closures, each one lobe. Directions are
@@ -101,43 +95,16 @@ struct Bsdf {
 
     /**
      * Adds a closure, estimating its albedo as the mean of its weight over the wavelengths, times
-     * what its model reflects. That is a conductor's Fresnel factor's mean, or an Oren-Nayar
-     * lobe's colour's. A specular reflection's is its colour's mean times the mean a smooth
-     * interface reflects, and a dielectric's the larger mean of its two colours. Fuzz's is its
-     * colour's mean times its albedo at a cosine of one half. A hair's is the mean of what its
-     * fibre scatters at right angles to its length, so its fibre is set before it is added. A
+     * the mean of what its model reflects. A hair's model reads its fibre, so the fibre is set
+     * before it is added. A dielectric whose ratio of indices is below one is turned over. A
      * closure of no albedo is left out. A BSDF that holds kMostClosures replaces the one of the
      * smallest albedo with it, while that is smaller. The albedo tables are set before a specular
      * reflection is added.
      **/
     MOYA_KERNEL void add(Closure closure) {
-        closure.albedo = closure.weight.average();
-        switch (closure.model) {
-            case Model::Conductor:
-                closure.albedo *= closure.fresnel.average().average();
-                break;
-            case Model::OrenNayar:
-                closure.albedo *= closure.colour.average();
-                break;
-            case Model::Specular:
-                closure.albedo *= closure.colour.average() * (1.0F - albedos.transmittedAt(std::fmax(closure.ior, 1.0F)));
-                break;
-            case Model::Dielectric:
-                closure.albedo *= std::fmax(closure.colour.average(), closure.transmitted.average());
-                if (closure.ior > 0.0F && closure.ior < 1.0F) {
-                    closure.ior = 1.0F / closure.ior;
-                    closure.flipped = !closure.flipped;
-                }
-                break;
-            case Model::Fuzz:
-                closure.albedo *= closure.colour.average() * scattering::Fuzz::albedo(0.5F, closure.roughness);
-                break;
-            case Model::Hair:
-                closure.albedo *= scattering::Hair::albedo(fibre).average();
-                break;
-            case Model::Diffuse:
-            case Model::Mirror:
-                break;
+        closure.albedo = closure.weight.average() * reflects(closure).average();
+        if (closure.model == Model::Dielectric) {
+            scattering::Dielectric::upright(closure);
         }
         if (!(closure.albedo > 0.0F)) {
             return;
@@ -212,19 +179,18 @@ struct Bsdf {
         if (!(total > 0.0F)) {
             return out;
         }
-        std::uint32_t picked = 0;
-        float below = 0.0F;
-        float chance = 0.0F;
-        for (std::uint32_t i = 0; i < count && i < kMostClosures; ++i) {
-            chance = closures[i].albedo / total;
-            if (u.x < below + chance || i + 1U == count) {
-                picked = i;
-                break;
-            }
-            below += chance;
+        float chances[kMostClosures] {};
+        const std::uint32_t held = count < kMostClosures ? count : kMostClosures;
+        for (std::uint32_t i = 0; i < held; ++i) {
+            chances[i] = closures[i].albedo / total;
         }
-        const Closure & closure = closures[picked];
-        out.closure = picked;
+        const sample::Pick picked = sample::Pick::of(chances, held, u.x);
+        if (picked.index >= held) {
+            return out;
+        }
+        const float chance = picked.chance;
+        const Closure & closure = closures[picked.index];
+        out.closure = picked.index;
         const surface::Frame own = frameOf(closure);
         const glm::vec3 local = own.toLocal(outgoing);
         if (closure.singular()) {
@@ -239,41 +205,20 @@ struct Bsdf {
             }
             return out;
         }
-        const glm::vec2 stretched { std::fmin((u.x - below) / chance, kBelowOne), u.y };
-        glm::vec3 drawn { 0.0F };
-        Lobe kind = Lobe::Glossy;
-        switch (closure.model) {
-            case Model::Conductor:
-            case Model::Specular:
-                drawn = scattering::Conductor::sample(closure, albedos, local, stretched);
-                break;
-            case Model::Dielectric:
-                drawn = scattering::Dielectric::sample(closure, albedos, local, stretched, choice);
-                break;
-            case Model::Fuzz:
-                drawn = scattering::Fuzz::sample(closure, local, stretched);
-                break;
-            case Model::Hair:
-                drawn = scattering::Hair::sample(fibre, local, stretched, choice, kind);
-                break;
-            case Model::Diffuse:
-            case Model::Mirror:
-            case Model::OrenNayar:
-                drawn = scattering::Diffuse::sample(local, stretched);
-                break;
-        }
-        if (drawn.x == 0.0F && drawn.y == 0.0F && drawn.z == 0.0F) {
+        const glm::vec2 stretched { picked.stretched, u.y };
+        const Drawn drawn = drawnBy(closure, local, stretched, choice);
+        if (drawn.direction.x == 0.0F && drawn.direction.y == 0.0F && drawn.direction.z == 0.0F) {
             return out;
         }
-        drawn = across(closure, drawn);
-        out.incoming = own.toWorld(drawn);
-        out.lobe = closure.model == Model::Hair ? kind : closure.lobe(drawn.z * local.z < 0.0F);
+        const glm::vec3 across = acrossOf(closure, drawn.direction);
+        out.incoming = own.toWorld(across);
+        out.lobe = closure.through ? closure.lobe(across.z * local.z < 0.0F) : drawn.lobe;
         out.roughness = closure.spread();
         out.diffuse = closure.diffuse();
-        if (agrees(outgoing, out.incoming, local, drawn)) {
-            out.value = closure.weight * valueOf(closure, local, drawn);
-            out.projected = out.value * std::fabs(drawn.z);
-            out.density = chance * densityOf(closure, local, drawn);
+        if (agrees(outgoing, out.incoming, local, across)) {
+            out.value = closure.weight * valueOf(closure, local, across);
+            out.projected = out.value * std::fabs(across.z);
+            out.density = chance * densityOf(closure, local, across);
         }
         return out;
     }
@@ -296,8 +241,7 @@ struct Bsdf {
         Part out;
         const Closure & closure = closures[place];
         const Directions local = directionsIn(frameOf(closure), outgoing, incoming);
-        out.lobe = closure.model == Model::Hair ? scattering::Hair::dominant(fibre, local.outgoing, local.incoming)
-                                                 : closure.lobe(local.outgoing.z * local.incoming.z < 0.0F);
+        out.lobe = lobeOf(closure, local.outgoing, local.incoming);
         out.diffuse = closure.diffuse();
         const float total = albedo();
         if (closure.singular() || !local.agree || !(total > 0.0F)) {
@@ -354,26 +298,14 @@ struct Bsdf {
     }
 
  private:
-    /** What a closure's model reflects at each wavelength, by the estimates add() averages. **/
+    /** What the BSDF shares with each closure's model. **/
+    MOYA_KERNEL scattering::Shared shared() const {
+        return scattering::Shared { albedos, wavelengths, fibre };
+    }
+
+    /** What a closure's model reflects at each wavelength, which add() estimates its albedo by. **/
     MOYA_KERNEL spectrum::SampledSpectrum reflects(const Closure & closure) const {
-        switch (closure.model) {
-            case Model::Conductor:
-                return closure.fresnel.average();
-            case Model::OrenNayar:
-                return closure.colour;
-            case Model::Specular:
-                return closure.colour * (1.0F - albedos.transmittedAt(std::fmax(closure.ior, 1.0F)));
-            case Model::Dielectric:
-                return closure.colour.average() >= closure.transmitted.average() ? closure.colour : closure.transmitted;
-            case Model::Fuzz:
-                return closure.colour * scattering::Fuzz::albedo(0.5F, closure.roughness);
-            case Model::Hair:
-                return scattering::Hair::albedo(fibre);
-            case Model::Diffuse:
-            case Model::Mirror:
-                break;
-        }
-        return spectrum::SampledSpectrum(1.0F);
+        return modelled(closure.model, [this, &closure](auto model) { return decltype(model)::reflects(closure, shared()); });
     }
 
     /** Two directions in a frame, and whether it and the geometric surface agree on them. **/
@@ -384,7 +316,7 @@ struct Bsdf {
     };
 
     /** A direction in a closure's frame, mirrored through the surface when it goes through. **/
-    MOYA_KERNEL static glm::vec3 across(const Closure & closure, const glm::vec3 & direction) {
+    MOYA_KERNEL static glm::vec3 acrossOf(const Closure & closure, const glm::vec3 & direction) {
         return closure.through ? glm::vec3 { direction.x, direction.y, -direction.z } : direction;
     }
 
@@ -421,25 +353,14 @@ struct Bsdf {
 
     /** Where a singular closure scatters outgoing, in its frame, by the third number. **/
     MOYA_KERNEL Singular singular(const Closure & closure, const glm::vec3 & outgoing, float choice) const {
-        Singular out;
-        switch (closure.model) {
-            case Model::Dielectric:
-                return scattering::Dielectric::scatter(closure, outgoing, choice);
-            case Model::Conductor:
-                out.value = scattering::Conductor::mirrored(closure, wavelengths, outgoing);
-                break;
-            case Model::Specular:
-                out.value = scattering::Specular::mirrored(closure, wavelengths, outgoing);
-                break;
-            case Model::Diffuse:
-            case Model::Mirror:
-            case Model::OrenNayar:
-            case Model::Fuzz:
-            case Model::Hair:
-                break;
-        }
-        out.direction = scattering::Mirror::sample(outgoing);
-        return out;
+        return modelled(closure.model, [this, &closure, &outgoing, choice](auto model) {
+            using M = decltype(model);
+            if constexpr (Scatters<M>) {
+                return M::scatter(closure, shared(), outgoing, choice);
+            } else {
+                return Singular {};
+            }
+        });
     }
 
     /**
@@ -463,57 +384,55 @@ struct Bsdf {
     }
 
     /** One closure's value, without its weight, for two directions in its frame. **/
-    MOYA_KERNEL spectrum::SampledSpectrum valueOf(const Closure & closure, const glm::vec3 & outgoing, const glm::vec3 & incoming) const {
-        return valueAcross(closure, outgoing, across(closure, incoming));
-    }
-
-    /** One closure's value, without its weight, for directions on the sides its model reads. **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - outgoing, then incoming
-    MOYA_KERNEL spectrum::SampledSpectrum valueAcross(const Closure & closure, const glm::vec3 & outgoing, const glm::vec3 & incoming) const {
-        switch (closure.model) {
-            case Model::Conductor:
-                return scattering::Conductor::evaluate(closure, albedos, wavelengths, outgoing, incoming);
-            case Model::Dielectric:
-                return scattering::Dielectric::evaluate(closure, albedos, outgoing, incoming);
-            case Model::Specular:
-                return scattering::Specular::evaluate(closure, albedos, wavelengths, outgoing, incoming);
-            case Model::Fuzz:
-                return scattering::Fuzz::evaluate(closure, outgoing, incoming);
-            case Model::OrenNayar:
-                return scattering::OrenNayar::evaluate(closure, outgoing, incoming);
-            case Model::Hair:
-                return scattering::Hair::evaluate(fibre, outgoing, incoming);
-            case Model::Diffuse:
-            case Model::Mirror:
-                break;
-        }
-        return spectrum::SampledSpectrum(scattering::Diffuse::evaluate(outgoing, incoming));
+    MOYA_KERNEL spectrum::SampledSpectrum valueOf(const Closure & closure, const glm::vec3 & outgoing, const glm::vec3 & incoming) const {
+        const glm::vec3 across = acrossOf(closure, incoming);
+        return modelled(closure.model, [this, &closure, &outgoing, &across](auto model) {
+            using M = decltype(model);
+            if constexpr (Spreads<M>) {
+                return M::evaluate(closure, shared(), outgoing, across);
+            } else {
+                return spectrum::SampledSpectrum(0.0F);
+            }
+        });
     }
 
     /** One closure's density, for two directions in its frame. **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - outgoing, then incoming
     MOYA_KERNEL float densityOf(const Closure & closure, const glm::vec3 & outgoing, const glm::vec3 & incoming) const {
-        return densityAcross(closure, outgoing, across(closure, incoming));
+        const glm::vec3 across = acrossOf(closure, incoming);
+        return modelled(closure.model, [this, &closure, &outgoing, &across](auto model) {
+            using M = decltype(model);
+            if constexpr (Spreads<M>) {
+                return M::density(closure, shared(), outgoing, across);
+            } else {
+                return 0.0F;
+            }
+        });
     }
 
-    /** One closure's density for two directions on the sides its model reads. **/
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - outgoing, then incoming
-    MOYA_KERNEL float densityAcross(const Closure & closure, const glm::vec3 & outgoing, const glm::vec3 & incoming) const {
-        switch (closure.model) {
-            case Model::Conductor:
-            case Model::Specular:
-                return scattering::Conductor::density(closure, albedos, outgoing, incoming);
-            case Model::Dielectric:
-                return scattering::Dielectric::density(closure, albedos, outgoing, incoming);
-            case Model::Fuzz:
-                return scattering::Fuzz::density(closure, outgoing, incoming);
-            case Model::Hair:
-                return scattering::Hair::density(fibre, outgoing, incoming);
-            case Model::Diffuse:
-            case Model::Mirror:
-            case Model::OrenNayar:
-                break;
-        }
-        return scattering::Diffuse::density(outgoing, incoming);
+    /** A direction a closure's model draws for outgoing, in its frame, before it goes through. **/
+    MOYA_KERNEL Drawn drawnBy(const Closure & closure, const glm::vec3 & outgoing, const glm::vec2 & u, float choice) const {
+        return modelled(closure.model, [this, &closure, &outgoing, &u, choice](auto model) {
+            using M = decltype(model);
+            if constexpr (Spreads<M>) {
+                return M::sample(closure, shared(), outgoing, u, choice);
+            } else {
+                return Drawn {};
+            }
+        });
+    }
+
+    /** The kind of bounce a closure makes between two directions in its frame. **/
+    MOYA_KERNEL Lobe lobeOf(const Closure & closure, const glm::vec3 & outgoing, const glm::vec3 & incoming) const {
+        return modelled(closure.model, [this, &closure, &outgoing, &incoming](auto model) {
+            using M = decltype(model);
+            if constexpr (Spreads<M>) {
+                return M::lobe(closure, shared(), outgoing, incoming);
+            } else {
+                return closure.lobe(outgoing.z * incoming.z < 0.0F);
+            }
+        });
     }
 };
 

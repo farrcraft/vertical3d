@@ -8,14 +8,18 @@
 // rules of whatever includes it.
 
 #include <moya/libmoya/kernel/Array.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/Constants.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Albedos.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/AtSurface.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Closure.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/bsdf/Drawn.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Layering.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Lobe.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Model.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/bsdf/Models.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Sample.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/Conductor.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/Dielectric.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>  // IWYU pragma: keep
@@ -28,6 +32,7 @@
 #include <moya/libmoya/kernel/bsdf/scattering/Mirror.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/OrenNayar.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/bsdf/scattering/Shared.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/ThinFilm.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Singular.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/camera/Camera.h>  // IWYU pragma: keep
@@ -71,6 +76,7 @@
 #include <moya/libmoya/kernel/integrate/media/Crossing.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Crossings.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Enclosure.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/media/Flight.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Glowing.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Media.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Tracking.h>  // IWYU pragma: keep
@@ -115,7 +121,9 @@
 #include <moya/libmoya/kernel/program/Run.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/Qualifiers.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/sample/Hash.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/sample/Pick.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/sample/Sobol.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/sample/Warp.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/sample/ZSobol.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/spectrum/Acescg.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/spectrum/Blackbody.h>  // IWYU pragma: keep

@@ -8,8 +8,8 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
-#include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/Profile.h>
 #include <moya/libmoya/light/Ies.h>
 
@@ -115,7 +115,7 @@ float Profiles::meanOf(const kernel::light::Profile & profile) const {
         const float z = -1.0F + ((static_cast<float>(band) + 0.5F) * (2.0F / static_cast<float>(kBands)));
         const float across = std::sqrt(1.0F - (z * z));
         for (int step = 0; step < kSteps; ++step) {
-            const float phi = (static_cast<float>(step) + 0.5F) * (2.0F * kernel::light::kHalfTurn / static_cast<float>(kSteps));
+            const float phi = (static_cast<float>(step) + 0.5F) * (kernel::kTwoPi / static_cast<float>(kSteps));
             sum += kernel::light::profileShare(profile, values, glm::vec3 { across * std::cos(phi), across * std::sin(phi), z });
         }
     }

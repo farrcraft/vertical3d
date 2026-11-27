@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/light/spherical/Elliptic.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
@@ -85,7 +86,7 @@ struct SphericalEllipse {
         out.secondAxis = third;
         out.first = acrossPlane;
         out.second = inPlane;
-        out.quarter = out.swept(kQuarter);
+        out.quarter = out.swept(kHalfPi);
         return out;
     }
 
@@ -106,7 +107,7 @@ struct SphericalEllipse {
         // an odd quarter runs back from its far edge, so the azimuth rises with u.x
         const bool backward = (turn & 1U) != 0U;
         const float within = invert(backward ? quarter - rest : rest);
-        const float azimuth = backward ? (static_cast<float>(turn + 1U) * kQuarter) - within : (static_cast<float>(turn) * kQuarter) + within;
+        const float azimuth = backward ? (static_cast<float>(turn + 1U) * kHalfPi) - within : (static_cast<float>(turn) * kHalfPi) + within;
         const float cosine = 1.0F - (u.y * rise(azimuth));
         const float sine = std::sqrt(std::fmax(0.0F, 1.0F - (cosine * cosine)));
         return (firstAxis * (sine * std::cos(azimuth))) + (secondAxis * (sine * std::sin(azimuth))) + (axis * cosine);
@@ -133,16 +134,14 @@ struct SphericalEllipse {
     }
 
  private:
-    static constexpr float kQuarter = 1.57079632679489661923F;
-
     /**
      * The azimuth in [0, pi/2] at which the swept solid angle reaches a share of the quarter, by
      * Newton's method held within a bracket that halves when a step leaves it.
      **/
     MOYA_KERNEL float invert(float target) const {
         float low = 0.0F;
-        float high = kQuarter;
-        float at = (target / quarter) * kQuarter;
+        float high = kHalfPi;
+        float at = (target / quarter) * kHalfPi;
         for (std::uint32_t step = 0; step < kNewtonSteps; ++step) {
             const float gap = swept(at) - target;
             if (std::fabs(gap) <= kTolerance * quarter) {

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/light/Emission.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/LightSample.h>
@@ -55,9 +56,6 @@ inline constexpr float kNarrowCone = 0.00068523F;
 /** How far two directions may be from a right angle, or two lengths apart, relatively. **/
 inline constexpr float kSquareness = 1.0e-4F;
 
-/** A whole turn, in radians. **/
-inline constexpr float kTurn = 6.28318530717958647692F;
-
 /** Whether two vectors are at right angles. **/
 MOYA_KERNEL inline bool square(const glm::vec3 & first, const glm::vec3 & second) {
     return std::fabs(glm::dot(first, second)) <= kSquareness * glm::length(first) * glm::length(second);
@@ -80,11 +78,11 @@ MOYA_KERNEL inline float localArea(const Light & light) {
         case Shape::Rect:
             return first * light.size.y;
         case Shape::Disk:
-            return 0.5F * kTurn * first * first;
+            return 0.5F * kTwoPi * first * first;
         case Shape::Sphere:
-            return 2.0F * kTurn * first * first;
+            return 2.0F * kTwoPi * first * first;
         case Shape::Cylinder:
-            return kTurn * first * light.size.y;
+            return kTwoPi * first * light.size.y;
         case Shape::Point:
         case Shape::Distant:
         case Shape::Mesh:
@@ -98,7 +96,7 @@ MOYA_KERNEL inline float localArea(const Light & light) {
 /** A point of a light's shape in its prototype's space, drawn uniformly by area. **/
 MOYA_KERNEL inline glm::vec3 areaPoint(const Light & light, const glm::vec2 & u) {
     const float first = light.size.x;
-    const float angle = kTurn * u.y;
+    const float angle = kTwoPi * u.y;
     switch (light.shape) {
         case Shape::Rect:
             return glm::vec3 { (u.x - 0.5F) * first, (u.y - 0.5F) * light.size.y, 0.0F };
@@ -199,13 +197,13 @@ MOYA_KERNEL inline LightSample coneSample(const Light & light, const glm::mat4 &
     // the angle at the centre between the direction back to the point and the point drawn
     const float cosAlpha = (thetaSquared / sine) + (cosine * std::sqrt(std::fmax(0.0F, 1.0F - (thetaSquared / sineSquared))));
     const float sinAlpha = std::sqrt(std::fmax(0.0F, 1.0F - (cosAlpha * cosAlpha)));
-    const float phi = kTurn * u.y;
+    const float phi = kTwoPi * u.y;
     const surface::Frame frame = surface::Frame::around(toCentre / distance);
     const glm::vec3 outward = -frame.toWorld(glm::vec3 { sinAlpha * std::cos(phi), sinAlpha * std::sin(phi), cosAlpha });
     LightSample out;
     out.point = centre + (outward * radius);
     out.incoming = glm::normalize(out.point - from);
-    out.density = 1.0F / (kTurn * rise);
+    out.density = 1.0F / (kTwoPi * rise);
     return out;
 }
 
@@ -234,9 +232,9 @@ MOYA_KERNEL inline LightSample unshapedSample(const Light & light, const glm::ma
         const float drop = u.x * rise;
         const float cosine = 1.0F - drop;
         const float sine = std::sqrt(std::fmax(0.0F, drop * (2.0F - drop)));
-        const float phi = kTurn * u.y;
+        const float phi = kTwoPi * u.y;
         out.incoming = glm::normalize(surface::Frame::around(towards).toWorld(glm::vec3 { sine * std::cos(phi), sine * std::sin(phi), cosine }));
-        out.density = 1.0F / (kTurn * rise);
+        out.density = 1.0F / (kTwoPi * rise);
     }
     out.point = from + out.incoming;
     return out;
@@ -335,7 +333,7 @@ MOYA_KERNEL inline float density(const Light & light, const glm::mat4 & toWorld,
     }
     if (light.shape == Shape::Distant) {
         const float rise = distantRise(light);
-        return glm::dot(-axisOf(light, toWorld), glm::normalize(point - from)) >= 1.0F - rise ? 1.0F / (kTurn * rise) : 0.0F;
+        return glm::dot(-axisOf(light, toWorld), glm::normalize(point - from)) >= 1.0F - rise ? 1.0F / (kTwoPi * rise) : 0.0F;
     }
     if (!facing(light, toWorld, from)) {
         return 0.0F;
@@ -362,7 +360,7 @@ MOYA_KERNEL inline float density(const Light & light, const glm::mat4 & toWorld,
             }
             const float radius = light.size.x * glm::length(glm::vec3(toWorld[0]));
             const glm::vec3 toCentre = centre - from;
-            return 1.0F / (kTurn * coneRise((radius * radius) / glm::dot(toCentre, toCentre)));
+            return 1.0F / (kTwoPi * coneRise((radius * radius) / glm::dot(toCentre, toCentre)));
         }
         case Method::Area:
             break;

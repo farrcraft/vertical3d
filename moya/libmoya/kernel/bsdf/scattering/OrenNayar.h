@@ -6,14 +6,20 @@
 #pragma once
 
 #include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Drawn.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
+#include <moya/libmoya/kernel/bsdf/Lobe.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
 #include <cmath>
 
 #include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::kernel::bsdf::scattering {
@@ -44,14 +50,11 @@ inline constexpr float kLeastLost = 1.0e-7F;
  **/
 struct OrenNayar {
     /** The value for two directions, before the closure's weight. **/
-    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, glm::vec3 outgoing, glm::vec3 incoming) {
+    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, const Shared & /*shared*/, glm::vec3 outgoing, glm::vec3 incoming) {
         if (!(outgoing.z * incoming.z > 0.0F)) {
             return spectrum::SampledSpectrum(0.0F);
         }
-        if (outgoing.z < 0.0F) {
-            outgoing.z = -outgoing.z;
-            incoming.z = -incoming.z;
-        }
+        Compensation::upward(outgoing, incoming);
         const float roughness = closure.roughness;
         const float s = glm::dot(outgoing, incoming) - (outgoing.z * incoming.z);
         const float overT = s > 0.0F ? s / std::fmax(outgoing.z, incoming.z) : s;
@@ -63,9 +66,29 @@ struct OrenNayar {
         spectrum::SampledSpectrum out;
         for (int i = 0; i < spectrum::kSamples; ++i) {
             const float colour = closure.colour[i];
-            out[i] = (colour * single) + (bounced(colour, mean) * shape);
+            out[i] = (colour * single) + (Compensation::bounced(colour, mean) * shape);
         }
         return out;
+    }
+
+    /** The density sample() draws incoming with, for outgoing: by the cosine. **/
+    MOYA_KERNEL static float density(const Closure & /*closure*/, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return Diffuse::density(outgoing, incoming);
+    }
+
+    /** A direction light comes in from, on outgoing's side, drawn by the cosine. **/
+    MOYA_KERNEL static Drawn sample(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec2 & u, float /*choice*/) {
+        return Drawn { Diffuse::sample(outgoing, u), closure.lobe(false) };
+    }
+
+    /** The kind of bounce between two directions. **/
+    MOYA_KERNEL static Lobe lobe(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return closure.lobe(outgoing.z * incoming.z < 0.0F);
+    }
+
+    /** What it reflects at each wavelength, by which a BSDF estimates its albedo: its colour. **/
+    MOYA_KERNEL static spectrum::SampledSpectrum reflects(const Closure & closure, const Shared & /*shared*/) {
+        return closure.colour;
     }
 
     /** What it reflects of the light along a direction at a cosine, at each wavelength. **/
@@ -75,7 +98,7 @@ struct OrenNayar {
         spectrum::SampledSpectrum out;
         for (int i = 0; i < spectrum::kSamples; ++i) {
             const float colour = closure.colour[i];
-            out[i] = (colour * once) + (bounced(colour, mean) * (1.0F - once));
+            out[i] = (colour * once) + (Compensation::bounced(colour, mean) * (1.0F - once));
         }
         return out;
     }
@@ -98,12 +121,6 @@ struct OrenNayar {
     /** The single scattering's mean albedo, white, at a roughness. **/
     MOYA_KERNEL static float average(float roughness) {
         return scale(roughness) * (1.0F + (kFujiiSecond * roughness));
-    }
-
- private:
-    /** The reflectance the bounces between facets give a colour, for a mean albedo. **/
-    MOYA_KERNEL static float bounced(float colour, float mean) {
-        return colour * colour * mean / (1.0F - (colour * (1.0F - mean)));
     }
 };
 

@@ -49,7 +49,7 @@ MOYA_KERNEL inline float smoothStep(float value, float from, float to) {
  * given: one inside the cone, falling smoothly to zero at its edge, and zero past it.
  **/
 MOYA_KERNEL inline float coneShare(const Light & light, float cosine) {
-    if (light.coneAngle >= kQuarterTurn && !(light.coneSoftness > 0.0F)) {
+    if (light.coneAngle >= kWidestCone && !(light.coneSoftness > 0.0F)) {
         return 1.0F;
     }
     const float off = std::acos(heldTo(cosine, -1.0F, 1.0F));

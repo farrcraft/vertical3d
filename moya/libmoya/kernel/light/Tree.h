@@ -9,7 +9,7 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/light/Bounds.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
-#include <moya/libmoya/kernel/sample/Sobol.h>
+#include <moya/libmoya/kernel/sample/Pick.h>
 
 #include <cmath>
 #include <cstdint>
@@ -132,11 +132,11 @@ MOYA_KERNEL inline std::uint32_t walk(const Array<TreeNode> & nodes, std::uint32
             return geometry::kNoPrimitive;
         }
         if (u < left) {
-            u = std::fmin(u / left, sample::kOneMinusEpsilon);
+            u = sample::Pick::stretch(u, 0.0F, left);
             chance *= left;
             at = inner.left;
         } else {
-            u = std::fmin((u - left) / (1.0F - left), sample::kOneMinusEpsilon);
+            u = sample::Pick::stretch(u, left, 1.0F - left);
             chance *= 1.0F - left;
             at = inner.right;
         }

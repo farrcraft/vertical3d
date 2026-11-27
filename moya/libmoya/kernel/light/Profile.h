@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/light/Emission.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -79,23 +80,22 @@ MOYA_KERNEL inline float folded(const Profile & profile, const Array<float> & va
     }
     const float last = values[profile.horizontal + profile.horizontalCount - 1U];
     constexpr float kSlack = 1.0e-4F;
-    constexpr float kQuarter = 0.5F * kHalfTurn;
-    constexpr float kThreeQuarters = kHalfTurn + kQuarter;
-    constexpr float kWhole = 2.0F * kHalfTurn;
-    if (values[profile.horizontal] > kQuarter - kSlack) {
+    constexpr float kThreeQuarters = kPi + kHalfPi;
+    constexpr float kWhole = 2.0F * kPi;
+    if (values[profile.horizontal] > kHalfPi - kSlack) {
         // a half turn from a quarter to three quarters, mirrored across it
-        if (phi < kQuarter) {
-            return kHalfTurn - phi;
+        if (phi < kHalfPi) {
+            return kPi - phi;
         }
-        return phi > kThreeQuarters ? (kWhole + kHalfTurn) - phi : phi;
+        return phi > kThreeQuarters ? (kWhole + kPi) - phi : phi;
     }
-    if (last < kQuarter + kSlack) {
+    if (last < kHalfPi + kSlack) {
         // a quarter turn, mirrored across both its edges
-        const float half = phi > kHalfTurn ? kWhole - phi : phi;
-        return half > kQuarter ? kHalfTurn - half : half;
+        const float half = phi > kPi ? kWhole - phi : phi;
+        return half > kHalfPi ? kPi - half : half;
     }
-    if (last < kHalfTurn + kSlack) {
-        return phi > kHalfTurn ? (2.0F * kHalfTurn) - phi : phi;
+    if (last < kPi + kSlack) {
+        return phi > kPi ? (2.0F * kPi) - phi : phi;
     }
     return phi;
 }
@@ -123,14 +123,14 @@ MOYA_KERNEL inline float profileShare(const Profile & profile, const Array<float
     float theta = std::acos(heldTo(-direction.z, -1.0F, 1.0F));
     float phi = std::atan2(direction.y, direction.x);
     if (phi < 0.0F) {
-        phi += 2.0F * kHalfTurn;
+        phi += 2.0F * kPi;
     }
     if (profile.angleScale > 0.0F) {
         theta /= profile.angleScale;
     } else if (profile.angleScale < 0.0F) {
-        theta = ((theta - kHalfTurn) / -profile.angleScale) + kHalfTurn;
+        theta = ((theta - kPi) / -profile.angleScale) + kPi;
     }
-    if (theta < 0.0F || theta > kHalfTurn) {
+    if (theta < 0.0F || theta > kPi) {
         return 0.0F;
     }
     std::uint32_t place = 0;

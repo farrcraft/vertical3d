@@ -29,7 +29,6 @@
 #include <moya/libmoya/kernel/light/Lights.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
-#include <moya/libmoya/kernel/spectrum/Acescg.h>
 #include <moya/libmoya/kernel/spectrum/Colorimetry.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
@@ -149,7 +148,7 @@ MOYA_KERNEL void accepted(const Paths<T, X> & paths, const PathState & state, st
     if (flags == 0U) {
         return;
     }
-    const glm::vec3 rgb = spectrum::acescgFromXyz(spectrum::toXyz(value, MOYA_PATH(state, wavelengths)));
+    const glm::vec3 rgb = spectrum::toAcescg(value, MOYA_PATH(state, wavelengths));
     const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
     for (std::uint32_t i = 0; i < paths.expressions.channels.size; ++i) {
         if ((flags & (1U << i)) != 0U) {
@@ -203,7 +202,7 @@ MOYA_KERNEL void features(const Paths<T, X> & paths, PathState & state, const bs
     MOYA_PATH(state, featured) = 1U;
     const spectrum::SampledWavelengths & wavelengths = MOYA_PATH(state, wavelengths);
     const spectrum::SampledSpectrum albedo = MOYA_PATH(state, throughput) * scattering.spreadAlbedo() * spectrum::acesWhite(wavelengths);
-    const glm::vec3 rgb = spectrum::acescgFromXyz(spectrum::toXyz(albedo, wavelengths));
+    const glm::vec3 rgb = spectrum::toAcescg(albedo, wavelengths);
     const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
     readFeatures(paths.pixels, Item { .x = pixel.x, .y = pixel.y }, MOYA_PATH(state, weight), paths.features, depth, rgb, point.shading);
 }

@@ -14,6 +14,7 @@
 #include <moya/libmoya/kernel/integrate/media/Collided.h>
 #include <moya/libmoya/kernel/integrate/media/Collisions.h>
 #include <moya/libmoya/kernel/integrate/media/Crossings.h>
+#include <moya/libmoya/kernel/integrate/media/Flight.h>
 #include <moya/libmoya/kernel/integrate/media/Glowing.h>
 #include <moya/libmoya/kernel/integrate/PathState.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
@@ -331,39 +332,21 @@ MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, PathState & state, c
     const spectrum::SampledWavelengths & wavelengths = MOYA_PATH(state, wavelengths);
     const spectrum::SampledSpectrum aroundExtinction = around.extinction();
     const geometry::Ray ray = MOYA_PATH(state, ray);
-    const float length = glm::length(ray.direction);
     const glm::uvec2 pixel = MOYA_PATH(state, pixel);
     const std::uint32_t sample = MOYA_PATH(state, sample);
     const std::uint32_t bounce = MOYA_PATH(state, bounces);
-    const int tracked = trackedOf(pixel + paths.sampler.origin, sample);
+    const glm::uvec2 origin = pixel + paths.sampler.origin;
+    const int tracked = trackedOf(origin, sample);
     spectrum::SampledSpectrum & throughput = MOYA_PATH(state, throughput);
-    spectrum::SampledSpectrum passed(1.0F);
-    spectrum::SampledSpectrum passedVolumes(1.0F);
-    float t = ray.start;
-    for (std::uint32_t step = 0; step < kMostCollisions; ++step) {
-        spectrum::SampledSpectrum volumes;
-        const float next = std::fmin(advanceTo(paths, crossings, t, wavelengths, ray.time, volumes), end);
-        const spectrum::SampledSpectrum majorant = aroundExtinction + volumes;
-        glm::vec2 u { 0.0F };
-        float flight = std::numeric_limits<float>::infinity();
-        if (majorant[tracked] > 0.0F) {
-            u = collisionDraw(pixel + paths.sampler.origin, sample, bounce, collisions);
-            ++collisions;
-            flight = volume::freeFlight(majorant[tracked], u.x) / length;
-        }
-        if (!(t + flight < next)) {
-            const float span = (next - t) * length;
-            passed *= volume::transmittance(majorant, span);
-            passedVolumes *= volume::transmittance(volumes, span);
-            t = next;
-            if (t < end) {
-                continue;
-            }
-            return weighPassing(state, passed, passedVolumes) ? Tracked::Reached : Tracked::Ended;
-        }
-        passed *= volume::transmittance(majorant, flight * length);
-        passedVolumes *= volume::transmittance(volumes, flight * length);
-        t += flight;
+    const auto draw = [&origin, sample, bounce, &collisions]() { return collisionDraw(origin, sample, bounce, collisions++); };
+    Flight flight { .t = ray.start, .end = end, .length = glm::length(ray.direction), .tracked = tracked, .around = aroundExtinction };
+    while (flight.fly(paths, crossings, wavelengths, ray.time, draw)) {
+        const float t = flight.t;
+        const float length = flight.length;
+        const spectrum::SampledSpectrum & passed = flight.passed;
+        const spectrum::SampledSpectrum & passedVolumes = flight.passedVolumes;
+        const spectrum::SampledSpectrum & majorant = flight.majorant;
+        const glm::vec2 u = flight.u;
         volume::Coefficients here = around;
         glm::vec3 glows[kMostCrossed] {};
         spectrum::SampledSpectrum extinctions[kMostCrossed] {};
@@ -391,13 +374,14 @@ MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, PathState & state, c
         if (chosen < extinction[tracked]) {
             return Tracked::Ended;
         }
-        if (!weighPassing(state, passed * leftOf(majorant, extinction), passedVolumes * volumes)) {
+        if (!weighPassing(state, passed * leftOf(majorant, extinction), passedVolumes * flight.volumes)) {
             return Tracked::Ended;
         }
-        passed = spectrum::SampledSpectrum(1.0F);
-        passedVolumes = spectrum::SampledSpectrum(1.0F);
     }
-    return Tracked::Ended;
+    if (!flight.reached) {
+        return Tracked::Ended;
+    }
+    return weighPassing(state, flight.passed, flight.passedVolumes) ? Tracked::Reached : Tracked::Ended;
 }
 
 /**

@@ -6,8 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/Qualifiers.h>
-
-#include <cmath>
+#include <moya/libmoya/kernel/sample/Warp.h>
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
@@ -28,12 +27,8 @@ struct Frame {
      * branch but the normal's sign and no division by a small number.
      **/
     MOYA_KERNEL static Frame around(const glm::vec3 & normal) {
-        const float sign = std::copysign(1.0F, normal.z);
-        const float inverse = -1.0F / (sign + normal.z);
-        const float skew = normal.x * normal.y * inverse;
         Frame out;
-        out.tangent = glm::vec3 { 1.0F + (sign * normal.x * normal.x * inverse), sign * skew, -sign * normal.x };
-        out.bitangent = glm::vec3 { skew, sign + (normal.y * normal.y * inverse), -normal.y };
+        sample::basisAround(normal, out.tangent, out.bitangent);
         out.normal = normal;
         return out;
     }

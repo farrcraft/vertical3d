@@ -19,7 +19,7 @@
 #include <moya/libmoya/kernel/light/Profile.h>
 #include <moya/libmoya/kernel/light/Tree.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
-#include <moya/libmoya/kernel/sample/Sobol.h>
+#include <moya/libmoya/kernel/sample/Pick.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
@@ -241,7 +241,7 @@ struct Lights {
             const auto drawn = static_cast<std::uint32_t>(u / share);
             return Picked { .place = infinite[infiniteFirst[set] + (drawn < count ? drawn : count - 1U)], .chance = share };
         }
-        float rest = std::fmin((u - sideways) / (1.0F - sideways), sample::kOneMinusEpsilon);
+        float rest = sample::Pick::stretch(u, sideways, 1.0F - sideways);
         float chance = share;
         const std::uint32_t leaf = walk(nodes, roots[set], point, normal, rest, chance);
         if (leaf == geometry::kNoPrimitive) {
@@ -249,11 +249,19 @@ struct Lights {
         }
         Picked out { .place = nodes[leaf].left, .chance = chance };
         const Light & light = lights[out.place];
-        if (light.shape == Shape::Volume) {
-            return pickBrick(surfaces, out, point, normal, time, rest);
-        }
-        if (light.shape != Shape::Mesh) {
-            return out;
+        switch (light.shape) {
+            case Shape::Volume:
+                return pickBrick(surfaces, out, point, normal, time, rest);
+            case Shape::Rect:
+            case Shape::Disk:
+            case Shape::Sphere:
+            case Shape::Cylinder:
+            case Shape::Point:
+            case Shape::Distant:
+            case Shape::Dome:
+                return out;
+            case Shape::Mesh:
+                break;
         }
         glm::vec3 local = point;
         glm::vec3 turned = normal;
@@ -338,11 +346,19 @@ struct Lights {
             return 0.0F;
         }
         const float chance = aside(set) * reached(nodes, leaf, point, normal);
-        if (light.shape == Shape::Volume) {
-            return chance * brickChance(surfaces, place, primitive, point, normal, time);
-        }
-        if (light.shape != Shape::Mesh) {
-            return chance;
+        switch (light.shape) {
+            case Shape::Volume:
+                return chance * brickChance(surfaces, place, primitive, point, normal, time);
+            case Shape::Rect:
+            case Shape::Disk:
+            case Shape::Sphere:
+            case Shape::Cylinder:
+            case Shape::Point:
+            case Shape::Distant:
+            case Shape::Dome:
+                return chance;
+            case Shape::Mesh:
+                break;
         }
         glm::vec3 local = point;
         glm::vec3 turned = normal;

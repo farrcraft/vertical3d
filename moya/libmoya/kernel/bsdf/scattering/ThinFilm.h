@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
@@ -12,9 +13,6 @@
 #include <cmath>
 
 namespace v3d::moya::kernel::bsdf::scattering {
-
-/** Pi, for the film's phase. **/
-inline constexpr float kFilmPi = 3.14159265F;
 
 /**
  * The wavelength in nanometres an RGB build evaluates a film at for each of ACEScg's channels:
@@ -127,7 +125,7 @@ struct ThinFilm {
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the cosine, then the wavelength
     MOYA_KERNEL float phaseAt(float cosine, float wavelength) const {
         // light crosses the film twice, and each crossing adds 2 pi n d cos / wavelength
-        return 2.0F * (2.0F * kFilmPi * ior * thickness * cosine / wavelength);
+        return 2.0F * (2.0F * kPi * ior * thickness * cosine / wavelength);
     }
 
     /** A path's wavelength, or an RGB build's for its channel. **/

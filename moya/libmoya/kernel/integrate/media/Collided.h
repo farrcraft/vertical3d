@@ -15,6 +15,7 @@
 #include <moya/libmoya/kernel/integrate/Readings.h>
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/spectrum/Colorimetry.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
@@ -85,7 +86,7 @@ MOYA_KERNEL void featuresInMedium(const Paths<T, X> & paths, PathState & state, 
     const spectrum::SampledWavelengths & wavelengths = MOYA_PATH(state, wavelengths);
     const spectrum::SampledSpectrum single = spectrum::safeDivide(here.scattered(), here.extinction());
     const spectrum::SampledSpectrum albedo = MOYA_PATH(state, throughput) * single * spectrum::acesWhite(wavelengths);
-    const glm::vec3 rgb = spectrum::acescgFromXyz(spectrum::toXyz(albedo, wavelengths));
+    const glm::vec3 rgb = spectrum::toAcescg(albedo, wavelengths);
     const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
     readFeatures(paths.pixels, Item { .x = pixel.x, .y = pixel.y }, MOYA_PATH(state, weight), paths.features, along, rgb, -forward);
 }

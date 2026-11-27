@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
 #include <moya/libmoya/kernel/bsdf/scattering/F82.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Fuzz.h>
@@ -131,14 +132,14 @@ struct Layering {
             const float coatRoughness = unit(surface.coatRoughness);
             const float roughened = std::fmin(1.0F, std::pow(std::pow(roughness, 4.0F) + (2.0F * std::pow(coatRoughness, 4.0F)), 0.25F));
             roughness += (roughened - roughness) * coat;
-            const float reflected = scattering::Specular::albedo(bsdf.albedos, coatCosine, std::sqrt(layer.alpha.x * layer.alpha.y), coatRelative);
+            const float reflected = scattering::Specular::albedo(bsdf.albedos, coatCosine, scattering::Compensation::alphaOf(layer.alpha), coatRelative);
             const spectrum::SampledSpectrum lowest = mix(estimated * (1.0F - transmission), metallic, metal);
             const float baseRoughness = roughness + ((1.0F - roughness) * (1.0F - metal) * (1.0F - transmission));
             const spectrum::SampledSpectrum darkened = darkening(bsdf.albedos, lowest, coatRelative, baseRoughness, coatCosine, unit(surface.coatDarkening));
             below *= spectrum::SampledSpectrum(1.0F - coat) + (spectrum::reflectance(table, surface.coatColour, wavelengths) * darkened * (coat * (1.0F - reflected)));
         }
         const glm::vec2 alpha = scattering::Ggx::alphas(roughness, unit(surface.specularAnisotropy));
-        const float ior = modulated(std::fmax(surface.specularIor, 1.0F), std::fmax(surface.specularWeight, 0.0F));
+        const float ior = specularIndex(surface);
         if (metal > 0.0F) {
             Closure layer;
             layer.model = Model::Conductor;
@@ -177,7 +178,7 @@ struct Layering {
         specular.film = film;
         specular.filmWeight = filmWeight;
         bsdf.add(specular);
-        const float reflected = scattering::Specular::albedo(bsdf.albedos, cosine, std::sqrt(alpha.x * alpha.y), specular.ior);
+        const float reflected = scattering::Specular::albedo(bsdf.albedos, cosine, scattering::Compensation::alphaOf(alpha), specular.ior);
         const spectrum::SampledSpectrum under = specular.weight * filmed(specular, reflected, cosine, wavelengths);
         Closure lambertian;
         lambertian.model = Model::OrenNayar;
@@ -202,7 +203,7 @@ struct Layering {
      **/
     MOYA_KERNEL static void walk(Bsdf & bsdf, const surface::OpenPbr & surface, const spectrum::SampledWavelengths & wavelengths) {
         bsdf.wavelengths = wavelengths;
-        const float ior = modulated(std::fmax(surface.specularIor, 1.0F), std::fmax(surface.specularWeight, 0.0F)) / bsdf.outside;
+        const float ior = specularIndex(surface) / bsdf.outside;
         Closure out;
         out.model = Model::Diffuse;
         out.weight = spectrum::SampledSpectrum(ior * ior);
@@ -234,6 +235,14 @@ struct Layering {
             out[i] = 1.0F - std::fmin(reflected * factor[i] / bare, 1.0F);
         }
         return out;
+    }
+
+    /**
+     * A surface's specular index: its index of at least one, modulated by its specular weight of
+     * at least zero. Its dielectric, its subsurface and the medium it encloses all take it.
+     **/
+    MOYA_KERNEL static float specularIndex(const surface::OpenPbr & surface) {
+        return modulated(std::fmax(surface.specularIor, 1.0F), std::fmax(surface.specularWeight, 0.0F));
     }
 
     /**

@@ -8,8 +8,7 @@
 #include <moya/libmoya/kernel/geometry/Cone.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
-
-#include <cmath>
+#include <moya/libmoya/kernel/sample/Warp.h>
 
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
@@ -73,7 +72,7 @@ struct Camera {
             direction = glm::vec3 { sx * tanHalfFov, sy * tanHalfFov, 1.0F };
             if (lensRadius > 0.0F) {
                 const glm::vec3 focus = direction * focalDistance;
-                const glm::vec2 disc = concentric(lens) * lensRadius;
+                const glm::vec2 disc = sample::concentric(lens) * lensRadius;
                 origin = glm::vec3 { disc.x, disc.y, 0.0F };
                 direction = (focus - origin) / focalDistance;
             }
@@ -130,26 +129,6 @@ struct Camera {
             out.spread -= out.width / (focalDistance * length);
         }
         return out;
-    }
-
-    /**
-     * A point on the unit disc for a point of the unit square, by Shirley and Chiu's concentric
-     * mapping, which keeps neighbouring points near each other. The square's centre is the
-     * disc's.
-     **/
-    MOYA_KERNEL static glm::vec2 concentric(const glm::vec2 & u) {
-        const glm::vec2 offset = (u * 2.0F) - 1.0F;
-        if (offset.x == 0.0F && offset.y == 0.0F) {
-            return glm::vec2 { 0.0F };
-        }
-        // an eighth of a turn, in radians
-        constexpr float kEighth = 0.785398163F;
-        if (std::fabs(offset.x) > std::fabs(offset.y)) {
-            const float theta = kEighth * (offset.y / offset.x);
-            return glm::vec2 { std::cos(theta), std::sin(theta) } * offset.x;
-        }
-        const float theta = (2.0F * kEighth) - (kEighth * (offset.x / offset.y));
-        return glm::vec2 { std::cos(theta), std::sin(theta) } * offset.y;
     }
 };
 

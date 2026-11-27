@@ -377,9 +377,14 @@ comes from.
   value are the share of light the closure carries along the direction, times its weight, with no
   cosine. Its density is the chance the closure was picked, times the chance of that direction
   among the closure's.
-- **Kernel code has no virtual call**, so each closure switches over its `Model`. Each model, and
-  the GGX distribution and Fresnel factors they share, is in `kernel/bsdf/scattering/`, in the
-  namespace `bsdf::scattering`.
+- **Kernel code has no virtual call**, so a BSDF reaches each closure's model through one switch
+  over its `Model`, `bsdf::modelled()`. A model is a type of static functions that each take the
+  closure and `scattering::Shared`: the albedo tables, the wavelengths and the fibre the BSDF
+  holds. Every model gives what it reflects at each wavelength, which the BSDF estimates the
+  closure's albedo by. A model that spreads light gives its value, its density, a sample and the
+  kind of bounce between two directions. A model whose closure can be singular gives where it
+  scatters. Each model, and the GGX distribution, the Fresnel factors and the energy compensation
+  they share, is in `kernel/bsdf/scattering/`, in the namespace `bsdf::scattering`.
 - **Each closure works in a frame around a normal.** A coated closure, the coat, works in the
   BSDF's `coatFrame`, and every other closure in its `frame`. A sample is drawn and weighed in the
   picked closure's frame.

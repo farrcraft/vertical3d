@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
@@ -17,11 +18,9 @@
 /** The scene's lights as the integrator reads them, and the light each emits. **/
 namespace v3d::moya::kernel::light {
 
-/** A quarter turn, in radians: a cone this wide or wider, with no softness, shapes nothing. **/
-inline constexpr float kQuarterTurn = 1.57079632679489661923F;
+/** The widest cone, in radians: a cone this wide or wider, with no softness, shapes nothing. **/
+inline constexpr float kWidestCone = kHalfPi;
 
-/** Half a turn, in radians. **/
-inline constexpr float kHalfTurn = 3.14159265358979323846F;
 
 /** The label of a light in no light group. **/
 inline constexpr std::uint32_t kNoLabel = 0xFFFFFFFFU;
@@ -115,7 +114,7 @@ struct Light {
     float planckScale { 1.0F };
     glm::vec3 planckColour { 1.0F };
     glm::vec3 axis { 0.0F, 0.0F, -1.0F };
-    float coneAngle { kQuarterTurn };
+    float coneAngle { kWidestCone };
     float coneSoftness { 0.0F };
     std::uint32_t chain[geometry::kInstanceDepth] {};
     std::uint32_t depth { 0 };

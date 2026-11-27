@@ -5,11 +5,16 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Drawn.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Fibre.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/sample/Pick.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
@@ -116,24 +121,12 @@ struct Hair {
         if (!seen.found) {
             return glm::vec3 { 0.0F };
         }
-        // the last lobe of any chance takes a number its rounded chances leave over
-        std::uint32_t picked = kHairLobes;
-        float below = 0.0F;
-        float before = 0.0F;
-        for (std::uint32_t order = 0; order < kHairLobes; ++order) {
-            if (seen.chances[order] > 0.0F) {
-                picked = order;
-                before = below;
-                if (choice < below + seen.chances[order]) {
-                    break;
-                }
-            }
-            below += seen.chances[order];
-        }
-        if (picked >= kHairLobes) {
+        const sample::Pick pick = sample::Pick::of(seen.chances, kHairLobes, choice);
+        if (pick.index >= kHairLobes) {
             return glm::vec3 { 0.0F };
         }
-        const float stretched = std::fmin(std::fmax((choice - before) / seen.chances[picked], 0.0F), 0x1.fffffep-1F);
+        const std::uint32_t picked = pick.index;
+        const float stretched = pick.stretched;
         const Tilted turned = tilted(fibre, picked, seen);
         const float variance = fibre.variance[picked];
         const float cosine = 1.0F + (variance * std::log(std::fmax(u.x, kLeastLongitudinal) + ((1.0F - u.x) * std::exp(-2.0F / variance))));
@@ -147,6 +140,33 @@ struct Hair {
         const float azimuth = seen.azimuth + turn;
         lobe = picked == 1U ? Lobe::Transmission : Lobe::Glossy;
         return glm::vec3 { sinIncoming, cosIncoming * std::cos(azimuth), cosIncoming * std::sin(azimuth) };
+    }
+
+    /** The value for two directions in the fibre's frame, by the fibre its BSDF holds. **/
+    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & /*closure*/, const Shared & shared, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return evaluate(shared.fibre, outgoing, incoming);
+    }
+
+    /** The density sample() draws incoming with, for outgoing, by the fibre its BSDF holds. **/
+    MOYA_KERNEL static float density(const Closure & /*closure*/, const Shared & shared, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return density(shared.fibre, outgoing, incoming);
+    }
+
+    /** A direction light comes in from for outgoing, and the kind of bounce its lobe makes. **/
+    MOYA_KERNEL static Drawn sample(const Closure & /*closure*/, const Shared & shared, const glm::vec3 & outgoing, const glm::vec2 & u, float choice) {
+        Drawn out;
+        out.direction = sample(shared.fibre, outgoing, u, choice, out.lobe);
+        return out;
+    }
+
+    /** The kind of bounce between two directions: that of the lobe that carries most light. **/
+    MOYA_KERNEL static Lobe lobe(const Closure & /*closure*/, const Shared & shared, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return dominant(shared.fibre, outgoing, incoming);
+    }
+
+    /** What it scatters at each wavelength, by which a BSDF estimates its albedo. **/
+    MOYA_KERNEL static spectrum::SampledSpectrum reflects(const Closure & /*closure*/, const Shared & shared) {
+        return albedo(shared.fibre);
     }
 
     /**

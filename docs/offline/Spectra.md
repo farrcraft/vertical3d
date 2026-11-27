@@ -59,6 +59,8 @@ OpenColorIO configuration names another.
 
 - **`acescgFromXyz` and `acescgToXyz`** convert by the matrices the AP1 primaries and the ACES
   white point give, with no chromatic adaptation.
+- **`toAcescg`** is one sample's estimate of a spectrum's ACEScg colour: its XYZ through the
+  observer, as `toXyz` gives it, in ACEScg.
 - **`acesWhite(λ)`** is ACES white as a spectrum: CIE daylight at 6000 K, scaled to a luminance
   of one. Integrated through the observer, it has the ACES white point's chromaticity,
   (0.32168, 0.33767), to five decimal places, so its XYZ is ACEScg's (1, 1, 1).

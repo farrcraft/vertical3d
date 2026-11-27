@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
 #include <cmath>
@@ -14,9 +15,6 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::kernel::bsdf::scattering {
-
-/** Pi. **/
-inline constexpr float kPi = 3.14159265F;
 
 /** The alpha along both axes below which a microfacet lobe is smooth. **/
 inline constexpr float kSmoothest = 1.0e-3F;

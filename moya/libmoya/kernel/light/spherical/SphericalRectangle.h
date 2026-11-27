@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
@@ -71,11 +72,10 @@ struct SphericalRectangle {
         const float g1 = angleBetween(-n1, n2);
         const float g2 = angleBetween(-n2, n3);
         const float g3 = angleBetween(-n3, n0);
-        constexpr float kWholeTurn = 6.28318530717958647692F;
         out.b0 = n0.z;
         out.b1 = n2.z;
         out.lastAngles = g2 + g3;
-        out.solidAngle = g0 + g1 + g2 + g3 - kWholeTurn;
+        out.solidAngle = g0 + g1 + g2 + g3 - kTwoPi;
         return out;
     }
 
@@ -101,7 +101,7 @@ struct SphericalRectangle {
     /** The angle between two unit vectors, without the loss acos has near zero and pi. **/
     MOYA_KERNEL static float angleBetween(const glm::vec3 & from, const glm::vec3 & to) {
         if (glm::dot(from, to) < 0.0F) {
-            return kHalfTurn - (2.0F * std::asin(std::fmin(1.0F, glm::length(from + to) * 0.5F)));
+            return kPi - (2.0F * std::asin(std::fmin(1.0F, glm::length(from + to) * 0.5F)));
         }
         return 2.0F * std::asin(std::fmin(1.0F, glm::length(to - from) * 0.5F));
     }

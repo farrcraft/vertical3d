@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
 
@@ -16,9 +17,8 @@
 
 namespace v3d::moya::kernel::volume {
 
-/** Pi, and one over four pi, the density of a direction drawn evenly over the sphere. **/
-inline constexpr float kPhasePi = 3.14159265F;
-inline constexpr float kQuarterOverPi = 1.0F / (4.0F * kPhasePi);
+/** One over four pi, the density of a direction drawn evenly over the sphere. **/
+inline constexpr float kQuarterOverPi = 1.0F / (4.0F * kPi);
 
 /** The anisotropy below which Henyey and Greenstein's phase function is drawn as an even one. **/
 inline constexpr float kNearlyEven = 1.0e-3F;
@@ -51,7 +51,7 @@ MOYA_KERNEL inline glm::vec3 henyeyGreensteinSample(const glm::vec3 & forward, f
     }
     cosine = std::fmin(1.0F, std::fmax(-1.0F, cosine));
     const float across = std::sqrt(std::fmax(0.0F, 1.0F - (cosine * cosine)));
-    const float turn = 2.0F * kPhasePi * u.y;
+    const float turn = 2.0F * kPi * u.y;
     const surface::Frame frame = surface::Frame::around(forward);
     return glm::normalize(frame.toWorld(glm::vec3 { across * std::cos(turn), across * std::sin(turn), cosine }));
 }

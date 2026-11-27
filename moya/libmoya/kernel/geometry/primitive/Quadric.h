@@ -5,14 +5,13 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
+
 #include <cstdint>
 
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::kernel::geometry::primitive {
-
-/** A whole turn, in radians. **/
-inline constexpr float kWholeTurn = 6.28318530717958647692F;
 
 /** A torus's tube radius until one is given: a quarter of the ring's default radius of one. **/
 inline constexpr float kMinorRadius = 0.25F;
@@ -49,10 +48,10 @@ struct Quadric {
     float zmax { 1.0F };
     float height { 1.0F };
     float phimin { 0.0F };
-    float phimax { kWholeTurn };
+    float phimax { kTwoPi };
     glm::vec3 point1 { 1.0F, 0.0F, -1.0F };
     glm::vec3 point2 { 1.0F, 0.0F, 1.0F };
-    float thetamax { kWholeTurn };
+    float thetamax { kTwoPi };
 };
 
 };  // namespace v3d::moya::kernel::geometry::primitive

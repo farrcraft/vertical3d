@@ -6,8 +6,13 @@
 #pragma once
 
 #include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Drawn.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
+#include <moya/libmoya/kernel/bsdf/Lobe.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
@@ -48,26 +53,26 @@ MOYA_KERNEL_DATA inline constexpr float kFuzzCorner[4] = { 0.0000254053F, 1.7122
  **/
 struct Fuzz {
     /** The value for two directions, before the closure's weight. **/
-    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, glm::vec3 outgoing, glm::vec3 incoming) {
+    MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, const Shared & /*shared*/, glm::vec3 outgoing, glm::vec3 incoming) {
         if (!(outgoing.z * incoming.z > 0.0F)) {
             return spectrum::SampledSpectrum(0.0F);
         }
-        upward(outgoing, incoming);
+        Compensation::upward(outgoing, incoming);
         const float roughness = held(closure.roughness);
         return closure.colour * (albedo(outgoing.z, roughness) * distribution(outgoing, incoming, roughness) / incoming.z);
     }
 
     /** The density sample() draws incoming with, for outgoing. **/
-    MOYA_KERNEL static float density(const Closure & closure, glm::vec3 outgoing, glm::vec3 incoming) {
+    MOYA_KERNEL static float density(const Closure & closure, const Shared & /*shared*/, glm::vec3 outgoing, glm::vec3 incoming) {
         if (!(outgoing.z * incoming.z > 0.0F)) {
             return 0.0F;
         }
-        upward(outgoing, incoming);
+        Compensation::upward(outgoing, incoming);
         return distribution(outgoing, incoming, held(closure.roughness));
     }
 
     /** A direction light comes in from, on outgoing's side, drawn from two random numbers. **/
-    MOYA_KERNEL static glm::vec3 sample(const Closure & closure, const glm::vec3 & outgoing, const glm::vec2 & u) {
+    MOYA_KERNEL static Drawn sample(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec2 & u, float /*choice*/) {
         const float side = outgoing.z < 0.0F ? -1.0F : 1.0F;
         const glm::vec3 up { outgoing.x, outgoing.y, outgoing.z * side };
         const float roughness = held(closure.roughness);
@@ -79,7 +84,20 @@ struct Fuzz {
         const glm::vec3 across = acrossOf(up);
         const glm::vec3 along { -across.y, across.x, 0.0F };
         const glm::vec3 out = (shaped.x * across) + (shaped.y * along) + glm::vec3 { 0.0F, 0.0F, shaped.z };
-        return glm::vec3 { out.x, out.y, out.z * side };
+        return Drawn { glm::vec3 { out.x, out.y, out.z * side }, closure.lobe(false) };
+    }
+
+    /** The kind of bounce between two directions. **/
+    MOYA_KERNEL static Lobe lobe(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, const glm::vec3 & incoming) {
+        return closure.lobe(outgoing.z * incoming.z < 0.0F);
+    }
+
+    /**
+     * What it reflects at each wavelength, by which a BSDF estimates its albedo: its colour times
+     * its albedo at a cosine of one half.
+     **/
+    MOYA_KERNEL static spectrum::SampledSpectrum reflects(const Closure & closure, const Shared & /*shared*/) {
+        return closure.colour * albedo(0.5F, closure.roughness);
     }
 
     /** Its albedo at a cosine and a roughness, before its colour, held to [0, 1]. **/
@@ -98,14 +116,6 @@ struct Fuzz {
     /** A roughness held to the fits' range. **/
     MOYA_KERNEL static float held(float roughness) {
         return std::fmin(std::fmax(roughness, kLeastFuzz), 1.0F);
-    }
-
-    /** Turns two directions on one side to face up. **/
-    MOYA_KERNEL static void upward(glm::vec3 & outgoing, glm::vec3 & incoming) {
-        if (outgoing.z < 0.0F) {
-            outgoing.z = -outgoing.z;
-            incoming.z = -incoming.z;
-        }
     }
 
     /** The inverse matrix's fitted diagonal at a cosine x and a roughness y. **/

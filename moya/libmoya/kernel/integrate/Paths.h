@@ -29,7 +29,6 @@
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/Lights.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
-#include <moya/libmoya/kernel/spectrum/Acescg.h>
 #include <moya/libmoya/kernel/spectrum/Colorimetry.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
@@ -440,7 +439,7 @@ MOYA_KERNEL void paths(const Paths<T, X> & params, Item item) {
         }
         trace(params, state);
         if (params.covered.size != 0U) {
-            const glm::vec3 rgb = spectrum::acescgFromXyz(spectrum::toXyz(MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths)));
+            const glm::vec3 rgb = spectrum::toAcescg(MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths));
             Covered & covered = params.covered[coveredFrom(params, item.x, item.y) + (sample - params.first)];
             covered.red = rgb.x;
             covered.green = rgb.y;

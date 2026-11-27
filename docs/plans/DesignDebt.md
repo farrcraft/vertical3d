@@ -785,6 +785,42 @@ imagetool pass the reason on. With them 12l is done, and with it step 12.
 * **MK8 to MK12.** One pick-and-stretch, one constants header, one warp header, one specular index
   rule, one ACEScg conversion, and each light's inverse kept beside it.
 
+**State: open.** MK1 to MK5 and MK8 to MK11 are done in one commit, since MK1, MK2 and MK3 share
+files with MK5. MK1's `Compensation.h` holds the lobe shape, the bounced colour, the table alpha,
+the visible-normal share and the face-up flip. The conductor, the specular layer, the dielectric
+and its slab read it, and Oren-Nayar and fuzz take the bounce and the flip. The review's drifted
+copy was not found: the four copies of the shape agreed.
+
+MK2: every model is a type of static functions that take its closure and `scattering::Shared`,
+the albedo tables, the wavelengths and the fibre. `bsdf::modelled()` is the one switch over a
+model, and the BSDF's value, density, sample, scatter, kind of bounce and albedo each go through
+it. A model that spreads light satisfies `Spreads`, and one whose closure can be singular
+`Scatters`. A closure's albedo is its weight's mean times the mean of what its model reflects,
+so the estimate is no longer written twice. `Closure::singular()` and `spread()` still switch
+over the model, since they read the closure's own fields.
+
+MK3: the light's shape is an exhaustive switch in `drawLight()`, `lightDensity()`,
+`arrivingFrom()`, `pickByTree()` and `chanceByTree()`. MK5 found two copies of majorant stepping,
+not three: `media::Flight` flies a tracked path and a shadow ray from one collision to the next.
+MK8's `sample::Pick` picks a closure, a hair lobe and a branch of the light tree, and stretches
+the number. MK9's `kernel/Constants.h` names pi and its parts once in the kernel, and
+`sample/Warp.h` holds the concentric mapping and Duff's basis. The light's widest cone is
+`kWidestCone`. MK10's `Layering::specularIndex()` is the rule the dielectric, the walk and the
+medium a layered material encloses take. The review's second half, a medium taking another index
+than its surface, was not found on the tree. A thin wall encloses no medium. A layered
+material's medium takes the specular index its dielectric reads, and any other material's takes
+its dielectric's own.
+MK11's `spectrum::toAcescg()` replaces four of the
+five compositions. The film keeps its own, since its moments read the XYZ.
+
+The moya suite passes unchanged after each part. `moya_bench` ran at AVX2 in x64-Release, seven
+times at `fe0ba0d3` and seven after, alternating. The machine was not quiet: coherent rays over
+the small triangles, which no part touches, ranged from 7.4 to 12.2 Mrays a second within one
+build. In Msamples a second, the fastest run of each went from 1.639 to 1.594 for the lit room
+and 0.304 to 0.305 for the textured room. Fog went from 0.291 to 0.310, subsurface from 0.864 to
+0.880 and hair from 1.219 to 1.188. Every change lies within the spread of the runs. MK6, MK7
+and MK12 are open.
+
 ### Step 14 — moya's copies
 
 * **MS1.** One writer of shading graphs: a node, a connection and an input declaration.

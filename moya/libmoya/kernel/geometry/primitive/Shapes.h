@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/geometry/Between.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
 #include <moya/libmoya/kernel/geometry/primitive/Polynomial.h>
@@ -83,7 +84,7 @@ MOYA_KERNEL inline Quadric sampledQuadric(const Sampled & held, const Quadric * 
 /** The angle of a direction in the plane, from +x towards +y, in [0, a whole turn). **/
 MOYA_KERNEL inline float angleOf(float x, float y) {
     const float angle = std::atan2(y, x);
-    return angle < 0.0F ? angle + kWholeTurn : angle;
+    return angle < 0.0F ? angle + kTwoPi : angle;
 }
 
 /**
@@ -211,8 +212,8 @@ MOYA_KERNEL inline bool torusProfile(const Quadric & torus, const glm::vec3 & po
     const float phi = std::atan2(point.z, reach - torus.radius);
     const float lower = std::fmin(torus.phimin, torus.phimax);
     const float span = std::fabs(torus.phimax - torus.phimin);
-    float turned = std::fmod(phi - lower, kWholeTurn);
-    turned = turned < 0.0F ? turned + kWholeTurn : turned;
+    float turned = std::fmod(phi - lower, kTwoPi);
+    turned = turned < 0.0F ? turned + kTwoPi : turned;
     if (!(turned <= span)) {
         return false;
     }
@@ -258,7 +259,7 @@ MOYA_KERNEL inline bool hyperboloidProfile(const Quadric & hyperboloid, const gl
     }
     const glm::vec3 line = hyperboloid.point1 + (along * v);
     theta = angleOf(point.x, point.y) - angleOf(line.x, line.y);
-    theta = theta < 0.0F ? theta + kWholeTurn : theta;
+    theta = theta < 0.0F ? theta + kTwoPi : theta;
     return true;
 }
 

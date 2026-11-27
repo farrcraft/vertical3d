@@ -158,10 +158,10 @@ kernel::light::Bounds boundsOf(const kernel::light::Light & light, const geometr
         return out;
     }
     out.axis = kernel::light::axisOf(light, placed.transform);
-    const bool coned = light.coneAngle < kernel::light::kQuarterTurn || light.coneSoftness > 0.0F;
+    const bool coned = light.coneAngle < kernel::light::kWidestCone || light.coneSoftness > 0.0F;
     if (light.shape == kernel::light::Shape::Rect || light.shape == kernel::light::Shape::Disk) {
         out.cosSpread = 1.0F;
-        out.cosFalloff = std::cos(coned ? std::fmin(light.coneAngle, kernel::light::kQuarterTurn) : kernel::light::kQuarterTurn);
+        out.cosFalloff = std::cos(coned ? std::fmin(light.coneAngle, kernel::light::kWidestCone) : kernel::light::kWidestCone);
     } else if (coned) {
         out.cosSpread = std::cos(light.coneAngle * (1.0F - light.coneSoftness));
         out.cosFalloff = std::cos(light.coneAngle * light.coneSoftness);

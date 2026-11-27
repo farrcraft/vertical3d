@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/light/Emission.h>
 #include <moya/libmoya/kernel/light/Image.h>
 #include <moya/libmoya/kernel/light/Light.h>
@@ -45,8 +46,8 @@ inline constexpr float kTwicePiSquared = 19.7392088021787172F;
 
 /** The direction in the dome's own space a place in its image faces, (0, 0) at its top left. **/
 MOYA_KERNEL inline glm::vec3 domeDirection(const glm::vec2 & at) {
-    const float longitude = kTurn * (0.5F - at.x);
-    const float latitude = kHalfTurn * (0.5F - at.y);
+    const float longitude = kTwoPi * (0.5F - at.x);
+    const float latitude = kPi * (0.5F - at.y);
     const float across = std::cos(latitude);
     return glm::vec3 { std::sin(longitude) * across, std::sin(latitude), std::cos(longitude) * across };
 }
@@ -55,7 +56,7 @@ MOYA_KERNEL inline glm::vec3 domeDirection(const glm::vec2 & at) {
 MOYA_KERNEL inline glm::vec2 domePlace(const glm::vec3 & direction) {
     const float latitude = std::asin(std::fmin(1.0F, std::fmax(-1.0F, direction.y)));
     const float longitude = std::atan2(direction.x, direction.z);
-    return glm::vec2 { 0.5F - (longitude / kTurn), 0.5F - (latitude / kHalfTurn) };
+    return glm::vec2 { 0.5F - (longitude / kTwoPi), 0.5F - (latitude / kPi) };
 }
 
 /** A unit direction in the world, in a dome's own space. **/
@@ -104,9 +105,9 @@ MOYA_KERNEL inline LightSample domeSample(const Lights & lights, std::uint32_t p
     if (light.image == geometry::kNoPrimitive) {
         const float z = 1.0F - (2.0F * u.x);
         const float across = std::sqrt(std::fmax(0.0F, 1.0F - (z * z)));
-        out.incoming = glm::vec3 { across * std::cos(kTurn * u.y), across * std::sin(kTurn * u.y), z };
+        out.incoming = glm::vec3 { across * std::cos(kTwoPi * u.y), across * std::sin(kTwoPi * u.y), z };
         out.point = from + out.incoming;
-        out.density = 1.0F / (2.0F * kTurn);
+        out.density = 1.0F / (2.0F * kTwoPi);
         return out;
     }
     const Image & image = lights.images[light.image];
@@ -142,7 +143,7 @@ MOYA_KERNEL inline LightSample domeSample(const Lights & lights, std::uint32_t p
 MOYA_KERNEL inline float domeDensity(const Lights & lights, std::uint32_t place, const glm::mat4 & toWorld, const glm::vec3 & towards, bool compensated) {
     const Light & light = lights.lights[place];
     if (light.image == geometry::kNoPrimitive) {
-        return 1.0F / (2.0F * kTurn);
+        return 1.0F / (2.0F * kTwoPi);
     }
     const Image & image = lights.images[light.image];
     const glm::vec3 local = domeLocal(toWorld, towards);
