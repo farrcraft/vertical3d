@@ -7,6 +7,7 @@
 
 #include <api/animation/Curve.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
@@ -22,6 +23,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -40,6 +42,9 @@ namespace v3d::editor::document {
  * itself in the history, and says what it did. What it acts on is named in its arguments or
  * in its name, so a menu, a binding and a console that call one get the same change. An
  * operation that cannot run changes nothing and says why.
+ *
+ * Opening, saving and recovering are not recorded in the history, so they are not operations.
+ * Each returns why it could not, which names the file, and changes nothing when it cannot.
  *
  * A gesture is not an operation, because it changes the document as the cursor moves. A tool
  * records a gesture in history() when it ends.
@@ -181,16 +186,17 @@ class Document final {
      * cleared, and the new document counts as saved.
      * @param manifest the project's manifest
      **/
-    bool open(const boost::filesystem::path& manifest);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> open(const boost::filesystem::path& manifest);
 
     /**
      * Write the document to its project, or to a new one it is then kept in.
      **/
-    bool save();
-    bool saveAs(const boost::filesystem::path& directory);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> save();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> saveAs(const boost::filesystem::path& directory);
 
     /**
-     * Autosave the document while it has changes, once every autosaveInterval milliseconds.
+     * Autosave the document while it has changes, once every autosaveInterval milliseconds. An
+     * autosave that fails is logged as a warning, and the next one tries again.
      * @param delta milliseconds since the last call
      **/
     void tick(unsigned int delta);
@@ -209,7 +215,7 @@ class Document final {
      * Read the autosave over the document. What it holds is not what the project holds, so the
      * document is dirty after it.
      **/
-    bool recover();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> recover();
 
     /**
      * Throw the autosave away, so it is not offered again.

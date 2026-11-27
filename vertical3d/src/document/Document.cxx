@@ -392,31 +392,31 @@ void Document::goTo(int frame) {
     scene_->frame(std::clamp(frame, timeline.start, timeline.end));
 }
 
-bool Document::open(const boost::filesystem::path& manifest) {
-    if (!project_->open(manifest, scene_)) {
-        return false;
+std::expected<void, v3d::type::Failure> Document::open(const boost::filesystem::path& manifest) {
+    if (std::expected<void, v3d::type::Failure> opened = project_->open(manifest, scene_); !opened) {
+        return opened;
     }
     sinceAutosave_ = 0;
     // the history describes the scene that was replaced, so none of it can be undone against
     // the new one. Clearing it also marks the new scene as saved
     history_->clear();
-    return true;
+    return {};
 }
 
-bool Document::save() {
-    if (!project_->save(scene_)) {
-        return false;
+std::expected<void, v3d::type::Failure> Document::save() {
+    if (std::expected<void, v3d::type::Failure> saved = project_->save(scene_); !saved) {
+        return saved;
     }
     history_->markSaved();
-    return true;
+    return {};
 }
 
-bool Document::saveAs(const boost::filesystem::path& directory) {
-    if (!project_->saveAs(directory, scene_)) {
-        return false;
+std::expected<void, v3d::type::Failure> Document::saveAs(const boost::filesystem::path& directory) {
+    if (std::expected<void, v3d::type::Failure> saved = project_->saveAs(directory, scene_); !saved) {
+        return saved;
     }
     history_->markSaved();
-    return true;
+    return {};
 }
 
 void Document::tick(unsigned int delta) {
@@ -425,8 +425,11 @@ void Document::tick(unsigned int delta) {
         return;
     }
     sinceAutosave_ = 0;
+    // nothing asked for an autosave, so one that fails is only logged. The next one tries again
     if (history_->dirty()) {
-        project_->autosave(scene_);
+        if (const std::expected<void, v3d::type::Failure> saved = project_->autosave(scene_); !saved) {
+            logger_->get()->warn("{}, so the changes are not autosaved", saved.error().describe());
+        }
     }
 }
 
@@ -434,14 +437,14 @@ bool Document::recoverable() const {
     return project_->recoverable();
 }
 
-bool Document::recover() {
-    if (!project_->recover(scene_)) {
-        return false;
+std::expected<void, v3d::type::Failure> Document::recover() {
+    if (std::expected<void, v3d::type::Failure> recovered = project_->recover(scene_); !recovered) {
+        return recovered;
     }
     // what was recovered is not what the project holds
     history_->clear();
     history_->markUnsaved();
-    return true;
+    return {};
 }
 
 void Document::discardRecovery() {

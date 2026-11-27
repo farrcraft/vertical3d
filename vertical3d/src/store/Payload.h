@@ -5,7 +5,10 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
+#include <expected>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -16,10 +19,10 @@
 namespace v3d::editor::store {
 
 /**
- * @return whether a payload has exactly these keys. A payload that does not says which key is
- *         missing, or that it has one too many, in the problem
+ * Check that a payload has exactly these keys.
+ * @return nothing, or a failure that names the key that is missing, or says there is one too many
  **/
-bool exactly(const boost::json::object& payload, std::initializer_list<const char*> keys, std::string* problem);
+[[nodiscard]] std::expected<void, v3d::type::Failure> exactly(const boost::json::object& payload, std::initializer_list<const char*> keys);
 
 /**
  * Read a finite number, or an array of count of them, from a payload whose keys have been

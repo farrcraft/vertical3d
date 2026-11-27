@@ -5,12 +5,15 @@
 
 #include "CameraCodec.h"
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "Codec.h"
 #include "Payload.h"
@@ -54,9 +57,9 @@ boost::json::object CameraCodec::payload(const scene::item::Item& item) const {
 
 /**
  **/
-boost::shared_ptr<scene::item::Item> CameraCodec::read(const boost::json::object& payload, const Blobs& /*blobs*/, std::string* problem) const {
-    if (!exactly(payload, { "projection", "fov", "extent", "clipping" }, problem)) {
-        return nullptr;
+Decoded CameraCodec::read(const boost::json::object& payload, const Blobs& /*blobs*/) const {
+    if (auto fields = exactly(payload, { "projection", "fov", "extent", "clipping" }); !fields) {
+        return std::unexpected(std::move(fields.error()));
     }
     scene::item::Camera::Lens lens;
     const std::string_view projection = word(payload.at("projection"));
@@ -65,21 +68,18 @@ boost::shared_ptr<scene::item::Item> CameraCodec::read(const boost::json::object
     } else if (projection == "orthographic") {
         lens.projection = scene::item::Camera::Projection::Orthographic;
     } else {
-        *problem = "its projection is neither perspective nor orthographic";
-        return nullptr;
+        return v3d::type::fail("its projection is neither perspective nor orthographic");
     }
     float clipping[2] = { 0.0F, 0.0F };
     if (!numbers(payload.at("fov"), 1, &lens.fov) || !numbers(payload.at("extent"), 1, &lens.extent) ||
         !numbers(payload.at("clipping"), 2, clipping)) {
-        *problem = "a field of its lens is not a finite number";
-        return nullptr;
+        return v3d::type::fail("a field of its lens is not a finite number");
     }
     lens.clipping = glm::vec2(clipping[0], clipping[1]);
     if (!lens.valid()) {
-        *problem = "its lens is out of range";
-        return nullptr;
+        return v3d::type::fail("its lens is out of range");
     }
-    const boost::shared_ptr<scene::item::Camera> camera = boost::make_shared<scene::item::Camera>();
+    boost::shared_ptr<scene::item::Camera> camera = boost::make_shared<scene::item::Camera>();
     camera->lens(lens);
     return camera;
 }

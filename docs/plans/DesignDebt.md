@@ -715,6 +715,15 @@ thread, and still rethrow what it threw. `output::Refused` is gone. moya prints 
 rendered once the scene is read, and the render fails. The editor reports an advance's failure as
 the render's. The session's checks of its own structures stay `std::logic_error`.
 
+12j is done. A codec's `read()` returns `store::Decoded`, the item or why the row is not one, and
+`store::Scene`'s `read()` and `write()` return `std::expected`. The reason names the document,
+then the item or curve at fault. `Project`'s and `Document`'s open, save, save as, autosave and
+recover return the store's failure, or the manifest's, and none of them logs an error. A null
+scene throws `std::invalid_argument`. The editor's notice for a save, an open or a recovery that
+fails gives the reason (EV8). An open and a recovery that failed showed nothing before. An
+autosave that fails is logged as a warning, since nothing asked for it. The damaged document
+that stood for an unknown kind named `curve`, which is a kind now, and names `teapot`.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

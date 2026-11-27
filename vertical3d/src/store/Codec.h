@@ -5,11 +5,13 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/store/Blob.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <string>
 #include <string_view>
@@ -27,6 +29,11 @@ namespace v3d::editor::store {
  * A kind's blobs as a document reads them, by role.
  **/
 using Blobs = std::map<std::string, Blob>;
+
+/**
+ * The item a codec made from a row, without its id or placement, or why the row is not one.
+ **/
+using Decoded = std::expected<boost::shared_ptr<scene::item::Item>, v3d::type::Failure>;
 
 /**
  * How a scene document writes and reads one kind of item.
@@ -78,11 +85,8 @@ class Codec {
 
     /**
      * Make an item from a row's payload and blobs, which are at the codec's version.
-     *
-     * @return the item, without its id or placement, or an empty pointer with the reason in
-     *         problem
      **/
-    virtual boost::shared_ptr<scene::item::Item> read(const boost::json::object& payload, const Blobs& blobs, std::string* problem) const = 0;
+    [[nodiscard]] virtual Decoded read(const boost::json::object& payload, const Blobs& blobs) const = 0;
 };
 
 /**

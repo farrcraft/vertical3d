@@ -6,10 +6,12 @@
 #include "Bytes.h"
 
 #include <api/brep/Index.h>
+#include <api/type/Failure.h>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -29,13 +31,12 @@ void put(std::vector<std::byte>* bytes, const glm::vec3& value) {
 
 /**
  **/
-bool sized(const Blob& blob, std::size_t size, const char* role, std::string* problem) {
+std::expected<void, v3d::type::Failure> sized(const Blob& blob, std::size_t size, const char* role) {
     if (blob.count < 0 || blob.count >= static_cast<std::int64_t>(v3d::brep::INVALID_ID) ||
         static_cast<std::size_t>(blob.count) * size != blob.data.size()) {
-        *problem = std::string("its ") + role + " do not fill their blob exactly";
-        return false;
+        return v3d::type::fail(std::string("its ") + role + " do not fill their blob exactly");
     }
-    return true;
+    return {};
 }
 
 /**

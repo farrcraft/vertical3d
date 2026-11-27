@@ -10,10 +10,13 @@
 #include <api/asset/Migration.h>
 #include <api/asset/Writer.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
+#include <expected>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -39,17 +42,15 @@ bool Project::inside(const std::string& entry) {
 
 /**
  **/
-std::optional<Project::Manifest> Project::readManifest(const boost::filesystem::path& path, const boost::shared_ptr<v3d::log::Logger>& logger) {
+std::expected<Project::Manifest, v3d::type::Failure> Project::readManifest(const boost::filesystem::path& path) {
     const std::optional<std::string> text = v3d::asset::readFile(path.string());
     if (!text || text->empty()) {
-        logger->get()->error("No project manifest to read at {}", path.string());
-        return std::nullopt;
+        return v3d::type::fail("No project manifest to read at " + path.string());
     }
     boost::system::error_code error;
     const boost::json::value document = boost::json::parse(*text, error);
     if (error || !document.is_object()) {
-        logger->get()->error("{} is not a project manifest: {}", path.string(), error.message());
-        return std::nullopt;
+        return v3d::type::fail(path.string() + " is not a project manifest: " + error.message());
     }
 
     // an older manifest is migrated one version at a time. The format has one version, so the
@@ -60,34 +61,28 @@ std::optional<Project::Manifest> Project::readManifest(const boost::filesystem::
         case v3d::asset::Reading::Migrated:
             break;
         case v3d::asset::Reading::Newer:
-            logger->get()->error("{} was written by a later build, which this one cannot read", path.string());
-            return std::nullopt;
+            return v3d::type::fail(path.string() + " was written by a later build, which this one cannot read");
         case v3d::asset::Reading::Refused:
-            logger->get()->error("{} has no version this build can read", path.string());
-            return std::nullopt;
+            return v3d::type::fail(path.string() + " has no version this build can read");
     }
 
     if (v3d::asset::readString(root, "format") != std::optional<std::string>(FORMAT)) {
-        logger->get()->error("{} is not a project manifest", path.string());
-        return std::nullopt;
+        return v3d::type::fail(path.string() + " is not a project manifest");
     }
     Manifest manifest;
     const std::optional<std::string> name = v3d::asset::readString(root, "name");
     if (!name) {
-        logger->get()->error("{} does not name its project", path.string());
-        return std::nullopt;
+        return v3d::type::fail(path.string() + " does not name its project");
     }
     manifest.name = *name;
     const boost::json::array* scenes = v3d::asset::readArray(root, "scenes");
     if (scenes == nullptr || scenes->empty()) {
-        logger->get()->error("{} lists no scenes", path.string());
-        return std::nullopt;
+        return v3d::type::fail(path.string() + " lists no scenes");
     }
     for (const boost::json::value& entry : *scenes) {
         const std::string scene = entry.is_string() ? std::string(entry.as_string()) : std::string();
         if (!inside(scene)) {
-            logger->get()->error("{} lists a scene that is not a path inside the project", path.string());
-            return std::nullopt;
+            return v3d::type::fail(path.string() + " lists a scene that is not a path inside the project");
         }
         manifest.scenes.push_back(scene);
     }
@@ -122,64 +117,62 @@ Project::Project(const boost::shared_ptr<v3d::log::Logger>& logger, const boost:
 
 /**
  **/
-bool Project::open(const boost::filesystem::path& manifest, const boost::shared_ptr<scene::Scene>& scene) {
+std::expected<void, v3d::type::Failure> Project::open(const boost::filesystem::path& manifest, const boost::shared_ptr<scene::Scene>& scene) {
     if (!scene) {
-        return false;
+        throw std::invalid_argument("a project is opened into a scene");
     }
-    const std::optional<Manifest> read = readManifest(manifest, logger_);
+    const std::expected<Manifest, v3d::type::Failure> read = readManifest(manifest);
     if (!read) {
-        return false;
+        return std::unexpected(read.error());
     }
     const boost::filesystem::path directory = manifest.parent_path();
-    if (!store_.read((directory / read->scenes.front()).string(), scene.get())) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> document = store_.read((directory / read->scenes.front()).string(), scene.get()); !document) {
+        return document;
     }
     directory_ = directory;
     name_ = read->name;
     scenes_ = read->scenes;
     logger_->get()->info("opened {} from {}", name_, directory_.string());
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Project::save(const boost::shared_ptr<scene::Scene>& scene) {
-    if (!write(directory_, scene)) {
-        return false;
+std::expected<void, v3d::type::Failure> Project::save(const boost::shared_ptr<scene::Scene>& scene) {
+    if (std::expected<void, v3d::type::Failure> written = write(directory_, scene); !written) {
+        return written;
     }
     // the document holds everything the recovery database did
     discardRecovery();
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Project::saveAs(const boost::filesystem::path& directory, const boost::shared_ptr<scene::Scene>& scene) {
+std::expected<void, v3d::type::Failure> Project::saveAs(const boost::filesystem::path& directory, const boost::shared_ptr<scene::Scene>& scene) {
     boost::system::error_code error;
     if (boost::filesystem::exists(directory, error)) {
-        logger_->get()->error("A new project cannot go at {}, which is already there", directory.string());
-        return false;
+        return v3d::type::fail("A new project cannot go at " + directory.string() + ", which is already there");
     }
-    if (!write(directory, scene)) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> written = write(directory, scene); !written) {
+        return written;
     }
     discardRecovery();
     directory_ = directory;
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Project::autosave(const boost::shared_ptr<scene::Scene>& scene) {
+std::expected<void, v3d::type::Failure> Project::autosave(const boost::shared_ptr<scene::Scene>& scene) {
     if (!scene) {
-        return false;
+        throw std::invalid_argument("an autosave writes a scene");
     }
     const boost::filesystem::path path = recovery();
     boost::system::error_code error;
     boost::filesystem::create_directories(path.parent_path(), error);
     if (error) {
-        logger_->get()->error("Cannot make {}: {}", path.parent_path().string(), error.message());
-        return false;
+        return v3d::type::fail("Cannot make " + path.parent_path().string() + ": " + error.message());
     }
     return recoveryStore_.write(path.string(), *scene);
 }
@@ -207,16 +200,16 @@ bool Project::recoverable() const {
 
 /**
  **/
-bool Project::recover(const boost::shared_ptr<scene::Scene>& scene) {
+std::expected<void, v3d::type::Failure> Project::recover(const boost::shared_ptr<scene::Scene>& scene) {
     if (!scene) {
-        return false;
+        throw std::invalid_argument("a recovery is read into a scene");
     }
     // read through the recovery store, so the next autosave goes on from what it holds
-    if (!recoveryStore_.read(recovery().string(), scene.get())) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> read = recoveryStore_.read(recovery().string(), scene.get()); !read) {
+        return read;
     }
     logger_->get()->info("recovered {} from {}", name_, recovery().string());
-    return true;
+    return {};
 }
 
 /**
@@ -264,22 +257,24 @@ void Project::name(const std::string& title) {
 
 /**
  **/
-bool Project::write(const boost::filesystem::path& directory, const boost::shared_ptr<scene::Scene>& scene) {
+std::expected<void, v3d::type::Failure> Project::write(const boost::filesystem::path& directory, const boost::shared_ptr<scene::Scene>& scene) {
     if (!scene) {
-        return false;
+        throw std::invalid_argument("a project writes a scene");
     }
     boost::system::error_code error;
     for (const std::string& part : layout()) {
         boost::filesystem::create_directories(directory / part, error);
         if (error) {
-            logger_->get()->error("Cannot make {}: {}", (directory / part).string(), error.message());
-            return false;
+            return v3d::type::fail("Cannot make " + (directory / part).string() + ": " + error.message());
         }
     }
     const boost::filesystem::path scenePath = directory / scenes_.front();
     boost::filesystem::create_directories(scenePath.parent_path(), error);
-    if (error || !store_.write(scenePath.string(), *scene)) {
-        return false;
+    if (error) {
+        return v3d::type::fail("Cannot make " + scenePath.parent_path().string() + ": " + error.message());
+    }
+    if (std::expected<void, v3d::type::Failure> written = store_.write(scenePath.string(), *scene); !written) {
+        return written;
     }
 
     // written after the scene, so a manifest is never left naming a scene that was not written
@@ -293,11 +288,10 @@ bool Project::write(const boost::filesystem::path& directory, const boost::share
     root["name"] = name_;
     root["scenes"] = scenes;
     if (!v3d::asset::writeDocument(directory / MANIFEST, root)) {
-        logger_->get()->error("Failed writing the project manifest in {}", directory.string());
-        return false;
+        return v3d::type::fail("Cannot write the project manifest in " + directory.string());
     }
     logger_->get()->info("saved {} to {}", name_, directory.string());
-    return true;
+    return {};
 }
 
 };  // namespace v3d::editor::store

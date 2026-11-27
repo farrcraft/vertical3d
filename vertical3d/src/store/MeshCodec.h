@@ -6,10 +6,12 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,7 +43,7 @@ class MeshCodec final : public Codec {
     bool buffered() const noexcept override;
     std::vector<Buffer> buffers(const scene::item::Item& item) const override;
     boost::json::object payload(const scene::item::Item& item) const override;
-    boost::shared_ptr<scene::item::Item> read(const boost::json::object& payload, const Blobs& blobs, std::string* problem) const override;
+    Decoded read(const boost::json::object& payload, const Blobs& blobs) const override;
 
  private:
     /**
@@ -55,7 +57,7 @@ class MeshCodec final : public Codec {
     /**
      * Build a mesh from its three blobs, index for index.
      **/
-    static bool decode(const Blobs& blobs, v3d::brep::BRep* mesh, std::string* problem);
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> decode(const Blobs& blobs, v3d::brep::BRep* mesh);
 };
 
 };  // namespace v3d::editor::store

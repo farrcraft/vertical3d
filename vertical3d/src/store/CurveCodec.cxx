@@ -12,14 +12,17 @@
 #include <api/curve/Curves.h>
 #include <api/curve/Nurbs.h>
 #include <api/curve/Poly.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -51,25 +54,24 @@ void CurveCodec::put(std::vector<std::byte>* bytes, const Record& record) {
 
 /**
  **/
-bool CurveCodec::records(const Blob& blob, std::vector<Record>* read, std::string* problem) {
+std::expected<std::vector<CurveCodec::Record>, v3d::type::Failure> CurveCodec::records(const Blob& blob) {
+    std::vector<Record> read;
     Cursor cursor(blob.data);
     for (std::int64_t entry = 0; entry < blob.count; entry++) {
         const auto type = cursor.next<std::uint32_t>();
         const auto closed = cursor.next<std::uint32_t>();
         const auto weighted = cursor.next<std::uint32_t>();
         if (type > static_cast<std::uint32_t>(Type::Nurbs) || closed > 1 || weighted > 1) {
-            *problem = "a curve's type, closure or weighting is not one a curve can have";
-            return false;
+            return v3d::type::fail("a curve's type, closure or weighting is not one a curve can have");
         }
         const Record record{ .type = static_cast<Type>(type), .closed = closed == 1, .weighted = weighted == 1,
             .order = cursor.next<std::uint32_t>(), .points = cursor.next<std::uint32_t>(), .knots = cursor.next<std::uint32_t>() };
         if (record.type != Type::Nurbs && (record.weighted || record.order != 0 || record.knots != 0)) {
-            *problem = "a curve that is not NURBS has an order, weights or knots";
-            return false;
+            return v3d::type::fail("a curve that is not NURBS has an order, weights or knots");
         }
-        read->push_back(record);
+        read.push_back(record);
     }
-    return true;
+    return read;
 }
 
 /**
@@ -109,14 +111,15 @@ std::vector<glm::vec3> CurveCodec::vectors(Cursor* cursor, std::uint32_t count) 
 
 /**
  **/
-bool CurveCodec::make(const Record& record, Cursors* from, v3d::curve::Curve* curve, std::string* problem) {
-    curve->closed = record.closed;
+std::expected<v3d::curve::Curve, v3d::type::Failure> CurveCodec::make(const Record& record, Cursors* from) {
+    v3d::curve::Curve curve;
+    curve.closed = record.closed;
     switch (record.type) {
         case Type::Poly:
-            curve->shape = v3d::curve::Poly{ vectors(&from->points, record.points) };
+            curve.shape = v3d::curve::Poly{ vectors(&from->points, record.points) };
             break;
         case Type::CatmullRom:
-            curve->shape = v3d::curve::CatmullRom{ vectors(&from->points, record.points) };
+            curve.shape = v3d::curve::CatmullRom{ vectors(&from->points, record.points) };
             break;
         case Type::Bezier: {
             v3d::curve::Bezier bezier;
@@ -129,14 +132,13 @@ bool CurveCodec::make(const Record& record, Cursors* from, v3d::curve::Curve* cu
                 const auto right = from->handles.next<std::uint8_t>();
                 if (left > static_cast<std::uint8_t>(v3d::curve::Handle::Automatic) ||
                     right > static_cast<std::uint8_t>(v3d::curve::Handle::Automatic)) {
-                    *problem = "a Bezier handle's type is not one a handle can have";
-                    return false;
+                    return v3d::type::fail("a Bezier handle's type is not one a handle can have");
                 }
                 point.leftType = static_cast<v3d::curve::Handle>(left);
                 point.rightType = static_cast<v3d::curve::Handle>(right);
                 bezier.points.push_back(point);
             }
-            curve->shape = bezier;
+            curve.shape = bezier;
             break;
         }
         case Type::Nurbs: {
@@ -147,59 +149,59 @@ bool CurveCodec::make(const Record& record, Cursors* from, v3d::curve::Curve* cu
                 nurbs.weights = floats(&from->weights, record.points);
             }
             nurbs.knots = floats(&from->knots, record.knots);
-            curve->shape = nurbs;
+            curve.shape = nurbs;
             break;
         }
     }
-    return true;
+    return curve;
 }
 
 /**
  **/
-bool CurveCodec::decode(const Blobs& blobs, v3d::curve::Curves* curves, std::string* problem) {
+std::expected<void, v3d::type::Failure> CurveCodec::decode(const Blobs& blobs, v3d::curve::Curves* curves) {
     if (blobs.size() != BLOBS || !blobs.contains("curves") || !blobs.contains("points") || !blobs.contains("handles") ||
         !blobs.contains("weights") || !blobs.contains("knots")) {
-        *problem = "it does not have exactly its curves, points, handles, weights and knots";
-        return false;
+        return v3d::type::fail("it does not have exactly its curves, points, handles, weights and knots");
     }
     const Blob& curveBlob = blobs.at("curves");
     const Blob& pointBlob = blobs.at("points");
     const Blob& handleBlob = blobs.at("handles");
     const Blob& weightBlob = blobs.at("weights");
     const Blob& knotBlob = blobs.at("knots");
-    if (!sized(curveBlob, CURVE_SIZE, "curves", problem) || !sized(pointBlob, POINT_SIZE, "points", problem) ||
-        !sized(handleBlob, HANDLE_SIZE, "handles", problem) || !sized(weightBlob, NUMBER_SIZE, "weights", problem) ||
-        !sized(knotBlob, NUMBER_SIZE, "knots", problem)) {
-        return false;
+    const std::expected<void, v3d::type::Failure> fits = sized(curveBlob, CURVE_SIZE, "curves")
+        .and_then([&]() { return sized(pointBlob, POINT_SIZE, "points"); })
+        .and_then([&]() { return sized(handleBlob, HANDLE_SIZE, "handles"); })
+        .and_then([&]() { return sized(weightBlob, NUMBER_SIZE, "weights"); })
+        .and_then([&]() { return sized(knotBlob, NUMBER_SIZE, "knots"); });
+    if (!fits) {
+        return fits;
     }
 
-    std::vector<Record> read;
-    if (!records(curveBlob, &read, problem)) {
-        return false;
+    const std::expected<std::vector<Record>, v3d::type::Failure> read = records(curveBlob);
+    if (!read) {
+        return std::unexpected(read.error());
     }
     // every count is checked before anything is read, so no cursor reads past its blob
-    const Totals needed = totals(read);
+    const Totals needed = totals(*read);
     if (needed.points != static_cast<std::uint64_t>(pointBlob.count) ||
         needed.handles != static_cast<std::uint64_t>(handleBlob.count) ||
         needed.weights != static_cast<std::uint64_t>(weightBlob.count) || needed.knots != static_cast<std::uint64_t>(knotBlob.count)) {
-        *problem = "its points, handles, weights or knots are not as many as its curves hold";
-        return false;
+        return v3d::type::fail("its points, handles, weights or knots are not as many as its curves hold");
     }
 
     Cursors from{ .points = Cursor(pointBlob.data), .handles = Cursor(handleBlob.data), .weights = Cursor(weightBlob.data),
         .knots = Cursor(knotBlob.data) };
-    for (const Record& record : read) {
-        v3d::curve::Curve curve;
-        if (!make(record, &from, &curve, problem)) {
-            return false;
+    for (const Record& record : *read) {
+        const std::expected<v3d::curve::Curve, v3d::type::Failure> curve = make(record, &from);
+        if (!curve) {
+            return std::unexpected(curve.error());
         }
-        const auto added = curves->add(curve);
+        const auto added = curves->add(*curve);
         if (!added) {
-            *problem = "a curve cannot be drawn: " + added.error().reason;
-            return false;
+            return v3d::type::fail("a curve cannot be drawn: " + added.error().reason);
         }
     }
-    return true;
+    return {};
 }
 
 /**
@@ -297,33 +299,30 @@ std::vector<Buffer> CurveCodec::buffers(const scene::item::Item& item) const {
 
 /**
  **/
-boost::shared_ptr<scene::item::Item> CurveCodec::read(const boost::json::object& payload, const Blobs& blobs, std::string* problem) const {
-    if (!exactly(payload, { "renders", "width", "resolution" }, problem)) {
-        return nullptr;
+Decoded CurveCodec::read(const boost::json::object& payload, const Blobs& blobs) const {
+    if (auto fields = exactly(payload, { "renders", "width", "resolution" }); !fields) {
+        return std::unexpected(std::move(fields.error()));
     }
     scene::item::Curve::Style style;
     float resolution = 0.0F;
     if (!payload.at("renders").is_bool() || !numbers(payload.at("width"), 1, &style.width) ||
         !numbers(payload.at("resolution"), 1, &resolution)) {
-        *problem = "its style is not a boolean and a finite width, or its resolution is not a number";
-        return nullptr;
+        return v3d::type::fail("its style is not a boolean and a finite width, or its resolution is not a number");
     }
     style.renders = payload.at("renders").get_bool();
     if (!style.valid()) {
-        *problem = "its width is not above zero";
-        return nullptr;
+        return v3d::type::fail("its width is not above zero");
     }
     if (resolution < 1.0F || resolution > MOST_PIECES || std::trunc(resolution) != resolution) {
-        *problem = "its resolution is not a whole number from 1 to 1024";
-        return nullptr;
+        return v3d::type::fail("its resolution is not a whole number from 1 to 1024");
     }
 
     const boost::shared_ptr<v3d::curve::Curves> geometry = boost::make_shared<v3d::curve::Curves>();
     geometry->resolution(static_cast<unsigned int>(resolution));
-    if (!decode(blobs, geometry.get(), problem)) {
-        return nullptr;
+    if (auto decoded = decode(blobs, geometry.get()); !decoded) {
+        return std::unexpected(std::move(decoded.error()));
     }
-    const boost::shared_ptr<scene::item::Curve> curve = boost::make_shared<scene::item::Curve>(geometry);
+    boost::shared_ptr<scene::item::Curve> curve = boost::make_shared<scene::item::Curve>(geometry);
     curve->style(style);
     return curve;
 }

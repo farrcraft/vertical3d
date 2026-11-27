@@ -29,7 +29,7 @@ class GroupCodec final : public Codec {
     std::string_view name() const noexcept override;
     std::int64_t version() const noexcept override;
     boost::json::object payload(const scene::item::Item& item) const override;
-    boost::shared_ptr<scene::item::Item> read(const boost::json::object& payload, const Blobs& blobs, std::string* problem) const override;
+    Decoded read(const boost::json::object& payload, const Blobs& blobs) const override;
 };
 
 };  // namespace v3d::editor::store

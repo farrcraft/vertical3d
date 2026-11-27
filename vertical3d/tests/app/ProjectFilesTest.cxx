@@ -74,7 +74,7 @@ BOOST_FIXTURE_TEST_CASE(a_save_that_fails_is_refused, Files) {
 
     const std::optional<std::string> refused = table.run("project::save", boost::json::object());
     BOOST_REQUIRE(refused);
-    BOOST_CHECK(refused.value_or(std::string()).find(project.generic_string()) != std::string::npos);
+    BOOST_CHECK(refused.value_or(std::string()).find(project.string()) != std::string::npos);
     BOOST_CHECK(context.document->dirty());
 }
 

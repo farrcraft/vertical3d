@@ -7,12 +7,14 @@
 
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/store/Blob.h>
 #include <vertical3d/src/store/Cursor.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,7 +55,7 @@ class CurveCodec final : public Codec {
     bool buffered() const noexcept override;
     std::vector<Buffer> buffers(const scene::item::Item& item) const override;
     boost::json::object payload(const scene::item::Item& item) const override;
-    boost::shared_ptr<scene::item::Item> read(const boost::json::object& payload, const Blobs& blobs, std::string* problem) const override;
+    Decoded read(const boost::json::object& payload, const Blobs& blobs) const override;
 
  private:
     /**
@@ -97,7 +99,7 @@ class CurveCodec final : public Codec {
     /**
      * Read every curve's entry, refusing one whose numbers no curve could have.
      **/
-    static bool records(const Blob& blob, std::vector<Record>* read, std::string* problem);
+    [[nodiscard]] static std::expected<std::vector<Record>, v3d::type::Failure> records(const Blob& blob);
 
     /**
      * The entries each blob needs to hold for the curves recorded.
@@ -126,15 +128,14 @@ class CurveCodec final : public Codec {
     };
 
     /**
-     * Make one curve from its entry and the blobs' next numbers, or nothing with the reason in
-     * problem.
+     * Make one curve from its entry and the blobs' next numbers.
      **/
-    static bool make(const Record& record, Cursors* from, v3d::curve::Curve* curve, std::string* problem);
+    [[nodiscard]] static std::expected<v3d::curve::Curve, v3d::type::Failure> make(const Record& record, Cursors* from);
 
     /**
      * Build the curves from their five blobs.
      **/
-    static bool decode(const Blobs& blobs, v3d::curve::Curves* curves, std::string* problem);
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> decode(const Blobs& blobs, v3d::curve::Curves* curves);
 };
 
 };  // namespace v3d::editor::store

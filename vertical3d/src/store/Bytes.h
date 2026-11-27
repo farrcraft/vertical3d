@@ -5,13 +5,14 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/store/Blob.h>
 
 #include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
-#include <string>
+#include <expected>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -35,10 +36,11 @@ void put(std::vector<std::byte>* bytes, T value) {
 void put(std::vector<std::byte>* bytes, const glm::vec3& value);
 
 /**
- * @return whether a blob holds exactly its count of entries of a size, and no more than a mesh
- *         index can number. A blob that does not names its role in the problem
+ * Check that a blob holds exactly its count of entries of a size, and no more than a mesh index
+ * can number.
+ * @return nothing, or a failure that names the blob's role
  **/
-bool sized(const Blob& blob, std::size_t size, const char* role, std::string* problem);
+[[nodiscard]] std::expected<void, v3d::type::Failure> sized(const Blob& blob, std::size_t size, const char* role);
 
 /**
  * @return whether all three numbers of a vector are finite

@@ -5,8 +5,11 @@
 
 #include "Payload.h"
 
+#include <api/type/Failure.h>
+
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -18,18 +21,16 @@ namespace v3d::editor::store {
 
 /**
  **/
-bool exactly(const boost::json::object& payload, std::initializer_list<const char*> keys, std::string* problem) {
+std::expected<void, v3d::type::Failure> exactly(const boost::json::object& payload, std::initializer_list<const char*> keys) {
     for (const char* key : keys) {
         if (!payload.contains(key)) {
-            *problem = std::string("its payload has no ") + key;
-            return false;
+            return v3d::type::fail(std::string("its payload has no ") + key);
         }
     }
     if (payload.size() != keys.size()) {
-        *problem = "its payload has a field its version does not define";
-        return false;
+        return v3d::type::fail("its payload has a field its version does not define");
     }
-    return true;
+    return {};
 }
 
 /**

@@ -6,9 +6,10 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/Scene.h>
 
-#include <optional>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,9 @@ namespace v3d::editor::store {
  * removes the recovery database, and so does discardRecovery(). One that is newer than the
  * scene's document, or that has no document beside it, holds changes no save kept, and
  * recoverable() says so.
+ *
+ * A call that reads or writes returns why it could not, naming the file. Each is given the scene
+ * the editor edits, and throws std::invalid_argument for a null one.
  **/
 class Project final {
  public:
@@ -67,24 +71,26 @@ class Project final {
      * Nothing changes, the scene and this project included, unless the manifest and the scene
      * are both read whole.
      **/
-    bool open(const boost::filesystem::path& manifest, const boost::shared_ptr<scene::Scene>& scene);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> open(const boost::filesystem::path& manifest,
+        const boost::shared_ptr<scene::Scene>& scene);
 
     /**
      * Write the scene into this project's directory.
      **/
-    bool save(const boost::shared_ptr<scene::Scene>& scene);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> save(const boost::shared_ptr<scene::Scene>& scene);
 
     /**
      * Write the scene as a new project, which becomes this project if the write succeeds.
      *
      * @param directory where the new project goes. It must not exist yet
      **/
-    bool saveAs(const boost::filesystem::path& directory, const boost::shared_ptr<scene::Scene>& scene);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> saveAs(const boost::filesystem::path& directory,
+        const boost::shared_ptr<scene::Scene>& scene);
 
     /**
      * Write the scene's changes into the recovery database.
      **/
-    bool autosave(const boost::shared_ptr<scene::Scene>& scene);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> autosave(const boost::shared_ptr<scene::Scene>& scene);
 
     /**
      * @return where the recovery database for the scene is
@@ -101,7 +107,7 @@ class Project final {
      * Replace the scene with what the recovery database holds. The database stays until the
      * next save or discardRecovery(), so recovering again gives the same scene.
      **/
-    bool recover(const boost::shared_ptr<scene::Scene>& scene);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> recover(const boost::shared_ptr<scene::Scene>& scene);
 
     /**
      * Remove the recovery database, as a save does, or as discarding the changes does.
@@ -164,14 +170,14 @@ class Project final {
 
     /**
      * Read a manifest.
-     * @return nothing when it is not a manifest this build can read, with the problem logged
+     * @return the manifest, or why it is not one this build can read
      **/
-    static std::optional<Manifest> readManifest(const boost::filesystem::path& path, const boost::shared_ptr<v3d::log::Logger>& logger);
+    static std::expected<Manifest, v3d::type::Failure> readManifest(const boost::filesystem::path& path);
 
     /**
      * Write the layout, the scene and the manifest into a directory.
      **/
-    bool write(const boost::filesystem::path& directory, const boost::shared_ptr<scene::Scene>& scene);
+    std::expected<void, v3d::type::Failure> write(const boost::filesystem::path& directory, const boost::shared_ptr<scene::Scene>& scene);
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     Scene store_;

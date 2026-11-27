@@ -8,6 +8,7 @@
 #include <api/curve/Curves.h>
 #include <api/curve/Nurbs.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
@@ -22,6 +23,7 @@
 #include <vertical3d/src/store/Project.h>
 
 #include <cstddef>
+#include <expected>
 #include <string>
 #include <variant>
 #include <vector>
@@ -242,15 +244,33 @@ BOOST_AUTO_TEST_CASE(saving_and_opening_set_the_saved_position) {
     const Scratch scratch("saves");
     v3d::editor::document::Document edited = document(scratch.path());
     edited.createPrimitive(v3d::editor::document::Document::Primitive::Cone);
-    BOOST_REQUIRE(edited.save());
+    BOOST_REQUIRE(edited.save().has_value());
     BOOST_CHECK(!edited.dirty());
 
     edited.createPrimitive(v3d::editor::document::Document::Primitive::Cube);
     BOOST_CHECK(edited.dirty());
-    BOOST_REQUIRE(edited.open(edited.project()->directory() / v3d::editor::store::Project::MANIFEST));
+    BOOST_REQUIRE(edited.open(edited.project()->directory() / v3d::editor::store::Project::MANIFEST).has_value());
     BOOST_CHECK(!edited.dirty());
     BOOST_CHECK_EQUAL(edited.scene()->count(), 1U);
     BOOST_CHECK(!edited.undo().done);
+}
+
+/**
+ * A project that cannot be opened says why, naming its manifest, and leaves the document as it
+ * was.
+ **/
+BOOST_AUTO_TEST_CASE(a_failed_open_says_why) {
+    const Scratch scratch("unopened");
+    v3d::editor::document::Document edited = document(scratch.path());
+    edited.createPrimitive(v3d::editor::document::Document::Primitive::Cone);
+
+    const boost::filesystem::path manifest = scratch.path() / "elsewhere" / v3d::editor::store::Project::MANIFEST;
+    const std::expected<void, v3d::type::Failure> opened = edited.open(manifest);
+    BOOST_REQUIRE(!opened.has_value());
+    BOOST_CHECK_EQUAL(opened.error().reason, "No project manifest to read at " + manifest.string());
+    BOOST_CHECK(edited.dirty());
+    BOOST_CHECK_EQUAL(edited.scene()->count(), 1U);
+    BOOST_CHECK(edited.undo().done);
 }
 
 /**
@@ -271,7 +291,7 @@ BOOST_AUTO_TEST_CASE(a_dirty_document_autosaves_on_the_interval) {
     BOOST_CHECK(edited.recoverable());
 
     v3d::editor::document::Document reopened = document(scratch.path());
-    BOOST_REQUIRE(reopened.recover());
+    BOOST_REQUIRE(reopened.recover().has_value());
     BOOST_CHECK_EQUAL(reopened.scene()->count(), 1U);
     BOOST_CHECK(reopened.dirty());
 }

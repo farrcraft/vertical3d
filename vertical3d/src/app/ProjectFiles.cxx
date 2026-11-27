@@ -5,6 +5,7 @@
 
 #include "ProjectFiles.h"
 
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Prompt.h>
@@ -13,6 +14,7 @@
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
 #include <vertical3d/src/store/Project.h>
 
+#include <expected>
 #include <functional>
 #include <string>
 #include <vector>
@@ -82,7 +84,9 @@ bool ProjectFiles::offerRecovery(const std::function<void()>& answered) const {
     context.prompt->open("Recover the unsaved changes to " + context.document->project()->directory().filename().string() + "?", {
         { "Recover", [&context, after]() {
             context.transformTool->cancel();
-            context.document->recover();
+            if (const std::expected<void, v3d::type::Failure> recovered = context.document->recover(); !recovered) {
+                context.refuse("The unsaved changes could not be recovered: " + recovered.error().describe());
+            }
             after();
         } },
         { "Discard", [&context, after]() {
@@ -96,11 +100,11 @@ bool ProjectFiles::offerRecovery(const std::function<void()>& answered) const {
 /**
  **/
 bool ProjectFiles::save() const {
-    if (context_.document->save()) {
-        return true;
+    const std::expected<void, v3d::type::Failure> saved = context_.document->save();
+    if (!saved) {
+        context_.refuse("The project could not be saved: " + saved.error().describe());
     }
-    context_.refuse("The project could not be saved to " + context_.document->project()->directory().generic_string());
-    return false;
+    return saved.has_value();
 }
 
 /**
@@ -114,10 +118,12 @@ void ProjectFiles::open() const {
                 // about to take out of the scene
                 context_.transformTool->cancel();
                 workspaces_->record();
-                if (context_.document->open(chosen)) {
-                    workspaces_->projectChanged();
-                    offerRecovery();
+                if (const std::expected<void, v3d::type::Failure> opened = context_.document->open(chosen); !opened) {
+                    context_.refuse("The project could not be opened: " + opened.error().describe());
+                    return;
                 }
+                workspaces_->projectChanged();
+                offerRecovery();
             });
     });
 }
@@ -128,8 +134,8 @@ void ProjectFiles::saveAs() const {
     // the name typed is the new project's directory, so no extension is added to it
     context_.chooser->open(v3d::ui::shell::FileChooser::Mode::Save, context_.document->project()->directory().parent_path(), {},
         [this](const boost::filesystem::path& chosen) {
-            if (!context_.document->saveAs(chosen)) {
-                context_.refuse("The project could not be saved to " + chosen.generic_string());
+            if (const std::expected<void, v3d::type::Failure> saved = context_.document->saveAs(chosen); !saved) {
+                context_.refuse("The project could not be saved: " + saved.error().describe());
                 return;
             }
             workspaces_->projectChanged();
