@@ -32,7 +32,7 @@ using v3d::editor::view::AreaLayout;
  **/
 struct Shown {
     Shown() :
-        layout(boost::make_shared<AreaLayout>(boost::make_shared<v3d::log::Logger>())) {
+        layout(boost::make_shared<AreaLayout>()) {
         BOOST_REQUIRE(layout->load(boost::json::parse(R"({"root": {"split": "horizontal", "children": [)"
             R"({"editors": [{"kind": "viewport", "camera": "Front"}]},)"
             R"({"editors": [{"kind": "outliner"}, {"kind": "properties"}]}]}})").as_object()));
@@ -127,7 +127,7 @@ BOOST_AUTO_TEST_CASE(an_editor_not_windowed_becomes_a_tab) {
  **/
 BOOST_AUTO_TEST_CASE(a_command_finds_its_areas_window) {
     Shown shown;
-    const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(boost::make_shared<v3d::log::Logger>(), 5000);
+    const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(5000);
     BOOST_REQUIRE(other->load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})").as_object()));
     shown.context.others.push_back({ .layout = other, .views = nullptr });
 
@@ -149,7 +149,7 @@ BOOST_AUTO_TEST_CASE(a_command_finds_its_areas_window) {
  **/
 BOOST_AUTO_TEST_CASE(a_key_acts_in_the_window_it_was_typed_in) {
     Shown shown;
-    const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(boost::make_shared<v3d::log::Logger>(), 5000);
+    const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(5000);
     BOOST_REQUIRE(other->load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})").as_object()));
     bool there = true;
     shown.context.keyed = [&]() -> std::optional<v3d::editor::app::Context::Placed> {
@@ -168,7 +168,7 @@ BOOST_AUTO_TEST_CASE(a_key_acts_in_the_window_it_was_typed_in) {
  **/
 BOOST_AUTO_TEST_CASE(an_editor_is_found_in_its_window) {
     Shown shown;
-    const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(boost::make_shared<v3d::log::Logger>(), 5000);
+    const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(5000);
     BOOST_REQUIRE(other->load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})").as_object()));
     shown.context.others.push_back({ .layout = other, .views = nullptr });
 

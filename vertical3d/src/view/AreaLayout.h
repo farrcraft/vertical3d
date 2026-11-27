@@ -5,10 +5,11 @@
 
 #pragma once
 
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,7 +17,6 @@
 #include <vector>
 
 #include <boost/json.hpp>
-#include <boost/shared_ptr.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::editor::view {
@@ -107,11 +107,10 @@ class AreaLayout final {
     };
 
     /**
-     * @param logger
      * @param first the first id its areas and editors are given. Commands carry those ids, so
      *        the layouts of different windows start far enough apart never to give out the same
      **/
-    explicit AreaLayout(const boost::shared_ptr<v3d::log::Logger>& logger, std::size_t first = 1);
+    explicit AreaLayout(std::size_t first = 1);
 
     /**
      * Read a layout: an object with a root node and an optional name.
@@ -121,9 +120,10 @@ class AreaLayout final {
      * whole object is kept as its state. A layout that cannot be read leaves the one held as it
      * was.
      *
-     * @return whether the layout was understood
+     * @return nothing, or why the layout cannot be read, naming the member at fault by its path
+     *         from the root, as root.children[1].editors[0]
      **/
-    bool load(const boost::json::object& layout);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object& layout);
 
     /**
      * @return the layout as load() reads it
@@ -377,15 +377,18 @@ class AreaLayout final {
 
     /**
      * Read one node and everything below it, adding an area for each leaf.
-     * @return whether the subtree was understood
+     * @param where the node's path from the root, for the failure
+     * @return nothing, or why the subtree cannot be read
      **/
-    bool loadNode(const boost::json::object& entry, Node* into, std::vector<Area>* areas);
+    std::expected<void, v3d::type::Failure> loadNode(const boost::json::object& entry, const std::string& where, Node* into,
+        std::vector<Area>* areas);
 
     /**
      * Read the editors of an area and the one it shows.
-     * @return whether the area was understood
+     * @param where the area's path from the root, for the failure
+     * @return nothing, or why the area cannot be read
      **/
-    bool loadArea(const boost::json::object& entry, Area* into);
+    std::expected<void, v3d::type::Failure> loadArea(const boost::json::object& entry, const std::string& where, Area* into);
 
     /**
      * @return a node and everything below it, as load() reads it
@@ -482,7 +485,6 @@ class AreaLayout final {
      **/
     void restore();
 
-    boost::shared_ptr<v3d::log::Logger> logger_;
     std::string name_;
     Node root_;
     std::vector<Area> areas_;

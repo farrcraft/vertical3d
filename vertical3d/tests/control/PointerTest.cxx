@@ -68,7 +68,7 @@ class Holding final : public v3d::editor::tool::Tool {
  **/
 struct Panes final {
     Panes() :
-        layout(boost::make_shared<v3d::editor::view::AreaLayout>(boost::make_shared<v3d::log::Logger>())),
+        layout(boost::make_shared<v3d::editor::view::AreaLayout>()),
         tool(boost::make_shared<Holding>()),
         tools(boost::make_shared<v3d::editor::tool::Router>()) {
         const boost::json::value parsed = boost::json::parse(R"({"name": "Pair", "root": {"split": "horizontal", "children": [)"
@@ -105,7 +105,7 @@ struct Tabbed {
         dispatcher(boost::make_shared<entt::dispatcher>()),
         ui(boost::make_shared<v3d::ui::Interface>(boost::make_shared<v3d::event::Router>(dispatcher), dispatcher,
             boost::make_shared<v3d::log::Logger>())),
-        layout(boost::make_shared<v3d::editor::view::AreaLayout>(boost::make_shared<v3d::log::Logger>())),
+        layout(boost::make_shared<v3d::editor::view::AreaLayout>()),
         tool(boost::make_shared<Holding>()),
         tools(boost::make_shared<v3d::editor::tool::Router>()) {
         BOOST_REQUIRE(ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "tabs", "visible": true, "components": [)"

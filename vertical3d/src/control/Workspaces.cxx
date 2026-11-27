@@ -7,10 +7,12 @@
 
 #include <api/asset/Json.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <map>
 #include <optional>
@@ -31,45 +33,63 @@ Workspaces::Workspaces(const boost::shared_ptr<v3d::log::Logger>& logger) :
 
 /**
  **/
-bool Workspaces::readable(const boost::json::object& layout) const {
+std::expected<void, v3d::type::Failure> Workspaces::readable(const boost::json::object& layout) {
     if (nameOf(layout).empty()) {
-        logger_->get()->warn("A workspace has no name, so it is left out");
-        return false;
+        return v3d::type::fail("a workspace has no name");
     }
-    view::AreaLayout trial(logger_);
-    return trial.load(layout);
+    view::AreaLayout trial;
+    if (const std::expected<void, v3d::type::Failure> read = trial.load(layout); !read) {
+        return v3d::type::fail("the workspace " + nameOf(layout) + " cannot be read: " + read.error().reason);
+    }
+    return {};
 }
 
 /**
  **/
-std::vector<boost::json::object> Workspaces::read(const boost::json::value& set) const {
-    std::vector<boost::json::object> found;
+Workspaces::Found Workspaces::read(const boost::json::value& set) {
+    Found found;
     const boost::json::array* layouts = set.is_object() ? v3d::asset::readArray(set.as_object(), SAVED) : nullptr;
     if (layouts == nullptr) {
         return found;
     }
     for (const boost::json::value& entry : *layouts) {
-        if (!entry.is_object() || !readable(entry.as_object())) {
+        const std::expected<void, v3d::type::Failure> usable = entry.is_object() ? readable(entry.as_object())
+            : std::expected<void, v3d::type::Failure>(v3d::type::fail("a workspace is an object"));
+        if (!usable) {
+            found.leftOut.push_back(usable.error());
             continue;
         }
         const std::string name = nameOf(entry.as_object());
-        const bool taken = std::ranges::any_of(found, [&name](const boost::json::object& held) { return nameOf(held) == name; });
+        const bool taken = std::ranges::any_of(found.workspaces, [&name](const boost::json::object& held) { return nameOf(held) == name; });
         if (taken) {
-            logger_->get()->warn("Two workspaces are named {}, so the second is left out", name);
+            found.leftOut.push_back({ .reason = "two workspaces are named " + name, .place = std::nullopt });
             continue;
         }
-        found.push_back(entry.as_object());
+        found.workspaces.push_back(entry.as_object());
     }
     return found;
 }
 
 /**
  **/
-bool Workspaces::load(const boost::json::object& shipped) {
-    shipped_ = read(shipped);
+void Workspaces::note(const Found& found) const {
+    for (const v3d::type::Failure& left : found.leftOut) {
+        logger_->get()->warn("A workspace is left out: {}", left.reason);
+    }
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Workspaces::load(const boost::json::object& shipped) {
+    Found found = read(shipped);
+    note(found);
+    shipped_ = std::move(found.workspaces);
     all_ = shipped_;
     own_ = false;
-    return !all_.empty();
+    if (all_.empty()) {
+        return v3d::type::fail(found.leftOut.empty() ? "the set holds no workspace" : found.leftOut.front().reason);
+    }
+    return {};
 }
 
 /**
@@ -78,9 +98,10 @@ void Workspaces::restore(const Stored& stored) {
     if (stored.saved != nullptr) {
         boost::json::object set;
         set[SAVED] = *stored.saved;
-        std::vector<boost::json::object> own = read(set);
-        if (!own.empty()) {
-            all_ = std::move(own);
+        Found own = read(set);
+        note(own);
+        if (!own.workspaces.empty()) {
+            all_ = std::move(own.workspaces);
             own_ = true;
         }
     }
@@ -122,9 +143,9 @@ std::size_t Workspaces::find(std::string_view name) const {
 
 /**
  **/
-bool Workspaces::keep(const boost::json::object& layout) {
-    if (!readable(layout)) {
-        return false;
+std::expected<void, v3d::type::Failure> Workspaces::keep(const boost::json::object& layout) {
+    if (const std::expected<void, v3d::type::Failure> read = readable(layout); !read) {
+        return read;
     }
     const std::size_t at = find(nameOf(layout));
     if (at < all_.size()) {
@@ -133,7 +154,7 @@ bool Workspaces::keep(const boost::json::object& layout) {
         all_.push_back(layout);
     }
     own_ = true;
-    return true;
+    return {};
 }
 
 /**
@@ -216,12 +237,18 @@ boost::json::object Workspaces::exported(const boost::json::object& layout) {
 
 /**
  **/
-std::vector<std::string> Workspaces::imported(const boost::json::object& file) {
+std::expected<std::vector<std::string>, v3d::type::Failure> Workspaces::imported(const boost::json::object& file) {
+    const Found found = read(file);
+    note(found);
     std::vector<std::string> names;
-    for (const boost::json::object& layout : read(file)) {
+    for (const boost::json::object& layout : found.workspaces) {
+        // read() kept only those keep() takes
         if (keep(layout)) {
             names.push_back(nameOf(layout));
         }
+    }
+    if (names.empty()) {
+        return v3d::type::fail(found.leftOut.empty() ? "the file holds no workspace" : found.leftOut.front().reason);
     }
     return names;
 }

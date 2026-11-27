@@ -57,7 +57,7 @@ struct Chrome {
         dispatcher(boost::make_shared<entt::dispatcher>()),
         ui(boost::make_shared<v3d::ui::Interface>(boost::make_shared<v3d::event::Router>(dispatcher), dispatcher,
             boost::make_shared<v3d::log::Logger>())),
-        held(boost::make_shared<AreaLayout>(boost::make_shared<v3d::log::Logger>())),
+        held(boost::make_shared<AreaLayout>()),
         layout(*held),
         views(boost::make_shared<AreaViews>(held, [](const AreaLayout::Editor& editor) {
             const std::string camera(editor.state.at("camera").as_string());

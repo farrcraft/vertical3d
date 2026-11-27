@@ -256,7 +256,7 @@ BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
  **/
 BOOST_FIXTURE_TEST_CASE(a_tab_of_a_kind_is_added_to_an_area, Table) {
     const boost::shared_ptr<v3d::editor::view::AreaLayout> layout =
-        boost::make_shared<v3d::editor::view::AreaLayout>(boost::make_shared<v3d::log::Logger>());
+        boost::make_shared<v3d::editor::view::AreaLayout>();
     BOOST_REQUIRE(layout->load(boost::json::parse(R"({"root": {"editors": [{"kind": "timeline"}]}})").as_object()));
     v3d::editor::app::Context context;
     context.layout = layout;

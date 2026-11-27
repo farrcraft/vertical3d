@@ -183,9 +183,11 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     if (std::expected<void, v3d::type::Failure> built = buildDocument(); !built) {
         return built;
     }
-    // each logs its own reason
-    if (!workspaces_.start(document(view::AreaLayout::DOCUMENT)) || !buildViews()) {
-        return v3d::type::fail("the editor's workspaces and views could not be built");
+    if (std::expected<void, v3d::type::Failure> started = workspaces_.start(document(view::AreaLayout::DOCUMENT)); !started) {
+        return started;
+    }
+    if (!buildViews()) {
+        return v3d::type::fail("the editor's views could not be built, and the log says why");
     }
     buildTools();
     motion_ = dispatcher()->sink<v3d::event::kind::MouseMotion>().connect<&Controller::handleMotion>(*this);

@@ -152,7 +152,7 @@ BOOST_AUTO_TEST_CASE(every_fixed_view_names_a_shipped_profile) {
  * editor registers.
  **/
 BOOST_AUTO_TEST_CASE(every_header_command_is_handled) {
-    const boost::shared_ptr<v3d::editor::view::AreaLayout> layout = boost::make_shared<v3d::editor::view::AreaLayout>(boost::make_shared<v3d::log::Logger>());
+    const boost::shared_ptr<v3d::editor::view::AreaLayout> layout = boost::make_shared<v3d::editor::view::AreaLayout>();
     BOOST_REQUIRE(layout->load(boost::json::parse(R"({"root": {"editors": [{"kind": "viewport", "camera": "Perspective"}]}})").as_object()));
     layout->resize(glm::vec4(0.0F, 0.0F, 400.0F, 300.0F));
     v3d::editor::view::AreaViews views(layout, [](const v3d::editor::view::AreaLayout::Editor&) {

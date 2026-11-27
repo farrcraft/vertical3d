@@ -3,7 +3,6 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/log/Logger.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
@@ -28,7 +27,7 @@ using v3d::editor::view::AreaViews;
  **/
 struct Row {
     explicit Row(const char* third = "Top") :
-        layout(boost::make_shared<AreaLayout>(boost::make_shared<v3d::log::Logger>())) {
+        layout(boost::make_shared<AreaLayout>()) {
         const std::string text = std::string(R"({"root": {"split": "horizontal", "children": [)")
             + R"({"editors": [{"kind": "viewport", "camera": "Front"}]},)"
             + R"({"editors": [{"kind": "outliner"}]},)"

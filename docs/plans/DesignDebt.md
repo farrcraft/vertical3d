@@ -749,11 +749,20 @@ exist, and a workspace that cannot be exported or imported, are notices, where t
 logged. `Scripting.cxx` is off `OLD_WAY`, which is then empty, and the gate no longer has the
 list. With them 12k is done.
 
-**12l. What the parts left.** Two failures follow no part above, and are open:
+**12l. What the parts left.** Three failures follow no part above.
 
-* `AreaLayout::load()` and `Workspaces::load()` log why a layout cannot be read and return
-  false. They become `std::expected` with the member at fault, and the editor's workspace
-  switcher, its windows and its import report the reason.
+The layout reader is done. `AreaLayout::load()` returns why a layout cannot be read, naming the
+member at fault by its path from the root, and no longer takes a logger. `Workspaces::load()`,
+`keep()` and `imported()` return the failure. A set's reader gives the workspaces it kept and
+why it left out each other, and the log says why. The editor's start returns the reason no
+workspace can be shown. A window says why its layout cannot be read. An import that keeps
+nothing, and a save that cannot keep the workspace, show the reason as a notice.
+
+Two are open:
+
+* `Controller::makeView()` logs a viewport that names no camera profile and returns null, and
+  `AreaViews::sync()` returns false for it. The factory returns the failure, and `sync()` says
+  which editor has no view and why.
 * `asset::writeFile()` and `writeDocument()` return a bool, so a capture, a workspace export
   and the editor's settings writes cannot say why a file was not written. They return the
   failure, with the file and the platform's reason.

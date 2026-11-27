@@ -5,9 +5,11 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/json.hpp>
@@ -35,9 +37,9 @@ class WorkspaceSwitcher final {
      * first.
      *
      * @param shipped the workspace document the editor ships with, or nothing when it has none
-     * @return whether a workspace could be shown
+     * @return nothing, or why no workspace could be shown
      **/
-    bool start(const boost::json::object* shipped);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::json::object* shipped);
 
     /**
      * Show a workspace: the current project's own arrangement of it, or the workspace as it is

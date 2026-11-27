@@ -4,10 +4,12 @@
  */
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/control/Workspaces.h>
 
 #include <cstddef>
 #include <optional>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -68,7 +70,15 @@ BOOST_AUTO_TEST_CASE(a_bad_workspace_is_left_out) {
     BOOST_REQUIRE(workspaces.load(parse(R"({"workspaces": [)" + single("Modelling", "Top") + R"(, {"root": {"editors": []}},)"
         R"({"root": {"editors": [{"kind": "viewport"}]}},)" + single("Modelling", "Front") + ", 3]}")));
     BOOST_CHECK_EQUAL(workspaces.all().size(), 1U);
-    BOOST_CHECK(!workspaces.load(parse(R"({"layout": {}})")));
+    const std::expected<void, v3d::type::Failure> none = workspaces.load(parse(R"({"layout": {}})"));
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, "the set holds no workspace");
+
+    // with nothing to read, the reason is the first one left out
+    const std::expected<void, v3d::type::Failure> unread =
+        workspaces.load(parse(R"({"workspaces": [{"name": "Empty", "root": {"editors": []}}]})"));
+    BOOST_REQUIRE(!unread);
+    BOOST_CHECK_EQUAL(unread.error().reason, "the workspace Empty cannot be read: root: an area holds a list of one or more editors");
 }
 
 /**
@@ -78,7 +88,9 @@ BOOST_AUTO_TEST_CASE(a_bad_workspace_is_left_out) {
 BOOST_FIXTURE_TEST_CASE(a_kept_workspace_makes_a_set_of_the_users_own, Shipped) {
     BOOST_REQUIRE(workspaces.keep(parse(single("Modelling", "Perspective"))));
     BOOST_REQUIRE(workspaces.keep(parse(single("Shading", "Left"))));
-    BOOST_CHECK(!workspaces.keep(parse(R"({"root": {"editors": [{"kind": "viewport"}]}})")));
+    const std::expected<void, v3d::type::Failure> nameless = workspaces.keep(parse(R"({"root": {"editors": [{"kind": "viewport"}]}})"));
+    BOOST_REQUIRE(!nameless);
+    BOOST_CHECK_EQUAL(nameless.error().reason, "a workspace has no name");
     BOOST_REQUIRE_EQUAL(workspaces.all().size(), 3U);
     BOOST_CHECK_EQUAL(camera(0), "Perspective");
     const std::optional<boost::json::value> saved = workspaces.saved();
@@ -140,12 +152,14 @@ BOOST_FIXTURE_TEST_CASE(records_of_gone_projects_are_pruned, Shipped) {
  **/
 BOOST_FIXTURE_TEST_CASE(an_exported_workspace_imports_again, Shipped) {
     const boost::json::object file = Workspaces::exported(parse(single("Review", "Perspective")));
-    const std::vector<std::string> names = workspaces.imported(file);
+    const std::vector<std::string> names = workspaces.imported(file).value_or(std::vector<std::string>());
     BOOST_REQUIRE_EQUAL(names.size(), 1U);
     BOOST_CHECK_EQUAL(names[0], "Review");
     BOOST_CHECK_EQUAL(workspaces.find("Review"), 2U);
     BOOST_CHECK(workspaces.saved().has_value());
-    BOOST_CHECK(workspaces.imported(parse(R"({"layout": {}})")).empty());
+    const std::expected<std::vector<std::string>, v3d::type::Failure> none = workspaces.imported(parse(R"({"layout": {}})"));
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, "the file holds no workspace");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

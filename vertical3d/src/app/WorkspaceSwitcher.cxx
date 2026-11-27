@@ -81,7 +81,10 @@ void WorkspaceSwitcher::registerCommands(CommandTable* table) {
     change("workspace::save", [this](const v3d::event::Event&) {
         boost::json::object layout = arranged();
         layout["name"] = shown_;
-        context_->workspaces->keep(layout);
+        if (const std::expected<void, v3d::type::Failure> kept = context_->workspaces->keep(layout); !kept) {
+            std::ignore = context_->refuse("The workspace could not be saved: " + kept.error().reason);
+            return;
+        }
         record();
     });
     change("workspace::reset", [this](const v3d::event::Event&) {
@@ -107,11 +110,13 @@ boost::json::object WorkspaceSwitcher::arranged() const {
 
 /**
  **/
-bool WorkspaceSwitcher::start(const boost::json::object* shipped) {
+std::expected<void, v3d::type::Failure> WorkspaceSwitcher::start(const boost::json::object* shipped) {
     context_->workspaces = boost::make_shared<control::Workspaces>(context_->logger);
-    if (shipped == nullptr || !context_->workspaces->load(*shipped)) {
-        context_->logger->get()->error("The editor has no workspace it can read, so it would have no views");
-        return false;
+    if (shipped == nullptr) {
+        return v3d::type::fail("the editor ships no workspaces, so it would have no views");
+    }
+    if (const std::expected<void, v3d::type::Failure> loaded = context_->workspaces->load(*shipped); !loaded) {
+        return v3d::type::fail("the editor has no workspace it can read, so it would have no views: " + loaded.error().reason);
     }
     const std::string front = nameOf(context_->workspaces->all().front());
     std::string first = front;
@@ -128,8 +133,12 @@ bool WorkspaceSwitcher::start(const boost::json::object* shipped) {
     if (const std::optional<control::Workspaces::Record> kept = context_->workspaces->recall(context_->projectKey())) {
         first = kept->workspace;
     }
-    context_->layout = boost::make_shared<view::AreaLayout>(context_->logger);
-    return show(first) || show(front);
+    context_->layout = boost::make_shared<view::AreaLayout>();
+    // the shipped workspaces were each read once already, so the first of them shows
+    if (!show(first) && !show(front)) {
+        return v3d::type::fail("the workspace " + front + " could not be shown");
+    }
+    return {};
 }
 
 /**
@@ -256,11 +265,16 @@ void WorkspaceSwitcher::importChosen() {
             const std::optional<std::string> text = v3d::asset::readFile(chosen.string());
             boost::system::error_code error;
             const boost::json::value file = text ? boost::json::parse(*text, error) : boost::json::value();
-            const std::vector<std::string> names = !error && file.is_object() ? context_->workspaces->imported(file.as_object()) : std::vector<std::string>();
-            if (names.empty()) {
-                std::ignore = context_->refuse(chosen.generic_string() + " holds no workspace the editor can read");
+            if (error || !file.is_object()) {
+                std::ignore = context_->refuse(chosen.generic_string() + " is not a JSON object, so it holds no workspace");
                 return;
             }
+            const std::expected<std::vector<std::string>, v3d::type::Failure> imported = context_->workspaces->imported(file.as_object());
+            if (!imported) {
+                std::ignore = context_->refuse(chosen.generic_string() + " holds no workspace the editor can read: " + imported.error().reason);
+                return;
+            }
+            const std::vector<std::string>& names = *imported;
             record();
             // an imported workspace is shown as it was exported
             context_->workspaces->forget({ .project = context_->projectKey(), .workspace = names.front() });

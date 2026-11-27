@@ -3,7 +3,6 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <vertical3d/src/view/frame/AreaFrame.h>
 #include <vertical3d/src/view/AreaLayout.h>
@@ -17,7 +16,6 @@
 #include <vector>
 
 #include <boost/json/parse.hpp>
-#include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
@@ -34,7 +32,7 @@ using v3d::render::realtime::canvas::Canvas;
  * blue and a landing a faint yellow.
  **/
 struct Pair {
-    Pair() : layout(boost::make_shared<v3d::log::Logger>()) {
+    Pair() {
         BOOST_REQUIRE(layout.load(boost::json::parse(R"({"root": {"split": "horizontal", "children": [)"
             R"({"editors": [{"kind": "viewport"}]}, {"editors": [{"kind": "viewport"}]}]}})").as_object()));
         layout.resize(glm::vec4(0.0F, 0.0F, 200.0F, 100.0F));

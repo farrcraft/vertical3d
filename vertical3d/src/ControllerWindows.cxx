@@ -90,9 +90,9 @@ std::expected<void, v3d::type::Failure> Controller::openWindow(std::string_view 
  **/
 std::expected<void, v3d::type::Failure> Controller::openWindow(const boost::json::object& layout, const glm::ivec2& size) {
     Opened opened;
-    opened.layout = boost::make_shared<view::AreaLayout>(logger(), nextOpened_);
-    if (!opened.layout->load(layout)) {
-        return v3d::type::fail("a window's layout cannot be read");
+    opened.layout = boost::make_shared<view::AreaLayout>(nextOpened_);
+    if (const std::expected<void, v3d::type::Failure> read = opened.layout->load(layout); !read) {
+        return v3d::type::fail("a window's layout cannot be read: " + read.error().reason);
     }
     std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> added = addWindow(size);
     if (!added) {

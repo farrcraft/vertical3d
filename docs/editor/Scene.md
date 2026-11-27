@@ -503,7 +503,10 @@ A workspace is a named layout. `Workspaces` holds them, and the project's arrang
 
 **Where they come from.** `data/layout.json` holds the workspaces a new user starts with, as an
 array of named layouts under `workspaces`. A layout with no name, one that cannot be read, or a
-second of one name is left out, and the editor stops at startup when none is left.
+second of one name is left out, and the log says why. The editor stops at startup when none is
+left, giving the reason the first was left out. `AreaLayout::load()` names the member it cannot
+read by its path from the root, as `root.children[1].editors[0]`. An import that keeps no
+workspace, and a save that cannot keep one, show the reason as a notice.
 
 | Workspace | Areas |
 |---|---|
