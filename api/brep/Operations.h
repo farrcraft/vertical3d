@@ -5,7 +5,9 @@
 
 #pragma once
 
-#include <optional>
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <vector>
 
 #include "BRep.h"
@@ -23,9 +25,10 @@ namespace v3d::brep {
  *
  * @param mesh changed in place
  * @param edge either half of the edge
- * @return the new vertex, or nothing when the mesh holds no such half edge
+ * @return the new vertex, or why there is none: the mesh holds no such half edge, or its loop
+ *         names a vertex the mesh does not hold
  **/
-std::optional<Index> splitEdge(BRep & mesh, Index edge);
+[[nodiscard]] std::expected<Index, v3d::type::Failure> splitEdge(BRep & mesh, Index edge);
 
 /**
  * Split a face in two with a new edge between two of its corners.
@@ -34,10 +37,10 @@ std::optional<Index> splitEdge(BRep & mesh, Index edge);
  * holds the corners from the first round to the second. Both keep the face's winding, and each
  * gets its normal from its points. The new parts are appended, so no existing index changes.
  *
- * @return the new face, or nothing when the face is not there, either vertex is not a corner
- *         of it, the two are the same corner, or they are next to each other on it
+ * @return the new face, or why there is none. The face may not be there, or either vertex may
+ *         not be a corner of it. The two may be the same corner, or next to each other on it
  **/
-std::optional<Index> splitFace(BRep & mesh, Index face, Index first, Index second);
+[[nodiscard]] std::expected<Index, v3d::type::Failure> splitFace(BRep & mesh, Index face, Index first, Index second);
 
 /**
  * Extrude faces: each face moves onto copies of the corners on its outline, and a ring of new
@@ -51,9 +54,9 @@ std::optional<Index> splitFace(BRep & mesh, Index face, Index first, Index secon
  * area and a zero normal. A caller moves the faces after. Each face keeps its index and its half
  * edges. The new parts are appended, so no existing index changes.
  *
- * @return the ring's new faces, or nothing when a face is not there
+ * @return the ring's new faces, or why there are none: a face is not there
  **/
-std::optional<std::vector<Index>> extrudeFaces(BRep & mesh, const std::vector<Index> & faces);
+[[nodiscard]] std::expected<std::vector<Index>, v3d::type::Failure> extrudeFaces(BRep & mesh, const std::vector<Index> & faces);
 
 /**
  * Inset faces: a smaller copy of each face inside it, joined to its outline by a ring of quads.
@@ -66,9 +69,9 @@ std::optional<std::vector<Index>> extrudeFaces(BRep & mesh, const std::vector<In
  * @param mesh changed in place. It is left as it was when a face is not there.
  * @param faces the faces to inset
  * @param fraction how far toward the centre each corner moves, from 0 to 1
- * @return the rings' new faces, or nothing when a face is not there
+ * @return the rings' new faces, or why there are none: a face is not there
  **/
-std::optional<std::vector<Index>> insetFaces(BRep & mesh, const std::vector<Index> & faces, float fraction);
+[[nodiscard]] std::expected<std::vector<Index>, v3d::type::Failure> insetFaces(BRep & mesh, const std::vector<Index> & faces, float fraction);
 
 /**
  * Merge vertices into one at their centre.
@@ -83,9 +86,9 @@ std::optional<std::vector<Index>> insetFaces(BRep & mesh, const std::vector<Inde
  * A merge is refused, and changes nothing, when it would leave an edge shared by more than two
  * faces, a face that meets itself, or nothing at the merged point.
  *
- * @return the merged vertex, or nothing when the merge is refused, fewer than two vertices are
- *         named, or a vertex is not there
+ * @return the merged vertex, or why there is none: the merge is refused, fewer than two vertices
+ *         are named, or a vertex is not there
  **/
-std::optional<Index> mergeVertices(BRep & mesh, const std::vector<Index> & vertices);
+[[nodiscard]] std::expected<Index, v3d::type::Failure> mergeVertices(BRep & mesh, const std::vector<Index> & vertices);
 
 };  // namespace v3d::brep

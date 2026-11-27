@@ -100,9 +100,9 @@ returns, is not seen by the mesh, so the code that changes it calls `BRep::touch
 component move (`Target::move`) and a vertex command's undo and redo do.
 
 **Changing topology.** The functions in `api/brep/Operations.h` change which parts a mesh holds.
-Each leaves a mesh that passes `validateStrict()`. Each appends its new parts, so no existing
-index changes, apart from `mergeVertices`. It compacts the arrays, so every part after a removed
-one is renumbered.
+Each leaves a mesh that passes `validateStrict()`. Each returns `std::expected`, and a refusal
+says why and changes nothing. Each appends its new parts, so no existing index changes, apart from
+`mergeVertices`. It compacts the arrays, so every part after a removed one is renumbered.
 
 | Function | Does |
 |---|---|
@@ -141,7 +141,8 @@ saying why.
 - **Merge Vertices** (`transform::poly::merge_vertices`, the J key) works under the vertex mask.
   At least two vertices must be selected, in one mesh. They become one at their centre, which
   stays selected. A merge that would leave an edge shared by more than two faces, or a face that
-  meets itself, is refused. Merging the two corners across a face is refused for both reasons.
+  meets itself, is refused. Merging the two corners across a face would do both, and the notice
+  gives the shared edge as the reason.
 
 The functions that do the work are in `src/command/Modelling.h`, apart from the controller, so they
 can be tested without it.

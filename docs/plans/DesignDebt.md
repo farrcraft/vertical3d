@@ -724,6 +724,12 @@ fails gives the reason (EV8). An open and a recovery that failed showed nothing 
 autosave that fails is logged as a warning, since nothing asked for it. The damaged document
 that stood for an unknown kind named `curve`, which is a kind now, and names `teapot`.
 
+12k moves in three commits. The first is the modelling operations. brep's `splitEdge()`,
+`splitFace()`, `extrudeFaces()`, `insetFaces()` and `mergeVertices()` return `std::expected`,
+and say which face, corner or vertex stopped them. A merge says which of its refusals it met, where
+the editor gave both. The editor's modelling commands return `command::Modelled`, the change or
+why there is none, and no longer fill a problem string.
+
 ### Step 13 — The kernel's copies
 
 * **MK1.** One `Compensation.h` for the lobe shape, the bounced colour, the table alpha and the

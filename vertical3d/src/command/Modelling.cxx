@@ -10,15 +10,16 @@
 #include <api/brep/Index.h>
 #include <api/brep/Operations.h>
 #include <api/brep/Topology.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <iterator>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -33,15 +34,9 @@ namespace v3d::editor::command {
 namespace {
 
 /**
- * Report why an operation did nothing, if the caller asked.
- * @return an empty pointer, for the operation to return
+ * What an operation on faces gives back: the new faces, or why it made none.
  **/
-boost::shared_ptr<Topology> refuse(std::string* problem, const std::string& why) {
-    if (problem != nullptr) {
-        *problem = why;
-    }
-    return boost::shared_ptr<Topology>();
-}
+using Faced = std::expected<std::vector<v3d::brep::Index>, v3d::type::Failure>;
 
 /**
  * Every selected mesh item whose geometry no earlier one shows, in scene order. Two items may
@@ -82,12 +77,13 @@ void reselect(scene::Scene* scene, const scene::item::Mesh& item, scene::item::C
 
 /**
  * Run an operation on the selected faces of each selected mesh that has any, and record one
- * change for each. The operation keeps the faces' indices, so the faces stay selected.
+ * change for each. The operation keeps the faces' indices, so the faces stay selected. When it
+ * refuses one mesh, the meshes it already changed are put back as they were.
  *
- * @return the change, already made, or an empty pointer when no face is selected
+ * @return the change, or why there is none: no face is selected, or the operation refused
  **/
-boost::shared_ptr<Topology> onSelectedFaces(const boost::shared_ptr<scene::Scene>& scene, const std::string& name,
-    const std::function<void(v3d::brep::BRep*, const std::vector<v3d::brep::Index>&)>& operation) {
+Modelled onSelectedFaces(const boost::shared_ptr<scene::Scene>& scene, const std::string& name,
+    const std::function<Faced(v3d::brep::BRep*, const std::vector<v3d::brep::Index>&)>& operation) {
     std::vector<Topology::Change> changes;
     for (const boost::shared_ptr<scene::item::Mesh>& item : selectedMeshes(*scene)) {
         const boost::shared_ptr<v3d::brep::BRep>& mesh = item->geometry();
@@ -98,13 +94,18 @@ boost::shared_ptr<Topology> onSelectedFaces(const boost::shared_ptr<scene::Scene
         Topology::Change change;
         change.mesh = mesh;
         change.before = mesh->snapshot();
-        operation(mesh.get(), faces);
+        if (const Faced made = operation(mesh.get(), faces); !made) {
+            for (const Topology::Change& done : changes) {
+                done.mesh->restore(done.before);
+            }
+            return std::unexpected(made.error());
+        }
         change.after = mesh->snapshot();
         changes.push_back(change);
         reselect(scene.get(), *item, scene::item::Component::Face, faces);
     }
     if (changes.empty()) {
-        return boost::shared_ptr<Topology>();
+        return v3d::type::fail("no face is selected");
     }
     return boost::make_shared<Topology>(scene, changes, name);
 }
@@ -137,7 +138,7 @@ bool selectedVertices(const scene::Scene& scene, boost::shared_ptr<scene::item::
 
 /**
  **/
-boost::shared_ptr<Topology> splitEdges(const boost::shared_ptr<scene::Scene>& scene) {
+Modelled splitEdges(const boost::shared_ptr<scene::Scene>& scene) {
     std::vector<Topology::Change> changes;
     for (const boost::shared_ptr<scene::item::Mesh>& item : selectedMeshes(*scene)) {
         const boost::shared_ptr<v3d::brep::BRep>& mesh = item->geometry();
@@ -170,21 +171,21 @@ boost::shared_ptr<Topology> splitEdges(const boost::shared_ptr<scene::Scene>& sc
         reselect(scene.get(), *item, scene::item::Component::Edge, halves);
     }
     if (changes.empty()) {
-        return boost::shared_ptr<Topology>();
+        return v3d::type::fail("no edge is selected");
     }
     return boost::make_shared<Topology>(scene, changes, "split edge");
 }
 
 /**
  **/
-boost::shared_ptr<Topology> splitFace(const boost::shared_ptr<scene::Scene>& scene, std::string* problem) {
+Modelled splitFace(const boost::shared_ptr<scene::Scene>& scene) {
     boost::shared_ptr<scene::item::Mesh> item;
     std::vector<v3d::brep::Index> vertices;
     if (!selectedVertices(*scene, &item, &vertices)) {
-        return refuse(problem, "the two vertices are in different meshes");
+        return v3d::type::fail("the two vertices are in different meshes");
     }
     if (vertices.size() != 2) {
-        return refuse(problem, "it needs exactly two vertices selected, and " + std::to_string(vertices.size()) + " are");
+        return v3d::type::fail("it needs exactly two vertices selected, and " + std::to_string(vertices.size()) + " are");
     }
 
     // any face both are corners of will do, and the first that can be split is
@@ -204,43 +205,43 @@ boost::shared_ptr<Topology> splitFace(const boost::shared_ptr<scene::Scene>& sce
             return boost::make_shared<Topology>(scene, std::vector<Topology::Change>{change}, "split face");
         }
     }
-    return refuse(problem, shared.empty() ? "the two vertices are not corners of one face" :
+    return v3d::type::fail(shared.empty() ? "the two vertices are not corners of one face" :
         "the two vertices are next to each other on every face they share");
 }
 
 /**
  **/
-boost::shared_ptr<Topology> extrudeFaces(const boost::shared_ptr<scene::Scene>& scene) {
+Modelled extrudeFaces(const boost::shared_ptr<scene::Scene>& scene) {
     return onSelectedFaces(scene, "extrude face", [](v3d::brep::BRep* mesh, const std::vector<v3d::brep::Index>& faces) {
-        v3d::brep::extrudeFaces(*mesh, faces);
+        return v3d::brep::extrudeFaces(*mesh, faces);
     });
 }
 
 /**
  **/
-boost::shared_ptr<Topology> insetFaces(const boost::shared_ptr<scene::Scene>& scene) {
+Modelled insetFaces(const boost::shared_ptr<scene::Scene>& scene) {
     return onSelectedFaces(scene, "inset face", [](v3d::brep::BRep* mesh, const std::vector<v3d::brep::Index>& faces) {
-        v3d::brep::insetFaces(*mesh, faces, insetFraction);
+        return v3d::brep::insetFaces(*mesh, faces, insetFraction);
     });
 }
 
 /**
  **/
-boost::shared_ptr<Topology> mergeVertices(const boost::shared_ptr<scene::Scene>& scene, std::string* problem) {
+Modelled mergeVertices(const boost::shared_ptr<scene::Scene>& scene) {
     boost::shared_ptr<scene::item::Mesh> item;
     std::vector<v3d::brep::Index> vertices;
     if (!selectedVertices(*scene, &item, &vertices)) {
-        return refuse(problem, "the vertices are in different meshes");
+        return v3d::type::fail("the vertices are in different meshes");
     }
     if (vertices.size() < 2) {
-        return refuse(problem, "it needs at least two vertices selected, and " + std::to_string(vertices.size()) + " are");
+        return v3d::type::fail("it needs at least two vertices selected, and " + std::to_string(vertices.size()) + " are");
     }
 
     const boost::shared_ptr<v3d::brep::BRep>& owner = item->geometry();
     const v3d::brep::BRep::Snapshot before = owner->snapshot();
-    const std::optional<v3d::brep::Index> merged = v3d::brep::mergeVertices(*owner, vertices);
+    const std::expected<v3d::brep::Index, v3d::type::Failure> merged = v3d::brep::mergeVertices(*owner, vertices);
     if (!merged) {
-        return refuse(problem, "it would leave an edge shared by more than two faces, or a face that meets itself");
+        return std::unexpected(merged.error());
     }
     const Topology::Change change{.mesh = owner, .before = before, .after = owner->snapshot()};
     // the merge renumbers the mesh, so the merged vertex is all that is selected after it

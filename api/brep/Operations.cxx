@@ -9,6 +9,7 @@
 #include <api/brep/internal/Merged.h>
 #include <api/brep/internal/Quad.h>
 #include <api/brep/internal/Rim.h>
+#include <api/type/Failure.h>
 
 #include "BRep.h"
 #include "Face.h"
@@ -18,9 +19,11 @@
 #include "Vertex.h"
 
 #include <cstddef>
+#include <expected>
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -236,10 +239,10 @@ std::map<Index, Index> renumber(const std::set<Index>& used) {
  * they end at, each renumbered in order. Each half edge pairs with the one that runs the other way
  * between the same two vertices.
  *
- * @return nothing when two half edges run the same way between two vertices, which is an edge
- *         shared by more than two faces, or when no half edge ends at the merged vertex
+ * @return why there are none: two half edges run the same way between two vertices, which is an
+ *         edge shared by more than two faces, or no half edge ends at the merged vertex
  **/
-std::optional<internal::Merged> compact(const BRep& mesh, const std::map<Index, internal::Kept>& kept, Index keep, const glm::vec3& centre) {
+std::expected<internal::Merged, v3d::type::Failure> compact(const BRep& mesh, const std::map<Index, internal::Kept>& kept, Index keep, const glm::vec3& centre) {
     std::set<Index> vertices;
     std::set<Index> edges;
     std::set<Index> faces;
@@ -253,7 +256,7 @@ std::optional<internal::Merged> compact(const BRep& mesh, const std::map<Index, 
         between[{part.from, part.to}].push_back(edge);
     }
     if (!vertices.contains(keep)) {
-        return std::nullopt;
+        return v3d::type::fail("it would leave nothing at the merged point");
     }
     const std::map<Index, Index> vertexOf = renumber(vertices);
     const std::map<Index, Index> edgeOf = renumber(edges);
@@ -266,7 +269,7 @@ std::optional<internal::Merged> compact(const BRep& mesh, const std::map<Index, 
     }
     for (const auto& [old, part] : kept) {
         if (between.at({part.from, part.to}).size() > 1) {
-            return std::nullopt;
+            return v3d::type::fail("it would leave an edge shared by more than two faces");
         }
         const auto back = between.find({part.to, part.from});
         HalfEdge edge(vertexOf.at(part.to));
@@ -281,11 +284,23 @@ std::optional<internal::Merged> compact(const BRep& mesh, const std::map<Index, 
     return merged;
 }
 
+/**
+ * Why an operation on faces cannot run, when one of them is not there.
+ **/
+std::expected<void, v3d::type::Failure> facesThere(const BRep& mesh, const std::vector<Index>& faces) {
+    for (const Index face : faces) {
+        if (mesh.face(face) == nullptr) {
+            return v3d::type::fail("the mesh holds no face " + std::to_string(face));
+        }
+    }
+    return {};
+}
+
 };  // namespace
 
-std::optional<Index> splitEdge(BRep & mesh, Index edge) {
+std::expected<Index, v3d::type::Failure> splitEdge(BRep & mesh, Index edge) {
     if (mesh.edge(edge) == nullptr) {
-        return std::nullopt;
+        return v3d::type::fail("the mesh holds no half edge " + std::to_string(edge));
     }
     const std::vector<Index> loop = faceLoop(mesh, mesh.edge(edge)->face());
     std::size_t entry = 0;
@@ -294,7 +309,7 @@ std::optional<Index> splitEdge(BRep & mesh, Index edge) {
     }
     const std::optional<Segment> segment = entry < loop.size() ? loopSegment(mesh, loop, entry) : std::nullopt;
     if (!segment) {
-        return std::nullopt;
+        return v3d::type::fail("half edge " + std::to_string(edge) + " is not in a loop whose vertices the mesh holds");
     }
 
     const Index middle = mesh.addVertex(Vertex((segment->from + segment->to) * 0.5F));
@@ -314,21 +329,25 @@ std::optional<Index> splitEdge(BRep & mesh, Index edge) {
     return middle;
 }
 
-std::optional<Index> splitFace(BRep & mesh, Index face, Index first, Index second) {
-    if (mesh.face(face) == nullptr || first == second) {
-        return std::nullopt;
+std::expected<Index, v3d::type::Failure> splitFace(BRep & mesh, Index face, Index first, Index second) {
+    if (mesh.face(face) == nullptr) {
+        return v3d::type::fail("the mesh holds no face " + std::to_string(face));
+    }
+    if (first == second) {
+        return v3d::type::fail("a face is split between two corners, and vertex " + std::to_string(first) + " was given twice");
     }
     const std::vector<Index> loop = faceLoop(mesh, face);
     const std::optional<std::size_t> intoFirst = arriving(mesh, loop, first);
     const std::optional<std::size_t> intoSecond = arriving(mesh, loop, second);
     if (!intoFirst || !intoSecond) {
-        return std::nullopt;
+        return v3d::type::fail("vertex " + std::to_string(intoFirst ? second : first) + " is not a corner of face " + std::to_string(face));
     }
     const std::size_t size = loop.size();
     const Index outOfFirst = loop[(*intoFirst + 1) % size];
     const Index outOfSecond = loop[(*intoSecond + 1) % size];
     if (mesh.edge(outOfFirst)->vertex() == second || mesh.edge(outOfSecond)->vertex() == first) {
-        return std::nullopt;
+        return v3d::type::fail("vertices " + std::to_string(first) + " and " + std::to_string(second) + " are next to each other on face " +
+            std::to_string(face));
     }
 
     // the new edge, one half running each way between the two corners
@@ -363,11 +382,9 @@ std::optional<Index> splitFace(BRep & mesh, Index face, Index first, Index secon
     return added;
 }
 
-std::optional<std::vector<Index>> extrudeFaces(BRep & mesh, const std::vector<Index> & faces) {
-    for (const Index face : faces) {
-        if (mesh.face(face) == nullptr) {
-            return std::nullopt;
-        }
+std::expected<std::vector<Index>, v3d::type::Failure> extrudeFaces(BRep & mesh, const std::vector<Index> & faces) {
+    if (const std::expected<void, v3d::type::Failure> there = facesThere(mesh, faces); !there) {
+        return std::unexpected(there.error());
     }
     const std::map<Index, std::size_t> region = regions(mesh, faces);
     const std::vector<internal::Rim> rims = outline(mesh, region);
@@ -396,11 +413,9 @@ std::optional<std::vector<Index>> extrudeFaces(BRep & mesh, const std::vector<In
     return ring;
 }
 
-std::optional<std::vector<Index>> insetFaces(BRep & mesh, const std::vector<Index> & faces, float fraction) {
-    for (const Index face : faces) {
-        if (mesh.face(face) == nullptr) {
-            return std::nullopt;
-        }
+std::expected<std::vector<Index>, v3d::type::Failure> insetFaces(BRep & mesh, const std::vector<Index> & faces, float fraction) {
+    if (const std::expected<void, v3d::type::Failure> there = facesThere(mesh, faces); !there) {
+        return std::unexpected(there.error());
     }
     std::vector<Index> ring;
     for (const Index face : faces) {
@@ -421,22 +436,22 @@ std::optional<std::vector<Index>> insetFaces(BRep & mesh, const std::vector<Inde
     return ring;
 }
 
-std::optional<Index> mergeVertices(BRep & mesh, const std::vector<Index> & vertices) {
+std::expected<Index, v3d::type::Failure> mergeVertices(BRep & mesh, const std::vector<Index> & vertices) {
     const std::set<Index> chosen(vertices.begin(), vertices.end());
     if (chosen.size() < 2) {
-        return std::nullopt;
+        return v3d::type::fail("a merge needs at least two vertices, and " + std::to_string(chosen.size()) + (chosen.size() == 1 ? " was given" : " were given"));
     }
     glm::vec3 sum(0.0F);
     for (const Index vertex : chosen) {
         if (mesh.vertex(vertex) == nullptr) {
-            return std::nullopt;
+            return v3d::type::fail("the mesh holds no vertex " + std::to_string(vertex));
         }
         sum += mesh.vertex(vertex)->point();
     }
     const Index keep = *chosen.begin();
-    const std::optional<internal::Merged> merged = compact(mesh, collapse(mesh, chosen, keep), keep, sum / static_cast<float>(chosen.size()));
+    const std::expected<internal::Merged, v3d::type::Failure> merged = compact(mesh, collapse(mesh, chosen, keep), keep, sum / static_cast<float>(chosen.size()));
     if (!merged) {
-        return std::nullopt;
+        return std::unexpected(merged.error());
     }
 
     // the strict check finds a face that meets itself, which the compaction lets through
@@ -445,9 +460,9 @@ std::optional<Index> mergeVertices(BRep & mesh, const std::vector<Index> & verti
     for (const Index face : facesAround(mesh, merged->vertex)) {
         mesh.face(face)->normal(newellNormal(mesh, face));
     }
-    if (!mesh.validateStrict().has_value()) {
+    if (const std::expected<void, v3d::type::Failure> sound = mesh.validateStrict(); !sound) {
         mesh.restore(before);
-        return std::nullopt;
+        return v3d::type::fail("it would leave a mesh that is not sound: " + sound.error().reason);
     }
     return merged->vertex;
 }

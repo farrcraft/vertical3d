@@ -9,6 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -237,12 +238,12 @@ class Document final {
 
  private:
     /**
-     * What a modelling operation says when it changed the mesh, and when there was nothing to
-     * change.
+     * What a modelling operation is called, which begins what it says when there was nothing to
+     * change, and what it says when it changed the mesh.
      **/
     struct Said final {
+        std::string name;
         std::string done;
-        std::string refused;
     };
 
     /**
@@ -265,7 +266,7 @@ class Document final {
      * Record a modelling operation's change, or say why there was none. A modelling operation has
      * changed the mesh by the time it hands its record back.
      **/
-    static Outcome record(command::Stack* history, const boost::shared_ptr<command::Topology>& command, const Said& said);
+    static Outcome record(command::Stack* history, const command::Modelled& modelled, const Said& said);
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<scene::Scene> scene_;

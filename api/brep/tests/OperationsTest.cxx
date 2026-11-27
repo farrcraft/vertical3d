@@ -54,6 +54,14 @@ void cube(v3d::brep::BRep* mesh) {
  * Whether two snapshots hold the same mesh, index for index: every vertex's point, every half
  * edge's four references and every face's normal and edge.
  **/
+/**
+ * Why an operation refused, or nothing when it did not.
+ **/
+template <typename T>
+std::string refusal(const std::expected<T, v3d::type::Failure>& result) {
+    return result ? std::string() : result.error().reason;
+}
+
 bool same(const v3d::brep::BRep::Snapshot& left, const v3d::brep::BRep::Snapshot& right) {
     if (left.vertices.size() != right.vertices.size() || left.edges.size() != right.edges.size() ||
         left.faces.size() != right.faces.size()) {
@@ -113,7 +121,7 @@ BOOST_AUTO_TEST_CASE(brep_split_edge_test) {
     BOOST_REQUIRE(span.has_value());
     const glm::vec3 halfway = span.has_value() ? (span->from + span->to) * 0.5F : glm::vec3(0.0F);
 
-    const std::optional<v3d::brep::Index> middle = v3d::brep::splitEdge(mesh, 0);
+    const std::expected<v3d::brep::Index, v3d::type::Failure> middle = v3d::brep::splitEdge(mesh, 0);
     BOOST_REQUIRE(middle);
     sound(mesh);
     BOOST_CHECK_EQUAL(mesh.vertexCount(), 9U);
@@ -133,7 +141,7 @@ BOOST_AUTO_TEST_CASE(brep_split_edge_test) {
     mesh.restore(after);
     BOOST_CHECK(same(mesh.snapshot(), after));
 
-    BOOST_CHECK(!v3d::brep::splitEdge(mesh, 400));
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::splitEdge(mesh, 400)), "the mesh holds no half edge 400");
 }
 
 BOOST_AUTO_TEST_CASE(brep_split_boundary_edge_test) {
@@ -141,7 +149,7 @@ BOOST_AUTO_TEST_CASE(brep_split_boundary_edge_test) {
     v3d::brep::BRep mesh;
     mesh.addFace({glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F)},
         glm::vec3(0.0F, 0.0F, 1.0F));
-    const std::optional<v3d::brep::Index> middle = v3d::brep::splitEdge(mesh, 2);
+    const std::expected<v3d::brep::Index, v3d::type::Failure> middle = v3d::brep::splitEdge(mesh, 2);
     BOOST_REQUIRE(middle);
     sound(mesh);
     BOOST_CHECK_EQUAL(mesh.edgeCount(), 5U);
@@ -163,7 +171,7 @@ BOOST_AUTO_TEST_CASE(brep_split_face_test) {
     }
     const glm::vec3 normal = mesh.face(0)->normal();
 
-    const std::optional<v3d::brep::Index> added = v3d::brep::splitFace(mesh, 0, first, second);
+    const std::expected<v3d::brep::Index, v3d::type::Failure> added = v3d::brep::splitFace(mesh, 0, first, second);
     BOOST_REQUIRE(added);
     sound(mesh);
     BOOST_CHECK_EQUAL(mesh.faceCount(), 7U);
@@ -199,10 +207,11 @@ BOOST_AUTO_TEST_CASE(brep_split_face_refused_test) {
 
     // corners next to each other are already joined, a corner cannot be joined to itself, and
     // a vertex that is not a corner of the face cannot be joined at all
-    BOOST_CHECK(!v3d::brep::splitFace(mesh, 0, 0, along));
-    BOOST_CHECK(!v3d::brep::splitFace(mesh, 0, 0, 0));
-    BOOST_CHECK(!v3d::brep::splitFace(mesh, 0, 0, above));
-    BOOST_CHECK(!v3d::brep::splitFace(mesh, 9, 0, along));
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::splitFace(mesh, 0, 0, along)),
+        "vertices 0 and " + std::to_string(along) + " are next to each other on face 0");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::splitFace(mesh, 0, 0, 0)), "a face is split between two corners, and vertex 0 was given twice");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::splitFace(mesh, 0, 0, above)), "vertex " + std::to_string(above) + " is not a corner of face 0");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::splitFace(mesh, 9, 0, along)), "the mesh holds no face 9");
     BOOST_CHECK(same(mesh.snapshot(), before));
 }
 
@@ -287,7 +296,7 @@ BOOST_AUTO_TEST_CASE(brep_extrude_open_face_test) {
     mesh.addFace({glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F)},
         glm::vec3(0.0F, 0.0F, 1.0F));
     const v3d::brep::BRep::Snapshot before = mesh.snapshot();
-    const std::optional<std::vector<v3d::brep::Index>> ring = v3d::brep::extrudeFaces(mesh, {0});
+    const std::expected<std::vector<v3d::brep::Index>, v3d::type::Failure> ring = v3d::brep::extrudeFaces(mesh, {0});
     BOOST_REQUIRE(ring);
     sound(mesh);
     BOOST_CHECK_EQUAL(mesh.vertexCount(), 8U);
@@ -356,7 +365,7 @@ BOOST_AUTO_TEST_CASE(brep_merge_edge_test) {
     const v3d::brep::BRep::Snapshot before = mesh.snapshot();
     const v3d::brep::Index end = at(mesh, glm::vec3(1.0F, 0.0F, 0.0F));
 
-    const std::optional<v3d::brep::Index> merged = v3d::brep::mergeVertices(mesh, {0, end});
+    const std::expected<v3d::brep::Index, v3d::type::Failure> merged = v3d::brep::mergeVertices(mesh, {0, end});
     BOOST_REQUIRE(merged);
     sound(mesh);
     BOOST_CHECK_EQUAL(mesh.vertexCount(), 7U);
@@ -381,7 +390,7 @@ BOOST_AUTO_TEST_CASE(brep_merge_face_test) {
         corners.push_back(mesh.edge(edge)->vertex());
     }
 
-    const std::optional<v3d::brep::Index> merged = v3d::brep::mergeVertices(mesh, corners);
+    const std::expected<v3d::brep::Index, v3d::type::Failure> merged = v3d::brep::mergeVertices(mesh, corners);
     BOOST_REQUIRE(merged);
     sound(mesh);
     BOOST_CHECK_EQUAL(mesh.vertexCount(), 5U);
@@ -423,10 +432,11 @@ BOOST_AUTO_TEST_CASE(brep_merge_refused_test) {
 
     // the bottom's opposite corners: the bottom would meet itself, and its two sides would each
     // share an edge with two faces
-    BOOST_CHECK(!v3d::brep::mergeVertices(mesh, {0, at(mesh, glm::vec3(1.0F, 1.0F, 0.0F))}));
-    BOOST_CHECK(!v3d::brep::mergeVertices(mesh, {0}));
-    BOOST_CHECK(!v3d::brep::mergeVertices(mesh, {0, 0}));
-    BOOST_CHECK(!v3d::brep::mergeVertices(mesh, {0, 40}));
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::mergeVertices(mesh, {0, at(mesh, glm::vec3(1.0F, 1.0F, 0.0F))})),
+        "it would leave an edge shared by more than two faces");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::mergeVertices(mesh, {0})), "a merge needs at least two vertices, and 1 was given");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::mergeVertices(mesh, {0, 0})), "a merge needs at least two vertices, and 1 was given");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::mergeVertices(mesh, {0, 40})), "the mesh holds no vertex 40");
     BOOST_CHECK(same(mesh.snapshot(), before));
 }
 
@@ -434,8 +444,8 @@ BOOST_AUTO_TEST_CASE(brep_extrude_refused_test) {
     v3d::brep::BRep mesh;
     cube(&mesh);
     const v3d::brep::BRep::Snapshot before = mesh.snapshot();
-    BOOST_CHECK(!v3d::brep::extrudeFaces(mesh, {0, 40}));
-    BOOST_CHECK(!v3d::brep::insetFaces(mesh, {0, 9}, 0.25F));
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::extrudeFaces(mesh, {0, 40})), "the mesh holds no face 40");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::insetFaces(mesh, {0, 9}, 0.25F)), "the mesh holds no face 9");
     BOOST_CHECK(same(mesh.snapshot(), before));
 }
 

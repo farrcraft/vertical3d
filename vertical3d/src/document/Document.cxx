@@ -26,7 +26,6 @@
 #include <vertical3d/src/command/Show.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Timeline.h>
-#include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/FrameKey.h>
@@ -345,30 +344,23 @@ Outcome Document::settings(const scene::RenderSettings& settings) {
 }
 
 Outcome Document::splitEdges() {
-    return record(history_.get(), command::splitEdges(scene_),
-        {.done = "split the selected edges", .refused = "split edge: no edge is selected"});
+    return record(history_.get(), command::splitEdges(scene_), {.name = "split edge", .done = "split the selected edges"});
 }
 
 Outcome Document::splitFace() {
-    std::string problem;
-    const boost::shared_ptr<command::Topology> command = command::splitFace(scene_, &problem);
-    return record(history_.get(), command, {.done = "split a face between the selected vertices", .refused = "split face: " + problem});
+    return record(history_.get(), command::splitFace(scene_), {.name = "split face", .done = "split a face between the selected vertices"});
 }
 
 Outcome Document::mergeVertices() {
-    std::string problem;
-    const boost::shared_ptr<command::Topology> command = command::mergeVertices(scene_, &problem);
-    return record(history_.get(), command, {.done = "merged the selected vertices", .refused = "merge vertices: " + problem});
+    return record(history_.get(), command::mergeVertices(scene_), {.name = "merge vertices", .done = "merged the selected vertices"});
 }
 
 Outcome Document::extrudeFaces() {
-    return record(history_.get(), command::extrudeFaces(scene_),
-        {.done = "extruded the selected faces", .refused = "extrude face: no face is selected"});
+    return record(history_.get(), command::extrudeFaces(scene_), {.name = "extrude face", .done = "extruded the selected faces"});
 }
 
 Outcome Document::insetFaces() {
-    return record(history_.get(), command::insetFaces(scene_),
-        {.done = "inset the selected faces", .refused = "inset face: no face is selected"});
+    return record(history_.get(), command::insetFaces(scene_), {.name = "inset face", .done = "inset the selected faces"});
 }
 
 Outcome Document::undo() {
@@ -495,11 +487,11 @@ std::string Document::titled(const std::string& kind) {
     return title;
 }
 
-Outcome Document::record(command::Stack* history, const boost::shared_ptr<command::Topology>& command, const Said& said) {
-    if (!command) {
-        return { .done = false, .message = said.refused };
+Outcome Document::record(command::Stack* history, const command::Modelled& modelled, const Said& said) {
+    if (!modelled) {
+        return { .done = false, .message = said.name + ": " + modelled.error().reason };
     }
-    history->push(command);
+    history->push(*modelled);
     return { .done = true, .message = said.done, .undoable = true };
 }
 
