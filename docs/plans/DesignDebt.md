@@ -62,7 +62,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [10](#step-10--moyas-and-ribs-other-defects) | moya's and rib's other defects | `moya`, `api/rib` | MS-D4 to MS-D7, MR-D2 to MR-D5 | done |
 | [11](#step-11--the-editors-and-the-engines-other-defects) | The editor's and the engine's other defects | `vertical3d/src`, `api/engine`, `api/log` | EA-D2, EA-D4, EV-D4, EV-D6, EV-D7, A-D2, A-D3 | done |
 | [12](#step-12--failures-reported-by-the-record) | Failures reported by the record | the tree | X3 | done |
-| [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | open |
+| [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | done |
 | [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | open |
 | [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | open |
 | [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | open |
@@ -785,7 +785,7 @@ imagetool pass the reason on. With them 12l is done, and with it step 12.
 * **MK8 to MK12.** One pick-and-stretch, one constants header, one warp header, one specular index
   rule, one ACEScg conversion, and each light's inverse kept beside it.
 
-**State: open.** MK1 to MK5 and MK8 to MK11 are done in one commit, since MK1, MK2 and MK3 share
+**State: done.** MK1 to MK5 and MK8 to MK11 are done in one commit, since MK1, MK2 and MK3 share
 files with MK5. MK1's `Compensation.h` holds the lobe shape, the bounced colour, the table alpha,
 the visible-normal share and the face-up flip. The conductor, the specular layer, the dielectric
 and its slab read it, and Oren-Nayar and fuzz take the bounce and the flip. The review's drifted
@@ -841,7 +841,17 @@ textured room. Fog went from 0.298 to 0.308, subsurface from 0.852 to 0.851 and 
 to 1.118. Every change lies within the spread of the runs, which for the lit room was 1.290 to
 1.559 before.
 
-MK7 is open.
+MK7 keeps the present layout. The rival kept the model, the flags, the weight, the albedo, the
+alphas, the indices, the roughness and the film as a shared core. It overlaid the conductor's
+Fresnel factor on the colours the other models read, since no closure reads both. A closure fell
+from 140 bytes to 104, and a BSDF's closures from 1120 to 832. `moya_bench` ran at AVX2 in
+x64-Release, seven times at `ba9ee37d` and seven with the rival, alternating. In Msamples a
+second, the fastest run of each went from 1.489 to 1.596 for the lit room and 1.488 to 1.527 for
+the textured room. Fog went from 0.380 to 0.417, subsurface from 1.430 to 1.378 and hair from
+3.069 to 2.938. The medians moved both ways, by at most 6 percent, and the lit room alone ranged
+from 1.265 to 1.596 in the rival. No change lies outside the spread of the runs, so the rival
+does not win. It also read a union member other than the one written, which the present layout
+does not.
 
 ### Step 14 — moya's copies
 
