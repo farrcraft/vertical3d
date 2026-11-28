@@ -35,6 +35,7 @@
 #include <moya/libmoya/kernel/surface/Footprint.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 
 #include <cmath>
@@ -147,29 +148,29 @@ MOYA_KERNEL bool scatter(const Paths<T, X> & paths, const surface::ShadingPoint 
  * it carries the power heuristic's weight of the BSDF's sample against the light's: all of it
  * when the BSDF alone finds lights, and none when light samples alone do.
  **/
-template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the light, the triangle, then the time
-MOYA_KERNEL float metShare(const Paths<T, X> & paths, std::uint32_t place, std::uint32_t primitive, float time, const glm::vec3 & met,
-    const PathState & state) {
+MOYA_KERNEL inline float metShare(const light::Lights & lights, const surface::Surfaces & surfaces, const Settings & settings, std::uint32_t place,
+    std::uint32_t primitive, float time, const glm::vec3 & met, const PathState & state) {  // NOLINT(bugprone-easily-swappable-parameters)
     if (MOYA_PATH(state, bounces) == 0U) {
-        const light::Light & light = paths.lights.lights[place];
+        const light::Light & light = lights.lights[place];
         // a light with a shape is hidden from the camera by its instance, and a mesh light and a
         // dome by their own flag
         const bool flagged = light.shape == light::Shape::Mesh || light.shape == light::Shape::Dome;
         return !flagged || light.camera ? 1.0F : 0.0F;
     }
     const std::uint32_t set = MOYA_PATH(state, linked);
-    if (!paths.lights.links.lights(set, place) || light::sampledAlone(paths.lights.lights[place])) {
+    if (!lights.links.lights(set, place) || light::sampledAlone(lights.lights[place])) {
         return 0.0F;
     }
-    if (MOYA_PATH(state, specular) != 0U || paths.settings.strategy == Strategy::Bsdf) {
+    if (MOYA_PATH(state, specular) != 0U || settings.strategy == Strategy::Bsdf) {
         return 1.0F;
     }
-    if (paths.settings.strategy == Strategy::Light) {
+    if (settings.strategy == Strategy::Light) {
         return 0.0F;
     }
     const glm::vec3 & from = MOYA_PATH(state, from);
-    const float density = pickChance(paths, set, place, primitive, from, MOYA_PATH(state, normal), time) * lightDensity(paths, place, primitive, from, met, time);
+    const float density = pickChance(lights, surfaces, settings, set, place, primitive, from, MOYA_PATH(state, normal), time) *
+        lightDensity(lights, surfaces, place, primitive, from, met, time);
     return powerHeuristic(MOYA_PATH(state, density), density);
 }
 
@@ -186,7 +187,7 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
     const glm::vec3 towards = glm::normalize(ray.direction);
     for (std::uint32_t i = 0; i < paths.lights.domes.size; ++i) {
         const std::uint32_t place = paths.lights.domes[i];
-        const float share = metShare(paths, place, geometry::kNoPrimitive, time, MOYA_PATH(state, from) + towards, state);
+        const float share = metShare(paths.lights, paths.surfaces, paths.settings, place, geometry::kNoPrimitive, time, MOYA_PATH(state, from) + towards, state);
         if (share > 0.0F) {
             const spectrum::SampledSpectrum piece = light::domeRadiance(paths.lights, place, paths.lights.placement(place, time), towards, paths.table, wavelengths) * share;
             out += piece;
@@ -203,7 +204,7 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
         if (emitted.black()) {
             continue;
         }
-        const float share = metShare(paths, place, geometry::kNoPrimitive, time, MOYA_PATH(state, from) + towards, state);
+        const float share = metShare(paths.lights, paths.surfaces, paths.settings, place, geometry::kNoPrimitive, time, MOYA_PATH(state, from) + towards, state);
         if (share > 0.0F) {
             const spectrum::SampledSpectrum piece = emitted * share;
             out += piece;
@@ -217,9 +218,8 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
  * Whether a path passes by the surface a hit met, as no bounce, as passesBy() says. It goes on
  * from just past the hit.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL bool passedBy(const Paths<T, X> & paths, PathState & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
-    if (!passesBy(paths, MOYA_PATH(state, media), hit, point)) {
+MOYA_KERNEL inline bool passedBy(const surface::Surfaces & surfaces, PathState & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
+    if (!passesBy(surfaces, MOYA_PATH(state, media), hit, point)) {
         return false;
     }
     geometry::Ray & ray = MOYA_PATH(state, ray);
@@ -231,14 +231,13 @@ MOYA_KERNEL bool passedBy(const Paths<T, X> & paths, PathState & state, const ge
  * Enters or leaves the medium a surface encloses, when the ray a path leaves a shading point by
  * crosses the surface. A path that enters by a closure that walks walks the subsurface's medium.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void crossing(const Paths<T, X> & paths, PathState & state, const geometry::Hit & hit, const surface::ShadingPoint & point, bool walks) {
-    if (point.material == surface::kNoMaterial || !paths.surfaces.materials[point.material].encloses()) {
+MOYA_KERNEL inline void crossing(const surface::Surfaces & surfaces, PathState & state, const geometry::Hit & hit, const surface::ShadingPoint & point, bool walks) {
+    if (point.material == surface::kNoMaterial || !surfaces.materials[point.material].encloses()) {
         return;
     }
     const bool above = glm::dot(MOYA_PATH(state, ray).direction, point.geometric) > 0.0F;
     if (above != point.front) {
-        MOYA_PATH(state, media).cross(media::enclosureOf(paths.surfaces, hit, point.material, walks), point.front);
+        MOYA_PATH(state, media).cross(media::enclosureOf(surfaces, hit, point.material, walks), point.front);
     }
 }
 
@@ -272,7 +271,7 @@ MOYA_KERNEL void meetLight(const Paths<T, X> & paths, PathState & state, const g
     firstHit(paths, state, hit, ray, surface::ShadingPoint {});
     cover(paths, state, geometry::Hit {}, surface::kNoMaterial, hit.distance);
     const float time = paths.surfaces.held(hit.time);
-    const float share = metShare(paths, met, geometry::kNoPrimitive, time, ray.at(hit.distance), state);
+    const float share = metShare(paths.lights, paths.surfaces, paths.settings, met, geometry::kNoPrimitive, time, ray.at(hit.distance), state);
     if (share > 0.0F) {
         const spectrum::SampledSpectrum lit =
             MOYA_PATH(state, throughput) * paths.lights.emitted(met, time, ray, hit, paths.table, MOYA_PATH(state, wavelengths)) * share;
@@ -290,7 +289,9 @@ template <geometry::Traversal T, texture::Texels X>
 MOYA_KERNEL void glowAt(const Paths<T, X> & paths, PathState & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
     for (std::uint32_t glowing = paths.lights.emitting(hit); glowing != geometry::kNoPrimitive; glowing = paths.lights.emitting(hit, glowing)) {
         const light::Light & shining = paths.lights.lights[glowing];
-        const float share = point.front || shining.twoSided ? metShare(paths, glowing, hit.primitive, paths.surfaces.held(hit.time), point.position, state) : 0.0F;
+        const bool faces = point.front || shining.twoSided;
+        const float share =
+            faces ? metShare(paths.lights, paths.surfaces, paths.settings, glowing, hit.primitive, paths.surfaces.held(hit.time), point.position, state) : 0.0F;
         if (share > 0.0F) {
             const spectrum::SampledSpectrum lit = MOYA_PATH(state, throughput) * light::glow(shining, paths.table, MOYA_PATH(state, wavelengths)) * share;
             MOYA_PATH(state, radiance) += lit;
@@ -327,7 +328,7 @@ MOYA_KERNEL bool bounce(const Paths<T, X> & paths, PathState & state, const geom
     if (!scatter(paths, point, scattering, outgoing, state, walks)) {
         return false;
     }
-    crossing(paths, state, hit, point, walks);
+    crossing(paths.surfaces, state, hit, point, walks);
     if (MOYA_PATH(state, specular) == 0U) {
         MOYA_PATH(state, featured) = 1U;
     }
@@ -393,7 +394,7 @@ MOYA_KERNEL void trace(const Paths<T, X> & paths, PathState & state) {
         surface::ShadingPoint point;
         if (met == geometry::kNoPrimitive) {
             point = paths.surfaces.at(hit, ray);
-            if (passedBy(paths, state, hit, point)) {
+            if (passedBy(paths.surfaces, state, hit, point)) {
                 ++passes;
                 if (passes >= kMostPassed) {
                     return;

@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/link/Links.h>
 #include <moya/libmoya/kernel/light/Picked.h>
+#include <moya/libmoya/kernel/light/Pose.h>
 #include <moya/libmoya/kernel/light/Profile.h>
 #include <moya/libmoya/kernel/light/Tree.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -371,16 +372,15 @@ struct Lights {
 
     /**
      * What the IES profile of the light at a place multiplies its emission by, along a unit
-     * direction it emits along in the world, with its prototype's transformation into the world.
-     * One for a light that no profile shapes.
+     * direction it emits along in the world, as it stands in a pose. One for a light that no
+     * profile shapes.
      **/
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the transformation, then the direction
-    MOYA_KERNEL float shaping(std::uint32_t place, const glm::mat4 & toWorld, const glm::vec3 & towards) const {
+    MOYA_KERNEL float shaping(std::uint32_t place, const Pose & pose, const glm::vec3 & towards) const {
         const Light & light = lights[place];
         if (light.profile == geometry::kNoPrimitive) {
             return 1.0F;
         }
-        const glm::vec3 local = glm::inverse(glm::mat3(toWorld)) * towards;
+        const glm::vec3 local = glm::mat3(pose.toLocal) * towards;
         if (!(glm::dot(local, local) > 0.0F)) {
             return 0.0F;
         }
@@ -396,11 +396,17 @@ struct Lights {
         return id < byId.size ? byId[id] : geometry::kNoPrimitive;
     }
 
-    /** The transformation into the world of the light at a place, at a time within the shutter. **/
+    /**
+     * The pose of the light at a place, at a time within the shutter. A light that holds still
+     * keeps its inverse, and one that moves is inverted where it stands at the time.
+     **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the place, then the time
-    MOYA_KERNEL glm::mat4 placement(std::uint32_t place, float time) const {
+    MOYA_KERNEL Pose placement(std::uint32_t place, float time) const {
         const Light & light = lights[place];
-        return light.keyCount > 1U ? geometry::transformAt(&keys[light.keys], light.keyCount, time) : light.transform;
+        if (light.keyCount > 1U) {
+            return Pose::of(geometry::transformAt(&keys[light.keys], light.keyCount, time));
+        }
+        return Pose { .toWorld = light.transform, .toLocal = light.toLocal };
     }
 
     /** The chance that pick() draws the light at a place. **/
@@ -504,13 +510,12 @@ struct Lights {
      * world: a rect light's texel there, or one. A texture's first corner lies at the rect's +x and
      * +y, and its last at its -x and -y.
      **/
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the transformation, then the point
-    MOYA_KERNEL glm::vec3 tint(std::uint32_t place, const glm::mat4 & toWorld, const glm::vec3 & point) const {
+    MOYA_KERNEL glm::vec3 tint(std::uint32_t place, const Pose & pose, const glm::vec3 & point) const {
         const Light & light = lights[place];
         if (light.shape != Shape::Rect || light.image == geometry::kNoPrimitive) {
             return glm::vec3 { 1.0F };
         }
-        const glm::vec3 local { glm::inverse(toWorld) * glm::vec4(point, 1.0F) };
+        const glm::vec3 local { pose.toLocal * glm::vec4(point, 1.0F) };
         return texel(images[light.image], glm::vec2 { 0.5F - (local.x / light.size.x), 0.5F - (local.y / light.size.y) });
     }
 
@@ -521,10 +526,10 @@ struct Lights {
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the place, then the time
     MOYA_KERNEL spectrum::SampledSpectrum emitted(std::uint32_t place, float time, const geometry::Ray & ray, const geometry::Hit & hit,
         const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths) const {
-        const glm::mat4 toWorld = placement(place, time);
+        const Pose pose = placement(place, time);
         const glm::vec3 point = ray.at(hit.distance);
         const glm::vec3 towards = -glm::normalize(ray.direction);
-        return radiance(lights[place], toWorld, point, towards, tint(place, toWorld, point), table, wavelengths) * shaping(place, toWorld, towards);
+        return radiance(lights[place], pose, point, towards, tint(place, pose, point), table, wavelengths) * shaping(place, pose, towards);
     }
 };
 

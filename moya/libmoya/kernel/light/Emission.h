@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/light/Light.h>
+#include <moya/libmoya/kernel/light/Pose.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Colorimetry.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
@@ -110,16 +111,15 @@ MOYA_KERNEL inline glm::vec3 emittingNormal(const Light & light, const glm::vec3
 
 /**
  * The radiance a light sends from a point of its shape in the world towards a unit direction,
- * with its prototype's transformation into the world, its colour tinted by its texture's there.
+ * as it stands in a pose, its colour tinted by its texture's there.
  * It sends none from behind its emitting face. Its face and its cone's axis are turned into the
  * world as normals are.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point, then the direction
-MOYA_KERNEL inline spectrum::SampledSpectrum radiance(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & point, const glm::vec3 & towards,
+MOYA_KERNEL inline spectrum::SampledSpectrum radiance(const Light & light, const Pose & pose, const glm::vec3 & point, const glm::vec3 & towards,
     const glm::vec3 & tint, const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths) {
-    const glm::mat4 toLocal = glm::inverse(toWorld);
-    const glm::mat3 normals = glm::transpose(glm::mat3(toLocal));
-    const glm::vec3 local { toLocal * glm::vec4(point, 1.0F) };
+    const glm::mat3 normals = glm::transpose(glm::mat3(pose.toLocal));
+    const glm::vec3 local { pose.toLocal * glm::vec4(point, 1.0F) };
     if (!(glm::dot(normals * emittingNormal(light, local), towards) > 0.0F)) {
         return spectrum::SampledSpectrum(0.0F);
     }
@@ -136,8 +136,8 @@ MOYA_KERNEL inline spectrum::SampledSpectrum glow(const Light & light, const spe
 }
 
 /** The unit direction a light's axis points along in the world, turned as a normal is. **/
-MOYA_KERNEL inline glm::vec3 axisOf(const Light & light, const glm::mat4 & toWorld) {
-    return glm::normalize(glm::transpose(glm::inverse(glm::mat3(toWorld))) * light.axis);
+MOYA_KERNEL inline glm::vec3 axisOf(const Light & light, const Pose & pose) {
+    return glm::normalize(glm::transpose(glm::mat3(pose.toLocal)) * light.axis);
 }
 
 /** One less the cosine of a distant light's half angle, as twice the sine squared of its half. **/
@@ -150,10 +150,9 @@ MOYA_KERNEL inline float distantRise(const Light & light) {
  * What a distant light with an angle sends along a unit direction towards it: its radiance
  * inside its cone, and nothing outside it or for a light of no angle.
  **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the transformation, then the direction
-MOYA_KERNEL inline spectrum::SampledSpectrum fromAfar(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & towards,
+MOYA_KERNEL inline spectrum::SampledSpectrum fromAfar(const Light & light, const Pose & pose, const glm::vec3 & towards,
     const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths) {
-    if (light.shape != Shape::Distant || !(light.size.x > 0.0F) || !(glm::dot(-axisOf(light, toWorld), towards) >= 1.0F - distantRise(light))) {
+    if (light.shape != Shape::Distant || !(light.size.x > 0.0F) || !(glm::dot(-axisOf(light, pose), towards) >= 1.0F - distantRise(light))) {
         return spectrum::SampledSpectrum(0.0F);
     }
     return spectrumOf(light, table, wavelengths) * light.scale;
@@ -167,13 +166,13 @@ MOYA_KERNEL inline spectrum::SampledSpectrum fromAfar(const Light & light, const
  * an angle sends its radiance inside its cone.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point it reaches, then the point drawn
-MOYA_KERNEL inline spectrum::SampledSpectrum arriving(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & from, const glm::vec3 & drawn,
+MOYA_KERNEL inline spectrum::SampledSpectrum arriving(const Light & light, const Pose & pose, const glm::vec3 & from, const glm::vec3 & drawn,
     const glm::vec3 & incoming, const glm::vec3 & tint, const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths) {
     switch (light.shape) {
         case Shape::Point: {
             const glm::vec3 between = drawn - from;
             const float squared = glm::dot(between, between);
-            const float share = coneShare(light, glm::dot(axisOf(light, toWorld), -incoming));
+            const float share = coneShare(light, glm::dot(axisOf(light, pose), -incoming));
             if (!(squared > 0.0F) || !(share > 0.0F)) {
                 return spectrum::SampledSpectrum(0.0F);
             }
@@ -183,7 +182,7 @@ MOYA_KERNEL inline spectrum::SampledSpectrum arriving(const Light & light, const
             if (!(light.size.x > 0.0F)) {
                 return spectrumOf(light, table, wavelengths) * light.scale;
             }
-            return fromAfar(light, toWorld, incoming, table, wavelengths);
+            return fromAfar(light, pose, incoming, table, wavelengths);
         case Shape::Rect:
         case Shape::Disk:
         case Shape::Sphere:
@@ -193,7 +192,7 @@ MOYA_KERNEL inline spectrum::SampledSpectrum arriving(const Light & light, const
         case Shape::Volume:
             break;
     }
-    return radiance(light, toWorld, drawn, -incoming, tint, table, wavelengths);
+    return radiance(light, pose, drawn, -incoming, tint, table, wavelengths);
 }
 
 };  // namespace v3d::moya::kernel::light

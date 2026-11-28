@@ -9,6 +9,7 @@
 #include <moya/libmoya/kernel/light/Emission.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/LightSample.h>
+#include <moya/libmoya/kernel/light/Pose.h>
 #include <moya/libmoya/kernel/light/spherical/SphericalEllipse.h>
 #include <moya/libmoya/kernel/light/spherical/SphericalRectangle.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -20,7 +21,6 @@
 #include <glm/geometric.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
-#include <glm/matrix.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -122,11 +122,11 @@ MOYA_KERNEL inline glm::vec3 areaPoint(const Light & light, const glm::vec2 & u)
 }
 
 /** Whether a point lies where a light emits to: before a rect's or disk's -z face, or anywhere. **/
-MOYA_KERNEL inline bool facing(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & from) {
+MOYA_KERNEL inline bool facing(const Light & light, const Pose & pose, const glm::vec3 & from) {
     if (light.shape != Shape::Rect && light.shape != Shape::Disk) {
         return true;
     }
-    return (glm::inverse(toWorld) * glm::vec4(from, 1.0F)).z < 0.0F;
+    return (pose.toLocal * glm::vec4(from, 1.0F)).z < 0.0F;
 }
 
 /** How a light as it stands in the world is sampled from a point. **/
@@ -211,10 +211,10 @@ MOYA_KERNEL inline LightSample coneSample(const Light & light, const glm::mat4 &
  * A light with no shape, drawn from a point: a point where it stands, or a distant light along
  * its direction. A distant light with an angle is drawn uniformly in its cone.
  **/
-MOYA_KERNEL inline LightSample unshapedSample(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & from, const glm::vec2 & u) {
+MOYA_KERNEL inline LightSample unshapedSample(const Light & light, const Pose & pose, const glm::vec3 & from, const glm::vec2 & u) {
     LightSample out;
     if (light.shape == Shape::Point) {
-        out.point = glm::vec3(toWorld[3]);
+        out.point = glm::vec3(pose.toWorld[3]);
         const glm::vec3 toPoint = out.point - from;
         const float squared = glm::dot(toPoint, toPoint);
         if (squared > 0.0F) {
@@ -223,7 +223,7 @@ MOYA_KERNEL inline LightSample unshapedSample(const Light & light, const glm::ma
         }
         return out;
     }
-    const glm::vec3 towards = -axisOf(light, toWorld);
+    const glm::vec3 towards = -axisOf(light, pose);
     out.incoming = towards;
     out.density = 1.0F;
     if (light.size.x > 0.0F) {
@@ -244,14 +244,14 @@ MOYA_KERNEL inline LightSample unshapedSample(const Light & light, const glm::ma
  * The density by solid angle, seen from a point, of a point of a light's shape drawn uniformly
  * by area: its distance squared over the area in the world and the cosine there.
  **/
-MOYA_KERNEL inline float areaDensity(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & from, const glm::vec3 & point) {
-    const glm::vec3 local { glm::inverse(toWorld) * glm::vec4(point, 1.0F) };
+MOYA_KERNEL inline float areaDensity(const Light & light, const Pose & pose, const glm::vec3 & from, const glm::vec3 & point) {
+    const glm::vec3 local { pose.toLocal * glm::vec4(point, 1.0F) };
     const glm::vec3 normal = emittingNormal(light, local);
     const float length = glm::length(normal);
     if (!(length > 0.0F)) {
         return 0.0F;
     }
-    const glm::vec3 turned = cofactor(glm::mat3(toWorld)) * (normal / length);
+    const glm::vec3 turned = cofactor(glm::mat3(pose.toWorld)) * (normal / length);
     const float stretch = glm::length(turned);
     const glm::vec3 toPoint = point - from;
     const float squared = glm::dot(toPoint, toPoint);
@@ -264,16 +264,16 @@ MOYA_KERNEL inline float areaDensity(const Light & light, const glm::mat4 & toWo
 }
 
 /** A point of a light's shape drawn uniformly by area, with its density by solid angle. **/
-MOYA_KERNEL inline LightSample areaSample(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & from, const glm::vec2 & u) {
+MOYA_KERNEL inline LightSample areaSample(const Light & light, const Pose & pose, const glm::vec3 & from, const glm::vec2 & u) {
     LightSample out;
-    out.point = glm::vec3 { toWorld * glm::vec4(areaPoint(light, u), 1.0F) };
+    out.point = glm::vec3 { pose.toWorld * glm::vec4(areaPoint(light, u), 1.0F) };
     const glm::vec3 toPoint = out.point - from;
     const float squared = glm::dot(toPoint, toPoint);
     if (!(squared > 0.0F)) {
         return out;
     }
     out.incoming = toPoint / std::sqrt(squared);
-    out.density = areaDensity(light, toWorld, from, out.point);
+    out.density = areaDensity(light, pose, from, out.point);
     return out;
 }
 
@@ -281,16 +281,16 @@ MOYA_KERNEL inline LightSample areaSample(const Light & light, const glm::mat4 &
  * A point of a light's shape drawn from two random numbers for a point that sees it, as the
  * methods above say. A rect or disk light draws nothing for a point behind its emitting face.
  **/
-MOYA_KERNEL inline LightSample sample(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & from, const glm::vec2 & u) {
+MOYA_KERNEL inline LightSample sample(const Light & light, const Pose & pose, const glm::vec3 & from, const glm::vec2 & u) {
     if (!shaped(light)) {
-        return unshapedSample(light, toWorld, from, u);
+        return unshapedSample(light, pose, from, u);
     }
-    if (!facing(light, toWorld, from)) {
+    if (!facing(light, pose, from)) {
         return LightSample {};
     }
-    switch (methodOf(light, toWorld, from)) {
+    switch (methodOf(light, pose.toWorld, from)) {
         case Method::Rectangle: {
-            const spherical::SphericalRectangle seen = rectangleOf(light, toWorld, from);
+            const spherical::SphericalRectangle seen = rectangleOf(light, pose.toWorld, from);
             if (!(seen.solidAngle >= kSmallestSolidAngle)) {
                 break;
             }
@@ -301,12 +301,12 @@ MOYA_KERNEL inline LightSample sample(const Light & light, const glm::mat4 & toW
             return out;
         }
         case Method::Ellipse: {
-            const spherical::SphericalEllipse seen = ellipseOf(light, toWorld, from);
+            const spherical::SphericalEllipse seen = ellipseOf(light, pose.toWorld, from);
             if (!(seen.solidAngle() >= kSmallestSolidAngle)) {
                 break;
             }
-            const glm::vec3 centre { toWorld[3] };
-            const glm::vec3 normal = glm::cross(glm::vec3(toWorld[0]), glm::vec3(toWorld[1]));
+            const glm::vec3 centre { pose.toWorld[3] };
+            const glm::vec3 normal = glm::cross(glm::vec3(pose.toWorld[0]), glm::vec3(pose.toWorld[1]));
             LightSample out;
             out.incoming = glm::normalize(seen.sample(u));
             out.point = from + (out.incoming * (glm::dot(centre - from, normal) / glm::dot(out.incoming, normal)));
@@ -314,11 +314,11 @@ MOYA_KERNEL inline LightSample sample(const Light & light, const glm::mat4 & toW
             return out;
         }
         case Method::Cone:
-            return coneSample(light, toWorld, from, u);
+            return coneSample(light, pose.toWorld, from, u);
         case Method::Area:
             break;
     }
-    return areaSample(light, toWorld, from, u);
+    return areaSample(light, pose, from, u);
 }
 
 /**
@@ -327,45 +327,45 @@ MOYA_KERNEL inline LightSample sample(const Light & light, const glm::mat4 & toW
  * light's point is any along the direction it is met from. A light that lies at one point or
  * along one direction has none, since no direction a BSDF draws meets it.
  **/
-MOYA_KERNEL inline float density(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & from, const glm::vec3 & point) {
+MOYA_KERNEL inline float density(const Light & light, const Pose & pose, const glm::vec3 & from, const glm::vec3 & point) {
     if (delta(light)) {
         return 0.0F;
     }
     if (light.shape == Shape::Distant) {
         const float rise = distantRise(light);
-        return glm::dot(-axisOf(light, toWorld), glm::normalize(point - from)) >= 1.0F - rise ? 1.0F / (kTwoPi * rise) : 0.0F;
+        return glm::dot(-axisOf(light, pose), glm::normalize(point - from)) >= 1.0F - rise ? 1.0F / (kTwoPi * rise) : 0.0F;
     }
-    if (!facing(light, toWorld, from)) {
+    if (!facing(light, pose, from)) {
         return 0.0F;
     }
-    switch (methodOf(light, toWorld, from)) {
+    switch (methodOf(light, pose.toWorld, from)) {
         case Method::Rectangle: {
-            const float solidAngle = rectangleOf(light, toWorld, from).solidAngle;
+            const float solidAngle = rectangleOf(light, pose.toWorld, from).solidAngle;
             if (solidAngle >= kSmallestSolidAngle) {
                 return 1.0F / solidAngle;
             }
             break;
         }
         case Method::Ellipse: {
-            const float solidAngle = ellipseOf(light, toWorld, from).solidAngle();
+            const float solidAngle = ellipseOf(light, pose.toWorld, from).solidAngle();
             if (solidAngle >= kSmallestSolidAngle) {
                 return 1.0F / solidAngle;
             }
             break;
         }
         case Method::Cone: {
-            const glm::vec3 centre { toWorld[3] };
+            const glm::vec3 centre { pose.toWorld[3] };
             if (!(glm::dot(point - centre, from - point) > 0.0F)) {
                 return 0.0F;
             }
-            const float radius = light.size.x * glm::length(glm::vec3(toWorld[0]));
+            const float radius = light.size.x * glm::length(glm::vec3(pose.toWorld[0]));
             const glm::vec3 toCentre = centre - from;
             return 1.0F / (kTwoPi * coneRise((radius * radius) / glm::dot(toCentre, toCentre)));
         }
         case Method::Area:
             break;
     }
-    return areaDensity(light, toWorld, from, point);
+    return areaDensity(light, pose, from, point);
 }
 
 };  // namespace v3d::moya::kernel::light

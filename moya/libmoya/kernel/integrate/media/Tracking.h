@@ -19,11 +19,13 @@
 #include <moya/libmoya/kernel/integrate/PathState.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/light/Light.h>
+#include <moya/libmoya/kernel/light/Lights.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Footprint.h>
 #include <moya/libmoya/kernel/surface/Material.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 #include <moya/libmoya/kernel/volume/Coefficients.h>
 #include <moya/libmoya/kernel/volume/Homogeneous.h>
@@ -68,29 +70,29 @@ struct Glow {
  * collision against a light sample of the light, drawn from where the path last scattered, of the
  * set of linked lights there. A point in no brick of the light is one no light sample draws.
  **/
-template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the light, the point, then the time
-MOYA_KERNEL float glowShare(const Paths<T, X> & paths, const PathState & state, std::uint32_t place, const glm::vec3 & point, float time, float own) {
+MOYA_KERNEL inline float glowShare(const light::Lights & lights, const surface::Surfaces & surfaces, const Settings & settings, const PathState & state,
+    std::uint32_t place, const glm::vec3 & point, float time, float own) {  // NOLINT(bugprone-easily-swappable-parameters)
     if (place == geometry::kNoPrimitive || MOYA_PATH(state, bounces) == 0U) {
         return 1.0F;
     }
     const std::uint32_t set = MOYA_PATH(state, linked);
-    if (!paths.lights.links.lights(set, place)) {
+    if (!lights.links.lights(set, place)) {
         return 0.0F;
     }
-    if (MOYA_PATH(state, specular) != 0U || paths.settings.strategy == Strategy::Bsdf) {
+    if (MOYA_PATH(state, specular) != 0U || settings.strategy == Strategy::Bsdf) {
         return 1.0F;
     }
-    if (paths.settings.strategy == Strategy::Light) {
+    if (settings.strategy == Strategy::Light) {
         return 0.0F;
     }
-    const std::uint32_t brick = brickAt(paths, place, point, time);
+    const std::uint32_t brick = brickAt(lights, surfaces, place, point, time);
     if (brick == geometry::kNoPrimitive) {
         return 1.0F;
     }
     const glm::vec3 & from = MOYA_PATH(state, from);
     const float density =
-        pickChance(paths, set, place, brick, from, MOYA_PATH(state, normal), time) * glowingDensity(paths, place, brick, from, point, time);
+        pickChance(lights, surfaces, settings, set, place, brick, from, MOYA_PATH(state, normal), time) * glowingDensity(lights, surfaces, place, brick, from, point, time);
     return powerHeuristic(own, density);
 }
 
@@ -103,11 +105,11 @@ template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the light, the emission, then the point
 MOYA_KERNEL void gatherGlow(const Paths<T, X> & paths, PathState & state, std::uint32_t place, const glm::vec3 & emission, const glm::vec3 & point,
     const spectrum::SampledSpectrum & carried, float own) {
-    const spectrum::SampledSpectrum glowing = glowOf(paths, emission, MOYA_PATH(state, wavelengths));
+    const spectrum::SampledSpectrum glowing = glowOf(paths.table, emission, MOYA_PATH(state, wavelengths));
     if (glowing.black()) {
         return;
     }
-    const float share = glowShare(paths, state, place, point, paths.surfaces.held(MOYA_PATH(state, ray).time), own);
+    const float share = glowShare(paths.lights, paths.surfaces, paths.settings, state, place, point, paths.surfaces.held(MOYA_PATH(state, ray).time), own);
     if (!(share > 0.0F)) {
         return;
     }
@@ -148,7 +150,7 @@ MOYA_KERNEL void glowAt(const Paths<T, X> & paths, PathState & state, const Glow
     const spectrum::SampledSpectrum carried = MOYA_PATH(state, throughput) * passed / grown;
     gatherGlow(paths, state, around.light, around.emission, point, carried, own);
     for (std::uint32_t i = 0; crossings != nullptr && i < crossings->count && i < kMostCrossed; ++i) {
-        gatherGlow(paths, state, lightOfVolume(paths, crossings->entries[i].volume), glows[i], point, carried, own);
+        gatherGlow(paths, state, lightOfVolume(paths.lights, crossings->entries[i].volume), glows[i], point, carried, own);
     }
 }
 
@@ -156,12 +158,11 @@ MOYA_KERNEL void glowAt(const Paths<T, X> & paths, PathState & state, const Glow
  * Whether a path may scatter in a medium once more, within its depth limits. A walk below a
  * surface is held to the walk's limit alone.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL bool mayScatter(const Paths<T, X> & paths, const PathState & state) {
+MOYA_KERNEL inline bool mayScatter(const Settings & settings, const PathState & state) {
     if (MOYA_PATH(state, media).walking()) {
-        return MOYA_PATH(state, subsurfaceBounces) < paths.settings.subsurfaceDepth;
+        return MOYA_PATH(state, subsurfaceBounces) < settings.subsurfaceDepth;
     }
-    return depthOf(state) < paths.settings.maxDepth && MOYA_PATH(state, volumeBounces) < paths.settings.volumeDepth;
+    return depthOf(state) < settings.maxDepth && MOYA_PATH(state, volumeBounces) < settings.volumeDepth;
 }
 
 /**
@@ -274,7 +275,7 @@ MOYA_KERNEL Tracked trackHomogeneous(const Paths<T, X> & paths, PathState & stat
     if (!(u.y * extinction[tracked] < scattered[tracked])) {
         return Tracked::Ended;
     }
-    if (!mayScatter(paths, state)) {
+    if (!mayScatter(paths.settings, state)) {
         return Tracked::Ended;
     }
     rescale(throughput, MOYA_PATH(state, chances), scattered * passed);
@@ -340,7 +341,7 @@ MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, PathState & state, c
     spectrum::SampledSpectrum & throughput = MOYA_PATH(state, throughput);
     const auto draw = [&origin, sample, bounce, &collisions]() { return collisionDraw(origin, sample, bounce, collisions++); };
     Flight flight { .t = ray.start, .end = end, .length = glm::length(ray.direction), .tracked = tracked, .around = aroundExtinction };
-    while (flight.fly(paths, crossings, wavelengths, ray.time, draw)) {
+    while (flight.fly(paths.surfaces, paths.textures, paths.volumes, paths.table, crossings, wavelengths, ray.time, draw)) {
         const float t = flight.t;
         const float length = flight.length;
         const spectrum::SampledSpectrum & passed = flight.passed;
@@ -350,7 +351,7 @@ MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, PathState & state, c
         volume::Coefficients here = around;
         glm::vec3 glows[kMostCrossed] {};
         spectrum::SampledSpectrum extinctions[kMostCrossed] {};
-        joinCrossed(paths, crossings, t, wavelengths, ray.time, here, glows, extinctions);
+        joinCrossed(paths.surfaces, paths.textures, paths.volumes, paths.table, crossings, t, wavelengths, ray.time, here, glows, extinctions);
         glowAt(paths, state, glow, &crossings, glows, ray.at(t), passed, passed * majorant, passedVolumes);
         const spectrum::SampledSpectrum scattered = here.scattered();
         const spectrum::SampledSpectrum extinction = here.extinction();
@@ -362,7 +363,7 @@ MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, PathState & state, c
             collidedAmong(paths, state, crossings, extinctions, pick, t, here, forward, along);
         }
         if (chosen < scattered[tracked]) {
-            if (!mayScatter(paths, state)) {
+            if (!mayScatter(paths.settings, state)) {
                 return Tracked::Ended;
             }
             rescale(throughput, MOYA_PATH(state, chances), scattered * passed);
@@ -374,7 +375,7 @@ MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, PathState & state, c
         if (chosen < extinction[tracked]) {
             return Tracked::Ended;
         }
-        if (!weighPassing(state, passed * leftOf(majorant, extinction), passedVolumes * flight.volumes)) {
+        if (!weighPassing(state, passed * leftOf(majorant, extinction), passedVolumes * flight.bound)) {
             return Tracked::Ended;
         }
     }
@@ -401,11 +402,11 @@ MOYA_KERNEL Tracked track(const Paths<T, X> & paths, PathState & state, float en
     if (inside) {
         around = volume::coefficientsOf(paths.table, *medium, MOYA_PATH(state, wavelengths));
         glow.emission = medium->emission;
-        glow.light = lightOfEnclosure(paths, MOYA_PATH(state, media).mediumKey());
+        glow.light = lightOfEnclosure(paths.lights, MOYA_PATH(state, media).mediumKey());
     }
     if (paths.volumes.any()) {
         const geometry::Ray & ray = MOYA_PATH(state, ray);
-        Crossings crossings = crossed(paths, ray, ray.start, end);
+        Crossings crossings = crossed(paths.surfaces, paths.volumes, ray, ray.start, end);
         if (crossings.count != 0U) {
             return trackCrossed(paths, state, around, glow, crossings, end, collisions);
         }

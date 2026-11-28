@@ -53,7 +53,8 @@ enum class Shape : std::uint8_t {
  *   kNoPrimitive for a light with no shape.
  * - transform takes its prototype's space into the world, and holds at every time while keyCount
  *   is below two. Otherwise its transformation at each of keyCount samples is held from keys
- *   among the lights' keys. A shaped light's is its instance's.
+ *   among the lights' keys. A shaped light's is its instance's. toLocal is the inverse of
+ *   transform.
  * - scale is what its spectrum is multiplied by. A light with a shape emits a radiance: its
  *   intensity times two to its exposure, over its area when it is normalised. A point emits a
  *   radiant intensity, and a distant light of no angle an irradiance. A distant light with an
@@ -106,6 +107,7 @@ struct Light {
     Shape shape { Shape::Rect };
     glm::vec2 size { 1.0F };
     glm::mat4 transform { 1.0F };
+    glm::mat4 toLocal { 1.0F };
     std::uint32_t keys { 0 };
     std::uint32_t keyCount { 0 };
     glm::vec3 colour { 1.0F };

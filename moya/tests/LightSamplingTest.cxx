@@ -6,6 +6,7 @@
 #include <moya/libmoya/kernel/light/Emission.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/LightSample.h>
+#include <moya/libmoya/kernel/light/Pose.h>
 #include <moya/libmoya/kernel/light/Sampling.h>
 #include <moya/libmoya/kernel/light/spherical/SphericalTriangle.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
@@ -23,7 +24,6 @@
 #include <glm/geometric.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
-#include <glm/matrix.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -109,6 +109,7 @@ std::size_t binOf(const glm::vec2 & parameters) {
  * over the bin's area in the world.
  **/
 Fit fitted(const light::Light & shape, const glm::mat4 & toWorld, const glm::vec3 & from) {
+    const light::Pose pose = light::Pose::of(toWorld);
     std::vector<double> expected(kBins * kBins, 0.0);
     const glm::mat3 cofactor = light::cofactor(glm::mat3(toWorld));
     const double cell = static_cast<double>(light::localArea(shape)) / static_cast<double>(kBins * kBins * kSteps * kSteps);
@@ -124,7 +125,7 @@ Fit fitted(const light::Light & shape, const glm::mat4 & toWorld, const glm::vec
             const glm::vec3 toPoint = point - from;
             const float squared = glm::dot(toPoint, toPoint);
             const float cosine = std::fabs(glm::dot(turned / stretch, toPoint)) / std::sqrt(squared);
-            const double share = static_cast<double>(light::density(shape, toWorld, from, point)) * cosine / squared * stretch * cell;
+            const double share = static_cast<double>(light::density(shape, pose, from, point)) * cosine / squared * stretch * cell;
             expected[((row / kSteps) * kBins) + (column / kSteps)] += share;
         }
     }
@@ -133,12 +134,12 @@ Fit fitted(const light::Light & shape, const glm::mat4 & toWorld, const glm::vec
     std::uint32_t seed = 7;
     for (std::size_t draw = 0; draw < kDraws; ++draw) {
         const glm::vec2 u { next(seed), next(seed) };
-        const light::LightSample drawn = light::sample(shape, toWorld, from, u);
+        const light::LightSample drawn = light::sample(shape, pose, from, u);
         if (!drawn.found()) {
             out.outside++;
             continue;
         }
-        const glm::vec3 local { glm::inverse(toWorld) * glm::vec4(drawn.point, 1.0F) };
+        const glm::vec3 local { pose.toLocal * glm::vec4(drawn.point, 1.0F) };
         const std::size_t bin = binOf(parametersOf(shape, local));
         if (bin >= observed.size()) {
             out.outside++;
@@ -242,8 +243,9 @@ BOOST_AUTO_TEST_CASE(moya_lightsampling_a_cylinder_light_samples_follow_their_de
  * over it, summed over its solid angle.
  **/
 Fit fittedCone(const light::Light & distant, const glm::mat4 & toWorld) {
+    const light::Pose pose = light::Pose::of(toWorld);
     const glm::vec3 from { 0.0F };
-    const glm::vec3 towards = -light::axisOf(distant, toWorld);
+    const glm::vec3 towards = -light::axisOf(distant, pose);
     const surface::Frame frame = surface::Frame::around(towards);
     const float rise = light::distantRise(distant);
     const auto direction = [&](const glm::vec2 & u) {
@@ -258,7 +260,7 @@ Fit fittedCone(const light::Light & distant, const glm::mat4 & toWorld) {
         for (std::size_t column = 0; column < kBins * kSteps; ++column) {
             const glm::vec2 u { (static_cast<float>(column) + 0.5F) / static_cast<float>(kBins * kSteps),
                 (static_cast<float>(row) + 0.5F) / static_cast<float>(kBins * kSteps) };
-            const double share = static_cast<double>(light::density(distant, toWorld, from, from + direction(u))) * cell;
+            const double share = static_cast<double>(light::density(distant, pose, from, from + direction(u))) * cell;
             expected[((row / kSteps) * kBins) + (column / kSteps)] += share;
         }
     }
@@ -266,7 +268,7 @@ Fit fittedCone(const light::Light & distant, const glm::mat4 & toWorld) {
     Fit out;
     std::uint32_t seed = 7;
     for (std::size_t draw = 0; draw < kDraws; ++draw) {
-        const light::LightSample drawn = light::sample(distant, toWorld, from, glm::vec2 { next(seed), next(seed) });
+        const light::LightSample drawn = light::sample(distant, pose, from, glm::vec2 { next(seed), next(seed) });
         const glm::vec3 local = frame.toLocal(drawn.incoming);
         const float around = std::atan2(local.y, local.x);
         // one less the cosine as the sine squared over one plus the cosine, which stays precise
@@ -293,32 +295,34 @@ Fit fittedCone(const light::Light & distant, const glm::mat4 & toWorld) {
 // wider than a quarter turn, and its density is zero outside it
 BOOST_AUTO_TEST_CASE(moya_lightsampling_a_distant_light_samples_follow_their_density_test) {
     const glm::mat4 place = slanted();
+    const light::Pose pose = light::Pose::of(place);
     for (const float degrees : { 0.53F, 20.0F, 200.0F }) {
         const light::Light distant = shaped(light::Shape::Distant, glm::vec2 { 0.5F * glm::radians(degrees), 0.0F });
         holds(fittedCone(distant, place), "angle " + std::to_string(degrees));
     }
     const light::Light narrow = shaped(light::Shape::Distant, glm::vec2 { glm::radians(10.0F), 0.0F });
-    const glm::vec3 towards = -light::axisOf(narrow, place);
-    BOOST_TEST(light::density(narrow, place, glm::vec3 { 0.0F }, towards) > 0.0F);
-    BOOST_TEST(light::density(narrow, place, glm::vec3 { 0.0F }, surface::Frame::around(towards).toWorld(glm::vec3 { 0.2F, 0.0F, 0.98F })) == 0.0F);
+    const glm::vec3 towards = -light::axisOf(narrow, pose);
+    BOOST_TEST(light::density(narrow, pose, glm::vec3 { 0.0F }, towards) > 0.0F);
+    BOOST_TEST(light::density(narrow, pose, glm::vec3 { 0.0F }, surface::Frame::around(towards).toWorld(glm::vec3 { 0.2F, 0.0F, 0.98F })) == 0.0F);
 }
 
 // a point is drawn where it stands, and a distant light of no angle along its direction, each with
 // a density of one. No direction a BSDF draws meets either, so neither has a density for one
 BOOST_AUTO_TEST_CASE(moya_lightsampling_a_point_and_a_parallel_light_are_drawn_whole_test) {
     const glm::mat4 place = slanted();
+    const light::Pose pose = light::Pose::of(place);
     const glm::vec3 from { 2.0F, 1.0F, -1.0F };
-    const light::LightSample point = light::sample(shaped(light::Shape::Point, glm::vec2 { 0.0F }), place, from, glm::vec2 { 0.3F, 0.6F });
+    const light::LightSample point = light::sample(shaped(light::Shape::Point, glm::vec2 { 0.0F }), pose, from, glm::vec2 { 0.3F, 0.6F });
     BOOST_TEST(point.density == 1.0F);
     BOOST_TEST(glm::distance(point.point, glm::vec3(place[3])) < 1.0e-6F);
     BOOST_TEST(glm::distance(point.incoming, glm::normalize(glm::vec3(place[3]) - from)) < 1.0e-6F);
-    BOOST_TEST(light::density(shaped(light::Shape::Point, glm::vec2 { 0.0F }), place, from, point.point) == 0.0F);
+    BOOST_TEST(light::density(shaped(light::Shape::Point, glm::vec2 { 0.0F }), pose, from, point.point) == 0.0F);
     const light::Light parallel = shaped(light::Shape::Distant, glm::vec2 { 0.0F });
-    const light::LightSample along = light::sample(parallel, place, from, glm::vec2 { 0.3F, 0.6F });
+    const light::LightSample along = light::sample(parallel, pose, from, glm::vec2 { 0.3F, 0.6F });
     BOOST_TEST(along.density == 1.0F);
     // it shines along its -z, so it is met looking up its +z
     BOOST_TEST(glm::distance(along.incoming, glm::normalize(glm::vec3(place[2]))) < 1.0e-6F);
-    BOOST_TEST(light::density(parallel, place, from, from + along.incoming) == 0.0F);
+    BOOST_TEST(light::density(parallel, pose, from, from + along.incoming) == 0.0F);
 }
 
 /**
@@ -396,11 +400,12 @@ BOOST_AUTO_TEST_CASE(moya_lightsampling_a_mesh_lights_triangle_samples_follow_th
 // a rect or a disk draws nothing for a point behind it, and its density there is zero
 BOOST_AUTO_TEST_CASE(moya_lightsampling_nothing_is_drawn_behind_a_light_test) {
     const glm::mat4 place = slanted();
+    const light::Pose pose = light::Pose::of(place);
     for (const light::Shape kind : { light::Shape::Rect, light::Shape::Disk }) {
         const light::Light flat = shaped(kind, glm::vec2 { 1.0F, 1.0F });
         const glm::vec3 behind = placed(place, { 0.1F, 0.1F, 1.0F });
-        BOOST_TEST(!light::sample(flat, place, behind, glm::vec2 { 0.3F, 0.6F }).found());
-        BOOST_TEST(light::density(flat, place, behind, placed(place, { 0.0F, 0.0F, 0.0F })) == 0.0F);
+        BOOST_TEST(!light::sample(flat, pose, behind, glm::vec2 { 0.3F, 0.6F }).found());
+        BOOST_TEST(light::density(flat, pose, behind, placed(place, { 0.0F, 0.0F, 0.0F })) == 0.0F);
     }
 }
 

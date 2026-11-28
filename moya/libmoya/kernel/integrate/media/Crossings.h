@@ -8,11 +8,10 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
-#include <moya/libmoya/kernel/geometry/Traversal.h>
-#include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/media/Crossing.h>
 #include <moya/libmoya/kernel/program/Fields.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Instance.h>
@@ -94,18 +93,17 @@ MOYA_KERNEL inline bool clipped(const volume::Volume & placed, const glm::vec3 &
  * The volumes a ray crosses between two of its parameters, as they stand at its time, of those
  * that rays of its kind see.
  **/
-template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the stretch's start, then its end
-MOYA_KERNEL Crossings crossed(const Paths<T, X> & paths, const geometry::Ray & ray, float from, float to) {
+MOYA_KERNEL inline Crossings crossed(const surface::Surfaces & surfaces, const volume::Volumes & volumes, const geometry::Ray & ray, float from, float to) {
     Crossings out;
-    const float held = paths.surfaces.held(ray.time);
-    for (std::uint32_t index = 0; index < paths.volumes.volumes.size && out.count < kMostCrossed; ++index) {
-        const volume::Volume & placed = paths.volumes.volumes[index];
+    const float held = surfaces.held(ray.time);
+    for (std::uint32_t index = 0; index < volumes.volumes.size && out.count < kMostCrossed; ++index) {
+        const volume::Volume & placed = volumes.volumes[index];
         if ((placed.visibility & ray.kind) == 0U) {
             continue;
         }
         Crossing crossing;
-        if (!placedAt(paths.surfaces, placed, held, crossing.toWorld)) {
+        if (!placedAt(surfaces, placed, held, crossing.toWorld)) {
             continue;
         }
         const glm::mat4 toVolume = glm::inverse(crossing.toWorld);
@@ -188,27 +186,28 @@ MOYA_KERNEL volume::Medium mediumInside(const surface::Surfaces & surfaces, cons
 }
 
 /** The medium of a volume a ray crosses, at a parameter of the ray. **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL volume::Medium mediumAt(const Paths<T, X> & paths, const Crossing & crossing, float t, float time) {
-    return mediumInside(paths.surfaces, paths.textures, paths.volumes, paths.volumes.volumes[crossing.volume], crossing.origin + (crossing.direction * t),
-        crossing.toWorld, time);
+template <texture::Texels X>
+MOYA_KERNEL volume::Medium mediumAt(const surface::Surfaces & surfaces, const X & textures, const volume::Volumes & volumes, const Crossing & crossing, float t,
+    float time) {
+    return mediumInside(surfaces, textures, volumes, volumes.volumes[crossing.volume], crossing.origin + (crossing.direction * t), crossing.toWorld, time);
 }
 
 /**
  * Takes a crossing into the cell of its walked field that a ray enters at a parameter, and bounds
  * the medium's extinction there. A volume that is not bounded is bounded once over all of it.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void enterCell(const Paths<T, X> & paths, Crossing & crossing, float t, const spectrum::SampledWavelengths & wavelengths, float time) {
-    const volume::Volume & placed = paths.volumes.volumes[crossing.volume];
+template <texture::Texels X>
+MOYA_KERNEL void enterCell(const surface::Surfaces & surfaces, const X & textures, const volume::Volumes & volumes, const spectrum::RgbTable & table,
+    Crossing & crossing, float t, const spectrum::SampledWavelengths & wavelengths, float time) {
+    const volume::Volume & placed = volumes.volumes[crossing.volume];
     float values[volume::kMostFields] {};
-    const std::uint64_t mark = texture::started(paths.textures);
+    const std::uint64_t mark = texture::started(textures);
     for (std::uint32_t field = 0; field < placed.fieldCount && field < volume::kMostFields; ++field) {
-        values[field] = volume::mostOf(paths.volumes.gridOf(placed, field));
+        values[field] = volume::mostOf(volumes.gridOf(placed, field));
     }
     float end = crossing.exit;
     if (placed.bounded != 0U) {
-        const nanovdb::FloatGrid & grid = paths.volumes.gridOf(placed, placed.walked);
+        const nanovdb::FloatGrid & grid = volumes.gridOf(placed, placed.walked);
         const glm::vec3 origin = indexOf(grid, crossing.origin);
         const glm::vec3 direction = indexDirectionOf(grid, crossing.direction);
         const glm::vec3 probe = origin + (direction * t) + (glm::sign(direction) * kCellNudge);
@@ -220,12 +219,11 @@ MOYA_KERNEL void enterCell(const Paths<T, X> & paths, Crossing & crossing, float
             end = std::fmin(crossing.exit, t + (kCellNudge / std::fmax(across.x, std::fmax(across.y, across.z))));
         }
     }
-    texture::finished(paths.textures, texture::Work::Grid, mark);
+    texture::finished(textures, texture::Work::Grid, mark);
     crossing.cellEnd = end;
     const glm::vec3 point = crossing.origin + (crossing.direction * t);
     const glm::vec3 world = glm::vec3(crossing.toWorld * glm::vec4(point, 1.0F));
-    crossing.majorant =
-        volume::coefficientsOf(paths.table, mediumFrom(paths.surfaces, paths.textures, placed, values, world, crossing.toWorld, time), wavelengths).extinction();
+    crossing.majorant = volume::coefficientsOf(table, mediumFrom(surfaces, textures, placed, values, world, crossing.toWorld, time), wavelengths).extinction();
 }
 
 /**
@@ -234,9 +232,9 @@ MOYA_KERNEL void enterCell(const Paths<T, X> & paths, Crossing & crossing, float
  * the crossings the ray is inside. Returns the parameter at which the next of them changes: where
  * the ray enters a volume, or leaves a cell.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL float advanceTo(const Paths<T, X> & paths, Crossings & crossings, float t, const spectrum::SampledWavelengths & wavelengths, float time,
-    spectrum::SampledSpectrum & majorant) {
+template <texture::Texels X>
+MOYA_KERNEL float advanceTo(const surface::Surfaces & surfaces, const X & textures, const volume::Volumes & volumes, const spectrum::RgbTable & table,
+    Crossings & crossings, float t, const spectrum::SampledWavelengths & wavelengths, float time, spectrum::SampledSpectrum & majorant) {
     majorant = spectrum::SampledSpectrum(0.0F);
     float next = std::numeric_limits<float>::infinity();
     for (std::uint32_t i = 0; i < crossings.count && i < kMostCrossed; ++i) {
@@ -249,7 +247,7 @@ MOYA_KERNEL float advanceTo(const Paths<T, X> & paths, Crossings & crossings, fl
             continue;
         }
         if (!(t < crossing.cellEnd)) {
-            enterCell(paths, crossing, t, wavelengths, time);
+            enterCell(surfaces, textures, volumes, table, crossing, t, wavelengths, time);
         }
         majorant += crossing.majorant;
         next = std::fmin(next, crossing.cellEnd);
@@ -263,9 +261,10 @@ MOYA_KERNEL float advanceTo(const Paths<T, X> & paths, Crossings & crossings, fl
  * inside. Where extinctions is given, it takes each crossing's extinction there, and none for a
  * volume the ray is not inside.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void joinCrossed(const Paths<T, X> & paths, const Crossings & crossings, float t, const spectrum::SampledWavelengths & wavelengths, float time,
-    volume::Coefficients & into, glm::vec3 * glows = nullptr, spectrum::SampledSpectrum * extinctions = nullptr) {
+template <texture::Texels X>
+MOYA_KERNEL void joinCrossed(const surface::Surfaces & surfaces, const X & textures, const volume::Volumes & volumes, const spectrum::RgbTable & table,
+    const Crossings & crossings, float t, const spectrum::SampledWavelengths & wavelengths, float time, volume::Coefficients & into, glm::vec3 * glows = nullptr,
+    spectrum::SampledSpectrum * extinctions = nullptr) {
     for (std::uint32_t i = 0; i < crossings.count && i < kMostCrossed; ++i) {
         const Crossing & crossing = crossings.entries[i];
         if (glows != nullptr) {
@@ -275,8 +274,8 @@ MOYA_KERNEL void joinCrossed(const Paths<T, X> & paths, const Crossings & crossi
             extinctions[i] = spectrum::SampledSpectrum(0.0F);
         }
         if (!(t < crossing.enter) && t < crossing.exit) {
-            const volume::Medium medium = mediumAt(paths, crossing, t, time);
-            const volume::Coefficients own = volume::coefficientsOf(paths.table, medium, wavelengths);
+            const volume::Medium medium = mediumAt(surfaces, textures, volumes, crossing, t, time);
+            const volume::Coefficients own = volume::coefficientsOf(table, medium, wavelengths);
             volume::join(into, own);
             if (glows != nullptr) {
                 glows[i] = medium.emission;

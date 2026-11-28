@@ -68,6 +68,22 @@ rules.
 
 Background: [ADR-0229](../adr/offline/0229-offline-stages-take-their-texture-access-as-a-type.md)
 
+## What a function takes
+
+The integrator's inputs are `integrate::Paths`: the film, the camera, the sampler, the scene's
+surfaces, volumes and lights, the tables, the settings, the records a pass keeps, the traversal and
+the texture access.
+
+- **A function that traces a ray or writes a record takes the whole `Paths`.** That is each stage of
+  a path, the shadow ray, and the functions that record events, coverage and a denoiser's
+  features. A function that calls one of them takes it too.
+- **Every other function takes the parts it reads**: the lights, the surfaces, the volumes, the
+  settings, the sampler, the RGB table or the texture access, each by itself. A function that
+  reads the texture access is a template over it alone.
+
+A helper's signature then says what it depends on, and a test or another stage can call it with
+only those parts.
+
 ## The kernel target
 
 `v3dlib_moya_kernel` is a static library built from `moya/libmoya/kernel/CMakeLists.txt`.

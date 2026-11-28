@@ -28,6 +28,7 @@
 #include <moya/libmoya/kernel/light/Image.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/Lights.h>
+#include <moya/libmoya/kernel/light/Pose.h>
 #include <moya/libmoya/kernel/light/Profile.h>
 #include <moya/libmoya/kernel/light/link/Links.h>
 #include <moya/libmoya/kernel/light/link/LinkStep.h>
@@ -142,6 +143,13 @@ bool turns(const geometry::Instance & placed) {
     });
 }
 
+/** Gives each light the inverse of its transform. **/
+void keepInverses(std::vector<kernel::light::Light> & lights) {
+    for (kernel::light::Light & light : lights) {
+        light.toLocal = glm::inverse(light.transform);
+    }
+}
+
 /**
  * A light's bounds in the light tree, where an instance places it over the shutter, with its
  * power. A rect or disk light emits within a quarter turn of its axis, or within its cone where
@@ -157,7 +165,7 @@ kernel::light::Bounds boundsOf(const kernel::light::Light & light, const geometr
     if (turns(placed)) {
         return out;
     }
-    out.axis = kernel::light::axisOf(light, placed.transform);
+    out.axis = kernel::light::axisOf(light, kernel::light::Pose::of(placed.transform));
     const bool coned = light.coneAngle < kernel::light::kWidestCone || light.coneSoftness > 0.0F;
     if (light.shape == kernel::light::Shape::Rect || light.shape == kernel::light::Shape::Disk) {
         out.cosSpread = 1.0F;
@@ -745,6 +753,7 @@ void Lights::place(const scene::Scene & scene, const geometry::Prototypes & prot
     }
     meshLights(scene, prototypes, materials, named, kept_->made, logger_, all);
     volumeLights(prototypes, shading, all);
+    keepInverses(lights);
     labels_ = labelled(scene, all.handles, lights);
     const internal::Linking links = internal::linking(scene, prototypes, all.handles, lights);
     treesBySet(links, all);

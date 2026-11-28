@@ -818,8 +818,30 @@ times at `fe0ba0d3` and seven after, alternating. The machine was not quiet: coh
 the small triangles, which no part touches, ranged from 7.4 to 12.2 Mrays a second within one
 build. In Msamples a second, the fastest run of each went from 1.639 to 1.594 for the lit room
 and 0.304 to 0.305 for the textured room. Fog went from 0.291 to 0.310, subsurface from 0.864 to
-0.880 and hair from 1.219 to 1.188. Every change lies within the spread of the runs. MK6, MK7
-and MK12 are open.
+0.880 and hair from 1.219 to 1.188. Every change lies within the spread of the runs.
+
+MK6 and MK12 are done in a second commit. MK12: a light is evaluated through its pose,
+`light::Pose`, its transformation into the world and the inverse. A light that holds still keeps
+`toLocal` from when the lights are built, and `Lights::placement()` inverts one that moves once
+for each evaluation. Before it, emitting from a rect inverted the transformation three times. The
+instance chains of mesh and volume lights still invert where they stand, since the chain moves
+with its instances.
+
+MK6: a function that traces a ray or writes a record takes the whole `Paths`, and every other
+takes the parts it reads. The helpers that pick, draw and weigh a light now take what they read,
+as do the volume lights' helpers and the crossings of volumes. The same holds for
+`Flight::fly()`, `metShare()`, `glowShare()`, `passesBy()`, `attenuate()`, `passVolumes()`,
+`endIn()` and `mayScatter()`. `Flight`'s volume majorant is `bound`, since its old name was the
+volumes' own.
+
+The moya suite passes unchanged after MK12 alone and after both. `moya_bench` ran at AVX2 in
+x64-Release, seven times at `b46dfbd3` and seven after, alternating. In Msamples a second, the
+fastest run of each went from 1.559 to 1.604 for the lit room and stayed at 0.312 for the
+textured room. Fog went from 0.298 to 0.308, subsurface from 0.852 to 0.851 and hair from 1.134
+to 1.118. Every change lies within the spread of the runs, which for the lit room was 1.290 to
+1.559 before.
+
+MK7 is open.
 
 ### Step 14 — moya's copies
 

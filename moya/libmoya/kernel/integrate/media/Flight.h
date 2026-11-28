@@ -5,15 +5,16 @@
 
 #pragma once
 
-#include <moya/libmoya/kernel/geometry/Traversal.h>
-#include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/media/Collisions.h>
 #include <moya/libmoya/kernel/integrate/media/Crossings.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 #include <moya/libmoya/kernel/volume/Homogeneous.h>
+#include <moya/libmoya/kernel/volume/Volumes.h>
 
 #include <cmath>
 #include <cstdint>
@@ -32,7 +33,7 @@ namespace v3d::moya::kernel::integrate::media {
  *
  * - **t** is the ray's parameter, from its start to end, and length the length of its direction.
  * - **around** is the homogeneous medium's extinction, which is none in the air.
- * - **After each flight**, volumes is the volumes' majorant where the ray now is, and majorant
+ * - **After each flight**, bound is the volumes' majorant where the ray now is, and majorant
  *   that with around. passed is the majorant's transmittance since the last collision, and
  *   passedVolumes the volumes' alone. u is the pair of numbers the collision was drawn by.
  * - **A flight ends** at a collision, at the ray's end, or after kMostCollisions steps, counted
@@ -44,7 +45,7 @@ struct Flight {
     float length { 1.0F };
     int tracked { 0 };
     spectrum::SampledSpectrum around { 0.0F };
-    spectrum::SampledSpectrum volumes { 0.0F };
+    spectrum::SampledSpectrum bound { 0.0F };
     spectrum::SampledSpectrum majorant { 0.0F };
     spectrum::SampledSpectrum passed { 1.0F };
     spectrum::SampledSpectrum passedVolumes { 1.0F };
@@ -57,15 +58,16 @@ struct Flight {
      * comes from draw, called once for each distance drawn. The crossings are brought up to each
      * place the majorant changes, as advanceTo() says.
      **/
-    template <geometry::Traversal T, texture::Texels X, typename Draw>
-    MOYA_KERNEL bool fly(const Paths<T, X> & paths, Crossings & crossings, const spectrum::SampledWavelengths & wavelengths, float time, const Draw & draw) {
+    template <texture::Texels X, typename Draw>
+    MOYA_KERNEL bool fly(const surface::Surfaces & surfaces, const X & textures, const volume::Volumes & volumes, const spectrum::RgbTable & table, Crossings & crossings,
+        const spectrum::SampledWavelengths & wavelengths, float time, const Draw & draw) {
         passed = spectrum::SampledSpectrum(1.0F);
         passedVolumes = spectrum::SampledSpectrum(1.0F);
         reached = false;
         const bool alone = around.black();
         for (; steps < kMostCollisions; ++steps) {
-            const float next = std::fmin(advanceTo(paths, crossings, t, wavelengths, time, volumes), end);
-            majorant = alone ? volumes : around + volumes;
+            const float next = std::fmin(advanceTo(surfaces, textures, volumes, table, crossings, t, wavelengths, time, bound), end);
+            majorant = alone ? bound : around + bound;
             float flight = std::numeric_limits<float>::infinity();
             u = glm::vec2 { 0.0F };
             if (majorant[tracked] > 0.0F) {
@@ -75,7 +77,7 @@ struct Flight {
             const bool collides = t + flight < next;
             const float span = (collides ? flight : next - t) * length;
             passed *= volume::transmittance(majorant, span);
-            passedVolumes = alone ? passed : passedVolumes * volume::transmittance(volumes, span);
+            passedVolumes = alone ? passed : passedVolumes * volume::transmittance(bound, span);
             if (collides) {
                 t += flight;
                 ++steps;

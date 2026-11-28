@@ -11,6 +11,7 @@
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/LightSample.h>
 #include <moya/libmoya/kernel/light/Lights.h>
+#include <moya/libmoya/kernel/light/Pose.h>
 #include <moya/libmoya/kernel/light/Sampling.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
@@ -60,8 +61,8 @@ MOYA_KERNEL inline glm::vec2 domePlace(const glm::vec3 & direction) {
 }
 
 /** A unit direction in the world, in a dome's own space. **/
-MOYA_KERNEL inline glm::vec3 domeLocal(const glm::mat4 & toWorld, const glm::vec3 & towards) {
-    return glm::normalize(glm::inverse(glm::mat3(toWorld)) * towards);
+MOYA_KERNEL inline glm::vec3 domeLocal(const Pose & pose, const glm::vec3 & towards) {
+    return glm::normalize(glm::mat3(pose.toLocal) * towards);
 }
 
 /**
@@ -77,13 +78,13 @@ MOYA_KERNEL inline float domeStretch(const glm::mat4 & toWorld, const glm::vec3 
 }
 
 /** The radiance the dome light at a place sends along a unit direction to it in the world. **/
-MOYA_KERNEL inline spectrum::SampledSpectrum domeRadiance(const Lights & lights, std::uint32_t place, const glm::mat4 & toWorld, const glm::vec3 & towards,
+MOYA_KERNEL inline spectrum::SampledSpectrum domeRadiance(const Lights & lights, std::uint32_t place, const Pose & pose, const glm::vec3 & towards,
     const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths) {
     const Light & light = lights.lights[place];
     if (light.image == geometry::kNoPrimitive) {
         return spectrumOf(light, table, wavelengths) * light.scale;
     }
-    const glm::vec3 tint = lights.texel(lights.images[light.image], domePlace(domeLocal(toWorld, towards)));
+    const glm::vec3 tint = lights.texel(lights.images[light.image], domePlace(domeLocal(pose, towards)));
     return spectrumOf(light, tint, table, wavelengths) * light.scale;
 }
 
@@ -98,7 +99,7 @@ MOYA_KERNEL inline glm::uvec2 waysOf(const Image & image, bool compensated) {
  * its direction in its own space, and its density is by solid angle in the world.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point drawn from, then the numbers
-MOYA_KERNEL inline LightSample domeSample(const Lights & lights, std::uint32_t place, const glm::mat4 & toWorld, const glm::vec3 & from, const glm::vec2 & u,
+MOYA_KERNEL inline LightSample domeSample(const Lights & lights, std::uint32_t place, const Pose & pose, const glm::vec3 & from, const glm::vec2 & u,
     bool compensated) {
     const Light & light = lights.lights[place];
     LightSample out;
@@ -130,9 +131,9 @@ MOYA_KERNEL inline LightSample domeSample(const Lights & lights, std::uint32_t p
     if (!(cosine > 0.0F)) {
         return out;
     }
-    out.incoming = glm::normalize(glm::mat3(toWorld) * local);
+    out.incoming = glm::normalize(glm::mat3(pose.toWorld) * local);
     out.point = from + out.incoming;
-    out.density = rowChance * columnChance * static_cast<float>(image.width * image.height) / (kTwicePiSquared * cosine * domeStretch(toWorld, local));
+    out.density = rowChance * columnChance * static_cast<float>(image.width * image.height) / (kTwicePiSquared * cosine * domeStretch(pose.toWorld, local));
     return out;
 }
 
@@ -140,13 +141,13 @@ MOYA_KERNEL inline LightSample domeSample(const Lights & lights, std::uint32_t p
  * The density by solid angle with which domeSample() draws a unit direction in the world, by the
  * way its image is drawn: compensated or not.
  **/
-MOYA_KERNEL inline float domeDensity(const Lights & lights, std::uint32_t place, const glm::mat4 & toWorld, const glm::vec3 & towards, bool compensated) {
+MOYA_KERNEL inline float domeDensity(const Lights & lights, std::uint32_t place, const Pose & pose, const glm::vec3 & towards, bool compensated) {
     const Light & light = lights.lights[place];
     if (light.image == geometry::kNoPrimitive) {
         return 1.0F / (2.0F * kTwoPi);
     }
     const Image & image = lights.images[light.image];
-    const glm::vec3 local = domeLocal(toWorld, towards);
+    const glm::vec3 local = domeLocal(pose, towards);
     const float cosine = std::sqrt(std::fmax(0.0F, 1.0F - (local.y * local.y)));
     if (!(cosine > 0.0F)) {
         return 0.0F;
@@ -156,7 +157,7 @@ MOYA_KERNEL inline float domeDensity(const Lights & lights, std::uint32_t place,
     const std::uint32_t row = Lights::cellOf(at.y, image.height);
     const std::uint32_t column = Lights::cellOf(at.x, image.width);
     const float chance = Lights::chanceIn(lights.sums, ways.x, image.height, row) * Lights::chanceIn(lights.sums, ways.y + (row * image.width), image.width, column);
-    return chance * static_cast<float>(image.width * image.height) / (kTwicePiSquared * cosine * domeStretch(toWorld, local));
+    return chance * static_cast<float>(image.width * image.height) / (kTwicePiSquared * cosine * domeStretch(pose.toWorld, local));
 }
 
 };  // namespace v3d::moya::kernel::light

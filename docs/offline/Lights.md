@@ -65,7 +65,11 @@ time. A light that moves over the shutter therefore emits from where it stands t
 
 - **Each light holds its own placement.** A light with a shape takes its instance's
   transformation and keys, and a light with none its `transform`.
-  `kernel::light::Lights::placement()` gives a light's transformation at a time.
+  `kernel::light::Lights::placement()` gives a light's pose at a time, `kernel::light::Pose`:
+  its transformation into the world and the inverse. A light that holds still keeps its inverse,
+  `toLocal`, from when the lights are built. One that moves is inverted once where it stands at
+  the time. Every evaluation of a light, its emission, its texture, its profile and its sampling,
+  reads the pose, and none inverts the transformation again.
 
 ## Points
 

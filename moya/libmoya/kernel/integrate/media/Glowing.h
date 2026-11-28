@@ -6,8 +6,6 @@
 #pragma once
 
 #include <moya/libmoya/kernel/geometry/Hit.h>
-#include <moya/libmoya/kernel/geometry/Traversal.h>
-#include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/media/Crossings.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
 #include <moya/libmoya/kernel/light/Brick.h>
@@ -16,11 +14,14 @@
 #include <moya/libmoya/kernel/light/Lights.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
+#include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Material.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 #include <moya/libmoya/kernel/volume/Medium.h>
+#include <moya/libmoya/kernel/volume/Volumes.h>
 
 #include <cmath>
 #include <cstdint>
@@ -51,17 +52,15 @@ namespace v3d::moya::kernel::integrate::media {
 inline constexpr std::uint32_t kGlowDraws = 1U << 30U;
 
 /** The place of the light of a volume, by its place among the volumes, or kNoPrimitive. **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL std::uint32_t lightOfVolume(const Paths<T, X> & paths, std::uint32_t volume) {
-    return volume < paths.lights.glowing.size ? paths.lights.glowing[volume] : geometry::kNoPrimitive;
+MOYA_KERNEL inline std::uint32_t lightOfVolume(const light::Lights & lights, std::uint32_t volume) {
+    return volume < lights.glowing.size ? lights.glowing[volume] : geometry::kNoPrimitive;
 }
 
 /** The place of the light of the closed surface of a key, or kNoPrimitive. **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL std::uint32_t lightOfEnclosure(const Paths<T, X> & paths, std::uint32_t key) {
-    for (std::uint32_t i = 0; i < paths.lights.enclosing.size; ++i) {
-        const std::uint32_t place = paths.lights.enclosing[i];
-        const light::Light & light = paths.lights.lights[place];
+MOYA_KERNEL inline std::uint32_t lightOfEnclosure(const light::Lights & lights, std::uint32_t key) {
+    for (std::uint32_t i = 0; i < lights.enclosing.size; ++i) {
+        const std::uint32_t place = lights.enclosing[i];
+        const light::Light & light = lights.lights[place];
         if (keyOf(light.chain, light.depth) == key) {
             return place;
         }
@@ -114,17 +113,16 @@ MOYA_KERNEL inline float worldDensity(float own, const glm::mat4 & toWorld, cons
  * shutter, or kNoPrimitive. A grid's bricks are sorted by their lower corners, z first, then y,
  * then x, so the brick whose corner lies below the point's cell is found by halving.
  **/
-template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the place, then the time
-MOYA_KERNEL std::uint32_t brickAt(const Paths<T, X> & paths, std::uint32_t place, const glm::vec3 & point, float time) {
-    const light::Light & light = paths.lights.lights[place];
+MOYA_KERNEL inline std::uint32_t brickAt(const light::Lights & lights, const surface::Surfaces & surfaces, std::uint32_t place, const glm::vec3 & point, float time) {
+    const light::Light & light = lights.lights[place];
     glm::mat4 toWorld { 1.0F };
-    if (light.count == 0U || !paths.lights.ownToWorld(paths.surfaces, place, time, toWorld)) {
+    if (light.count == 0U || !lights.ownToWorld(surfaces, place, time, toWorld)) {
         return geometry::kNoPrimitive;
     }
     const glm::vec3 local = glm::vec3(glm::inverse(toWorld) * glm::vec4(point, 1.0F));
     if (light.geometry == geometry::kNoPrimitive) {
-        return holds(paths.lights.bricks[light.bricks], local) ? 0U : geometry::kNoPrimitive;
+        return holds(lights.bricks[light.bricks], local) ? 0U : geometry::kNoPrimitive;
     }
     const float side = static_cast<float>(light::kBrickSide);
     const glm::vec3 corner = glm::floor(local / side) * side;
@@ -141,13 +139,13 @@ MOYA_KERNEL std::uint32_t brickAt(const Paths<T, X> & paths, std::uint32_t place
     std::uint32_t high = light.count;
     while (low < high) {
         const std::uint32_t middle = low + ((high - low) / 2U);
-        if (before(paths.lights.bricks[light.bricks + middle].lower)) {
+        if (before(lights.bricks[light.bricks + middle].lower)) {
             low = middle + 1U;
         } else {
             high = middle;
         }
     }
-    return low < light.count && paths.lights.bricks[light.bricks + low].lower == corner ? low : geometry::kNoPrimitive;
+    return low < light.count && lights.bricks[light.bricks + low].lower == corner ? low : geometry::kNoPrimitive;
 }
 
 /**
@@ -155,21 +153,20 @@ MOYA_KERNEL std::uint32_t brickAt(const Paths<T, X> & paths, std::uint32_t place
  * light at a place, from another point, at a time within the shutter. Zero for a point outside
  * the brick.
  **/
-template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the place, the brick, then the points
-MOYA_KERNEL float glowingDensity(const Paths<T, X> & paths, std::uint32_t place, std::uint32_t brick, const glm::vec3 & from, const glm::vec3 & point,
-    float time) {  // NOLINT(bugprone-easily-swappable-parameters)
-    const light::Light & light = paths.lights.lights[place];
+MOYA_KERNEL inline float glowingDensity(const light::Lights & lights, const surface::Surfaces & surfaces, std::uint32_t place, std::uint32_t brick,
+    const glm::vec3 & from, const glm::vec3 & point, float time) {  // NOLINT(bugprone-easily-swappable-parameters)
+    const light::Light & light = lights.lights[place];
     glm::mat4 toWorld { 1.0F };
-    if (brick >= light.count || !paths.lights.ownToWorld(paths.surfaces, place, time, toWorld)) {
+    if (brick >= light.count || !lights.ownToWorld(surfaces, place, time, toWorld)) {
         return 0.0F;
     }
-    const light::Brick & held = paths.lights.bricks[light.bricks + brick];
+    const light::Brick & held = lights.bricks[light.bricks + brick];
     const glm::vec3 local = glm::vec3(glm::inverse(toWorld) * glm::vec4(point, 1.0F));
     if (!holds(held, local)) {
         return 0.0F;
     }
-    return worldDensity(ownDensity(paths.lights, held, local), toWorld, point, from);
+    return worldDensity(ownDensity(lights, held, local), toWorld, point, from);
 }
 
 /**
@@ -177,21 +174,20 @@ MOYA_KERNEL float glowingDensity(const Paths<T, X> & paths, std::uint32_t place,
  * shutter. A grid's brick draws its cell by u's first number and the point in it by u's second
  * and both of more. A closed surface's box draws its point by u's numbers and more's first.
  **/
-template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the place, the brick, then the time
-MOYA_KERNEL light::LightSample glowingSample(const Paths<T, X> & paths, std::uint32_t place, std::uint32_t brick, const glm::vec3 & from, float time,
-    const glm::vec2 & u, const glm::vec2 & more) {  // NOLINT(bugprone-easily-swappable-parameters)
-    const light::Light & light = paths.lights.lights[place];
+MOYA_KERNEL inline light::LightSample glowingSample(const light::Lights & lights, const surface::Surfaces & surfaces, std::uint32_t place, std::uint32_t brick,
+    const glm::vec3 & from, float time, const glm::vec2 & u, const glm::vec2 & more) {  // NOLINT(bugprone-easily-swappable-parameters)
+    const light::Light & light = lights.lights[place];
     glm::mat4 toWorld { 1.0F };
-    if (brick >= light.count || !paths.lights.ownToWorld(paths.surfaces, place, time, toWorld)) {
+    if (brick >= light.count || !lights.ownToWorld(surfaces, place, time, toWorld)) {
         return light::LightSample {};
     }
-    const light::Brick & held = paths.lights.bricks[light.bricks + brick];
+    const light::Brick & held = lights.bricks[light.bricks + brick];
     glm::vec3 local { 0.0F };
     if (held.cells == geometry::kNoPrimitive) {
         local = held.lower + ((held.upper - held.lower) * glm::vec3 { u.x, u.y, more.x });
     } else {
-        const std::uint32_t cell = light::Lights::drawnFrom(paths.lights.cells, held.cells, light::kBrickCells, u.x);
+        const std::uint32_t cell = light::Lights::drawnFrom(lights.cells, held.cells, light::kBrickCells, u.x);
         const std::uint32_t x = cell % light::kBrickSide;
         const std::uint32_t y = (cell / light::kBrickSide) % light::kBrickSide;
         const std::uint32_t z = cell / (light::kBrickSide * light::kBrickSide);
@@ -205,17 +201,16 @@ MOYA_KERNEL light::LightSample glowingSample(const Paths<T, X> & paths, std::uin
         return light::LightSample {};
     }
     out.incoming = glm::normalize(between);
-    out.density = worldDensity(ownDensity(paths.lights, held, local), toWorld, out.point, from);
+    out.density = worldDensity(ownDensity(lights, held, local), toWorld, out.point, from);
     return out;
 }
 
 /** An emission in ACEScg as a spectrum at the wavelengths a path carries. **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL spectrum::SampledSpectrum glowOf(const Paths<T, X> & paths, const glm::vec3 & emission, const spectrum::SampledWavelengths & wavelengths) {
+MOYA_KERNEL inline spectrum::SampledSpectrum glowOf(const spectrum::RgbTable & table, const glm::vec3 & emission, const spectrum::SampledWavelengths & wavelengths) {
     if (!(emission.x > 0.0F) && !(emission.y > 0.0F) && !(emission.z > 0.0F)) {
         return spectrum::SampledSpectrum(0.0F);
     }
-    return spectrum::illuminant(paths.table, emission, wavelengths);
+    return spectrum::illuminant(table, emission, wavelengths);
 }
 
 /**
@@ -224,24 +219,24 @@ MOYA_KERNEL spectrum::SampledSpectrum glowOf(const Paths<T, X> & paths, const gl
  * Whether a closed surface's point lies in its medium is for the shadow ray that reaches it to
  * say.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the place, then the time
-MOYA_KERNEL spectrum::SampledSpectrum glowingEmission(const Paths<T, X> & paths, std::uint32_t place, const glm::vec3 & point, float time,
+MOYA_KERNEL spectrum::SampledSpectrum glowingEmission(const light::Lights & lights, const surface::Surfaces & surfaces, const X & textures,
+    const volume::Volumes & volumes, const spectrum::RgbTable & table, std::uint32_t place, const glm::vec3 & point, float time,
     const spectrum::SampledWavelengths & wavelengths) {
-    const light::Light & light = paths.lights.lights[place];
+    const light::Light & light = lights.lights[place];
     glm::mat4 toWorld { 1.0F };
     std::uint32_t placed = 0;
     std::uint32_t material = surface::kNoMaterial;
-    if (!paths.surfaces.placedBy(light.chain, light.depth, time, toWorld, placed, material)) {
+    if (!surfaces.placedBy(light.chain, light.depth, time, toWorld, placed, material)) {
         return spectrum::SampledSpectrum(0.0F);
     }
     if (light.geometry == geometry::kNoPrimitive) {
-        return material < paths.surfaces.materials.size ? glowOf(paths, paths.surfaces.materials[material].medium.emission, wavelengths)
-                                                        : spectrum::SampledSpectrum(0.0F);
+        return material < surfaces.materials.size ? glowOf(table, surfaces.materials[material].medium.emission, wavelengths) : spectrum::SampledSpectrum(0.0F);
     }
     const glm::vec3 local = glm::vec3(glm::inverse(toWorld) * glm::vec4(point, 1.0F));
-    const volume::Medium medium = mediumInside(paths.surfaces, paths.textures, paths.volumes, paths.volumes.volumes[light.geometry], local, toWorld, time);
-    return glowOf(paths, medium.emission, wavelengths);
+    const volume::Medium medium = mediumInside(surfaces, textures, volumes, volumes.volumes[light.geometry], local, toWorld, time);
+    return glowOf(table, medium.emission, wavelengths);
 }
 
 };  // namespace v3d::moya::kernel::integrate::media
