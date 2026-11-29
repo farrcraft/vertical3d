@@ -67,7 +67,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | done |
 | [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | done |
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | done |
-| [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | open |
+| [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | done |
 | [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | open |
 | [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | open |
 | [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | open |
@@ -1084,6 +1084,35 @@ The ui suites pass with eight new cases, and every other suite passes.
   together.
 * **EA5.** A toggle is registered with its state, and `syncUi` reads the registry.
 * **EA14.** `Context::areaOf` is removed for `placeOf`.
+
+**State: done.**
+
+EA2: each kind of editor but a viewport is drawn by a `control::Panel`, which the editor gives to
+`control::Panels` by kind at start. `Panels::kinds()` is the one list of kinds, with what the
+Editor menu calls each, and the Editor menu, the strip's + and the area commands read it. The
+controller draws every area through the table, and logs a kind left without a panel. A render
+view keeps the channel it shows in its editor's state itself, and holds what its buttons asked
+for until the controller takes it.
+
+EA13: each frame the table is given every editor the windows' layouts hold, and each panel's
+`forget()` drops what it held of one that has gone. The console, the graph, the properties, the
+render settings and the timeline kept every editor's state for the life of the editor. A case for
+each drops a closed editor's state, and fails with `forget()` emptied.
+
+EA5: a command that sets a state the editor holds registers its check beside it, through
+`CommandTable::check()` or, for a group such as the active view's, `checks()`. `syncUi` reads
+the registry and holds no command's state.
+
+EA14: the command search reads the area a key acts on through `placeOf`. `areaOf` ignored the
+other windows, so the search offered the main window's area while the keyboard was in another.
+It now offers the header of the active area of the window the keyboard is in.
+
+EA1: `Windows` opens, keeps, reopens and closes the editor's other windows, and records which one
+the keyboard is in. `chrome::CameraMenu` lists the scene's cameras on the View menu. The
+controller builds the parts and wires them together.
+
+The editor's suites pass with fifteen new cases. The editor opens a render view window from a
+startup script, and closes cleanly. Every other suite passes.
 
 ### Step 19 — The editor's commands and context
 
