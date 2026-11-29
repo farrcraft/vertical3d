@@ -5,20 +5,36 @@
 
 #include "AreaViews.h"
 
+#include <api/asset/Json.h>
 #include <api/type/Failure.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <expected>
 #include <map>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "AreaLayout.h"
+#include "Shading.h"
 #include "ViewPort.h"
 
+#include <boost/json.hpp>
+
 namespace v3d::editor::view {
+
+namespace {
+
+constexpr std::string_view CAMERA = "camera";
+constexpr std::string_view THROUGH = "through";
+constexpr std::string_view LOCKED = "locked";
+constexpr std::string_view SHADING = "shading";
+constexpr std::string_view PIXEL_SIZE = "pixelSize";
+
+};  // namespace
 
 /**
  **/
@@ -95,6 +111,44 @@ boost::shared_ptr<ViewPort> AreaViews::editor(std::size_t id) const {
  **/
 const boost::shared_ptr<AreaLayout>& AreaViews::layout() const noexcept {
     return layout_;
+}
+
+/**
+ **/
+AreaViews::State AreaViews::State::of(const boost::json::object& state) {
+    State read;
+    read.camera = v3d::asset::readString(state, CAMERA).value_or(std::string());
+    read.through = v3d::asset::readInt(state, THROUGH).value_or(0);
+    read.locked = v3d::asset::readBool(state, LOCKED).value_or(false);
+    read.shading = view::shading(v3d::asset::readString(state, SHADING).value_or("")).value_or(Shading::Flat);
+    read.pixelSize = static_cast<unsigned int>(std::clamp(v3d::asset::readInt(state, PIXEL_SIZE).value_or(1), 1, static_cast<int>(MOST_PIXELS)));
+    return read;
+}
+
+/**
+ **/
+boost::json::object AreaViews::State::made(std::string_view camera) {
+    return boost::json::object{ { "kind", AreaViews::KIND }, { CAMERA, camera } };
+}
+
+/**
+ **/
+void AreaViews::State::show(std::string_view profile) {
+    camera = profile;
+    through = 0;
+    locked = false;
+}
+
+/**
+ **/
+void AreaViews::State::write(AreaLayout* layout, std::size_t editor) const {
+    if (!camera.empty()) {
+        layout->set(editor, CAMERA, boost::json::string(camera));
+    }
+    layout->set(editor, THROUGH, through);
+    layout->set(editor, LOCKED, locked);
+    layout->set(editor, SHADING, boost::json::string(name(shading)));
+    layout->set(editor, PIXEL_SIZE, pixelSize);
 }
 
 };  // namespace v3d::editor::view

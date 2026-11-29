@@ -5,7 +5,6 @@
 
 #include "AreaCommands.h"
 
-#include <api/asset/Json.h>
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/event/State.h>
@@ -14,6 +13,7 @@
 #include <vertical3d/src/control/Panels.h>
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
+#include <vertical3d/src/view/ViewPort.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -89,9 +89,8 @@ void AreaCommands::registerTabs(CommandTable* table) const {
             return;
         }
         // a new tab shows the camera the area shows, or the perspective view
-        const view::AreaLayout::Editor& shown = at.layout->areas()[at.area].editor();
-        const std::optional<std::string> camera = v3d::asset::readString(shown.state, "camera");
-        at.layout->add(at.area, boost::json::object{ { "kind", view::AreaViews::KIND }, { "camera", camera.value_or("Perspective") } });
+        const std::string camera = view::AreaViews::State::of(at.layout->areas()[at.area].editor().state).camera;
+        at.layout->add(at.area, view::AreaViews::State::made(camera.empty() ? view::ViewPort::FREE_VIEW : camera));
     });
     for (const control::Panels::Kind& kind : control::Panels::kinds()) {
         const std::string named = kind.kind;
@@ -102,11 +101,7 @@ void AreaCommands::registerTabs(CommandTable* table) const {
             if (at.area >= at.layout->areas().size()) {
                 return;
             }
-            boost::json::object state{ { "kind", named } };
-            if (named == view::AreaViews::KIND) {
-                state["camera"] = "Perspective";
-            }
-            at.layout->add(at.area, state);
+            at.layout->add(at.area, named == view::AreaViews::KIND ? view::AreaViews::State::made() : boost::json::object{ { "kind", named } });
         });
         change(table, "area::editor::" + named, [&context, named](const v3d::event::Event& event) {
             const Context::Placed at = context.placeOf(event);
@@ -114,11 +109,7 @@ void AreaCommands::registerTabs(CommandTable* table) const {
                 return;
             }
             // a viewport made this way starts from the perspective view
-            boost::json::object state{ { "kind", named } };
-            if (named == view::AreaViews::KIND) {
-                state["camera"] = "Perspective";
-            }
-            at.layout->replace(at.area, state);
+            at.layout->replace(at.area, named == view::AreaViews::KIND ? view::AreaViews::State::made() : boost::json::object{ { "kind", named } });
         });
     }
     change(table, "area::tab::close", [&context](const v3d::event::Event& event) {

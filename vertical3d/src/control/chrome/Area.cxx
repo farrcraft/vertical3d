@@ -5,7 +5,6 @@
 
 #include "Area.h"
 
-#include <api/asset/Json.h>
 #include <api/event/Event.h>
 #include <api/ui/Component.h>
 #include <api/ui/Container.h>
@@ -197,8 +196,10 @@ std::string Area::name(std::size_t area) {
 /**
  **/
 std::string Area::label(const view::AreaLayout::Editor& editor) {
-    if (const std::optional<std::string> camera = v3d::asset::readString(editor.state, "camera")) {
-        return *camera == view::SCENE_CAMERA ? std::string(SCENE_CAMERA_LABEL) : *camera;
+    if (editor.kind == view::AreaViews::KIND) {
+        if (const std::string camera = view::AreaViews::State::of(editor.state).camera; !camera.empty()) {
+            return camera == view::SCENE_CAMERA ? std::string(SCENE_CAMERA_LABEL) : camera;
+        }
     }
     return capital(editor.kind);
 }

@@ -67,7 +67,6 @@
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/AxisEnd.h>
-#include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ViewOverlay.h>
@@ -259,20 +258,19 @@ std::expected<void, v3d::type::Failure> Controller::buildViews() {
 /**
  **/
 view::AreaViews::Made Controller::makeView(const view::AreaLayout::Editor& editor) const {
-    const std::optional<std::string> camera = v3d::asset::readString(editor.state, "camera");
+    const view::AreaViews::State state = view::AreaViews::State::of(editor.state);
     // a view that follows the scene's camera starts as a free perspective view
-    const bool follows = camera == view::SCENE_CAMERA;
-    const std::string profile = follows ? std::string(view::ViewPort::FREE_VIEW) : camera.value_or(std::string());
+    const bool follows = state.camera == view::SCENE_CAMERA;
+    const std::string profile = follows ? std::string(view::ViewPort::FREE_VIEW) : state.camera;
     if (!context_.profiles->has(profile)) {
         return v3d::type::fail(profile.empty() ? "it names no camera profile" : "it names the camera profile " + profile + ", which does not exist");
     }
     // the name is the view's pass name, so the editor's id keeps two views of a profile apart
     boost::shared_ptr<view::ViewPort> made = boost::make_shared<view::ViewPort>(profile + " " + std::to_string(editor.id), context_.profiles->get(profile));
-    made->through({ .camera = v3d::asset::readInt(editor.state, "through").value_or(0), .scene = follows,
-        .locked = v3d::asset::readBool(editor.state, "locked").value_or(false) });
+    made->through({ .camera = state.through, .scene = follows, .locked = state.locked });
     // the view starts in the shading its state names, as the Shading workspace's view names smooth
-    made->display().shading = view::shading(v3d::asset::readString(editor.state, "shading").value_or("")).value_or(view::Shading::Flat);
-    made->display().pixelSize = static_cast<unsigned int>(std::clamp(v3d::asset::readInt(editor.state, "pixelSize").value_or(1), 1, MOST_PIXELS));
+    made->display().shading = state.shading;
+    made->display().pixelSize = state.pixelSize;
     return made;
 }
 
@@ -436,10 +434,10 @@ void Controller::navigated(view::ViewPort& view, tool::CameraControl::Navigated 
             const auto free = [&view](const boost::shared_ptr<view::AreaLayout>& layout, const boost::shared_ptr<view::AreaViews>& views) {
                 for (std::size_t area = 0; layout && views && area < layout->areas().size(); area++) {
                     if (views->of(area).get() == &view) {
-                        const std::size_t editor = layout->areas()[area].editor().id;
-                        layout->set(editor, "camera", boost::json::string(view::ViewPort::FREE_VIEW));
-                        layout->set(editor, "through", 0);
-                        layout->set(editor, "locked", false);
+                        const view::AreaLayout::Editor& editor = layout->areas()[area].editor();
+                        view::AreaViews::State state = view::AreaViews::State::of(editor.state);
+                        state.show(view::ViewPort::FREE_VIEW);
+                        state.write(layout.get(), editor.id);
                     }
                 }
             };

@@ -394,10 +394,6 @@ class Controller final : public v3d::engine::Engine {
     // the render session of each view in rendered shading
     boost::shared_ptr<view::RenderedViews> rendered_;
 
-    /**
-     * The largest pixel size a view's state can give its rendered picture.
-     **/
-    static constexpr int MOST_PIXELS = 16;
     // the windows the editor opened beside its own
     Windows windows_;
     // the workspaces, the project and the search, beside the menus

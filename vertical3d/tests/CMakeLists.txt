@@ -12,6 +12,7 @@ v3d_add_test(vertical3d
 	"view/RenderedViewsTest.cxx"
 	"view/ViewPortTest.cxx"
 	"view/ThroughTest.cxx"
+	"view/ViewportStateTest.cxx"
 
 	"scene/ItemTest.cxx"
 	"scene/ComponentsTest.cxx"

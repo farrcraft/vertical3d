@@ -337,7 +337,8 @@ vertical and horizontal splits whose leaves are areas. A layout reads like this:
   covers. That is 1 to 16, and 1 when it is missing. `through` is the document id of a scene
   camera it looks through, and `locked` whether navigation moves that camera. The fixed views,
   the scene's cameras, the lock, and the shading items of the view's header write these back to
-  the state.
+  the state. `view::AreaViews::State` is the one reader and writer of these entries. A view is
+  made from it, and a change to the view writes every entry back through it.
   `chosen` is the index of the editor the area shows, and is 0 when it is missing.
 - `load()` refuses a layout without a root, a split with no children, and a node that is
   neither. It refuses an area with no editors, an editor with no kind, and a chosen editor the

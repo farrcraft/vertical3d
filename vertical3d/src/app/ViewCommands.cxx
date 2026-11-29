@@ -11,8 +11,10 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/control/chrome/Area.h>
+#include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/view/AreaViews.h>
 
 #include <charconv>
 #include <cstddef>
@@ -68,7 +70,10 @@ void ViewCommands::registerCommands(CommandTable* table) const {
     for (const view::Shading shading : { view::Shading::Flat, view::Shading::Smooth, view::Shading::Rendered }) {
         display(table, "view::shade::" + std::string(view::name(shading)), [shading](const Context::Placed& at, view::ViewPort* view) {
             view->display().shading = shading;
-            at.layout->set(at.layout->areas()[at.area].editor().id, "shading", boost::json::string(view::name(shading)));
+            const view::AreaLayout::Editor& editor = at.layout->areas()[at.area].editor();
+            view::AreaViews::State state = view::AreaViews::State::of(editor.state);
+            state.shading = shading;
+            state.write(at.layout.get(), editor.id);
         });
     }
     for (const auto& [name, cull] : std::vector<std::pair<const char*, view::ViewPort::Cull>>{ { "none", view::ViewPort::Cull::None },
@@ -139,10 +144,10 @@ void ViewCommands::look(const Context::Placed& at, view::ViewPort* view, const s
     view->through({});
     view->look(context_.profiles->get(profile));
     // the editor's state names the camera, so its tab and a saved layout show the new one
-    const std::size_t editor = at.layout->areas()[at.area].editor().id;
-    at.layout->set(editor, "camera", boost::json::string(profile));
-    at.layout->set(editor, "through", 0);
-    at.layout->set(editor, "locked", false);
+    const view::AreaLayout::Editor& editor = at.layout->areas()[at.area].editor();
+    view::AreaViews::State state = view::AreaViews::State::of(editor.state);
+    state.show(profile);
+    state.write(at.layout.get(), editor.id);
     context_.logger->get()->info("{} shows the {} camera", view->name(), profile);
 }
 
@@ -150,7 +155,10 @@ void ViewCommands::look(const Context::Placed& at, view::ViewPort* view, const s
  **/
 void ViewCommands::lookThrough(const Context::Placed& at, view::ViewPort* view, std::int64_t camera) const {
     view->through({ .camera = camera, .scene = false, .locked = view->through().locked });
-    at.layout->set(at.layout->areas()[at.area].editor().id, "through", camera);
+    const view::AreaLayout::Editor& editor = at.layout->areas()[at.area].editor();
+    view::AreaViews::State state = view::AreaViews::State::of(editor.state);
+    state.through = camera;
+    state.write(at.layout.get(), editor.id);
     context_.logger->get()->info("{} looks through camera {}", view->name(), camera);
 }
 
@@ -160,7 +168,10 @@ void ViewCommands::toggleLock(const Context::Placed& at, view::ViewPort* view) {
     view::ViewPort::Through through = view->through();
     through.locked = !through.locked;
     view->through(through);
-    at.layout->set(at.layout->areas()[at.area].editor().id, "locked", through.locked);
+    const view::AreaLayout::Editor& editor = at.layout->areas()[at.area].editor();
+    view::AreaViews::State state = view::AreaViews::State::of(editor.state);
+    state.locked = through.locked;
+    state.write(at.layout.get(), editor.id);
 }
 
 /**
