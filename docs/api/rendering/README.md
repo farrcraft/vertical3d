@@ -62,7 +62,9 @@ renderer_->textures();    // Textures - uploads images and makes them drawable
 ```
 
 `lines()` and `worldQuads()` are built on their first call, so an app that never asks for one
-pays nothing for it. `quads()` and `textures()` are null before `initialize()`.
+pays nothing for it. `quads()` and `textures()` are null before `initialize()`. A file that
+draws through one of the three includes its header, such as `api/render/realtime/renderer/Quad.h`.
+The renderer and its context name them without including them.
 
 ## Cameras
 
