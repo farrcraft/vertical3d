@@ -66,7 +66,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | done |
 | [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | done |
 | [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | done |
-| [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | open |
+| [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | done |
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | open |
 | [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | open |
 | [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | open |
@@ -1044,6 +1044,37 @@ suites took 7.06, 7.07 and 8.10 s before and 7.05, 7.06 and 8.11 s after, runnin
 * **U6.** `onFocus` and `onTyping` return a connection that removes only its own listener.
 * **U7, U8 and U9.** Strips are hit in the order they are drawn; image resolution leaves
   `Interface`; and a press works out the new focus before changing it.
+
+**State: done.**
+
+U6: `Interface::onFocus()` and `Immediate::onTyping()` are entt sinks, and any number of
+listeners connect. `shell::Keyboard` holds a scoped connection to each, so an adapter that goes
+releases its own and leaves an app's listener and its successor's connected. Setup.md and the
+cost line of ADR-0058 said one listener, and now say any number.
+
+U7: `Cursor::strips()` collects a container's menu bars and toolbars from `ordered()`, last drawn
+first, so the strip drawn on top takes a point. They were collected in add order. U9: a press
+works out where it lands, then moves the focus once. A press from one text box to another used
+to pass through nothing, which turned text input off between them. A case covers each.
+
+U4: `paint::drawLine()` draws a line being edited, its selection, its composition and its caret,
+for the text box and the immediate text field. `paint::baseline()` sets it a quarter of a line
+below the box's middle, the rule the immediate ui sets every line by. The text box set its line
+at seven tenths of its height, which in a box one line and a padding tall differs by a tenth of
+a pixel. A case covers a taller box, where the two differed. The other retained widgets keep
+`WIDGET_BASELINE`, which suits a box shorter than a line, as a button on a strip is.
+
+U8: `ui::Images` resolves the images a ui's themes and components name, and `Interface` holds
+none of it. A pass returns how many it set and each source it could not resolve, and the editor
+logs those. The interface logged them itself, which left the reason only in the log.
+
+U3: `Arranger::tabs()` places a tab bar's tabs, and `walk()` calls it as it places the bar, so a
+tab can be pressed before the bar is drawn. `Arranger::bar()` places a menu bar and its titles,
+`Arranger::title()` shares out a title's room, and `Arranger::drop()` is where each open panel
+hangs. The renderer paints at the boxes they give, and computes none. A strip's draw still calls
+the arranger first, as `walk()` does, because an app and the tests draw a strip on its own.
+
+The ui suites pass with eight new cases, and every other suite passes.
 
 ### Step 18 — The editor's controller and panels
 
