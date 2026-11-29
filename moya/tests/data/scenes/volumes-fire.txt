@@ -192,7 +192,7 @@ shader "glowing"
     language string = "materialx"
     shader string = "ND_multiply_color3FA"
 shader "haze"
-    in1 float[3] = 1 1 1
+    in1 float3 = 1 1 1
     language string = "materialx"
     shader string = "ND_multiply_vector3FA"
 shader "heated"
@@ -210,7 +210,7 @@ shader "smoky"
     language string = "materialx"
     shader string = "ND_anisotropic_vdf"
 shader "soot"
-    in1 float[3] = 1.5 1.5 1.5
+    in1 float3 = 1.5 1.5 1.5
     language string = "materialx"
     shader string = "ND_multiply_vector3FA"
 volume "Volume 1"

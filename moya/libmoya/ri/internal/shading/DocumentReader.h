@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/ri/internal/Objects.h>
+#include <moya/libmoya/ri/internal/shading/Graph.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -54,12 +55,7 @@ class DocumentReader final {
     /** An input's value as the scene holds one of its MaterialX type, or nothing without one. **/
     std::optional<scene::Value> valueOf(const MaterialX::InputPtr & input, const std::string & type) const;
 
-    /** A connection from one node's output to another's input, named after the nodes. **/
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the nodes, then the input and output
-    void connect(const scene::Handle & from, const scene::Handle & to, const std::string & name, const std::string & input, const std::string & output);
-
-    scene::Scene & scene_;
-    Objects & made_;
+    Graph graph_;
     boost::filesystem::path directory_;
     std::map<std::string, scene::Handle> nodes_;
 };

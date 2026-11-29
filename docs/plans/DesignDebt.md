@@ -63,7 +63,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [11](#step-11--the-editors-and-the-engines-other-defects) | The editor's and the engine's other defects | `vertical3d/src`, `api/engine`, `api/log` | EA-D2, EA-D4, EV-D4, EV-D6, EV-D7, A-D2, A-D3 | done |
 | [12](#step-12--failures-reported-by-the-record) | Failures reported by the record | the tree | X3 | done |
 | [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | done |
-| [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | open |
+| [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | done |
 | [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | open |
 | [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | open |
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | open |
@@ -866,7 +866,14 @@ does not.
 * **MR5, MR6 and MR13.** One table of raw channels, one home for EXR naming and chromaticities, and
   each constant named once.
 
-**State: open.** Every part but MS1 is done in one commit.
+**State: done.**
+
+MS1: `ri/internal/shading/Graph` writes every shader node, connection and input the RIB client
+makes. `Materials`, `Network` and the MaterialX document's reader write through it, and
+`primitives` keeps only the read of a parameter's primvar. A document gave a `vector3` three
+elements of one float, where RIB's `float[3]` gave one element of three, and a `matrix44`
+sixteen floats, where RIB's `matrix` gave one matrix. Both now take RIB's shape, and a new case
+covers each. The compiler reads an input's floats in order, so no picture changes.
 
 MS4 and MR2: `scene::option()` in `Kinds.h` reads an option or the options kind's fallback, and
 `Schema::fallback()` gives any kind's. Seven readers had their own copy. Two of them, the shader

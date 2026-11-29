@@ -6,14 +6,12 @@
 #include "Materials.h"
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/ri/internal/Attributes.h>
 #include <moya/libmoya/ri/internal/Objects.h>
-#include <moya/libmoya/ri/internal/primitives/Primvars.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 
 #include <algorithm>
@@ -26,12 +24,13 @@
 #include <boost/make_shared.hpp>
 
 #include "Document.h"
+#include "Graph.h"
 #include "Network.h"
 #include "Shader.h"
 
 namespace v3d::moya::ri::internal::shading {
 
-Materials::Materials(scene::Scene * scene, Objects * made, Warnings * warnings) : scene_(scene), made_(made), warnings_(warnings) {
+Materials::Materials(scene::Scene * scene, Objects * made, Warnings * warnings) : scene_(scene), made_(made), warnings_(warnings), graph_(scene, made) {
 }
 
 const std::set<std::string> & Materials::own() {
@@ -44,14 +43,12 @@ void Materials::reshade(Attributes * state) {
 }
 
 std::expected<void, v3d::type::Failure> Materials::admits(const scene::Schema & schema, const Shader & shader) {
-    return primitives::admits(schema, "shader", shader.parameters, own(), true);
+    return Graph::admits(schema, shader.parameters, own());
 }
 
 scene::Handle Materials::shaderNode(const Shader & shader) {
-    const scene::Handle node = made_->make("shader", made_->unique("shader", shader.name));
-    scene_->set(node, "shader", scene::Value::string(shader.name));
-    scene_->set(node, "language", scene::Value::string("ri"));
-    primitives::declare(scene_, node, shader.parameters, own(), true);
+    const scene::Handle node = graph_.node(shader.name, shader.name, "ri");
+    graph_.inputs(node, shader.parameters, own());
     return node;
 }
 
@@ -93,7 +90,7 @@ scene::Handle Materials::material(const Attributes & state) {
     const scene::Handle surface = shaderNode(state.surface);
     for (const auto & [input, value] : { std::pair { "Cs", state.colour }, std::pair { "Os", state.opacity } }) {
         if (!state.surface.parameters.has(input)) {
-            scene_->declare(surface, scene::Declaration { .name = input, .type = scene::Type::Colour, .fallback = scene::Value::colour(value) });
+            graph_.input(surface, input, scene::Value::colour(value));
         }
     }
     const scene::Handle made = made_->make("material", made_->unique("material", state.surface.name));

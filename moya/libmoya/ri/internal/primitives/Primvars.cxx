@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <glm/gtc/type_ptr.hpp>
@@ -47,6 +48,26 @@ std::vector<glm::vec3> triples(const std::vector<float> & floats) {
         found.emplace_back(floats[i], floats[i + 1], floats[i + 2]);
     }
     return found;
+}
+
+/** The primvar a parameter declares, as primvars() makes it, or nothing when it declares none. **/
+std::optional<scene::Declaration> primvarOf(const v3d::rib::ParameterList & parameters, const std::string & name) {
+    const std::optional<scene::Value> value = valueOf(parameters, name);
+    if (!value) {
+        return std::nullopt;
+    }
+    const Declaration * declared = parameters.declaration(name);
+    const unsigned int arity = declared->count();
+    const std::uint32_t width = value->type() == scene::Type::Float && arity > 1U && arity <= scene::Declaration::kMostWidth ? arity : 1U;
+    if (value->size() % width != 0) {
+        return std::nullopt;
+    }
+    return scene::Declaration { .name = name,
+        .type = value->type(),
+        .count = scene::Declaration::kAny,
+        .width = width,
+        .fallback = *value,
+        .interpolation = interpolationOf(declared->storage()) };
 }
 
 };  // namespace
@@ -108,41 +129,26 @@ scene::Interpolation interpolationOf(Declaration::Storage storage) {
     return scene::Interpolation::Constant;
 }
 
-std::vector<scene::Declaration> primvars(const v3d::rib::ParameterList & parameters, const std::set<std::string> & except, bool constant) {
+std::vector<scene::Declaration> primvars(const v3d::rib::ParameterList & parameters, const std::set<std::string> & except) {
     std::vector<scene::Declaration> made;
     for (const std::string & name : parameters.names()) {
         if (except.contains(name)) {
             continue;
         }
-        const std::optional<scene::Value> value = valueOf(parameters, name);
-        if (!value) {
-            continue;
+        if (std::optional<scene::Declaration> primvar = primvarOf(parameters, name)) {
+            made.push_back(std::move(*primvar));
         }
-        const Declaration * declared = parameters.declaration(name);
-        // RI's float[n] makes each element n floats, as many as the scene's elements hold
-        const unsigned int arity = declared->count();
-        const std::uint32_t width = value->type() == scene::Type::Float && arity > 1U && arity <= scene::Declaration::kMostWidth ? arity : 1U;
-        if (value->size() % width != 0) {
-            continue;
-        }
-        const bool one = constant && value->size() == width;
-        made.push_back(scene::Declaration { .name = name,
-            .type = value->type(),
-            .count = one ? 1U : scene::Declaration::kAny,
-            .width = width,
-            .fallback = *value,
-            .interpolation = constant ? scene::Interpolation::Constant : interpolationOf(declared->storage()) });
     }
     return made;
 }
 
 std::expected<void, v3d::type::Failure> admits(const scene::Schema & schema, const std::string & kind,
-    const v3d::rib::ParameterList & parameters, const std::set<std::string> & except, bool constant) {
+    const v3d::rib::ParameterList & parameters, const std::set<std::string> & except) {
     const std::optional<std::uint32_t> index = schema.find(kind);
     if (!index) {
         throw std::invalid_argument("no kind of object is named " + kind);
     }
-    for (const scene::Declaration & primvar : primvars(parameters, except, constant)) {
+    for (const scene::Declaration & primvar : primvars(parameters, except)) {
         if (std::expected<void, v3d::type::Failure> taken = schema.admits(*index, primvar); !taken) {
             return taken;
         }
@@ -151,8 +157,8 @@ std::expected<void, v3d::type::Failure> admits(const scene::Schema & schema, con
 }
 
 void declare(scene::Scene * scene, const scene::Handle & object, const v3d::rib::ParameterList & parameters,
-    const std::set<std::string> & except, bool constant) {
-    for (const scene::Declaration & primvar : primvars(parameters, except, constant)) {
+    const std::set<std::string> & except) {
+    for (const scene::Declaration & primvar : primvars(parameters, except)) {
         scene->declare(object, primvar);
     }
 }

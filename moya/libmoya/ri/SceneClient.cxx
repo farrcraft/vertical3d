@@ -410,7 +410,7 @@ v3d::rib::Accepted SceneClient::shaped(const internal::primitives::Shape & shape
     for (const scene::Declaration & declared : scene_.schema().kind(*kindAt).parameters) {
         except.insert(declared.name);
     }
-    if (v3d::rib::Accepted taken = internal::primitives::admits(scene_.schema(), shape.kind, shape.primvars, except, false); !taken) {
+    if (v3d::rib::Accepted taken = internal::primitives::admits(scene_.schema(), shape.kind, shape.primvars, except); !taken) {
         return taken;
     }
 
@@ -432,7 +432,7 @@ v3d::rib::Accepted SceneClient::shaped(const internal::primitives::Shape & shape
         scene_.set(prototype, "displacementBound", scene::Value::number(state_->current.displacementBound));
     }
 
-    internal::primitives::declare(&scene_, prototype, shape.primvars, except, false);
+    internal::primitives::declare(&scene_, prototype, shape.primvars, except);
 
     // the first pose of a deforming primitive, whose later poses add samples to it
     if (state_->transformations.inMotion()) {

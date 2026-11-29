@@ -248,14 +248,14 @@ shader "tiles"
     language string = "materialx"
     shader string = "ND_multiply_vector2FA"
 shader "tilt"
-    in2 float[3] = 0.5 0.5 1
+    in2 float3 = 0.5 0.5 1
     language string = "materialx"
     shader string = "ND_add_vector3"
 shader "where"
     language string = "materialx"
     shader string = "ND_position_vector3"
 shader "wobble"
-    amplitude float[3] = 0.35 0.35 0
+    amplitude float3 = 0.35 0.35 0
     language string = "materialx"
     shader string = "ND_noise3d_vector3"
 sphere "Sphere 1"

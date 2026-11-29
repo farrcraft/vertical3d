@@ -16,6 +16,7 @@
 #include <MaterialXCore/Interface.h>
 #include <MaterialXCore/Node.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <expected>
@@ -27,6 +28,7 @@
 
 #include <boost/filesystem/path.hpp>
 
+#include <glm/gtc/type_ptr.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::ri::internal::shading {
@@ -34,6 +36,9 @@ namespace v3d::moya::ri::internal::shading {
 namespace {
 
 namespace mx = MaterialX;
+
+/** The floats of a matrix44. **/
+constexpr std::size_t kMatrixFloats = 16;
 
 /** The comma-separated numbers of a MaterialX value, or none when one is not a number. **/
 std::vector<float> numbersOf(const std::string & text) {
@@ -53,7 +58,7 @@ std::vector<float> numbersOf(const std::string & text) {
 };  // namespace
 
 DocumentReader::DocumentReader(scene::Scene & scene, Objects & made, boost::filesystem::path directory) :
-    scene_(scene), made_(made), directory_(std::move(directory)) {
+    graph_(&scene, &made), directory_(std::move(directory)) {
 }
 
 std::expected<scene::Handle, v3d::type::Failure> DocumentReader::nodeOf(const mx::NodePtr & node) {
@@ -61,11 +66,9 @@ std::expected<scene::Handle, v3d::type::Failure> DocumentReader::nodeOf(const mx
     if (found != nodes_.end()) {
         return found->second;
     }
-    const scene::Handle out = made_.make("shader", made_.unique("shader", node->getName()));
-    nodes_.emplace(node->getNamePath(), out);
     const mx::NodeDefPtr def = node->getNodeDef();
-    scene_.set(out, "shader", scene::Value::string(def ? def->getName() : node->getCategory()));
-    scene_.set(out, "language", scene::Value::string("materialx"));
+    const scene::Handle out = graph_.node(node->getName(), def ? def->getName() : node->getCategory(), "materialx");
+    nodes_.emplace(node->getNamePath(), out);
     for (const mx::InputPtr & input : node->getInputs()) {
         const std::optional<Upstream> from = upstream(input);
         if (from) {
@@ -73,19 +76,21 @@ std::expected<scene::Handle, v3d::type::Failure> DocumentReader::nodeOf(const mx
             if (!source) {
                 return source;
             }
-            connect(*source, out, from->node->getName() + " to " + input->getName() + " of " + node->getName(), input->getName(), from->output);
+            graph_.connect(from->node->getName() + " to " + input->getName() + " of " + node->getName(), *source, from->output, out, input->getName());
             continue;
         }
         const mx::InputPtr interface = input->hasInterfaceName() ? input->getInterfaceInput() : nullptr;
         const std::optional<scene::Value> value = valueOf(interface ? interface : input, input->getType());
-        if (value) {
-            const scene::Declaration declared { .name = input->getName(), .type = value->type(), .count = static_cast<std::uint32_t>(value->size()), .fallback = *value };
-            if (std::expected<void, v3d::type::Failure> taken = scene_.admits(out, declared); !taken) {
-                return v3d::type::fail("its node " + node->getName() + " has an input moya cannot hold: " + taken.error().reason);
-            }
-            scene_.declare(out, declared);
-            scene_.set(out, input->getName(), *value);
+        if (!value) {
+            continue;
         }
+        // a type of up to four floats that is not an array, such as a vector3, is one element
+        const bool element = value->type() == scene::Type::Float && !input->getType().ends_with("array") && value->size() <= scene::Declaration::kMostWidth;
+        const auto width = element ? static_cast<std::uint32_t>(value->size()) : 1U;
+        if (std::expected<void, v3d::type::Failure> taken = graph_.admits(out, input->getName(), *value, width); !taken) {
+            return v3d::type::fail("its node " + node->getName() + " has an input moya cannot hold: " + taken.error().reason);
+        }
+        graph_.input(out, input->getName(), *value, width);
     }
     return out;
 }
@@ -142,18 +147,10 @@ std::optional<scene::Value> DocumentReader::valueOf(const mx::InputPtr & input, 
     if (type == "color3" && numbers.size() == 3U) {
         return scene::Value::colour(glm::vec3 { numbers[0], numbers[1], numbers[2] }, input->getActiveColorSpace());
     }
-    return scene::Value::floats(numbers);
-}
-
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the nodes, then the input and output
-void DocumentReader::connect(const scene::Handle & from, const scene::Handle & to, const std::string & name, const std::string & input, const std::string & output) {
-    const scene::Handle out = made_.make("connection", made_.unique("connection", name));
-    scene_.set(out, "from", scene::Value::handle(from));
-    scene_.set(out, "to", scene::Value::handle(to));
-    scene_.set(out, "input", scene::Value::string(input));
-    if (!output.empty()) {
-        scene_.set(out, "output", scene::Value::string(output));
+    if (type == "matrix44" && numbers.size() == kMatrixFloats) {
+        return scene::Value::matrix(glm::make_mat4(numbers.data()));
     }
+    return scene::Value::floats(numbers);
 }
 
 };  // namespace v3d::moya::ri::internal::shading

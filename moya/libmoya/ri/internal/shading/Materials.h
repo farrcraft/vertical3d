@@ -17,6 +17,7 @@
 #include <set>
 #include <string>
 
+#include "Graph.h"
 #include "Shader.h"
 
 namespace v3d::moya::ri::internal::shading {
@@ -64,6 +65,7 @@ class Materials final {
     scene::Scene * scene_;
     Objects * made_;
     Warnings * warnings_;
+    Graph graph_;
 };
 
 };  // namespace v3d::moya::ri::internal::shading

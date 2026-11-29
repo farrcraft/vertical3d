@@ -36,14 +36,12 @@ std::optional<scene::Value> valueOf(const v3d::rib::ParameterList & parameters, 
 scene::Interpolation interpolationOf(v3d::rib::Declaration::Storage storage);
 
 /**
- * The primvar each parameter of a list declares, with its value as its fallback and its RIB
- * storage class, except the names given, in the list's order. A parameter whose value cannot be
+ * The primvar each parameter of a list declares, with its value as its fallback, of any count,
+ * and its RIB storage class, except the names given, in the list's order. RI's float[n] makes
+ * each element n floats, as many as the scene's elements hold. A parameter whose value cannot be
  * read, or whose floats do not make whole elements, declares none.
- *
- * @param constant declare every one as constant, as a shader node's inputs are, rather than by
- *        its storage class
  **/
-std::vector<scene::Declaration> primvars(const v3d::rib::ParameterList & parameters, const std::set<std::string> & except, bool constant);
+std::vector<scene::Declaration> primvars(const v3d::rib::ParameterList & parameters, const std::set<std::string> & except);
 
 /**
  * Whether an object of a kind can declare the primvars of a list, as primvars() makes them: why
@@ -52,7 +50,7 @@ std::vector<scene::Declaration> primvars(const v3d::rib::ParameterList & paramet
  * @throws std::invalid_argument when the schema has no such kind
  **/
 [[nodiscard]] std::expected<void, v3d::type::Failure> admits(const scene::Schema & schema, const std::string & kind,
-    const v3d::rib::ParameterList & parameters, const std::set<std::string> & except, bool constant);
+    const v3d::rib::ParameterList & parameters, const std::set<std::string> & except);
 
 /**
  * Declare the primvars of a list on an object, as primvars() makes them.
@@ -60,6 +58,6 @@ std::vector<scene::Declaration> primvars(const v3d::rib::ParameterList & paramet
  * @throws std::invalid_argument for what admits() refuses, which a caller checks first
  **/
 void declare(scene::Scene * scene, const scene::Handle & object, const v3d::rib::ParameterList & parameters,
-    const std::set<std::string> & except, bool constant);
+    const std::set<std::string> & except);
 
 };  // namespace v3d::moya::ri::internal::primitives

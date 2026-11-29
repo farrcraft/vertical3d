@@ -9,6 +9,7 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/ri/SceneClient.h>
+#include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -308,6 +309,54 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_input_a_node_cannot_take_is_
     boost::filesystem::remove(file, ignored);
     BOOST_TEST(read.heard());
     BOOST_TEST(read.text(read.surface(), "language") == "ri");
+}
+
+/** The declaration of a node's input. **/
+scene::Declaration inputOf(const scene::Scene & scene, const scene::Handle & node, const std::string & input) {
+    for (const scene::Declaration & declared : scene.primvars(node)) {
+        if (declared.name == input) {
+            return declared;
+        }
+    }
+    BOOST_FAIL("the node declares no " + input);
+    return {};
+}
+
+// a document and RIB give an input the same shape: a vector3 is one element of three floats, and
+// a matrix44 one matrix
+BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_and_rib_shape_an_input_alike_test) {
+    const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_scene_materials_shaped.mtlx";
+    {
+        std::ofstream stream(file.string(), std::ios::binary);
+        stream << "<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n"
+                  "  <transformmatrix name=\"turned\" type=\"vector3\">\n"
+                  "    <input name=\"mat\" type=\"matrix44\" value=\"1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1\" />\n"
+                  "  </transformmatrix>\n"
+                  "  <open_pbr_surface name=\"shading\" type=\"surfaceshader\">\n"
+                  "    <input name=\"geometry_tangent\" type=\"vector3\" value=\"1, 0, 0\" />\n"
+                  "    <input name=\"geometry_coat_tangent\" type=\"vector3\" nodename=\"turned\" />\n"
+                  "  </open_pbr_surface>\n"
+                  "  <surfacematerial name=\"shaped\" type=\"material\"><input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"shading\" /></surfacematerial>\n"
+                  "</materialx>\n";
+    }
+    const Read document("Bxdf \"materialx\" \"shaped\" \"string file\" [\"" + file.generic_string() + "\"]\nSphere 1 -1 1 360\n");
+    boost::system::error_code ignored;
+    boost::filesystem::remove(file, ignored);
+    const Read rib("Pattern \"ND_transformmatrix_vector3M4\" \"turned\" \"matrix mat\" [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]\n"
+                   "Bxdf \"ND_open_pbr_surface_surfaceshader\" \"shading\" \"float[3] geometry_tangent\" [1 0 0] "
+                   "\"reference vector geometry_coat_tangent\" [\"turned\"]\nSphere 1 -1 1 360\n");
+    for (const Read * read : { &document, &rib }) {
+        const scene::Handle surface = read->surface();
+        const scene::Declaration tangent = inputOf(read->scene(), surface, "geometry_tangent");
+        BOOST_TEST((tangent.type == scene::Type::Float));
+        BOOST_TEST(tangent.count == 1U);
+        BOOST_TEST(tangent.width == 3U);
+        const std::optional<scene::Handle> feeding = read->feeding(surface, "geometry_coat_tangent");
+        BOOST_TEST_REQUIRE(feeding.has_value());
+        const scene::Declaration matrix = inputOf(read->scene(), read->scene().value(*feeding, "from").handleArray().front(), "mat");
+        BOOST_TEST((matrix.type == scene::Type::Matrix));
+        BOOST_TEST(matrix.count == 1U);
+    }
 }
 
 };  // namespace

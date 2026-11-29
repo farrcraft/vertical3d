@@ -9,6 +9,7 @@
 #include <api/rib/requests/ShadingNode.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/ri/internal/shading/Document.h>
+#include <moya/libmoya/ri/internal/shading/Graph.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -96,6 +97,7 @@ class Network final {
     scene::Scene * scene_;
     Objects * made_;
     Warnings * warnings_;
+    Graph graph_;
     const std::vector<Node> & nodes_;
     /** The shader node made for each node, by its place. **/
     std::map<std::size_t, scene::Handle> nodesMade_;

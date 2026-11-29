@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/material/Library.h>
 #include <moya/libmoya/ri/internal/shading/Document.h>
+#include <moya/libmoya/ri/internal/shading/Graph.h>
 #include <moya/libmoya/ri/internal/Objects.h>
 #include <moya/libmoya/ri/internal/primitives/Primvars.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
@@ -51,7 +52,7 @@ bool fills(const std::string & definition) {
 };  // namespace
 
 Network::Network(scene::Scene * scene, Objects * made, Warnings * warnings, const std::vector<Node> & nodes) :
-    scene_(scene), made_(made), warnings_(warnings), nodes_(nodes) {
+    scene_(scene), made_(made), warnings_(warnings), graph_(scene, made), nodes_(nodes) {
 }
 
 std::optional<Terminals> Network::terminals(const std::string & surface) {
@@ -100,14 +101,9 @@ scene::Handle Network::terminal(std::size_t place) {
     const bool bsdf = type == "BSDF";
     const std::string & handle = nodes_[place].request.handle;
     const std::string base = handle.empty() ? nodes_[place].request.type : handle;
-    const scene::Handle shader = made_->make("shader", made_->unique("shader", base + (bsdf ? " surface" : " volume")));
-    scene_->set(shader, "shader", scene::Value::string(bsdf ? "ND_surface" : "ND_volume"));
-    scene_->set(shader, "language", scene::Value::string("materialx"));
+    const scene::Handle shader = graph_.node(base + (bsdf ? " surface" : " volume"), bsdf ? "ND_surface" : "ND_volume", "materialx");
     const std::string input = bsdf ? "bsdf" : "vdf";
-    const scene::Handle connection = made_->make("connection", made_->unique("connection", base + " to " + input));
-    scene_->set(connection, "from", scene::Value::handle(closure));
-    scene_->set(connection, "to", scene::Value::handle(shader));
-    scene_->set(connection, "input", scene::Value::string(input));
+    graph_.connect(base + " to " + input, closure, {}, shader, input);
     return shader;
 }
 
@@ -117,11 +113,10 @@ scene::Handle Network::node(std::size_t place) {
         return found->second;
     }
     const Node & request = nodes_[place];
+    // the name the node is made with, which its connections are named after
     const std::string name = made_->unique("shader", request.request.handle.empty() ? request.request.type : request.request.handle);
-    const scene::Handle out = made_->make("shader", name);
+    const scene::Handle out = graph_.node(name, request.request.type, "materialx");
     nodesMade_.emplace(place, out);
-    scene_->set(out, "shader", scene::Value::string(request.request.type));
-    scene_->set(out, "language", scene::Value::string("materialx"));
     inputsOf(out, name, request, place, {});
     return out;
 }
@@ -138,7 +133,7 @@ std::set<std::string> Network::passed(const Node & node, const std::set<std::str
 
 std::expected<void, v3d::type::Failure> Network::admits(const scene::Schema & schema, const Node & node) {
     const std::set<std::string> except = node.request.type == "materialx" ? documentParameters() : std::set<std::string>();
-    return primitives::admits(schema, "shader", node.parameters, passed(node, except), true);
+    return Graph::admits(schema, node.parameters, passed(node, except));
 }
 
 void Network::inputsOf(const scene::Handle & made, const std::string & name, const Node & request, std::size_t place,
@@ -169,15 +164,9 @@ void Network::inputsOf(const scene::Handle & made, const std::string & name, con
         const scene::Handle source = node(from);
         std::string named = handle;
         named.append(" to ").append(input).append(" of ").append(name);
-        const scene::Handle connection = made_->make("connection", made_->unique("connection", named));
-        scene_->set(connection, "from", scene::Value::handle(source));
-        scene_->set(connection, "to", scene::Value::handle(made));
-        scene_->set(connection, "input", scene::Value::string(input));
-        if (!output.empty()) {
-            scene_->set(connection, "output", scene::Value::string(output));
-        }
+        graph_.connect(named, source, output, made, input);
     }
-    primitives::declare(scene_, made, request.parameters, passed(request, except), true);
+    graph_.inputs(made, request.parameters, passed(request, except));
 }
 
 };  // namespace v3d::moya::ri::internal::shading

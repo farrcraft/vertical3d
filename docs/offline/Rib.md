@@ -234,7 +234,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   the document's first when it gives none. The material's `surfaceshader` and `volumeshader`, and
   every node they read, through node graphs and their interface inputs, become the scene's
   nodes, each of the definition MaterialX's libraries resolve it to. A colour keeps its
-  document's space, and a relative filename is taken from the document's directory. The `Bxdf`'s
+  document's space, and a relative filename is taken from the document's directory. An input
+  has the shape a request gives the same input. A type of up to four floats that is not an
+  array, such as a `vector3`, is one element of that width, as `float[3]` gives. A `matrix44`
+  is one matrix, as `matrix` gives. The `Bxdf`'s
   other parameters then override the surface node's inputs, or the volume node's when the
   material has no surface, and its references connect them to the network's nodes. A volume's
   `Bxdf` in the network gives the material's volume over the document's. When the material's
@@ -364,7 +367,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   `Materials` makes the material a state gives its geometry. A change of the state's shading
   gives it a material slot of its own, so the states that shared the old slot keep its material.
   `Network` makes a material's terminals from the `Pattern` and `Bxdf` requests in force, and
-  `openVdbGrids()` gives the grids an OpenVDB `Volume` reads.
+  `openVdbGrids()` gives the grids an OpenVDB `Volume` reads. `Graph` writes every shader node,
+  connection and input that `Materials`, `Network` and a document's reader make.
 - **`moya --scene`** reads a file through the client and prints the scene's description after
   each frame, in place of rendering it.
 
