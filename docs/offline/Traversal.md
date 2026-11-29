@@ -451,9 +451,11 @@ and whether that moves, its geometry or `kGroup`, its index in the scene and its
 
 ## Rebuilding what changed
 
-`accel::Assembler(device, logger)` keeps a scene's hierarchies as the scene changes. `update(scene)`
-brings them to the scene's version, and gives the same assembly `assemble()` builds from the same
-prototypes. `prototypes()` and `assembly()` give what the last update made.
+`accel::Assembler(device, config, logger)` keeps a scene's hierarchies as the scene changes. It
+gathers on the device, by the colour configuration. `update(scene)` brings the hierarchies to the
+scene's version, and gives the same assembly `assemble()` builds from the same prototypes: the two
+are one routine, which `assemble()` runs keeping nothing. `prototypes()` and `assembly()` give
+what the last update made.
 
 - **The assembler is a consumer of the scene.** It keeps the version it last built from, and asks
   `changes()` for every object that changed since. The first update builds every hierarchy.

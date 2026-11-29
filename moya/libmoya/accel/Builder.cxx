@@ -11,10 +11,8 @@
 #include <moya/libmoya/accel/Hierarchy.h>
 #include <moya/libmoya/accel/MovingHierarchy.h>
 #include <moya/libmoya/accel/Options.h>
-#include <moya/libmoya/accel/internal/Binary.h>
 #include <moya/libmoya/accel/internal/BinaryBuilder.h>
 #include <moya/libmoya/accel/internal/BinaryNode.h>
-#include <moya/libmoya/accel/internal/MovingBinary.h>
 #include <moya/libmoya/accel/internal/MovingBinaryNode.h>
 #include <moya/libmoya/accel/internal/MovingReference.h>
 #include <moya/libmoya/accel/internal/Reference.h>
@@ -28,6 +26,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -59,59 +58,6 @@ void setBox(device::cpu::Node & node, std::uint32_t slot, const Box & box) {
 Box boxOf(const device::cpu::Node & node, std::uint32_t slot) {
     return Box { .lower = { node.lowerX[slot], node.lowerY[slot], node.lowerZ[slot] },
         .upper = { node.upperX[slot], node.upperY[slot], node.upperZ[slot] } };
-}
-
-/**
- * The children a binary node's wide node holds. They start as its own two. The child of the
- * largest area that is not a leaf is then opened in its place, until there are eight or every
- * child is a leaf.
- **/
-std::vector<std::uint32_t> gathered(const internal::Binary & binary, std::uint32_t at) {
-    std::vector<std::uint32_t> children { binary.nodes[at].left, binary.nodes[at].right };
-    while (children.size() < device::cpu::kWidth) {
-        std::size_t widest = children.size();
-        float area = -1.0F;
-        for (std::size_t i = 0; i < children.size(); ++i) {
-            const internal::BinaryNode & child = binary.nodes[children[i]];
-            if (!child.leaf && child.box.area() > area) {
-                widest = i;
-                area = child.box.area();
-            }
-        }
-        if (widest == children.size()) {
-            break;
-        }
-        const internal::BinaryNode & opened = binary.nodes[children[widest]];
-        children[widest] = opened.left;
-        children.insert(children.begin() + static_cast<std::ptrdiff_t>(widest) + 1, opened.right);
-    }
-    return children;
-}
-
-/** Adds the wide node of a binary node that is not a leaf, and those below. Gives its index. **/
-std::uint32_t collapse(const internal::Binary & binary, std::uint32_t at, Hierarchy & out) {
-    const auto index = static_cast<std::uint32_t>(out.nodes.size());
-    out.nodes.push_back(emptyNode());
-    const std::vector<std::uint32_t> children = gathered(binary, at);
-    for (std::uint32_t slot = 0; slot < children.size(); ++slot) {
-        const internal::BinaryNode & child = binary.nodes[children[slot]];
-        std::uint32_t link = 0;
-        std::uint32_t count = 0;
-        if (child.leaf) {
-            link = device::cpu::kLeaf | static_cast<std::uint32_t>(out.references.size());
-            count = child.count;
-            out.references.insert(out.references.end(), binary.references.begin() + child.first,
-                binary.references.begin() + child.first + child.count);
-        } else {
-            link = collapse(binary, children[slot], out);
-        }
-        // the vector may have grown while the child was added, so the node is found again
-        device::cpu::Node & node = out.nodes[index];
-        setBox(node, slot, child.box);
-        node.child[slot] = link;
-        node.count[slot] = count;
-    }
-    return index;
 }
 
 /** A node's cost and its children's, over the root's area. **/
@@ -179,61 +125,6 @@ LinearBox linearOf(const device::cpu::MotionNode & node, std::uint32_t slot) {
             .upper = { node.endUpperX[slot], node.endUpperY[slot], node.endUpperZ[slot] } } };
 }
 
-/** A moving binary node's weight as a child to open: its area times its share of the time. **/
-float weightOf(const internal::MovingBinaryNode & node, float span) {
-    return span > 0.0F ? node.box.area() * ((node.end - node.begin) / span) : node.box.area();
-}
-
-/** The children a moving binary node's wide node holds, gathered as gathered() gathers them. **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node, then the hierarchy's time span
-std::vector<std::uint32_t> gatheredMoving(const internal::MovingBinary & binary, std::uint32_t at, float span) {
-    std::vector<std::uint32_t> children { binary.nodes[at].left, binary.nodes[at].right };
-    while (children.size() < device::cpu::kWidth) {
-        std::size_t widest = children.size();
-        float weight = -1.0F;
-        for (std::size_t i = 0; i < children.size(); ++i) {
-            const internal::MovingBinaryNode & child = binary.nodes[children[i]];
-            if (!child.leaf && weightOf(child, span) > weight) {
-                widest = i;
-                weight = weightOf(child, span);
-            }
-        }
-        if (widest == children.size()) {
-            break;
-        }
-        const internal::MovingBinaryNode & opened = binary.nodes[children[widest]];
-        children[widest] = opened.left;
-        children.insert(children.begin() + static_cast<std::ptrdiff_t>(widest) + 1, opened.right);
-    }
-    return children;
-}
-
-/** Adds the wide node of a moving binary node that is not a leaf, and those below it. **/
-std::uint32_t collapseMoving(const internal::MovingBinary & binary, std::uint32_t at, float span, MovingHierarchy & out) {
-    const auto index = static_cast<std::uint32_t>(out.nodes.size());
-    out.nodes.push_back(emptyMotionNode());
-    const std::vector<std::uint32_t> children = gatheredMoving(binary, at, span);
-    for (std::uint32_t slot = 0; slot < children.size(); ++slot) {
-        const internal::MovingBinaryNode & child = binary.nodes[children[slot]];
-        std::uint32_t link = 0;
-        std::uint32_t count = 0;
-        if (child.leaf) {
-            link = device::cpu::kLeaf | static_cast<std::uint32_t>(out.references.size());
-            count = child.count;
-            out.references.insert(out.references.end(), binary.references.begin() + child.first,
-                binary.references.begin() + child.first + child.count);
-        } else {
-            link = collapseMoving(binary, children[slot], span, out);
-        }
-        // the vector may have grown while the child was added, so the node is found again
-        device::cpu::MotionNode & node = out.nodes[index];
-        setMoving(node, slot, child.box, child.begin, child.end);
-        node.child[slot] = link;
-        node.count[slot] = count;
-    }
-    return index;
-}
-
 /** A moving node's children's cost, over the root's area, each weighted by its share of time. **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the root's area, then its time span
 double movingCost(const MovingHierarchy & hierarchy, std::uint32_t at, double rootArea, double span) {
@@ -253,6 +144,111 @@ double movingCost(const MovingHierarchy & hierarchy, std::uint32_t at, double ro
         }
     }
     return total;
+}
+
+/** A still binary node's weight as a child to open: its area. **/
+float weightOf(const internal::BinaryNode & node, float /* span */) {
+    return node.box.area();
+}
+
+/** A moving binary node's weight as a child to open: its area times its share of the time. **/
+float weightOf(const internal::MovingBinaryNode & node, float span) {
+    return span > 0.0F ? node.box.area() * ((node.end - node.begin) / span) : node.box.area();
+}
+
+/** Sets a still slot's box from the binary node it holds. **/
+void setSlot(device::cpu::Node & node, std::uint32_t slot, const internal::BinaryNode & child) {
+    setBox(node, slot, child.box);
+}
+
+/** Sets a moving slot's planes and range from the binary node it holds. **/
+void setSlot(device::cpu::MotionNode & node, std::uint32_t slot, const internal::MovingBinaryNode & child) {
+    setMoving(node, slot, child.box, child.begin, child.end);
+}
+
+/** A wide node of either kind whose every slot is empty. **/
+template <typename Wide>
+Wide emptyOf() {
+    if constexpr (std::is_same_v<Wide, device::cpu::MotionNode>) {
+        return emptyMotionNode();
+    } else {
+        return emptyNode();
+    }
+}
+
+/**
+ * The children a binary node's wide node holds. They start as its own two. The child of the
+ * greatest weight that is not a leaf is then opened in its place, until there are eight or every
+ * child is a leaf. A still child's weight is its area, and a moving child's its area times its
+ * share of the span.
+ **/
+template <typename Binary>
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node, then the hierarchy's time span
+std::vector<std::uint32_t> gathered(const Binary & binary, std::uint32_t at, float span) {
+    std::vector<std::uint32_t> children { binary.nodes[at].left, binary.nodes[at].right };
+    while (children.size() < device::cpu::kWidth) {
+        std::size_t widest = children.size();
+        float weight = -1.0F;
+        for (std::size_t i = 0; i < children.size(); ++i) {
+            const auto & child = binary.nodes[children[i]];
+            if (!child.leaf && weightOf(child, span) > weight) {
+                widest = i;
+                weight = weightOf(child, span);
+            }
+        }
+        if (widest == children.size()) {
+            break;
+        }
+        const auto & opened = binary.nodes[children[widest]];
+        children[widest] = opened.left;
+        children.insert(children.begin() + static_cast<std::ptrdiff_t>(widest) + 1, opened.right);
+    }
+    return children;
+}
+
+/** Adds the wide node of a binary node that is not a leaf, and those below it. Gives its index. **/
+template <typename Binary, typename Wide>
+std::uint32_t collapse(const Binary & binary, std::uint32_t at, float span, Wide & out) {
+    const auto index = static_cast<std::uint32_t>(out.nodes.size());
+    out.nodes.push_back(emptyOf<typename decltype(out.nodes)::value_type>());
+    const std::vector<std::uint32_t> children = gathered(binary, at, span);
+    for (std::uint32_t slot = 0; slot < children.size(); ++slot) {
+        const auto & child = binary.nodes[children[slot]];
+        std::uint32_t link = 0;
+        std::uint32_t count = 0;
+        if (child.leaf) {
+            link = device::cpu::kLeaf | static_cast<std::uint32_t>(out.references.size());
+            count = child.count;
+            out.references.insert(out.references.end(), binary.references.begin() + child.first,
+                binary.references.begin() + child.first + child.count);
+        } else {
+            link = collapse(binary, children[slot], span, out);
+        }
+        // the vector may have grown while the child was added, so the node is found again
+        auto & node = out.nodes[index];
+        setSlot(node, slot, child);
+        node.child[slot] = link;
+        node.count[slot] = count;
+    }
+    return index;
+}
+
+/**
+ * Collapses a binary hierarchy into a wide one. A hierarchy of one leaf still has a root node,
+ * which holds the leaf in its first slot.
+ **/
+template <typename Binary, typename Wide>
+void collapsed(const Binary & binary, float span, Wide & out) {
+    if (!binary.nodes.front().leaf) {
+        collapse(binary, 0, span, out);
+        return;
+    }
+    auto root = emptyOf<typename decltype(out.nodes)::value_type>();
+    setSlot(root, 0, binary.nodes.front());
+    root.child[0] = device::cpu::kLeaf;
+    root.count[0] = binary.nodes.front().count;
+    out.nodes.push_back(root);
+    out.references = binary.references;
 }
 
 };  // namespace
@@ -282,18 +278,7 @@ Hierarchy build(device::CpuDevice & device, const std::vector<Box> & bounds, con
     const double wanted = std::min(std::floor(static_cast<double>(options.budget) * static_cast<double>(references.size())), room);
     const auto budget = static_cast<std::size_t>(wanted);  // checked: finite, and 0 to the room a leaf names
     const internal::BinaryBuilder builder(device, clip, options, out.bounds.area());
-    const internal::Binary binary = builder.build(std::move(references), out.bounds, budget);
-    if (binary.nodes.front().leaf) {
-        // a hierarchy of one leaf still has a root node, which holds it
-        device::cpu::Node root = emptyNode();
-        setBox(root, 0, binary.nodes.front().box);
-        root.child[0] = device::cpu::kLeaf;
-        root.count[0] = binary.nodes.front().count;
-        out.nodes.push_back(root);
-        out.references = binary.references;
-        return out;
-    }
-    collapse(binary, 0, out);
+    collapsed(builder.build(std::move(references), out.bounds, budget), 0.0F, out);
     return out;
 }
 
@@ -329,18 +314,7 @@ MovingHierarchy buildMoving(device::CpuDevice & device, std::uint32_t count, con
         return out;
     }
     const internal::TemporalBuilder builder(device, sweep, options);
-    const internal::MovingBinary binary = builder.build(std::move(references), begin, end);
-    if (binary.nodes.front().leaf) {
-        // a hierarchy of one leaf still has a root node, which holds it
-        device::cpu::MotionNode root = emptyMotionNode();
-        setMoving(root, 0, binary.nodes.front().box, begin, end);
-        root.child[0] = device::cpu::kLeaf;
-        root.count[0] = binary.nodes.front().count;
-        out.nodes.push_back(root);
-        out.references = binary.references;
-        return out;
-    }
-    collapseMoving(binary, 0, end - begin, out);
+    collapsed(builder.build(std::move(references), begin, end), end - begin, out);
     return out;
 }
 

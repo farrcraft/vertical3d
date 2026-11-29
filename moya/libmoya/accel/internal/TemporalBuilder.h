@@ -87,9 +87,6 @@ class TemporalBuilder final {
     /** Adds a leaf of the references to out, and returns its index. **/
     static std::uint32_t leaf(const std::vector<MovingReference> & references, const LinearBox & box, float begin, float end, MovingBinary & out);
 
-    /** Adds a part built apart to out, its indices moved past what out holds. Gives its root. **/
-    static std::uint32_t join(const MovingBinary & part, MovingBinary & out);
-
     device::CpuDevice & device_;
     Sweep sweep_;
     Options options_;

@@ -103,8 +103,8 @@ std::uint32_t BinaryBuilder::node(std::vector<Reference> references, const Box &
         device_.each(2, [&](std::size_t half) {
             node(std::move(halves[half]), boxes[half], budgets[half], depth + 1, parts[half]);
         });
-        leftIndex = join(parts[0], out);
-        rightIndex = join(parts[1], out);
+        leftIndex = out.join(parts[0]);
+        rightIndex = out.join(parts[1]);
     } else {
         leftIndex = node(std::move(left), leftBox, leftBudget, depth + 1, out);
         rightIndex = node(std::move(right), rightBox, rightBudget, depth + 1, out);
@@ -269,22 +269,6 @@ std::uint32_t BinaryBuilder::leaf(const std::vector<Reference> & references, con
     }
     out.nodes.push_back(node);
     return at;
-}
-
-std::uint32_t BinaryBuilder::join(const Binary & part, Binary & out) {
-    const auto nodeOffset = static_cast<std::uint32_t>(out.nodes.size());
-    const auto referenceOffset = static_cast<std::uint32_t>(out.references.size());
-    for (BinaryNode node : part.nodes) {
-        if (node.leaf) {
-            node.first += referenceOffset;
-        } else {
-            node.left += nodeOffset;
-            node.right += nodeOffset;
-        }
-        out.nodes.push_back(node);
-    }
-    out.references.insert(out.references.end(), part.references.begin(), part.references.end());
-    return nodeOffset;
 }
 
 };  // namespace v3d::moya::accel::internal

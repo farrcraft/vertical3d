@@ -109,8 +109,8 @@ std::uint32_t TemporalBuilder::node(std::vector<MovingReference> references, flo
         device_.each(2, [&](std::size_t half) {
             node(std::move(halves[half]), ranges[half].first, ranges[half].second, depth + 1, below, parts[half]);
         });
-        children[0] = join(parts[0], out);
-        children[1] = join(parts[1], out);
+        children[0] = out.join(parts[0]);
+        children[1] = out.join(parts[1]);
     } else {
         for (std::size_t half = 0; half < 2; ++half) {
             children[half] = node(std::move(halves[half]), ranges[half].first, ranges[half].second, depth + 1, below, out);
@@ -199,22 +199,6 @@ std::uint32_t TemporalBuilder::leaf(const std::vector<MovingReference> & referen
     }
     out.nodes.push_back(node);
     return at;
-}
-
-std::uint32_t TemporalBuilder::join(const MovingBinary & part, MovingBinary & out) {
-    const auto nodeOffset = static_cast<std::uint32_t>(out.nodes.size());
-    const auto referenceOffset = static_cast<std::uint32_t>(out.references.size());
-    for (MovingBinaryNode node : part.nodes) {
-        if (node.leaf) {
-            node.first += referenceOffset;
-        } else {
-            node.left += nodeOffset;
-            node.right += nodeOffset;
-        }
-        out.nodes.push_back(node);
-    }
-    out.references.insert(out.references.end(), part.references.begin(), part.references.end());
-    return nodeOffset;
 }
 
 };  // namespace v3d::moya::accel::internal

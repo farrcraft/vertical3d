@@ -6,16 +6,11 @@
 #pragma once
 
 #include <moya/libmoya/accel/internal/BinaryNode.h>
-
-#include <cstdint>
-#include <vector>
+#include <moya/libmoya/accel/internal/BinaryOf.h>
 
 namespace v3d::moya::accel::internal {
 
-/** A binary hierarchy, or part of one: its root is its first node. **/
-struct Binary {
-    std::vector<BinaryNode> nodes;
-    std::vector<std::uint32_t> references;
-};
+/** A binary hierarchy over still primitives, or part of one. **/
+using Binary = BinaryOf<BinaryNode>;
 
 };  // namespace v3d::moya::accel::internal

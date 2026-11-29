@@ -101,9 +101,6 @@ class BinaryBuilder final {
     /** Adds a leaf of the references to out, and returns its index. **/
     static std::uint32_t leaf(const std::vector<Reference> & references, const Box & box, Binary & out);
 
-    /** Adds a part built apart to out, its indices moved past what out holds. Gives its root. **/
-    static std::uint32_t join(const Binary & part, Binary & out);
-
     device::CpuDevice & device_;
     Clip clip_;
     Options options_;
