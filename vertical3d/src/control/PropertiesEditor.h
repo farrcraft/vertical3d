@@ -9,6 +9,8 @@
 #include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -67,9 +69,17 @@ class PropertiesEditor final : public Panel {
     static Field field(const std::string& path);
 
     /**
-     * @param history where an edit is recorded when it ends
+     * What an operation on the document did, for the editor to log and show.
      **/
-    explicit PropertiesEditor(const boost::shared_ptr<command::Stack>& history);
+    using Report = std::function<void(const document::Outcome& outcome)>;
+
+    /**
+     * @param document what is shown and changed. An edit of a value is recorded in its history
+     *        when it ends, and a change of a parent, of what renders or of the unit is one of
+     *        its operations
+     * @param report what is told what an operation did
+     **/
+    PropertiesEditor(const boost::shared_ptr<document::Document>& document, const Report& report);
 
     /**
      * @return what a property path's value is shown with. A distance takes the scene's unit of
@@ -93,12 +103,7 @@ class PropertiesEditor final : public Panel {
      *
      * @param editor the editor's id, which keeps its widgets apart from another's
      **/
-    void draw(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::Scene>& scene, std::size_t editor, const glm::vec4& region);
-
-    /**
-     * Show this scene when an editor is drawn into its area. With none, nothing is drawn there.
-     **/
-    void source(const boost::shared_ptr<scene::Scene>& scene);
+    void draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::vec4& region);
 
     /**
      * Draw one properties editor into the region its area gives it.
@@ -211,9 +216,14 @@ class PropertiesEditor final : public Panel {
      **/
     void finish();
 
+    /**
+     * Run an operation the editor asked the document for, and report what it did.
+     **/
+    void run(const document::Outcome& outcome) const;
+
+    boost::shared_ptr<document::Document> document_;
+    Report report_;
     boost::shared_ptr<command::Stack> history_;
-    // the scene an editor drawn into its area shows
-    boost::shared_ptr<scene::Scene> source_;
     // the scene last drawn, which a new edit is made in
     boost::shared_ptr<scene::Scene> scene_;
     std::optional<Pending> pending_;

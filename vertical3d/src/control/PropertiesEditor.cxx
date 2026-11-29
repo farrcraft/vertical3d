@@ -10,13 +10,12 @@
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Keyed.h>
-#include <vertical3d/src/command/Parent.h>
-#include <vertical3d/src/command/Show.h>
 #include <vertical3d/src/command/Stack.h>
-#include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
 #include <vertical3d/src/document/Counted.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/Evaluation.h>
@@ -66,13 +65,24 @@ PropertiesEditor::Field PropertiesEditor::field(const std::string& path) {
 
 /**
  **/
-PropertiesEditor::PropertiesEditor(const boost::shared_ptr<command::Stack>& history) :
-    history_(history) {
+PropertiesEditor::PropertiesEditor(const boost::shared_ptr<document::Document>& document, const Report& report) :
+    document_(document),
+    report_(report),
+    history_(document->history()) {
 }
 
 /**
  **/
-void PropertiesEditor::draw(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::Scene>& scene, std::size_t editor, const glm::vec4& region) {
+void PropertiesEditor::run(const document::Outcome& outcome) const {
+    if (report_) {
+        report_(outcome);
+    }
+}
+
+/**
+ **/
+void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::vec4& region) {
+    const boost::shared_ptr<scene::Scene>& scene = document_->scene();
     scene_ = scene;
     editor_ = editor;
     const std::string id = "properties " + std::to_string(editor);
@@ -177,27 +187,16 @@ void PropertiesEditor::itemSettings(v3d::ui::Immediate* ui, const boost::shared_
     }
     if (ui->combo("Parent", &chosen, names) && chosen >= 0 && static_cast<std::size_t>(chosen) < offered.size()) {
         finish();
-        const boost::shared_ptr<command::Parent> change = boost::make_shared<command::Parent>(scene,
-            command::Parent::Move{ .item = item, .parent = offered[static_cast<std::size_t>(chosen)] });
-        if (!change->empty()) {
-            change->redo();
-            if (history_) {
-                history_->push(change);
-            }
+        const boost::shared_ptr<scene::item::Item>& parent = offered[static_cast<std::size_t>(chosen)];
+        if (parent != current) {
+            run(document_->reparent(item, parent));
         }
     }
 
     scene::item::Item::Shown shown = item->shown();
     if (ui->checkbox("Shown in renders", &shown.renders)) {
         finish();
-        const boost::shared_ptr<command::Show> change = boost::make_shared<command::Show>(scene,
-            std::vector<command::Show::Change>{ { .item = item, .shown = shown } }, "shown in renders");
-        if (!change->empty()) {
-            change->redo();
-            if (history_) {
-                history_->push(change);
-            }
-        }
+        run(document_->renders({ item }, shown.renders));
     }
 }
 
@@ -280,10 +279,9 @@ void PropertiesEditor::sceneSettings(v3d::ui::Immediate* ui, const boost::shared
         }
     }
     if (ui->combo("Unit", &chosen, names) && chosen >= 0 && static_cast<std::size_t>(chosen) < scene::LENGTHS.size()) {
-        const boost::shared_ptr<command::Units> change = boost::make_shared<command::Units>(scene, scene::LENGTHS[static_cast<std::size_t>(chosen)]);
-        change->redo();
-        if (history_) {
-            history_->push(change);
+        const scene::Length unit = scene::LENGTHS[static_cast<std::size_t>(chosen)];
+        if (unit != scene->length()) {
+            run(document_->units(unit));
         }
     }
 }
@@ -461,16 +459,8 @@ bool PropertiesEditor::valid(const scene::item::Item& item, const command::Edit:
 
 /**
  **/
-void PropertiesEditor::source(const boost::shared_ptr<scene::Scene>& scene) {
-    source_ = scene;
-}
-
-/**
- **/
 void PropertiesEditor::draw(const Drawn& drawn) {
-    if (source_) {
-        draw(drawn.ui, source_, drawn.editor->id, drawn.region);
-    }
+    draw(drawn.ui, drawn.editor->id, drawn.region);
 }
 
 /**

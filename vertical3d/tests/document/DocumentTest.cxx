@@ -20,6 +20,7 @@
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <cstddef>
@@ -348,6 +349,42 @@ BOOST_AUTO_TEST_CASE(auto_key_is_a_change) {
 
     std::ignore = edited.undo();
     BOOST_CHECK(!edited.scene()->timeline().autoKey);
+}
+
+/**
+ * A new parent, what renders and the unit of length are each one change, said and undone, and
+ * one that changes nothing is refused.
+ **/
+BOOST_AUTO_TEST_CASE(the_properties_are_operations) {
+    const Scratch scratch("properties");
+    v3d::editor::document::Document edited = document(scratch.path());
+    std::ignore = edited.createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    std::ignore = edited.createPrimitive(v3d::editor::document::Document::Primitive::Plane);
+    const boost::shared_ptr<v3d::editor::scene::item::Item> cube = edited.scene()->named("Cube");
+    const boost::shared_ptr<v3d::editor::scene::item::Item> plane = edited.scene()->named("Plane");
+    BOOST_REQUIRE(cube && plane);
+    const std::size_t depth = edited.history()->undoDepth();
+
+    const v3d::editor::document::Outcome moved = edited.reparent(plane, cube);
+    BOOST_CHECK(undoable(moved));
+    BOOST_CHECK_EQUAL(said(moved), "put Plane beneath Cube");
+    BOOST_CHECK(edited.scene()->parent(plane->id()) == cube);
+    BOOST_CHECK(!edited.reparent(plane, cube).has_value());
+    BOOST_CHECK(!edited.reparent(cube, plane).has_value());
+    BOOST_CHECK_EQUAL(said(edited.reparent(plane, nullptr)), "took Plane from its parent");
+
+    BOOST_CHECK_EQUAL(said(edited.renders({ cube }, false)), "left out 1 item of renders");
+    BOOST_CHECK(!cube->shown().renders);
+    BOOST_CHECK(cube->shown().views);
+    BOOST_CHECK(!edited.renders({ cube }, false).has_value());
+
+    BOOST_CHECK_EQUAL(said(edited.units(v3d::editor::scene::Length::Foot)), "set the unit of length to Feet");
+    BOOST_CHECK(edited.scene()->length() == v3d::editor::scene::Length::Foot);
+    BOOST_CHECK(!edited.units(v3d::editor::scene::Length::Foot).has_value());
+    BOOST_CHECK_EQUAL(edited.history()->undoDepth(), depth + 4);
+
+    std::ignore = edited.undo();
+    BOOST_CHECK(edited.scene()->length() != v3d::editor::scene::Length::Foot);
 }
 
 /**

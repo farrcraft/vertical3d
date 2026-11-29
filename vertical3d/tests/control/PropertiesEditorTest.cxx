@@ -5,12 +5,15 @@
 
 #include <api/animation/Curve.h>
 #include <api/brep/Primitives.h>
+#include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/tests/Typeset.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/control/PropertiesEditor.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -21,6 +24,7 @@
 #include <string_view>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
@@ -39,17 +43,20 @@ using v3d::editor::control::PropertiesEditor;
 using Written = v3d::ui::typeset::Written;
 
 /**
- * A properties editor over a scene of a cube and a camera, drawn into a 300 by 600 region at
+ * A properties editor over a document of a cube and a camera, drawn into a 300 by 600 region at
  * the canvas's corner. The layer measures ten pixels a character and records what it writes.
+ * What each operation it asks the document for did is kept.
  **/
 struct Panel {
     Panel() :
-        history(boost::make_shared<v3d::editor::command::Stack>()),
-        scene(boost::make_shared<v3d::editor::scene::Scene>()),
+        document(boost::make_shared<v3d::editor::document::Document>(boost::make_shared<v3d::log::Logger>(),
+            boost::filesystem::temp_directory_path() / "v3d_properties_editor")),
+        history(document->history()),
+        scene(document->scene()),
         cube(boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube())),
         camera(boost::make_shared<v3d::editor::scene::item::Camera>()),
         layer(v3d::ui::typeset::mono(&written)),
-        editor(history) {
+        editor(document, [this](const v3d::editor::document::Outcome& outcome) { reported.push_back(outcome); }) {
         cube->name("Cube");
         scene->add(cube);
         scene->add(camera);
@@ -62,7 +69,7 @@ struct Panel {
     void frame(const v3d::ui::Immediate::Input& input) {
         written.clear();
         layer.begin(&canvas, input);
-        editor.draw(&layer, scene, 1, glm::vec4(0.0F, 0.0F, 300.0F, 600.0F));
+        editor.draw(&layer, 1, glm::vec4(0.0F, 0.0F, 300.0F, 600.0F));
         layer.end();
     }
 
@@ -103,8 +110,10 @@ struct Panel {
         frame(input(from + glm::vec2(2.0F + across, 0.0F), false, false, true));
     }
 
+    boost::shared_ptr<v3d::editor::document::Document> document;
     boost::shared_ptr<v3d::editor::command::Stack> history;
     boost::shared_ptr<v3d::editor::scene::Scene> scene;
+    std::vector<v3d::editor::document::Outcome> reported;
     boost::shared_ptr<v3d::editor::scene::item::Mesh> cube;
     boost::shared_ptr<v3d::editor::scene::item::Camera> camera;
     v3d::render::realtime::canvas::Canvas canvas;
@@ -441,7 +450,8 @@ BOOST_FIXTURE_TEST_CASE(the_item_tab_is_under_headings_that_fold, Panel) {
 
 /**
  * The Parent combo offers None and every item but the one shown and what is beneath it. A choice
- * puts the item beneath the one chosen as one change, which undo takes back.
+ * puts the item beneath the one chosen as one of the document's operations. The operation says
+ * so, and undo takes it back.
  **/
 BOOST_FIXTURE_TEST_CASE(a_new_parent_is_one_change, Panel) {
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> child = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
@@ -470,6 +480,9 @@ BOOST_FIXTURE_TEST_CASE(a_new_parent_is_one_change, Panel) {
     BOOST_CHECK(scene->parent(cube->id()) == camera);
     BOOST_CHECK(scene->parent(child->id()) == cube);
     BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_REQUIRE_EQUAL(reported.size(), 1U);
+    BOOST_REQUIRE(reported.back().has_value());
+    BOOST_CHECK_EQUAL(reported.back()->message, "put Cube beneath Camera");
 
     const boost::shared_ptr<v3d::editor::command::Command> undone = history->undo();
     BOOST_CHECK_EQUAL(undone->name(), "parent");
@@ -478,8 +491,8 @@ BOOST_FIXTURE_TEST_CASE(a_new_parent_is_one_change, Panel) {
 }
 
 /**
- * The Shown in renders check takes the item out of renders as one change, and leaves it in the
- * views.
+ * The Shown in renders check takes the item out of renders as one of the document's operations,
+ * which says so, and leaves it in the views.
  **/
 BOOST_FIXTURE_TEST_CASE(shown_in_renders_is_one_change, Panel) {
     cube->selected(true);
@@ -492,6 +505,9 @@ BOOST_FIXTURE_TEST_CASE(shown_in_renders_is_one_change, Panel) {
     BOOST_CHECK(!cube->shown().renders);
     BOOST_CHECK(cube->shown().views);
     BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_REQUIRE_EQUAL(reported.size(), 1U);
+    BOOST_REQUIRE(reported.back().has_value());
+    BOOST_CHECK_EQUAL(reported.back()->message, "left out 1 item of renders");
     const boost::shared_ptr<v3d::editor::command::Command> undone = history->undo();
     BOOST_CHECK_EQUAL(undone->name(), "shown in renders");
     undone->undo();

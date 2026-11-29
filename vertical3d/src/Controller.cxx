@@ -361,8 +361,7 @@ void Controller::buildPanels() {
         std::ignore = context_.report(item->shown().views ? context_.document->hide({ item }) : context_.document->show({ item }));
     });
     outliner->source(context_.document->scene(), [this]() { return context_.selectTool->adding(); });
-    const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(context_.document->history());
-    properties->source(context_.document->scene());
+    const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(context_.document, report);
     context_.timeline = boost::make_shared<control::TimelineEditor>(context_.document, context_.playback, report);
     context_.timeline->icons(icons);
     context_.timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });

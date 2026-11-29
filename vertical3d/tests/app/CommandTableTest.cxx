@@ -13,6 +13,8 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/PlaybackCommands.h>
+#include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -258,6 +260,35 @@ BOOST_FIXTURE_TEST_CASE(auto_key_is_listed_with_its_state, Edits) {
     BOOST_CHECK_EQUAL(refusal(table.run("timeline::auto_key", boost::json::parse(was ? R"({"on": false})" : R"({"on": true})").as_object())),
         was ? "auto key is already off" : "auto key is already on");
     BOOST_CHECK_EQUAL(context.document->scene()->timeline().autoKey, !was);
+}
+
+/**
+ * A move to a key from a key is listed with the selected items whose keys it went to. A play
+ * toggle is listed with the way it turned. Each line then does the same again, whatever is
+ * selected or playing.
+ **/
+BOOST_FIXTURE_TEST_CASE(playback_is_listed_with_what_it_read, Edits) {
+    context.playback = boost::make_shared<v3d::editor::control::Playback>(context.document);
+    v3d::editor::app::PlaybackCommands(context).registerCommands(&table);
+    cube->selected(true);
+    BOOST_CHECK(table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 12})").as_object()));
+    BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::playback::next_key")));
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, R"(timeline.playback.next_key({ items: ["Cube"] }))");
+    BOOST_CHECK_EQUAL(context.document->scene()->timeline().frame, 12);
+
+    // a script's items are the ones it names, whatever is selected
+    cube->selected(false);
+    context.document->goTo(1);
+    BOOST_CHECK(table.run("timeline::playback::last_key", boost::json::parse(R"({"items": ["Cube"]})").as_object()));
+    BOOST_CHECK_EQUAL(context.document->scene()->timeline().frame, 12);
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::playback::first_key", boost::json::parse(R"({"items": ["Sphere"]})").as_object())),
+        "first key: there is no item called Sphere");
+
+    BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::playback::toggle")));
+    BOOST_CHECK(context.playback->playing());
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "timeline.playback.toggle({ on: true })");
+    BOOST_CHECK(table.run("timeline::playback::toggle", boost::json::parse(R"({"on": true})").as_object()));
+    BOOST_CHECK(context.playback->playing());
 }
 
 /**

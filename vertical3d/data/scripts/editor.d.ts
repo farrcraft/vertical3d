@@ -76,16 +76,16 @@ declare namespace timeline {
 
 declare namespace timeline.playback {
     function first(): void;
-    function first_key(): void;
+    function first_key(args?: { items?: string[] }): void;
     function last(): void;
-    function last_key(): void;
+    function last_key(args?: { items?: string[] }): void;
     function next(): void;
-    function next_key(): void;
+    function next_key(args?: { items?: string[] }): void;
     function play(): void;
     function previous(): void;
-    function previous_key(): void;
+    function previous_key(args?: { items?: string[] }): void;
     function stop(): void;
-    function toggle(): void;
+    function toggle(args?: { on?: boolean }): void;
 }
 
 declare namespace transform {

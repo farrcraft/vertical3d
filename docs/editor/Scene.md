@@ -294,8 +294,9 @@ share one `BRep`.
   space. An item taken from beneath a sheared parent loses the shear. Undo moves the items back
   to their parents and placements, removes the group, and leaves the items selected.
 - **Reparenting.** The properties editor's Parent combo moves one item beneath another, or out
-  from under its parent, through a `command::Parent`. The item's placement changes so that it
-  stays where it was in the world, and loses any shear its world matrix holds. An item cannot go
+  from under its parent, through `Document::reparent()` and a `command::Parent`. The item's
+  placement changes so that it stays where it was in the world, and loses any shear its world
+  matrix holds. An item cannot go
   beneath itself or anything beneath it. Undo gives it back its parent and its placement.
 
 Background: [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md)
@@ -848,6 +849,9 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   changed are keyed at the current frame in the same change. Otherwise an edit to a keyed number
   is pending until the frame is set, as a manipulator's is.
 - A value that would make a lens, an emission or a curve item's style invalid is not written.
+- A change of parent, of what renders or of the unit of length is one of the document's
+  operations: `Document::reparent()`, `renders()` and `units()`. The editor reports what each
+  said, as it does for the timeline's and the graph's.
 
 **The timeline** (`timeline`) plays the frames and shows the selected items' keys along them.
 `TimelineEditor` in `src/control/` draws it, and [Animation.md](Animation.md#the-timeline-editor)

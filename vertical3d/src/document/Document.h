@@ -21,6 +21,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <cstddef>
@@ -159,6 +160,23 @@ class Document final {
      * Take new render settings. The same settings change nothing.
      **/
     Outcome settings(const scene::RenderSettings& settings);
+
+    /**
+     * Put an item beneath another, or beneath none. It keeps its place in the world. An item
+     * cannot go beneath itself or what is beneath it, and one already there changes nothing.
+     * @param parent what it goes beneath, or empty for none
+     **/
+    Outcome reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent);
+
+    /**
+     * Show items in renders or leave them out, as one change, leaving what the views show alone.
+     **/
+    Outcome renders(const scene::Items& items, bool shown);
+
+    /**
+     * Take a new unit of length for the scene. The unit it has changes nothing.
+     **/
+    Outcome units(scene::Length unit);
 
     /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their

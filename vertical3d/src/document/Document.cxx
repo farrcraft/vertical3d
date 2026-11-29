@@ -23,10 +23,12 @@
 #include <vertical3d/src/command/Key.h>
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Modelling.h>
+#include <vertical3d/src/command/Parent.h>
 #include <vertical3d/src/command/Settings.h>
 #include <vertical3d/src/command/Show.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Timeline.h>
+#include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/FrameKey.h>
@@ -301,6 +303,33 @@ Outcome Document::settings(const scene::RenderSettings& settings) {
         return v3d::type::fail("the render settings are unchanged");
     }
     return commit(boost::make_shared<command::Settings>(scene_, settings), "changed the render settings");
+}
+
+Outcome Document::reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent) {
+    const boost::shared_ptr<command::Parent> command = boost::make_shared<command::Parent>(scene_, command::Parent::Move{ .item = item, .parent = parent });
+    if (command->empty()) {
+        return v3d::type::fail("parent: " + item->name() + " cannot go there, or is there already");
+    }
+    return commit(command, parent ? "put " + item->name() + " beneath " + parent->name() : "took " + item->name() + " from its parent");
+}
+
+Outcome Document::renders(const scene::Items& items, bool shown) {
+    std::vector<command::Show::Change> changes;
+    for (const boost::shared_ptr<scene::item::Item>& item : items) {
+        changes.push_back({ .item = item, .shown = { .views = item->shown().views, .renders = shown } });
+    }
+    const boost::shared_ptr<command::Show> command = boost::make_shared<command::Show>(scene_, changes, "shown in renders");
+    if (command->empty()) {
+        return v3d::type::fail(shown ? "shown in renders: everything given is shown already" : "shown in renders: nothing given is shown");
+    }
+    return commit(command, (shown ? "showed " : "left out ") + Document::items(items.size()) + (shown ? " in renders" : " of renders"));
+}
+
+Outcome Document::units(scene::Length unit) {
+    if (unit == scene_->length()) {
+        return v3d::type::fail("the scene's unit of length is already " + std::string(scene::name(unit)));
+    }
+    return commit(boost::make_shared<command::Units>(scene_, unit), "set the unit of length to " + std::string(scene::name(unit)));
 }
 
 Outcome Document::splitEdges() {

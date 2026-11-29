@@ -42,6 +42,8 @@ dialog's button.
 |---|---|
 | `timeline::set` | `items`, `frame` |
 | `timeline::auto_key` | `on` |
+| `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` |
+| `timeline::playback::toggle` | `on` |
 | `create::group` | `items` |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` |
 
