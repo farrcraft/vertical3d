@@ -82,7 +82,8 @@ container)` calls `Arranger::walk()` for each root component. `walk()` does this
 component:
 
 1. Return at once if the component is hidden.
-2. Write the box it was given onto the component with `Arranger::place()`.
+2. Write the box it was given onto the component with `Arranger::place()`. A tab bar also
+   has its tabs placed along its top by `Arranger::tabs()`.
 3. Call the `Paint` callback, if there is one.
 4. Push a clip if the component asks for one and there is a canvas.
 5. Visit its live children through `forEachDrawn()`, working out each child's box:
@@ -114,9 +115,13 @@ the depth its lines reach.
 Strips are placed separately. `Arranger::stack()` returns each toolbar with its corner, the
 container's menu bars, and the total insets. Both `ComponentRenderer::draw()` and
 `ComponentRenderer::insets()` call it, so the strips are drawn where the app was told they
-would be. `Arranger::strip()`, `panel()` and `centred()` place a toolbar, a dropped menu panel
-and a game menu level. `centred()` and the menu renderer share `Arranger::heading()`, the height
-of a level's title band, so the title is written where the items were moved down to leave room.
+would be. `Arranger::strip()`, `bar()`, `panel()` and `centred()` place a toolbar, a menu bar and
+its titles, a dropped menu panel and a game menu level. `Arranger::drop()` is where each open
+panel of a menu bar hangs from, and `Arranger::title()` shares out a menu bar title's room
+between its icon or label, its drop mark and a named icon's label. A strip's draw calls the
+arranger to place it and then paints at the boxes it was given, as `walk()` does for the tree.
+`centred()` and the menu renderer share `Arranger::heading()`, the height of a level's title
+band, so the title is written where the items were moved down to leave room.
 
 `Arranger::place()` takes a `Component&`, because `Menu::size()` is its item count and hides
 the base class's box size.
@@ -144,7 +149,7 @@ origin is where the component was on the first frame.
 What the rule allows: a component may keep a measurement it took during the layout pass, if
 that measurement depends only on its own content and the measure. A `SelectList` keeps its
 widest row, keyed by the arranger that measured it, and its row height. A `TextBox` keeps the
-pen position of its line for caret placement. A `TabBar` keeps where its tabs were drawn for
+pen position of its line for caret placement. A `TabBar` keeps where its tabs were placed for
 hit testing. None of these feed back into a box.
 
 ## Draw order and hit testing

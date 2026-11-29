@@ -23,8 +23,8 @@ namespace v3d::ui::component {
  * list holds which row is chosen. Only the chosen page is drawn, and only its children are
  * laid out. A page that is not chosen gets no new box, and nothing in it can be picked.
  *
- * The renderer records each tab's box through tabs() when it draws the strip. Until the
- * bar has been drawn, at() finds no tab.
+ * The layout pass places each tab through tabs() as it places the bar. Until the bar has
+ * been laid out, at() finds no tab.
  *
  * The strip, the tabs and the rule under them are the "tabs" style class the component
  * names.
@@ -57,8 +57,9 @@ class TabBar : public Component {
     boost::shared_ptr<TabPage> page() const;
 
     /**
-     * Where each tab was drawn, in the order the pages are held. The renderer writes these
-     * as it draws, and at() tests a point against them.
+     * Where each tab goes, in the order the pages are held. Arranger::tabs() writes these as
+     * the layout pass places the bar, the renderer draws each tab there, and at() tests a point
+     * against them.
      **/
     void tabs(const std::vector<v3d::type::geometry::Bound2D>& boxes);
     const std::vector<v3d::type::geometry::Bound2D>& tabs() const noexcept;

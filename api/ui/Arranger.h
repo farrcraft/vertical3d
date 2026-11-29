@@ -10,8 +10,10 @@
 #include <api/ui/paint/Emphasis.h>
 #include <api/ui/paint/Type.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -176,6 +178,57 @@ class Arranger final {
      * @param room the extent of what the strip is drawn into, the canvas
      **/
     void strip(component::Toolbar& bar, const glm::vec2& corner, const glm::vec2& room) const;
+
+    /**
+     * Place each tab of a tab bar along the top of the bar's box, and leave the bar holding
+     * the boxes, which the cursor is tested against. Each tab is as wide as its label set in
+     * the title weight, as the chosen tab is drawn, so choosing a tab moves none of them.
+     * walk() calls this as it places a tab bar.
+     **/
+    void tabs(component::TabBar& bar) const;
+
+    /**
+     * How a menu bar title's room is shared out: its icon or its label, its drop mark, and a
+     * named icon's label after the mark, with the padding about them. Each offset is from the
+     * title's left edge.
+     **/
+    struct Title final {
+        float content = 0.0F;    /**< the icon's side, or the label's width **/
+        float contentAt = 0.0F;  /**< where the icon or the label starts **/
+        float mark = 0.0F;       /**< the drop mark's width, or none **/
+        float markAt = 0.0F;     /**< where the middle of the drop mark is **/
+        float name = 0.0F;       /**< the width of the label a named icon's title shows after it, or none **/
+        float nameAt = 0.0F;     /**< where that label starts **/
+        float extent = 0.0F;     /**< the whole title, padding and all **/
+    };
+
+    /**
+     * @return the room a menu bar title takes on a bar the height given. An icon is as large as
+     *         the dressing's icon size or the bar, whichever is smaller. A named icon's label
+     *         is measured in the title weight it is written in
+     **/
+    Title title(const component::menu::Menu& menu, const std::string& label, float height) const;
+
+    /**
+     * Place a menu bar and each of its titles. A docked bar runs along the top of the room, a
+     * strip high, and any other goes where its layout puts it. The titles run along it from a
+     * half padding in, each as wide as title() says.
+     *
+     * @param bar the menu bar placed
+     * @param room the extent of what the bar is drawn into, the canvas
+     * @return where a note after the titles starts
+     **/
+    float bar(component::menu::Bar& bar, const glm::vec2& room) const;
+
+    /**
+     * Where one of a menu bar's open panels hangs from. The panel the bar dropped hangs under
+     * the open title. Each flyout comes out of the right hand edge of the panel before it,
+     * level with the item it came from. panel() then moves it back into the room.
+     *
+     * @param bar the menu bar, placed by bar()
+     * @param depth which open panel, outermost first, below the count of bar.panels()
+     **/
+    glm::vec2 drop(const component::menu::Bar& bar, std::size_t depth) const;
 
     /**
      * Place a menu bar's open panel and its items, hanging from an origin and moved back into

@@ -15,11 +15,13 @@
 #include <api/ui/component/Scrollbar.h>
 #include <api/ui/component/SelectList.h>
 #include <api/ui/component/TabBar.h>
+#include <api/ui/component/TabPage.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/Type.h>
 #include <api/ui/component/menu/Menu.h>
 #include <api/ui/component/menu/Bar.h>
 #include <api/ui/component/menu/Item.h>
+#include <api/ui/paint/Dressing.h>
 #include <api/ui/paint/Emphasis.h>
 #include <api/ui/paint/Text.h>
 #include <api/ui/paint/Type.h>
@@ -30,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -43,6 +46,18 @@
 namespace v3d::ui {
 
 const float Arranger::ruleWidth = 1.0F;
+
+namespace {
+
+/**
+ * How wide a menu bar title's drop mark is, as a share of a line, and the gap before it, as a
+ * share of the padding, after an icon and after a label.
+ **/
+constexpr float dropShare = 0.3F;
+constexpr float dropGapShare = 0.25F;
+constexpr float labelDropGapShare = 0.75F;
+
+};  // namespace
 
 Arranger::Arranger(const paint::Type& body, const style::Resolver& styles) :
     type_(body),
@@ -58,6 +73,9 @@ void Arranger::walk(v3d::render::realtime::canvas::Canvas* canvas, const boost::
         return;
     }
     place(*component, {.position = bounds.position(), .size = bounds.size()});
+    if (component->type() == component::Type::TabBar) {
+        tabs(static_cast<component::TabBar&>(*component));
+    }
 
     if (paint) {
         paint(canvas, component);
@@ -467,6 +485,83 @@ void Arranger::strip(component::Toolbar& bar, const glm::vec2& corner, const glm
         place(*button, {.position = pen, .size = box});
         pen += row ? glm::vec2(box.x, 0.0F) : glm::vec2(0.0F, box.y);
     }
+}
+
+/**
+ **/
+void Arranger::tabs(component::TabBar& bar) const {
+    const paint::Dressing& dress = styles_.resolve(style::Resolver::Class::Tabs, bar.style());
+    const paint::Type strong = type_.in(paint::weight(dress.titleWeight));
+    const std::vector<boost::shared_ptr<component::TabPage>> pages = bar.pages();
+    std::vector<v3d::type::geometry::Bound2D> boxes;
+    boxes.reserve(pages.size());
+    glm::vec2 pen = bar.position();
+    for (const boost::shared_ptr<component::TabPage>& page : pages) {
+        const float width = strong.width(page ? page->label() : std::string_view()) + dress.padding;
+        boxes.push_back(v3d::type::geometry::Bound2D({.position = pen, .size = glm::vec2(width, dress.barHeight)}));
+        pen.x += width;
+    }
+    bar.tabs(boxes);
+}
+
+/**
+ **/
+Arranger::Title Arranger::title(const component::menu::Menu& menu, const std::string& label, float height) const {
+    const paint::Dressing& base = styles_.base();
+    Title title;
+    const bool pictured = menu.image().valid();
+    title.content = pictured ? std::min(base.iconSize, height) : type_.width(label);
+    title.contentAt = base.padding * 0.5F;
+    title.extent = title.content + base.padding;
+    if (menu.drop()) {
+        // a label stands further from its mark than an icon does, since an icon has room drawn
+        // into its own square
+        const float gap = base.padding * (pictured ? dropGapShare : labelDropGapShare);
+        title.mark = base.lineHeight * dropShare;
+        title.markAt = title.contentAt + title.content + gap + (title.mark * 0.5F);
+        title.extent += title.mark + gap;
+    }
+    if (pictured && menu.named()) {
+        title.name = type_.in(paint::weight(base.titleWeight)).width(label);
+        title.extent += title.name + (base.padding * 0.5F);
+        title.nameAt = title.extent - (base.padding * 0.5F) - title.name;
+    }
+    return title;
+}
+
+/**
+ **/
+float Arranger::bar(component::menu::Bar& bar, const glm::vec2& room) const {
+    const paint::Dressing& base = styles_.base();
+    const v3d::type::geometry::Bound2D box = bar.docked() ?
+        v3d::type::geometry::Bound2D({.position = glm::vec2(0.0F, 0.0F), .size = glm::vec2(room.x, base.barHeight)}) :
+        bar.layout().resolve(v3d::type::geometry::Bound2D({.position = glm::vec2(0.0F, 0.0F), .size = room}), glm::vec2(room.x, base.barHeight));
+    place(bar, {.position = box.position(), .size = box.size()});
+
+    float pen = box.position().x + (base.padding * 0.5F);
+    for (std::size_t index = 0; index < bar.count(); index++) {
+        const boost::shared_ptr<component::menu::Menu> menu = bar.menu(index);
+        if (!menu) {
+            continue;
+        }
+        const float extent = title(*menu, bar.label(index), box.size().y).extent;
+        // on the bar rather than on the menu, whose own bounds are the panel it drops
+        bar.place(index, glm::vec2(pen, box.position().y), glm::vec2(extent, box.size().y));
+        pen += extent;
+    }
+    return pen + (base.padding * 0.5F);
+}
+
+/**
+ **/
+glm::vec2 Arranger::drop(const component::menu::Bar& bar, std::size_t depth) const {
+    if (depth == 0) {
+        return glm::vec2(bar.bound(static_cast<std::size_t>(bar.open())).position().x, bar.position().y + bar.size().y);
+    }
+    const boost::shared_ptr<component::menu::Menu>& parent = bar.panels()[depth - 1];
+    const v3d::type::geometry::Bound2D bounds = parent->bound();
+    const boost::shared_ptr<component::menu::Item> item = parent->active();
+    return glm::vec2(bounds.position().x + bounds.size().x, item ? item->position().y : bounds.position().y);
 }
 
 /**

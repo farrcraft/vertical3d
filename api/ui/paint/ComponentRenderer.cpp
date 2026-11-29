@@ -745,37 +745,27 @@ void ComponentRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, cons
     const Dressing& dress = styles_.resolve(style::Resolver::Class::Tabs, bar->style());
     const float height = dress.barHeight;
 
-    const std::vector<boost::shared_ptr<component::TabPage>> pages = bar->pages();
-    std::vector<v3d::type::geometry::Bound2D> boxes;
-    boxes.reserve(pages.size());
-
     // the strip is a recess, reaching down over the seam above the page, and the chosen tab is
     // in the page's colour, so the two read as one surface. The tab is marked as the place
-    // shown, with a line under it, not filled as a toggle that is on would be. Every label is
-    // measured semibold, as the chosen one is set, so choosing a tab moves none of them
+    // shown, with a line under it, not filled as a toggle that is on would be. The tabs are
+    // where the layout pass put them
     canvas->rect(min, glm::vec2(min.x + size.x, min.y + height + Arranger::ruleWidth), dress.tab);
     const paint::Type strong = type_.in(paint::weight(dress.titleWeight));
-    float pen = min.x;
-    for (std::size_t index = 0; index < pages.size(); index++) {
+    const std::vector<boost::shared_ptr<component::TabPage>> pages = bar->pages();
+    const std::vector<v3d::type::geometry::Bound2D>& boxes = bar->tabs();
+    for (std::size_t index = 0; index < std::min(pages.size(), boxes.size()); index++) {
         const std::string label(pages[index]->label());
-        const float width = strong.width(label) + dress.padding;
-        const glm::vec2 corner(pen, min.y);
-        const glm::vec2 extent(width, height);
-        boxes.push_back(v3d::type::geometry::Bound2D({.position = corner, .size = extent}));
-
-        const bool picked = static_cast<int>(index) == bar->selected();
-        const glm::vec2 baseline(corner.x + (dress.padding * 0.5F), corner.y + (height * WIDGET_BASELINE));
-        if (picked) {
+        const glm::vec2 corner = boxes[index].position();
+        const glm::vec2 extent = boxes[index].size();
+        const glm::vec2 baseline(corner.x + (dress.padding * 0.5F), corner.y + (extent.y * WIDGET_BASELINE));
+        if (static_cast<int>(index) == bar->selected()) {
             canvas->rect(corner, corner + extent, dress.panel);
-            canvas->rect(glm::vec2(corner.x, corner.y + height - dress.focusWidth), corner + extent, dress.mark);
+            canvas->rect(glm::vec2(corner.x, corner.y + extent.y - dress.focusWidth), corner + extent, dress.mark);
             strong.draw(canvas, label, baseline, ink(*bar, dress, dress.activeText));
         } else {
             type_.draw(canvas, label, baseline, ink(*bar, dress, dress.text));
         }
-        pen += width;
     }
-    // where each tab ended up, for the cursor to be tested against
-    bar->tabs(boxes);
 
     if (!bar->page()) {
         return;

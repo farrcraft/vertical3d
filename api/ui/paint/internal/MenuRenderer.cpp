@@ -227,16 +227,10 @@ void MenuRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, const boo
         bar->settle(easing_.clock().now);
     }
 
-    // a docked bar runs along the top of the canvas, and any other is where its layout puts it
-    const glm::vec2 room(static_cast<float>(canvas->width()), static_cast<float>(canvas->height()));
-    const v3d::type::geometry::Bound2D box = bar->docked() ?
-        v3d::type::geometry::Bound2D({.position = glm::vec2(0.0F, 0.0F), .size = glm::vec2(room.x, base().barHeight)}) :
-        bar->layout().resolve(v3d::type::geometry::Bound2D({.position = glm::vec2(0.0F, 0.0F), .size = room}),
-            glm::vec2(room.x, base().barHeight));
-    const glm::vec2 corner = box.position();
-    const float width = box.size().x;
-    const float height = box.size().y;
-    Arranger::place(*bar, {.position = corner, .size = box.size()});
+    const float note = arranger_.bar(*bar, glm::vec2(static_cast<float>(canvas->width()), static_cast<float>(canvas->height())));
+    const glm::vec2 corner = bar->position();
+    const float width = bar->size().x;
+    const float height = bar->size().y;
 
     // the strip may be drawn partly through, over a view beneath it, and its titles whole. A
     // strip drawn not at all, over something that is its band, has no rule either
@@ -247,29 +241,18 @@ void MenuRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, const boo
         canvas->rect(corner + glm::vec2(0.0F, height), corner + glm::vec2(width, height + Arranger::ruleWidth), base().border);
     }
 
-    float pen = corner.x + (base().padding * 0.5F);
     for (std::size_t index = 0; index < bar->count(); index++) {
-        pen += title(canvas, *bar, index, glm::vec2(pen, corner.y), height);
+        title(canvas, *bar, index);
     }
     if (!bar->note().empty()) {
-        type_.draw(canvas, bar->note(), glm::vec2(pen + (base().padding * 0.5F), corner.y + (height * WIDGET_BASELINE)), base().secondaryText);
+        type_.draw(canvas, bar->note(), glm::vec2(note, corner.y + (height * WIDGET_BASELINE)), base().secondaryText);
     }
 
     // outermost first, so that a flyout is drawn over the panel it came out of
     const std::vector<boost::shared_ptr<component::menu::Menu>>& panels = bar->panels();
     const boost::shared_ptr<component::menu::Item> captured = bar->capturing();
     for (std::size_t depth = 0; depth < panels.size(); depth++) {
-        glm::vec2 origin;
-        if (depth == 0) {
-            origin = glm::vec2(bar->bound(static_cast<std::size_t>(bar->open())).position().x, corner.y + height);
-        } else {
-            // out of the right hand edge of the parent, level with the item it came from
-            const v3d::type::geometry::Bound2D bounds = panels[depth - 1]->bound();
-            const boost::shared_ptr<component::menu::Item> item = panels[depth - 1]->active();
-            origin = glm::vec2(bounds.position().x + bounds.size().x,
-                item ? item->position().y : bounds.position().y);
-        }
-        panel(canvas, panels[depth], origin, captured.get());
+        panel(canvas, panels[depth], arranger_.drop(*bar, depth), captured.get());
     }
 }
 
@@ -330,45 +313,17 @@ void MenuRenderer::panel(v3d::render::realtime::canvas::Canvas* canvas, const bo
 
 /**
  **/
-float MenuRenderer::gap(const component::menu::Menu& menu) {
-    return menu.image().valid() ? dropGapScale : labelDropGapScale;
-}
-
-/**
- **/
-MenuRenderer::Title MenuRenderer::titled(const component::menu::Menu& menu, const std::string& label, float height) const {
-    Title title;
-    if (menu.image().valid()) {
-        title.content = std::min(base().iconSize, height);
-    } else {
-        title.content = type_.width(label);
-    }
-    title.extent = title.content + base().padding;
-    if (menu.drop()) {
-        title.mark = base().lineHeight * dropScale;
-        title.extent += title.mark + (base().padding * gap(menu));
-    }
-    if (menu.image().valid() && menu.named()) {
-        title.name = type_.in(paint::weight(base().titleWeight)).width(label);
-        title.extent += title.name + (base().padding * 0.5F);
-    }
-    return title;
-}
-
-/**
- **/
-float MenuRenderer::title(v3d::render::realtime::canvas::Canvas* canvas, component::menu::Bar& bar, std::size_t index, const glm::vec2& at,
-    float height) const {
+void MenuRenderer::title(v3d::render::realtime::canvas::Canvas* canvas, const component::menu::Bar& bar, std::size_t index) const {
     const boost::shared_ptr<component::menu::Menu> menu = bar.menu(index);
     if (!menu) {
-        return 0.0F;
+        return;
     }
     const std::string& label = bar.label(index);
-    const Title room = titled(*menu, label, height);
-    const glm::vec2 far(at.x + room.extent, at.y + height);
-
-    // on the bar rather than on the menu, whose own bounds are the panel it drops
-    bar.place(index, at, glm::vec2(room.extent, height));
+    const v3d::type::geometry::Bound2D placed = bar.bound(index);
+    const glm::vec2 at = placed.position();
+    const float height = placed.size().y;
+    const Arranger::Title room = arranger_.title(*menu, label, height);
+    const glm::vec2 far = at + placed.size();
 
     const bool lit = bar.open() == static_cast<int>(index) || bar.hover() == static_cast<int>(index);
     Motion& motion = menu->motion();
@@ -381,7 +336,7 @@ float MenuRenderer::title(v3d::render::realtime::canvas::Canvas* canvas, compone
         canvas->rect(at, far, face);
     }
     const glm::vec4 ink = easing_.toward(&motion.ink, lit ? base().activeText : base().text);
-    const float left = at.x + (base().padding * 0.5F);
+    const float left = at.x + room.contentAt;
     const v3d::ui::Image& picture = menu->image();
     if (picture.valid()) {
         const glm::vec2 corner(left, at.y + ((height - room.content) * 0.5F));
@@ -393,15 +348,12 @@ float MenuRenderer::title(v3d::render::realtime::canvas::Canvas* canvas, compone
     }
     if (menu->drop()) {
         // the mark says less than the title it follows, until the title is under the cursor
-        const float middle = left + room.content + (base().padding * gap(*menu)) + (room.mark * 0.5F);
-        paint::dropMark(canvas, glm::vec2(middle, at.y + (height * 0.5F)), room.mark, lit ? ink : base().secondaryText);
+        paint::dropMark(canvas, glm::vec2(at.x + room.markAt, at.y + (height * 0.5F)), room.mark, lit ? ink : base().secondaryText);
     }
     // a named icon's label follows its drop mark, semibold, as the name of what the menu is for
     if (room.name > 0.0F) {
-        const float start = far.x - (base().padding * 0.5F) - room.name;
-        type_.in(paint::weight(base().titleWeight)).draw(canvas, label, glm::vec2(start, at.y + (height * WIDGET_BASELINE)), ink);
+        type_.in(paint::weight(base().titleWeight)).draw(canvas, label, glm::vec2(at.x + room.nameAt, at.y + (height * WIDGET_BASELINE)), ink);
     }
-    return room.extent;
 }
 
 /**
