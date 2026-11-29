@@ -134,8 +134,23 @@ void Outliner::draw(v3d::ui::Immediate* ui, scene::Scene* scene, std::size_t edi
 
 /**
  **/
-void Outliner::keep(const std::vector<std::size_t>& editors) {
-    std::erase_if(states_, [&](const auto& entry) { return std::ranges::find(editors, entry.first) == editors.end(); });
+void Outliner::source(const boost::shared_ptr<scene::Scene>& scene, const Adding& adding) {
+    source_ = scene;
+    adding_ = adding;
+}
+
+/**
+ **/
+void Outliner::draw(const Drawn& drawn) {
+    if (source_) {
+        draw(drawn.ui, source_.get(), drawn.editor->id, drawn.region, adding_ && adding_());
+    }
+}
+
+/**
+ **/
+void Outliner::forget(std::size_t editor) {
+    states_.erase(editor);
 }
 
 /**

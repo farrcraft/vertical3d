@@ -69,11 +69,6 @@ struct Context final {
     boost::shared_ptr<view::ViewPort> activeView() const;
 
     /**
-     * @return the area a command acts on: the one whose id it carries, or the active area
-     **/
-    std::size_t areaOf(const v3d::event::Event& event) const;
-
-    /**
      * One window's areas: its layout and the views its areas show.
      **/
     struct Areas final {

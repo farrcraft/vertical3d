@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -44,7 +45,7 @@ namespace v3d::editor::control {
  * frame is set, as a manipulator's is. A lens, an emission or a style an edit would make invalid
  * is not written.
  **/
-class PropertiesEditor final {
+class PropertiesEditor final : public Panel {
  public:
     /**
      * The kind of a properties editor.
@@ -93,6 +94,21 @@ class PropertiesEditor final {
      * @param editor the editor's id, which keeps its widgets apart from another's
      **/
     void draw(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::Scene>& scene, std::size_t editor, const glm::vec4& region);
+
+    /**
+     * Show this scene when an editor is drawn into its area. With none, nothing is drawn there.
+     **/
+    void source(const boost::shared_ptr<scene::Scene>& scene);
+
+    /**
+     * Draw one properties editor into the region its area gives it.
+     **/
+    void draw(const Drawn& drawn) override;
+
+    /**
+     * Drop which headings an editor has folded.
+     **/
+    void forget(std::size_t editor) override;
 
  private:
     /**
@@ -196,6 +212,8 @@ class PropertiesEditor final {
     void finish();
 
     boost::shared_ptr<command::Stack> history_;
+    // the scene an editor drawn into its area shows
+    boost::shared_ptr<scene::Scene> source_;
     // the scene last drawn, which a new edit is made in
     boost::shared_ptr<scene::Scene> scene_;
     std::optional<Pending> pending_;

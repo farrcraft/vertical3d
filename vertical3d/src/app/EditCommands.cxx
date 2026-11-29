@@ -53,6 +53,7 @@ void EditCommands::registerCommands(CommandTable* table) const {
     table->script("timeline::auto_key", { { "on", script::Type::Boolean } }, [&context](script::Arguments* arguments) {
         return context.report(context.document->autoKey(arguments->boolean("on", [&context]() { return !context.document->scene()->timeline().autoKey; })));
     });
+    table->check("timeline::auto_key", [&context]() { return context.document->scene()->timeline().autoKey; });
     table->script("edit::hide", { { "items", script::Type::Items } }, [&context](script::Arguments* arguments) {
         return context.report(context.items(arguments, "items", "hide").and_then([&context](const scene::Items& items) {
             return context.document->hide(items);

@@ -81,6 +81,21 @@ void ConsoleEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::
 
 /**
  **/
+void ConsoleEditor::draw(const Drawn& drawn) {
+    draw(drawn.ui, drawn.editor->id, drawn.region);
+}
+
+/**
+ **/
+void ConsoleEditor::forget(std::size_t editor) {
+    states_.erase(editor);
+    if (typing_ == editor) {
+        typing_.reset();
+    }
+}
+
+/**
+ **/
 bool ConsoleEditor::typing() const noexcept {
     return typing_.has_value();
 }

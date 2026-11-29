@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/json.hpp>
@@ -31,6 +32,10 @@ using Ran = std::expected<void, v3d::type::Failure>;
  * hold() or script() reads the editor's state back into the ui after it runs, so a check item
  * shows what the editor holds rather than remembering its own state. A name registered a second
  * time is refused, and kept so that it can be reported once the log exists.
+ *
+ * A command that sets a state the editor holds, such as a tool's mode or a view's shading, is
+ * registered with a check that reads it. A menu item or toolbar button sending the command is
+ * checked while the check is true, and every check is read again after a command runs.
  *
  * A command registered through script() can also be run by a script. However it is run, the
  * journal lists it as the line that runs it again, with every argument it ran with. It returns
@@ -92,6 +97,26 @@ class CommandTable final {
     std::map<std::string, std::vector<script::Parameter>> scripted() const;
 
     /**
+     * Register what says whether a command's state is the one the editor holds.
+     **/
+    void check(const std::string& name, const std::function<bool()>& on);
+
+    /**
+     * What says, for each command of a group whose states one thing holds, whether it is checked.
+     **/
+    using Checks = std::function<std::vector<std::pair<std::string, bool>>()>;
+
+    /**
+     * Register the checks of a group of commands, such as those that set a view's state.
+     **/
+    void checks(const Checks& group);
+
+    /**
+     * @return each command registered with a check, and whether it is checked now
+     **/
+    std::vector<std::pair<std::string, bool>> checked() const;
+
+    /**
      * @return what was run and what was said
      **/
     const boost::shared_ptr<script::Journal>& journal() const noexcept;
@@ -121,6 +146,7 @@ class CommandTable final {
     std::vector<std::string> refused_;
     std::map<std::string, Script> scripts_;
     boost::shared_ptr<script::Journal> journal_;
+    std::vector<Checks> checks_;
 };
 
 };  // namespace v3d::editor::app

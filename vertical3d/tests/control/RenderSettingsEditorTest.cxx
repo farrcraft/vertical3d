@@ -139,6 +139,30 @@ BOOST_AUTO_TEST_CASE(samples_out_of_range_are_refused) {
     BOOST_CHECK(!panel.reported.back().has_value());
 }
 
+/**
+ * A render settings editor that closes while a number is dragged drops the drag, and changes
+ * nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_closed_render_settings_editor_is_forgotten) {
+    Panel panel;
+    const glm::vec2 from = panel.on("Width");
+    panel.frame(Panel::hover(from));
+    v3d::ui::Immediate::Input input = Panel::hover(from);
+    input.down = true;
+    input.pressed = true;
+    panel.frame(input);
+    input = Panel::hover(from + glm::vec2(40.0F, 0.0F));
+    input.down = true;
+    panel.frame(input);
+
+    panel.editor.forget(1);
+    input.down = false;
+    input.released = true;
+    panel.frame(input);
+    BOOST_CHECK_EQUAL(panel.settings().size.x, RenderSettings::DEFAULT_WIDTH);
+    BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

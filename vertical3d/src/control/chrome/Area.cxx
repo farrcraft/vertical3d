@@ -19,13 +19,7 @@
 #include <api/ui/component/menu/Bar.h>
 #include <api/ui/component/menu/Item.h>
 #include <api/ui/component/menu/Menu.h>
-#include <vertical3d/src/control/ConsoleEditor.h>
-#include <vertical3d/src/control/GraphEditor.h>
-#include <vertical3d/src/control/Outliner.h>
-#include <vertical3d/src/control/PropertiesEditor.h>
-#include <vertical3d/src/control/RenderSettingsEditor.h>
-#include <vertical3d/src/control/RenderView.h>
-#include <vertical3d/src/control/TimelineEditor.h>
+#include <vertical3d/src/control/Panels.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -210,8 +204,8 @@ std::string Area::label(const view::AreaLayout::Editor& editor) {
 /**
  **/
 std::string Area::kindLabel(const std::string& kind) {
-    const std::vector<Kind>& each = kinds();
-    const auto found = std::ranges::find(each, kind, &Kind::kind);
+    const std::vector<Panels::Kind>& each = Panels::kinds();
+    const auto found = std::ranges::find(each, kind, &Panels::Kind::kind);
     return found == each.end() ? capital(kind) : found->label;
 }
 
@@ -307,25 +301,9 @@ std::vector<std::pair<std::string, bool>> Area::marks(const view::ViewPort& view
 
 /**
  **/
-const std::vector<Area::Kind>& Area::kinds() {
-    static const std::vector<Kind> each{
-        { .kind = std::string(view::AreaViews::KIND), .label = "Viewport" },
-        { .kind = std::string(Outliner::KIND), .label = "Outliner" },
-        { .kind = std::string(PropertiesEditor::KIND), .label = "Properties" },
-        { .kind = std::string(TimelineEditor::KIND), .label = "Timeline" },
-        { .kind = std::string(GraphEditor::KIND), .label = "Graph Editor" },
-        { .kind = std::string(ConsoleEditor::KIND), .label = "Console" },
-        { .kind = std::string(RenderView::KIND), .label = "Render View" },
-        { .kind = std::string(RenderSettingsEditor::KIND), .label = "Render Settings" },
-    };
-    return each;
-}
-
-/**
- **/
 std::vector<std::pair<std::string, bool>> Area::marks(const view::AreaLayout::Editor& editor) {
     std::vector<std::pair<std::string, bool>> made;
-    for (const Kind& kind : kinds()) {
+    for (const Panels::Kind& kind : Panels::kinds()) {
         made.emplace_back("area::editor::" + kind.kind, kind.kind == editor.kind);
     }
     return made;
@@ -373,7 +351,7 @@ boost::json::object Area::document(const view::AreaViews& views, selection::Sele
         const view::AreaLayout::Area& area = layout.areas()[index];
         const std::size_t id = area.id;
         boost::json::array kinds;
-        for (const Kind& kind : Area::kinds()) {
+        for (const Panels::Kind& kind : Panels::kinds()) {
             kinds.emplace_back(boost::json::object{ { "label", kind.label }, { "type", "radio" }, { "context", CONTEXT },
                 { "command", "editor::" + kind.kind }, { "data", static_cast<std::int64_t>(id) } });
         }
@@ -438,7 +416,7 @@ boost::json::array Area::strip(const view::AreaLayout::Area& area, boost::json::
             { "command", "tab::choose" }, { "data", static_cast<std::int64_t>(editor.id) } });
     }
     boost::json::array adds;
-    for (const Kind& kind : Area::kinds()) {
+    for (const Panels::Kind& kind : Panels::kinds()) {
         adds.emplace_back(item(kind.label, "tab::add::" + kind.kind, id));
     }
     return boost::json::array{

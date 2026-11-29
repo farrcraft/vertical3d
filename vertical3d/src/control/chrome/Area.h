@@ -101,14 +101,6 @@ class Area final {
     };
 
     /**
-     * A kind of editor an area can show, and what the header's Editor menu calls it.
-     **/
-    struct Kind final {
-        std::string kind;
-        std::string label;
-    };
-
-    /**
      * Resolves the images of a component that was just added.
      **/
     typedef std::function<void(const boost::shared_ptr<v3d::ui::Component>& component)> Resolve;
@@ -239,11 +231,6 @@ class Area final {
      *         and what it shows
      **/
     static std::vector<std::pair<std::string, bool>> marks(const view::ViewPort& view);
-
-    /**
-     * @return the kinds of editor an area can be changed to show, in the Editor menu's order
-     **/
-    static const std::vector<Kind>& kinds();
 
     /**
      * @return each kind's command, as "area::editor::" and the kind, and whether it is the kind

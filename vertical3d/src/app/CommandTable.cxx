@@ -132,4 +132,28 @@ const std::vector<std::string>& CommandTable::refused() const noexcept {
     return refused_;
 }
 
+/**
+ **/
+void CommandTable::check(const std::string& name, const std::function<bool()>& on) {
+    checks_.emplace_back([name, on]() { return std::vector<std::pair<std::string, bool>>{ { name, on() } }; });
+}
+
+/**
+ **/
+void CommandTable::checks(const Checks& group) {
+    checks_.push_back(group);
+}
+
+/**
+ **/
+std::vector<std::pair<std::string, bool>> CommandTable::checked() const {
+    std::vector<std::pair<std::string, bool>> made;
+    for (const Checks& group : checks_) {
+        for (std::pair<std::string, bool>& each : group()) {
+            made.push_back(std::move(each));
+        }
+    }
+    return made;
+}
+
 };  // namespace v3d::editor::app

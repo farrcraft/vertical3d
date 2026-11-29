@@ -458,4 +458,24 @@ bool PropertiesEditor::valid(const scene::item::Item& item, const command::Edit:
     return true;
 }
 
+/**
+ **/
+void PropertiesEditor::source(const boost::shared_ptr<scene::Scene>& scene) {
+    source_ = scene;
+}
+
+/**
+ **/
+void PropertiesEditor::draw(const Drawn& drawn) {
+    if (source_) {
+        draw(drawn.ui, source_, drawn.editor->id, drawn.region);
+    }
+}
+
+/**
+ **/
+void PropertiesEditor::forget(std::size_t editor) {
+    folded_.erase(editor);
+}
+
 };  // namespace v3d::editor::control

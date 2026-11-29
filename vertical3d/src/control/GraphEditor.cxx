@@ -696,4 +696,22 @@ void GraphEditor::prune() {
     }
 }
 
+/**
+ **/
+void GraphEditor::navigation(const Navigation& navigation) {
+    navigation_ = navigation;
+}
+
+/**
+ **/
+void GraphEditor::draw(const Drawn& drawn) {
+    draw(drawn.ui, drawn.editor->id, drawn.region, navigation_ ? navigation_() : Navigate::None);
+}
+
+/**
+ **/
+void GraphEditor::forget(std::size_t editor) {
+    states_.erase(editor);
+}
+
 };  // namespace v3d::editor::control

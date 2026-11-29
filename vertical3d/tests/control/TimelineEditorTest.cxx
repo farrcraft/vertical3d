@@ -370,6 +370,30 @@ BOOST_AUTO_TEST_CASE(the_range_is_set_when_its_drag_ends) {
     BOOST_CHECK(panel.reported.back().has_value());
 }
 
+/**
+ * A timeline that closes while its range is dragged drops the drag, and changes nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_closed_timeline_is_forgotten) {
+    Panel panel;
+    const int start = panel.document->scene()->timeline().start;
+    const glm::vec2 from = panel.on("Range");
+    panel.frame(Panel::hover(from));
+    v3d::ui::Immediate::Input input = Panel::hover(from);
+    input.down = true;
+    input.pressed = true;
+    panel.frame(input);
+    input = Panel::hover(from + glm::vec2(30.0F, 0.0F));
+    input.down = true;
+    panel.frame(input);
+
+    panel.editor.forget(1);
+    input.down = false;
+    input.released = true;
+    panel.frame(input);
+    BOOST_CHECK_EQUAL(panel.document->scene()->timeline().start, start);
+    BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

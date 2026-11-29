@@ -90,4 +90,16 @@ void RenderSettingsEditor::apply(const scene::RenderSettings& settings) const {
     }
 }
 
+/**
+ **/
+void RenderSettingsEditor::draw(const Drawn& drawn) {
+    draw(drawn.ui, drawn.editor->id, drawn.region);
+}
+
+/**
+ **/
+void RenderSettingsEditor::forget(std::size_t editor) {
+    states_.erase(editor);
+}
+
 };  // namespace v3d::editor::control

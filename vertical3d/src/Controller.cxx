@@ -304,10 +304,6 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
         logger()->get()->error("The editor has no icon sheet it can read, so its toolbar shows labels");
     }
     renderer_->icons(icons);
-    outliner_.icons([this](const std::string& source) { return renderer_->image(source); });
-    outliner_.eye([this](const boost::shared_ptr<scene::item::Item>& item) {
-        std::ignore = context_.report(item->shown().views ? context_.document->hide({ item }) : context_.document->show({ item }));
-    });
     renderer_->views(context_.views);
     renderer_->scene(context_.document->scene());
     renderer_->transformTool(context_.transformTool);
@@ -335,15 +331,6 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
         [this](const boost::shared_ptr<v3d::ui::Component>& component) { renderer_->resolve(component); });
     uiKeys_ = boost::make_shared<v3d::ui::shell::Keyboard>(vgui, dispatcher(), window());
     uiKeys_->immediate(renderer_->immediate());
-    properties_ = boost::make_shared<control::PropertiesEditor>(context_.document->history());
-    context_.timeline = boost::make_shared<control::TimelineEditor>(context_.document, context_.playback,
-        [this](const document::Outcome& outcome) { std::ignore = context_.report(outcome); });
-    context_.timeline->icons([this](const std::string& source) { return renderer_->image(source); });
-    context_.timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });
-    console_ = boost::make_shared<control::ConsoleEditor>(table_.journal(), [this](const std::string& line) { scripting_.line(line); });
-    graph_ = boost::make_shared<control::GraphEditor>(context_.document, [this](const document::Outcome& outcome) { std::ignore = context_.report(outcome); });
-    renderSettings_ = boost::make_shared<control::RenderSettingsEditor>(context_.document,
-        [this](const document::Outcome& outcome) { std::ignore = context_.report(outcome); });
     renderer_->panels([this](v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas) { drawPanels(layer, canvas); });
     renderer_->opened([this](v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas, std::uint32_t window) {
         drawOpened(layer, canvas, window);
@@ -360,7 +347,39 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
         [this](const std::string& slot, const boost::shared_ptr<v3d::image::Image>& image) { return renderer_->picture(slot, image); });
     rendered_ = boost::make_shared<view::RenderedViews>([this] { return boost::make_shared<render::MoyaDelegate>(logger()); },
         [this](const std::string& view, const boost::shared_ptr<v3d::image::Image>& image) { renderer_->picture(view, image); });
+    buildPanels();
     return findBars(vgui);
+}
+
+/**
+ **/
+void Controller::buildPanels() {
+    const control::GraphEditor::Report report = [this](const document::Outcome& outcome) { std::ignore = context_.report(outcome); };
+    const auto icons = [this](const std::string& source) { return renderer_->image(source); };
+    const boost::shared_ptr<control::Outliner> outliner = boost::make_shared<control::Outliner>();
+    outliner->icons(icons);
+    outliner->eye([this](const boost::shared_ptr<scene::item::Item>& item) {
+        std::ignore = context_.report(item->shown().views ? context_.document->hide({ item }) : context_.document->show({ item }));
+    });
+    outliner->source(context_.document->scene(), [this]() { return context_.selectTool->adding(); });
+    const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(context_.document->history());
+    properties->source(context_.document->scene());
+    context_.timeline = boost::make_shared<control::TimelineEditor>(context_.document, context_.playback, report);
+    context_.timeline->icons(icons);
+    context_.timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });
+    const boost::shared_ptr<control::GraphEditor> graph = boost::make_shared<control::GraphEditor>(context_.document, report);
+    graph->navigation([this]() { return graphNavigation(); });
+    console_ = boost::make_shared<control::ConsoleEditor>(table_.journal(), [this](const std::string& line) { scripting_.line(line); });
+    panels_.add(control::Outliner::KIND, outliner);
+    panels_.add(control::PropertiesEditor::KIND, properties);
+    panels_.add(control::TimelineEditor::KIND, context_.timeline);
+    panels_.add(control::GraphEditor::KIND, graph);
+    panels_.add(control::ConsoleEditor::KIND, console_);
+    panels_.add(control::RenderView::KIND, context_.renderView);
+    panels_.add(control::RenderSettingsEditor::KIND, boost::make_shared<control::RenderSettingsEditor>(context_.document, report));
+    for (const std::string& kind : panels_.missing()) {
+        logger()->get()->error("No panel draws an editor of the kind {}, so an area showing one is empty", kind);
+    }
 }
 
 /**
@@ -534,30 +553,9 @@ void Controller::syncUi() {
         }
     };
 
-    // the View menu marks the active view's state, as each header marks its own view's
-    if (const boost::shared_ptr<view::ViewPort> activeView = context_.activeView()) {
-        for (const auto& [command, on] : control::chrome::Area::marks(*activeView)) {
-            mark(command, on);
-        }
-    }
-
-    for (const auto& [command, on] : control::chrome::Area::marks(context_.selectTool->mask())) {
+    for (const auto& [command, on] : table_.checked()) {
         mark(command, on);
     }
-    const tool::CameraControl::CameraMode latched = context_.cameraTool->latched();
-    mark("camera::truck", latched == tool::CameraControl::CAMERA_MODE_TRUCK);
-    mark("camera::dolly", latched == tool::CameraControl::CAMERA_MODE_DOLLY);
-    mark("camera::zoom", latched == tool::CameraControl::CAMERA_MODE_ZOOM);
-    mark("camera::pan", latched == tool::CameraControl::CAMERA_MODE_PAN);
-    mark("camera::pitch", latched == tool::CameraControl::CAMERA_MODE_PITCH);
-
-    mark("timeline::auto_key", context_.document->scene()->timeline().autoKey);
-
-    const tool::Transform::Mode mode = context_.transformTool->mode();
-    mark("transform::select", mode == tool::Transform::Mode::None);
-    mark("transform::translate", mode == tool::Transform::Mode::Translate);
-    mark("transform::rotate", mode == tool::Transform::Mode::Rotate);
-    mark("transform::scale", mode == tool::Transform::Mode::Scale);
 }
 
 /**
@@ -615,14 +613,12 @@ void Controller::areasChanged() {
  **/
 void Controller::drawPanels(v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas) {
     drawAreas(layer, canvas, *context_.layout, context_.pointer.get(), window() ? window()->id() : 0);
-    // an outliner keeps its folds while any window shows it
-    std::vector<std::size_t> outliners;
-    const auto held = [&outliners](const view::AreaLayout& layout) {
+    // a panel keeps what it holds of an editor while any window's layout holds the editor
+    std::vector<std::size_t> editors;
+    const auto held = [&editors](const view::AreaLayout& layout) {
         for (const view::AreaLayout::Area& area : layout.areas()) {
             for (const view::AreaLayout::Editor& editor : area.editors) {
-                if (editor.kind == control::Outliner::KIND) {
-                    outliners.push_back(editor.id);
-                }
+                editors.push_back(editor.id);
             }
         }
     };
@@ -630,7 +626,7 @@ void Controller::drawPanels(v3d::ui::Immediate* layer, v3d::render::realtime::ca
     for (const Opened& opened : opened_) {
         held(*opened.layout);
     }
-    outliner_.keep(outliners);
+    panels_.hold(editors);
 }
 
 /**
@@ -650,8 +646,6 @@ void Controller::drawAreas(v3d::ui::Immediate* layer, v3d::render::realtime::can
     layer->begin(canvas, input);
     // a panel starts under its area's header, which a tabbed area showing a panel has none of
     const float header = renderer_->barHeight();
-    const control::GraphEditor::Navigate navigate = graphNavigation();
-    control::RenderView::Asked asked = control::RenderView::Asked::Nothing;
     for (const view::AreaLayout::Area& area : layout.areas()) {
         const float top = control::chrome::Area::headed(area) ? header : 0.0F;
         const glm::vec4 region(area.content.x, area.content.y + top, area.content.z, area.content.w - top);
@@ -659,41 +653,12 @@ void Controller::drawAreas(v3d::ui::Immediate* layer, v3d::render::realtime::can
         if (region.z <= 0.0F || region.w <= 0.0F) {
             continue;
         }
-        if (editor.kind == control::Outliner::KIND) {
-            outliner_.draw(layer, context_.document->scene().get(), editor.id, region, context_.selectTool->adding());
-        } else if (editor.kind == control::PropertiesEditor::KIND) {
-            properties_->draw(layer, context_.document->scene(), editor.id, region);
-        } else if (editor.kind == control::TimelineEditor::KIND && context_.timeline) {
-            context_.timeline->draw(layer, editor.id, region);
-        } else if (editor.kind == control::GraphEditor::KIND && graph_) {
-            graph_->draw(layer, editor.id, region, navigate);
-        } else if (editor.kind == control::ConsoleEditor::KIND && console_) {
-            console_->draw(layer, editor.id, region);
-        } else if (editor.kind == control::RenderView::KIND && context_.renderView) {
-            asked = std::max(asked, drawRenderView(layer, layout, editor, region));
-        } else if (editor.kind == control::RenderSettingsEditor::KIND && renderSettings_) {
-            renderSettings_->draw(layer, editor.id, region);
-        }
+        panels_.draw({ .ui = layer, .layout = &layout, .editor = &editor, .region = region });
     }
     layer->end();
-    asked_ = std::max(asked_, asked);
     if (pointer != nullptr) {
         pointer->settle();
     }
-}
-
-/**
- **/
-control::RenderView::Asked Controller::drawRenderView(v3d::ui::Immediate* layer, view::AreaLayout& layout, const view::AreaLayout::Editor& editor,
-    const glm::vec4& region) {
-    // the channel is kept in the editor's state, so a saved workspace keeps it
-    const control::RenderView::Channel was = control::RenderView::channelOf(editor.state);
-    control::RenderView::Channel channel = was;
-    const control::RenderView::Asked asked = context_.renderView->draw(layer, editor.id, region, &channel);
-    if (channel != was) {
-        layout.set(editor.id, control::RenderView::CHANNEL, boost::json::string(control::RenderView::name(channel)));
-    }
-    return asked;
 }
 
 /**
@@ -730,10 +695,13 @@ control::chrome::TopBar::State Controller::topState() const {
  **/
 void Controller::openSearch() {
     std::vector<boost::shared_ptr<v3d::ui::component::menu::Bar>> bars{ menu_ };
-    // an area's commands are on its header, and run from the search they act on the active area
-    const std::size_t active = context_.areaOf(v3d::event::Event());
-    if (active < context_.layout->areas().size()) {
-        const boost::shared_ptr<v3d::ui::Container> area = shell_.ui()->container(control::chrome::Area::name(context_.layout->areas()[active].id));
+    // an area's commands are on its header, and run from the search they act on the area a key
+    // acts on: the active area of the window the keyboard is in
+    const app::Context::Placed at = context_.placeOf(v3d::event::Event());
+    const auto opened = std::ranges::find(opened_, at.layout, &Opened::layout);
+    const boost::shared_ptr<v3d::ui::Interface> ui = opened != opened_.end() ? opened->ui : shell_.ui();
+    if (at.area < at.layout->areas().size()) {
+        const boost::shared_ptr<v3d::ui::Container> area = ui->container(control::chrome::Area::name(at.layout->areas()[at.area].id));
         // a tabbed area's own menu is on its strip, and its header holds only its view's
         for (const char* holding : { "strip-menu", "header" }) {
             const boost::shared_ptr<v3d::ui::component::menu::Bar> bar =
@@ -925,7 +893,7 @@ bool Controller::tick(unsigned int delta) {
         context_.document->tick(delta);
     }
     // a render view's buttons send what the Render menu does, after the frame that drew them
-    const control::RenderView::Asked asked = std::exchange(asked_, control::RenderView::Asked::Nothing);
+    const control::RenderView::Asked asked = context_.renderView ? context_.renderView->asked() : control::RenderView::Asked::Nothing;
     if (asked != control::RenderView::Asked::Nothing) {
         commands().invoke(v3d::event::Event(asked == control::RenderView::Asked::Render ? "render::view" : "render::stop"));
     }

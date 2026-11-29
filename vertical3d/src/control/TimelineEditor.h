@@ -7,6 +7,7 @@
 
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/FrameKey.h>
@@ -49,7 +50,7 @@ namespace v3d::editor::control {
  * a drag moves every chosen key along by whole frames when it is let go. The chosen keys are
  * kept while their items are selected.
  **/
-class TimelineEditor final {
+class TimelineEditor final : public Panel {
  public:
     /**
      * The kind of a timeline editor.
@@ -138,6 +139,16 @@ class TimelineEditor final {
      * @param editor the editor's id, which keeps its fields and its drag apart from another's
      **/
     void draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::vec4& region);
+
+    /**
+     * Draw one timeline into the region its area gives it.
+     **/
+    void draw(const Drawn& drawn) override;
+
+    /**
+     * Drop an editor's range fields and its drag. The chosen keys are every timeline's, and stay.
+     **/
+    void forget(std::size_t editor) override;
 
     /**
      * @return the chosen keys

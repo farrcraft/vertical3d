@@ -304,6 +304,20 @@ BOOST_AUTO_TEST_CASE(a_choice_follows_the_selection) {
     BOOST_CHECK(!panel.editor.chosen());
 }
 
+/**
+ * A graph editor that closes takes its view with it.
+ **/
+BOOST_AUTO_TEST_CASE(a_closed_graph_is_forgotten) {
+    Panel panel;
+    const GraphEditor::View fitted = panel.view();
+    const glm::vec2 middle = (fitted.min + fitted.max) * 0.5F;
+    panel.drag(middle, middle + glm::vec2(100.0F, 0.0F), GraphEditor::Navigate::Pan);
+    BOOST_REQUIRE(panel.editor.view(1));
+
+    panel.editor.forget(1);
+    BOOST_CHECK(!panel.editor.view(1));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

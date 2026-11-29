@@ -58,6 +58,12 @@ ViewCommands::ViewCommands(const Context& context) :
 /**
  **/
 void ViewCommands::registerCommands(CommandTable* table) const {
+    // the View menu checks the active view's state, as each header checks its own view's
+    const Context& context = context_;
+    table->checks([&context]() {
+        const boost::shared_ptr<view::ViewPort> active = context.activeView();
+        return active ? control::chrome::Area::marks(*active) : std::vector<std::pair<std::string, bool>>();
+    });
     // the shading is kept in the editor's state, so a saved layout and the view's tab show it
     for (const view::Shading shading : { view::Shading::Flat, view::Shading::Smooth, view::Shading::Rendered }) {
         display(table, "view::shade::" + std::string(view::name(shading)), [shading](const Context::Placed& at, view::ViewPort* view) {

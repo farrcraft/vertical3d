@@ -150,9 +150,12 @@ The table registers a handler in one of three ways:
   context. `script(name, handler)` registers one that takes nothing. The journal lists every
   run of one, as [Scripting.md](Scripting.md) describes.
 
-A command registered with `press()`, `hold()` or `script()` is followed by `syncUi()`. That
-sets the check marks on menu items and toolbar toggles from the editor's state: the active
-view's show flags, the select mask and the transform mode.
+A command that sets a state the editor holds is registered with a check. `check(name, on)`
+registers one command's, and `checks(group)` a group whose states one thing holds, such as the
+active view's show flags and shading. The part that registers the command registers its check beside
+it. A command registered with `press()`, `hold()` or `script()` is followed by `syncUi()`, which
+reads every check and sets the check marks on the menu items and toolbar toggles that send each
+command.
 
 **How a command arrives.** Three sources produce the same `event::Event`, so all three reach
 the same handler:
@@ -209,7 +212,7 @@ Mouse motion and window resizes reach the editor as `event::kind::MouseMotion` a
    class of its own.
 3. Bind it in `data/mappings.json`, add it to a menu or toolbar in `data/vgui.json`, or both,
    with the same context and name. A command on a menu can be searched for.
-4. If it describes on/off state, mark it in `syncUi()`.
+4. If it sets a state the editor holds, register its check beside it.
 
 Playback, the Render menu and the mouse each have a controller: `Playback` and `RenderView` in
 `src/control/`, and `Pointer` in `src/control/chrome/`. A command for one of them calls it.
@@ -220,12 +223,12 @@ F3 (`search::open`) puts up a panel over the views: a field the query is typed i
 of the commands that match it. `CommandSearch` in `src/control/` drives the `search` container
 of `data/vgui.json`.
 
-- **What it searches.** Every item of the editor's menu bar and of the active area's header that
-  sends a command, under its menu path, such as `Create > Poly > Cube`. A command on two menus
-  with the same data is listed once, from the menu bar. Items that send one command with different
-  data, such as the View menu's scene cameras, are each listed. A held command, such as a camera
-  move's modifier, and a dialog's own buttons are on no menu and are not searched. Each row ends
-  with the command's shortcut, the one its menu item shows.
+- **What it searches.** Every item of the editor's menu bar, and of the header of the area a key
+  acts on, that sends a command, under its menu path, such as `Create > Poly > Cube`. A command
+  on two menus with the same data is listed once, from the menu bar. Items that send one
+  command with different data, such as the View menu's scene cameras, are each listed. A held
+  command, such as a camera move's modifier, and a dialog's own buttons are on no menu and are
+  not searched. Each row ends with the command's shortcut, the one its menu item shows.
 - **Matching.** The query is words, matched without regard to case, and each has to be in the
   path. Commands whose own label begins with the first word come first, then those where every
   word begins a word of the path, then the rest, each in menu order. An empty query lists every
@@ -235,7 +238,8 @@ of `data/vgui.json`.
   command (`search::run`). Escape takes it down and runs nothing.
 
 A command run from the search carries its menu item's data, as a click on the item would. The
-only area header searched is the active area's, so an area's command acts on the active area.
+only area header searched is that of the area a key acts on: the active area of the window the
+keyboard is in. An area's command found there acts on that area.
 
 ## Tools
 

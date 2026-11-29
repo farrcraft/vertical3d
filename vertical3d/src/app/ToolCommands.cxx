@@ -9,6 +9,9 @@
 #include <api/event/State.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/control/chrome/Area.h>
+#include <vertical3d/src/tool/CameraControl.h>
+#include <vertical3d/src/tool/Transform.h>
 
 #include <string>
 
@@ -31,16 +34,22 @@ void ToolCommands::registerCommands(CommandTable* table) const {
             return {};
         });
     }
+    table->checks([this]() { return control::chrome::Area::marks(context_.selectTool->mask()); });
 
     // the View > Navigate menu latches a move, so a drag with no modifier drives the
     // camera until the move is chosen again or a transform mode is
     for (const char* move : { "truck", "dolly", "zoom", "pan", "pitch" }) {
         table->press(std::string("camera::") + move, [this, move]() { context_.cameraTool->latch(move); });
+        table->check(std::string("camera::") + move, [this, move]() { return context_.cameraTool->latched() == tool::CameraControl::named(move); });
     }
     for (const char* mode : { "select", "translate", "rotate", "scale" }) {
         table->script(std::string("transform::") + mode, [this, mode]() -> Ran {
             transformMode(mode);
             return {};
+        });
+        table->check(std::string("transform::") + mode, [this, mode]() {
+            tool::Transform::Mode named = tool::Transform::Mode::None;
+            return tool::transformMode(mode, &named) && context_.transformTool->mode() == named;
         });
     }
 

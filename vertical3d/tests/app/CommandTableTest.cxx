@@ -26,6 +26,7 @@
 #include <optional>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -182,6 +183,38 @@ BOOST_FIXTURE_TEST_CASE(a_second_script_of_a_name_is_refused, Table) {
     BOOST_CHECK(table.run("edit::undo", {}));
     BOOST_CHECK_EQUAL(first, 1);
     BOOST_CHECK(!table.scripted().contains("edit::redo"));
+}
+
+/**
+ * Each check is read when the checks are asked for, so it says what the editor holds then, and a
+ * group's checks come in the group's order.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_check_reads_the_state_it_names, Table) {
+    bool on = false;
+    table.check("view::show::grid", [&on]() { return on; });
+    table.checks([&on]() { return std::vector<std::pair<std::string, bool>>{ { "transform::select", !on }, { "transform::scale", on } }; });
+    BOOST_CHECK(table.checked() == (std::vector<std::pair<std::string, bool>>{ { "view::show::grid", false }, { "transform::select", true },
+        { "transform::scale", false } }));
+    on = true;
+    BOOST_CHECK(table.checked() == (std::vector<std::pair<std::string, bool>>{ { "view::show::grid", true }, { "transform::select", false },
+        { "transform::scale", true } }));
+}
+
+/**
+ * Auto key is checked while the document keys as it changes.
+ **/
+BOOST_FIXTURE_TEST_CASE(auto_key_is_checked_while_it_is_on, Edits) {
+    const auto checked = [this]() {
+        for (const auto& [command, on] : table.checked()) {
+            if (command == "timeline::auto_key") {
+                return std::optional<bool>(on);
+            }
+        }
+        return std::optional<bool>();
+    };
+    BOOST_CHECK(checked() == std::optional<bool>(context.document->scene()->timeline().autoKey));
+    BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::auto_key")));
+    BOOST_CHECK(checked() == std::optional<bool>(context.document->scene()->timeline().autoKey));
 }
 
 /**

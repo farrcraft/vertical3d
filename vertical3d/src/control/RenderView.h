@@ -10,6 +10,7 @@
 #include <api/type/camera/Profile.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Delegate.h>
@@ -53,7 +54,7 @@ namespace v3d::editor::control {
  * than one every LEAST_INTERVAL seconds. Pictures are denoised, and show the albedo and the
  * normal, only while a view shows that channel.
  **/
-class RenderView final {
+class RenderView final : public Panel {
  public:
     /**
      * The kind of a render view.
@@ -136,6 +137,24 @@ class RenderView final {
     Asked draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::vec4& region, Channel* channel);
 
     /**
+     * Draw one render view into the region its area gives it, in the channel its editor's state
+     * names. The channel its first row chooses is kept in that state, so a saved workspace keeps
+     * it. What a click on its buttons asks for is held until asked() takes it.
+     **/
+    void draw(const Drawn& drawn) override;
+
+    /**
+     * A render view keeps nothing of an editor but its state, which closes with it.
+     **/
+    void forget(std::size_t editor) override;
+
+    /**
+     * @return what a click on any render view's buttons asked for since the last call: a stop
+     *         over a render when both were asked. Taking it leaves nothing asked
+     **/
+    Asked asked();
+
+    /**
      * @return a channel's name in an editor's state: `beauty`, `denoised`, `albedo` or `normal`
      **/
     static std::string_view name(Channel channel);
@@ -189,6 +208,8 @@ class RenderView final {
     std::vector<Channel> shown_;
     double frame_;
     std::optional<render::Delegate::Showing> showing_;
+    // what the buttons drawn into an area asked for, which asked() takes
+    Asked asked_ = Asked::Nothing;
 };
 
 };  // namespace v3d::editor::control

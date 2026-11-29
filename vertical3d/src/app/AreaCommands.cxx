@@ -11,7 +11,7 @@
 #include <api/event/State.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
-#include <vertical3d/src/control/chrome/Area.h>
+#include <vertical3d/src/control/Panels.h>
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
 
@@ -93,7 +93,7 @@ void AreaCommands::registerTabs(CommandTable* table) const {
         const std::optional<std::string> camera = v3d::asset::readString(shown.state, "camera");
         at.layout->add(at.area, boost::json::object{ { "kind", view::AreaViews::KIND }, { "camera", camera.value_or("Perspective") } });
     });
-    for (const control::chrome::Area::Kind& kind : control::chrome::Area::kinds()) {
+    for (const control::Panels::Kind& kind : control::Panels::kinds()) {
         const std::string named = kind.kind;
         // the + on a tabbed area's strip adds a tab of each kind. A viewport starts from the
         // perspective view

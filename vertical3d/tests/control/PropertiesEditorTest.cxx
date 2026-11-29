@@ -498,6 +498,25 @@ BOOST_FIXTURE_TEST_CASE(shown_in_renders_is_one_change, Panel) {
     BOOST_CHECK(cube->shown().renders);
 }
 
+/**
+ * A properties editor that closes takes its folds with it.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_closed_properties_editor_is_forgotten, Panel) {
+    camera->selected(true);
+    frame({});
+    const std::optional<glm::vec2> heading = at("Transform");
+    BOOST_REQUIRE(heading);
+    frame(input(*heading, false, false, false));
+    frame(input(*heading, true, true, false));
+    frame(input(*heading, false, false, true));
+    frame({});
+    BOOST_REQUIRE(!wrote("Translation"));
+
+    editor.forget(1);
+    frame({});
+    BOOST_CHECK(wrote("Translation"));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

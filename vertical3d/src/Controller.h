@@ -30,7 +30,7 @@
 #include <vertical3d/src/control/CommandSearch.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
 #include <vertical3d/src/control/GraphEditor.h>
-#include <vertical3d/src/control/Outliner.h>
+#include <vertical3d/src/control/Panels.h>
 #include <vertical3d/src/control/PropertiesEditor.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
@@ -212,6 +212,12 @@ class Controller final : public v3d::engine::Engine {
     [[nodiscard]] std::expected<void, v3d::type::Failure> buildUi();
 
     /**
+     * Make the panel of each kind of editor an area can show but a viewport, and give it to
+     * the table of panels.
+     **/
+    void buildPanels();
+
+    /**
      * Make the pointer, which routes the mouse to the ui, the tabs, a view's gizmo or the tools.
      **/
     void buildPointer(const boost::shared_ptr<v3d::ui::Interface>& vgui);
@@ -329,15 +335,6 @@ class Controller final : public v3d::engine::Engine {
         control::chrome::Pointer* pointer, std::uint32_t window);
 
     /**
-     * Draw a render view in the channel its editor's state names, and keep the channel its first
-     * row chooses in that state.
-     *
-     * @return what a click on its buttons asked for
-     **/
-    control::RenderView::Asked drawRenderView(v3d::ui::Immediate* layer, view::AreaLayout& layout, const view::AreaLayout::Editor& editor,
-        const glm::vec4& region);
-
-    /**
      * Lay out each opened window's areas in it, and build their headers again where they
      * changed.
      **/
@@ -427,16 +424,12 @@ class Controller final : public v3d::engine::Engine {
     // each area's header and tabs
     boost::shared_ptr<control::chrome::Area> chrome_;
     boost::shared_ptr<control::CommandSearch> search_;
-    control::Outliner outliner_;
-    boost::shared_ptr<control::PropertiesEditor> properties_;
-    // every graph editor, which share the chosen key
-    boost::shared_ptr<control::GraphEditor> graph_;
+    // the panel that draws each kind of editor but a viewport
+    control::Panels panels_;
+    // every console, whose line takes the up and down arrows while it holds the keyboard
     boost::shared_ptr<control::ConsoleEditor> console_;
-    boost::shared_ptr<control::RenderSettingsEditor> renderSettings_;
     // the render session of each view in rendered shading
     boost::shared_ptr<view::RenderedViews> rendered_;
-    // what a render view's buttons asked for in the last frame drawn
-    control::RenderView::Asked asked_ = control::RenderView::Asked::Nothing;
 
     /**
      * A window the editor opened beside its own: its ui, its areas and their headers, and the

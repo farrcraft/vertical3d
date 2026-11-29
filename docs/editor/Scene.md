@@ -762,8 +762,20 @@ Background: [ADR-0156](../adr/ui/0156-ui-each-window-has-a-retained-interface-of
 An area can show an editor other than a viewport. Such an editor is a panel, drawn with the
 immediate layer from the scene every frame, under the area's header, so what it shows is never
 stale. The header, the tabs and a panel's menus are retained, as every area's are.
-[api/ui/ImmediateMode.md](../api/ui/ImmediateMode.md) describes the layer, and
-`Controller::drawPanels()` draws each panel.
+[api/ui/ImmediateMode.md](../api/ui/ImmediateMode.md) describes the layer.
+
+- **One table holds the kinds.** `control::Panels::kinds()` lists every kind of editor an area
+  can show, with what the Editor menu calls it, in the menu's order. The Editor menu, the + on a
+  tabbed area's strip and the `area::editor::` and `area::tab::add::` commands all read it, so
+  the commands exist before any panel is made.
+- **Each panel is a `control::Panel`.** One panel draws every editor of its kind, through
+  `draw()`, and keeps what it holds of each by the editor's id. The editor gives each kind but a
+  viewport its panel at start, and logs a kind left without one, whose editors then draw nothing.
+- **A closed editor is forgotten.** Each frame the table is given every editor the windows'
+  layouts hold, and each panel's `forget()` drops what it held of one that has gone. An editor in
+  a tab that is not chosen is still held, and keeps its state.
+- **A new kind** is a class that implements `Panel`, a row in `kinds()`, and the line that gives
+  the table its panel.
 
 - A panel fills its area in the theme's `panel`, and the frame's corners and lines are drawn
   over it.

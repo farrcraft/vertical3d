@@ -329,6 +329,55 @@ BOOST_AUTO_TEST_CASE(a_stop_cancels_the_render) {
     BOOST_CHECK_EQUAL(view.delegate->cancelled, 1);
 }
 
+/**
+ * A render view drawn into its area shows the channel its editor's state names, keeps the one
+ * chosen in that state, and holds what its buttons asked for until it is taken.
+ **/
+BOOST_AUTO_TEST_CASE(a_render_view_in_an_area_keeps_its_channel) {
+    View view;
+    v3d::editor::view::AreaLayout layout;
+    BOOST_REQUIRE(layout.load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view", "channel": "normal"}]}})").as_object()));
+    const std::size_t editor = layout.areas()[0].editor().id;
+    const auto frame = [&](const v3d::ui::Immediate::Input& input) {
+        view.written.clear();
+        view.layer.begin(&view.canvas, input);
+        view.view.draw({ .ui = &view.layer, .layout = &layout, .editor = &layout.areas()[0].editor(),
+            .region = glm::vec4(0.0F, 0.0F, 600.0F, 400.0F) });
+        view.layer.end();
+    };
+    const auto click = [&](const std::string& label) {
+        std::optional<glm::vec2> at;
+        for (const v3d::ui::typeset::Written& each : view.written) {
+            if (each.text == label) {
+                at = each.pen + glm::vec2(2.0F, 2.0F);
+            }
+        }
+        BOOST_REQUIRE(at);
+        const glm::vec2 point = at.value_or(glm::vec2(0.0F));
+        frame(View::hover(point));
+        v3d::ui::Immediate::Input input = View::hover(point);
+        input.down = true;
+        input.pressed = true;
+        frame(input);
+        input = View::hover(point);
+        input.released = true;
+        frame(input);
+        frame(View::hover(point));
+    };
+    frame(View::hover(glm::vec2(690.0F, 490.0F)));
+    BOOST_CHECK(view.wrote("Normal"));
+
+    click("Channel");
+    click("Albedo");
+    BOOST_CHECK(RenderView::channelOf(layout.areas()[0].editor().state) == RenderView::Channel::Albedo);
+    BOOST_CHECK_EQUAL(layout.areas()[0].editor().id, editor);
+
+    BOOST_CHECK(view.view.asked() == RenderView::Asked::Nothing);
+    click("Render");
+    BOOST_CHECK(view.view.asked() == RenderView::Asked::Render);
+    BOOST_CHECK(view.view.asked() == RenderView::Asked::Nothing);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

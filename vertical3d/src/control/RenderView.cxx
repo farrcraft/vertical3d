@@ -222,4 +222,26 @@ void RenderView::sync() {
     }
 }
 
+/**
+ **/
+void RenderView::draw(const Drawn& drawn) {
+    const Channel was = channelOf(drawn.editor->state);
+    Channel channel = was;
+    asked_ = std::max(asked_, draw(drawn.ui, drawn.editor->id, drawn.region, &channel));
+    if (channel != was && drawn.layout != nullptr) {
+        drawn.layout->set(drawn.editor->id, CHANNEL, boost::json::string(name(channel)));
+    }
+}
+
+/**
+ **/
+void RenderView::forget(std::size_t /*editor*/) {
+}
+
+/**
+ **/
+RenderView::Asked RenderView::asked() {
+    return std::exchange(asked_, Asked::Nothing);
+}
+
 };  // namespace v3d::editor::control

@@ -479,4 +479,16 @@ void TimelineEditor::prune() {
     });
 }
 
+/**
+ **/
+void TimelineEditor::draw(const Drawn& drawn) {
+    draw(drawn.ui, drawn.editor->id, drawn.region);
+}
+
+/**
+ **/
+void TimelineEditor::forget(std::size_t editor) {
+    states_.erase(editor);
+}
+
 };  // namespace v3d::editor::control

@@ -43,6 +43,7 @@ v3d_add_test(vertical3d
 	"control/DividerHintTest.cxx"
 	"control/NoticesTest.cxx"
 	"control/OutlinerTest.cxx"
+	"control/PanelsTest.cxx"
 	"control/PropertiesEditorTest.cxx"
 	"control/TimelineEditorTest.cxx"
 	"control/GraphEditorTest.cxx"

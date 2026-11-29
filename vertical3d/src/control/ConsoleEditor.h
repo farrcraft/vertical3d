@@ -7,6 +7,7 @@
 
 #include <api/ui/Immediate.h>
 #include <api/ui/paint/Dressing.h>
+#include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/script/Journal.h>
 
 #include <cstddef>
@@ -36,7 +37,7 @@ namespace v3d::editor::control {
  * through the lines run before, and back to the line being written. Every console in the
  * editor shares those lines, and each keeps its own line being written.
  **/
-class ConsoleEditor final {
+class ConsoleEditor final : public Panel {
  public:
     /**
      * The kind of a console.
@@ -55,6 +56,16 @@ class ConsoleEditor final {
      * @param editor the console's id, which keeps its own line and scroll
      **/
     void draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::vec4& region);
+
+    /**
+     * Draw one console into the region its area gives it.
+     **/
+    void draw(const Drawn& drawn) override;
+
+    /**
+     * Drop a console's line and scroll, and its hold on the keyboard.
+     **/
+    void forget(std::size_t editor) override;
 
     /**
      * @return whether a console's line holds the keyboard, as it was last drawn

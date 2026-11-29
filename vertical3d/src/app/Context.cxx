@@ -71,16 +71,6 @@ boost::shared_ptr<view::ViewPort> Context::activeView() const {
 
 /**
  **/
-std::size_t Context::areaOf(const v3d::event::Event& event) const {
-    const boost::optional<v3d::event::EventData> data = event.data();
-    if (data && std::holds_alternative<int>(*data)) {
-        return layout->find(static_cast<std::size_t>(std::get<int>(*data)));
-    }
-    return pointer ? pointer->activeArea() : layout->areas().size();
-}
-
-/**
- **/
 Context::Placed Context::placeOf(const v3d::event::Event& event) const {
     const boost::optional<v3d::event::EventData> data = event.data();
     if (data && std::holds_alternative<int>(*data)) {

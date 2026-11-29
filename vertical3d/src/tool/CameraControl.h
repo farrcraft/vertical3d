@@ -76,6 +76,12 @@ class CameraControl final : public Tool {
      * @return the move latched, which is CAMERA_MODE_NONE when there is none
      **/
     CameraMode latched() const noexcept;
+
+    /**
+     * @return the move a command names, such as "truck", or CAMERA_MODE_NONE for a name that
+     *         is no move
+     **/
+    static CameraMode named(const std::string& name);
     void motion(const glm::vec2& position) override;
     void button(unsigned int button, bool pressed, const glm::vec2& position) override;
 
@@ -147,9 +153,6 @@ class CameraControl final : public Tool {
      * How far a pitch turns the camera, in radians for each pixel of the drag.
      **/
     static constexpr float pitchFactor = 0.005F;
-
-    /** The move a command names, or none. **/
-    static CameraMode named(const std::string& name);
 
     /**
      * Where the cursor is within the view. The arcball and the deltas are measured from
