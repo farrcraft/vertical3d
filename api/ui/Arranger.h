@@ -228,7 +228,7 @@ class Arranger final {
      * @param bar the menu bar, placed by bar()
      * @param depth which open panel, outermost first, below the count of bar.panels()
      **/
-    glm::vec2 drop(const component::menu::Bar& bar, std::size_t depth) const;
+    static glm::vec2 drop(const component::menu::Bar& bar, std::size_t depth);
 
     /**
      * Place a menu bar's open panel and its items, hanging from an origin and moved back into

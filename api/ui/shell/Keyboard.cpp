@@ -55,7 +55,7 @@ void Keyboard::immediate(Immediate* layer) {
 
 /**
  **/
-void Keyboard::typed(bool) {
+void Keyboard::typed(bool /*typing*/) {
     follow(ui_ ? ui_->focused() : boost::shared_ptr<Component>());
 }
 

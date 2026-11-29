@@ -554,7 +554,7 @@ float Arranger::bar(component::menu::Bar& bar, const glm::vec2& room) const {
 
 /**
  **/
-glm::vec2 Arranger::drop(const component::menu::Bar& bar, std::size_t depth) const {
+glm::vec2 Arranger::drop(const component::menu::Bar& bar, std::size_t depth) {
     if (depth == 0) {
         return glm::vec2(bar.bound(static_cast<std::size_t>(bar.open())).position().x, bar.position().y + bar.size().y);
     }

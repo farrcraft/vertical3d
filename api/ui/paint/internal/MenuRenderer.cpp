@@ -252,7 +252,7 @@ void MenuRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, const boo
     const std::vector<boost::shared_ptr<component::menu::Menu>>& panels = bar->panels();
     const boost::shared_ptr<component::menu::Item> captured = bar->capturing();
     for (std::size_t depth = 0; depth < panels.size(); depth++) {
-        panel(canvas, panels[depth], arranger_.drop(*bar, depth), captured.get());
+        panel(canvas, panels[depth], Arranger::drop(*bar, depth), captured.get());
     }
 }
 

@@ -10,6 +10,8 @@
 #include "Shadow.h"
 
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/ui/input/LineEdit.h>
+#include <api/ui/paint/Dressing.h>
 #include <api/ui/paint/Text.h>
 #include <api/ui/paint/Type.h>
 
