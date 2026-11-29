@@ -14,6 +14,8 @@ itself, records itself in the history, and returns an `Outcome`. That is a `std:
 `Done`, which holds the message to show and whether undo takes the change back, or of the
 `type::Failure` whose reason says why it refused. An operation that cannot run changes nothing
 and records nothing.
+A message counts things through `document::counted()`, which writes the word singular for
+one: `1 item`, `3 keys`. The status bar counts the same way.
 
 - **What an operation acts on is in its arguments or its name.** `group(items)` and
   `key(items, frame)` take the items. `createCamera(at, projection)` takes the view's camera
@@ -60,7 +62,10 @@ The rules:
 
 - **The first do goes through `redo()`** where the change is not interactive.
   `Document::create()` builds a `command::Create`, calls `redo()` to add the item, and then pushes
-  it. Creating and redoing use the same code. A `command::Create` takes an item of any kind.
+  it. Creating and redoing use the same code. A `command::Create` takes an item of any kind. Every
+  operation but a modelling one does the change and records it through `Document::commit()`. A
+  modelling operation has changed the mesh by the time it hands back its command, and
+  `Document::record()` only pushes it.
 - **A command puts back what a removal takes.** Removing an item takes its links and its curves
   with it. A `command::Import` therefore holds the imported items' parents and curves, and sets
   them again each time it is redone. Undoing it removes the items at the top of the import,

@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace v3d::editor::selection {
@@ -47,8 +48,21 @@ bool selectsItems(SelectMask mask);
 bool takes(SelectMask mask, scene::item::Item::Kind kind);
 
 /**
- * @param name one of "object", "vertex", "edge", "face", "mesh", "light", "camera", "curve" or
- *        "handle"
+ * A mask and the name the commands, the menus and scripts call it by.
+ **/
+struct NamedMask final {
+    SelectMask mask;
+    const char* name;
+};
+
+/**
+ * @return every mask with its name, those selecting whole items first, in the order a menu
+ *         lists them
+ **/
+std::span<const NamedMask> selectMasks();
+
+/**
+ * @param name the name selectMaskName() gives one of the masks
  * @param mask set to the mask named, and untouched if the name is not one of them
  * @return whether the name named a mask
  **/

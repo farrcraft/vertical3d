@@ -16,6 +16,7 @@
 #include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
+#include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/Evaluation.h>
@@ -309,7 +310,7 @@ void PropertiesEditor::keys(v3d::ui::Immediate* ui, const scene::Scene& scene, c
     for (const auto& [path, curve] : curves) {
         const Field named = field(path);
         const std::size_t count = curve.keys().size();
-        ui->text(named.group + " " + named.label + "  " + std::to_string(count) + (count == 1 ? " key" : " keys"));
+        ui->text(named.group + " " + named.label + "  " + document::counted(count, "key", "keys"));
     }
 }
 

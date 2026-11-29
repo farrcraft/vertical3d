@@ -5,9 +5,6 @@
 
 #pragma once
 
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
-#include <api/curve/Curves.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -125,18 +122,6 @@ class Select final : public Tool {
     std::optional<Band> band() const;
 
  private:
-    /**
-     * Whether the mesh holds the component a hit names.
-     **/
-    static bool holds(const v3d::brep::BRep& mesh, scene::item::Component kind, v3d::brep::Index index);
-    /**
-     * Whether the curves hold the component a hit names.
-     **/
-    static bool holds(const v3d::curve::Curves& curves, scene::item::Component kind, v3d::brep::Index index);
-    /**
-     * Whether the item holds the component a hit names. Only a mesh and a curve have components.
-     **/
-    static bool holds(const boost::shared_ptr<scene::item::Item>& item, scene::item::Component kind, v3d::brep::Index index);
     /**
      * Whether the component a hit names is selected. A component that is not there is not.
      **/

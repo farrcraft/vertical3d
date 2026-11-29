@@ -49,7 +49,9 @@ Rules the picker follows:
 **Select masks.** `SelectMask` is one of Object, Mesh, Light, Camera, Curve, Vertex, Edge, Face
 or Handle, and `tool::Select` holds it. Keys 5 to 8 set Object, Vertex, Edge and Face, and the
 Select menu and each viewport header's mask menu set all nine. Changing the mask
-clears the component selection.
+clears the component selection. `selectMasks()` lists the nine in the menus' order, those that
+select whole items first, and each mask's name is in that one table. The `select::mask::`
+commands, the menus and scripts all read it.
 
 - **Object, Mesh, Light, Camera and Curve select whole items.** Object takes every kind, and each
   of the others takes only its own kind. A mask that does not take a kind never hits it, so a light
@@ -158,6 +160,10 @@ item it holds the numbers of its selected control points and handles. Neither `a
   handle and one more for its right, and only those of a Bezier point name a handle.
   `CurveParts.h` converts between a number and the curve and point it names. Adding or removing
   a curve renumbers the parts of every curve after it.
+- **Which parts an item has is one rule**, in `scene/item/Parts.h`. A mesh has vertices, edges
+  and faces. A curve has control points, and has handles only when one of its curves is a Bezier
+  curve. `holds()` says whether a part of an index is there, and `hasKind()` whether the item
+  has that kind of part at all. A click and a script both ask it.
 
 - **The selection belongs to the item, not the mesh.** Two items that show one `BRep` select its
   parts apart.

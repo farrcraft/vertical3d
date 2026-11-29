@@ -97,11 +97,13 @@ std::string Area::capital(const std::string& kind) {
  **/
 boost::json::object Area::maskMenu(selection::SelectMask mask, std::size_t area) {
     boost::json::array items;
-    for (const Masked& each : MASKS) {
-        if (each.rule) {
+    // a separator parts the masks that select whole items from those that select their parts
+    const std::span<const selection::NamedMask> masks = selection::selectMasks();
+    for (std::size_t each = 0; each < masks.size(); ++each) {
+        if (each > 0 && selectsItems(masks[each].mask) != selectsItems(masks[each - 1].mask)) {
             items.emplace_back(boost::json::object{ { "type", "separator" } });
         }
-        const std::string name = selectMaskName(each.mask);
+        const std::string name = masks[each].name;
         items.emplace_back(boost::json::object{ { "label", capital(name) }, { "type", "radio" }, { "context", "select" },
             { "command", "mask::" + name }, { "data", static_cast<std::int64_t>(area) } });
     }
@@ -313,8 +315,8 @@ std::vector<std::pair<std::string, bool>> Area::marks(const view::AreaLayout::Ed
  **/
 std::vector<std::pair<std::string, bool>> Area::marks(selection::SelectMask mask) {
     std::vector<std::pair<std::string, bool>> made;
-    for (const Masked& each : MASKS) {
-        made.emplace_back(std::string("select::mask::") + selectMaskName(each.mask), each.mask == mask);
+    for (const selection::NamedMask& each : selection::selectMasks()) {
+        made.emplace_back(std::string("select::mask::") + each.name, each.mask == mask);
     }
     return made;
 }

@@ -78,11 +78,20 @@ std::vector<std::string> selectedParts(const scene::Scene& scene, const scene::I
 std::optional<std::string> resolve(const scene::Scene& scene, const std::vector<std::string>& names, scene::Items* items);
 
 /**
+ * Say why one of the parts a script named cannot be selected. Its text may not be in the form,
+ * or it names another kind of part. There may be no such item, the item may have no parts of
+ * that kind, or no part of that index.
+ * @param kind the one kind of part the script may name
+ * @return the reason, or nothing when every part can be selected
+ **/
+std::optional<std::string> refusal(const scene::Scene& scene, const std::vector<std::string>& parts, scene::item::Component kind);
+
+/**
  * Select the parts a script named, and nothing else of any item. Nothing changes when one
  * cannot be selected.
- * @return why one could not be selected: its text is not in the form, there is no such item,
- *         the item has no parts of that kind, or no part of that index
+ * @param kind the one kind of part the script may name
+ * @return why one could not be selected, as refusal() says, or nothing when every one was
  **/
-std::optional<std::string> select(scene::Scene* scene, const std::vector<std::string>& parts);
+std::optional<std::string> select(scene::Scene* scene, const std::vector<std::string>& parts, scene::item::Component kind);
 
 };  // namespace v3d::editor::script

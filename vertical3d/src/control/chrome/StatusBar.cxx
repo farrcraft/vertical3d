@@ -14,6 +14,7 @@
 #include <api/ui/paint/Type.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
+#include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -70,12 +71,6 @@ std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera
 
 /**
  **/
-std::string StatusBar::count(std::size_t number, const std::string& one, const std::string& many) {
-    return std::to_string(number) + " " + (number == 1 ? one : many);
-}
-
-/**
- **/
 std::string StatusBar::selection(const scene::Scene& scene, selection::SelectMask mask) {
     const std::optional<scene::item::Component> kind = componentOf(mask);
     if (!kind) {
@@ -90,15 +85,15 @@ std::string StatusBar::selection(const scene::Scene& scene, selection::SelectMas
     }
     switch (*kind) {
         case scene::item::Component::Vertex:
-            return count(number, "vertex", "vertices");
+            return document::counted(number, "vertex", "vertices");
         case scene::item::Component::Edge:
-            return count(number, "edge", "edges");
+            return document::counted(number, "edge", "edges");
         case scene::item::Component::Face:
-            return count(number, "face", "faces");
+            return document::counted(number, "face", "faces");
         case scene::item::Component::Handle:
             break;
     }
-    return count(number, "handle", "handles");
+    return document::counted(number, "handle", "handles");
 }
 
 /**
@@ -125,7 +120,7 @@ std::string StatusBar::items(const scene::Items& selected) {
     std::string made;
     for (const auto& [kind, number] : kinds) {
         const std::string one = lower(scene::item::name(kind));
-        made += (made.empty() ? "" : std::string(PART_GAP)) + count(number, one, one == "mesh" ? "meshes" : one + "s");
+        made += (made.empty() ? "" : std::string(PART_GAP)) + document::counted(number, one, one == "mesh" ? "meshes" : one + "s");
     }
     return made;
 }

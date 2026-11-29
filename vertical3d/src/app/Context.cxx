@@ -12,6 +12,7 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
@@ -28,6 +29,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -152,13 +154,29 @@ Ran Context::atView(const std::string& what, const std::function<Ran(const v3d::
 
 /**
  **/
+void Context::selectMask(selection::SelectMask mask) const {
+    selectTool->mask(mask);
+    transformTool->mask(mask);
+}
+
+/**
+ **/
 Ran Context::masked(script::Arguments* arguments, selection::SelectMask mask, const std::string& name,
     const std::function<document::Outcome()>& operation) const {
     const boost::shared_ptr<scene::Scene> scene = document->scene();
+    const std::optional<scene::item::Component> kind = selection::componentOf(mask);
+    if (!kind) {
+        return refuse(name + " works on no kind of part");
+    }
     if (arguments->has("parts")) {
-        if (const std::optional<std::string> problem = script::select(scene.get(), arguments->names("parts", {}))) {
+        // the mask changes before the parts are selected, since a change of mask deselects
+        // every part. A refusal changes neither.
+        const std::vector<std::string> parts = arguments->names("parts", {});
+        if (const std::optional<std::string> problem = script::refusal(*scene, parts, *kind)) {
             return refuse(name + ": " + *problem);
         }
+        selectMask(mask);
+        std::ignore = script::select(scene.get(), parts, *kind);
     } else {
         if (selectTool->mask() != mask) {
             return refuse(name + " needs the " + selectMaskName(mask) + " select mask");

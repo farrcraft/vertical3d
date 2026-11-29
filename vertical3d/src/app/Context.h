@@ -113,10 +113,17 @@ struct Context final {
     Ran atView(const std::string& what, const std::function<Ran(const v3d::type::camera::Profile&)>& run) const;
 
     /**
-     * Run an operation on the parts a command's "parts" names, which are selected first, as
-     * script::select() does. When it names none, the operation runs on the selected parts if the
-     * select mask selects the kind it works on, and they fill the parameter. Under any other
-     * mask it says so and does nothing.
+     * Choose what a click selects, for the select tool and the transform tool together.
+     **/
+    void selectMask(selection::SelectMask mask) const;
+
+    /**
+     * Run an operation on the parts a command's "parts" names. They must all be of the kind the
+     * mask selects. The mask is chosen and they are selected first, as script::select() does.
+     * When it names none, the operation runs on the selected parts if the select mask selects
+     * the kind it works on, and they fill the parameter. Under any other mask it says so and
+     * does nothing.
+     * @param mask a mask that selects a kind of part
      * @return nothing, or why it refused
      **/
     Ran masked(script::Arguments* arguments, selection::SelectMask mask, const std::string& name,

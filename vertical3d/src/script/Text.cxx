@@ -5,14 +5,10 @@
 
 #include "Text.h"
 
-#include <api/brep/BRep.h>
 #include <api/brep/Index.h>
-#include <api/curve/Curves.h>
 #include <vertical3d/src/scene/item/Components.h>
-#include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/item/Parts.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include "Parameter.h"
@@ -70,45 +66,6 @@ std::optional<v3d::brep::Index> index(std::string_view text) {
         return std::nullopt;
     }
     return read;
-}
-
-/**
- * @return how many parts of a kind an item has, or nothing when it has none of that kind
- **/
-std::optional<std::size_t> count(const scene::item::Item& item, scene::item::Component kind) {
-    if (item.kind() == scene::item::Item::Kind::Mesh) {
-        const v3d::brep::BRep& mesh = *static_cast<const scene::item::Mesh&>(item).geometry();
-        switch (kind) {
-            case scene::item::Component::Vertex:
-                return mesh.vertexCount();
-            case scene::item::Component::Edge:
-                return mesh.edgeCount();
-            case scene::item::Component::Face:
-                return mesh.faceCount();
-            case scene::item::Component::Handle:
-                return std::nullopt;
-        }
-    }
-    if (item.kind() == scene::item::Item::Kind::Curve) {
-        const v3d::curve::Curves& curves = *static_cast<const scene::item::Curve&>(item).geometry();
-        if (kind == scene::item::Component::Vertex) {
-            return scene::item::pointCount(curves);
-        }
-        if (kind == scene::item::Component::Handle) {
-            return scene::item::pointCount(curves) * 2;
-        }
-    }
-    return std::nullopt;
-}
-
-/**
- * @return whether an item has a part
- **/
-bool holds(const scene::item::Item& item, scene::item::Component kind, v3d::brep::Index part) {
-    if (kind == scene::item::Component::Handle) {
-        return scene::item::handleAt(*static_cast<const scene::item::Curve&>(item).geometry(), part).has_value();
-    }
-    return part < count(item, kind).value_or(0);
 }
 
 };  // namespace
@@ -225,29 +182,41 @@ std::optional<std::string> resolve(const scene::Scene& scene, const std::vector<
 
 /**
  **/
-std::optional<std::string> select(scene::Scene* scene, const std::vector<std::string>& parts) {
-    std::vector<std::pair<boost::shared_ptr<scene::item::Item>, Part>> chosen;
+std::optional<std::string> refusal(const scene::Scene& scene, const std::vector<std::string>& parts, scene::item::Component kind) {
     for (const std::string& each : parts) {
         const std::optional<Part> named = part(each);
         if (!named) {
             return each + " does not name parts, as Cube.f[2] or Cube.v[0:3] does";
         }
-        const boost::shared_ptr<scene::item::Item> item = scene->named(named->item);
+        if (named->kind != kind) {
+            return each + " is not of the kind of part written ." + LETTERS[static_cast<std::size_t>(kind)];
+        }
+        const boost::shared_ptr<scene::item::Item> item = scene.named(named->item);
         if (!item) {
             return "there is no item called " + named->item;
         }
-        if (!count(*item, named->kind)) {
+        if (!scene::item::hasKind(*item, named->kind)) {
             return named->item + " has no parts of the kind " + each + " names";
         }
         for (v3d::brep::Index index = named->first; index <= named->last; ++index) {
-            if (!holds(*item, named->kind, index)) {
+            if (!scene::item::holds(*item, named->kind, index)) {
                 return named->item + " has no part " + std::to_string(index) + " of the kind " + each + " names";
             }
         }
-        chosen.emplace_back(item, *named);
+    }
+    return std::nullopt;
+}
+
+/**
+ **/
+std::optional<std::string> select(scene::Scene* scene, const std::vector<std::string>& parts, scene::item::Component kind) {
+    if (std::optional<std::string> problem = refusal(*scene, parts, kind)) {
+        return problem;
     }
     scene->deselect();
-    for (const auto& [item, named] : chosen) {
+    for (const std::string& each : parts) {
+        const Part named = *part(each);
+        const boost::shared_ptr<scene::item::Item> item = scene->named(named.item);
         item->selected(true);
         for (v3d::brep::Index index = named.first; index <= named.last; ++index) {
             scene->components().select(item->id(), named.kind, index, true);

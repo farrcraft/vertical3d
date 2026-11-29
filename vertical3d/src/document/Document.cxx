@@ -4,6 +4,7 @@
  */
 
 #include "Document.h"
+#include "Counted.h"
 
 #include "Outcome.h"
 
@@ -46,6 +47,7 @@
 #include <cstddef>
 #include <expected>
 #include <fstream>
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -86,10 +88,7 @@ Outcome Document::create(const boost::shared_ptr<scene::item::Item>& item, const
         item->name(titled(name));
     }
     // the command does the creating, so making an item and redoing one run the same code
-    const boost::shared_ptr<command::Create> command = boost::make_shared<command::Create>(scene_, item, name);
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "created a " + name + " - " + items(scene_->count()), .undoable = true };
+    return commit(boost::make_shared<command::Create>(scene_, item, name), [this, &name]() { return "created a " + name + " - " + items(scene_->count()); });
 }
 
 Outcome Document::createPrimitive(Primitive primitive) {
@@ -138,51 +137,31 @@ Outcome Document::group(const scene::Items& items) {
     if (command->empty()) {
         return v3d::type::fail("a group gathers items, and none was given");
     }
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "grouped " + Document::items(items.size()) + " - " + Document::items(scene_->count()), .undoable = true };
+    return commit(command, [this, &items]() { return "grouped " + Document::items(items.size()) + " - " + Document::items(scene_->count()); });
 }
 
 Outcome Document::hide(const scene::Items& items) {
-    std::vector<command::Show::Change> changes;
-    for (const boost::shared_ptr<scene::item::Item>& item : items) {
-        changes.push_back({ .item = item, .shown = { .views = false, .renders = item->shown().renders } });
-    }
-    const boost::shared_ptr<command::Show> command = boost::make_shared<command::Show>(scene_, changes, "hide");
-    if (command->empty()) {
-        return v3d::type::fail("hide: nothing given is shown");
-    }
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "hid " + Document::items(items.size()), .undoable = true };
+    return inViews(items, false, { .name = "hide", .done = "hid " + Document::items(items.size()) }, "nothing given is shown");
 }
 
 Outcome Document::show(const scene::Items& items) {
-    std::vector<command::Show::Change> changes;
-    for (const boost::shared_ptr<scene::item::Item>& item : items) {
-        changes.push_back({ .item = item, .shown = { .views = true, .renders = item->shown().renders } });
-    }
-    const boost::shared_ptr<command::Show> command = boost::make_shared<command::Show>(scene_, changes, "show");
-    if (command->empty()) {
-        return v3d::type::fail("show: nothing given is hidden");
-    }
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "showed " + Document::items(items.size()), .undoable = true };
+    return inViews(items, true, { .name = "show", .done = "showed " + Document::items(items.size()) }, "nothing given is hidden");
 }
 
 Outcome Document::showAll() {
+    return inViews(scene_->items(), true, { .name = "show all", .done = "showed every item" }, "nothing is hidden");
+}
+
+Outcome Document::inViews(const scene::Items& items, bool shown, const Said& said, const std::string& unchanged) {
     std::vector<command::Show::Change> changes;
-    for (const boost::shared_ptr<scene::item::Item>& item : scene_->items()) {
-        changes.push_back({ .item = item, .shown = { .views = true, .renders = item->shown().renders } });
+    for (const boost::shared_ptr<scene::item::Item>& item : items) {
+        changes.push_back({ .item = item, .shown = { .views = shown, .renders = item->shown().renders } });
     }
-    const boost::shared_ptr<command::Show> command = boost::make_shared<command::Show>(scene_, changes, "show all");
+    const boost::shared_ptr<command::Show> command = boost::make_shared<command::Show>(scene_, changes, said.name);
     if (command->empty()) {
-        return v3d::type::fail("show all: nothing is hidden");
+        return v3d::type::fail(said.name + ": " + unchanged);
     }
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "showed every item", .undoable = true };
+    return commit(command, said.done);
 }
 
 Outcome Document::isolate(const scene::Items& items) {
@@ -216,9 +195,7 @@ Outcome Document::isolate(const scene::Items& items) {
     if (command->empty()) {
         return v3d::type::fail("isolate: only those items are shown already");
     }
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "isolated " + Document::items(items.size()), .undoable = true };
+    return commit(command, "isolated " + Document::items(items.size()));
 }
 
 Outcome Document::importScene(const boost::filesystem::path& file) {
@@ -247,15 +224,12 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
     if (imported.items.empty()) {
         return v3d::type::fail("import: " + name + " holds nothing to import");
     }
-    const boost::shared_ptr<command::Import> command = boost::make_shared<command::Import>(scene_, imported, name);
-    command->redo();
-    history_->push(command);
     std::string message = "imported " + items(imported.items.size()) + " from " + name;
     const std::size_t left = read->notes.size() + imported.notes.size();
     if (left > 0) {
-        message += " - " + std::to_string(left) + " things left out, which the log lists";
+        message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
     }
-    return Done{ .message = message, .undoable = true };
+    return commit(boost::make_shared<command::Import>(scene_, imported, name), message);
 }
 
 Outcome Document::key(const scene::Items& items, int frame) {
@@ -263,9 +237,7 @@ Outcome Document::key(const scene::Items& items, int frame) {
     if (command->empty()) {
         return v3d::type::fail("a key is set on items, and none was given");
     }
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "set a key at frame " + std::to_string(frame), .undoable = true };
+    return commit(command, "set a key at frame " + std::to_string(frame));
 }
 
 Outcome Document::autoKey(bool on) {
@@ -274,10 +246,7 @@ Outcome Document::autoKey(bool on) {
     }
     scene::Timeline wanted = scene_->timeline();
     wanted.autoKey = on;
-    const boost::shared_ptr<command::Timeline> command = boost::make_shared<command::Timeline>(scene_, wanted, on ? "auto key on" : "auto key off");
-    command->redo();
-    history_->push(command);
-    return Done{ .message = on ? "turned auto key on" : "turned auto key off", .undoable = true };
+    return commit(boost::make_shared<command::Timeline>(scene_, wanted, on ? "auto key on" : "auto key off"), on ? "turned auto key on" : "turned auto key off");
 }
 
 Outcome Document::timing(float rate, int start, int end) {
@@ -288,14 +257,15 @@ Outcome Document::timing(float rate, int start, int end) {
     wanted.rate = rate;
     wanted.start = start;
     wanted.end = end;
-    wanted.frame = start;
+    // the change holds the frame within the new range, as the command does. A range that
+    // runs backwards holds no frame, and is refused below
+    if (start <= end) {
+        wanted.frame = std::clamp(wanted.frame, start, end);
+    }
     if (!wanted.valid()) {
         return v3d::type::fail("a frame rate is a positive number, and a range runs forwards");
     }
-    const boost::shared_ptr<command::Timeline> command = boost::make_shared<command::Timeline>(scene_, wanted, "frame range");
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "set frames " + std::to_string(start) + " to " + std::to_string(end), .undoable = true };
+    return commit(boost::make_shared<command::Timeline>(scene_, wanted, "frame range"), "set frames " + std::to_string(start) + " to " + std::to_string(end));
 }
 
 Outcome Document::moveKeys(const std::vector<scene::FrameKey>& keys, int offset) {
@@ -306,11 +276,8 @@ Outcome Document::moveKeys(const std::vector<scene::FrameKey>& keys, int offset)
     if (command->empty()) {
         return v3d::type::fail("a key is moved when one is chosen, and none was");
     }
-    command->redo();
-    history_->push(command);
-    const int frames = offset < 0 ? -offset : offset;
-    return Done{ .message = "moved " + Document::keys(command->count()) + " " + std::to_string(frames) +
-        (frames == 1 ? " frame " : " frames ") + (offset < 0 ? "earlier" : "later"), .undoable = true };
+    const auto frames = static_cast<std::size_t>(offset < 0 ? -offset : offset);
+    return commit(command, "moved " + Document::keys(command->count()) + " " + counted(frames, "frame", "frames") + (offset < 0 ? " earlier" : " later"));
 }
 
 Outcome Document::deleteKeys(const std::vector<scene::FrameKey>& keys) {
@@ -318,9 +285,7 @@ Outcome Document::deleteKeys(const std::vector<scene::FrameKey>& keys) {
     if (command->empty()) {
         return v3d::type::fail("a key is deleted when one is chosen, and none was");
     }
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "deleted " + Document::keys(command->count()), .undoable = true };
+    return commit(command, "deleted " + Document::keys(command->count()));
 }
 
 Outcome Document::reshape(unsigned int item, const std::string& path, const v3d::animation::Curve& curve) {
@@ -328,19 +293,14 @@ Outcome Document::reshape(unsigned int item, const std::string& path, const v3d:
     if (command->empty()) {
         return v3d::type::fail("the curve " + path + " is already that shape, or there is no such curve");
     }
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "edited " + path, .undoable = true };
+    return commit(command, "edited " + path);
 }
 
 Outcome Document::settings(const scene::RenderSettings& settings) {
     if (settings == scene_->renderSettings()) {
         return v3d::type::fail("the render settings are unchanged");
     }
-    const boost::shared_ptr<command::Settings> command = boost::make_shared<command::Settings>(scene_, settings);
-    command->redo();
-    history_->push(command);
-    return Done{ .message = "changed the render settings", .undoable = true };
+    return commit(boost::make_shared<command::Settings>(scene_, settings), "changed the render settings");
 }
 
 Outcome Document::splitEdges() {
@@ -468,11 +428,11 @@ Outcome Document::exportRib(const boost::filesystem::path& file, const v3d::type
 }
 
 std::string Document::items(std::size_t count) {
-    return std::to_string(count) + (count == 1 ? " item" : " items");
+    return counted(count, "item", "items");
 }
 
 std::string Document::keys(std::size_t count) {
-    return std::to_string(count) + (count == 1 ? " key" : " keys");
+    return counted(count, "key", "keys");
 }
 
 std::string Document::titled(const std::string& kind) {
@@ -485,6 +445,16 @@ std::string Document::titled(const std::string& kind) {
         start = letter == ' ';
     }
     return title;
+}
+
+Outcome Document::commit(const boost::shared_ptr<command::Command>& command, const std::function<std::string()>& said) {
+    command->redo();
+    history_->push(command);
+    return Done{ .message = said(), .undoable = true };
+}
+
+Outcome Document::commit(const boost::shared_ptr<command::Command>& command, const std::string& said) {
+    return commit(command, [&said]() { return said; });
 }
 
 Outcome Document::record(command::Stack* history, const command::Modelled& modelled, const Said& said) {

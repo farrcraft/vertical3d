@@ -4,6 +4,7 @@
  */
 
 #include <api/asset/Json.h>
+#include <api/brep/Index.h>
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
@@ -21,6 +22,7 @@
 #include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Select.h>
+#include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <optional>
@@ -79,6 +81,7 @@ struct Edits : Table {
         context.logger = logger;
         context.document = boost::make_shared<v3d::editor::document::Document>(logger, project);
         context.selectTool = boost::make_shared<v3d::editor::tool::Select>(context.document->scene(), logger);
+        context.transformTool = boost::make_shared<v3d::editor::tool::Transform>(context.document->scene(), logger);
         context.journal = table.journal();
         v3d::editor::app::EditCommands(context).registerCommands(&table);
         std::ignore = context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
@@ -259,7 +262,8 @@ BOOST_FIXTURE_TEST_CASE(auto_key_is_listed_with_its_state, Edits) {
 
 /**
  * A modelling operation from a key needs its select mask, and is listed with the parts it
- * worked on. From a script it selects the parts it names first, whatever the mask.
+ * worked on. From a script it chooses its mask and selects the parts it names first, which must
+ * all be of the kind it works on.
  **/
 BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
     BOOST_REQUIRE(context.selectTool->mask() != v3d::editor::selection::SelectMask::Face);
@@ -271,6 +275,16 @@ BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Done);
     BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, R"(transform.poly.inset_face({ parts: ["Cube.f[0]"] }))");
     BOOST_CHECK(cube->selected());
+    BOOST_CHECK(context.selectTool->mask() == v3d::editor::selection::SelectMask::Face);
+
+    // parts of another kind are refused, and the mask and the selection stay as they were
+    context.selectMask(v3d::editor::selection::SelectMask::Edge);
+    context.document->scene()->components().select(cube->id(), v3d::editor::scene::item::Component::Edge, 1, true);
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::inset_face", boost::json::parse(R"({"parts": ["Cube.f[0]", "Cube.v[0]"]})").as_object())),
+        "inset face: Cube.v[0] is not of the kind of part written .f");
+    BOOST_CHECK(context.selectTool->mask() == v3d::editor::selection::SelectMask::Edge);
+    BOOST_CHECK(context.document->scene()->components().of(cube->id(), v3d::editor::scene::item::Component::Edge) == (std::vector<v3d::brep::Index>{ 1 }));
+    BOOST_CHECK(context.document->scene()->components().of(cube->id(), v3d::editor::scene::item::Component::Vertex).empty());
 
     // a change of mask clears the parts, so the face is chosen again under the new one
     context.selectTool->mask(v3d::editor::selection::SelectMask::Face);

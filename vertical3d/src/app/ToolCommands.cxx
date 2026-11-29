@@ -10,6 +10,7 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/control/chrome/Area.h>
+#include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/Transform.h>
 
@@ -28,9 +29,10 @@ ToolCommands::ToolCommands(const Context& context) :
 /**
  **/
 void ToolCommands::registerCommands(CommandTable* table) const {
-    for (const char* mask : { "object", "vertex", "edge", "face", "mesh", "light", "camera", "curve", "handle" }) {
-        table->script(std::string("select::mask::") + mask, [this, mask]() -> Ran {
-            selectMask(mask);
+    for (const selection::NamedMask& mask : selection::selectMasks()) {
+        const std::string name = mask.name;
+        table->script("select::mask::" + name, [this, name]() -> Ran {
+            selectMask(name);
             return {};
         });
     }
@@ -84,8 +86,10 @@ void ToolCommands::transformMode(const std::string& name) const {
 /**
  **/
 void ToolCommands::selectMask(const std::string& name) const {
-    context_.selectTool->activate(name);
-    context_.transformTool->mask(context_.selectTool->mask());
+    selection::SelectMask mask = context_.selectTool->mask();
+    if (selection::selectMask(name, &mask)) {
+        context_.selectMask(mask);
+    }
 }
 
 /**

@@ -72,11 +72,6 @@ class StatusBar final {
     static Status::Health health(const Timing& timing);
 
     /**
-     * @return a count of things with its noun, singular for one: "1 face", "3 vertices"
-     **/
-    static std::string count(std::size_t number, const std::string& one, const std::string& many);
-
-    /**
      * @return the frame rate a mean frame time makes, as "60 fps", or nothing for no time
      **/
     static std::string rate(std::uint64_t nanoseconds);

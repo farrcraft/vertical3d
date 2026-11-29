@@ -11,6 +11,7 @@
 #include <api/ui/tests/Typeset.h>
 #include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
+#include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -194,8 +195,8 @@ BOOST_FIXTURE_TEST_CASE(the_selection_is_counted_under_the_mask, Tools) {
  * A count names one thing in the singular, and the frame rate is rounded to a whole number.
  **/
 BOOST_AUTO_TEST_CASE(counts_and_rates_read_plainly) {
-    BOOST_CHECK_EQUAL(StatusBar::count(1, "vertex", "vertices"), "1 vertex");
-    BOOST_CHECK_EQUAL(StatusBar::count(0, "vertex", "vertices"), "0 vertices");
+    BOOST_CHECK_EQUAL(v3d::editor::document::counted(1, "vertex", "vertices"), "1 vertex");
+    BOOST_CHECK_EQUAL(v3d::editor::document::counted(0, "vertex", "vertices"), "0 vertices");
     BOOST_CHECK_EQUAL(StatusBar::rate(16'666'667), "60 fps");
     BOOST_CHECK_EQUAL(StatusBar::rate(0), "");
 }

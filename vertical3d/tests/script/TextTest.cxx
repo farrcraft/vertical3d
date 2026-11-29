@@ -120,7 +120,7 @@ BOOST_FIXTURE_TEST_CASE(parts_named_are_selected, Cubes) {
     box->selected(true);
     scene.components().select(box->id(), Component::Face, 0, true);
 
-    BOOST_CHECK(!v3d::editor::script::select(&scene, { "Cube.e[1:2]" }));
+    BOOST_CHECK(!v3d::editor::script::select(&scene, { "Cube.e[1:2]" }, Component::Edge));
     BOOST_CHECK(cube->selected());
     BOOST_CHECK(!box->selected());
     BOOST_CHECK(!scene.components().any(box->id()));
@@ -132,13 +132,14 @@ BOOST_FIXTURE_TEST_CASE(parts_named_are_selected, Cubes) {
  **/
 BOOST_FIXTURE_TEST_CASE(parts_that_cannot_be_selected_are_refused, Cubes) {
     scene.components().select(box->id(), Component::Face, 0, true);
-    const auto refused = [this](const std::vector<std::string>& parts) {
-        return v3d::editor::script::select(&scene, parts).value_or("");
+    const auto refused = [this](const std::vector<std::string>& parts, Component kind = Component::Face) {
+        return v3d::editor::script::select(&scene, parts, kind).value_or("");
     };
     BOOST_CHECK_EQUAL(refused({ "Cube" }), "Cube does not name parts, as Cube.f[2] or Cube.v[0:3] does");
     BOOST_CHECK_EQUAL(refused({ "Sphere.f[0]" }), "there is no item called Sphere");
-    BOOST_CHECK_EQUAL(refused({ "Cube.h[0]" }), "Cube has no parts of the kind Cube.h[0] names");
+    BOOST_CHECK_EQUAL(refused({ "Cube.h[0]" }, Component::Handle), "Cube has no parts of the kind Cube.h[0] names");
     BOOST_CHECK_EQUAL(refused({ "Cube.f[0]", "Cube.f[5:6]" }), "Cube has no part 6 of the kind Cube.f[5:6] names");
+    BOOST_CHECK_EQUAL(refused({ "Cube.f[0]", "Cube.v[0]" }), "Cube.v[0] is not of the kind of part written .f");
     BOOST_CHECK(scene.components().of(box->id(), Component::Face) == (std::vector<v3d::brep::Index>{ 0 }));
     BOOST_CHECK(!scene.components().any(cube->id()));
 }
@@ -153,10 +154,11 @@ BOOST_AUTO_TEST_CASE(a_curve_names_its_points_and_handles) {
     const boost::shared_ptr<v3d::editor::scene::item::Curve> path = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     path->name("Path");
     scene.add(path);
-    BOOST_CHECK(!v3d::editor::script::select(&scene, { "Path.v[0:1]" }));
-    BOOST_CHECK_EQUAL(v3d::editor::script::select(&scene, { "Path.v[2]" }).value_or(""), "Path has no part 2 of the kind Path.v[2] names");
-    BOOST_CHECK_EQUAL(v3d::editor::script::select(&scene, { "Path.h[0]" }).value_or(""), "Path has no part 0 of the kind Path.h[0] names");
-    BOOST_CHECK_EQUAL(v3d::editor::script::select(&scene, { "Path.f[0]" }).value_or(""), "Path has no parts of the kind Path.f[0] names");
+    BOOST_CHECK(!v3d::editor::script::select(&scene, { "Path.v[0:1]" }, Component::Vertex));
+    BOOST_CHECK_EQUAL(v3d::editor::script::select(&scene, { "Path.v[2]" }, Component::Vertex).value_or(""), "Path has no part 2 of the kind Path.v[2] names");
+    // a curve with no Bezier curve has no handles at all, as the select tool finds
+    BOOST_CHECK_EQUAL(v3d::editor::script::select(&scene, { "Path.h[0]" }, Component::Handle).value_or(""), "Path has no parts of the kind Path.h[0] names");
+    BOOST_CHECK_EQUAL(v3d::editor::script::select(&scene, { "Path.f[0]" }, Component::Face).value_or(""), "Path has no parts of the kind Path.f[0] names");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

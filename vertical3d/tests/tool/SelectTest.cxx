@@ -23,6 +23,8 @@
 
 #include <cstddef>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -408,15 +410,22 @@ BOOST_AUTO_TEST_CASE(select_tool_no_view_test) {
 }
 
 BOOST_AUTO_TEST_CASE(select_mask_kinds_test) {
-    // every mask's name reads back as that mask
-    for (const v3d::editor::selection::SelectMask mask : { v3d::editor::selection::SelectMask::Object, v3d::editor::selection::SelectMask::Vertex,
-        v3d::editor::selection::SelectMask::Edge, v3d::editor::selection::SelectMask::Face, v3d::editor::selection::SelectMask::Mesh,
-        v3d::editor::selection::SelectMask::Light, v3d::editor::selection::SelectMask::Camera, v3d::editor::selection::SelectMask::Curve,
-        v3d::editor::selection::SelectMask::Handle }) {
+    // every mask's name reads back as that mask, and no two masks share a name
+    std::set<std::string> names;
+    for (const v3d::editor::selection::NamedMask& each : v3d::editor::selection::selectMasks()) {
         v3d::editor::selection::SelectMask read = v3d::editor::selection::SelectMask::Face;
-        BOOST_CHECK(v3d::editor::selection::selectMask(v3d::editor::selection::selectMaskName(mask), &read));
-        BOOST_CHECK(read == mask);
+        BOOST_CHECK(v3d::editor::selection::selectMask(each.name, &read));
+        BOOST_CHECK(read == each.mask);
+        BOOST_CHECK_EQUAL(v3d::editor::selection::selectMaskName(each.mask), std::string(each.name));
+        names.insert(each.name);
     }
+    BOOST_CHECK_EQUAL(names.size(), v3d::editor::selection::selectMasks().size());
+    BOOST_CHECK_EQUAL(names.size(), 9U);
+
+    // the masks selecting whole items come first, as the mask menu lists them
+    BOOST_CHECK(v3d::editor::selection::selectMasks().front().mask == v3d::editor::selection::SelectMask::Object);
+    BOOST_CHECK(!v3d::editor::selection::selectsItems(v3d::editor::selection::selectMasks()[5].mask));
+    BOOST_CHECK(v3d::editor::selection::selectsItems(v3d::editor::selection::selectMasks()[4].mask));
 
     // the whole item masks take their own kind, and object takes every kind
     BOOST_CHECK(v3d::editor::selection::selectsItems(v3d::editor::selection::SelectMask::Light));

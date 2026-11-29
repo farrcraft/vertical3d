@@ -50,8 +50,10 @@ Every other command a script can run takes nothing.
 **A modelling operation and its parts.** From a menu or a key, a modelling operation needs the
 select mask that selects the parts it works on, as
 [Scene.md](Scene.md#modelling-operations) says, and runs on the selected parts. From a script it
-selects the parts it names first, whatever the mask. The items that hold them are selected, and
-nothing else of any item. Selection is not history, so undo leaves it as the script left it.
+selects the parts it names first, whatever the mask was. The parts must all be of the kind the
+operation works on. The operation's mask is chosen, and then the parts and the items that hold
+them are selected, and nothing else of any item. A refused list changes neither the mask nor the
+selection. Selection is not history, so undo leaves it as the script left it.
 
 Background: [ADR-0152](../adr/editor/0152-editor-scripts-call-named-commands-with-typed-arguments.md)
 
@@ -69,9 +71,9 @@ Background: [ADR-0152](../adr/editor/0152-editor-scripts-call-named-commands-wit
   written in rising runs, each kind of each item apart.
 - **A frame** is a whole number.
 
-Parts that cannot be selected are refused, and the selection is left as it was. They are a text
-not in the form, an item that does not exist, a kind of part the item lacks, or an index past
-its parts.
+Parts that cannot be selected are refused, and the selection is left as it was. A text not in
+the form is refused, and so is a part of another kind than the one asked for. An item that does
+not exist is refused, as is a kind of part the item lacks or an index past its parts.
 
 ## The journal
 

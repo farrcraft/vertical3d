@@ -9,6 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
@@ -25,6 +26,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -238,8 +240,8 @@ class Document final {
 
  private:
     /**
-     * What a modelling operation is called, which begins what it says when there was nothing to
-     * change, and what it says when it changed the mesh.
+     * What an operation is called, which begins what it says when there was nothing to change,
+     * and what it says when it made the change.
      **/
     struct Said final {
         std::string name;
@@ -261,6 +263,26 @@ class Document final {
      *         is "Point Light"
      **/
     static std::string titled(const std::string& kind);
+
+    /**
+     * Show items in the views or hide them there, leaving what they render alone.
+     * @param said what the operation is called, which begins a refusal, and what it says done
+     * @param unchanged why it refused when no item given changes
+     **/
+    Outcome inViews(const scene::Items& items, bool shown, const Said& said, const std::string& unchanged);
+
+    /**
+     * Do a change and record it in the history, as every operation but a modelling one does.
+     * @param said what it says it did, worked out once the change is done, as a count of the
+     *        scene's items is
+     **/
+    Outcome commit(const boost::shared_ptr<command::Command>& command, const std::function<std::string()>& said);
+
+    /**
+     * Do a change and record it in the history.
+     * @param said what it says it did
+     **/
+    Outcome commit(const boost::shared_ptr<command::Command>& command, const std::string& said);
 
     /**
      * Record a modelling operation's change, or say why there was none. A modelling operation has

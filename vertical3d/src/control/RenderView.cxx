@@ -11,6 +11,7 @@
 #include <api/type/camera/Profile.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Delegate.h>
@@ -88,7 +89,7 @@ document::Outcome RenderView::batch(const scene::Scene* scene, const v3d::type::
     if (!jobs) {
         return v3d::type::fail("a batch " + jobs.error().reason);
     }
-    return document::Done{ .message = "rendering " + std::to_string(jobs->size()) + " frame(s) into " + into.string() };
+    return document::Done{ .message = "rendering " + document::counted(jobs->size(), "frame", "frames") + " into " + into.string() };
 }
 
 render::Batch::Status RenderView::batchStatus() const {

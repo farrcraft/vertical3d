@@ -351,18 +351,20 @@ BOOST_AUTO_TEST_CASE(auto_key_is_a_change) {
 }
 
 /**
- * The rate and range are set as one change, and one that cannot be a timeline is refused.
+ * The rate and range are set as one change, and one that cannot be a timeline is refused. A frame
+ * the range still holds stays where it is.
  **/
 BOOST_AUTO_TEST_CASE(the_range_is_a_change) {
     const Scratch scratch("timing");
     v3d::editor::document::Document edited = document(scratch.path());
+    edited.goTo(30);
 
     const v3d::editor::document::Outcome set = edited.timing(30.0F, 10, 50);
     BOOST_CHECK(set.has_value());
     BOOST_CHECK(undoable(set));
     BOOST_CHECK_EQUAL(said(set), "set frames 10 to 50");
     BOOST_CHECK_EQUAL(edited.scene()->timeline().rate, 30.0F);
-    BOOST_CHECK_EQUAL(edited.scene()->timeline().frame, 10);
+    BOOST_CHECK_EQUAL(edited.scene()->timeline().frame, 30);
 
     BOOST_CHECK(!edited.timing(30.0F, 10, 50).has_value());
     BOOST_CHECK(!edited.timing(30.0F, 50, 10).has_value());

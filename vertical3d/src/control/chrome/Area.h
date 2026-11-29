@@ -261,12 +261,6 @@ class Area final {
         const char* label;
     };
 
-    /** The masks a mask menu offers, in its order, and where a separator goes before one. **/
-    struct Masked final {
-        selection::SelectMask mask;
-        bool rule;
-    };
-
     /** A submenu of one of an area's commands, in each of the four ways. **/
     struct Ways final {
         const char* label;
@@ -286,14 +280,6 @@ class Area final {
 
     static constexpr Choice CULLS[] = { { "none", "None" }, { "front", "Front" }, { "back", "Back" }, { "both", "Both" } };
     static constexpr view::ViewPort::Cull CULLED[] = { view::ViewPort::Cull::None, view::ViewPort::Cull::Front, view::ViewPort::Cull::Back, view::ViewPort::Cull::Both };
-
-    static constexpr Masked MASKS[] = {
-        { .mask = selection::SelectMask::Object, .rule = false }, { .mask = selection::SelectMask::Mesh, .rule = false },
-        { .mask = selection::SelectMask::Curve, .rule = false }, { .mask = selection::SelectMask::Camera, .rule = false },
-        { .mask = selection::SelectMask::Light, .rule = false }, { .mask = selection::SelectMask::Vertex, .rule = true },
-        { .mask = selection::SelectMask::Edge, .rule = false }, { .mask = selection::SelectMask::Face, .rule = false },
-        { .mask = selection::SelectMask::Handle, .rule = false },
-    };
 
     /**
      * @return a menu item that sends an area's command
