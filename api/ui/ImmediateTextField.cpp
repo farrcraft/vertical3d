@@ -304,24 +304,9 @@ void immediate::Context::drawNumber(const Number& field, const Reaction& reactio
 }
 
 void immediate::Context::drawEdit(const glm::vec2& low, const glm::vec2& high) {
-    // the line slides left when the caret would be past the far edge, so a full field can
-    // still be typed into
-    const float room = std::max(high.x - low.x, 0.0F);
-    const input::LineEdit::Layout laid = edit.layout(paint::Type(text, textSize));
-    const float pen = low.x - std::max(laid.caret - room, 0.0F);
-    // the highlight goes behind the line, which is drawn whole in one colour
-    for (const glm::vec2& run : laid.selected) {
-        paint::fillBox(canvas, glm::vec2(pen + run.x, low.y), glm::vec2(pen + run.y, high.y), 0.0F, dressing.highlight);
-    }
-    const glm::vec4 inked = ink(dressing.text);
-    label(laid.text, glm::vec2(pen, low.y), glm::vec2(room, high.y - low.y), inked);
-    const float stem = std::max(dressing.borderWidth, 1.0F);
-    // a composition is underlined where it stands in the line, below its baseline
-    const float baseline = low.y + (((high.y - low.y) + (dressing.lineHeight * 0.5F)) * 0.5F);
-    for (const glm::vec2& run : laid.composed) {
-        canvas->rect(glm::vec2(pen + run.x, baseline + stem), glm::vec2(pen + run.y, baseline + (stem * 2.0F)), inked);
-    }
-    canvas->rect(glm::vec2(pen + laid.caret, low.y), glm::vec2(pen + laid.caret + stem, high.y), dressing.caret);
+    const paint::Type type(text, textSize);
+    const input::LineEdit::Layout laid = edit.layout(type);
+    paint::drawLine(canvas, type, laid, low, high, dressing, ink(dressing.text), true);
 }
 
 std::optional<float> immediate::Context::number(std::string_view text) {

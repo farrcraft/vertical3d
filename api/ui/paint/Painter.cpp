@@ -10,6 +10,8 @@
 #include "Shadow.h"
 
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/ui/paint/Text.h>
+#include <api/ui/paint/Type.h>
 
 #include <algorithm>
 #include <cmath>
@@ -296,6 +298,28 @@ void chevron(v3d::render::realtime::canvas::Canvas* canvas, const Chevron& shape
     const float mitre = along > -1.0F ? shape.width * 0.5F * cross / (1.0F + along) : 0.0F;
     canvas->segment({.from = shape.from, .to = shape.tip + (into * mitre), .width = shape.width, .feather = smoothing}, colour);
     canvas->segment({.from = shape.tip - (out * mitre), .to = shape.to, .width = shape.width, .feather = smoothing}, colour);
+}
+
+float drawLine(v3d::render::realtime::canvas::Canvas* canvas, const Type& type, const input::LineEdit::Layout& laid,
+    const glm::vec2& min, const glm::vec2& max, const Dressing& dress, const glm::vec4& text, bool caret) {
+    const float room = std::max(max.x - min.x, 0.0F);
+    const glm::vec2 pen(min.x - std::max(laid.caret - room, 0.0F), baseline(min.y, max.y - min.y, dress.lineHeight));
+    if (canvas == nullptr) {
+        return pen.x;
+    }
+    // the highlight goes behind the line, which is drawn whole in one colour
+    for (const glm::vec2& run : laid.selected) {
+        fillBox(canvas, glm::vec2(pen.x + run.x, min.y), glm::vec2(pen.x + run.y, max.y), 0.0F, dress.highlight);
+    }
+    type.draw(canvas, laid.text, pen, text);
+    const float stem = std::max(dress.borderWidth, 1.0F);
+    for (const glm::vec2& run : laid.composed) {
+        canvas->rect(glm::vec2(pen.x + run.x, pen.y + stem), glm::vec2(pen.x + run.y, pen.y + (stem * 2.0F)), text);
+    }
+    if (caret) {
+        canvas->rect(glm::vec2(pen.x + laid.caret, min.y), glm::vec2(pen.x + laid.caret + stem, max.y), dress.caret);
+    }
+    return pen.x;
 }
 
 bool inside(const glm::vec2& min, const glm::vec2& max, const glm::vec2& point) noexcept {

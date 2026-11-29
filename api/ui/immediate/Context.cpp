@@ -181,9 +181,7 @@ void Context::label(const std::string& line, const glm::vec2& min, const glm::ve
     if (!text) {
         return;
     }
-    // the baseline sits a quarter of a line below the box's middle, which is three quarters
-    // of the way down a box one line tall. A font with ordinary descenders looks centred there
-    const glm::vec2 pen(min.x, min.y + ((size.y + (dressing.lineHeight * 0.5F)) * 0.5F));
+    const glm::vec2 pen(min.x, paint::baseline(min.y, size.y, dressing.lineHeight));
     text->draw(canvas, line, pen, colour, textSize);
 }
 
@@ -192,7 +190,7 @@ void Context::title(const std::string& line, const glm::vec2& min, const glm::ve
     if (!text) {
         return;
     }
-    const glm::vec2 pen(min.x, min.y + ((size.y + (dressing.lineHeight * 0.5F)) * 0.5F));
+    const glm::vec2 pen(min.x, paint::baseline(min.y, size.y, dressing.lineHeight));
     text->draw(canvas, line, pen, colour, textSize, paint::weight(dressing.titleWeight));
 }
 

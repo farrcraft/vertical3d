@@ -719,38 +719,15 @@ void ComponentRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, cons
         // the placeholder says what the box is for. It is shown only while the box is empty
         // and does not have the focus
         box->pen(low.x);
-        type_.draw(canvas, box->placeholder(), glm::vec2(low.x, min.y + (size.y * WIDGET_BASELINE)), dress.placeholder);
+        type_.draw(canvas, box->placeholder(), glm::vec2(low.x, baseline(low.y, high.y - low.y, dress.lineHeight)), dress.placeholder);
         canvas->unclip();
         return;
     }
 
-    // where the caret falls in the line, which is also how far the line has to slide left
-    // for the caret to stay inside the box
     const input::LineEdit::Layout laid = box->line()->layout(type_);
-    const float caret = laid.caret;
-    const float room = high.x - low.x;
-    const float slid = caret > room ? caret - room : 0.0F;
-
-    const glm::vec2 pen(low.x - slid, min.y + (size.y * WIDGET_BASELINE));
-    // left on the box so that a press can find the character under it, the way a list is
-    // left holding the height of a row
-    box->pen(pen.x);
-
-    // the highlight goes behind the line, which is drawn whole in one colour
-    for (const glm::vec2& run : laid.selected) {
-        fillBox(canvas, glm::vec2(pen.x + run.x, low.y), glm::vec2(pen.x + run.y, high.y), 0.0F, dress.highlight);
-    }
-    const glm::vec4 inked = ink(*box, dress, dress.text);
-    type_.draw(canvas, laid.text, pen, inked);
-
-    const float stem = std::max(width, 1.0F);
-    // a composition is underlined where it stands in the line
-    for (const glm::vec2& run : laid.composed) {
-        canvas->rect(glm::vec2(pen.x + run.x, pen.y + stem), glm::vec2(pen.x + run.y, pen.y + (stem * 2.0F)), inked);
-    }
-    if (box->focused() && usable(*box)) {
-        canvas->rect(glm::vec2(pen.x + caret, low.y), glm::vec2(pen.x + caret + stem, high.y), dress.caret);
-    }
+    // the pen is left on the box so that a press can find the character under it, the way a
+    // list is left holding the height of a row
+    box->pen(drawLine(canvas, type_, laid, low, high, dress, ink(*box, dress, dress.text), box->focused() && usable(*box)));
 
     canvas->unclip();
 }

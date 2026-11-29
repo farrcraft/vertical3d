@@ -6,8 +6,10 @@
 #pragma once
 
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/ui/input/LineEdit.h>
 
 #include "Chevron.h"
+#include "Dressing.h"
 #include "Plate.h"
 #include "Shadow.h"
 
@@ -113,6 +115,31 @@ void dropMark(v3d::render::realtime::canvas::Canvas* canvas, const glm::vec2& ce
  * @param colour what it is drawn in
  **/
 void chevron(v3d::render::realtime::canvas::Canvas* canvas, const Chevron& shape, const glm::vec4& colour);
+
+class Type;
+
+/**
+ * Draw a line being edited in a box: the selection behind it, the line in one colour, an
+ * input method's composition underlined below the baseline, and the caret. The text box and
+ * the immediate text field both draw through this.
+ *
+ * The line sits on baseline() of the box. It slides left when the caret would be past the
+ * box's far edge, so a full line can still be typed into. The caret and the underline are as
+ * thick as the dressing's border, and never under a pixel.
+ *
+ * @param canvas what the line is drawn on, which the caller has clipped to the box, or null
+ *        to draw nothing
+ * @param type the type the line was laid out in
+ * @param laid the line, laid out
+ * @param min the top left of the box
+ * @param max the bottom right of the box
+ * @param dress the line height, the border and the highlight and caret colours
+ * @param text the colour of the line and of the underline
+ * @param caret whether the caret is drawn
+ * @return where the line starts, which a press reads to find the character under it
+ **/
+float drawLine(v3d::render::realtime::canvas::Canvas* canvas, const Type& type, const input::LineEdit::Layout& laid,
+    const glm::vec2& min, const glm::vec2& max, const Dressing& dress, const glm::vec4& text, bool caret);
 
 /**
  * @return whether a point is inside a box, its top and left edges included

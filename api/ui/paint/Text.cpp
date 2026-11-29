@@ -20,4 +20,8 @@ Weight weight(float number) noexcept {
     return number >= MEDIUM_WEIGHT ? Weight::SemiBold : Weight::Regular;
 }
 
+float baseline(float top, float height, float lineHeight) noexcept {
+    return top + ((height + (lineHeight * 0.5F)) * 0.5F);
+}
+
 };  // namespace v3d::ui::paint
