@@ -9,15 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/ui/DrawOrder.h>
-#include <api/ui/Image.h>
-#include <api/ui/component/Button.h>
-#include <api/ui/component/Icon.h>
-#include <api/ui/component/Type.h>
-#include <api/ui/component/menu/Item.h>
-#include <api/ui/component/menu/Menu.h>
-#include <api/ui/style/Style.h>
 #include <api/ui/style/Theme.h>
-#include <api/ui/style/property/Image.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -119,124 +111,6 @@ bool Interface::remove(std::string_view name) {
     if (holds(*gone, hovered())) {
         hovered(boost::shared_ptr<Component>());
     }
-    return true;
-}
-
-/**
- **/
-std::size_t Interface::resolveThemeImages(const Resolve& resolve) {
-    std::size_t resolved = 0;
-    for (const boost::shared_ptr<style::Theme>& theme : themes_) {
-        for (const boost::shared_ptr<style::Style>& target : theme->getStyleSet("", "")) {
-            for (const boost::shared_ptr<style::Property>& property : target->getPropertySet("", "image")) {
-                const boost::shared_ptr<style::property::Image> image =
-                    boost::dynamic_pointer_cast<style::property::Image>(property);
-                if (!image) {
-                    continue;
-                }
-                const v3d::ui::Image resolvedImage = resolve(std::string(image->source()));
-                if (!resolvedImage.valid()) {
-                    logger_->get()->error("Unable to resolve the ui image [{}]", image->source());
-                    continue;
-                }
-                image->image(resolvedImage);
-                resolved++;
-            }
-        }
-    }
-    return resolved;
-}
-
-std::size_t Interface::resolveComponentImages(const Resolve& resolve, const boost::shared_ptr<Component>& component) {
-    // a container accepts a null entry, and a null component has no image to resolve
-    if (!component) {
-        return 0;
-    }
-    std::size_t resolved = resolveOwnImage(resolve, component) ? 1 : 0;
-    // a toolbar's buttons and a menu's items are not children, and an icon inside a panel is
-    // not in the container's list, so both are reached through what the component holds
-    forEachHeld(*component, [this, &resolve, &resolved](const boost::shared_ptr<Component>& item) {
-        resolved += resolveComponentImages(resolve, item);
-    });
-    return resolved;
-}
-
-bool Interface::resolveOwnImage(const Resolve& resolve, const boost::shared_ptr<Component>& component) {
-    // exhaustive, so a type added to the enum fails the build here until it says whether it
-    // names an image
-    switch (component->type()) {
-        case component::Type::Icon: {
-            const boost::shared_ptr<component::Icon> icon = boost::static_pointer_cast<component::Icon>(component);
-            return resolveIcon(resolve, std::string(icon->source()), icon);
-        }
-        case component::Type::Button: {
-            const boost::shared_ptr<component::Button> button = boost::static_pointer_cast<component::Button>(component);
-            return resolveIcon(resolve, std::string(button->icon()), button);
-        }
-        case component::Type::Menu: {
-            const boost::shared_ptr<component::menu::Menu> menu = boost::static_pointer_cast<component::menu::Menu>(component);
-            return resolveIcon(resolve, std::string(menu->icon()), menu);
-        }
-        case component::Type::MenuItem: {
-            const boost::shared_ptr<component::menu::Item> item = boost::static_pointer_cast<component::menu::Item>(component);
-            return resolveIcon(resolve, std::string(item->icon()), item);
-        }
-        case component::Type::Undefined:
-        case component::Type::Bar:
-        case component::Type::CheckBox:
-        case component::Type::HorizontalBox:
-        case component::Type::Label:
-        case component::Type::MenuBar:
-        case component::Type::Panel:
-        case component::Type::RadioButton:
-        case component::Type::Scrollbar:
-        case component::Type::SelectList:
-        case component::Type::Slider:
-        case component::Type::TabBar:
-        case component::Type::TabPage:
-        case component::Type::TextBox:
-        case component::Type::Toolbar:
-        case component::Type::VerticalBox:
-            // these name no image of their own
-            return false;
-    }
-    return false;
-}
-
-std::size_t Interface::resolveContainerImages(const Resolve& resolve) {
-    std::size_t resolved = 0;
-    for (const boost::shared_ptr<Container>& container : containers_) {
-        for (const boost::shared_ptr<Component>& component : container->components()) {
-            resolved += resolveComponentImages(resolve, component);
-        }
-    }
-    return resolved;
-}
-
-std::size_t Interface::resolveImages(const Resolve& resolve) {
-    if (!resolve) {
-        return 0;
-    }
-    // two statements, because the order a sum evaluates its operands in is unspecified, and the
-    // themes are resolved before the containers
-    const std::size_t themes = resolveThemeImages(resolve);
-    return themes + resolveContainerImages(resolve);
-}
-
-/**
- **/
-template <typename T>
-bool Interface::resolveIcon(const Resolve& resolve, const std::string& source, const boost::shared_ptr<T>& target) {
-    // a component naming no image is not a failure - most of them name none
-    if (source.empty()) {
-        return false;
-    }
-    const v3d::ui::Image image = resolve(source);
-    if (!image.valid()) {
-        logger_->get()->error("Unable to resolve the ui image [{}]", source);
-        return false;
-    }
-    target->image(image);
     return true;
 }
 
@@ -427,6 +301,10 @@ boost::shared_ptr<Container> Interface::container(const std::string_view& name) 
  **/
 const std::vector<boost::shared_ptr<Container>>& Interface::containers() const noexcept {
     return containers_;
+}
+
+const std::vector<boost::shared_ptr<style::Theme>>& Interface::themes() const noexcept {
+    return themes_;
 }
 
 };  // namespace v3d::ui

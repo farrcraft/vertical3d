@@ -38,8 +38,8 @@ class Icon : public Component {
      * Name a different image for the icon to show.
      *
      * The image the old name resolved to is dropped, so the icon draws nothing until the new
-     * name is resolved. ui::Interface::resolveComponentImages() resolves this icon alone, and
-     * every later resolveImages() resolves it from the new name.
+     * name is resolved. ui::Images::resolve() given this icon resolves it alone, and every
+     * later pass over the whole ui resolves it from the new name.
      *
      * @param name the name of the image
      */

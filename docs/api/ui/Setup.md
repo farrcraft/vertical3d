@@ -148,7 +148,7 @@ vgui_ = boost::make_shared<v3d::ui::Interface>(events, dispatcher, logger);
 if (std::expected<void, v3d::type::Failure> loaded = vgui_->load(document); !loaded) {
     return loaded;
 }
-vgui_->resolveImages(resolver);   // once the renderer exists; see Images
+const v3d::ui::Images::Pass pass = v3d::ui::Images(resolver).resolve(*vgui_);   // once the renderer exists; see Images
 ```
 
 `Interface::load()` reads the themes and containers. It returns a failure when the document is
@@ -167,7 +167,7 @@ An app that builds part of its ui as it runs adds containers to a loaded ui:
   held. Containers draw in the order they are held, so what is added before a container draws
   under it. They draw in the active theme. A document that does not read, or that names a
   container already held, adds nothing, and `add()` returns why. Resolve the images of what was
-  added with `resolveComponentImages()`.
+  added with `Images::resolve(component)`.
 - `Interface::remove(name)` takes a container out. A component in it that held the focus or the
   cursor's rest stops holding it, a toolbar's button included.
 

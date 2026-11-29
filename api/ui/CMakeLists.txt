@@ -5,6 +5,7 @@ v3d_add_api_library(ui
 	"DrawOrder.h" "DrawOrder.cpp"
 	"Interface.h" "Interface.cpp"
 	"Image.h" "Image.cpp"
+	"Images.h" "Images.cpp"
 	"Immediate.h" "Immediate.cpp"
 	"ImmediatePopups.cpp"
 	"ImmediateTables.cpp"

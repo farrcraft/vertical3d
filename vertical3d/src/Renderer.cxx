@@ -19,6 +19,7 @@
 #include <api/shell/Shell.h>
 #include <api/type/Failure.h>
 #include <api/ui/Image.h>
+#include <api/ui/Images.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/Interface.h>
 #include <api/ui/paint/Dressing.h>
@@ -325,14 +326,14 @@ void Renderer::ui(const boost::shared_ptr<v3d::ui::Interface>& ui) {
 
     // a theme names its images but does not load them. The app loads each one as an
     // asset, and the device context's texture service owns the texture it becomes
-    ui_->resolveImages([this](const std::string& source) { return image(source); });
+    report(v3d::ui::Images([this](const std::string& source) { return image(source); }).resolve(*ui_));
 }
 
 /**
  **/
 void Renderer::resolve(const boost::shared_ptr<v3d::ui::Component>& component) {
     if (ui_) {
-        ui_->resolveComponentImages([this](const std::string& source) { return image(source); }, component);
+        report(v3d::ui::Images([this](const std::string& source) { return image(source); }).resolve(component));
     }
 }
 
@@ -342,6 +343,15 @@ void Renderer::icons(const control::IconSheet& sheet) {
     icons_ = sheet;
     iconSide_ = 0;
     drawIcons();
+}
+
+/**
+ **/
+void Renderer::report(const v3d::ui::Images::Pass& pass) const {
+    // a missing image leaves a skinned button flat and an icon blank, which is no reason to stop
+    for (const std::string& source : pass.unresolved) {
+        logger_->get()->error("Unable to resolve the ui image [{}]", source);
+    }
 }
 
 /**
@@ -382,7 +392,7 @@ void Renderer::drawIcons() {
         }
     }
     if (ui_) {
-        ui_->resolveImages([this](const std::string& source) { return image(source); });
+        report(v3d::ui::Images([this](const std::string& source) { return image(source); }).resolve(*ui_));
     }
 }
 

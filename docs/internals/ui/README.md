@@ -22,6 +22,7 @@ How input reaches a component is in [Input.md](Input.md), and the immediate laye
 | Class | File | Responsibility |
 |---|---|---|
 | `Interface` | [Interface.h](../../../api/ui/Interface.h) | the loaded ui: containers, themes, the active theme, and the focus |
+| `Images` | [Images.h](../../../api/ui/Images.h) | hands every image a ui's themes and components name to the app's resolver, and keeps what it returns |
 | `Loader` | [Loader.h](../../../api/ui/Loader.h) | reads a JSON document into containers and themes; used once by `Interface::load()` |
 | `loader::ThemeReader`, `loader::ComponentReader` | [loader/](../../../api/ui/loader) | the two halves of the `Loader`: themes and their styles, and containers and their components |
 | `loader::optionalString()` and the rest | [loader/Members.h](../../../api/ui/loader/Members.h) | how both readers read a member, which is where the rule for a bad member lives |

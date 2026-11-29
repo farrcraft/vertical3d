@@ -259,12 +259,13 @@ first button style with that name, whatever its state.
 ## Images
 
 The ui document names images but never loads them. The app turns each source name into an
-image.
+image, and `ui::Images` hands it every name a ui holds.
 
 ```cpp
-std::size_t resolved = vgui_->resolveImages([this](const std::string& source) {
+const v3d::ui::Images images([this](const std::string& source) {
     return lookUpOrUpload(source);   // returns a v3d::ui::Image
 });
+const v3d::ui::Images::Pass pass = images.resolve(*vgui_);
 ```
 
 - The callback returns a `v3d::ui::Image`: a texture handle and the two texture coordinates
@@ -272,11 +273,11 @@ std::size_t resolved = vgui_->resolveImages([this](const std::string& source) {
   `TextureHandle` converts to the whole texture.
 - What a source name means is the app's choice. An app with a sprite sheet looks the name up
   in `asset::media::SpriteSheets` and returns the sheet's handle and the region's corners.
-- Run `resolveImages()` once the renderer exists. It resolves theme images and every icon and
-  button icon in every container. It returns how many were resolved, and logs each source it
-  could not resolve.
+- Run `Images::resolve(ui)` once the renderer exists. It resolves theme images and every icon and
+  button icon in every container. It returns a `Pass`: how many were resolved, and each source it
+  could not resolve, for the app to log.
 - An app that never runs it draws skinned buttons flat and icons not at all, with no error.
 - `Icon::source(name)` and `Button::icon(name)` point a component at a new source. The old
   image is dropped at once, so the component shows nothing until it is resolved again. Call
-  `resolveComponentImages(resolve, component)` to resolve just that component. A later full
+  `Images::resolve(component)` to resolve just that component and what it holds. A later full
   pass keeps the change.

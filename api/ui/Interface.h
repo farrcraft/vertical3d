@@ -8,11 +8,9 @@
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <api/ui/Image.h>
 
 #include <cstddef>
 #include <expected>
-#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,18 +46,6 @@ class Interface {
      **/
     static constexpr std::string_view DOCUMENT = "ui";
 
-    /**
-     * How a named image becomes something to draw.
-     *
-     * The library neither reads an image nor uploads one, and never interprets a source
-     * name. An app resolves the source through its own asset manager and renderer. The
-     * result can be part of a texture, so an app can serve many images out of one sprite
-     * sheet. A bare handle converts to the whole of its texture.
-     *
-     * @return the image, or an unset one when the source could not be resolved
-     **/
-    typedef std::function<v3d::ui::Image(const std::string& source)> Resolve;
-
     Interface(const boost::shared_ptr<v3d::event::Router>& router, const boost::shared_ptr<entt::dispatcher>& dispatcher,
         const boost::shared_ptr<v3d::log::Logger>& logger);
 
@@ -79,7 +65,7 @@ class Interface {
      *
      * Containers draw in the order they are held, so what is added before a container draws
      * under it. A document that does not read, or that names a container already held, adds
-     * nothing. Images are not resolved: resolveComponentImages() resolves what was added.
+     * nothing. Images are not resolved: ui::Images resolves what was added.
      *
      * @param document the containers to add, in the form of a ui config's "containers"
      * @param before the container to put them before, or empty or a name not held to put them
@@ -113,22 +99,6 @@ class Interface {
      **/
     const boost::shared_ptr<entt::dispatcher>& dispatcher() const noexcept;
 
-    /**
-     * Pass every image the config named to a resolver and keep what it returns. That covers
-     * the image properties of every loaded theme, and every icon and button image in every
-     * container.
-     *
-     * Safe to run again. Each image is resolved from the name it holds now, so running it
-     * again picks up an icon whose source() has changed.
-     *
-     * A separate pass from load(), because an app has a renderer to upload through only
-     * after the window is up, and a document can be loaded without anything being drawn.
-     *
-     * @param resolve what turns a source into an image
-     * @return how many sources were resolved to a set image
-     **/
-    std::size_t resolveImages(const Resolve& resolve);
-
     boost::shared_ptr<Container> container(const std::string_view& name);
 
     /**
@@ -136,6 +106,12 @@ class Interface {
      * @return the containers, for a renderer that has to walk all of them
      **/
     const std::vector<boost::shared_ptr<Container>>& containers() const noexcept;
+
+    /**
+     * Get every theme that was loaded, in the order the config listed them.
+     * @return the themes, for ui::Images to resolve the images they name
+     **/
+    const std::vector<boost::shared_ptr<style::Theme>>& themes() const noexcept;
 
     /**
      * Put the keyboard on one component, taking it off whatever had it.
@@ -257,36 +233,6 @@ class Interface {
      * in one later is not activated in the other.
      **/
     void shareThemes(const Interface& other);
-
-    /**
-     * Resolve the images the loaded themes name, and the ones the loaded components do.
-     * resolveComponentImages() is also how an app resolves the one component it has just
-     * pointed at a different source, without resolving the whole ui again. A null component,
-     * or a null entry in a container, resolves nothing.
-     * @return how many images were set
-     **/
-    std::size_t resolveThemeImages(const Resolve& resolve);
-    std::size_t resolveContainerImages(const Resolve& resolve);
-    std::size_t resolveComponentImages(const Resolve& resolve, const boost::shared_ptr<Component>& component);
-
-    /**
-     * Resolve one component's image and write the whole result onto it, so that resolving
-     * again restores the texture region as well as the texture.
-     *
-     * @param resolve what turns the source into an image
-     * @param source the image the component names, or empty when it names none
-     * @param target anything with an image(Image) setter, such as an icon or a button
-     * @return whether an image was set. A component that names no image returns false
-     **/
-    template <typename T>
-    bool resolveIcon(const Resolve& resolve, const std::string& source, const boost::shared_ptr<T>& target);
-
-    /**
-     * Resolve the image a component names itself, not those of the items it holds.
-     *
-     * @return whether an image was set
-     **/
-    bool resolveOwnImage(const Resolve& resolve, const boost::shared_ptr<Component>& component);
 
     /**
      * What can be focused, in draw order. focusFirst() and focusNext() both move through

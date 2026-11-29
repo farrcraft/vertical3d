@@ -15,6 +15,7 @@
 #include <api/shell/Shell.h>
 #include <api/type/Failure.h>
 #include <api/ui/Image.h>
+#include <api/ui/Images.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/Interface.h>
 #include <api/ui/paint/TextRenderer.h>
@@ -141,6 +142,11 @@ class Renderer final {
      *         cannot be loaded
      **/
     v3d::ui::Image image(const std::string& source);
+
+    /**
+     * Log each image a pass over the ui could not resolve.
+     **/
+    void report(const v3d::ui::Images::Pass& pass) const;
 
     /**
      * The ui drawn over every view, or null to draw none.

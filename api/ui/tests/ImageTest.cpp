@@ -9,6 +9,7 @@
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
 #include <api/ui/Image.h>
+#include <api/ui/Images.h>
 #include <api/ui/component/Button.h>
 #include <api/ui/component/Icon.h>
 #include <api/ui/component/Label.h>
@@ -33,6 +34,20 @@
 namespace v3d::ui::documents {
 namespace {
 
+/**
+ * Resolve every image a ui names, as an app does once its renderer is up.
+ **/
+std::size_t resolveAll(const v3d::ui::Interface& ui, const v3d::ui::Images::Resolve& resolve) {
+    return v3d::ui::Images(resolve).resolve(ui).resolved;
+}
+
+/**
+ * Resolve one component's image and those of what it holds.
+ **/
+std::size_t resolveOne(const v3d::ui::Images::Resolve& resolve, const boost::shared_ptr<v3d::ui::Component>& component) {
+    return v3d::ui::Images(resolve).resolve(component).resolved;
+}
+
 BOOST_AUTO_TEST_SUITE(theme_test)
 
 /**
@@ -56,7 +71,7 @@ BOOST_AUTO_TEST_CASE(the_image_pass_resolves_every_source_the_config_named) {
     BOOST_REQUIRE(loaded);
 
     Uploader uploader;
-    const std::size_t resolved = ui->resolveImages([&uploader](const std::string& source) { return uploader(source); });
+    const std::size_t resolved = resolveAll(*ui, [&uploader](const std::string& source) { return uploader(source); });
 
     BOOST_CHECK_EQUAL(resolved, 2U);
     BOOST_REQUIRE_EQUAL(uploader.asked.size(), 2U);
@@ -102,7 +117,7 @@ BOOST_AUTO_TEST_CASE(an_image_nested_in_a_layout_is_resolved) {
     BOOST_REQUIRE(loaded);
 
     Uploader uploader;
-    BOOST_CHECK_EQUAL(ui->resolveImages([&uploader](const std::string& source) { return uploader(source); }), 3U);
+    BOOST_CHECK_EQUAL(resolveAll(*ui, [&uploader](const std::string& source) { return uploader(source); }), 3U);
     BOOST_REQUIRE_EQUAL(uploader.asked.size(), 3U);
     BOOST_CHECK_EQUAL(uploader.asked[0], "art/mark.png");
     BOOST_CHECK_EQUAL(uploader.asked[1], "art/slot.png");
@@ -128,7 +143,7 @@ BOOST_AUTO_TEST_CASE(an_unresolved_source_leaves_the_handle_unset) {
     })", &loaded);
     BOOST_REQUIRE(loaded);
 
-    const std::size_t resolved = ui->resolveImages(
+    const std::size_t resolved = resolveAll(*ui,
         [](const std::string&) { return v3d::render::realtime::resource::TextureHandle(); });
 
     BOOST_CHECK_EQUAL(resolved, 0U);
@@ -136,6 +151,32 @@ BOOST_AUTO_TEST_CASE(an_unresolved_source_leaves_the_handle_unset) {
         boost::dynamic_pointer_cast<v3d::ui::component::Icon>(ui->container("hud")->get("logo"));
     BOOST_REQUIRE(icon);
     BOOST_CHECK(!icon->image().valid());
+}
+
+/**
+ * Each source that did not resolve comes back from the pass, once for each place naming it, so
+ * the app can say which images are missing. A source that resolved is not among them.
+ **/
+BOOST_AUTO_TEST_CASE(a_pass_returns_each_source_it_could_not_resolve) {
+    bool loaded = false;
+    const boost::shared_ptr<v3d::ui::Interface> ui = load(R"({
+        "themes": [ { "name": "dark" } ],
+        "containers": [ { "name": "hud", "visible": true, "components": [
+            { "type": "icon", "name": "logo", "source": "missing.tga" },
+            { "type": "icon", "name": "again", "source": "missing.tga" },
+            { "type": "icon", "name": "found", "source": "found.tga" }
+        ] } ]
+    })", &loaded);
+    BOOST_REQUIRE(loaded);
+
+    const v3d::ui::Images::Pass pass = v3d::ui::Images([](const std::string& source) {
+        return source == "found.tga" ? v3d::render::realtime::resource::TextureHandle(5) : v3d::render::realtime::resource::TextureHandle();
+    }).resolve(*ui);
+
+    BOOST_CHECK_EQUAL(pass.resolved, 1U);
+    BOOST_REQUIRE_EQUAL(pass.unresolved.size(), 2U);
+    BOOST_CHECK_EQUAL(pass.unresolved[0], "missing.tga");
+    BOOST_CHECK_EQUAL(pass.unresolved[1], "missing.tga");
 }
 
 /**
@@ -153,7 +194,7 @@ BOOST_AUTO_TEST_CASE(an_icon_with_no_source_waits_for_an_image) {
     BOOST_REQUIRE(loaded);
 
     std::size_t asked = 0;
-    const std::size_t resolved = ui->resolveImages([&asked](const std::string&) {
+    const std::size_t resolved = resolveAll(*ui, [&asked](const std::string&) {
         asked++;
         return v3d::render::realtime::resource::TextureHandle(4);
     });
@@ -174,7 +215,7 @@ BOOST_AUTO_TEST_CASE(a_button_is_drawn_from_the_images_its_style_names) {
     bool loaded = false;
     const boost::shared_ptr<v3d::ui::Interface> ui = load(themedDocument, &loaded);
     BOOST_REQUIRE(loaded);
-    ui->resolveImages([](const std::string&) { return v3d::render::realtime::resource::TextureHandle(3); });
+    resolveAll(*ui, [](const std::string&) { return v3d::render::realtime::resource::TextureHandle(3); });
 
     v3d::ui::paint::ComponentRenderer drawing = renderer();
     drawing.theme(ui->theme("dark"));
@@ -214,7 +255,7 @@ BOOST_AUTO_TEST_CASE(a_disabled_button_is_drawn_from_the_inactive_style) {
         "containers": [ { "name": "hud", "visible": true, "components": [] } ]
     })", &loaded);
     BOOST_REQUIRE(loaded);
-    ui->resolveImages([](const std::string&) { return v3d::render::realtime::resource::TextureHandle(3); });
+    resolveAll(*ui, [](const std::string&) { return v3d::render::realtime::resource::TextureHandle(3); });
 
     v3d::ui::paint::ComponentRenderer drawing = renderer();
     drawing.theme(ui->theme("dark"));
@@ -306,7 +347,7 @@ BOOST_AUTO_TEST_CASE(an_image_resolved_to_part_of_a_sheet_draws_that_part) {
         ] } ]
     })", &loaded);
     BOOST_REQUIRE(loaded);
-    BOOST_CHECK_EQUAL(ui->resolveImages(Sheet()), 3U);
+    BOOST_CHECK_EQUAL(resolveAll(*ui, Sheet()), 3U);
 
     v3d::ui::paint::ComponentRenderer drawing = renderer();
     drawing.theme(ui->theme("dark"));
@@ -353,7 +394,7 @@ BOOST_AUTO_TEST_CASE(an_icon_given_a_new_source_keeps_it_across_a_resolve) {
     })", &loaded);
     BOOST_REQUIRE(loaded);
     const Sheet sheet;
-    ui->resolveImages(sheet);
+    resolveAll(*ui, sheet);
 
     const boost::shared_ptr<v3d::ui::component::Icon> icon =
         boost::dynamic_pointer_cast<v3d::ui::component::Icon>(ui->container("hud")->get("slot"));
@@ -367,10 +408,10 @@ BOOST_AUTO_TEST_CASE(an_icon_given_a_new_source_keeps_it_across_a_resolve) {
     icon->source("items/stone");
     BOOST_CHECK(!icon->image().valid());
 
-    BOOST_CHECK_EQUAL(ui->resolveComponentImages(sheet, icon), 1U);
+    BOOST_CHECK_EQUAL(resolveOne(sheet, icon), 1U);
     BOOST_CHECK(icon->image().uv0 == glm::vec2(0.25F, 0.0F));
 
-    ui->resolveImages(sheet);
+    resolveAll(*ui, sheet);
     BOOST_CHECK_EQUAL(icon->source(), "items/stone");
     BOOST_CHECK(icon->image().uv0 == glm::vec2(0.25F, 0.0F));
     BOOST_CHECK(icon->image().uv1 == glm::vec2(0.5F, 0.5F));
@@ -391,8 +432,8 @@ BOOST_AUTO_TEST_CASE(resolving_images_passes_over_a_null_component) {
     ui->container("hud")->add(nullptr);
 
     const Sheet sheet;
-    BOOST_CHECK_EQUAL(ui->resolveImages(sheet), 1U);
-    BOOST_CHECK_EQUAL(ui->resolveComponentImages(sheet, nullptr), 0U);
+    BOOST_CHECK_EQUAL(resolveAll(*ui, sheet), 1U);
+    BOOST_CHECK_EQUAL(resolveOne(sheet, nullptr), 0U);
 }
 
 /**
@@ -430,7 +471,7 @@ BOOST_AUTO_TEST_CASE(a_toolbar_button_draws_the_icon_it_names) {
     BOOST_REQUIRE(loaded);
 
     Uploader uploader;
-    BOOST_CHECK_EQUAL(ui->resolveImages([&uploader](const std::string& source) { return uploader(source); }), 2U);
+    BOOST_CHECK_EQUAL(resolveAll(*ui, [&uploader](const std::string& source) { return uploader(source); }), 2U);
     BOOST_REQUIRE_EQUAL(uploader.asked.size(), 2U);
     BOOST_CHECK_EQUAL(uploader.asked[0], "icons/select.png");
 
@@ -477,7 +518,7 @@ BOOST_AUTO_TEST_CASE(a_button_icon_takes_its_label_colour) {
     })", &loaded);
     BOOST_REQUIRE(loaded);
     Uploader uploader;
-    ui->resolveImages([&uploader](const std::string& source) { return uploader(source); });
+    resolveAll(*ui, [&uploader](const std::string& source) { return uploader(source); });
 
     v3d::ui::paint::ComponentRenderer drawing(v3d::ui::typeset::body());
     v3d::render::realtime::canvas::Canvas canvas;
@@ -535,7 +576,7 @@ BOOST_AUTO_TEST_CASE(a_container_draws_its_labels_and_icons) {
         ] } ]
     })", &loaded);
     BOOST_REQUIRE(loaded);
-    ui->resolveImages([](const std::string&) { return v3d::render::realtime::resource::TextureHandle(2); });
+    resolveAll(*ui, [](const std::string&) { return v3d::render::realtime::resource::TextureHandle(2); });
 
     const v3d::ui::paint::ComponentRenderer drawing = renderer();
     v3d::render::realtime::canvas::Canvas canvas;
