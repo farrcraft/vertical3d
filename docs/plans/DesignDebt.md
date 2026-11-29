@@ -64,7 +64,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [12](#step-12--failures-reported-by-the-record) | Failures reported by the record | the tree | X3 | done |
 | [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | done |
 | [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | done |
-| [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | open |
+| [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | done |
 | [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | open |
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | open |
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | open |
@@ -923,7 +923,7 @@ The moya and rib suites pass.
 * **MR16 and MS12.** `Session::picture()` reuses its denoiser. The texture cache's precondition on
   `open()` is stated, and closed numbers are reused.
 
-**State: open.** Every item is done. The bench is yet to be run before and after.
+**State: done.**
 
 MS12: no texel is read while a texture opens or closes, which every caller already kept, so the
 unlocked read is not a defect. `Cache::open()` states it, and gives a texture the least number no
@@ -967,7 +967,13 @@ beauty and the sample count. `light` and `texture` no longer include `output`, a
 and `denoise` reach `output` only for the scene's outputs, the checkpoint and the display. Nothing
 else changed.
 
-The moya suites pass.
+The moya and editor suites pass. `moya_bench` ran at AVX2 in x64-Release, three times at
+`8df6009d` and three after, alternating. In Msamples a second, the fastest run of each went
+from 1.585 to 1.574 for the lit room and 0.313 to 0.309 for the textured room. Fog went from
+0.308 to 0.309, subsurface from 0.896 to 0.952 and hair from 1.135 to 1.139. The painted room's
+first picture from nothing went from 1775 ms to 1839 ms, after a camera move from 172 ms to
+188 ms, and after a light change from 284 ms to 223 ms. Every change lies within the spread of
+the runs, which reached 20 percent within one build.
 
 ### Step 16 — render/realtime
 
