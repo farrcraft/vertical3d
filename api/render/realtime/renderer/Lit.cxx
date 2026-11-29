@@ -13,6 +13,7 @@
 #include <api/render/realtime/lighting/SceneUniforms.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
+#include <api/render/realtime/vulkan/frame/Growing.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
 #include <api/render/realtime/vulkan/memory/BufferSpec.h>
@@ -24,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -311,44 +313,28 @@ Lit::Slot& Lit::slot() {
 
 /**
  **/
-void Lit::reserve(Slot* slot, boost::shared_ptr<vulkan::memory::Buffer>* buffer, const Reservation& reservation) {
-    const uint32_t binding = reservation.binding;
-    const VkDeviceSize needed = reservation.needed;
-    const VkDeviceSize kept = reservation.kept;
-    if (*buffer && (*buffer)->size() >= needed) {
-        return;
+vulkan::memory::Buffer& Lit::reserve(Slot* slot, std::optional<vulkan::frame::Growing>* buffer, const Reservation& reservation) {
+    const bool made = !buffer->has_value();
+    vulkan::frame::Growing& growing = made
+        ? buffer->emplace(device_, ring_, vulkan::memory::BufferSpec{.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, .bytes = reservation.needed})
+        : buffer->value();
+    if (!made && !growing.reserve({.bytes = reservation.needed, .kept = reservation.kept})) {
+        return *growing.buffer();
     }
-    VkDeviceSize size = *buffer ? (*buffer)->size() : sizeof(glm::mat4);
-    while (size < needed) {
-        size *= 2;
-    }
-    const boost::shared_ptr<vulkan::memory::Buffer> grown = boost::make_shared<vulkan::memory::Buffer>(device_,
-        vulkan::memory::BufferSpec{.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, .bytes = size});
-    if (*buffer) {
-        if (kept > 0) {
-            std::vector<unsigned char> bytes(static_cast<std::size_t>(kept));
-            (*buffer)->read(bytes.data(), kept);
-            grown->write(bytes.data(), kept);
-        }
-        // the frame that last read it should have finished, because a slot is written only
-        // after waiting for its frame. It is still retired through the Ring, which destroys it
-        // only once no frame in flight can read it
-        ring_->retire([old = *buffer]() mutable { old.reset(); });
-    }
-    *buffer = grown;
 
     VkDescriptorBufferInfo info{};
-    info.buffer = grown->handle();
+    info.buffer = growing.buffer()->handle();
     info.range = VK_WHOLE_SIZE;
 
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     write.dstSet = slot->set;
-    write.dstBinding = binding;
+    write.dstBinding = reservation.binding;
     write.descriptorCount = 1;
     write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     write.pBufferInfo = &info;
     vkUpdateDescriptorSets(device_->handle(), 1, &write, 0, nullptr);
+    return *growing.buffer();
 }
 
 /**
@@ -363,8 +349,7 @@ VkDescriptorSet Lit::scene(const lighting::SceneUniforms& uniforms, const resour
     written.buffer->write(&uniforms, sizeof(uniforms));
     if (!palette.empty()) {
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(palette.size() * sizeof(glm::mat4));
-        reserve(&written, &written.palette, {.binding = 2, .needed = bytes, .kept = 0});
-        written.palette->write(palette.data(), bytes);
+        reserve(&written, &written.palette, {.binding = 2, .needed = bytes, .kept = 0}).write(palette.data(), bytes);
     }
 
     const vulkan::pipeline::Texture* texture = resources_->texture(shadowMap);
@@ -400,8 +385,7 @@ uint32_t Lit::object(const Object& object) {
     }
     const VkDeviceSize offset = static_cast<VkDeviceSize>(current_->count) * sizeof(Object);
     // growing keeps what the frame has added so far, which its draws already name by index
-    reserve(current_, &current_->objects, {.binding = 3, .needed = offset + sizeof(Object), .kept = offset});
-    current_->objects->write(&object, sizeof(Object), offset);
+    reserve(current_, &current_->objects, {.binding = 3, .needed = offset + sizeof(Object), .kept = offset}).write(&object, sizeof(Object), offset);
     return current_->count++;
 }
 

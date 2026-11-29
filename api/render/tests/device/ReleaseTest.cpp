@@ -14,11 +14,13 @@
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/vulkan/frame/DepthBuffer.h>
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
+#include <api/render/realtime/vulkan/frame/Growing.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/frame/StreamRing.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/vulkan/memory/Buffer.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -416,6 +418,33 @@ BOOST_AUTO_TEST_CASE(a_stream_holds_what_one_frame_asked_for) {
         idle(&headless);
     }
     BOOST_CHECK_EQUAL(stream.held(), 2 * frames);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * A grown buffer starts with what the frame already wrote into the old one, as far as it was
+ * asked to keep, and the old one is retired rather than destroyed. A buffer that already holds
+ * enough is left alone.
+ **/
+BOOST_AUTO_TEST_CASE(a_grown_buffer_keeps_what_was_written) {
+    const v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::render::realtime::vulkan::frame::Ring> ring = headless.context->ring();
+    v3d::render::realtime::vulkan::frame::Growing growing(headless.device, ring,
+        {.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, .bytes = 16});
+    const std::vector<uint32_t> written{1, 2, 3, 4};
+    growing.buffer()->write(written.data(), 16);
+    const boost::shared_ptr<v3d::render::realtime::vulkan::memory::Buffer> first = growing.buffer();
+    const std::size_t retiring = ring->retiring();
+
+    BOOST_CHECK(!growing.reserve({.bytes = 16}));
+    BOOST_CHECK(growing.reserve({.bytes = 40, .kept = 16}));
+    BOOST_CHECK(growing.buffer() != first);
+    BOOST_CHECK_EQUAL(growing.buffer()->size(), 64U);
+    BOOST_CHECK_EQUAL(ring->retiring(), retiring + 1);
+
+    std::vector<uint32_t> kept(4, 0);
+    growing.buffer()->read(kept.data(), 16);
+    BOOST_CHECK(kept == written);
     BOOST_CHECK(headless.silent());
 }
 

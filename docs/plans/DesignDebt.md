@@ -988,7 +988,7 @@ the runs, which reached 20 percent within one build.
 * **R12 and R13.** The inline barrier moves to `Barriers.h`, and `Recorder::check` refuses a
   pipeline whose formats the pass cannot attach.
 
-**State: in progress.** R5, R8, R10, R12 and R13 are done. R3, R4, R6 and R7 remain.
+**State: in progress.** R5, R7, R8, R10, R12 and R13 are done. R3, R4 and R6 remain.
 
 R12: `memory::bufferUploaded()` is the barrier after a copy into a device-local buffer, and
 `DeviceBuffer::upload()` records it. No barrier is written outside `Barriers.h`. R13:
@@ -1008,6 +1008,12 @@ frame and cleared their layers every frame after. A case covers each.
 R10: `Resources` takes a texture only from `Textures`. `Textures::unslotted()` registers one
 bound through a set of its own, as the grade's table and scene are, and `slot()` throws for it
 where it gave the white texture's. A new case covers it.
+
+R7: `vulkan::frame::PerFrame` hands out a frame's entries from the front and starts again at each
+frame turn, which `StreamRing` and `FrameUniforms` each did by hand. `vulkan::frame::Growing` is a
+buffer that doubles until it fits and retires the one it replaces, which `StreamRing` and `Lit`
+each wrote. Lit's object buffer now starts at its starting room exactly, where it started at the
+next power of two from one matrix. A new case covers a grown buffer keeping what was written.
 
 ### Step 17 — The ui
 

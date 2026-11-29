@@ -58,8 +58,9 @@ the `Scene` block in `lit.glsl`), the shadow map binding, and the palette storag
 empties the slot's objects. It waits on `Ring::waitFrame()` first, so it is called while the
 frame is built and before the ring begins it. It also makes that slot the one `Lit::object()`
 adds to, so the walks run after it. The palette and object buffers are one per frame in flight,
-grow by doubling, and retire an outgrown buffer through the ring. An object buffer that grows
-copies the objects already added, because the frame's draws name them by index. A static
+each a `vulkan::frame::Growing`, and the slot's set is written again when one grows. An
+object buffer that grows keeps the objects already added, because the frame's draws name them
+by index. A static
 object has `firstJoint = 0`, and its pipeline ignores it.
 
 The shadow map binding holds a 2D array view, a layer per cascade. With no map, it holds a map of

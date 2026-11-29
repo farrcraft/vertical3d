@@ -11,10 +11,10 @@
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
-#include <cstdint>
-#include <limits>
-#include <vector>
+#include <optional>
 
+#include "Growing.h"
+#include "PerFrame.h"
 #include "Ring.h"
 
 #include <boost/shared_ptr.hpp>
@@ -25,14 +25,11 @@ namespace v3d::render::realtime::vulkan::frame {
  * Buffers that a renderer streams a frame's geometry through, with one set per frame in flight.
  *
  * Each claim() takes the next vertex and index buffer pair from the set of the frame being
- * recorded. A frame holds as many pairs as it has claimed. The Ring identifies the frame. The
- * first claim after the Ring's frame turn changes starts from the front of the set, so nothing
- * has to signal the end of a frame. A renderer that an app creates reuses
- * its buffers the same way as one the engine holds.
+ * recorded, as PerFrame hands them out. A frame holds as many pairs as it has claimed. A
+ * renderer that an app creates reuses its buffers the same way as one the engine holds.
  *
- * When content outgrows a buffer, the buffer is replaced by one doubled in size until it fits.
- * The old buffer is retired through the Ring, so it is not destroyed while the device may read
- * it.
+ * Each buffer is Growing, so content that outgrows one replaces it with a larger one, and the old
+ * one is retired through the Ring.
  **/
 class StreamRing final {
  public:
@@ -73,17 +70,19 @@ class StreamRing final {
 
  private:
     /**
-     * Make a held buffer at least this large, replacing and retiring it when it is not.
+     * One pair of buffers a frame claims. The index buffer is absent for a ring built with no
+     * index size.
      **/
-    void fit(boost::shared_ptr<memory::Buffer>* held, const memory::BufferSpec& spec);
+    struct Pair {
+        Growing vertices;
+        std::optional<Growing> indices;
+    };
 
     boost::shared_ptr<device::Device> device_;
     boost::shared_ptr<Ring> ring_;
     VkDeviceSize vertexBytes_;
     VkDeviceSize indexBytes_;
-    std::vector<std::vector<Geometry>> slots_;  /**< a set of geometry per frame in flight, grown as a frame claims more **/
-    std::size_t cursor_ = 0;                    /**< how far into the current frame's set the claims have got **/
-    uint64_t counted_ = std::numeric_limits<uint64_t>::max();  /**< the Ring's turns() when cursor_ was last reset **/
+    PerFrame<Pair> pairs_;
 };
 
 };  // namespace v3d::render::realtime::vulkan::frame

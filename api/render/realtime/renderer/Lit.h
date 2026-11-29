@@ -10,6 +10,7 @@
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
+#include <api/render/realtime/vulkan/frame/Growing.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
@@ -22,6 +23,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -254,8 +256,8 @@ class Lit final {
      **/
     struct Slot final {
         boost::shared_ptr<vulkan::memory::Buffer> buffer;
-        boost::shared_ptr<vulkan::memory::Buffer> palette;
-        boost::shared_ptr<vulkan::memory::Buffer> objects;
+        std::optional<vulkan::frame::Growing> palette;
+        std::optional<vulkan::frame::Growing> objects;
         uint32_t count = 0;   /**< the objects added since the frame's scene was written **/
         VkDescriptorSet set = VK_NULL_HANDLE;
     };
@@ -271,13 +273,14 @@ class Lit final {
     };
 
     /**
-     * Point one of a slot's storage bindings at a buffer of at least this many bytes,
-     * replacing the one it has when that is smaller. A replacement starts with a copy of the
-     * old buffer's first kept bytes.
+     * Point one of a slot's storage bindings at a buffer of at least this many bytes. The first
+     * call makes the buffer at that size, and a later one grows it when it is smaller. A grown
+     * buffer starts with a copy of the old buffer's first kept bytes.
      *
      * @param buffer the slot's buffer for the binding
+     * @return the buffer the binding now names, for the caller to write
      **/
-    void reserve(Slot* slot, boost::shared_ptr<vulkan::memory::Buffer>* buffer, const Reservation& reservation);
+    vulkan::memory::Buffer& reserve(Slot* slot, std::optional<vulkan::frame::Growing>* buffer, const Reservation& reservation);
 
     /**
      * Compile the cel and outline pipelines against the colour and depth formats, and the

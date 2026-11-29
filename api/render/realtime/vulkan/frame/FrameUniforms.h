@@ -13,9 +13,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <limits>
-#include <vector>
 
+#include "PerFrame.h"
 #include "Ring.h"
 
 #include <boost/shared_ptr.hpp>
@@ -109,11 +108,8 @@ class FrameUniforms final {
     Slot addSlot();
 
     boost::shared_ptr<device::Device> device_;
-    boost::shared_ptr<Ring> ring_;
     boost::shared_ptr<pipeline::DescriptorPool> pool_;
-    std::vector<std::vector<Slot>> slots_;   /**< a list of slots per frame in flight **/
-    std::size_t cursor_ = 0;                 /**< the next slot write() fills **/
-    uint64_t counted_ = std::numeric_limits<uint64_t>::max();  /**< the Ring's turns() when cursor_ was last reset **/
+    PerFrame<Slot> slots_;  /**< the slots of each frame in flight, a pass's camera in each **/
 };
 
 };  // namespace v3d::render::realtime::vulkan::frame

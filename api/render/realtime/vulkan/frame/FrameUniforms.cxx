@@ -39,7 +39,7 @@ set(VK_NULL_HANDLE) {
  **/
 FrameUniforms::FrameUniforms(const boost::shared_ptr<device::Device>& device, const boost::shared_ptr<Ring>& ring) :
     device_(device),
-    ring_(ring) {
+    slots_(ring) {
     VkDescriptorSetLayoutBinding camera{};
     camera.binding = 0;
     camera.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -49,8 +49,6 @@ FrameUniforms::FrameUniforms(const boost::shared_ptr<device::Device>& device, co
     camera.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     pool_ = boost::make_shared<pipeline::DescriptorPool>(device_, ring, std::vector<VkDescriptorSetLayoutBinding>{camera},
         poolSize, "per frame");
-
-    slots_.resize(ring->framesInFlight() > 0 ? ring->framesInFlight() : 1);
 }
 
 /**
@@ -89,20 +87,7 @@ VkDescriptorSetLayout FrameUniforms::layout() const noexcept {
 /**
  **/
 VkDescriptorSet FrameUniforms::write(const Camera& camera) {
-    // a new frame turn is a new frame, or an abandoned one begun again, and writes from the front
-    if (ring_->turns() != counted_) {
-        counted_ = ring_->turns();
-        cursor_ = 0;
-    }
-
-    std::vector<Slot>& ring = slots_[ring_->frame() % slots_.size()];
-    if (cursor_ >= ring.size()) {
-        ring.push_back(addSlot());
-    }
-
-    const Slot& slot = ring[cursor_];
-    cursor_++;
-
+    const Slot& slot = slots_.next([this]() { return addSlot(); });
     slot.buffer->write(&camera, sizeof(camera));
     return slot.set;
 }
@@ -110,11 +95,7 @@ VkDescriptorSet FrameUniforms::write(const Camera& camera) {
 /**
  **/
 std::size_t FrameUniforms::held() const noexcept {
-    std::size_t count = 0;
-    for (const std::vector<Slot>& frame : slots_) {
-        count += frame.size();
-    }
-    return count;
+    return slots_.held();
 }
 
 };  // namespace v3d::render::realtime::vulkan::frame
