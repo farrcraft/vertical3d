@@ -14,11 +14,15 @@
 #include <api/render/realtime/vulkan/memory/Uploader.h>
 #include <api/render/realtime/vulkan/pipeline/Cache.h>
 #include <api/render/realtime/resource/Resources.h>
-#include <api/render/realtime/renderer/Line.h>
-#include <api/render/realtime/renderer/Quad.h>
-#include <api/render/realtime/renderer/World.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <boost/shared_ptr.hpp>
+
+namespace v3d::render::realtime::renderer {
+class Line;
+class Quad;
+class World;
+};  // namespace v3d::render::realtime::renderer
 
 namespace v3d::render::realtime {
 /**
@@ -122,6 +126,11 @@ class DeviceContext {
      * @return whether a depth buffer has been allocated, without allocating one
      **/
     bool hasDepth() const noexcept;
+
+    /**
+     * @return what a renderer is built on, from this context
+     **/
+    renderer::Services services() const;
 
     /**
      * Where a texture is uploaded and made a material. Every renderer that samples a texture

@@ -17,6 +17,7 @@
 #include <api/ui/shell/Screen.h>
 #include <api/type/Failure.h>
 #include <api/window/Window.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <demos/odyssey/src/engine/Player.h>
 #include <demos/odyssey/src/engine/Unit.h>
 #include <demos/odyssey/src/tile/Map.h>

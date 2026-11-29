@@ -5,7 +5,6 @@
 
 #include "Lit.h"
 
-#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/resource/Resources.h>
@@ -21,6 +20,7 @@
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 #include <api/model/Model.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -128,13 +128,13 @@ Lit::Shaders Lit::Shaders::embedded() {
 
 /**
  **/
-Lit::Lit(const DeviceContext& context, const Spec& spec) :
-    device_(context.device()),
-    cache_(context.pipelineCache()),
-    resources_(context.resources()),
-    ring_(context.ring()),
-    uniforms_(context.frameUniforms()),
-    textures_(context.textures()) {
+Lit::Lit(const Services& services, const Spec& spec) :
+    device_(services.device),
+    cache_(services.pipelineCache),
+    resources_(services.resources),
+    ring_(services.ring),
+    uniforms_(services.frameUniforms),
+    textures_(services.textures) {
     VkDescriptorSetLayoutBinding block{};
     block.binding = 0;
     block.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -168,7 +168,7 @@ Lit::Lit(const DeviceContext& context, const Spec& spec) :
     slots_.resize(ring_->framesInFlight() > 0 ? ring_->framesInFlight() : 1);
 
     // read as an array of layers, as every shadow map is, so the binding has one kind of view
-    unshadowed_ = boost::make_shared<frame::RenderTarget>(context,
+    unshadowed_ = boost::make_shared<frame::RenderTarget>(device_, ring_,
         frame::RenderTarget::Spec{.width = 1, .height = 1, .colour = VK_FORMAT_UNDEFINED, .depth = true, .sampledDepth = true});
     unshadowed_->clear();
     unshadowedTexture_ = unshadowed_->depthTexture();

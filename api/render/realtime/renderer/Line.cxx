@@ -7,7 +7,6 @@
 
 #include "Clip.h"
 
-#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/resource/Handle.h>
@@ -17,6 +16,7 @@
 #include <api/render/realtime/vulkan/memory/Buffer.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -45,12 +45,12 @@ const uint32_t fragmentShader[] =
 
 /**
  **/
-Line::Line(const DeviceContext& context, const Spec& spec) :
-    device_(context.device()),
-    cache_(context.pipelineCache()),
-    resources_(context.resources()),
-    ring_(context.ring()),
-    uniforms_(context.frameUniforms()) {
+Line::Line(const Services& services, const Spec& spec) :
+    device_(services.device),
+    cache_(services.pipelineCache),
+    resources_(services.resources),
+    ring_(services.ring),
+    uniforms_(services.frameUniforms) {
     stream_ = boost::make_shared<vulkan::frame::StreamRing>(device_, ring_, vulkan::frame::StreamRing::Sizes{.vertexBytes = initialVertexBytes, .indexBytes = 0});
     createPipelines({.colour = spec.colour, .depth = spec.depth});
 }

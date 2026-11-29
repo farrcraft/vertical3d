@@ -65,7 +65,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | done |
 | [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | done |
 | [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | done |
-| [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | in progress |
+| [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | done |
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | open |
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | open |
 | [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | open |
@@ -988,7 +988,7 @@ the runs, which reached 20 percent within one build.
 * **R12 and R13.** The inline barrier moves to `Barriers.h`, and `Recorder::check` refuses a
   pipeline whose formats the pass cannot attach.
 
-**State: in progress.** R3 to R5, R7, R8, R10, R12 and R13 are done. R6 remains.
+**State: done.**
 
 R12: `memory::bufferUploaded()` is the barrier after a copy into a device-local buffer, and
 `DeviceBuffer::upload()` records it. No barrier is written outside `Barriers.h`. R13:
@@ -1022,6 +1022,12 @@ its own through a set of variants. R4: `resource::Variants<Key>` builds a render
 one function of their key, picks one by key, and releases them all when it goes. `Quad`, `Line`,
 `World` and `Lit` keep theirs in one. A new case covers a released pipeline, and another a
 renderer releasing what it built.
+
+R6: a renderer is built from a `renderer::Services`, which `DeviceContext::services()` gives, and
+no renderer includes the context. The context holds the renderers it builds by forward declaration,
+so a file that draws through `quads()`, `lines()` or `worldQuads()` includes that renderer itself.
+`frame::RenderTarget` also takes a device and a ring, for `Lit's` map with no shadow. Nothing
+changed in what is drawn, and the suites pass.
 
 ### Step 17 — The ui
 

@@ -23,6 +23,7 @@
 #include <api/animation/Track.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Isometric.h>
+#include <api/render/realtime/renderer/World.h>
 
 #include <algorithm>
 #include <cmath>

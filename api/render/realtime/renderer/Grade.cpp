@@ -6,7 +6,6 @@
 #include "Grade.h"
 
 #include <api/log/Logger.h>
-#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/frame/RenderTarget.h>
@@ -15,6 +14,7 @@
 #include <api/render/realtime/vulkan/pipeline/Sampler.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 #include <api/render/realtime/renderer/FullScreen.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -63,11 +63,11 @@ std::vector<uint32_t> Grade::words(const uint32_t (&code)[N]) {
 
 /**
  **/
-Grade::Grade(const DeviceContext& context, const Spec& spec) :
-    logger_(context.logger()),
-    device_(context.device()),
-    textures_(context.textures()),
-    uploader_(context.uploader()) {
+Grade::Grade(const Services& services, const Spec& spec) :
+    logger_(services.logger),
+    device_(services.device),
+    textures_(services.textures),
+    uploader_(services.uploader) {
     const bool encodes = vulkan::pipeline::encodesSrgb(spec.colour);
     const auto build = [&](const std::string& name, std::vector<uint32_t> fragment) {
         renderer::FullScreen::Spec pipeline;
@@ -76,7 +76,7 @@ Grade::Grade(const DeviceContext& context, const Spec& spec) :
         pipeline.sources = 2;
         pipeline.colour = spec.colour;
         pipeline.depth = spec.depth;
-        return boost::make_shared<renderer::FullScreen>(context, pipeline);
+        return boost::make_shared<renderer::FullScreen>(services, pipeline);
     };
     shown_ = build("grade", encodes ? words(gradeLinearTargetShader) : words(gradeShader));
     decoded_ = build("grade-linear-scene", encodes ? words(gradeLinearShader) : words(gradeLinearSceneShader));

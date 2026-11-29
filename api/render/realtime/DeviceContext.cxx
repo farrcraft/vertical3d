@@ -18,6 +18,7 @@
 #include <api/render/realtime/renderer/World.h>
 
 #include <api/render/realtime/resource/Textures.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstdint>
 
@@ -147,6 +148,13 @@ bool DeviceContext::hasDepth() const noexcept {
 
 /**
  **/
+renderer::Services DeviceContext::services() const {
+    return renderer::Services{.logger = logger_, .device = device_, .ring = ring_, .pipelineCache = pipelineCache_, .resources = resources_,
+        .frameUniforms = frameUniforms_, .uploader = uploader_, .textures = textures_};
+}
+
+/**
+ **/
 boost::shared_ptr<resource::Textures> DeviceContext::textures() const {
     return textures_;
 }
@@ -155,7 +163,7 @@ boost::shared_ptr<resource::Textures> DeviceContext::textures() const {
  **/
 boost::shared_ptr<renderer::Quad> DeviceContext::quads() {
     if (!quads_) {
-        quads_ = boost::make_shared<renderer::Quad>(*this, renderer::Quad::Spec{.colour = colourFormat_, .depth = depthFormat_});
+        quads_ = boost::make_shared<renderer::Quad>(services(), renderer::Quad::Spec{.colour = colourFormat_, .depth = depthFormat_});
     }
     return quads_;
 }
@@ -170,7 +178,7 @@ bool DeviceContext::hasQuads() const noexcept {
  **/
 boost::shared_ptr<renderer::Line> DeviceContext::lines() {
     if (!lines_) {
-        lines_ = boost::make_shared<renderer::Line>(*this, renderer::Line::Spec{.colour = colourFormat_, .depth = depthFormat_});
+        lines_ = boost::make_shared<renderer::Line>(services(), renderer::Line::Spec{.colour = colourFormat_, .depth = depthFormat_});
     }
     return lines_;
 }
@@ -185,7 +193,7 @@ bool DeviceContext::hasLines() const noexcept {
  **/
 boost::shared_ptr<renderer::World> DeviceContext::worldQuads() {
     if (!worldQuads_) {
-        worldQuads_ = boost::make_shared<renderer::World>(*this, renderer::World::Spec{.colour = colourFormat_, .depth = depthFormat_});
+        worldQuads_ = boost::make_shared<renderer::World>(services(), renderer::World::Spec{.colour = colourFormat_, .depth = depthFormat_});
     }
     return worldQuads_;
 }

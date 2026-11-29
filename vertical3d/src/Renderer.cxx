@@ -27,6 +27,7 @@
 #include <api/ui/paint/Type.h>
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Screen.h>

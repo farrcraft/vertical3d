@@ -13,6 +13,7 @@
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/memory/Allocator.h>
+#include <api/render/realtime/renderer/Quad.h>
 
 #include <cstddef>
 #include <cstdint>

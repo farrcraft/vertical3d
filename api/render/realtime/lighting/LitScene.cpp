@@ -69,8 +69,8 @@ LitScene::LitScene(const DeviceContext& context, const Spec& spec) :
     ring_(context.ring()),
     scene_(sceneTarget(context, spec)),
     map_(shadowMap(context, spec)),
-    lit_(context, litSpec(spec, *scene_, map_)),
-    grade_(context, renderer::Grade::Spec{.colour = spec.output, .depth = spec.outputDepth, .strip = spec.grade}) {
+    lit_(context.services(), litSpec(spec, *scene_, map_)),
+    grade_(context.services(), renderer::Grade::Spec{.colour = spec.output, .depth = spec.outputDepth, .strip = spec.grade}) {
     if (map_) {
         mapTexture_ = textures_->depthTexture(*map_);
     }

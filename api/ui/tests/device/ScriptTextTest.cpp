@@ -8,6 +8,7 @@
 #include <api/font/text/shaping/Glyph.h>
 #include <api/image/Image.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>

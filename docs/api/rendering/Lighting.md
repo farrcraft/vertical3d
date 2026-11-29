@@ -86,7 +86,7 @@ auto map = boost::make_shared<frame::RenderTarget>(*context,
     frame::RenderTarget::Spec{.width = mapSize, .height = mapSize, .colour = VK_FORMAT_UNDEFINED, .depth = true, .sampledDepth = true,
         .images = 1, .layers = cascades});  // a layer per cascade
 
-renderer::Lit lit(*context, {.colour = scene->format(), .depth = scene->depthFormat(), .shadow = map->depthFormat()});
+renderer::Lit lit(context->services(), {.colour = scene->format(), .depth = scene->depthFormat(), .shadow = map->depthFormat()});
 ```
 
 Pass `VK_FORMAT_UNDEFINED` as the last format for a scene with no shadows. A shadow map of one
@@ -97,7 +97,7 @@ hand mirrors the image, which reverses the winding of every face on screen. `Lit
 clockwise front face unless told otherwise, which is right for the default hand:
 
 ```cpp
-renderer::Lit lit(*context,
+renderer::Lit lit(context->services(),
     renderer::Lit::Spec{.colour = scene->format(), .depth = scene->depthFormat(), .shadow = map->depthFormat(),
         .front = VK_FRONT_FACE_COUNTER_CLOCKWISE});
 ```
@@ -338,7 +338,7 @@ models and graded with them. `WindowRenderer::worldQuads()` is built for the win
 cannot draw into an sRGB scene target. Build a `World` against the target's formats:
 
 ```cpp
-renderer::World litQuads(*context, renderer::World::Spec{.colour = scene->format(), .depth = scene->depthFormat()});
+renderer::World litQuads(context->services(), renderer::World::Spec{.colour = scene->format(), .depth = scene->depthFormat()});
 // ... after meshes():
 litQuads.submit(worldCanvas, pass.get());
 ```
@@ -354,7 +354,7 @@ the constructor:
 ```cpp
 renderer::Lit::Shaders shaders = renderer::Lit::Shaders::embedded();
 shaders.cel = loadSpirv("shaders/my_cel.frag.spv");
-renderer::Lit lit(*context,
+renderer::Lit lit(context->services(),
     {.colour = scene->format(), .depth = scene->depthFormat(), .shadow = map->depthFormat(), .shaders = shaders});
 ```
 

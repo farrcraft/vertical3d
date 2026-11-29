@@ -19,6 +19,7 @@
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
+#include <api/render/realtime/renderer/Quad.h>
 
 #include "GameBoard.h"
 #include "Piece.h"

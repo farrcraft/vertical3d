@@ -167,7 +167,7 @@ std::size_t differing(v3d::image::Image& first, v3d::image::Image& second) {
 }
 
 Lit makeLit(v3d::test::Headless* headless, const boost::shared_ptr<RenderTarget>& target, VkFormat shadow) {
-    return Lit(*headless->context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = shadow});
+    return Lit(headless->context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = shadow});
 }
 
 BOOST_AUTO_TEST_SUITE(skin_test)
@@ -361,7 +361,7 @@ BOOST_AUTO_TEST_CASE(a_skinned_caster_casts_its_pose) {
 
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     const MeshHandle handle = meshes.add("square", square);
-    Lit lit(*headless.context,
+    Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat,
             .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
             .shadow = map->depthFormat()});

@@ -19,6 +19,7 @@
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/resource/Variants.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
@@ -32,10 +33,6 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 
-
-namespace v3d::render::realtime {
-class DeviceContext;
-};  // namespace v3d::render::realtime
 
 namespace v3d::render::realtime::vulkan::pipeline {
 class Builder;
@@ -131,13 +128,13 @@ class Lit final {
     };
 
     /**
-     * @param context the device, pipeline cache, resources, ring, frame uniforms and textures
+     * @param services the device, pipeline cache, resources, ring, frame uniforms and textures
      *        the meshes are drawn through. Set 1 is the textures' layout, and their white
      *        texture stands in for a shadow map until a scene names one
      * @param spec the formats, shaders and front face the pipelines are built against
      * @throw std::runtime_error if a pipeline or the scene layout cannot be created
      **/
-    Lit(const DeviceContext& context, const Spec& spec);
+    Lit(const Services& services, const Spec& spec);
 
     Lit(const Lit&) = delete;
     Lit& operator=(const Lit&) = delete;

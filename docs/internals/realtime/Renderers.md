@@ -5,11 +5,14 @@ items.
 
 ## The renderers
 
-Each renderer in `renderer/` is built from a `DeviceContext` and a `Spec`, as `renderer::Grade` and
-`frame::RenderTarget` are. It copies what it uses out of the context: the device, pipeline cache,
-resources, ring, frame uniforms and textures. It holds no pointer to the context, because the
-context owns the `Quad`, `Line` and `World` it builds. `Quad`, `Line` and `World` take the
-colour and depth formats they draw into, and each of them compiles a variant per depth state.
+Each renderer in `renderer/` is built from a `renderer::Services` and a `Spec`. `Services` is the
+device, ring, pipeline cache, resources, frame uniforms, uploader, textures and logger, and
+`DeviceContext::services()` gives a context's. A renderer copies what it uses out of it and
+never sees the context. The context owns the `Quad`, `Line` and `World` it builds, and holds them
+by forward declaration, so neither includes the other. `frame::RenderTarget` is built from a
+context, or from a device and a ring as `Lit` builds its map with no shadow. `Quad`, `Line` and
+`World` take the colour and depth formats they draw into, and each of them compiles a variant per
+depth state.
 
 - `Quad`, `World` and `Lit` bind the textures they sample through the context's
   `resource::Textures`.

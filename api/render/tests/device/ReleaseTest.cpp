@@ -6,6 +6,7 @@
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/Mesh.h>
 #include <api/render/realtime/canvas/Canvas.h>
@@ -257,7 +258,7 @@ BOOST_AUTO_TEST_CASE(a_released_pipeline_is_held_until_its_frame_finishes) {
 
     v3d::render::realtime::resource::PipelineHandle pipeline;
     {
-        const v3d::render::realtime::renderer::FullScreen copying(*headless.context, {.name = "copy",
+        const v3d::render::realtime::renderer::FullScreen copying(headless.context->services(), {.name = "copy",
             .fragment = std::vector<uint32_t>(std::begin(copyFragment), std::end(copyFragment)), .colour = colourFormat});
         pipeline = copying.pipeline();
         BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 1);
@@ -289,7 +290,7 @@ BOOST_AUTO_TEST_CASE(a_renderer_releases_the_pipelines_it_built) {
     const std::size_t before = resources->pipelineCount();
 
     boost::shared_ptr<v3d::render::realtime::renderer::World> world = boost::make_shared<v3d::render::realtime::renderer::World>(
-        *headless.context, v3d::render::realtime::renderer::World::Spec{.colour = colourFormat, .depth = headless.context->depthFormat()});
+        headless.context->services(), v3d::render::realtime::renderer::World::Spec{.colour = colourFormat, .depth = headless.context->depthFormat()});
     BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 4);
     world.reset();
 

@@ -13,6 +13,7 @@
 #include <api/render/realtime/vulkan/memory/Uploader.h>
 #include <api/render/realtime/vulkan/pipeline/Sampler.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
+#include <api/render/realtime/vulkan/device/Device.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -81,8 +82,14 @@ void RenderTarget::readied(VkCommandBuffer commands, VkImage colour, VkImageView
 /**
  **/
 RenderTarget::RenderTarget(const DeviceContext& context, const Spec& spec) :
-    device_(context.device()),
-    ring_(context.ring()),
+    RenderTarget(context.device(), context.ring(), spec) {
+}
+
+/**
+ **/
+RenderTarget::RenderTarget(const boost::shared_ptr<vulkan::device::Device>& device, const boost::shared_ptr<vulkan::frame::Ring>& ring, const Spec& spec) :
+    device_(device),
+    ring_(ring),
     format_(spec.colour),
     images_(spec.images),
     layers_(spec.layers),

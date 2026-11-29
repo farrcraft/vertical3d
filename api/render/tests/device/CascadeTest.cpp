@@ -198,7 +198,7 @@ Drawn drawLongView(v3d::test::Headless* headless, float strength, const std::str
     MeshRegistry meshes(headless->logger, headless->context, assets);
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
     const MeshHandle ground = meshes.add("ground", cube(glm::vec4(1.0F)));
-    Lit lit(*headless->context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
+    Lit lit(headless->context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
 
     entt::registry registry;
     populate(&registry, crate, ground);

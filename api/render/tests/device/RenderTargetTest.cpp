@@ -15,6 +15,7 @@
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
+#include <api/render/realtime/renderer/Quad.h>
 
 #include <cstddef>
 #include <cstdint>

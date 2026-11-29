@@ -101,6 +101,11 @@ class RenderTarget final {
     RenderTarget(const DeviceContext& context, const Spec& spec);
 
     /**
+     * The same, on a device and a ring named apart from a context, as a renderer holds them.
+     **/
+    RenderTarget(const boost::shared_ptr<vulkan::device::Device>& device, const boost::shared_ptr<vulkan::frame::Ring>& ring, const Spec& spec);
+
+    /**
      **/
     ~RenderTarget();
 

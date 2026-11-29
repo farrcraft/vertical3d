@@ -14,6 +14,7 @@
 #include <api/render/realtime/vulkan/pipeline/Cache.h>
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
@@ -22,10 +23,6 @@
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
-
-namespace v3d::render::realtime {
-class DeviceContext;
-};  // namespace v3d::render::realtime
 
 namespace v3d::render::realtime::renderer {
 
@@ -57,12 +54,12 @@ class FullScreen final {
     };
 
     /**
-     * @param context the device, pipeline cache, resources, ring and frame uniforms the
+     * @param services the device, pipeline cache, resources, ring and frame uniforms the
      *        pipeline is built on
      * @param spec the fragment shader, how many images it samples, and the formats it draws into
      * @throw std::runtime_error if the pipeline cannot be built, or names no source
      **/
-    FullScreen(const DeviceContext& context, const Spec& spec);
+    FullScreen(const Services& services, const Spec& spec);
 
     /**
      * Release the pipeline, which is destroyed once no frame draws with it.

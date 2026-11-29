@@ -17,6 +17,7 @@
 #include <api/font/text/style/Effect.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/lighting/LitScene.h>
@@ -161,7 +162,7 @@ void Renderer::resize(uint32_t width, uint32_t height) {
             .width = width, .height = height, .output = context->colourFormat(), .shadowTexels = SHADOW_TEXELS,
             .clearColour = SKY});
         // the sign is drawn into the lit pass, so its quads are built for that pass's target
-        signs_ = boost::make_shared<v3d::render::realtime::renderer::World>(*context, v3d::render::realtime::renderer::World::Spec{
+        signs_ = boost::make_shared<v3d::render::realtime::renderer::World>(context->services(), v3d::render::realtime::renderer::World::Spec{
             .colour = scene_->target().format(), .depth = scene_->target().depthFormat()});
     } else {
         scene_->resize(width, height);

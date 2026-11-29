@@ -21,6 +21,7 @@
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/resource/Variants.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
@@ -36,10 +37,6 @@
 namespace v3d::image {
 class Image;
 };  // namespace v3d::image
-
-namespace v3d::render::realtime {
-class DeviceContext;
-};  // namespace v3d::render::realtime
 
 /**
  * The device side of each primitive: batched quads, lines, world quads, lit meshes, full-screen
@@ -80,13 +77,13 @@ class Quad final {
     };
 
     /**
-     * @param context the device, pipeline cache, resources, ring, frame uniforms and textures
+     * @param services the device, pipeline cache, resources, ring, frame uniforms and textures
      *        the quads are built on and drawn through. Set 0's layout is declared so that a
      *        pass can bind one camera across the quads and every other pipeline
      * @param spec the colour and depth formats the pipelines are built against
      * @throw std::runtime_error if the pipelines or their resources cannot be created
      **/
-    Quad(const DeviceContext& context, const Spec& spec);
+    Quad(const Services& services, const Spec& spec);
 
     /**
      **/

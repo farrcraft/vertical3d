@@ -14,7 +14,7 @@ spec.name = "vignette";
 spec.fragment = vignetteSpirv;                // reads uv at location 0
 spec.sources = 1;                             // images bound at set 1, bindings 0 upwards
 spec.colour = swapchainFormat;                // what the pass draws into
-renderer::FullScreen post(*context, spec);
+renderer::FullScreen post(context->services(), spec);
 
 resource::MaterialHandle source = post.source({sceneTexture});   // once, and again after a resize
 colour->reads(scene);
@@ -34,7 +34,7 @@ post.submit(source, colour.get());
 colour table.
 
 ```cpp
-renderer::Grade grade(*context, {.colour = swapchainFormat, .strip = strip});   // once
+renderer::Grade grade(context->services(), {.colour = swapchainFormat, .strip = strip});   // once
 resource::MaterialHandle source = grade.source(*scene);                         // again after a resize
 
 colour->reads(scene);

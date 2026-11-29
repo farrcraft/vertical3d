@@ -12,6 +12,7 @@
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
+#include <api/render/realtime/renderer/World.h>
 
 #include <cstdint>
 #include <string>

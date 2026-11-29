@@ -16,6 +16,7 @@
 #include <api/render/realtime/resource/Material.h>
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/renderer/FullScreen.h>
+#include <api/render/realtime/renderer/Quad.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -103,7 +104,7 @@ boost::shared_ptr<v3d::image::Image> grade(v3d::test::Headless* headless, const 
         RenderTarget::Spec{.width = size, .height = size, .colour = outputFormat});
     const TextureHandle uploaded = headless->context->textures()->texture(texels.data(), size, size, 4).value();
 
-    Grade graded(*headless->context, Grade::Spec{.colour = outputFormat, .strip = strip});
+    Grade graded(headless->context->services(), Grade::Spec{.colour = outputFormat, .strip = strip});
     const MaterialHandle source = graded.source(*scene);
 
     Canvas canvas;
@@ -218,7 +219,7 @@ BOOST_AUTO_TEST_CASE(a_copying_pass_is_the_identity) {
     spec.name = "copy";
     spec.fragment.assign(std::begin(copyShader), std::end(copyShader));
     spec.colour = colourFormat;
-    FullScreen copy(*headless.context, spec);
+    FullScreen copy(headless.context->services(), spec);
     const MaterialHandle source = copy.source({headless.context->textures()->texture(*scene)});
 
     // the quad case's canvas, whose picture the reference holds
@@ -266,7 +267,7 @@ BOOST_AUTO_TEST_CASE(a_source_released_twice_hands_its_set_back_once) {
     spec.name = "copy";
     spec.fragment.assign(std::begin(copyShader), std::end(copyShader));
     spec.colour = colourFormat;
-    FullScreen copy(*headless.context, spec);
+    FullScreen copy(headless.context->services(), spec);
     const TextureHandle texture = headless.context->textures()->texture(*scene);
 
     const MaterialHandle source = copy.source({texture});
@@ -309,7 +310,7 @@ BOOST_AUTO_TEST_CASE(a_pass_destroyed_after_its_source_is_queued_draws_it) {
     spec.name = "copy";
     spec.fragment.assign(std::begin(copyShader), std::end(copyShader));
     spec.colour = colourFormat;
-    boost::shared_ptr<FullScreen> copy = boost::make_shared<FullScreen>(*headless.context, spec);
+    boost::shared_ptr<FullScreen> copy = boost::make_shared<FullScreen>(headless.context->services(), spec);
     const MaterialHandle source = copy->source({texture});
 
     Frame frame;
@@ -440,7 +441,7 @@ BOOST_AUTO_TEST_CASE(a_replaced_table_regrades_its_sources) {
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
     const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4).value();
 
-    Grade graded(*headless.context, Grade::Spec{.colour = colourFormat});
+    Grade graded(headless.context->services(), Grade::Spec{.colour = colourFormat});
     const MaterialHandle source = graded.source(*scene);
     BOOST_CHECK(!graded.replace(std::vector<uint8_t>(16)));
     BOOST_REQUIRE(graded.replace(Grade::table(invertingStrip())));
@@ -477,7 +478,7 @@ BOOST_AUTO_TEST_CASE(a_table_replaced_after_a_submit_keeps_the_frame_silent) {
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
     const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4).value();
 
-    Grade graded(*headless.context, Grade::Spec{.colour = colourFormat});
+    Grade graded(headless.context->services(), Grade::Spec{.colour = colourFormat});
     const MaterialHandle source = graded.source(*scene);
 
     Capture before(headless.device, headless.context->ring(), headless.logger);
@@ -514,7 +515,7 @@ BOOST_AUTO_TEST_CASE(a_destroyed_grade_releases_its_table_and_sources) {
     const std::size_t before = headless.context->resources()->textureCount();
 
     {
-        Grade graded(*headless.context, Grade::Spec{.colour = colourFormat});
+        Grade graded(headless.context->services(), Grade::Spec{.colour = colourFormat});
         BOOST_CHECK_EQUAL(headless.context->resources()->textureCount(), before + 1);
         BOOST_CHECK(graded.source(*scene).valid());
         BOOST_CHECK_EQUAL(headless.context->resources()->textureCount(), before + 2);

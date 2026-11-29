@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/canvas/Canvas.h>

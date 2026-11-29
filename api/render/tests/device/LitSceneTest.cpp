@@ -201,7 +201,7 @@ boost::shared_ptr<v3d::image::Image> drawShadowed(v3d::test::Headless* headless,
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
     const MeshHandle ground = meshes.add("ground", cube(glm::vec4(1.0F)));
 
-    Lit lit(*headless->context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
+    Lit lit(headless->context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
 
     entt::registry registry;
     place(&registry, crate, glm::vec3(0.0F, 0.5F, 0.0F), glm::vec3(1.0F), true);
@@ -286,7 +286,7 @@ void drawLitCube(v3d::test::Headless* headless, v3d::type::camera::Profile::Hand
     MeshRegistry meshes(headless->logger, headless->context, assets);
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
 
-    Lit lit(*headless->context,
+    Lit lit(headless->context->services(),
         Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED, .front = front});
 
     entt::registry registry;
@@ -383,7 +383,7 @@ void checkCasterDepths(v3d::type::camera::Profile::Hand hand, VkFrontFace front)
     v3d::asset::media::registerLoaders(*assets, headless.logger);
     MeshRegistry meshes(headless.logger, headless.context, assets);
     const MeshHandle block = meshes.add("block", cube(glm::vec4(1.0F)));
-    Lit lit(*headless.context,
+    Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat,
             .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
             .shadow = map->depthFormat(), .front = front});
@@ -477,7 +477,7 @@ BOOST_AUTO_TEST_CASE(lit_pipelines_are_created_without_a_warning) {
     const uint32_t before = headless.instance->warnings();
 
     const VkFormat depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical());
-    const Lit lit(*headless.context,
+    const Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat, .depth = depth, .shadow = depth, .front = VK_FRONT_FACE_CLOCKWISE});
 
     BOOST_CHECK_EQUAL(headless.instance->warnings() - before, 0U);
@@ -505,7 +505,7 @@ BOOST_AUTO_TEST_CASE(a_pass_without_depth_writes_leaves_lit_writing) {
     const MeshHandle red = meshes.add("red", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
     const MeshHandle green = meshes.add("green", cube(glm::vec4(0.0F, 1.0F, 0.0F, 1.0F)));
 
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
 
     v3d::type::camera::Isometric orbit;
     orbit.target(glm::vec3(0.0F));
@@ -556,7 +556,7 @@ BOOST_AUTO_TEST_CASE(a_released_mesh_is_not_walked) {
     const boost::shared_ptr<v3d::asset::Manager> assets = boost::make_shared<v3d::asset::Manager>(V3D_ASSET_FIXTURES, headless.logger);
     v3d::asset::media::registerLoaders(*assets, headless.logger);
     MeshRegistry meshes(headless.logger, headless.context, assets);
-    Lit lit(*headless.context,
+    Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat,
             .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
             .shadow = VK_FORMAT_UNDEFINED});
@@ -792,7 +792,7 @@ BOOST_AUTO_TEST_CASE(a_model_is_drawn_a_part_at_a_time) {
     MeshRegistry meshes(headless.logger, headless.context, assets);
     const MeshHandle pair = meshes.add("pair", twoCubes());
 
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
 
     entt::registry registry;
     place(&registry, pair, glm::vec3(0.0F), glm::vec3(1.0F), false);
@@ -860,8 +860,8 @@ BOOST_AUTO_TEST_CASE(world_quads_are_hidden_by_a_lit_scene) {
     MeshRegistry meshes(headless.logger, headless.context, assets);
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
 
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
-    World world(*headless.context, World::Spec{.colour = colourFormat, .depth = target->depthFormat()});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    World world(headless.context->services(), World::Spec{.colour = colourFormat, .depth = target->depthFormat()});
 
     entt::registry registry;
     place(&registry, crate, glm::vec3(0.0F), glm::vec3(1.0F), false);
@@ -937,7 +937,7 @@ BOOST_AUTO_TEST_CASE(the_light_has_a_colour) {
     for (const glm::vec3& colour : {glm::vec3(1.0F), glm::vec3(1.0F, 0.0F, 0.0F)}) {
         const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
             RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
-        Lit lit(*headless.context,
+        Lit lit(headless.context->services(),
             Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
 
         lighting::Settings settings;
@@ -1029,9 +1029,9 @@ BOOST_AUTO_TEST_CASE(rain_falls_in_a_lit_scene) {
 
         const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
             RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
-        Lit lit(*headless.context,
+        Lit lit(headless.context->services(),
             Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
-        World world(*headless.context, World::Spec{.colour = colourFormat, .depth = target->depthFormat()});
+        World world(headless.context->services(), World::Spec{.colour = colourFormat, .depth = target->depthFormat()});
 
         v3d::render::realtime::canvas::DepthOrder order;
         const glm::vec3 forward = camera.profile().direction();
