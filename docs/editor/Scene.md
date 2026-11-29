@@ -296,8 +296,8 @@ share one `BRep`.
 - **Reparenting.** The properties editor's Parent combo moves one item beneath another, or out
   from under its parent, through `Document::reparent()` and a `command::Parent`. The item's
   placement changes so that it stays where it was in the world, and loses any shear its world
-  matrix holds. An item cannot go
-  beneath itself or anything beneath it. Undo gives it back its parent and its placement.
+  matrix holds. An item cannot go beneath itself or anything beneath it. Undo gives it back its
+  parent and its placement.
 
 Background: [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md)
 

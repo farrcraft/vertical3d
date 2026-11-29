@@ -68,7 +68,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | done |
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | done |
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | done |
-| [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | open |
+| [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | open: EA11, part of EA10 |
 | [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | open |
 | [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | open |
 | [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | open |
@@ -1126,6 +1126,39 @@ startup script, and closes cleanly. Every other suite passes.
   it reads, so the journal replays it.
 * **EA12, EA15 and EA16.** One helper for a document operation, one plural, and a timeline test
   that tells the rule from a reset.
+
+**State: open.** EA4, EA6 to EA9, EA12, EA15 and EA16 are done, and EA10 in part. EA11 and the
+rest of EA10 are open.
+
+EA6: `selection::selectMasks()` lists the nine masks with their names in the menus' order. The
+`select::mask::` commands, the mask menu and its checks read it, and the menu's separator falls
+where the masks stop selecting whole items.
+
+EA7: `view::AreaViews::State` reads a viewport editor's camera, the camera it looks through, its
+lock, its shading and its pixel size with their defaults, and writes them back. The controller,
+the view and area commands and the area chrome read and write the state only through it.
+
+EA8: `scene::item::hasKind()` and `holds()` say which parts an item has. The select tool and a
+script both ask them. A script kept a curve's handles where the tool did not: a curve with no
+Bezier curve had handles for a script. The tool's rule is kept, and the script's case says so.
+
+EA9: a modelling operation run from a script refuses parts of another kind than it works on. It
+chooses its mask before it selects them, so the selection never holds two kinds, and a refusal
+changes neither.
+
+EA4: `Document::reparent()`, `renders()` and `units()` are operations, and the properties
+editor takes the document and a report, as the timeline and the graph do.
+
+EA10, in part: the moves to a key declare `items`, and the play toggle declares `on`. Making a
+camera or a light still reads the active view's camera, and a render the shot, which no
+parameter names. Delete Keys reads the timeline's chosen keys, which move with EA11.
+
+EA12: `Document::commit()` does a change and records it, and hide, show and show all share one
+builder. EA15: `document::counted()` is the one plural. A refused batch already said why, since
+step 12. EA16: the range test sets the frame inside the new range first, so a reset to the start
+fails it.
+
+The editor's suites pass with five new cases and the changed ones. Every new case fails first.
 
 ### Step 20 — The editor's scene and tools
 
