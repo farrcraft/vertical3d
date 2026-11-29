@@ -1,7 +1,8 @@
 # The editor's sources, built once, so the executable and its suites link one copy of them
 # rather than each compiling their own.
 add_library("v3dlib_editor"
-	"src/Controller.h" "src/Controller.cxx" "src/ControllerWindows.cxx"
+	"src/Controller.h" "src/Controller.cxx"
+	"src/Windows.h" "src/Windows.cxx"
 
 	"src/app/AreaCommands.h" "src/app/AreaCommands.cxx"
 	"src/app/CommandTable.h" "src/app/CommandTable.cxx"
@@ -21,6 +22,7 @@ add_library("v3dlib_editor"
 
 	"src/control/Playback.h" "src/control/Playback.cxx"
 	"src/control/chrome/Area.h" "src/control/chrome/Area.cxx"
+	"src/control/chrome/CameraMenu.h" "src/control/chrome/CameraMenu.cxx"
 	"src/control/CommandSearch.h" "src/control/CommandSearch.cxx"
 	"src/control/ConsoleEditor.h" "src/control/ConsoleEditor.cxx"
 	"src/control/IconSheet.h" "src/control/IconSheet.cxx"

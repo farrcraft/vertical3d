@@ -27,6 +27,7 @@
 #include <vertical3d/src/app/ViewCommands.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
+#include <vertical3d/src/control/chrome/CameraMenu.h>
 #include <vertical3d/src/control/CommandSearch.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
 #include <vertical3d/src/control/GraphEditor.h>
@@ -42,6 +43,7 @@
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/Windows.h>
 
 #include <cstddef>
 #include <expected>
@@ -274,47 +276,10 @@ class Controller final : public v3d::engine::Engine {
     std::vector<control::RenderView::Channel> renderChannels() const;
 
     /**
-     * Show an editor of a kind in a window of its own: the first an opened window holds, or a
-     * new window holding it in one area.
-     * @return nothing, or why no window could be opened
-     **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> openWindow(std::string_view kind);
-
-    /**
-     * Open a window beside the editor's own, its areas laid out as a layout says.
-     * @return nothing, or why it did not open: the layout cannot be read, or the platform or the
-     *         device refused the window
-     **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> openWindow(const boost::json::object& layout, const glm::ivec2& size);
-
-    /**
      * @return the view a viewport editor shows, from the camera profile its state names, or why
      *         there is none: it names no profile that exists
      **/
     view::AreaViews::Made makeView(const view::AreaLayout::Editor& editor) const;
-
-    /**
-     * Close a window the editor opened.
-     **/
-    void closeWindow(std::uint32_t window);
-
-    /**
-     * @return each window the editor opened, as a workspace keeps it: its width, its height and
-     *         its layout
-     **/
-    boost::json::array keptWindows() const;
-
-    /**
-     * @return the active area of the window the editor opened that the keyboard is in, or nothing
-     *         while it is in the editor's own window
-     **/
-    std::optional<app::Context::Placed> keyed() const;
-
-    /**
-     * Close the windows the editor opened, and open those a workspace kept. Before the ui is
-     * built, they are held and opened once it is.
-     **/
-    void reopenWindows(const boost::json::array& windows);
 
     /**
      * Draw the panels of an opened window's areas, through its screen's layer.
@@ -335,16 +300,16 @@ class Controller final : public v3d::engine::Engine {
         control::chrome::Pointer* pointer, std::uint32_t window);
 
     /**
-     * Lay out each opened window's areas in it, and build their headers again where they
-     * changed.
-     **/
-    void syncOpened();
-
-    /**
      * Hand the scene's cameras to the areas' camera menus, and list them at the end of the View
      * menu's Camera submenu for the active view, with the one it looks through checked.
      **/
     void syncCameras();
+
+    /**
+     * Turn the view under a point to look down an axis, when the point is on a ball of its gizmo.
+     * @return whether the point was on one
+     **/
+    bool gizmo(const view::AreaViews& views, const glm::vec2& point);
 
     /**
      * Turn a view to look down an axis, as a press on its gizmo asks. A view through a scene
@@ -413,11 +378,9 @@ class Controller final : public v3d::engine::Engine {
 
     boost::shared_ptr<v3d::ui::shell::Keyboard> uiKeys_;
     boost::shared_ptr<v3d::ui::component::menu::Bar> menu_;
-    // how many items the View menu's Camera submenu has before the scene's cameras, and the
-    // cameras it lists
-    std::optional<std::size_t> cameraItems_;
     boost::shared_ptr<tool::CameraLock> cameraLock_;
-    std::optional<control::chrome::Area::Cameras> viewCameras_;
+    // the scene's cameras on the View menu, once the menu bar is found
+    std::optional<control::chrome::CameraMenu> cameraMenu_;
     std::vector<boost::shared_ptr<v3d::ui::component::Toolbar>> toolbars_;
     // what the caption was last set to
     std::string caption_;
@@ -432,50 +395,11 @@ class Controller final : public v3d::engine::Engine {
     boost::shared_ptr<view::RenderedViews> rendered_;
 
     /**
-     * A window the editor opened beside its own: its ui, its areas and their headers, and the
-     * pointer over them.
-     **/
-    struct Opened final {
-        boost::shared_ptr<v3d::window::Window> window;
-        boost::shared_ptr<v3d::ui::Interface> ui;
-        boost::shared_ptr<view::AreaLayout> layout;
-        boost::shared_ptr<view::AreaViews> views;
-        boost::shared_ptr<control::chrome::Area> chrome;
-        boost::shared_ptr<control::chrome::Pointer> pointer;
-        // what the keyboard edits while it is in the window
-        boost::shared_ptr<v3d::ui::shell::Keyboard> keys;
-    };
-    std::vector<Opened> opened_;
-    // the window the last key or text event went to, as Window::id() names it
-    std::uint32_t keyWindow_ = 0;
-    // where the next opened window's layout starts giving out ids
-    std::size_t nextOpened_ = OPENED_IDS;
-
-    /**
-     * How far apart each opened window's layout starts its ids, past every one the editor's own
-     * layout gives out.
-     **/
-    static constexpr std::size_t OPENED_IDS = 1000000;
-
-    /**
-     * The size an opened window starts at.
-     **/
-    static constexpr int OPENED_WIDTH = 800;
-    static constexpr int OPENED_HEIGHT = 600;
-
-    /**
-     * The sides a kept window is opened again at, outside which it opens at its first size.
-     **/
-    static constexpr int MIN_OPENED = 64;
-
-    /**
      * The largest pixel size a view's state can give its rendered picture.
      **/
     static constexpr int MOST_PIXELS = 16;
-    static constexpr int MAX_OPENED = 16384;
-
-    // the windows a workspace kept, held until there is a ui to open them in
-    boost::json::array pendingWindows_;
+    // the windows the editor opened beside its own
+    Windows windows_;
     // the workspaces, the project and the search, beside the menus
     boost::shared_ptr<control::chrome::TopBar> topBar_;
     boost::shared_ptr<tool::Router> tools_;

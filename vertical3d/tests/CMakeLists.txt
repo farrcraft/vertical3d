@@ -38,6 +38,7 @@ v3d_add_test(vertical3d
 	"control/PlaybackTest.cxx"
 	"control/PointerTest.cxx"
 	"control/AreaChromeTest.cxx"
+	"control/CameraMenuTest.cxx"
 	"control/CommandSearchTest.cxx"
 	"control/IconSheetTest.cxx"
 	"control/DividerHintTest.cxx"

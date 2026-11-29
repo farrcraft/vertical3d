@@ -65,9 +65,8 @@ parameter one value per face of a polygon mesh or subdivision mesh, so a uniform
 [] **Drift: a class's definitions spread over files named for something else.** Conventions.md
 "Size" asks for a class to be split rather than spread. `Eraser` is defined in
 `api/script/internal/EraserExpressions.cxx` and `EraserTypes.cxx`, `ui::Immediate` in the
-`api/ui/Immediate*.cpp` files, and the editor's controller and area layout in
-`vertical3d/src/ControllerWindows.cxx` and `view/AreaLayout.cxx`. Some may be nested classes,
-which the rule allows.
+`api/ui/Immediate*.cpp` files, and the editor's area layout in `vertical3d/src/view/AreaLayout.cxx`.
+Some may be nested classes, which the rule allows.
 
 ## Offline rendering
 

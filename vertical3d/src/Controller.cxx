@@ -28,8 +28,6 @@
 #include <api/ui/component/Button.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/menu/Item.h>
-#include <api/ui/component/menu/Menu.h>
-#include <api/ui/component/menu/Type.h>
 #include <api/ui/input/Cursor.h>
 #include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Keyboard.h>
@@ -74,6 +72,7 @@
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/Windows.h>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
@@ -160,8 +159,8 @@ void Controller::registerCommands() {
         // the press goes to the pointer over the window the cursor is in
         const v3d::input::MouseState* held = mouse();
         const std::uint32_t in = held != nullptr ? held->window() : 0;
-        const auto opened = std::ranges::find_if(opened_, [in](const Opened& each) { return each.window->id() == in; });
-        const boost::shared_ptr<control::chrome::Pointer> pointer = opened != opened_.end() ? opened->pointer : context_.pointer;
+        const Windows::Opened* opened = windows_.find(in);
+        const boost::shared_ptr<control::chrome::Pointer> pointer = opened != nullptr ? opened->pointer : context_.pointer;
         if (pointer) {
             pointer->button(event.state() == v3d::event::State::Pressed, clicks_);
             syncPointerShape();
@@ -177,9 +176,9 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     }
     context_.logger = logger();
     context_.settings = settings();
-    context_.keptWindows = [this]() { return keptWindows(); };
-    context_.keyed = [this]() { return keyed(); };
-    context_.reopen = [this](const boost::json::array& windows) { reopenWindows(windows); };
+    context_.keptWindows = [this]() { return windows_.kept(); };
+    context_.keyed = [this]() { return windows_.keyed(); };
+    context_.reopen = [this](const boost::json::array& windows) { windows_.reopen(windows); };
     if (std::expected<void, v3d::type::Failure> built = buildDocument(); !built) {
         return built;
     }
@@ -206,8 +205,10 @@ std::expected<void, v3d::type::Failure> Controller::start() {
 
     layoutViews(window()->width(), window()->height());
     // the windows the first workspace keeps open once there is a ui to give them
-    const boost::json::array pending = std::exchange(pendingWindows_, boost::json::array());
-    reopenWindows(pending);
+    windows_.start({ .engine = this, .renderer = renderer_, .themes = shell_.ui(), .tools = tools_, .main = context_.layout,
+        .make = [this](const view::AreaLayout::Editor& editor) { return makeView(editor); },
+        .gizmo = [this](const view::AreaViews& views, const glm::vec2& point) { return gizmo(views, point); },
+        .changed = [this]() { syncUi(); }, .areas = &context_.others });
     syncUi();
     syncCaption();
     logger()->get()->info("{} with {} areas", context_.layout->name(), context_.layout->areas().size());
@@ -335,7 +336,7 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
     renderer_->opened([this](v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas, std::uint32_t window) {
         drawOpened(layer, canvas, window);
     });
-    context_.window = [this](std::string_view kind) { return openWindow(kind); };
+    context_.window = [this](std::string_view kind) { return windows_.show(kind); };
     context_.chooser = boost::make_shared<v3d::ui::shell::FileChooser>(vgui);
     context_.prompt = boost::make_shared<v3d::ui::shell::Prompt>(vgui);
     search_ = boost::make_shared<control::CommandSearch>(vgui);
@@ -395,17 +396,20 @@ void Controller::buildPointer(const boost::shared_ptr<v3d::ui::Interface>& vgui)
         syncUi();
     });
     context_.pointer->tabs([this](const glm::vec2& point) { return chrome_ ? chrome_->tabAt(point) : std::nullopt; });
-    // a press on a ball of a view's gizmo turns its camera to look down that axis
-    context_.pointer->controls([this](const glm::vec2& point) {
-        const boost::shared_ptr<view::ViewPort> view = context_.views->of(context_.layout->areaAt(point.x, point.y));
-        const std::optional<view::AxisEnd> end = view ? gizmoAt(*view, renderer_->overlay(), point) : std::nullopt;
-        if (!end) {
-            return false;
-        }
-        turn(*view, *end);
-        syncUi();
-        return true;
-    });
+    context_.pointer->controls([this](const glm::vec2& point) { return gizmo(*context_.views, point); });
+}
+
+/**
+ **/
+bool Controller::gizmo(const view::AreaViews& views, const glm::vec2& point) {
+    const boost::shared_ptr<view::ViewPort> view = views.of(views.layout()->areaAt(point.x, point.y));
+    const std::optional<view::AxisEnd> end = view ? gizmoAt(*view, renderer_->overlay(), point) : std::nullopt;
+    if (!end) {
+        return false;
+    }
+    turn(*view, *end);
+    syncUi();
+    return true;
 }
 
 /**
@@ -440,7 +444,7 @@ void Controller::navigated(view::ViewPort& view, tool::CameraControl::Navigated 
                 }
             };
             free(context_.layout, context_.views);
-            for (const Opened& opened : opened_) {
+            for (const Windows::Opened& opened : windows_.opened()) {
                 free(opened.layout, opened.views);
             }
             break;
@@ -465,6 +469,7 @@ std::expected<void, v3d::type::Failure> Controller::findBars(const boost::shared
     if (!menu_) {
         return v3d::type::fail(std::string("the ") + uiContainer + " container has no " + menuBar + " in it");
     }
+    cameraMenu_.emplace(menu_);
     toolbars_.clear();
     for (const boost::shared_ptr<v3d::ui::Component>& component : container->components()) {
         const boost::shared_ptr<v3d::ui::component::Toolbar> bar =
@@ -500,36 +505,13 @@ void Controller::syncCameras() {
     if (chrome_) {
         chrome_->cameras(cameras);
     }
-    for (const Opened& opened : opened_) {
+    for (const Windows::Opened& opened : windows_.opened()) {
         opened.chrome->cameras(cameras);
     }
-    const boost::shared_ptr<v3d::ui::component::menu::Item> front = menu_ ? menu_->find("view::camera::front") : nullptr;
-    const boost::shared_ptr<v3d::ui::component::menu::Menu> owner = front ? front->menu().lock() : nullptr;
-    if (!owner) {
-        return;
+    if (cameraMenu_) {
+        const boost::shared_ptr<view::ViewPort> active = context_.activeView();
+        cameraMenu_->sync(cameras, active ? active->looking() : 0);
     }
-    if (viewCameras_ != cameras) {
-        if (!cameraItems_) {
-            cameraItems_ = owner->count();
-        }
-        owner->removeFrom(*cameraItems_);
-        if (!cameras.empty()) {
-            owner->addItem(boost::make_shared<v3d::ui::component::menu::Item>(v3d::ui::component::menu::ItemType::Separator, std::string()));
-        }
-        // an item with no area acts on the active view
-        for (const control::chrome::Area::SceneCamera& camera : cameras) {
-            const boost::shared_ptr<v3d::ui::component::menu::Item> item =
-                boost::make_shared<v3d::ui::component::menu::Item>(v3d::ui::component::menu::ItemType::Radio, camera.name);
-            item->menu(owner);
-            v3d::event::Event event("camera::scene", front->event().context());
-            event.data(std::to_string(camera.id));
-            item->event(event);
-            owner->addItem(item);
-        }
-        viewCameras_ = cameras;
-    }
-    const boost::shared_ptr<view::ViewPort> active = context_.activeView();
-    control::chrome::Area::checkCamera(owner.get(), active ? active->looking() : 0);
 }
 
 /**
@@ -591,7 +573,7 @@ void Controller::syncPointerShape() {
     if (context_.pointer) {
         shapePointer(window().get(), *context_.pointer);
     }
-    for (const Opened& opened : opened_) {
+    for (const Windows::Opened& opened : windows_.opened()) {
         shapePointer(opened.window.get(), *opened.pointer);
     }
 }
@@ -602,7 +584,7 @@ void Controller::areasChanged() {
     if (context_.pointer) {
         context_.pointer->place();
     }
-    for (const Opened& opened : opened_) {
+    for (const Windows::Opened& opened : windows_.opened()) {
         std::ignore = opened.views->sync();  // checked: the window's views were made when it opened
         opened.pointer->place();
     }
@@ -623,7 +605,7 @@ void Controller::drawPanels(v3d::ui::Immediate* layer, v3d::render::realtime::ca
         }
     };
     held(*context_.layout);
-    for (const Opened& opened : opened_) {
+    for (const Windows::Opened& opened : windows_.opened()) {
         held(*opened.layout);
     }
     panels_.hold(editors);
@@ -698,8 +680,8 @@ void Controller::openSearch() {
     // an area's commands are on its header, and run from the search they act on the area a key
     // acts on: the active area of the window the keyboard is in
     const app::Context::Placed at = context_.placeOf(v3d::event::Event());
-    const auto opened = std::ranges::find(opened_, at.layout, &Opened::layout);
-    const boost::shared_ptr<v3d::ui::Interface> ui = opened != opened_.end() ? opened->ui : shell_.ui();
+    const auto opened = std::ranges::find(windows_.opened(), at.layout, &Windows::Opened::layout);
+    const boost::shared_ptr<v3d::ui::Interface> ui = opened != windows_.opened().end() ? opened->ui : shell_.ui();
     if (at.area < at.layout->areas().size()) {
         const boost::shared_ptr<v3d::ui::Container> area = ui->container(control::chrome::Area::name(at.layout->areas()[at.area].id));
         // a tabbed area's own menu is on its strip, and its header holds only its view's
@@ -799,10 +781,8 @@ bool Controller::onEvent(const SDL_Event& event) {
         default:
             return uiKeys_ && uiKeys_->event(event);
     }
-    keyWindow_ = typed;
-    const auto opened = std::ranges::find_if(opened_, [typed](const Opened& each) { return each.window->id() == typed; });
-    if (opened != opened_.end()) {
-        return opened->keys && opened->keys->event(event);
+    if (v3d::ui::shell::Keyboard* keys = windows_.typed(typed)) {
+        return keys->event(event);
     }
     return uiKeys_ && uiKeys_->event(event);
 }
@@ -852,7 +832,7 @@ std::expected<void, v3d::type::Failure> Controller::render() {
         chrome_->sync(*context_.views, context_.selectTool->mask(), renderer_->barHeight(), context_.pointer ? context_.pointer->activeArea() : 0,
             renderer_->frameLine());
     }
-    syncOpened();
+    windows_.sync(shell_.screen()->shortcut(v3d::event::Event("area::maximise")), context_.selectTool->mask());
     renderer_->status(status());
     return renderer_->draw();
 }
@@ -866,9 +846,7 @@ bool Controller::release() {
     }
     // each window's keyboard, the editor's own and each opened one's, lets go of its screen's
     // layer before the renderer releases the screen
-    for (Opened& opened : opened_) {
-        opened.keys.reset();
-    }
+    windows_.release();
     uiKeys_.reset();
     // a render's thread and a batch's are waited for, before anything they report to goes
     if (context_.renderView) {
@@ -905,7 +883,7 @@ bool Controller::tick(unsigned int delta) {
     }
     if (rendered_ && context_.document) {
         std::vector<boost::shared_ptr<view::ViewPort>> shown = context_.views->shown();
-        for (const Opened& opened : opened_) {
+        for (const Windows::Opened& opened : windows_.opened()) {
             shown.insert(shown.end(), opened.views->shown().begin(), opened.views->shown().end());
         }
         rendered_->tick(*context_.document->scene(), shown);
@@ -939,8 +917,7 @@ void Controller::handleResize(const v3d::event::kind::WindowResize& event) {
 /**
  **/
 void Controller::handleMotion(const v3d::event::kind::MouseMotion& event) {
-    const auto opened = std::ranges::find_if(opened_, [&event](const Opened& each) { return each.window->id() == event.window(); });
-    if (opened != opened_.end()) {
+    if (const Windows::Opened* opened = windows_.find(event.window())) {
         opened->pointer->motion(event.position(), event.modifiers().ctrl);
         syncPointerShape();
         return;
@@ -962,6 +939,56 @@ void Controller::handleButton(const v3d::event::kind::MouseButton& event) {
     } else if (event.button() == "right" && event.pressed() && context_.pointer && context_.pointer->cancel()) {
         syncPointerShape();
     }
+}
+
+/**
+ **/
+std::vector<control::RenderView::Channel> Controller::renderChannels() const {
+    std::vector<control::RenderView::Channel> channels;
+    const auto held = [&channels](const view::AreaLayout& layout) {
+        for (const view::AreaLayout::Area& area : layout.areas()) {
+            if (area.editor().kind == control::RenderView::KIND) {
+                channels.push_back(control::RenderView::channelOf(area.editor().state));
+            }
+        }
+    };
+    held(*context_.layout);
+    for (const Windows::Opened& each : windows_.opened()) {
+        held(*each.layout);
+    }
+    return channels;
+}
+
+/**
+ **/
+void Controller::drawOpened(v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas, std::uint32_t window) {
+    if (const Windows::Opened* opened = windows_.find(window)) {
+        drawAreas(layer, canvas, *opened->layout, opened->pointer.get(), window);
+    }
+}
+
+/**
+ **/
+void Controller::shapePointer(v3d::window::Window* window, const control::chrome::Pointer& pointer) {
+    const std::optional<view::AreaLayout::Divider> lit = pointer.lit();
+    if (!lit) {
+        window->pointer(v3d::window::Window::Pointer::Arrow);
+        return;
+    }
+    // a divider between stacked areas moves up and down
+    window->pointer(lit->across ? v3d::window::Window::Pointer::Rows : v3d::window::Window::Pointer::Columns);
+}
+
+/**
+ **/
+bool Controller::ownWindow(std::uint32_t window) const {
+    return window == 0 || !this->window() || window == this->window()->id();
+}
+
+/**
+ **/
+void Controller::handleClose(const v3d::event::kind::WindowClose& event) {
+    windows_.close(event.window());
 }
 
 };  // namespace v3d::editor
