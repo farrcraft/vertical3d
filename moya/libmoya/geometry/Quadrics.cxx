@@ -11,11 +11,13 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
-#include <functional>
-#include <map>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
@@ -70,10 +72,10 @@ kernel::geometry::primitive::Quadric quadricAt(const scene::Scene & scene, const
         return numberAt(scene.samples(handle, name), time);
     };
     using kernel::geometry::primitive::Shape;
-    static const std::map<std::string, Shape, std::less<>> kShapes { { "sphere", Shape::Sphere }, { "cone", Shape::Cone }, { "cylinder", Shape::Cylinder },
-        { "hyperboloid", Shape::Hyperboloid }, { "paraboloid", Shape::Paraboloid }, { "disk", Shape::Disk }, { "torus", Shape::Torus } };
+    constexpr std::array<std::pair<std::string_view, Shape>, 7> kShapes { { { "sphere", Shape::Sphere }, { "cone", Shape::Cone }, { "cylinder", Shape::Cylinder },
+        { "hyperboloid", Shape::Hyperboloid }, { "paraboloid", Shape::Paraboloid }, { "disk", Shape::Disk }, { "torus", Shape::Torus } } };
     const std::string & kind = scene.schema().kind(handle.kind).name;
-    const auto shape = kShapes.find(kind);
+    const auto shape = std::ranges::find(kShapes, std::string_view(kind), &std::pair<std::string_view, Shape>::first);
     if (shape == kShapes.end()) {
         throw std::invalid_argument("a " + kind + " is not one of RI's quadrics");
     }

@@ -47,6 +47,7 @@
 #include <moya/libmoya/texture/Options.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -59,6 +60,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -408,12 +410,12 @@ std::optional<std::uint32_t> Walk::geometry(const scene::Handle & handle, const 
     }
     // every quadric is converted alike, and each other surface by its kind's converter
     using Converter = std::optional<std::uint32_t> (*)(Walk & walk, const scene::Handle & handle);
-    static const std::map<std::string, Converter, std::less<>> kSurfaces {
+    constexpr std::array<std::pair<std::string_view, Converter>, 3> kSurfaces { {
         { "mesh", [](Walk & walk, const scene::Handle & surface) { return walk.mesh(surface); } },
         { "points", [](Walk & walk, const scene::Handle & surface) { return std::optional<std::uint32_t>(walk.cloud(surface)); } },
-        { "curves", [](Walk & walk, const scene::Handle & surface) { return walk.curves(surface); } } };
+        { "curves", [](Walk & walk, const scene::Handle & surface) { return walk.curves(surface); } } } };
     const scene::Category category = scene_.schema().category(handle.kind);
-    const auto converter = kSurfaces.find(kind);
+    const auto converter = std::ranges::find(kSurfaces, std::string_view(kind), &std::pair<std::string_view, Converter>::first);
     if (category != scene::Category::Quadric && (category != scene::Category::Surface || converter == kSurfaces.end())) {
         report("a " + kind + " is not traced, so " + scene_.name(handle) + " is left out");
         return std::nullopt;

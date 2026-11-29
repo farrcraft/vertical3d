@@ -32,12 +32,10 @@ from one version of the scene to the next, and rebuilds only what the edits touc
   shows.
 - **A session forgets the scene's removals** up to each version it builds, so the scene's record
   of them does not grow while the session lives.
-- **It runs on a thread of its own, or on its caller's.** `advance()`, `picture()` and the counts
-  are called by one thread while no thread of the session's runs. `start()` runs passes on a
-  thread of the session's, which waits for `edited()` once a version has every sample. `wait()`
-  returns once that thread runs no pass and nothing was said since. `stop()` drops the pass in
-  progress and ends the thread. The failure an advance returned on the thread stops it, and
-  `wait()` and `stop()` return it. What the thread threw is thrown again by both.
+- **It runs on its caller's thread.** One thread calls everything but `edited()`, which any thread
+  may call. A caller that renders on a thread of its own, as the editor does, takes edits while
+  it renders: `edited()` drops the pass in progress, and the next `advance()` applies the edit.
+  The caller's thread waits for an edit once `advance()` gives false.
 - **`render()` is a session that takes no edits.** It never applies the scene, and runs
   `advance()` until it gives false or fails. Its overload that takes prototypes builds one
   assembly over them in place of the assembler.
@@ -92,9 +90,8 @@ stands for.
   as it ends.
 - **The last picture is the render's.** Its bytes are those `output::displayed()` gives for the
   snapshot `render()` makes of the same scene.
-- **Pictures are made on the thread that runs the passes**, which is the session's own after
-  `start()`, and `shown` is called there. An edit drops a coarse pass as it drops any pass, and
-  the dropped pass gives no picture.
+- **Pictures are made on the thread that runs the passes**, and `shown` is called there. An edit
+  drops a coarse pass as it drops any pass, and the dropped pass gives no picture.
 - **A session without `show()`** runs no coarse passes, and samples in whole passes.
 
 Background: [ADR-0254](../adr/offline/0254-offline-first-pictures-are-coarse-then-passes-grow.md)

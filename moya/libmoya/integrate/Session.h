@@ -56,9 +56,8 @@ struct State;
  * **It makes pictures as it samples**, once show() says how, so that an edit is seen within a
  * moment and the picture improves as samples arrive.
  *
- * **It runs on a thread of its own, or on its caller's.** advance(), picture() and the counts
- * are called by one thread while no thread of the session's runs. start() runs passes on a thread
- * of the session's, until stop(). edited() and wait() may be called from any thread.
+ * **It runs on its caller's thread.** One thread calls everything but edited(), which any thread
+ * may call, so a caller that renders on a thread of its own takes edits while it does.
  *
  * The checkpoint holds the version the session renders, counted from the edit that last started
  * the film. A session resumes from it only when it first builds. The device, the scene and the
@@ -75,13 +74,12 @@ class Session final {
     Session(Session &&) = delete;
     Session & operator=(Session &&) = delete;
 
-    /** Stops the session's thread, if it runs, and logs why it stopped when it failed. **/
     ~Session();
 
     /**
      * Says that a client committed a batch. A pass in progress stops before its next tile and is
-     * dropped, and a session that was waiting applies the batch. A client that commits without
-     * saying so has its batch applied once the pass in progress ends.
+     * dropped, and the next advance() applies the batch. A client that commits without saying so
+     * has its batch applied once the pass in progress ends.
      **/
     void edited();
 
@@ -110,7 +108,6 @@ class Session final {
      * fills the film always give one, and so does an end that leaves samples no picture shows.
      * A picture whose pixels hold the samples the pictures name is denoised too, at OIDN's fast
      * quality but for the last of a version, which is denoised as a batch render's beauty is.
-     * Called while no thread of the session's runs.
      *
      * @return nothing, or why the configuration cannot show the display's view, which leaves the
      *         pictures as they were
@@ -121,15 +118,14 @@ class Session final {
      * Makes the latest picture again, as show() now asks for, without a pass. A caller that
      * changes what its pictures show once sampling has ended has a picture of it this way. The
      * picture of a version that has ended is denoised as the last of a version is. Nothing is
-     * made before show(), or before the first full pass of a version. Called while no thread of
-     * the session's runs.
+     * made before show(), or before the first full pass of a version.
      **/
     void again();
 
     /**
      * Lets a version that the checkpoints' stop ended sample on, from the passes its film holds,
      * once the stop answers false again. The film it ends on is that of a version never stopped.
-     * A version that holds every sample stays ended. Called while no thread of the session's runs.
+     * A version that holds every sample stays ended.
      **/
     void resume();
 
@@ -144,29 +140,6 @@ class Session final {
 
     /** What the last build rebuilt, and the seconds each structure took. **/
     const Built & lastBuild() const;
-
-    /**
-     * Runs passes on a thread of the session's until stop(). Once advance() runs no pass, the
-     * thread waits for edited(). Nothing happens while the thread runs.
-     **/
-    void start();
-
-    /**
-     * Waits until the session's thread runs no pass and nothing was said to be committed since.
-     * Returns at once while no thread runs.
-     *
-     * @return nothing, or the failure advance() returned on the session's thread, which stops it
-     * @throws what advance() threw on the session's thread
-     **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> wait();
-
-    /**
-     * Stops the session's thread after the pass in progress, which is dropped, and waits for it.
-     *
-     * @return nothing, or the failure advance() returned on the session's thread
-     * @throws what advance() threw on the session's thread
-     **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> stop();
 
  private:
     friend Rendered render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
@@ -192,106 +165,42 @@ class Session final {
     /**
      * Brings every structure up to the scene's version, and starts the film again.
      *
-     * @return nothing, or why the film could not be made, as buildFilm() gives it
+     * @return nothing, or why the film could not be made
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> build();
 
     /**
-     * Brings the scene's structures up to its version: the hierarchies, the materials, the
-     * volumes, the textures and the lights. Each one's seconds are the lap after it.
-     **/
-    void buildScene(Built * record, const std::function<double()> & lap);
-
-    /**
-     * Makes the camera, the sampler and the film of the scene's version, or empties the film. The
-     * first build of a session that resumes restores the film from the checkpoint.
-     *
-     * @return nothing, or why the checkpoint cannot be resumed from
-     **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> buildFilm();
-
-    /**
-     * Writes the checkpoint when the passes since it was last written are not in it, and the film
-     * holds whole passes of kSamplesPerPass.
-     *
-     * @return nothing, or why the checkpoint could not be written
-     **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> written();
-
-    /**
-     * Ends a pass that was dropped. An edit or a stop of the thread drops a pass, and the next
-     * advance goes on. The checkpoints' stop ends the version, as close() does.
+     * Ends a pass that was dropped. An edit drops a pass, and the next advance goes on. The
+     * checkpoints' stop ends the version, as close() does.
      *
      * @return whether the session goes on, or why the checkpoint could not be written
      **/
     [[nodiscard]] std::expected<bool, v3d::type::Failure> dropped();
 
-    /**
-     * Writes the checkpoint after a pass when the interval has passed since the last write, and
-     * the film holds whole passes of kSamplesPerPass.
-     *
-     * @return nothing, or why the checkpoint could not be written
-     **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> due(std::chrono::steady_clock::time_point now);
-
     /** Whether a pass in progress stops before its next tile. **/
     bool stopping();
 
     /**
-     * Ends the version: writes the checkpoint, and makes the last picture when samples are left
-     * that no picture shows, or when the last is yet to be denoised.
+     * Ends the version: writes the checkpoint, and makes the last picture when one is owed.
      *
      * @return nothing, or why the checkpoint could not be written
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> close();
 
     /**
-     * Runs one pass of a number of samples into the film, from the first the film lacks.
-     *
-     * @return whether the pass ran to its end, which a pass that cannot stop always does, or why
-     *         the device cannot run it
-     **/
-    [[nodiscard]] std::expected<bool, v3d::type::Failure> sample(std::uint32_t samples, std::uint32_t run, const std::function<bool()> & during);
-
-    /**
-     * Runs the next coarse pass, into a film of its own, and makes its picture.
-     *
-     * @return whether the pass ran to its end, or why the device cannot run it
-     **/
-    [[nodiscard]] std::expected<bool, v3d::type::Failure> coarse(const std::function<bool()> & during);
-
-    /**
-     * Makes a picture of the film, when one is due or when forced. The last picture of a version
-     * is denoised as a batch render denoises its beauty, and any other at OIDN's fast quality.
-     **/
-    void pictured(bool forced, bool last);
-
-    /** Hands a picture to the caller. **/
-    void shown(const Picture & picture);
-
-    /** Fills the profile and the trails, and reports the textures read. **/
-    void finish();
-
-    /**
-     * Advances until no pass runs, then fills the profile and the trails as finish() does.
+     * Advances until no pass runs, then fills the profile and the trails, and reports the
+     * textures read.
      *
      * @return the picture, or the failure that stopped an advance
      **/
     [[nodiscard]] Rendered rendered();
 
-    /** The prototypes the structures were built from. **/
-    const geometry::Prototypes & prototypes() const;
-
-    device::CpuDevice & device_;
     const scene::Scene & scene_;
     scene::Scene * edits_ { nullptr };
     boost::shared_ptr<log::Logger> logger_;
-    const colour::Config & config_;
     Checkpoints checkpoints_;
-    Profile * profile_ { nullptr };
-    Trails * trails_ { nullptr };
 
-    /** What the session builds, renders and shares with its thread. **/
+    /** What the session builds, samples and pictures. **/
     std::unique_ptr<internal::State> state_;
 };
 

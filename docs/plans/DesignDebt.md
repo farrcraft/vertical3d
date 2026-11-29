@@ -923,7 +923,7 @@ The moya and rib suites pass.
 * **MR16 and MS12.** `Session::picture()` reuses its denoiser. The texture cache's precondition on
   `open()` is stated, and closed numbers are reused.
 
-**State: open.** MR8, MR9, MR11, MR12, MR15, MR16 and MS12 are done. MR3, MR4 and MR7 are open.
+**State: open.** MR3, MR4, MR8, MR9, MR11, MR12, MR15, MR16 and MS12 are done. MR7 is open.
 
 MS12: no texel is read while a texture opens or closes, which every caller already kept, so the
 unlocked read is not a defect. `Cache::open()` states it, and gives a texture the least number no
@@ -945,6 +945,19 @@ MR12: `internal::assembleKeeping()` builds an assembly, keeping each hierarchy t
 sound. The assembler runs it over what it holds, and `assemble()` runs it keeping nothing. The
 still and moving hierarchies collapse to wide nodes through one template, and their binary
 builders join parts through `internal::BinaryOf`. No hierarchy changes.
+
+MR3: `Session` keeps the order of a pass and three parts behind its private implementation.
+`internal::structures::Builder` builds what a render traces and shades, from a `Source`: the
+prototypes `Given`, built once, or those an assembler has `Gathered` at each version.
+`internal::Sampling` owns the camera, the sampler, the film and the checkpoint.
+`internal::Picturing` makes the coarse and the progressive pictures and holds the denoiser.
+
+MR4: the session's own thread is removed. The editor's delegate already ran the session on a
+thread of its own, since it calls `show()`, `again()` and `resume()` between passes, which the
+session's thread could not take. That is also how a Hydra render delegate drives its renderer.
+Every caller now runs `advance()` on its thread, and `edited()` drops a pass from any thread. The
+case of the session's thread renders on a thread of the test's, and the checkpoint case reads its
+failure from `advance()` alone.
 
 The moya suites pass.
 

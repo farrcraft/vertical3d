@@ -29,6 +29,7 @@
 #include <expected>
 #include <functional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -497,9 +498,9 @@ BOOST_AUTO_TEST_CASE(moya_session_a_stopped_version_resumes_where_it_stopped_tes
     }
 }
 
-// a session on its own thread takes the edits clients commit and say while it runs, and ends
-// where a fresh render of the edited scene does
-BOOST_AUTO_TEST_CASE(moya_session_on_its_own_thread_takes_edits_test) {
+// a session its caller renders on a thread of its own takes the edits clients commit and say
+// while it runs, and ends where a fresh render of the edited scene does
+BOOST_AUTO_TEST_CASE(moya_session_takes_edits_while_it_renders_on_another_thread_test) {
     Staged made = staged();
     lit(made);
     made.made.apply();
@@ -509,7 +510,11 @@ BOOST_AUTO_TEST_CASE(moya_session_on_its_own_thread_takes_edits_test) {
     CpuDevice device;
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
-    session.start();
+    const auto rendered = [&session] {
+        while (session.advance().value()) {
+        }
+    };
+    std::thread rendering(rendered);
     made.made.set(camera, "transform", scene::Value::matrix(moved(0.25F, 0.0F, -5.0F)));
     made.made.commit();
     session.edited();
@@ -519,8 +524,9 @@ BOOST_AUTO_TEST_CASE(moya_session_on_its_own_thread_takes_edits_test) {
     made.made.set(bulb, "intensity", scene::Value::number(4.0F));
     made.made.commit();
     session.edited();
-    BOOST_TEST(session.wait().has_value());
-    BOOST_TEST(session.stop().has_value());
+    rendering.join();
+    // an edit said after the thread's last pass is applied by the next advance
+    rendered();
     BOOST_TEST(session.passes() == 4U);
     BOOST_TEST(sameBytes(session.picture(), fresh({ cameraMoved, objectRemoved, lightChanged })));
 }
@@ -541,8 +547,7 @@ BOOST_AUTO_TEST_CASE(moya_session_forgets_the_removals_it_built_past_test) {
     BOOST_TEST(std::none_of(changes.begin(), changes.end(), [](const scene::Change & change) { return change.what == scene::Change::What::Removed; }));
 }
 
-// a session that resumes from a checkpoint it cannot read says why, from advance() on its
-// caller's thread, and from wait() and stop() on a thread of its own
+// a session that resumes from a checkpoint it cannot read says why, from advance()
 BOOST_AUTO_TEST_CASE(moya_session_a_checkpoint_it_cannot_read_is_its_failure_test) {
     const boost::filesystem::path path = boost::filesystem::temp_directory_path() / "v3d_session_missing.exr";
     boost::system::error_code ignored;
@@ -554,20 +559,10 @@ BOOST_AUTO_TEST_CASE(moya_session_a_checkpoint_it_cannot_read_is_its_failure_tes
     made.made.apply();
     CpuDevice device;
     const colour::Config config;
-    {
-        integrate::Session session(device, made.made, {}, config, checkpoints);
-        const std::expected<bool, v3d::type::Failure> advanced = session.advance();
-        BOOST_TEST_REQUIRE(!advanced.has_value());
-        BOOST_TEST(advanced.error().reason.starts_with(want), advanced.error().reason);
-    }
     integrate::Session session(device, made.made, {}, config, checkpoints);
-    session.start();
-    const std::expected<void, v3d::type::Failure> waited = session.wait();
-    BOOST_TEST_REQUIRE(!waited.has_value());
-    BOOST_TEST(waited.error().reason.starts_with(want), waited.error().reason);
-    const std::expected<void, v3d::type::Failure> stopped = session.stop();
-    BOOST_TEST_REQUIRE(!stopped.has_value());
-    BOOST_TEST(stopped.error().reason.starts_with(want), stopped.error().reason);
+    const std::expected<bool, v3d::type::Failure> advanced = session.advance();
+    BOOST_TEST_REQUIRE(!advanced.has_value());
+    BOOST_TEST(advanced.error().reason.starts_with(want), advanced.error().reason);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -1,0 +1,169 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <moya/libmoya/integrate/internal/structures/Builder.h>
+
+#include <api/log/Logger.h>
+#include <api/rib/Sampling.h>
+#include <moya/libmoya/accel/Assembly.h>
+#include <moya/libmoya/accel/Box.h>
+#include <moya/libmoya/accel/Sweep.h>
+#include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/film/Filter.h>
+#include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/geometry/Surfaces.h>
+#include <moya/libmoya/integrate/Built.h>
+#include <moya/libmoya/integrate/internal/structures/Source.h>
+#include <moya/libmoya/light/Lights.h>
+#include <moya/libmoya/light/Shading.h>
+#include <moya/libmoya/scene/Change.h>
+#include <moya/libmoya/scene/Kinds.h>
+#include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/texture/Options.h>
+#include <moya/libmoya/texture/Textures.h>
+#include <moya/libmoya/view/Tracing.h>
+#include <moya/libmoya/volume/Volumes.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <boost/shared_ptr.hpp>
+
+#include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
+
+namespace v3d::moya::integrate::internal::structures {
+
+namespace {
+
+/** What a render throws when it reads a structure it has not built. **/
+constexpr const char * kUnbuilt = "a render session read a structure before it built one";
+
+/** The radius of a sphere about the box that bounds the world over the shutter, or zero. **/
+float reach(const accel::LinearBox & bounds) {
+    accel::Box all = bounds.start;
+    all.grow(bounds.end);
+    return all.empty() ? 0.0F : 0.5F * glm::length(all.upper - all.lower);
+}
+
+/** The pixel filter the scene's options name, of the width they give. **/
+void filterInto(std::optional<film::Filter> & out, device::CpuDevice & device, const scene::Scene & scene) {
+    rib::Filter kind = rib::Filter::Gaussian;
+    rib::filterNamed(scene::option(scene, "filter").stringArray().front(), &kind);
+    const std::vector<float> & width = scene::option(scene, "filterWidth").floatArray();
+    out.reset();
+    out.emplace(device, kind, glm::vec2 { width[0], width[1] });
+}
+
+/** A structure as the last build left it, or std::logic_error before the first. **/
+template <typename T>
+const T & built(const std::optional<T> & structure) {
+    if (!structure) {
+        throw std::logic_error(kUnbuilt);
+    }
+    return *structure;
+}
+
+};  // namespace
+
+Builder::Builder(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source) :
+    device_(device), config_(config), logger_(logger), source_(std::move(source)) {
+}
+
+void Builder::build(const scene::Scene & scene, bool built, std::uint64_t version, Built & record, const std::function<double()> & lap) {
+    source_->update(scene);
+    const geometry::Prototypes & made = source_->prototypes();
+    const accel::Assembly & assembly = source_->assembly();
+    tracing_.reset();
+    tracing_.emplace(device_, made, assembly);
+    record.geometry = lap();
+    // the surfaces are made from the prototypes alone, so a version whose edits touched only
+    // cameras, and gathered no geometry, group or material anew, keeps them
+    const std::vector<scene::Change> changed = built ? scene.changes(version) : std::vector<scene::Change> {};
+    const auto only = [&](const char * kind) {
+        const std::optional<std::uint32_t> index = scene.schema().find(kind);
+        return built && index && std::all_of(changed.begin(), changed.end(), [&](const scene::Change & each) { return each.handle.kind == *index; });
+    };
+    record.madeSurfaces = !surfaces_ || !source_->keepsSurfaces(only("camera"));
+    if (record.madeSurfaces) {
+        surfaces_.reset();
+        surfaces_.emplace(device_, made, config_);
+        for (const std::string & note : surfaces_->notes()) {
+            if (logger_) {
+                logger_->get()->warn("{}", note);
+            }
+        }
+    }
+    record.surfaces = lap();
+    if (volumes_) {
+        volumes_->update(device_, made);
+    } else {
+        volumes_.emplace(device_, made);
+    }
+    record.volumes = lap();
+    const texture::Options options = texture::optionsOf(scene);
+    if (textures_ && textures_->options() == options) {
+        textures_->update(device_, made.images);
+    } else {
+        textures_.reset();
+        textures_.emplace(device_, made.images, options, config_, logger_);
+    }
+    record.textures = lap();
+    const light::Shading shading { .surfaces = surfaces_->view(), .textures = textures_->view(), .volumes = volumes_->view() };
+    if (!lights_) {
+        lights_.emplace(device_, config_, logger_);
+    }
+    lights_->update(scene, made, shading, reach(assembly.bounds));
+    record.lights = lap();
+    // the pixel filter is made from the options alone
+    const std::optional<std::uint32_t> optionsKind = scene.schema().find("options");
+    record.madeFilter = !filter_ || !built || !optionsKind ||
+        std::any_of(changed.begin(), changed.end(), [&](const scene::Change & each) { return each.handle.kind == *optionsKind; });
+    if (record.madeFilter) {
+        filterInto(filter_, device_, scene);
+    }
+    record.filter = lap();
+}
+
+void Builder::counted(Built & record) const {
+    source_->into(record);
+    record.madeLights = lights().madeLights().size();
+    record.tree = lights().builtTree();
+    record.laidOut = volumes().laidOut();
+}
+
+const view::Tracing & Builder::tracing() const {
+    return built(tracing_);
+}
+
+const geometry::Surfaces & Builder::surfaces() const {
+    return built(surfaces_);
+}
+
+const volume::Volumes & Builder::volumes() const {
+    return built(volumes_);
+}
+
+const texture::Textures & Builder::textures() const {
+    return built(textures_);
+}
+
+const light::Lights & Builder::lights() const {
+    return built(lights_);
+}
+
+const film::Filter & Builder::filter() const {
+    return built(filter_);
+}
+
+};  // namespace v3d::moya::integrate::internal::structures
