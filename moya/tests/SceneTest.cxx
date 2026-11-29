@@ -174,6 +174,31 @@ BOOST_AUTO_TEST_CASE(moya_scene_a_handle_value_names_a_live_object_test) {
     BOOST_TEST((scene.value(shape, "look") == scene::Value::handle(next)));
 }
 
+BOOST_AUTO_TEST_CASE(moya_scene_a_handle_read_names_only_what_the_scene_holds_test) {
+    scene::Scene scene(schema());
+    const scene::Handle shape = scene.create("shape", "shape 35");
+    scene.commit();
+    scene.apply();
+    BOOST_TEST(scene.targets(shape, "look").empty());
+    BOOST_TEST(!scene.target(shape, "look").has_value());
+
+    const scene::Handle look = scene.create("look", "look 36");
+    scene.set(shape, "look", scene::Value::handle(look));
+    scene.commit();
+    scene.apply();
+    BOOST_TEST((scene.targets(shape, "look") == std::vector<scene::Handle> { look }));
+    BOOST_TEST((scene.target(shape, "look") == look));
+
+    // the parameter still holds the removed object's handle, and the read leaves it out
+    scene.remove(look);
+    scene.commit();
+    scene.apply();
+    BOOST_TEST((scene.value(shape, "look") == scene::Value::handle(look)));
+    BOOST_TEST(scene.targets(shape, "look").empty());
+    BOOST_TEST(!scene.target(shape, "look").has_value());
+    BOOST_CHECK_THROW(std::ignore = scene.targets(shape, "nothing"), std::out_of_range);
+}
+
 BOOST_AUTO_TEST_CASE(moya_scene_the_null_handle_sets_a_handle_back_to_nothing_test) {
     scene::Scene scene(schema());
     const scene::Handle shape = scene.create("shape", "shape 33");

@@ -186,7 +186,9 @@ and the generation of that index.
 - **The null handle sets a parameter that is not an array back to naming nothing**, its
   fallback. An array of handles names nothing when it is empty, and takes no null handle.
 - **A handle parameter that names an object removed after it was set names nothing.** The scene
-  does not clear it, and a structure built from the scene treats it as absent.
+  does not clear it. `targets(object, parameter)` gives the objects a handle parameter names that
+  the scene still holds, and `target()` the first of them. Every reader of a handle parameter
+  reads through them, so a structure built from the scene treats a removed object as absent.
 - **Every object has a name**, unique among the objects of its kind that have not been removed.
   An empty name, or one that another live object of the kind has, throws
   `std::invalid_argument`. A removed object's name is free again at once.
@@ -242,8 +244,9 @@ A kind that holds primvars takes a declaration of each one from its client, per 
   `primvars()`. A read of
   an object the scene does not hold throws `std::out_of_range`. An object a client created is not
   held until its batch is applied.
-- **A read of an option takes the options' fallback while the scene holds no options.** An
-  option the options kind does not declare is a bug in the reader, and throws
+- **A read of an option takes the options' fallback while the scene holds no options.**
+  `scene::option(scene, name)` is that read, and `Schema::fallback(kind, parameter)` gives a
+  kind's fallback. An option the options kind does not declare is a bug in the reader, and throws
   `std::out_of_range` as a read of the scene does.
 
 ## Changes

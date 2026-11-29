@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/texture/SearchPath.h>
+#include <moya/libmoya/scene/SearchPath.h>
 
 #include <cctype>
 #include <optional>
@@ -13,7 +13,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
-namespace v3d::moya::texture {
+namespace v3d::moya::scene {
 
 std::vector<std::string> directoriesOf(const std::string & path) {
     std::vector<std::string> out;
@@ -53,4 +53,4 @@ std::optional<std::string> found(const std::string & name, const std::vector<std
     return std::nullopt;
 }
 
-};  // namespace v3d::moya::texture
+};  // namespace v3d::moya::scene

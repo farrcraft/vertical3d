@@ -6,6 +6,7 @@
 #include <moya/libmoya/material/internal/RiSurfaces.h>
 
 #include <moya/libmoya/material/internal/RiFeed.h>
+#include <moya/libmoya/material/internal/RiNames.h>
 #include <moya/libmoya/material/internal/RiParameter.h>
 
 #include <string>
@@ -85,16 +86,17 @@ std::string builtIn(const std::string & shader, std::vector<Parameter> parameter
     for (const Parameter & parameter : parameters) {
         inputs += inputOf(parameter);
     }
-    std::string out = "  <nodedef name=\"ND_ri_" + shader + "_surfaceshader\" node=\"ri_" + shader + "\" nodegroup=\"pbr\">\n" + inputs +
+    const std::string translation = riDefinition(shader, RiRole::Translation);
+    std::string out = "  <nodedef name=\"" + riDefinition(shader, RiRole::Surface) + "\" node=\"ri_" + shader + "\" nodegroup=\"pbr\">\n" + inputs +
         "    <output name=\"out\" type=\"surfaceshader\" />\n  </nodedef>\n";
-    out += "  <nodedef name=\"ND_ri_" + shader + "_to_open_pbr_surface\" node=\"ri_" + shader + "_to_open_pbr_surface\" nodegroup=\"translation\">\n" + inputs;
+    out += "  <nodedef name=\"" + translation + "\" node=\"ri_" + shader + "_to_open_pbr_surface\" nodegroup=\"translation\">\n" + inputs;
     std::string outputs;
     for (const Feed & feed : feeds) {
         out += "    <output name=\"" + feed.target + "_out\" type=\"" + feed.type + "\" />\n";
         outputs += "    <output name=\"" + feed.target + "_out\" type=\"" + feed.type + "\" nodename=\"" + feed.node + "\" />\n";
     }
     out += "  </nodedef>\n";
-    out += "  <nodegraph name=\"NG_ri_" + shader + "_to_open_pbr_surface\" nodedef=\"ND_ri_" + shader + "_to_open_pbr_surface\">\n" + nodes + outputs +
+    out += "  <nodegraph name=\"NG_ri_" + shader + "_to_open_pbr_surface\" nodedef=\"" + translation + "\">\n" + nodes + outputs +
         "  </nodegraph>\n";
     return out;
 }

@@ -103,10 +103,6 @@ class Declaration final {
     bool operator==(const Declaration & other) const;
 
  private:
-    static bool storageWord(const std::string & word, Declaration::Storage * storage);
-
-    static bool typeWord(const std::string & word, Declaration::Type * type);
-
     /**
      * Split a trailing "[n]" off a type word.
      **/

@@ -6,6 +6,7 @@
 #include <moya/libmoya/texture/Cache.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/internal/ExrHeader.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/texture/internal/Opened.h>
@@ -27,6 +28,7 @@
 #include <expected>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,19 +47,11 @@ constexpr std::size_t kHeld = 4;
 
 /** The channels of a header a texture reads: R, G, B and A, or Y and A, each where it has them. **/
 std::expected<std::vector<std::string>, v3d::type::Failure> channelsOf(const Imf::Header & header, const std::string & path) {
-    const Imf::ChannelList & list = header.channels();
-    std::vector<std::string> out;
-    if (list.findChannel("R") != nullptr || list.findChannel("G") != nullptr || list.findChannel("B") != nullptr) {
-        out = { "R", "G", "B" };
-    } else if (list.findChannel("Y") != nullptr) {
-        out = { "Y" };
-    } else {
+    std::optional<std::vector<std::string>> held = moya::internal::pictureChannelsOf(header);
+    if (!held) {
         return v3d::type::fail(path + " holds neither R, G and B nor Y");
     }
-    if (list.findChannel("A") != nullptr) {
-        out.emplace_back("A");
-    }
-    return out;
+    return std::move(*held);
 }
 
 };  // namespace

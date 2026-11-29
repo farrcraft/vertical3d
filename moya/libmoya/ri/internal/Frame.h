@@ -112,9 +112,6 @@ class Frame final {
     /** A search path as RI gives it, with each `&` replaced by the path it replaces. **/
     static std::string searchPath(const std::string & given, const std::string & previous);
 
-    /** Whether a number is at least the least given, and at most the most an integer holds. **/
-    static bool inIntegers(float value, float least);
-
     scene::Scene * scene_;
     Warnings * warnings_;
     boost::shared_ptr<v3d::log::Logger> logger_;

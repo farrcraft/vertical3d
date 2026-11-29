@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
 #include <moya/libmoya/scene/Description.h>
+#include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <algorithm>
@@ -47,7 +48,6 @@ kernel::integrate::Strategy strategyNamed(const std::string & name) {
 
 kernel::integrate::Settings settingsOf(const scene::Scene & scene) {
     using internal::count;
-    using internal::option;
     return kernel::integrate::Settings { .maxDepth = count(scene, "maxDepth"),
         .diffuseDepth = count(scene, "diffuseDepth"),
         .glossyDepth = count(scene, "glossyDepth"),
@@ -56,8 +56,8 @@ kernel::integrate::Settings settingsOf(const scene::Scene & scene) {
         .volumeDepth = count(scene, "volumeDepth"),
         .subsurfaceDepth = count(scene, "subsurfaceDepth"),
         .rouletteDepth = count(scene, "rouletteDepth"),
-        .strategy = strategyNamed(option(scene, "lightSampling").stringArray().front()),
-        .picking = option(scene, "lightPicking").stringArray().front() == "power" ? kernel::integrate::Picking::Power : kernel::integrate::Picking::Tree };
+        .strategy = strategyNamed(scene::option(scene, "lightSampling").stringArray().front()),
+        .picking = scene::option(scene, "lightPicking").stringArray().front() == "power" ? kernel::integrate::Picking::Power : kernel::integrate::Picking::Tree };
 }
 
 std::uint64_t fingerprint(const scene::Scene & scene, const std::vector<film::Channel> & channels) {

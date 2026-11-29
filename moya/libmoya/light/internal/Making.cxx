@@ -11,6 +11,7 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/ShapedLight.h>
 #include <moya/libmoya/geometry/World.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/light/internal/Profiles.h>
@@ -38,7 +39,7 @@ namespace v3d::moya::light::internal {
 
 namespace {
 
-constexpr float kPi = 3.14159265358979323846F;
+using kernel::kPi;
 
 /** The steps of the sums that measure a sphere's and a cylinder's area under a transformation. **/
 constexpr int kHeightSteps = 64;

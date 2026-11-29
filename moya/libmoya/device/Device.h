@@ -9,6 +9,8 @@
 
 #include <cstddef>
 #include <string>
+#include <type_traits>
+#include <vector>
 
 #include <boost/shared_ptr.hpp>
 
@@ -49,5 +51,15 @@ class Device {
      **/
     virtual void download(const Buffer & from, void * to, std::size_t bytes) = 0;
 };
+
+/** A buffer of a device's that holds a copy of the values. **/
+template <typename T>
+boost::shared_ptr<Buffer> uploaded(Device & device, const std::vector<T> & values) {
+    static_assert(std::is_trivially_copyable_v<T>, "a device holds a copy of the values' bytes");
+    const std::size_t bytes = values.size() * sizeof(T);
+    boost::shared_ptr<Buffer> out = device.allocate(bytes);
+    device.upload(*out, values.data(), bytes);
+    return out;
+}
 
 };  // namespace v3d::moya::device

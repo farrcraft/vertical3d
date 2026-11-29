@@ -13,7 +13,7 @@
 #include <moya/libmoya/kernel/integrate/FirstHit.h>
 #include <moya/libmoya/output/Channel.h>
 #include <moya/libmoya/output/Cryptomatte.h>
-#include <moya/libmoya/output/Outputs.h>
+#include <moya/libmoya/output/Raw.h>
 
 #include <algorithm>
 #include <array>
@@ -29,24 +29,9 @@ namespace v3d::moya::integrate::internal {
 
 namespace {
 
-/** The components of the value a camera ray reads. **/
-std::uint32_t componentsOf(kernel::integrate::Reading reading) {
-    switch (reading) {
-    case kernel::integrate::Reading::Position:
-    case kernel::integrate::Reading::Normal:
-    case kernel::integrate::Reading::Albedo:
-    case kernel::integrate::Reading::DenoisingNormal:
-        return 3U;
-    case kernel::integrate::Reading::Texture:
-    case kernel::integrate::Reading::Motion:
-        return 2U;
-    case kernel::integrate::Reading::Depth:
-    case kernel::integrate::Reading::Instance:
-    case kernel::integrate::Reading::Face:
-    case kernel::integrate::Reading::Primvar:
-        break;
-    }
-    return 1U;
+/** The raw value a channel collects, or nothing for a channel that collects none. **/
+const output::Raw * rawOf(const output::Channel & channel) {
+    return channel.source == output::Source::Raw ? output::rawNamed(channel.sourceName) : nullptr;
 }
 
 /** What a channel reads at the first hit, or none for a channel the path tracer does not fill. **/
@@ -64,19 +49,11 @@ std::optional<kernel::integrate::FirstHit> firstHitOf(const output::Channel & ch
         out.primvar = static_cast<std::uint32_t>(found - primvarNames.begin());
         return out;
     }
-    const std::optional<kernel::integrate::Reading> reading = channel.source == output::Source::Raw ? output::readingNamed(channel.sourceName) : std::nullopt;
-    if (!reading || componentsOf(*reading) != channel.film.components) {
+    const output::Raw * raw = rawOf(channel);
+    if (raw == nullptr || raw->components != channel.film.components) {
         return std::nullopt;
     }
-    out.reading = *reading;
-    return out;
-}
-
-/** The channels in the device's memory. **/
-boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::vector<kernel::integrate::FirstHit> & channels) {
-    const std::size_t bytes = channels.size() * sizeof(kernel::integrate::FirstHit);
-    boost::shared_ptr<device::Buffer> out = device.allocate(bytes);
-    device.upload(*out, channels.data(), bytes);
+    out.reading = raw->reading;
     return out;
 }
 
@@ -92,7 +69,8 @@ FirstHits::FirstHits(device::Device & device, const std::vector<output::Channel>
             continue;
         }
         const std::optional<kernel::integrate::FirstHit> read = firstHitOf(channel, film, primvarNames);
-        const bool feature = read && (read->reading == kernel::integrate::Reading::Albedo || read->reading == kernel::integrate::Reading::DenoisingNormal);
+        const output::Raw * raw = rawOf(channel);
+        const bool feature = read && raw != nullptr && !raw->guide.empty();
         if (feature) {
             features.push_back(*read);
         } else if (read) {
@@ -102,8 +80,8 @@ FirstHits::FirstHits(device::Device & device, const std::vector<output::Channel>
                 channel.film.components, kinds.at(static_cast<std::size_t>(channel.source)), channel.sourceName);
         }
     }
-    buffer_ = uploaded(device, filled);
-    features_ = uploaded(device, features);
+    buffer_ = device::uploaded(device, filled);
+    features_ = device::uploaded(device, features);
 }
 
 kernel::Array<kernel::integrate::FirstHit> FirstHits::view() const {

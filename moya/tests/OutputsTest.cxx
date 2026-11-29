@@ -131,6 +131,20 @@ BOOST_AUTO_TEST_CASE(moya_outputs_a_channel_no_output_names_is_left_out_test) {
     BOOST_TEST(output::channelsOf(made).empty());
 }
 
+BOOST_AUTO_TEST_CASE(moya_outputs_a_removed_channel_is_no_longer_named_test) {
+    Outputs outputs;
+    outputs.made.remove(*outputs.made.find("channel", "depth"));
+    outputs.made.commit();
+    outputs.made.apply();
+    const std::vector<output::Channel> channels = output::channelsOf(outputs.made);
+    BOOST_TEST_REQUIRE(channels.size() == 2U);
+    BOOST_TEST(channels[0].film.name == "albedo");
+    BOOST_TEST(channels[1].film.name == "diffuse");
+    const std::vector<output::Output> written = output::outputsWritten(outputs.made, "", "beauty.exr");
+    BOOST_TEST_REQUIRE(written.size() == 2U);
+    BOOST_TEST((written[1].channels == std::vector<std::string> { "diffuse" }));
+}
+
 BOOST_AUTO_TEST_CASE(moya_outputs_an_output_reads_its_file_format_precision_and_compression_test) {
     const Outputs outputs;
     const std::vector<output::Output> read = output::outputsOf(outputs.made);

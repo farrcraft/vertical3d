@@ -97,6 +97,19 @@ std::optional<std::uint32_t> Schema::find(const std::string & name) const {
     return std::nullopt;
 }
 
+const Value & Schema::fallback(const std::string & kind, const std::string & parameter) const {
+    const std::optional<std::uint32_t> index = find(kind);
+    if (!index) {
+        throw std::out_of_range("the schema has no kind " + kind);
+    }
+    for (const Declaration & declaration : kinds_[*index].parameters) {
+        if (declaration.name == parameter) {
+            return declaration.fallback;
+        }
+    }
+    throw std::out_of_range("a " + kind + " has no parameter " + parameter);
+}
+
 std::uint32_t Schema::size() const noexcept {
     return static_cast<std::uint32_t>(kinds_.size());
 }

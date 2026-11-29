@@ -57,6 +57,7 @@
 #include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/output/Png.h>
 #include <moya/libmoya/scene/Change.h>
+#include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/texture/Options.h>
 #include <moya/libmoya/texture/Textures.h>
@@ -93,8 +94,8 @@ constexpr const char * kUnbuilt = "a render session read a structure before it b
 /** Makes the pixel filter the scene's options name, of the width they give. **/
 void filterInto(std::optional<film::Filter> & out, device::CpuDevice & device, const scene::Scene & scene) {
     rib::Filter kind = rib::Filter::Gaussian;
-    rib::filterNamed(internal::option(scene, "filter").stringArray().front(), &kind);
-    const std::vector<float> & width = internal::option(scene, "filterWidth").floatArray();
+    rib::filterNamed(scene::option(scene, "filter").stringArray().front(), &kind);
+    const std::vector<float> & width = scene::option(scene, "filterWidth").floatArray();
     out.reset();
     out.emplace(device, kind, glm::vec2 { width[0], width[1] });
 }
@@ -359,13 +360,13 @@ std::expected<void, v3d::type::Failure> Session::buildFilm() {
     const geometry::Prototypes & made = prototypes();
     state_->camera = camera::fromScene(scene_);
     state_->image = glm::uvec2 { static_cast<std::uint32_t>(state_->camera.resolution.x), static_cast<std::uint32_t>(state_->camera.resolution.y) };
-    state_->window = internal::windowOf(internal::option(scene_, "crop").floatArray(), state_->image, logger_);
+    state_->window = internal::windowOf(scene::option(scene_, "crop").floatArray(), state_->image, logger_);
     // the film holds the window's pixels alone
     const glm::uvec2 resolution = state_->window.size;
     state_->frame = internal::count(scene_, "frame");
     state_->sampler.emplace(std::max(internal::count(scene_, "samples"), 1U), state_->image, 0, state_->frame, state_->window.origin);
     state_->settings = settingsOf(scene_);
-    state_->threshold = internal::option(scene_, "noiseThreshold").floatArray().front();
+    state_->threshold = scene::option(scene_, "noiseThreshold").floatArray().front();
     state_->least = internal::count(scene_, "minSamples");
     const std::vector<film::Channel> channels = output::filmChannelsOf(scene_);
 
@@ -384,7 +385,7 @@ std::expected<void, v3d::type::Failure> Session::buildFilm() {
     state_->lightPaths.emplace(device_, state_->outputs, *state_->film, state_->lights->labels(), logger_);
     state_->kept.reset();
     state_->kept.emplace(internal::Kept { .coverage = internal::Coverage(resolution, state_->outputs, scene_, made),
-        .deep = internal::Deep(resolution, deepened(scene_), internal::option(scene_, "deepTolerance").floatArray().front(), scene_, made) });
+        .deep = internal::Deep(resolution, deepened(scene_), scene::option(scene_, "deepTolerance").floatArray().front(), scene_, made) });
     state_->records.reset();
     state_->records.emplace(device_, resolution, kSamplesPerPass, !state_->kept->coverage.none() || !state_->kept->deep.none());
     state_->tallies.reset();

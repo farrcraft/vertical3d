@@ -5,6 +5,7 @@
 
 #include "Writer.h"
 
+#include <api/rib/Integers.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/requests/Basis.h>
 #include <api/rib/requests/Clipping.h>
@@ -121,11 +122,10 @@ Writer & Writer::strings(const std::vector<std::string> & values) {
 
 Writer & Writer::handle(const std::string & value) {
     // a number only when it is one exactly as written, and within the range a reader takes
-    constexpr int32_t LARGEST = 2000000000;
     int32_t parsed = 0;
     const std::from_chars_result read = std::from_chars(value.data(), value.data() + value.size(), parsed);
     const bool whole = read.ec == std::errc() && read.ptr == value.data() + value.size();
-    if (whole && parsed >= -LARGEST && parsed <= LARGEST && std::to_string(parsed) == value) {
+    if (whole && parsed >= integerRange.minimum && parsed <= integerRange.maximum && std::to_string(parsed) == value) {
         *stream_ << ' ' << value;
         return *this;
     }

@@ -9,6 +9,7 @@ v3d_add_api_library(rib
 	"Token.h"
 	"Lexer.h" "Lexer.cxx"
 	"Words.h" "Words.cxx"
+	"Integers.h"
 	"Declaration.h" "Declaration.cxx"
 	"Declarations.h" "Declarations.cxx"
 	"Parameters.h" "Parameters.cxx"

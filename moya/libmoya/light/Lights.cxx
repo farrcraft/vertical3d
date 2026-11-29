@@ -18,6 +18,7 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/ShapedLight.h>
 #include <moya/libmoya/geometry/World.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
@@ -81,7 +82,7 @@ namespace v3d::moya::light {
 
 namespace {
 
-constexpr float kPi = 3.14159265358979323846F;
+using kernel::kPi;
 
 /** The solid angle of the whole sphere, in steradians. **/
 constexpr float kWholeSphere = 4.0F * kPi;
@@ -94,14 +95,6 @@ constexpr std::array<std::string_view, 7> kLightKinds { "rectLight", "diskLight"
 
 /** The kinds of the objects no light reads but through the reach and the shutter. **/
 constexpr std::array<std::string_view, 4> kQuietKinds { "camera", "options", "output", "channel" };
-
-template <typename T>
-boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::vector<T> & values) {
-    const std::size_t bytes = values.size() * sizeof(T);
-    auto buffer = device.allocate(bytes);
-    device.upload(*buffer, values.data(), bytes);
-    return buffer;
-}
 
 /** A light's box in its prototype's space: its shape's, or a point at its origin. **/
 accel::Box localBox(const kernel::light::Light & light) {
@@ -758,33 +751,33 @@ void Lights::place(const scene::Scene & scene, const geometry::Prototypes & prot
     const internal::Linking links = internal::linking(scene, prototypes, all.handles, lights);
     treesBySet(links, all);
     const std::vector<std::uint32_t> byId = placesById(lights, most);
-    lights_ = uploaded(device_, lights);
-    keys_ = uploaded(device_, keys);
-    distant_ = uploaded(device_, distant);
-    byId_ = uploaded(device_, byId);
-    cdf_ = uploaded(device_, cumulative(all.powers));
-    triangles_ = uploaded(device_, all.triangles);
-    meshes_ = uploaded(device_, all.meshes);
-    images_ = uploaded(device_, images.images);
-    texels_ = uploaded(device_, images.texels);
-    sums_ = uploaded(device_, images.sums);
-    domes_ = uploaded(device_, domes);
-    nodes_ = uploaded(device_, all.nodes);
-    roots_ = uploaded(device_, all.roots);
-    leaves_ = uploaded(device_, all.leaves);
-    triangleLeaves_ = uploaded(device_, all.triangleLeaves);
-    infinite_ = uploaded(device_, all.afar);
-    infiniteFirst_ = uploaded(device_, all.afarFirst);
-    bricks_ = uploaded(device_, all.bricks);
-    cells_ = uploaded(device_, all.cells);
-    glowing_ = uploaded(device_, all.glowing);
-    enclosing_ = uploaded(device_, all.enclosing);
-    linkFirst_ = uploaded(device_, links.first);
-    linkSteps_ = uploaded(device_, links.steps);
-    lit_ = uploaded(device_, links.lit);
-    casters_ = uploaded(device_, links.casters);
-    profiles_ = uploaded(device_, profiles.profiles);
-    photometry_ = uploaded(device_, profiles.photometry);
+    lights_ = device::uploaded(device_, lights);
+    keys_ = device::uploaded(device_, keys);
+    distant_ = device::uploaded(device_, distant);
+    byId_ = device::uploaded(device_, byId);
+    cdf_ = device::uploaded(device_, cumulative(all.powers));
+    triangles_ = device::uploaded(device_, all.triangles);
+    meshes_ = device::uploaded(device_, all.meshes);
+    images_ = device::uploaded(device_, images.images);
+    texels_ = device::uploaded(device_, images.texels);
+    sums_ = device::uploaded(device_, images.sums);
+    domes_ = device::uploaded(device_, domes);
+    nodes_ = device::uploaded(device_, all.nodes);
+    roots_ = device::uploaded(device_, all.roots);
+    leaves_ = device::uploaded(device_, all.leaves);
+    triangleLeaves_ = device::uploaded(device_, all.triangleLeaves);
+    infinite_ = device::uploaded(device_, all.afar);
+    infiniteFirst_ = device::uploaded(device_, all.afarFirst);
+    bricks_ = device::uploaded(device_, all.bricks);
+    cells_ = device::uploaded(device_, all.cells);
+    glowing_ = device::uploaded(device_, all.glowing);
+    enclosing_ = device::uploaded(device_, all.enclosing);
+    linkFirst_ = device::uploaded(device_, links.first);
+    linkSteps_ = device::uploaded(device_, links.steps);
+    lit_ = device::uploaded(device_, links.lit);
+    casters_ = device::uploaded(device_, links.casters);
+    profiles_ = device::uploaded(device_, profiles.profiles);
+    photometry_ = device::uploaded(device_, profiles.photometry);
     count_ = static_cast<std::uint32_t>(lights.size());
 }
 

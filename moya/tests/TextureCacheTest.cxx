@@ -24,12 +24,12 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Maker.h>
 #include <moya/libmoya/texture/Options.h>
 #include <moya/libmoya/texture/Request.h>
-#include <moya/libmoya/texture/SearchPath.h>
 #include <moya/libmoya/texture/Textures.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfFrameBuffer.h>
@@ -284,18 +284,18 @@ BOOST_AUTO_TEST_CASE(moya_texture_cache_says_why_a_file_is_not_a_texture_test) {
 
 // a search path's directories are separated by colons and semicolons, but a drive's colon is kept
 BOOST_AUTO_TEST_CASE(moya_texture_search_path_test) {
-    BOOST_TEST(texture::directoriesOf("maps:more;other") == std::vector<std::string>({ "maps", "more", "other" }), boost::test_tools::per_element());
-    BOOST_TEST(texture::directoriesOf("C:/maps:D:/more;;") == std::vector<std::string>({ "C:/maps", "D:/more" }), boost::test_tools::per_element());
-    BOOST_TEST(texture::directoriesOf("").empty());
+    BOOST_TEST(scene::directoriesOf("maps:more;other") == std::vector<std::string>({ "maps", "more", "other" }), boost::test_tools::per_element());
+    BOOST_TEST(scene::directoriesOf("C:/maps:D:/more;;") == std::vector<std::string>({ "C:/maps", "D:/more" }), boost::test_tools::per_element());
+    BOOST_TEST(scene::directoriesOf("").empty());
 
     const Sandbox sandbox("search");
     boost::filesystem::create_directories(sandbox.file("second"));
     writeY(sandbox.file("second/found.exr"), 1, 1, { 1.0F });
-    const std::optional<std::string> found = texture::found("found.exr", { sandbox.file("first"), sandbox.file("second") });
+    const std::optional<std::string> found = scene::found("found.exr", { sandbox.file("first"), sandbox.file("second") });
     BOOST_REQUIRE(found.has_value());
     BOOST_TEST(boost::filesystem::equivalent(*found, sandbox.file("second/found.exr")));
-    BOOST_TEST(!texture::found("absent.exr", { sandbox.path() }).has_value());
-    BOOST_TEST(texture::found(sandbox.file("second/found.exr"), {}).has_value());
+    BOOST_TEST(!scene::found("absent.exr", { sandbox.path() }).has_value());
+    BOOST_TEST(scene::found(sandbox.file("second/found.exr"), {}).has_value());
 }
 
 // an image that is not a texture is made into one once, named by its content, and read again

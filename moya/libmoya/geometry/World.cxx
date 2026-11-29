@@ -39,14 +39,6 @@ namespace v3d::moya::geometry {
 
 namespace {
 
-template <typename T>
-boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::vector<T> & values) {
-    const std::size_t bytes = values.size() * sizeof(T);
-    auto buffer = device.allocate(bytes);
-    device.upload(*buffer, values.data(), bytes);
-    return buffer;
-}
-
 /**
  * Places a mesh's triangles as they stand at a time, at the end of a chain of instances, inside
  * its transformation.
@@ -158,10 +150,10 @@ Flat flatten(const scene::Scene & scene, const boost::shared_ptr<log::Logger> & 
 }
 
 World::World(device::Device & device, const Flat & flat) :
-    points_(uploaded(device, flat.points)), faces_(uploaded(device, flat.faces)), placements_(uploaded(device, flat.placements)),
-    runs_(uploaded(device, flat.runs)), shapes_(uploaded(device, flat.shapes)), spheres_(uploaded(device, flat.spheres)),
-    quadrics_(uploaded(device, flat.quadrics)), controls_(uploaded(device, flat.controls)), curves_(uploaded(device, flat.curves)),
-    ends_(uploaded(device, flat.ends)) {
+    points_(device::uploaded(device, flat.points)), faces_(device::uploaded(device, flat.faces)), placements_(device::uploaded(device, flat.placements)),
+    runs_(device::uploaded(device, flat.runs)), shapes_(device::uploaded(device, flat.shapes)), spheres_(device::uploaded(device, flat.spheres)),
+    quadrics_(device::uploaded(device, flat.quadrics)), controls_(device::uploaded(device, flat.controls)), curves_(device::uploaded(device, flat.curves)),
+    ends_(device::uploaded(device, flat.ends)) {
 }
 
 kernel::geometry::Placed World::view() const {

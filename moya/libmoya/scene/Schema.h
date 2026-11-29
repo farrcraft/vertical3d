@@ -41,6 +41,13 @@ class Schema final {
     /** The index of a kind by its name. **/
     std::optional<std::uint32_t> find(const std::string & name) const;
 
+    /**
+     * The value a parameter of a kind takes until a client sets it.
+     *
+     * @throws std::out_of_range when there is no such kind, or the kind has no such parameter
+     **/
+    const Value & fallback(const std::string & kind, const std::string & parameter) const;
+
     std::uint32_t size() const noexcept;
 
     /**

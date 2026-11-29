@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,7 +33,7 @@ namespace v3d::moya::light::internal {
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
 
 /** The luminance of an ACEScg colour, held to zero or more. **/
 float luminanceOf(const glm::vec3 & colour) {

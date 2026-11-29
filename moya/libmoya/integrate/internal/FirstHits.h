@@ -24,9 +24,8 @@ namespace v3d::moya::integrate::internal {
  * The channels the path tracer fills at each camera ray's first hit, in a device's memory. The
  * device outlives them.
  *
- * A raw channel fills when output::readingNamed() knows its source name and its components are
- * the value's: one for a depth, an instance or a face, two for `st` or a motion, and three for a
- * position, a normal, or a denoiser's albedo or normal. A primvar channel fills from the primvar
+ * A raw channel fills when output::kRaws holds its source name and its components are the raw
+ * value's. A primvar channel fills from the primvar
  * of its source name, which the gather reads for it. A channel of a light path expression is
  * LightPaths', a Cryptomatte layer is Coverage's, and each other channel is reported, and holds
  * zero.

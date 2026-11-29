@@ -15,6 +15,7 @@
 #include <moya/libmoya/output/Exr.h>
 #include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/output/Png.h>
+#include <moya/libmoya/output/Raw.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>

@@ -6,6 +6,7 @@
 #include "Frame.h"
 
 #include <api/log/Logger.h>
+#include <api/rib/Integers.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/requests/Clipping.h>
@@ -15,13 +16,14 @@
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
+#include <api/type/Checked.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstdint>
-#include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -53,10 +55,6 @@ std::string Frame::searchPath(const std::string & given, const std::string & pre
         }
     }
     return path;
-}
-
-bool Frame::inIntegers(float value, float least) {
-    return value >= least && value <= static_cast<float>(std::numeric_limits<std::int32_t>::max());
 }
 
 bool Frame::resolution(int width, int height) {
@@ -135,12 +133,12 @@ void Frame::option(const std::string & name, const v3d::rib::ParameterList & par
     warnings_->unread("Option", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
     if (name == "trace" && parameters.has("maxdepth")) {
-        const float depth = parameters.number("maxdepth", 0.0F);
-        if (!inIntegers(depth, 0.0F)) {
-            warnings_->once("maxdepth", "Option \"trace\" \"maxdepth\" has to be from 0 to the most an integer holds, so it changes nothing");
+        const std::optional<std::int32_t> depth =
+            v3d::type::toInteger(parameters.number("maxdepth", 0.0F), { .minimum = 0, .maximum = v3d::rib::integerRange.maximum });
+        if (!depth) {
+            warnings_->once("maxdepth", "Option \"trace\" \"maxdepth\" has to be from 0 to the most a RIB integer holds, so it changes nothing");
         } else {
-            // checked: within an integer's range, as the test above holds it
-            scene_->set(options_, "maxDepth", scene::Value::integer(static_cast<std::int32_t>(depth)));
+            scene_->set(options_, "maxDepth", scene::Value::integer(*depth));
         }
     }
     if (name == "searchpath" && parameters.has("texture")) {
@@ -158,13 +156,13 @@ void Frame::option(const std::string & name, const v3d::rib::ParameterList & par
         scene_->set(options_, "deepTolerance", scene::Value::number(parameters.number("deepTolerance", 0.0F)));
     }
     if (name == "limits" && parameters.has("texturememory")) {
-        const float kilobytes = parameters.number("texturememory", 0.0F);
-        if (!inIntegers(kilobytes, 1.0F)) {
-            warnings_->once("texturememory", "Option \"limits\" \"texturememory\" has to be from 1 to the most an integer holds, so it changes nothing");
+        const std::optional<std::int32_t> kilobytes =
+            v3d::type::toInteger(parameters.number("texturememory", 0.0F), { .minimum = 1, .maximum = v3d::rib::integerRange.maximum });
+        if (!kilobytes) {
+            warnings_->once("texturememory", "Option \"limits\" \"texturememory\" has to be from 1 to the most a RIB integer holds, so it changes nothing");
             return;
         }
-        // checked: within an integer's range, as the test above holds it
-        scene_->set(options_, "textureMemory", scene::Value::integer(static_cast<std::int32_t>(kilobytes)));
+        scene_->set(options_, "textureMemory", scene::Value::integer(*kilobytes));
     }
 }
 

@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <moya/libmoya/denoise/Denoiser.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/kernel/spectrum/Acescg.h>
 #include <moya/libmoya/output/Channel.h>
 
 #include <cmath>
@@ -22,9 +23,9 @@ namespace v3d::moya::denoise {
 namespace {
 
 /** ACEScg's luminance weights, the Y row of its matrix into CIE XYZ. **/
-constexpr double kRed = 0.2722287168;
-constexpr double kGreen = 0.6740817658;
-constexpr double kBlue = 0.0536895174;
+constexpr double kRed = kernel::spectrum::kAcescgToXyz[1][0];
+constexpr double kGreen = kernel::spectrum::kAcescgToXyz[1][1];
+constexpr double kBlue = kernel::spectrum::kAcescgToXyz[1][2];
 
 /** The least luminance a pixel holds to count as holding light. **/
 constexpr double kDark = 1.0e-8;

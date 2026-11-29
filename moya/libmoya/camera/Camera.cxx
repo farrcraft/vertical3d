@@ -6,7 +6,6 @@
 #include <moya/libmoya/camera/Camera.h>
 
 #include <moya/libmoya/kernel/camera/Camera.h>
-#include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
@@ -14,6 +13,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -31,16 +31,7 @@ const scene::Value & parameter(const scene::Scene & scene, const std::string & k
     if (object.valid() && scene.contains(object)) {
         return scene.value(object, name);
     }
-    const auto index = scene.schema().find(kind);
-    if (!index) {
-        throw std::invalid_argument("the scene's schema has no kind " + kind);
-    }
-    for (const scene::Declaration & declaration : scene.schema().kind(*index).parameters) {
-        if (declaration.name == name) {
-            return declaration.fallback;
-        }
-    }
-    throw std::invalid_argument("a " + kind + " has no parameter " + name);
+    return scene.schema().fallback(kind, name);
 }
 
 float number(const scene::Value & value) {
@@ -107,9 +98,8 @@ kernel::camera::Camera fromScene(const scene::Scene & scene) {
 
 kernel::camera::Camera dicingFromScene(const scene::Scene & scene) {
     const scene::Handle settings = settingsOf(scene);
-    const scene::Handle dicing = parameter(scene, "options", settings, "dicingCamera").handleArray().front();
-    if (dicing.valid() && scene.contains(dicing)) {
-        return build(scene, settings, dicing);
+    if (const std::optional<scene::Handle> dicing = settings.valid() ? scene.target(settings, "dicingCamera") : std::nullopt) {
+        return build(scene, settings, *dicing);
     }
     return fromScene(scene);
 }

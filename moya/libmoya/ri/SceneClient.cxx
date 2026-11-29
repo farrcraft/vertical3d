@@ -10,6 +10,7 @@
 #include <api/rib/Sampling.h>
 #include <api/rib/Bases.h>
 #include <api/rib/Geometry.h>
+#include <api/rib/Integers.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/Basis.h>
 #include <api/rib/requests/Clipping.h>
@@ -343,7 +344,7 @@ v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::r
     }
     if (name == "shade" && parameters.has("intersectpriority")) {
         const float given = parameters.number("intersectpriority", 0.0F);
-        const std::optional<std::int32_t> priority = v3d::type::toInteger(given, {.minimum = -2000000000, .maximum = 2000000000});
+        const std::optional<std::int32_t> priority = v3d::type::toInteger(given, v3d::rib::integerRange);
         if (!priority) {
             state_->warnings.once("priority " + std::to_string(given),
                 "an intersection priority of " + std::to_string(given) + " is beyond what an integer holds, and is not used");

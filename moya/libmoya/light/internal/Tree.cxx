@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/light/internal/Tree.h>
 
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/light/Bounds.h>
 #include <moya/libmoya/kernel/light/Tree.h>
@@ -28,7 +29,7 @@ namespace v3d::moya::light::internal {
 
 namespace {
 
-constexpr float kPi = 3.14159265358979323846F;
+using kernel::kPi;
 
 /** The planes a node's split is chosen among, on each axis. **/
 constexpr std::size_t kBuckets = 12;

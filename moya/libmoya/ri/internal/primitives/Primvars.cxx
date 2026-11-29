@@ -6,6 +6,7 @@
 #include "Primvars.h"
 
 #include <api/rib/Declaration.h>
+#include <api/rib/Integers.h>
 #include <api/rib/Parameters.h>
 #include <api/type/Checked.h>
 #include <api/type/Failure.h>
@@ -38,10 +39,6 @@ typedef v3d::rib::Declaration Declaration;
 constexpr std::size_t kMatrixFloats = 16;
 constexpr std::size_t kHpointFloats = 4;
 
-/** The integers a parameter may hold, which every float in the range converts to exactly. **/
-constexpr std::int32_t kLargest = 2000000000;
-constexpr std::int32_t kSmallest = -kLargest;
-
 /** Floats in threes. **/
 std::vector<glm::vec3> triples(const std::vector<float> & floats) {
     std::vector<glm::vec3> found;
@@ -68,7 +65,7 @@ std::optional<scene::Value> valueOf(const v3d::rib::ParameterList & parameters, 
             std::vector<std::int32_t> integers;
             integers.reserve(floats.size());
             for (const float value : floats) {
-                const std::optional<std::int32_t> integer = v3d::type::toInteger(value, {.minimum = kSmallest, .maximum = kLargest});
+                const std::optional<std::int32_t> integer = v3d::type::toInteger(value, v3d::rib::integerRange);
                 if (!integer) {
                     return std::nullopt;
                 }

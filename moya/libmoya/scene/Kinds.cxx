@@ -6,7 +6,9 @@
 #include <moya/libmoya/scene/Kinds.h>
 
 #include <moya/libmoya/scene/Declaration.h>
+#include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kind.h>
+#include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 
@@ -462,6 +464,14 @@ Schema kinds() {
         schema.add(each);
     }
     return schema;
+}
+
+const Value & option(const Scene & scene, const std::string & name) {
+    const std::vector<Handle> options = scene.objects("options");
+    if (!options.empty()) {
+        return scene.value(options.front(), name);
+    }
+    return scene.schema().fallback("options", name);
 }
 
 };  // namespace v3d::moya::scene

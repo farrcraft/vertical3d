@@ -31,7 +31,7 @@ std::vector<std::uint32_t> named(const scene::Scene & scene, const scene::Handle
     if (!scene.contains(light)) {
         return out;
     }
-    for (const scene::Handle & instance : scene.value(light, name).handleArray()) {
+    for (const scene::Handle & instance : scene.targets(light, name)) {
         out.push_back(instance.index);
     }
     std::sort(out.begin(), out.end());

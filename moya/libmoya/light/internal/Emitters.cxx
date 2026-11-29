@@ -18,7 +18,6 @@
 #include <moya/libmoya/light/Shading.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
-#include <moya/libmoya/scene/Value.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -26,6 +25,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <optional>
 #include <type_traits>
 #include <vector>
 
@@ -119,9 +119,8 @@ std::map<std::uint32_t, scene::Handle> meshEmitters(const scene::Scene & scene) 
     std::sort(meshLights.begin(), meshLights.end(), [](const scene::Handle & left, const scene::Handle & right) { return left.index < right.index; });
     std::map<std::uint32_t, scene::Handle> out;
     for (const scene::Handle & handle : meshLights) {
-        const std::vector<scene::Handle> & named = scene.value(handle, "geometry").handleArray();
-        if (!named.empty() && scene.contains(named.front())) {
-            out.emplace(named.front().index, handle);
+        if (const std::optional<scene::Handle> named = scene.target(handle, "geometry")) {
+            out.emplace(named->index, handle);
         }
     }
     return out;

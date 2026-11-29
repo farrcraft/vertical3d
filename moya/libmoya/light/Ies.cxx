@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <expected>
+#include <numbers>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -20,7 +21,7 @@ namespace v3d::moya::light {
 
 namespace {
 
-constexpr double kDegree = 3.14159265358979323846 / 180.0;
+constexpr double kDegree = std::numbers::pi / 180.0;
 
 /** How near two angles in degrees lie to be taken as the same. **/
 constexpr double kSlack = 1.0e-3;

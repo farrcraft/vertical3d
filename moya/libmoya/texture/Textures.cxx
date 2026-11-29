@@ -11,15 +11,16 @@
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/internal/ExrHeader.h>
 #include <moya/libmoya/kernel/texture/Catalog.h>
 #include <moya/libmoya/kernel/texture/Image.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/output/Chromaticities.h>
+#include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Maker.h>
 #include <moya/libmoya/texture/Options.h>
 #include <moya/libmoya/texture/Request.h>
-#include <moya/libmoya/texture/SearchPath.h>
 #include <OpenEXR/ImfChromaticities.h>
 #include <OpenEXR/ImfHeader.h>
 #include <OpenEXR/ImfStandardAttributes.h>
@@ -117,14 +118,7 @@ bool readyAs(const std::string & path, const Request & request) {
     if (!request.colour) {
         return true;
     }
-    if (!Imf::hasChromaticities(header)) {
-        return false;
-    }
-    const Imf::Chromaticities & given = Imf::chromaticities(header);
-    const float xy[4][2] = {
-        { given.red.x, given.red.y }, { given.green.x, given.green.y }, { given.blue.x, given.blue.y }, { given.white.x, given.white.y },
-    };
-    return output::linearIdOf(xy) == output::kLinearIds[output::kAp1];
+    return Imf::hasChromaticities(header) && moya::internal::interopOf(header) == output::kLinearIds[output::kAp1];
 }
 
 /**
@@ -137,14 +131,6 @@ bool ready(const std::string & path, const Request & request) {
     } catch (const std::exception &) {
         return false;
     }
-}
-
-template <typename T>
-boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::vector<T> & values) {
-    const std::size_t bytes = values.size() * sizeof(T);
-    auto buffer = device.allocate(bytes);
-    device.upload(*buffer, values.data(), bytes);
-    return buffer;
 }
 
 };  // namespace
@@ -174,7 +160,7 @@ void Textures::update(device::Device & device, const std::vector<Request> & imag
             for (std::uint32_t column = 0; column < kUdimColumns; ++column) {
                 std::string file = request.file;
                 file.replace(token, std::string(kUdim).size(), std::to_string(kFirstUdim + column + (row * kUdimColumns)));
-                if (!found(file, options_.searchPath)) {
+                if (!scene::found(file, options_.searchPath)) {
                     continue;
                 }
                 udims[(static_cast<std::size_t>(row) * kUdimColumns) + column] = textureOf(file, request);
@@ -201,9 +187,9 @@ void Textures::update(device::Device & device, const std::vector<Request> & imag
         }
         it = opened_.erase(it);
     }
-    imageBuffer_ = uploaded(device, images_);
-    tileBuffer_ = uploaded(device, tiles_);
-    textureBuffer_ = uploaded(device, cache_->textures());
+    imageBuffer_ = device::uploaded(device, images_);
+    tileBuffer_ = device::uploaded(device, tiles_);
+    textureBuffer_ = device::uploaded(device, cache_->textures());
 }
 
 device::cpu::Textures Textures::view() const {
@@ -221,7 +207,7 @@ void Textures::report() const {
 }
 
 std::uint32_t Textures::textureOf(const std::string & file, const Request & request) {
-    const std::optional<std::string> path = found(file, options_.searchPath);
+    const std::optional<std::string> path = scene::found(file, options_.searchPath);
     if (!path) {
         logger_->get()->warn("the image {} is not found, so its node gives its default", file);
         return kernel::texture::kNoTexture;

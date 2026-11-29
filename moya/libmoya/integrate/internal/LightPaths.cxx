@@ -30,15 +30,6 @@ namespace {
 /** The components of a channel a light path expression fills: ACEScg's red, green and blue. **/
 constexpr std::uint32_t kComponents = 3;
 
-/** Values in the device's memory. **/
-template <typename T>
-boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::vector<T> & values) {
-    const std::size_t bytes = values.size() * sizeof(T);
-    boost::shared_ptr<device::Buffer> out = device.allocate(bytes);
-    device.upload(*out, values.data(), bytes);
-    return out;
-}
-
 /** What each state accepts, as one flag for each expression, by its place in the set. **/
 std::vector<std::uint32_t> flagsOf(const lpe::Automaton & automaton) {
     std::vector<std::uint32_t> out;
@@ -96,9 +87,9 @@ LightPaths::LightPaths(device::Device & device, const std::vector<output::Channe
             filled.clear();
         }
     }
-    next_ = uploaded(device, next);
-    accepts_ = uploaded(device, accepts);
-    channels_ = uploaded(device, filled);
+    next_ = device::uploaded(device, next);
+    accepts_ = device::uploaded(device, accepts);
+    channels_ = device::uploaded(device, filled);
 }
 
 kernel::integrate::Expressions LightPaths::view() const {

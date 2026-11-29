@@ -866,6 +866,40 @@ does not.
 * **MR5, MR6 and MR13.** One table of raw channels, one home for EXR naming and chromaticities, and
   each constant named once.
 
+**State: open.** Every part but MS1 is done in one commit.
+
+MS4 and MR2: `scene::option()` in `Kinds.h` reads an option or the options kind's fallback, and
+`Schema::fallback()` gives any kind's. Seven readers had their own copy. Two of them, the shader
+search path's and the background's, read nothing while the scene had no options, where the others
+took the fallback. Both fallbacks are empty, so every reader now takes the fallback. A camera's
+parameter of a kind with no such parameter threw `std::invalid_argument`, and now throws
+`std::out_of_range` as every other read does.
+
+MS3: `Scene::targets()` gives the objects a handle parameter names that the scene still holds,
+and `target()` the first. The channels an output names, the instances a light links and the
+shadow links took a removed object's handle as live. An output naming a removed channel threw,
+and a new case covers it. A group's membership keeps its own read, since a null group is the
+world and a removed one places nothing.
+
+MS2: `programOf()` compiles a terminal's inputs with the fallback of every node's default when the
+program overflows, and `programInto()` puts it into `Compiled`. MS7: `material/internal/RiNames.h`
+names an RI definition in each role and reads the shader back. A displacement definition of an
+empty shader name no longer counts as one, as a surface's did not. MS9: `rib::integerRange` is the
+one range of a RIB integer. The client's trace depth and texture memory were held to the most a
+32-bit integer holds by a float bound, which let 2147483648 through to a cast that overflowed,
+and a new case covers it. MS10: `rib::Declaration` reads and writes its words through one table
+each, and MS-D3's copy was already gone. MS11: the search path is `scene/SearchPath.h`.
+
+MS8 and MR10: `device::uploaded()` in `Device.h` replaces nine copies. MR5: `output::kRaws` holds
+each raw value's name, reading, components, default combine and denoiser guide, which five places
+stated. MR6: `moya/libmoya/internal/ExrHeader.h` holds the component names, the channels a picture
+reads, and the read and write of a header's chromaticities. The EXR image reader took a file with
+G or B but no R, and a Y, as grey, where the texture reader took it as colour. Both take it as
+colour now. MR13: the host's pi is `kernel::kPi`, or `std::numbers::pi` where it works in
+doubles, and the denoiser reads ACEScg's luminance row from `Acescg.h`.
+
+The moya and rib suites pass.
+
 ### Step 15 — moya's structure
 
 * **MR3.** `Session` splits into a structure builder, a film owner and a picture maker, behind the

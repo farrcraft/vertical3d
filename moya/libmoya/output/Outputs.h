@@ -13,6 +13,7 @@
 #include <moya/libmoya/kernel/integrate/FirstHit.h>
 #include <moya/libmoya/output/Channel.h>
 #include <moya/libmoya/output/Output.h>
+#include <moya/libmoya/output/Raw.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <cstdint>
@@ -28,19 +29,12 @@
 namespace v3d::moya::output {
 
 /**
- * What a raw channel's source name reads where its path meets the scene. At the first hit, that is
- * `depth`, `position`, `normal`, `st`, `instance`, `face` or `motion`. For a denoiser, it
- * is `albedo` or `denoisingNormal`. None for any other name.
- **/
-std::optional<kernel::integrate::Reading> readingNamed(const std::string & name);
-
-/**
  * Every channel a scene's outputs name, each once, in the order the outputs name them. A channel
  * no output names is not rendered. A render that denoises anything ends with the albedo and the
  * normal that guide it, kDenoiseAlbedo and kDenoiseNormal, unless the scene names its own.
  *
  * A channel's filter names its combine: `mean`, `sum`, `closest`, `min` or `max`. Its
- * default is the closest for a raw depth, position, instance or face, and the mean for any other.
+ * default is its raw value's, as kRaws gives it, and the mean for a channel of no raw value.
  **/
 std::vector<Channel> channelsOf(const scene::Scene & scene);
 
@@ -50,10 +44,6 @@ std::vector<Channel> channelsOf(const scene::Scene & scene);
  * components. A render that denoises its beauty ends with the denoised beauty's channel.
  **/
 std::vector<film::Channel> filmChannelsOf(const scene::Scene & scene);
-
-/** The names of the guides a render that denoises adds when the scene names none of its own. **/
-inline constexpr std::string_view kDenoiseAlbedo = "denoiseAlbedo";
-inline constexpr std::string_view kDenoiseNormal = "denoiseNormal";
 
 /** What a denoised copy's name adds to the name of the channel it copies, or to the beauty's. **/
 inline constexpr std::string_view kDenoised = "_denoised";

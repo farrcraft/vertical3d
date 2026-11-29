@@ -7,7 +7,12 @@
 
 #include <moya/libmoya/scene/Schema.h>
 
+#include <string>
+
 namespace v3d::moya::scene {
+
+class Scene;
+class Value;
 
 /**
  * The kinds of object moya renders, which a scene of moya's is made with:
@@ -50,5 +55,14 @@ namespace v3d::moya::scene {
  * then derived as RI derives it.
  **/
 Schema kinds();
+
+/**
+ * A parameter of the scene's options, or the options kind's fallback while the scene has none. A
+ * scene with several options reads the first.
+ *
+ * @throws std::out_of_range when the options have no such parameter, or the scene's schema has
+ *         no options kind
+ **/
+const Value & option(const Scene & scene, const std::string & name);
 
 };  // namespace v3d::moya::scene

@@ -367,6 +367,25 @@ const Value & Scene::value(const Handle & object, const std::string & parameter)
     return samples(object, parameter).values.front();
 }
 
+std::vector<Handle> Scene::targets(const Handle & object, const std::string & parameter) const {
+    std::vector<Handle> out;
+    for (const Handle & named : value(object, parameter).handleArray()) {
+        if (named.valid() && contains(named)) {
+            out.push_back(named);
+        }
+    }
+    return out;
+}
+
+std::optional<Handle> Scene::target(const Handle & object, const std::string & parameter) const {
+    for (const Handle & named : value(object, parameter).handleArray()) {
+        if (named.valid() && contains(named)) {
+            return named;
+        }
+    }
+    return std::nullopt;
+}
+
 const std::vector<Declaration> & Scene::primvars(const Handle & object) const {
     const Object * found = held(object);
     if (found == nullptr) {

@@ -15,6 +15,7 @@
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Filter.h>
 #include <moya/libmoya/internal/ExrBase.h>
+#include <moya/libmoya/internal/ExrHeader.h>
 #include <moya/libmoya/output/Chromaticities.h>
 #include <moya/libmoya/texture/Level.h>
 #include <moya/libmoya/texture/internal/Picture.h>
@@ -44,6 +45,7 @@
 #include <exception>
 #include <expected>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -73,30 +75,16 @@ std::expected<internal::Picture, v3d::type::Failure> exrPictureOf(const std::str
     Imf::InputFile file(path.c_str());
     const Imf::Header & header = file.header();
     const Imf::ChannelList & list = header.channels();
-    std::vector<std::string> names;
-    if (list.findChannel("R") != nullptr || list.findChannel("G") != nullptr || list.findChannel("B") != nullptr) {
-        names = { "R", "G", "B" };
-    } else if (list.findChannel("Y") != nullptr) {
-        names = { "Y" };
-    } else {
+    const std::optional<std::vector<std::string>> found = moya::internal::pictureChannelsOf(header);
+    if (!found) {
         return v3d::type::fail(path + " holds neither R, G and B nor Y");
     }
-    if (list.findChannel("A") != nullptr) {
-        names.emplace_back("A");
-    }
+    const std::vector<std::string> & names = *found;
 
     internal::Picture out;
     out.exr = true;
     out.channels = static_cast<std::uint32_t>(names.size());
-    if (!Imf::hasChromaticities(header)) {
-        out.interopId = output::kLinearIds[output::kRec709];
-    } else {
-        const Imf::Chromaticities & given = Imf::chromaticities(header);
-        const float xy[4][2] = {
-            { given.red.x, given.red.y }, { given.green.x, given.green.y }, { given.blue.x, given.blue.y }, { given.white.x, given.white.y },
-        };
-        out.interopId = output::linearIdOf(xy);
-    }
+    out.interopId = moya::internal::interopOf(header);
     const Imath::Box2i & window = header.dataWindow();
     out.level.width = static_cast<std::uint32_t>(window.max.x - window.min.x + 1);
     out.level.height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1);
@@ -291,15 +279,17 @@ Level reduced(const Level & above, std::uint32_t channels, const Making & making
 
 /** The names of a texture's channels: R, G, B and A, or a data texture's Y, or Y and A. **/
 std::vector<std::string> channelNames(std::uint32_t channels) {
+    using moya::internal::kGrey;
+    using moya::internal::kRgba;
     switch (channels) {
     case 1U:
-        return { "Y" };
+        return { kGrey };
     case 2U:
-        return { "Y", "A" };
+        return { kGrey, kRgba[3] };
     case 3U:
-        return { "R", "G", "B" };
+        return { kRgba[0], kRgba[1], kRgba[2] };
     default:
-        return { "R", "G", "B", "A" };
+        return { kRgba.begin(), kRgba.end() };
     }
 }
 
@@ -315,9 +305,7 @@ void write(const std::string & path, const std::vector<Level> & levels, std::uin
     }
     header.insert("wrapmodes", Imf::StringAttribute(wrapName(making.swrap) + "," + wrapName(making.twrap)));
     if (colour) {
-        const auto & xy = output::kLinearPrimaries[output::kAp1];
-        Imf::addChromaticities(header, Imf::Chromaticities(Imath::V2f(xy[0][0], xy[0][1]), Imath::V2f(xy[1][0], xy[1][1]),
-            Imath::V2f(xy[2][0], xy[2][1]), Imath::V2f(xy[3][0], xy[3][1])));
+        moya::internal::addPrimaries(header, output::kAp1);
     }
 
     Imf::TiledOutputFile file(path.c_str(), header);

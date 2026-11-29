@@ -37,14 +37,6 @@ namespace v3d::moya::geometry {
 
 namespace {
 
-template <typename T>
-boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::vector<T> & values) {
-    const std::size_t bytes = values.size() * sizeof(T);
-    auto buffer = device.allocate(bytes);
-    device.upload(*buffer, values.data(), bytes);
-    return buffer;
-}
-
 /** Every primvar's values, with each colour converted into ACEScg from the space it names. **/
 std::vector<float> convertedValues(const Prototypes & prototypes, colour::Inputs & inputs) {
     std::vector<float> out = prototypes.primvarValues;
@@ -100,27 +92,27 @@ Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const
     for (std::size_t i = 0; i < prototypes.instances.size(); ++i) {
         byId[prototypes.instances[i].id] = static_cast<std::uint32_t>(i);
     }
-    points_ = uploaded(device, prototypes.points);
-    widths_ = uploaded(device, prototypes.widths);
-    quadrics_ = uploaded(device, prototypes.quadrics);
-    controls_ = uploaded(device, prototypes.controls);
-    ends_ = uploaded(device, prototypes.ends);
-    times_ = uploaded(device, prototypes.times);
-    faces_ = uploaded(device, prototypes.faces);
-    geometries_ = uploaded(device, geometries);
-    keys_ = uploaded(device, keys);
-    instances_ = uploaded(device, instances);
-    byId_ = uploaded(device, byId);
+    points_ = device::uploaded(device, prototypes.points);
+    widths_ = device::uploaded(device, prototypes.widths);
+    quadrics_ = device::uploaded(device, prototypes.quadrics);
+    controls_ = device::uploaded(device, prototypes.controls);
+    ends_ = device::uploaded(device, prototypes.ends);
+    times_ = device::uploaded(device, prototypes.times);
+    faces_ = device::uploaded(device, prototypes.faces);
+    geometries_ = device::uploaded(device, geometries);
+    keys_ = device::uploaded(device, keys);
+    instances_ = device::uploaded(device, instances);
+    byId_ = device::uploaded(device, byId);
     colour::Inputs inputs(config);
     const ConvertedMaterials converted = ConvertedMaterials::of(prototypes, inputs);
-    materials_ = uploaded(device, converted.materials);
+    materials_ = device::uploaded(device, converted.materials);
     for (const Instance & instance : prototypes.instances) {
         media_ = media_ || (instance.material < converted.materials.size() && converted.materials[instance.material].encloses());
     }
-    instructions_ = uploaded(device, prototypes.instructions);
-    programValues_ = uploaded(device, converted.programValues);
-    primvars_ = uploaded(device, prototypes.primvars);
-    values_ = uploaded(device, convertedValues(prototypes, inputs));
+    instructions_ = device::uploaded(device, prototypes.instructions);
+    programValues_ = device::uploaded(device, converted.programValues);
+    primvars_ = device::uploaded(device, prototypes.primvars);
+    values_ = device::uploaded(device, convertedValues(prototypes, inputs));
     notes_ = inputs.notes();
 }
 

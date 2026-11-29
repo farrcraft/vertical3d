@@ -399,6 +399,18 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_the_trace_depth_sets_the_most_bounces_test
     BOOST_TEST(refused.warned());
 }
 
+// 2147483648 is one past the largest 32-bit integer, and the nearest float to it is exactly that
+BOOST_AUTO_TEST_CASE(moya_sceneclient_an_option_beyond_a_rib_integer_is_refused_test) {
+    const Read none("WorldBegin\nWorldEnd\n");
+    const Read depth("Option \"trace\" \"int maxdepth\" [2147483648]\nWorldBegin\nWorldEnd\n");
+    BOOST_TEST((depth.value("options", "options", "maxDepth") == none.value("options", "options", "maxDepth")));
+    BOOST_TEST(depth.warned());
+
+    const Read memory("Option \"limits\" \"integer texturememory\" [2147483648]\nWorldBegin\nWorldEnd\n");
+    BOOST_TEST((memory.value("options", "options", "textureMemory") == none.value("options", "options", "textureMemory")));
+    BOOST_TEST(memory.warned());
+}
+
 BOOST_AUTO_TEST_CASE(moya_sceneclient_options_moya_does_not_read_are_reported_test) {
     BOOST_TEST(!Read("Option \"searchpath\" \"string shader\" [\"shaders\"]\nWorldBegin\nWorldEnd\n").warned());
     BOOST_TEST(!Read("Option \"limits\" \"bucketsize\" [16 16] \"gridsize\" [256]\nWorldBegin\nWorldEnd\n").warned());

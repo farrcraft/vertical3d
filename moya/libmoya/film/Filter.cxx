@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/film/PixelFilter.h>
 #include <api/rib/Sampling.h>
 
@@ -89,9 +90,9 @@ Filter::Filter(device::Device & device, rib::Filter kind, const glm::vec2 & widt
     normalise(rowCdf.data(), rows);
     filter_.integral = static_cast<float>(total) * cell.x * cell.y;
 
-    values_ = uploaded(device, values);
-    rowCdf_ = uploaded(device, rowCdf);
-    cellCdf_ = uploaded(device, cellCdf);
+    values_ = device::uploaded(device, values);
+    rowCdf_ = device::uploaded(device, rowCdf);
+    cellCdf_ = device::uploaded(device, cellCdf);
     filter_.values = device::view<float>(*values_);
     filter_.rowCdf = device::view<float>(*rowCdf_);
     filter_.cellCdf = device::view<float>(*cellCdf_);
@@ -105,13 +106,6 @@ std::uint32_t Filter::cells(float width) {
     const float wanted = std::ceil(width * static_cast<float>(kPerPixel));
     const float count = std::clamp(wanted, 1.0F, static_cast<float>(kMostCells));
     return static_cast<std::uint32_t>(count);  // checked: finite, and clamped to 1 to kMostCells
-}
-
-boost::shared_ptr<device::Buffer> Filter::uploaded(device::Device & device, const std::vector<float> & values) {
-    const std::size_t bytes = values.size() * sizeof(float);
-    auto buffer = device.allocate(bytes);
-    device.upload(*buffer, values.data(), bytes);
-    return buffer;
 }
 
 void Filter::normalise(float * cdf, std::uint32_t count) {
@@ -153,7 +147,7 @@ float Filter::weight(rib::Filter kind, const glm::vec2 & offset, const glm::vec2
         return std::exp(-2.0F * ((x * x) + (y * y)));
     }
     case rib::Filter::Sinc: {
-        const float pi = 3.14159265358979F;
+        const float pi = kernel::kPi;
         const float x = offset.x == 0.0F ? 1.0F : std::sin(pi * offset.x) / (pi * offset.x);
         const float y = offset.y == 0.0F ? 1.0F : std::sin(pi * offset.y) / (pi * offset.y);
         return x * y;

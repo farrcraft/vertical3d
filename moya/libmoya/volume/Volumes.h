@@ -47,10 +47,6 @@ class Volumes final {
     }
 
  private:
-    /** A buffer of the device's that holds a copy of values. **/
-    template <typename T>
-    static boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::vector<T> & values);
-
     boost::shared_ptr<device::Buffer> volumes_;
     boost::shared_ptr<device::Buffer> grids_;
     boost::shared_ptr<device::Buffer> blocks_;

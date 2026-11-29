@@ -94,6 +94,9 @@ the reader and the handler.
   ends the parse instead of being guessed at.
 - **A light's or an object's handle may be a number or a string.** RIB 3.03 writes a number and
   later RIB writes a string.
+- **A RIB integer is from -2000000000 to 2000000000**, `rib::integerRange`. Every float in that
+  range converts to a 32-bit integer. A handle, a frame number and each integer moya reads are
+  held to it, and the writer writes a handle as a number only within it.
 - **An object holds geometry alone.** `ObjectBegin` to `ObjectEnd` marks the geometry an
   `ObjectInstance` places, with the attributes and transformation in force where it is placed.
 - **RenderMan's `Light` reaches `Handler::light()`**, with its shader, its handle and its
@@ -250,7 +253,7 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   makes nothing: a medium inside a shape is a volume's `Bxdf` given to the shape.
 - **`Attribute "shade" "intersectpriority"` sets each later instance's `priority`**, to the end of
   its attribute block, with any fraction dropped, as RenderMan's intersection priority says which
-  medium fills the space where closed surfaces overlap. A priority beyond what an integer holds is
+  medium fills the space where closed surfaces overlap. A priority beyond a RIB integer is
   logged and changes nothing. An instance of no priority is not given one, so it keeps the
   scene's 0.
 - **RI's `Interior`, `Exterior` and `Atmosphere` are not read.** A medium is the volume of the
@@ -326,10 +329,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   `shaderSearchPath`, each `&` in either standing for the path before, as RI says. A shader's
   document on the shader search path defines it, as [Materials.md](Materials.md#ris-built-in-surfaces)
   says. `Option "limits" "texturememory"` sets
-  `textureMemory`, in kilobytes, and a limit below one or above what an integer holds is logged
+  `textureMemory`, in kilobytes, and a limit below one or above a RIB integer is logged
   and changes nothing.
 - **`Option "trace" "maxdepth"` sets the options' `maxDepth`**, the most bounces a path takes. A
-  depth below zero or above what an integer holds is logged and changes nothing.
+  depth below zero or above a RIB integer is logged and changes nothing.
 - **`Hider "raytrace"` and `Hider "hidden"` are passed over**, since each names a renderer's
   default and moya renders by path tracing alone. Another hider is logged once by name.
 - **`ShadingRate` is passed over.** A surface is tessellated to the options' `edgeLength`.

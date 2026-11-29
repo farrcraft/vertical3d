@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/internal/ExrHeader.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/output/Chromaticities.h>
 #include <moya/libmoya/output/ExrMetadata.h>
@@ -57,9 +58,6 @@ typedef std::vector<std::pair<std::string, std::uint32_t>> FileChannels;
 
 /** Where a part's channel of the count of samples sits, in place of a float of a pixel. **/
 constexpr std::uint32_t kCounted = std::numeric_limits<std::uint32_t>::max();
-
-/** The suffixes of a channel of several floats, in order. **/
-constexpr const char * const kComponents[4] = { "R", "G", "B", "A" };
 
 /**
  * Where a snapshot holds the channel of a name.
@@ -112,7 +110,7 @@ std::expected<FileChannels, v3d::type::Failure> channelsOf(const film::Snapshot 
                 throw std::invalid_argument("an EXR part names the beauty, which a snapshot of fewer floats than its four does not hold");
             }
             for (std::uint32_t i = 0; i < kernel::film::kBeautyFloats; ++i) {
-                add(kComponents[i], i);
+                add(moya::internal::kRgba.at(i), i);
             }
             continue;
         }
@@ -131,7 +129,7 @@ std::expected<FileChannels, v3d::type::Failure> channelsOf(const film::Snapshot 
             continue;
         }
         for (std::uint32_t i = 0; i < channel.components; ++i) {
-            add(channel.name + "." + kComponents[i], first + i);
+            add(moya::internal::componentOf(channel.name, i), first + i);
         }
     }
     if (clash) {
@@ -202,9 +200,7 @@ Imf::Header headerOf(const film::Snapshot & snapshot, const ExrPart & part, cons
     }
     for (std::size_t i = 0; i < kLinearSpaces; ++i) {
         if (metadata.colourSpace == kLinearIds[i]) {
-            const auto & xy = kLinearPrimaries[i];
-            Imf::addChromaticities(header, Imf::Chromaticities(Imath::V2f(xy[0][0], xy[0][1]), Imath::V2f(xy[1][0], xy[1][1]),
-                Imath::V2f(xy[2][0], xy[2][1]), Imath::V2f(xy[3][0], xy[3][1])));
+            moya::internal::addPrimaries(header, i);
         }
     }
     if (metadata.worldToCamera) {

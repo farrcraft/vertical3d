@@ -19,14 +19,16 @@
 #include <moya/libmoya/material/internal/Emitter.h>
 #include <moya/libmoya/material/internal/Medium.h>
 #include <moya/libmoya/material/internal/Network.h>
+#include <moya/libmoya/material/internal/RiNames.h>
 #include <moya/libmoya/material/internal/TerminalInput.h>
 #include <moya/libmoya/material/internal/Translate.h>
 #include <moya/libmoya/material/Library.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/scene/Value.h>
-#include <moya/libmoya/texture/SearchPath.h>
 #include <MaterialXCore/Definition.h>
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Exception.h>
@@ -76,9 +78,7 @@ bool shading(const mx::NodePtr & node) {
  * graph is flattened into the network, so the displacement it ends in is the terminal.
  **/
 bool riDisplacement(const mx::NodePtr & node) {
-    const std::string definition = node->getNodeDefString();
-    const std::string suffix = "_displacementshader";
-    return definition.starts_with("ND_ri_") && definition.size() > suffix.size() && definition.ends_with(suffix);
+    return internal::riShaderOf(node->getNodeDefString(), internal::RiRole::Displacement).has_value();
 }
 
 std::string firstString(const scene::Scene & scene, const scene::Handle & object, const std::string & parameter) {
@@ -140,13 +140,11 @@ std::string joined(std::initializer_list<std::string_view> pieces) {
  * reported.
  **/
 void readShaderDocument(Network & network, const scene::Scene & scene, const std::string & shader) {
-    const std::vector<scene::Handle> options = scene.objects("options");
-    const std::vector<std::string> directories =
-        options.empty() ? std::vector<std::string> {} : texture::directoriesOf(firstString(scene, options.front(), "shaderSearchPath"));
+    const std::vector<std::string> directories = scene::directoriesOf(scene::option(scene, "shaderSearchPath").stringArray().front());
     if (directories.empty()) {
         return;
     }
-    const std::optional<std::string> file = texture::found(shader + ".mtlx", directories);
+    const std::optional<std::string> file = scene::found(shader + ".mtlx", directories);
     if (!file) {
         return;
     }
@@ -167,12 +165,12 @@ void readShaderDocument(Network & network, const scene::Scene & scene, const std
  **/
 std::string riDefinition(Network & network, const scene::Scene & scene, const scene::Handle & handle) {
     const std::string shader = firstString(scene, handle, "shader");
-    std::string matte = "ND_ri_matte_surfaceshader";
+    std::string matte = internal::riDefinition("matte", internal::RiRole::Surface);
     if (shader == "defaultsurface") {
         return matte;
     }
     readShaderDocument(network, scene, shader);
-    std::string definition = "ND_ri_" + shader + "_surfaceshader";
+    std::string definition = internal::riDefinition(shader, internal::RiRole::Surface);
     if (!network.document->getDataLibrary()->getNodeDef(definition)) {
         network.report("shader " + scene.name(handle) + " is RI's " + shader + ", which moya does not define, so it shades as RI's matte");
         return matte;
@@ -188,7 +186,7 @@ std::string riDefinition(Network & network, const scene::Scene & scene, const sc
 std::optional<std::string> riDisplacementDefinition(Network & network, const scene::Scene & scene, const scene::Handle & handle) {
     const std::string shader = firstString(scene, handle, "shader");
     readShaderDocument(network, scene, shader);
-    std::string definition = "ND_ri_" + shader + "_displacementshader";
+    std::string definition = internal::riDefinition(shader, internal::RiRole::Displacement);
     if (!network.document->getDataLibrary()->getNodeDef(definition)) {
         network.report("shader " + scene.name(handle) + " is RI's displacement " + shader + ", which moya does not define, so it does not displace");
         return std::nullopt;
@@ -225,7 +223,7 @@ mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::
     }
     const mx::NodePtr node = network.document->addNodeInstance(def, network.document->createValidChildName(name));
     // an RI shader that shades as RI's matte was reported once, and its own parameters are its
-    const bool standsIn = language == "ri" && !displacing && definition != "ND_ri_" + firstString(scene, handle, "shader") + "_surfaceshader";
+    const bool standsIn = language == "ri" && !displacing && definition != internal::riDefinition(firstString(scene, handle, "shader"), internal::RiRole::Surface);
     for (const scene::Declaration & declaration : scene.primvars(handle)) {
         const mx::InputPtr declared = def->getActiveInput(declaration.name);
         if (!declared) {
@@ -287,10 +285,9 @@ void connect(Network & network, const scene::Scene & scene, const scene::Handle 
 std::multimap<std::uint32_t, scene::Handle> feedingOf(const scene::Scene & scene) {
     std::multimap<std::uint32_t, scene::Handle> feeding;
     for (const scene::Handle & connection : scene.objects("connection")) {
-        const scene::Handle to = firstHandle(scene, connection, "to");
-        const scene::Handle from = firstHandle(scene, connection, "from");
-        if (to.valid() && from.valid() && scene.contains(to) && scene.contains(from)) {
-            feeding.emplace(to.index, connection);
+        const std::optional<scene::Handle> to = scene.target(connection, "to");
+        if (to && scene.target(connection, "from")) {
+            feeding.emplace(to->index, connection);
         }
     }
     return feeding;
@@ -305,10 +302,11 @@ Network network(const Library & library, const scene::Scene & scene, const scene
     Network out;
     out.document = mx::createDocument();
     out.document->setDataLibrary(library.definitions().get());
-    const scene::Handle surface = firstHandle(scene, material, terminal);
-    if (!surface.valid() || !scene.contains(surface)) {
+    const std::optional<scene::Handle> terminalNode = scene.target(material, terminal);
+    if (!terminalNode) {
         return out;
     }
+    const scene::Handle surface = *terminalNode;
     const std::multimap<std::uint32_t, scene::Handle> feeding = feedingOf(scene);
     try {
         // the surface node, then each node that feeds a node already read, each once
@@ -411,29 +409,27 @@ void fill(internal::Emitter & emitter, Network & network, bool compiling, bool e
 }
 
 /**
- * Compiles an OpenPBR surface into its program and the material's parameters, as compile() says.
- * Emission that varies over the surface, and a program that needs more registers than one holds,
- * are reported, and each node feeding them gives its default.
+ * A program of a terminal's inputs, in the registers given. An input a node feeds is compiled
+ * from that node, and an emission input only when emitting. A program that needs more registers
+ * than it holds is reported as the material's, with what it feeds, and each node feeding the
+ * terminal then gives its default.
  **/
-void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
-    internal::Emitter compiled(held, primvars, kernel::program::kParameterRegisters);
-    fill(compiled, held, true, true, internal::kOpenPbrInputs);
-    // a light's emission is made before rendering, so emission that varies is a default
-    const Folded emitted = fold(compiled.instructions(), compiled.values());
-    const bool varies = !compiled.overflowed() &&
-        !(emitted.constantFrom(kernel::program::kEmissionLuminance, 1U) && emitted.constantFrom(kernel::program::kEmissionColour, 3U));
-    internal::Emitter steady(held, primvars, kernel::program::kParameterRegisters);
-    if (varies) {
-        held.report("material " + scene.name(material) + "'s emission varies over its surface, so each node feeding it gives its default");
-        fill(steady, held, true, false, internal::kOpenPbrInputs);
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the material, then what its terminal feeds
+internal::Emitter programOf(Network & held, std::vector<std::string> & primvars, std::uint32_t registers, std::span<const TerminalInput> inputs,
+    bool emitting, const std::string & material, const std::string & feeds) {
+    internal::Emitter compiled(held, primvars, registers);
+    fill(compiled, held, true, emitting, inputs);
+    if (!compiled.overflowed()) {
+        return compiled;
     }
-    const internal::Emitter & chosen = varies ? steady : compiled;
-    internal::Emitter constants(held, primvars, kernel::program::kParameterRegisters);
-    if (chosen.overflowed()) {
-        held.report("material " + scene.name(material) + " needs more registers than a program holds, so each node feeding its surface gives its default");
-        fill(constants, held, false, false, internal::kOpenPbrInputs);
-    }
-    const internal::Emitter & emitter = chosen.overflowed() ? constants : chosen;
+    held.report("material " + material + " needs more registers than a program holds, so each node feeding its " + feeds + " gives its default");
+    internal::Emitter constants(held, primvars, registers);
+    fill(constants, held, false, false, inputs);
+    return constants;
+}
+
+/** Puts a program into a material's compilation, as the material's whole program. **/
+void programInto(Compiled & out, const internal::Emitter & emitter) {
     out.instructions = emitter.instructions();
     out.values = emitter.values();
     out.colours = emitter.colours();
@@ -443,6 +439,25 @@ void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Han
         .count = static_cast<std::uint32_t>(out.instructions.size()),
         .values = 0,
         .size = static_cast<std::uint32_t>(out.values.size()) };
+}
+
+/**
+ * Compiles an OpenPBR surface into its program and the material's parameters, as compile() says.
+ * Emission that varies over the surface, and a program that needs more registers than one holds,
+ * are reported, and each node feeding them gives its default.
+ **/
+void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
+    const std::string & name = scene.name(material);
+    const internal::Emitter compiled = programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, true, name, "surface");
+    // a light's emission is made before rendering, so emission that varies is a default
+    const Folded emitted = fold(compiled.instructions(), compiled.values());
+    const bool varies = !(emitted.constantFrom(kernel::program::kEmissionLuminance, 1U) && emitted.constantFrom(kernel::program::kEmissionColour, 3U));
+    if (varies) {
+        held.report("material " + name + "'s emission varies over its surface, so each node feeding it gives its default");
+        programInto(out, programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, false, name, "surface"));
+    } else {
+        programInto(out, compiled);
+    }
     const Folded folded = fold(out.instructions, out.values);
     out.material.surface = kernel::program::parameters(folded.values.data());
     const mx::ValuePtr thin = held.terminal->getInputValue("geometry_thin_walled");
@@ -499,23 +514,7 @@ void compileHair(Network & held, const scene::Scene & scene, const scene::Handle
     }
     reportHair(held, scene.name(material), surface, hair);
     held.terminal = hair;
-    internal::Emitter compiled(held, primvars, kernel::program::kHairRegisters);
-    fill(compiled, held, true, true, internal::kHairInputs);
-    internal::Emitter constants(held, primvars, kernel::program::kHairRegisters);
-    if (compiled.overflowed()) {
-        held.report("material " + scene.name(material) + " needs more registers than a program holds, so each node feeding its hair gives its default");
-        fill(constants, held, false, false, internal::kHairInputs);
-    }
-    const internal::Emitter & emitter = compiled.overflowed() ? constants : compiled;
-    out.instructions = emitter.instructions();
-    out.values = emitter.values();
-    out.colours = emitter.colours();
-    out.spaces = emitter.spaces();
-    out.images = emitter.images();
-    out.material.program = kernel::program::Program { .instructions = 0,
-        .count = static_cast<std::uint32_t>(out.instructions.size()),
-        .values = 0,
-        .size = static_cast<std::uint32_t>(out.values.size()) };
+    programInto(out, programOf(held, primvars, kernel::program::kHairRegisters, internal::kHairInputs, true, scene.name(material), "hair"));
     out.material.hair = kernel::program::hairOf(fold(out.instructions, out.values).values.data());
     out.material.haired = 1;
 }
@@ -564,7 +563,7 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
         } else {
             compileOpenPbr(held, scene, material, primvars, out);
         }
-    } else if (scene.value(material, "volume").handleArray().front().valid()) {
+    } else if (scene.target(material, "volume")) {
         out.material.boundary = 1;
     }
     out.reports = std::move(held.reports);
@@ -582,23 +581,7 @@ Compiled compileDisplacement(const Library & library, const scene::Scene & scene
         } else {
             const std::span<const TerminalInput> inputs = vector ? std::span<const TerminalInput>(internal::kDisplacementVectorInputs)
                                                                  : std::span<const TerminalInput>(internal::kDisplacementFloatInputs);
-            internal::Emitter compiled(held, primvars, kernel::program::kDisplacementRegisters);
-            fill(compiled, held, true, true, inputs);
-            internal::Emitter constants(held, primvars, kernel::program::kDisplacementRegisters);
-            if (compiled.overflowed()) {
-                held.report("material " + scene.name(material) + " needs more registers than a program holds, so each node feeding its displacement gives its default");
-                fill(constants, held, false, false, inputs);
-            }
-            const internal::Emitter & emitter = compiled.overflowed() ? constants : compiled;
-            out.instructions = emitter.instructions();
-            out.values = emitter.values();
-            out.colours = emitter.colours();
-            out.spaces = emitter.spaces();
-            out.images = emitter.images();
-            out.material.program = kernel::program::Program { .instructions = 0,
-                .count = static_cast<std::uint32_t>(out.instructions.size()),
-                .values = 0,
-                .size = static_cast<std::uint32_t>(out.values.size()) };
+            programInto(out, programOf(held, primvars, kernel::program::kDisplacementRegisters, inputs, true, scene.name(material), "displacement"));
         }
     }
     out.reports = std::move(held.reports);
@@ -614,23 +597,7 @@ Compiled compileVolume(const Library & library, const scene::Scene & scene, cons
             held.report("material " + scene.name(material) + "'s volume is " + definition + ", which moya does not render, so it holds no medium");
         } else {
             held.terminal = internal::rewrittenMedium(held);
-            internal::Emitter compiled(held, primvars, kernel::program::kMediumRegisters);
-            fill(compiled, held, true, true, internal::kMediumInputs);
-            internal::Emitter constants(held, primvars, kernel::program::kMediumRegisters);
-            if (compiled.overflowed()) {
-                held.report("material " + scene.name(material) + " needs more registers than a program holds, so each node feeding its volume gives its default");
-                fill(constants, held, false, false, internal::kMediumInputs);
-            }
-            const internal::Emitter & emitter = compiled.overflowed() ? constants : compiled;
-            out.instructions = emitter.instructions();
-            out.values = emitter.values();
-            out.colours = emitter.colours();
-            out.spaces = emitter.spaces();
-            out.images = emitter.images();
-            out.material.program = kernel::program::Program { .instructions = 0,
-                .count = static_cast<std::uint32_t>(out.instructions.size()),
-                .values = 0,
-                .size = static_cast<std::uint32_t>(out.values.size()) };
+            programInto(out, programOf(held, primvars, kernel::program::kMediumRegisters, internal::kMediumInputs, true, scene.name(material), "volume"));
             out.medium = kernel::program::mediumOf(fold(out.instructions, out.values).values.data());
         }
     }

@@ -7,7 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/internal/ExrBase.h>
-#include <moya/libmoya/output/Chromaticities.h>
+#include <moya/libmoya/internal/ExrHeader.h>
 #include <Imath/ImathBox.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfChromaticities.h>
@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <exception>
 #include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,18 +32,6 @@ namespace v3d::moya::output {
 
 namespace {
 
-/** The ID of the linear space a header's chromaticities name, or empty for any other. **/
-std::string interopOf(const Imf::Header & header) {
-    if (!Imf::hasChromaticities(header)) {
-        return kLinearIds[kRec709];
-    }
-    const Imf::Chromaticities & given = Imf::chromaticities(header);
-    const float xy[4][2] = {
-        { given.red.x, given.red.y }, { given.green.x, given.green.y }, { given.blue.x, given.blue.y }, { given.white.x, given.white.y },
-    };
-    return linearIdOf(xy);
-}
-
 /** An EXR file's image, read as readExr() says. It throws what OpenEXR throws. **/
 ExrImage imageOf(const std::string & path) {
     Imf::InputFile file(path.c_str());
@@ -51,16 +40,16 @@ ExrImage imageOf(const std::string & path) {
     ExrImage out;
     out.width = static_cast<std::uint32_t>(window.max.x - window.min.x + 1);
     out.height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1);
-    out.interopId = interopOf(header);
+    out.interopId = moya::internal::interopOf(header);
     out.cube = Imf::hasEnvmap(header) && Imf::envmap(header) == Imf::ENVMAP_CUBE;
     out.texels.assign(static_cast<std::size_t>(out.width) * out.height, glm::vec3 { 0.0F });
     char * const base = moya::internal::based(reinterpret_cast<char *>(out.texels.data()), window, sizeof(glm::vec3), sizeof(glm::vec3) * out.width);
-    const bool grey = header.channels().findChannel("R") == nullptr && header.channels().findChannel("Y") != nullptr;
+    const std::optional<std::vector<std::string>> held = moya::internal::pictureChannelsOf(header);
+    const bool grey = held && held->front() == moya::internal::kGrey;
     Imf::FrameBuffer buffer;
-    const char * const names[3] = { "R", "G", "B" };
     // a channel the file lacks is filled with zero, and a grey file's Y is read as red alone
     for (std::size_t component = 0; component < (grey ? 1U : 3U); ++component) {
-        buffer.insert(grey ? "Y" : names[component],
+        buffer.insert(grey ? moya::internal::kGrey : moya::internal::kRgba.at(component),
             Imf::Slice(Imf::FLOAT, base + (component * sizeof(float)), sizeof(glm::vec3), sizeof(glm::vec3) * out.width, 1, 1, 0.0));
     }
     file.setFrameBuffer(buffer);

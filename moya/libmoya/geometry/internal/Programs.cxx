@@ -17,6 +17,7 @@
 #include <moya/libmoya/material/Compile.h>
 #include <moya/libmoya/material/Library.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <algorithm>
@@ -41,8 +42,7 @@ namespace {
  * encloses no medium.
  **/
 std::optional<material::Compiled> enclose(const scene::Scene & scene, const scene::Handle & handle, material::Compiled & compiled, std::vector<std::string> & names) {
-    const scene::Handle volume = scene.value(handle, "volume").handleArray().front();
-    if (!volume.valid() || !scene.contains(volume)) {
+    if (!scene.target(handle, "volume")) {
         if (compiled.material.layered != 0U) {
             compiled.material.surfaceMedia = 1U;
             compiled.material.medium = kernel::volume::openpbr::interior(compiled.material.surface);
@@ -78,9 +78,8 @@ bool boundedBy(const std::vector<kernel::program::Instruction> & instructions) {
  * One that does not compile does not displace, and its report says why.
  **/
 std::optional<material::Compiled> displacementOf(const scene::Scene & scene, const scene::Handle & handle, std::vector<std::string> & names) {
-    const scene::Handle displacement = scene.value(handle, "displacement").handleArray().front();
-    const bool displaces = displacement.valid() && scene.contains(displacement);
-    const std::string displacedBy = displaces ? scene.value(displacement, "language").stringArray().front() : std::string();
+    const std::optional<scene::Handle> displacement = scene.target(handle, "displacement");
+    const std::string displacedBy = displacement ? scene.value(*displacement, "language").stringArray().front() : std::string();
     if (displacedBy != "materialx" && displacedBy != "ri") {
         return std::nullopt;
     }
@@ -101,14 +100,13 @@ std::optional<material::Compiled> displacementOf(const scene::Scene & scene, con
  **/
 std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const scene::Handle & handle, std::vector<std::string> & names,
     std::optional<material::Compiled> & medium) {
-    const scene::Handle surface = scene.value(handle, "surface").handleArray().front();
-    if (!surface.valid() || !scene.contains(surface)) {
-        const scene::Handle volume = scene.value(handle, "volume").handleArray().front();
-        if (!volume.valid() || !scene.contains(volume)) {
+    const std::optional<scene::Handle> surface = scene.target(handle, "surface");
+    if (!surface) {
+        if (!scene.target(handle, "volume")) {
             return std::nullopt;
         }
     } else {
-        const std::string & language = scene.value(surface, "language").stringArray().front();
+        const std::string & language = scene.value(*surface, "language").stringArray().front();
         if (language != "materialx" && language != "ri") {
             return std::nullopt;
         }
@@ -124,10 +122,9 @@ std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const sc
     return out;
 }
 
-/** The scene's shader search path, or empty while it has no options. **/
+/** The scene's shader search path. **/
 std::string shaderSearchPathOf(const scene::Scene & scene) {
-    const std::vector<scene::Handle> options = scene.objects("options");
-    return options.empty() ? std::string() : scene.value(options.front(), "shaderSearchPath").stringArray().front();
+    return scene::option(scene, "shaderSearchPath").stringArray().front();
 }
 
 /**
@@ -138,9 +135,8 @@ std::set<std::uint32_t> networkOf(const scene::Scene & scene, const scene::Handl
     std::set<std::uint32_t> out;
     std::vector<scene::Handle> nodes;
     for (const char * terminal : { "surface", "displacement", "volume" }) {
-        const scene::Handle node = scene.value(material, terminal).handleArray().front();
-        if (node.valid() && scene.contains(node)) {
-            nodes.push_back(node);
+        if (const std::optional<scene::Handle> node = scene.target(material, terminal)) {
+            nodes.push_back(*node);
         }
     }
     while (!nodes.empty()) {
@@ -152,9 +148,8 @@ std::set<std::uint32_t> networkOf(const scene::Scene & scene, const scene::Handl
         const auto [first, last] = feeding.equal_range(node.index);
         for (auto it = first; it != last; ++it) {
             out.insert(it->second.index);
-            const scene::Handle from = scene.value(it->second, "from").handleArray().front();
-            if (from.valid() && scene.contains(from)) {
-                nodes.push_back(from);
+            if (const std::optional<scene::Handle> from = scene.target(it->second, "from")) {
+                nodes.push_back(*from);
             }
         }
     }
@@ -164,7 +159,7 @@ std::set<std::uint32_t> networkOf(const scene::Scene & scene, const scene::Handl
 /** Adds each primvar an output's channel reads that no program reads. **/
 void channelPrimvarsInto(const scene::Scene & scene, std::vector<std::string> & names) {
     for (const scene::Handle & output : scene.objects("output")) {
-        for (const scene::Handle & channel : scene.value(output, "channels").handleArray()) {
+        for (const scene::Handle & channel : scene.targets(output, "channels")) {
             const std::string & name = scene.value(channel, "sourceName").stringArray().front();
             if (scene.value(channel, "sourceType").stringArray().front() == "primvar" && !name.empty() && std::ranges::find(names, name) == names.end()) {
                 names.push_back(name);
@@ -177,9 +172,8 @@ void channelPrimvarsInto(const scene::Scene & scene, std::vector<std::string> & 
 std::multimap<std::uint32_t, scene::Handle> feedingOf(const scene::Scene & scene) {
     std::multimap<std::uint32_t, scene::Handle> out;
     for (const scene::Handle & connection : scene.objects("connection")) {
-        const scene::Handle to = scene.value(connection, "to").handleArray().front();
-        if (to.valid()) {
-            out.emplace(to.index, connection);
+        if (const std::optional<scene::Handle> to = scene.target(connection, "to")) {
+            out.emplace(to->index, connection);
         }
     }
     return out;

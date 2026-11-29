@@ -7,53 +7,76 @@
 
 #include "Words.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdlib>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace v3d::rib {
 
-bool Declaration::storageWord(const std::string & word, Declaration::Storage * storage) {
-    if (word == "constant") {
-        *storage = Declaration::Storage::CONSTANT;
-    } else if (word == "uniform") {
-        *storage = Declaration::Storage::UNIFORM;
-    } else if (word == "varying") {
-        *storage = Declaration::Storage::VARYING;
-    } else if (word == "vertex") {
-        *storage = Declaration::Storage::VERTEX;
-    } else if (word == "facevarying") {
-        *storage = Declaration::Storage::FACEVARYING;
-    } else {
-        return false;
+namespace {
+
+/** A word of a declaration, and what it means. **/
+template <typename T>
+using Word = std::pair<std::string_view, T>;
+
+using Storage = Declaration::Storage;
+using Type = Declaration::Type;
+
+/** Each storage class's word. **/
+constexpr std::array kStorages {
+    Word<Storage> { "constant", Storage::CONSTANT },
+    Word<Storage> { "uniform", Storage::UNIFORM },
+    Word<Storage> { "varying", Storage::VARYING },
+    Word<Storage> { "vertex", Storage::VERTEX },
+    Word<Storage> { "facevarying", Storage::FACEVARYING },
+};
+
+/**
+ * Each type's words. A type's first word is the one text() writes, and a later word of the same
+ * type is another spelling that parse() reads.
+ **/
+constexpr std::array kTypes {
+    Word<Type> { "float", Type::FLOAT },
+    Word<Type> { "integer", Type::INTEGER },
+    Word<Type> { "int", Type::INTEGER },
+    Word<Type> { "string", Type::STRING },
+    Word<Type> { "color", Type::COLOR },
+    Word<Type> { "colour", Type::COLOR },
+    Word<Type> { "point", Type::POINT },
+    Word<Type> { "vector", Type::VECTOR },
+    Word<Type> { "normal", Type::NORMAL },
+    Word<Type> { "matrix", Type::MATRIX },
+    Word<Type> { "hpoint", Type::HPOINT },
+};
+
+/** What a word means in a table, or nothing when the table does not hold it. **/
+template <typename T, std::size_t N>
+std::optional<T> meaning(const std::array<Word<T>, N> & table, std::string_view word) {
+    for (const Word<T> & each : table) {
+        if (each.first == word) {
+            return each.second;
+        }
     }
-    return true;
+    return std::nullopt;
 }
 
-bool Declaration::typeWord(const std::string & word, Declaration::Type * type) {
-    if (word == "float") {
-        *type = Declaration::Type::FLOAT;
-    } else if (word == "integer" || word == "int") {
-        *type = Declaration::Type::INTEGER;
-    } else if (word == "string") {
-        *type = Declaration::Type::STRING;
-    } else if (word == "color" || word == "colour") {
-        *type = Declaration::Type::COLOR;
-    } else if (word == "point") {
-        *type = Declaration::Type::POINT;
-    } else if (word == "vector") {
-        *type = Declaration::Type::VECTOR;
-    } else if (word == "normal") {
-        *type = Declaration::Type::NORMAL;
-    } else if (word == "matrix") {
-        *type = Declaration::Type::MATRIX;
-    } else if (word == "hpoint") {
-        *type = Declaration::Type::HPOINT;
-    } else {
-        return false;
+/** The first word a table holds for a value. **/
+template <typename T, std::size_t N>
+std::string_view wordFor(const std::array<Word<T>, N> & table, T value) {
+    for (const Word<T> & each : table) {
+        if (each.second == value) {
+            return each.first;
+        }
     }
-    return true;
+    return {};
 }
+
+};  // namespace
 
 unsigned int Declaration::arrayCount(std::string * word) {
     const std::string::size_type open = word->find('[');
@@ -82,27 +105,23 @@ bool Declaration::parse(const std::string & text, Declaration * declaration) {
         return false;
     }
 
-    Storage storage = Storage::UNIFORM;
-    std::size_t index = 0;
-    if (storageWord(parts[0], &storage)) {
-        index = 1;
-    }
+    const std::optional<Storage> given = meaning(kStorages, parts[0]);
+    const Storage storage = given.value_or(Storage::UNIFORM);
+    const std::size_t index = given ? 1 : 0;
     const bool reference = index < parts.size() && parts[index] == "reference";
-    if (reference) {
-        ++index;
-    }
-    if (index >= parts.size()) {
+    const std::size_t at = reference ? index + 1 : index;
+    if (at >= parts.size()) {
         return false;
     }
 
-    std::string word = parts[index];
+    std::string word = parts[at];
     const unsigned int count = arrayCount(&word);
-    Type type = Type::FLOAT;
-    if (!typeWord(word, &type)) {
+    const std::optional<Type> type = meaning(kTypes, word);
+    if (!type) {
         return false;
     }
 
-    *declaration = Declaration(storage, type, count, reference);
+    *declaration = Declaration(storage, *type, count, reference);
     return true;
 }
 
@@ -150,26 +169,8 @@ unsigned int Declaration::floats() const {
 }
 
 std::string Declaration::text() const {
-    std::string storage;
-    switch (storage_) {
-        case Storage::CONSTANT: storage = "constant"; break;
-        case Storage::UNIFORM: storage = "uniform"; break;
-        case Storage::VARYING: storage = "varying"; break;
-        case Storage::VERTEX: storage = "vertex"; break;
-        case Storage::FACEVARYING: storage = "facevarying"; break;
-    }
-    std::string type;
-    switch (type_) {
-        case Type::FLOAT: type = "float"; break;
-        case Type::INTEGER: type = "integer"; break;
-        case Type::STRING: type = "string"; break;
-        case Type::COLOR: type = "color"; break;
-        case Type::POINT: type = "point"; break;
-        case Type::VECTOR: type = "vector"; break;
-        case Type::NORMAL: type = "normal"; break;
-        case Type::MATRIX: type = "matrix"; break;
-        case Type::HPOINT: type = "hpoint"; break;
-    }
+    const std::string storage(wordFor(kStorages, storage_));
+    std::string type(wordFor(kTypes, type_));
     if (count_ != 1) {
         type += "[" + std::to_string(count_) + "]";
     }

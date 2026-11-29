@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace v3d::moya::texture {
+namespace v3d::moya::scene {
 
 /**
  * The directories a search path names, in order. Directories are separated by a colon or a
@@ -19,7 +19,7 @@ namespace v3d::moya::texture {
 std::vector<std::string> directoriesOf(const std::string & path);
 
 /**
- * Where a file a texture names is: the name itself when it is absolute, or the first directory
+ * Where a file a scene names is: the name itself when it is absolute, or the first directory
  * that holds it. A relative name is looked for in the folder moya runs from when no directory
  * is given. Nothing when no such file exists.
  *
@@ -27,4 +27,4 @@ std::vector<std::string> directoriesOf(const std::string & path);
  **/
 std::optional<std::string> found(const std::string & name, const std::vector<std::string> & directories);
 
-};  // namespace v3d::moya::texture
+};  // namespace v3d::moya::scene

@@ -11,6 +11,7 @@
 #include <moya/libmoya/film/DeepPoint.h>
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/internal/ExrBase.h>
+#include <moya/libmoya/internal/ExrHeader.h>
 #include <moya/libmoya/kernel/film/Combine.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/output/internal/Entries.h>
@@ -94,21 +95,18 @@ constexpr const char * const kTail[] = {
 };
 static_assert(std::size(kTail) == kernel::film::kTailFloats, "a name for each float after a pixel's channels");
 
-/** The suffixes of a channel of several floats, in order. **/
-constexpr const char * const kComponents[4] = { "R", "G", "B", "A" };
-
 /**
  * The name in the file of each float a pixel of these channels holds, in order. OpenEXR keeps one
  * channel of a name, so two floats of one name are refused with the name.
  **/
 std::expected<std::vector<std::string>, v3d::type::Failure> namesOf(const std::vector<film::Channel> & channels) {
-    std::vector<std::string> out { "R", "G", "B", "A" };
+    std::vector<std::string> out { moya::internal::kRgba.begin(), moya::internal::kRgba.end() };
     for (const film::Channel & channel : channels) {
         if (channel.components == 1) {
             out.push_back(channel.name);
         }
         for (std::uint32_t i = 0; channel.components > 1 && i < channel.components && i < 4; ++i) {
-            out.push_back(channel.name + "." + kComponents[i]);
+            out.push_back(moya::internal::componentOf(channel.name, i));
         }
         if (channel.combine == kernel::film::Combine::Closest) {
             out.push_back("moya.key." + channel.name);

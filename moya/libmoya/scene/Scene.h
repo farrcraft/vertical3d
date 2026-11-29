@@ -159,6 +159,21 @@ class Scene final {
     const Value & value(const Handle & object, const std::string & parameter) const;
 
     /**
+     * The objects a handle parameter's first sample names that the scene holds, in order. A null
+     * handle, and the handle of an object since removed, are left out.
+     *
+     * @throws std::out_of_range when the scene holds no such object or parameter
+     **/
+    std::vector<Handle> targets(const Handle & object, const std::string & parameter) const;
+
+    /**
+     * The first object of targets(), or nothing when the parameter names none the scene holds.
+     *
+     * @throws std::out_of_range when the scene holds no such object or parameter
+     **/
+    std::optional<Handle> target(const Handle & object, const std::string & parameter) const;
+
+    /**
      * The primvars an object declares, in the order they were first declared.
      *
      * @throws std::out_of_range when the scene holds no such object

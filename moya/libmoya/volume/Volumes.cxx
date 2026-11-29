@@ -22,20 +22,12 @@
 
 namespace v3d::moya::volume {
 
-template <typename T>
-boost::shared_ptr<device::Buffer> Volumes::uploaded(device::Device & device, const std::vector<T> & values) {
-    const std::size_t bytes = values.size() * sizeof(T);
-    auto buffer = device.allocate(bytes);
-    device.upload(*buffer, values.data(), bytes);
-    return buffer;
-}
-
 Volumes::Volumes(device::Device & device, const geometry::Prototypes & prototypes) {
     update(device, prototypes);
 }
 
 void Volumes::update(device::Device & device, const geometry::Prototypes & prototypes) {
-    volumes_ = uploaded(device, prototypes.volumes);
+    volumes_ = device::uploaded(device, prototypes.volumes);
     laidOut_ = !blocks_ || laid_ != prototypes.grids;
     if (!laidOut_) {
         return;
@@ -47,8 +39,8 @@ void Volumes::update(device::Device & device, const geometry::Prototypes & proto
         places.push_back(kernel::volume::GridPlace { .first = static_cast<std::uint32_t>(blocks.size()), .count = static_cast<std::uint32_t>(grid->blocks.size()) });
         blocks.insert(blocks.end(), grid->blocks.begin(), grid->blocks.end());
     }
-    grids_ = uploaded(device, places);
-    blocks_ = uploaded(device, blocks);
+    grids_ = device::uploaded(device, places);
+    blocks_ = device::uploaded(device, blocks);
     laid_ = prototypes.grids;
 }
 

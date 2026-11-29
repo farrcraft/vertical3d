@@ -10,6 +10,7 @@
 #include <api/rib/Bases.h>
 #include <api/rib/Declaration.h>
 #include <api/rib/Declarations.h>
+#include <api/rib/Integers.h>
 #include <api/rib/Lexer.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/Token.h>
@@ -272,7 +273,7 @@ bool Operands::handle(Lexer * lexer, std::string * value) {
     const Token token = lexer->peek();
     if (token.kind() == Kind::NUMBER) {
         lexer->next();
-        const std::optional<int32_t> number = v3d::type::toInteger(token.value(), {.minimum = -2000000000, .maximum = 2000000000});
+        const std::optional<int32_t> number = v3d::type::toInteger(token.value(), v3d::rib::integerRange);
         if (!number) {
             return fail("expected a handle", token);
         }

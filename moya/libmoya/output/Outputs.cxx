@@ -12,19 +12,18 @@
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/kernel/film/Combine.h>
-#include <moya/libmoya/kernel/integrate/FirstHit.h>
 #include <moya/libmoya/output/Channel.h>
 #include <moya/libmoya/output/Exr.h>
 #include <moya/libmoya/output/ExrPart.h>
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Png.h>
+#include <moya/libmoya/output/Raw.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/output/Cryptomatte.h>
 #include <moya/libmoya/output/DeepExr.h>
 #include <moya/libmoya/output/ExrMetadata.h>
-#include <moya/libmoya/scene/Declaration.h>
+#include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
-#include <moya/libmoya/scene/Schema.h>
 
 #include <algorithm>
 #include <cctype>
@@ -44,24 +43,6 @@
 namespace v3d::moya::output {
 
 namespace {
-
-/**
- * An integer of the scene's options, or the fallback while the scene has none.
- *
- * @throws std::out_of_range when the options have no such parameter, as a read of the scene does
- **/
-std::int32_t option(const scene::Scene & scene, const std::string & name) {
-    const std::vector<scene::Handle> options = scene.objects("options");
-    if (!options.empty()) {
-        return scene.value(options.front(), name).integerArray().front();
-    }
-    for (const scene::Declaration & declaration : scene.schema().kind(*scene.schema().find("options")).parameters) {
-        if (declaration.name == name) {
-            return declaration.fallback.integerArray().front();
-        }
-    }
-    throw std::out_of_range("the options have no parameter " + name);
-}
 
 const std::string & stringOf(const scene::Scene & scene, const scene::Handle & object, const std::string & parameter) {
     return scene.value(object, parameter).stringArray().front();
@@ -85,10 +66,8 @@ kernel::film::Combine combineOf(const std::string & filter, Source source, const
     if (found != named.end()) {
         return found->second;
     }
-    const std::optional<kernel::integrate::Reading> reading = source == Source::Raw ? readingNamed(sourceName) : std::nullopt;
-    const bool nearest = reading == kernel::integrate::Reading::Depth || reading == kernel::integrate::Reading::Position ||
-        reading == kernel::integrate::Reading::Instance || reading == kernel::integrate::Reading::Face;
-    return nearest ? kernel::film::Combine::Closest : kernel::film::Combine::Mean;
+    const Raw * raw = source == Source::Raw ? rawNamed(sourceName) : nullptr;
+    return raw != nullptr ? raw->combine : kernel::film::Combine::Mean;
 }
 
 Format formatNamed(const std::string & name) {
@@ -123,7 +102,7 @@ std::vector<Output> declaredOf(const scene::Scene & scene) {
             .precision = stringOf(scene, made, "precision") == "float" ? Precision::Float : Precision::Half,
             .compression = compressionNamed(stringOf(scene, made, "compression")) };
         const std::vector<Channel> every = channelsOf(scene);
-        for (const scene::Handle & channel : scene.value(made, "channels").handleArray()) {
+        for (const scene::Handle & channel : scene.targets(made, "channels")) {
             const auto named = std::find_if(every.begin(), every.end(), [&](const Channel & held) { return held.film.name == scene.name(channel); });
             const std::optional<Cryptomatte> layer = named == every.end() ? std::nullopt : cryptomatteOf(*named);
             if (!layer) {
@@ -138,14 +117,11 @@ std::vector<Output> declaredOf(const scene::Scene & scene) {
             output.floats.insert(output.floats.end(), ranked.begin(), ranked.end());
             output.cryptomattes.push_back(layer->name);
         }
-        const std::vector<scene::Handle> options = scene.objects("options");
-        if (!options.empty()) {
-            const scene::Value & background = scene.value(options.front(), "background");
-            const std::vector<float> & floats = background.floatArray();
-            if (floats.size() >= 3U) {
-                output.background = glm::vec3 { floats[0], floats[1], floats[2] };
-                output.backgroundSpace = background.space();
-            }
+        const scene::Value & background = scene::option(scene, "background");
+        const std::vector<float> & floats = background.floatArray();
+        if (floats.size() >= 3U) {
+            output.background = glm::vec3 { floats[0], floats[1], floats[2] };
+            output.backgroundSpace = background.space();
         }
         outputs.push_back(output);
     }
@@ -167,21 +143,11 @@ std::vector<Output> withDenoised(const scene::Scene & scene, std::vector<Output>
 
 };  // namespace
 
-std::optional<kernel::integrate::Reading> readingNamed(const std::string & name) {
-    const std::map<std::string, kernel::integrate::Reading> named { { "depth", kernel::integrate::Reading::Depth },
-        { "position", kernel::integrate::Reading::Position }, { "normal", kernel::integrate::Reading::Normal },
-        { "st", kernel::integrate::Reading::Texture }, { "instance", kernel::integrate::Reading::Instance },
-        { "face", kernel::integrate::Reading::Face }, { "motion", kernel::integrate::Reading::Motion }, { "albedo", kernel::integrate::Reading::Albedo },
-        { "denoisingNormal", kernel::integrate::Reading::DenoisingNormal } };
-    const auto found = named.find(name);
-    return found == named.end() ? std::nullopt : std::optional<kernel::integrate::Reading>(found->second);
-}
-
 std::vector<Channel> channelsOf(const scene::Scene & scene) {
     std::vector<Channel> channels;
     std::vector<scene::Handle> seen;
     for (const scene::Handle & output : scene.objects("output")) {
-        for (const scene::Handle & channel : scene.value(output, "channels").handleArray()) {
+        for (const scene::Handle & channel : scene.targets(output, "channels")) {
             const auto same = [&channel](const scene::Handle & held) {
                 return held == channel;
             };
@@ -201,13 +167,17 @@ std::vector<Channel> channelsOf(const scene::Scene & scene) {
         }
     }
     const bool denoising = denoisesBeauty(scene) || std::any_of(channels.begin(), channels.end(), [](const Channel & each) { return each.denoised; });
-    for (const auto & [name, reading] : { std::pair { kDenoiseAlbedo, "albedo" }, std::pair { kDenoiseNormal, "denoisingNormal" } }) {
+    for (const Raw & raw : kRaws) {
+        if (raw.guide.empty()) {
+            continue;
+        }
         const bool held = std::any_of(channels.begin(), channels.end(), [&](const Channel & each) {
-            return each.source == Source::Raw && each.sourceName == reading && each.film.components == 3U;
+            return each.source == Source::Raw && each.sourceName == raw.name && each.film.components == raw.components;
         });
         if (denoising && !held) {
-            channels.push_back(Channel {
-                .film = { .name = std::string(name), .components = 3U, .combine = kernel::film::Combine::Mean }, .source = Source::Raw, .sourceName = reading });
+            channels.push_back(Channel { .film = { .name = std::string(raw.guide), .components = raw.components, .combine = raw.combine },
+                .source = Source::Raw,
+                .sourceName = std::string(raw.name) });
         }
     }
     return channels;
@@ -223,7 +193,7 @@ std::optional<std::uint32_t> guideOf(const film::Snapshot & snapshot, const std:
 }
 
 bool denoisesBeauty(const scene::Scene & scene) {
-    return option(scene, "denoise") != 0;
+    return scene::option(scene, "denoise").integerArray().front() != 0;
 }
 
 std::string denoisedOf(const std::string & channel) {

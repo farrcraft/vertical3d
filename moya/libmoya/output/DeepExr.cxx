@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/internal/ExrHeader.h>
 #include <moya/libmoya/output/ExrPart.h>
 #include <moya/libmoya/internal/ExrBase.h>
 #include <moya/libmoya/output/internal/ExrWindows.h>
@@ -38,7 +39,7 @@ namespace v3d::moya::output {
 namespace {
 
 /** The colour channels of a sample, in order. **/
-constexpr const char * const kColours[] = { "R", "G", "B", "A" };
+constexpr const auto & kColours = moya::internal::kRgba;
 constexpr std::size_t kColourCount = std::size(kColours);
 
 /** The Color Interop Forum ID of the space the deep samples' colour is in, ACEScg. **/

@@ -7,11 +7,13 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 
 #include <boost/test/unit_test.hpp>
 
@@ -39,6 +41,27 @@ BOOST_AUTO_TEST_CASE(moya_scene_a_camera_and_options_take_ris_defaults_test) {
     BOOST_TEST((scene.value(options, "filter") == scene::Value::string("gaussian")));
     BOOST_TEST((scene.value(options, "filterWidth") == scene::Value::floats({ 2.0F, 2.0F })));
     BOOST_TEST(scene.value(options, "samples").integerArray().front() == 4);
+}
+
+BOOST_AUTO_TEST_CASE(moya_scene_an_option_is_its_fallback_until_the_scene_has_options_test) {
+    scene::Scene scene(scene::kinds());
+    BOOST_TEST(scene::option(scene, "samples").integerArray().front() == 4);
+    BOOST_TEST((scene::option(scene, "shaderSearchPath") == scene::Value::string("")));
+    BOOST_CHECK_THROW(std::ignore = scene::option(scene, "nothing"), std::out_of_range);
+
+    const scene::Handle options = scene.create("options", "render");
+    scene.set(options, "samples", scene::Value::integer(16));
+    scene.commit();
+    scene.apply();
+    BOOST_TEST(scene::option(scene, "samples").integerArray().front() == 16);
+    BOOST_CHECK_THROW(std::ignore = scene::option(scene, "nothing"), std::out_of_range);
+}
+
+BOOST_AUTO_TEST_CASE(moya_scene_a_kinds_fallback_is_read_from_its_schema_test) {
+    const scene::Schema schema = scene::kinds();
+    BOOST_TEST(schema.fallback("camera", "fov").floatArray().front() == 90.0F);
+    BOOST_CHECK_THROW(std::ignore = schema.fallback("camera", "nothing"), std::out_of_range);
+    BOOST_CHECK_THROW(std::ignore = schema.fallback("nothing", "fov"), std::out_of_range);
 }
 
 BOOST_AUTO_TEST_CASE(moya_scene_a_string_outside_its_choices_is_refused_test) {

@@ -49,21 +49,13 @@ namespace {
 /** The width of the image a list of rays is laid over, so a launch reaches each. **/
 constexpr std::uint32_t kRow = 256;
 
-template <typename T>
-boost::shared_ptr<device::Buffer> uploaded(device::Device & device, const std::vector<T> & values) {
-    const std::size_t bytes = values.size() * sizeof(T);
-    auto buffer = device.allocate(bytes);
-    device.upload(*buffer, values.data(), bytes);
-    return buffer;
-}
-
 /**
  * Traces a list of rays through one traversal, writing each one's hits at its place in out.
  * Returns why the CPU device's library cannot be used when the hierarchy is traced through.
  **/
 std::expected<void, v3d::type::Failure> traceList(device::CpuDevice & device, const Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays,
     const std::vector<std::size_t> & places, Traced & out) {
-    const auto input = uploaded(device, rays);
+    const auto input = device::uploaded(device, rays);
     const auto nearest = device.allocate(rays.size() * sizeof(kernel::geometry::Hit));
     const auto any = device.allocate(rays.size() * sizeof(std::uint32_t));
     const auto width = static_cast<std::uint32_t>(std::min<std::size_t>(rays.size(), kRow));
@@ -118,18 +110,18 @@ void Tracing::upload(device::CpuDevice & device, const geometry::Prototypes & pr
             .controls = geometry.controls,
             .ends = geometry.ends });
     }
-    nodes_ = uploaded(device, assembly.nodes);
-    motionNodes_ = uploaded(device, assembly.motionNodes);
-    references_ = uploaded(device, assembly.references);
-    points_ = uploaded(device, prototypes.points);
-    times_ = uploaded(device, prototypes.times);
-    widths_ = uploaded(device, prototypes.widths);
-    quadrics_ = uploaded(device, prototypes.quadrics);
-    controls_ = uploaded(device, prototypes.controls);
-    ends_ = uploaded(device, prototypes.ends);
-    geometries_ = uploaded(device, geometries);
-    keys_ = uploaded(device, assembly.keys);
-    instances_ = uploaded(device, assembly.instances);
+    nodes_ = device::uploaded(device, assembly.nodes);
+    motionNodes_ = device::uploaded(device, assembly.motionNodes);
+    references_ = device::uploaded(device, assembly.references);
+    points_ = device::uploaded(device, prototypes.points);
+    times_ = device::uploaded(device, prototypes.times);
+    widths_ = device::uploaded(device, prototypes.widths);
+    quadrics_ = device::uploaded(device, prototypes.quadrics);
+    controls_ = device::uploaded(device, prototypes.controls);
+    ends_ = device::uploaded(device, prototypes.ends);
+    geometries_ = device::uploaded(device, geometries);
+    keys_ = device::uploaded(device, assembly.keys);
+    instances_ = device::uploaded(device, assembly.instances);
     worldRoot_ = assembly.world;
     open_ = prototypes.open;
     close_ = prototypes.close;

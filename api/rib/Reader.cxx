@@ -6,6 +6,7 @@
 #include "Reader.h"
 
 #include <api/log/Logger.h>
+#include <api/rib/Integers.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/internal/Operands.h>
 #include <api/rib/internal/Primitives.h>
@@ -205,7 +206,7 @@ Reader::Result Reader::displayRequest(const std::string & name, Lexer * lexer, H
         if (!operands_->number(lexer, &arg1)) {
             return Result::Failed;
         }
-        const std::optional<int32_t> frame = v3d::type::toInteger(arg1, {.minimum = -2000000000, .maximum = 2000000000});
+        const std::optional<int32_t> frame = v3d::type::toInteger(arg1, integerRange);
         if (!frame) {
             logger_->get()->warn("RIB FrameBegin {} is not a frame number and was skipped", arg1);
             return Result::Handled;

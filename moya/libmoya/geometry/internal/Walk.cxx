@@ -38,6 +38,7 @@
 #include <moya/libmoya/material/Compile.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Samples.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -71,20 +72,6 @@
 namespace v3d::moya::geometry::internal {
 
 namespace {
-
-/** A parameter of the scene's options, or its fallback while the scene has none. **/
-const scene::Value & option(const scene::Scene & scene, const std::string & name) {
-    const std::vector<scene::Handle> options = scene.objects("options");
-    if (!options.empty()) {
-        return scene.value(options.front(), name);
-    }
-    for (const scene::Declaration & declaration : scene.schema().kind(*scene.schema().find("options")).parameters) {
-        if (declaration.name == name) {
-            return declaration.fallback;
-        }
-    }
-    throw std::out_of_range("the options have no parameter " + name);
-}
 
 /** The floats of a sample of points, three to a point. **/
 std::vector<float> floatsOf(const scene::Value & sample) {
@@ -244,10 +231,11 @@ Group Walk::members(const scene::Handle & group) {
 }
 
 std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const scene::Handle & holder) {
-    const scene::Handle prototype = scene_.value(handle, "prototype").handleArray().front();
-    if (!prototype.valid() || !scene_.contains(prototype)) {
+    const std::optional<scene::Handle> target = scene_.target(handle, "prototype");
+    if (!target) {
         return std::nullopt;
     }
+    const scene::Handle prototype = *target;
     Instance out;
     out.id = handle.index;
     const scene::Samples & transform = scene_.samples(handle, "transform");
@@ -264,9 +252,9 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
     }
     out.doubleSided = scene_.value(handle, "doubleSided").integerArray().front() != 0;
     out.priority = scene_.value(handle, "priority").integerArray().front();
-    const scene::Handle named = scene_.value(handle, "material").handleArray().front();
-    if (named.valid() && scene_.contains(named)) {
-        out.material = material(named);
+    const std::optional<scene::Handle> named = scene_.target(handle, "material");
+    if (named) {
+        out.material = material(*named);
     }
     const std::string & kind = scene_.schema().kind(prototype.kind).name;
     if (kind == "group") {
@@ -295,7 +283,7 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
             return std::nullopt;
         }
         if (kind != "curves" && out.material != kernel::surface::kNoMaterial && prototypes_.materials[out.material].haired != 0U) {
-            report("material " + scene_.name(named) + " is a hair's, and shades what is not a curve by its tangent, met at the middle of a fibre");
+            report("material " + scene_.name(*named) + " is a hair's, and shades what is not a curve by its tangent, met at the middle of a fibre");
         }
         out.kind = Prototype::Geometry;
         out.prototype = *placed;
@@ -345,7 +333,7 @@ std::uint32_t Walk::material(const scene::Handle & handle) {
     }
     kernel::surface::Material out;
     std::string space;
-    const scene::Handle surface = scene_.value(handle, "surface").handleArray().front();
+    const std::optional<scene::Handle> surface = scene_.target(handle, "surface");
     // a displacement that displaces nothing says why wherever its material is used
     const material::Compiled * displacement = programs_.displacement(handle.index);
     if (displacement != nullptr && displacement->values.empty()) {
@@ -359,12 +347,12 @@ std::uint32_t Walk::material(const scene::Handle & handle) {
         for (const std::string & message : said) {
             report(message);
         }
-    } else if (surface.valid() && scene_.contains(surface)) {
-        for (const scene::Declaration & declaration : scene_.primvars(surface)) {
+    } else if (surface) {
+        for (const scene::Declaration & declaration : scene_.primvars(*surface)) {
             if (declaration.name != "Cs" || scene::floatsOf(declaration.type) != 3U) {
                 continue;
             }
-            const scene::Value & value = scene_.value(surface, "Cs");
+            const scene::Value & value = scene_.value(*surface, "Cs");
             const std::vector<float> & floats = value.floatArray();
             if (floats.size() >= 3U) {
                 out.colour = glm::vec3 { floats[0], floats[1], floats[2] };
@@ -677,7 +665,7 @@ void Walk::cutSurfaces() {
         return;
     }
     const kernel::camera::Camera camera = camera::dicingFromScene(scene_);
-    const float edgeLength = option(scene_, "edgeLength").floatArray().front();
+    const float edgeLength = scene::option(scene_, "edgeLength").floatArray().front();
     const std::map<std::uint32_t, Placement> placements = nearest(camera);
     for (const Uncut & uncut : uncut_) {
         const auto placed = placements.find(uncut.index);
@@ -971,10 +959,9 @@ const std::set<std::uint32_t> & Walk::held(std::uint32_t group) {
             continue;
         }
         for (const scene::Handle & handle : members->second) {
-            const scene::Handle prototype = scene_.value(handle, "prototype").handleArray().front();
-            if (prototype.valid() && scene_.contains(prototype) && scene_.schema().kind(prototype.kind).name == "group" &&
-                out.insert(prototype.index).second) {
-                open.push_back(prototype.index);
+            const std::optional<scene::Handle> prototype = scene_.target(handle, "prototype");
+            if (prototype && scene_.schema().kind(prototype->kind).name == "group" && out.insert(prototype->index).second) {
+                open.push_back(prototype->index);
             }
         }
     }

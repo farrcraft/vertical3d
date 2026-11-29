@@ -6,6 +6,7 @@
 #include <moya/libmoya/material/internal/Translate.h>
 
 #include <moya/libmoya/material/internal/Network.h>
+#include <moya/libmoya/material/internal/RiNames.h>
 #include <moya/libmoya/material/internal/Translation.h>
 #include <MaterialXCore/Definition.h>
 #include <MaterialXCore/Document.h>
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -27,10 +29,6 @@ constexpr const char * kOpenPbr = "ND_open_pbr_surface_surfaceshader";
 
 /** The suffix each output of a translation has after the OpenPBR input it feeds. **/
 constexpr std::string_view kOut = "_out";
-
-/** The prefix and the suffix of the name of an RI surface's definition. **/
-constexpr std::string_view kRi = "ND_ri_";
-constexpr std::string_view kRiSurface = "_surfaceshader";
 
 using Passed = Translation::Passed;
 
@@ -65,8 +63,8 @@ std::string translatorOf(const std::string & definition) {
     if (translation != nullptr) {
         return translation->translator;
     }
-    if (definition.size() > kRi.size() + kRiSurface.size() && definition.starts_with(kRi) && definition.ends_with(kRiSurface)) {
-        return definition.substr(0, definition.size() - kRiSurface.size()) + "_to_open_pbr_surface";
+    if (const std::optional<std::string> shader = riShaderOf(definition, RiRole::Surface)) {
+        return riDefinition(*shader, RiRole::Translation);
     }
     return {};
 }
