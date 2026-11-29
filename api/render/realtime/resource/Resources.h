@@ -66,6 +66,21 @@ class Resources final {
     MaterialHandle add(const Material& material);
 
     /**
+     * Stop addressing a pipeline, and destroy it once no frame can draw with it.
+     *
+     * Draw items queued before the release may name it, and are recorded into the frame
+     * Ring::recording() names. The handle goes on resolving until that frame is submitted, and
+     * resolves to nothing after. The pipeline, and its layout when it owns one, are destroyed
+     * once that frame has finished.
+     *
+     * A release that cannot be queued leaves the pipeline registered, to be destroyed with the
+     * Resources, and returns false.
+     *
+     * @return whether the handle referred to a pipeline not already released
+     **/
+    bool release(const PipelineHandle& handle) noexcept;
+
+    /**
      * Stop addressing a material.
      *
      * Draw items queued before the release may name it, and are recorded into the frame
@@ -93,7 +108,8 @@ class Resources final {
     bool release(const TextureHandle& handle);
 
     /**
-     * @return the pipeline the handle refers to, or nullptr
+     * @return the pipeline the handle refers to, or nullptr. A released pipeline resolves
+     *         until the frame its release was queued into is submitted.
      **/
     const vulkan::pipeline::Pipeline* pipeline(const PipelineHandle& handle) const;
 
@@ -107,6 +123,12 @@ class Resources final {
      * @return the texture the handle refers to, or nullptr once it is released
      **/
     const vulkan::pipeline::Texture* texture(const TextureHandle& handle) const;
+
+    /**
+     * @return how many pipelines are held. A released pipeline is counted until it is destroyed,
+     *         once the frames that may draw with it have finished.
+     **/
+    std::size_t pipelineCount() const noexcept;
 
     /**
      * @return how many textures are held. A released texture is counted until it is destroyed,
@@ -141,16 +163,18 @@ class Resources final {
      * Resources is destroyed, so each callback shares ownership of Held.
      **/
     struct Held final {
+        Registry<PipelineTag, vulkan::pipeline::Pipeline> pipelines;
         Registry<MaterialTag, Material> materials;
         Registry<TextureTag, vulkan::pipeline::Texture> textures;
         /**< each released material, and the last frame it may be recorded into **/
         std::map<MaterialHandle, uint64_t> retiringMaterials;
+        /**< each released pipeline, and the last frame it may be recorded into **/
+        std::map<PipelineHandle, uint64_t> retiringPipelines;
         std::set<TextureHandle> retiringTextures;
     };
 
     boost::shared_ptr<vulkan::device::Device> device_;
     boost::shared_ptr<vulkan::frame::Ring> ring_;
-    Registry<PipelineTag, vulkan::pipeline::Pipeline> pipelines_;
     boost::shared_ptr<Held> held_;
 };
 

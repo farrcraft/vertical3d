@@ -18,11 +18,15 @@
 #include <api/render/realtime/vulkan/pipeline/Cache.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Variants.h>
+#include <api/render/realtime/vulkan/pipeline/Pipeline.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
+#include <compare>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -153,7 +157,18 @@ class World final {
      * @param formats the attachment formats. A depth format of VK_FORMAT_UNDEFINED is for a
      *        pass without depth, and anything else is tested against.
      **/
-    resource::PipelineHandle createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend);
+    vulkan::pipeline::Pipeline createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend);
+
+    /**
+     * What tells the world quad pipelines apart: whether the pass has a depth attachment, which
+     * one with depth tests against without writing, and how a quad is put on what is there.
+     **/
+    struct Variant final {
+        bool depth = false;
+        Blend blend = Blend::Alpha;
+
+        auto operator<=>(const Variant&) const = default;
+    };
 
     boost::shared_ptr<vulkan::device::Device> device_;
     boost::shared_ptr<vulkan::pipeline::Cache> cache_;
@@ -162,10 +177,7 @@ class World final {
     boost::shared_ptr<vulkan::frame::FrameUniforms> uniforms_;
     boost::shared_ptr<resource::Textures> textures_;
 
-    resource::PipelineHandle pipeline_;               /**< for a pass with no depth attachment **/
-    resource::PipelineHandle depthPipeline_;          /**< for a pass with one, and it tests without writing **/
-    resource::PipelineHandle additivePipeline_;       /**< the same two, adding rather than blending over **/
-    resource::PipelineHandle additiveDepthPipeline_;
+    std::optional<resource::Variants<Variant>> pipelines_;
 
     boost::shared_ptr<vulkan::frame::StreamRing> stream_;  /**< what a frame's geometry is streamed through **/
 };

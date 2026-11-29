@@ -20,10 +20,13 @@
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/frame/StreamRing.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/renderer/FullScreen.h>
+#include <api/render/realtime/renderer/World.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <span>
 #include <string>
 #include <vector>
@@ -47,6 +50,10 @@ namespace {
 const VkFormat colourFormat = VK_FORMAT_R8G8B8A8_UNORM;
 const uint32_t width = 16;
 const uint32_t height = 16;
+
+const uint32_t copyFragment[] =
+#include "shaders/copy.frag.inc"
+;  // NOLINT(whitespace/semicolon)
 
 /**
  * A texture that is one flat colour, so that wherever and however it is sampled what reaches
@@ -234,6 +241,63 @@ BOOST_AUTO_TEST_CASE(a_released_handle_is_held_until_its_frame_finishes) {
     headless.context->ring()->waitIdle();
     BOOST_CHECK_EQUAL(resources->textureCount(), before);
     BOOST_CHECK(!resources->release(material));
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * A pipeline released goes on resolving until the frame queued at its release is submitted, as
+ * a material does, and is destroyed once that frame has finished. A full-screen pass releases
+ * the pipeline it built when it goes, so a second release finds nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_released_pipeline_is_held_until_its_frame_finishes) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::render::realtime::resource::Resources> resources = headless.context->resources();
+    idle(&headless);
+    const std::size_t before = resources->pipelineCount();
+
+    v3d::render::realtime::resource::PipelineHandle pipeline;
+    {
+        const v3d::render::realtime::renderer::FullScreen copying(*headless.context, {.name = "copy",
+            .fragment = std::vector<uint32_t>(std::begin(copyFragment), std::end(copyFragment)), .colour = colourFormat});
+        pipeline = copying.pipeline();
+        BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 1);
+    }
+    BOOST_CHECK(!resources->release(pipeline));
+
+    VkCommandBuffer commands = headless.context->ring()->begin();
+    BOOST_CHECK(resources->pipeline(pipeline) != nullptr);
+    headless.submit(commands);
+    BOOST_CHECK(resources->pipeline(pipeline) == nullptr);
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 1);
+
+    for (uint32_t turn = 0; turn < headless.context->ring()->framesInFlight(); turn++) {
+        idle(&headless);
+    }
+    headless.context->ring()->waitIdle();
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * A renderer releases every variant of its pipelines when it goes, so building and dropping
+ * one leaves Resources holding what it held before.
+ **/
+BOOST_AUTO_TEST_CASE(a_renderer_releases_the_pipelines_it_built) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::render::realtime::resource::Resources> resources = headless.context->resources();
+    idle(&headless);
+    const std::size_t before = resources->pipelineCount();
+
+    boost::shared_ptr<v3d::render::realtime::renderer::World> world = boost::make_shared<v3d::render::realtime::renderer::World>(
+        *headless.context, v3d::render::realtime::renderer::World::Spec{.colour = colourFormat, .depth = headless.context->depthFormat()});
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 4);
+    world.reset();
+
+    for (uint32_t turn = 0; turn <= headless.context->ring()->framesInFlight(); turn++) {
+        idle(&headless);
+    }
+    headless.context->ring()->waitIdle();
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before);
     BOOST_CHECK(headless.silent());
 }
 

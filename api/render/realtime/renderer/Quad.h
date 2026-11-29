@@ -20,12 +20,14 @@
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Variants.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -147,8 +149,7 @@ class Quad final {
     boost::shared_ptr<vulkan::frame::FrameUniforms> uniforms_;
     boost::shared_ptr<resource::Textures> textures_;
 
-    resource::PipelineHandle pipeline_;               /**< for a pass with no depth attachment **/
-    resource::PipelineHandle depthPipeline_;          /**< for a pass with one **/
+    std::optional<resource::Variants<bool>> pipelines_;  /**< keyed by whether the pass has a depth attachment **/
 
     boost::shared_ptr<vulkan::frame::StreamRing> stream_;  /**< what a frame's geometry is streamed through **/
 };

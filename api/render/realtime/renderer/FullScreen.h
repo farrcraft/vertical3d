@@ -64,6 +64,11 @@ class FullScreen final {
      **/
     FullScreen(const DeviceContext& context, const Spec& spec);
 
+    /**
+     * Release the pipeline, which is destroyed once no frame draws with it.
+     **/
+    ~FullScreen();
+
     FullScreen(const FullScreen&) = delete;
     FullScreen& operator=(const FullScreen&) = delete;
 

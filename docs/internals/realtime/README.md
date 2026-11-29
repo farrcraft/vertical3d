@@ -103,9 +103,9 @@ Background: [ADR-0003](../../adr/rendering/0003-rendering-one-engine-for-2d-and-
   except in a lit pipeline, which reads it from the scene's object buffer by instance index.
 - **Never write a barrier inline.** Use or add a function in `memory/Barriers.h`.
 - **Never destroy a GPU object a frame may still use.** Retire it through `Ring::retire()`. This
-  covers materials, textures, sets, descriptor pools, outgrown stream and readback buffers,
-  target images and the window's depth buffer. Only `Swapchain::recreate()` waits for the device
-  instead.
+  covers pipelines, materials, textures, sets, descriptor pools, outgrown stream and readback
+  buffers, target images and the window's depth buffer. Only `Swapchain::recreate()` waits for
+  the device instead.
 - **Never share one stream buffer between two submissions.** The second submission's writes land
   while the device may still be reading the first's.
 - **Write per-frame data after `Ring::waitFrame()`** and before the ring begins the frame.

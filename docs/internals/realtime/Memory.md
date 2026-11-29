@@ -232,8 +232,10 @@ is destroyed.
   a destroyed `FullScreen` lives until the frames binding it have finished.
 - `resource::Resources::release(TextureHandle)` does not release a material naming the texture;
   whoever made the material does that. `resource::Textures::release()` releases both.
-- Pipelines are built at load time and never released.
-- `resource::Resources`' destructor destroys only the pipelines. Textures and materials still
+- A released pipeline goes on resolving until the frame being recorded is submitted, as a
+  material does, and is destroyed once that frame has finished.
+- `resource::Resources`' destructor destroys the pipelines still registered, but for those a
+  release has queued, which their retirement destroys. Textures and materials still
   registered are destroyed with the registries `resource::Resources` shares with pending releases,
   once the ring has run those releases. A material's descriptor set is freed with the pool it came
   from.

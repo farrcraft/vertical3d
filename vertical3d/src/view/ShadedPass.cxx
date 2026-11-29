@@ -16,7 +16,7 @@
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/resource/Mesh.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
-#include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Variants.h>
 #include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -71,31 +71,37 @@ ShadedPass::ShadedPass(const boost::shared_ptr<v3d::render::realtime::DeviceCont
     uploader_(context->uploader()),
     ring_(context->ring()),
     nonSolid_(context->device()->nonSolidFill()) {
+    std::vector<Variant> variants;
     for (const std::size_t side : { FRONT, BACK }) {
         for (const ViewPort::Fill fill : { ViewPort::Fill::Points, ViewPort::Fill::Lines, ViewPort::Fill::Fill }) {
-            // a fill the device cannot draw is drawn filled, so its pipeline is the filled one
-            const VkPolygonMode mode = nonSolid_ ? polygon(fill) : VK_POLYGON_MODE_FILL;
-            v3d::render::realtime::vulkan::pipeline::Builder builder(device_);
-            builder.name(side == FRONT ? "editor-shaded-front" : "editor-shaded-back")
-                .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
-                .shader(VK_SHADER_STAGE_FRAGMENT_BIT, fragmentShader, sizeof(fragmentShader))
-                .vertexBinding({.binding = 0, .stride = sizeof(Vertex)})
-                .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(Vertex, position)})
-                .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(Vertex, normal)})
-                .polygon(mode)
-                // a triangle winds counter-clockwise seen from outside. The camera's projection
-                // flips y, so what reaches the rasterizer winds clockwise
-                .cull(side == FRONT ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_CLOCKWISE)
-                .depth(true, true)
-                .depthBias(true)
-                .blend(false)
-                .set(context->frameUniforms()->layout())
-                .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(Object)})
-                .colourFormat(context->colourFormat())
-                .depthFormat(context->depthFormat());
-            pipelines_[side][static_cast<std::size_t>(fill)] = context->resources()->add(builder.build(context->pipelineCache()));
+            variants.push_back({.side = side, .fill = fill});
         }
     }
+    pipelines_.emplace(context->resources(), variants, [this, &context](const Variant& variant) {
+        const std::size_t side = variant.side;
+        const ViewPort::Fill fill = variant.fill;
+        // a fill the device cannot draw is drawn filled, so its pipeline is the filled one
+        const VkPolygonMode mode = nonSolid_ ? polygon(fill) : VK_POLYGON_MODE_FILL;
+        v3d::render::realtime::vulkan::pipeline::Builder builder(device_);
+        builder.name(side == FRONT ? "editor-shaded-front" : "editor-shaded-back")
+            .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
+            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, fragmentShader, sizeof(fragmentShader))
+            .vertexBinding({.binding = 0, .stride = sizeof(Vertex)})
+            .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(Vertex, position)})
+            .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(Vertex, normal)})
+            .polygon(mode)
+            // a triangle winds counter-clockwise seen from outside. The camera's projection
+            // flips y, so what reaches the rasterizer winds clockwise
+            .cull(side == FRONT ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_CLOCKWISE)
+            .depth(true, true)
+            .depthBias(true)
+            .blend(false)
+            .set(context->frameUniforms()->layout())
+            .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(Object)})
+            .colourFormat(context->colourFormat())
+            .depthFormat(context->depthFormat());
+        return builder.build(context->pipelineCache());
+    });
 }
 
 /**
@@ -137,11 +143,11 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
         std::memcpy(draw.push.data(), &object, sizeof(object));
         draw.pushSize = sizeof(object);
         if (front) {
-            draw.pipeline = pipelines_[FRONT][static_cast<std::size_t>(display.front)];
+            draw.pipeline = pipelines_ ? pipelines_->pick({.side = FRONT, .fill = display.front}) : v3d::render::realtime::resource::PipelineHandle();
             pass->submit(draw);
         }
         if (back) {
-            draw.pipeline = pipelines_[BACK][static_cast<std::size_t>(display.back)];
+            draw.pipeline = pipelines_ ? pipelines_->pick({.side = BACK, .fill = display.back}) : v3d::render::realtime::resource::PipelineHandle();
             pass->submit(draw);
         }
     }

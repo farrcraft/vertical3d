@@ -10,15 +10,17 @@
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/resource/Mesh.h>
+#include <api/render/realtime/resource/Variants.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/Uploader.h>
 #include <vertical3d/src/scene/Scene.h>
 
-#include <array>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <utility>
 
 #include "Shading.h"
@@ -153,8 +155,18 @@ class ShadedPass final {
     boost::shared_ptr<v3d::render::realtime::vulkan::device::Device> device_;
     boost::shared_ptr<v3d::render::realtime::vulkan::memory::Uploader> uploader_;
     boost::shared_ptr<v3d::render::realtime::vulkan::frame::Ring> ring_;
-    // by side, front then back, and by fill, in the order ViewPort::Fill names them
-    std::array<std::array<v3d::render::realtime::resource::PipelineHandle, 3>, 2> pipelines_;
+    /**
+     * What tells the shaded pipelines apart: the side of a triangle, FRONT or BACK, and its
+     * fill.
+     **/
+    struct Variant final {
+        std::size_t side = FRONT;
+        ViewPort::Fill fill = ViewPort::Fill::Fill;
+
+        auto operator<=>(const Variant&) const = default;
+    };
+
+    std::optional<v3d::render::realtime::resource::Variants<Variant>> pipelines_;
     bool nonSolid_;
     std::size_t built_ = 0;
     std::map<std::pair<const v3d::brep::BRep*, Shading>, Upload> uploads_;

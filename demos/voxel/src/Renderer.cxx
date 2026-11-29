@@ -358,6 +358,13 @@ void Renderer::debug(bool status) {
 /**
  **/
 void Renderer::shutdown() {
+    // the pipeline and the material go back to Resources, which destroys them once no frame
+    // draws with them
+    const boost::shared_ptr<v3d::render::realtime::DeviceContext> context = engine_.context();
+    if (context) {
+        context->resources()->release(pipeline_);
+        context->resources()->release(material_);
+    }
     // each of these holds the device, and through it the window's surface. Released here, a
     // mesh is retired through the ring, which the window renderer drains as it shuts down
     builder_.reset();

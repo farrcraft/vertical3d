@@ -988,7 +988,7 @@ the runs, which reached 20 percent within one build.
 * **R12 and R13.** The inline barrier moves to `Barriers.h`, and `Recorder::check` refuses a
   pipeline whose formats the pass cannot attach.
 
-**State: in progress.** R5, R7, R8, R10, R12 and R13 are done. R3, R4 and R6 remain.
+**State: in progress.** R3 to R5, R7, R8, R10, R12 and R13 are done. R6 remains.
 
 R12: `memory::bufferUploaded()` is the barrier after a copy into a device-local buffer, and
 `DeviceBuffer::upload()` records it. No barrier is written outside `Barriers.h`. R13:
@@ -1014,6 +1014,14 @@ frame turn, which `StreamRing` and `FrameUniforms` each did by hand. `vulkan::fr
 buffer that doubles until it fits and retires the one it replaces, which `StreamRing` and `Lit`
 each wrote. Lit's object buffer now starts at its starting room exactly, where it started at the
 next power of two from one matrix. A new case covers a grown buffer keeping what was written.
+
+R3: `Resources::release(PipelineHandle)` retires a pipeline through the ring as a material is
+retired, and destroys the layout it owns with it. `FullScreen` releases its pipeline when it goes,
+voxel releases its own and its material as it shuts down, and the editor's shaded pass releases
+its own through a set of variants. R4: `resource::Variants<Key>` builds a renderer's pipelines from
+one function of their key, picks one by key, and releases them all when it goes. `Quad`, `Line`,
+`World` and `Lit` keep theirs in one. A new case covers a released pipeline, and another a
+renderer releasing what it built.
 
 ### Step 17 — The ui
 

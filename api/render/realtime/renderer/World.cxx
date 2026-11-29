@@ -17,6 +17,7 @@
 #include <api/render/realtime/vulkan/frame/StreamRing.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
+#include <api/render/realtime/vulkan/pipeline/Pipeline.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -76,15 +77,17 @@ World::~World() {
  **/
 void World::createPipelines(const vulkan::pipeline::Formats & formats) {
     const vulkan::pipeline::Formats flat{.colour = formats.colour};
-    pipeline_ = createPipeline("world", flat, Blend::Alpha);
-    depthPipeline_ = createPipeline("world-depth", formats, Blend::Alpha);
-    additivePipeline_ = createPipeline("world-additive", flat, Blend::Additive);
-    additiveDepthPipeline_ = createPipeline("world-additive-depth", formats, Blend::Additive);
+    const std::vector<Variant> variants{{.depth = false, .blend = Blend::Alpha}, {.depth = true, .blend = Blend::Alpha},
+        {.depth = false, .blend = Blend::Additive}, {.depth = true, .blend = Blend::Additive}};
+    pipelines_.emplace(resources_, variants, [this, &flat, &formats](const Variant& variant) {
+        const std::string name = std::string(variant.blend == Blend::Additive ? "world-additive" : "world") + (variant.depth ? "-depth" : "");
+        return createPipeline(name, variant.depth ? formats : flat, variant.blend);
+    });
 }
 
 /**
  **/
-resource::PipelineHandle World::createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend) {
+vulkan::pipeline::Pipeline World::createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend) {
     const VkFormat colour = formats.colour;
     const VkFormat depth = formats.depth;
     const bool encoded = vulkan::pipeline::encodesSrgb(colour);
@@ -123,7 +126,7 @@ resource::PipelineHandle World::createPipeline(const std::string& name, const vu
     if (depth != VK_FORMAT_UNDEFINED) {
         builder.depth(true, false).depthWriteDynamic(true).depthFormat(depth);
     }
-    return resources_->add(builder.build(cache_));
+    return builder.build(cache_);
 }
 
 /**
@@ -141,10 +144,7 @@ void World::submit(const canvas::World& canvas, frame::Pass* pass, uint16_t laye
 
     // dynamic rendering matches a pipeline to the pass's attachments, so which of the two
     // is drawn with follows from whether the pass has a depth buffer
-    resource::PipelineHandle handle = pass->depth() ? depthPipeline_ : pipeline_;
-    if (blend == Blend::Additive) {
-        handle = pass->depth() ? additiveDepthPipeline_ : additivePipeline_;
-    }
+    const resource::PipelineHandle handle = pipelines_ ? pipelines_->pick({.depth = pass->depth(), .blend = blend}) : resource::PipelineHandle();
 
     for (const canvas::World::Batch& batch : canvas.batches()) {
         if (batch.indices == 0) {

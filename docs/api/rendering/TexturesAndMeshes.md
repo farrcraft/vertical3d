@@ -192,7 +192,7 @@ resolves to nothing after that.
 | A registered mesh | `meshRegistry.release(handle)`. Its albedos go with the last entry naming them. |
 | A post pass source | `fullScreen.release(source)`, `grade.release(source)` |
 | A target registration after a resize | `textures->release(handle)`, then register again |
-| Pipelines | Never released. They live as long as the context. |
+| A pipeline you registered | `resources->release(handle)`. A renderer of the api releases its own when it goes. |
 | Your own `resource::Mesh` | Yours. Keep it alive while any draw item names it. |
 
 **Release the renderer in `release()`.** The engine calls an app's `release()` before it

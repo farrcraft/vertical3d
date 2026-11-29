@@ -76,6 +76,12 @@ FullScreen::FullScreen(const DeviceContext& context, const Spec& spec) :
 
 /**
  **/
+FullScreen::~FullScreen() {
+    resources_->release(pipeline_);
+}
+
+/**
+ **/
 resource::MaterialHandle FullScreen::source(const std::vector<resource::TextureHandle>& textures) {
     if (textures.size() != count_) {
         std::stringstream msg;

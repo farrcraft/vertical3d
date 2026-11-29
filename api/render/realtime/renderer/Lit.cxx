@@ -181,56 +181,67 @@ Lit::Lit(const DeviceContext& context, const Spec& spec) :
 void Lit::createPipelines(const Shaders& shaders, VkFormat colour, VkFormat depth, VkFormat shadow, VkFrontFace front) {
     const auto bytes = [](const std::vector<uint32_t>& code) { return code.size() * sizeof(uint32_t); };
 
+    std::vector<Variant> variants;
     for (const bool skinned : {false, true}) {
-        const std::vector<uint32_t>& meshVertex = skinned ? shaders.skinnedMesh : shaders.mesh;
-        vulkan::pipeline::Builder cel(device_);
-        cel.name(skinned ? "lit-cel-skinned" : "lit-cel")
-            .shader(VK_SHADER_STAGE_VERTEX_BIT, meshVertex.data(), bytes(meshVertex))
-            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, shaders.cel.data(), bytes(shaders.cel));
-        vertex(&cel, skinned, Reads::Surface);
-        cel.cull(VK_CULL_MODE_BACK_BIT, front)
-            .depth(true, true)
-            // a lit surface is opaque, and blending it would cost bandwidth on every fragment
-            .blend(false)
-            .colourFormat(colour)
-            .depthFormat(depth);
-        declare(&cel, uniforms_->layout(), textures_->layout(), scenes_->layout());
-        (skinned ? skinnedCel_ : cel_) = resources_->add(cel.build(cache_));
-
-        // the back of a slightly larger hull, so the front faces are the ones culled
-        const std::vector<uint32_t>& outlineVertex = skinned ? shaders.skinnedOutline : shaders.outlineVertex;
-        vulkan::pipeline::Builder outline(device_);
-        outline.name(skinned ? "lit-outline-skinned" : "lit-outline")
-            .shader(VK_SHADER_STAGE_VERTEX_BIT, outlineVertex.data(), bytes(outlineVertex))
-            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, shaders.outlineFragment.data(), bytes(shaders.outlineFragment));
-        vertex(&outline, skinned, Reads::Normal);
-        outline.cull(VK_CULL_MODE_FRONT_BIT, front)
-            .depth(true, true)
-            .blend(false)
-            .colourFormat(colour)
-            .depthFormat(depth);
-        declare(&outline, uniforms_->layout(), textures_->layout(), scenes_->layout());
-        (skinned ? skinnedOutline_ : outline_) = resources_->add(outline.build(cache_));
-
-        if (shadow == VK_FORMAT_UNDEFINED) {
-            continue;
+        variants.push_back({.stage = Stage::Cel, .skinned = skinned});
+        variants.push_back({.stage = Stage::Outline, .skinned = skinned});
+        if (shadow != VK_FORMAT_UNDEFINED) {
+            variants.push_back({.stage = Stage::Shadow, .skinned = skinned});
         }
-        // depth alone, so no fragment stage and no colour. Culled as the cel pass is, which
-        // lighting::shadowLight keeps right by winding a face the way a camera does
-        const std::vector<uint32_t>& shadowVertex = skinned ? shaders.skinnedShadow : shaders.shadow;
-        vulkan::pipeline::Builder caster(device_);
-        caster.name(skinned ? "lit-shadow-skinned" : "lit-shadow")
-            .shader(VK_SHADER_STAGE_VERTEX_BIT, shadowVertex.data(), bytes(shadowVertex));
-        vertex(&caster, skinned, Reads::Position);
-        caster.cull(VK_CULL_MODE_BACK_BIT, front)
-            .depth(true, true)
-            .depthBias(true)
-            .colourFormats({})
-            .depthFormat(shadow)
-            .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT, .offset = 0, .size = sizeof(Cascade)});
-        declare(&caster, uniforms_->layout(), textures_->layout(), scenes_->layout());
-        (skinned ? skinnedShadow_ : shadow_) = resources_->add(caster.build(cache_));
     }
+
+    pipelines_.emplace(resources_, variants, [&](const Variant& variant) {
+        const bool skinned = variant.skinned;
+        vulkan::pipeline::Builder builder(device_);
+        switch (variant.stage) {
+            case Stage::Cel: {
+                const std::vector<uint32_t>& meshVertex = skinned ? shaders.skinnedMesh : shaders.mesh;
+                builder.name(skinned ? "lit-cel-skinned" : "lit-cel")
+                    .shader(VK_SHADER_STAGE_VERTEX_BIT, meshVertex.data(), bytes(meshVertex))
+                    .shader(VK_SHADER_STAGE_FRAGMENT_BIT, shaders.cel.data(), bytes(shaders.cel));
+                vertex(&builder, skinned, Reads::Surface);
+                builder.cull(VK_CULL_MODE_BACK_BIT, front)
+                    .depth(true, true)
+                    // a lit surface is opaque, and blending it would cost bandwidth on every
+                    // fragment
+                    .blend(false)
+                    .colourFormat(colour)
+                    .depthFormat(depth);
+                break;
+            }
+            case Stage::Outline: {
+                // the back of a slightly larger hull, so the front faces are the ones culled
+                const std::vector<uint32_t>& outlineVertex = skinned ? shaders.skinnedOutline : shaders.outlineVertex;
+                builder.name(skinned ? "lit-outline-skinned" : "lit-outline")
+                    .shader(VK_SHADER_STAGE_VERTEX_BIT, outlineVertex.data(), bytes(outlineVertex))
+                    .shader(VK_SHADER_STAGE_FRAGMENT_BIT, shaders.outlineFragment.data(), bytes(shaders.outlineFragment));
+                vertex(&builder, skinned, Reads::Normal);
+                builder.cull(VK_CULL_MODE_FRONT_BIT, front)
+                    .depth(true, true)
+                    .blend(false)
+                    .colourFormat(colour)
+                    .depthFormat(depth);
+                break;
+            }
+            case Stage::Shadow: {
+                // depth alone, so no fragment stage and no colour. Culled as the cel pass is, which
+                // lighting::shadowLight keeps right by winding a face the way a camera does
+                const std::vector<uint32_t>& shadowVertex = skinned ? shaders.skinnedShadow : shaders.shadow;
+                builder.name(skinned ? "lit-shadow-skinned" : "lit-shadow")
+                    .shader(VK_SHADER_STAGE_VERTEX_BIT, shadowVertex.data(), bytes(shadowVertex));
+                vertex(&builder, skinned, Reads::Position);
+                builder.cull(VK_CULL_MODE_BACK_BIT, front)
+                    .depth(true, true)
+                    .depthBias(true)
+                    .colourFormats({})
+                    .depthFormat(shadow)
+                    .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT, .offset = 0, .size = sizeof(Cascade)});
+                break;
+            }
+        }
+        declare(&builder, uniforms_->layout(), textures_->layout(), scenes_->layout());
+        return builder.build(cache_);
+    });
 }
 
 /**
@@ -242,37 +253,37 @@ uint32_t Lit::slot(const resource::TextureHandle& texture) const {
 /**
  **/
 resource::PipelineHandle Lit::cel() const noexcept {
-    return cel_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Cel, .skinned = false}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::outline() const noexcept {
-    return outline_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Outline, .skinned = false}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::shadow() const noexcept {
-    return shadow_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Shadow, .skinned = false}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::skinnedCel() const noexcept {
-    return skinnedCel_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Cel, .skinned = true}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::skinnedOutline() const noexcept {
-    return skinnedOutline_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Outline, .skinned = true}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::skinnedShadow() const noexcept {
-    return skinnedShadow_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Shadow, .skinned = true}) : resource::PipelineHandle();
 }
 
 /**

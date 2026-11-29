@@ -58,6 +58,7 @@ v3d_add_api_library(render
 	"realtime/vulkan/pipeline/TextureArray.h" "realtime/vulkan/pipeline/TextureArray.cxx"
 	"realtime/vulkan/pipeline/Texture.h"
 	"realtime/resource/Resources.h" "realtime/resource/Resources.cxx"
+	"realtime/resource/Variants.h"
 	"realtime/vulkan/memory/Memory.h" "realtime/vulkan/memory/Memory.cxx"
 	"realtime/vulkan/memory/Allocation.h" "realtime/vulkan/memory/Allocation.cxx"
 	"realtime/vulkan/memory/Allocator.h" "realtime/vulkan/memory/Allocator.cxx"

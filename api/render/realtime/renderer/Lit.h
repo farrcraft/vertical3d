@@ -17,10 +17,12 @@
 #include <api/render/realtime/vulkan/pipeline/Cache.h>
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Variants.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 
 #include <vulkan/vulkan.h>
 
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -283,8 +285,28 @@ class Lit final {
     vulkan::memory::Buffer& reserve(Slot* slot, std::optional<vulkan::frame::Growing>* buffer, const Reservation& reservation);
 
     /**
+     * Which stage of a lit draw a pipeline is.
+     **/
+    enum class Stage : std::uint8_t {
+        Cel,
+        Outline,
+        Shadow,
+    };
+
+    /**
+     * What tells the lit pipelines apart: the stage, and whether the model is skinned.
+     **/
+    struct Variant final {
+        Stage stage = Stage::Cel;
+        bool skinned = false;
+
+        auto operator<=>(const Variant&) const = default;
+    };
+
+    /**
      * Compile the cel and outline pipelines against the colour and depth formats, and the
-     * shadow pipeline against its own depth format when there is one.
+     * shadow pipeline against its own depth format when there is one, each for a static and a
+     * skinned model.
      **/
     void createPipelines(const Shaders& shaders, VkFormat colour, VkFormat depth, VkFormat shadow, VkFrontFace front);
 
@@ -309,12 +331,7 @@ class Lit final {
      **/
     boost::shared_ptr<frame::RenderTarget> unshadowed_;
     vulkan::pipeline::Texture unshadowedTexture_;
-    resource::PipelineHandle cel_;
-    resource::PipelineHandle outline_;
-    resource::PipelineHandle shadow_;
-    resource::PipelineHandle skinnedCel_;
-    resource::PipelineHandle skinnedOutline_;
-    resource::PipelineHandle skinnedShadow_;
+    std::optional<resource::Variants<Variant>> pipelines_;
 };
 
 };  // namespace v3d::render::realtime::renderer
