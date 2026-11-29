@@ -12,18 +12,22 @@ a container unloaded mid-press is not kept alive.
 
 `press(point)`:
 
-1. Clears the focus.
-2. Offers the point to an open menu bar first, in whichever container holds it, and then to
+1. Offers the point to an open menu bar first, in whichever container holds it, and then to
    each visible container in document order, stopping at the first that takes it. Within a
    container:
    - each menu bar's `press()`, then each toolbar's `press()`
    - then `Container::pick()`
 
-   A strip is offered the point only when `accepts()` takes it and it is pickable. A strip
-   sends nothing. Its `press()` returns a `component::Taken`: whether it took the press, and
-   the button or item it chose. `chosen()` sends that item's command through `dispatch()`.
-3. On a picked component: holds it, gives it the focus through `Interface::focus()` (which
-   ignores a component that is not focusable), and calls `act()`.
+   A strip is offered the point only when `accepts()` takes it and it is pickable. The menu
+   bars and the toolbars are each offered it in the reverse of the order they are drawn, so
+   the strip drawn on top takes it. A strip sends nothing. Its `press()` returns a
+   `component::Taken`: whether it took the press, and the button or item it chose.
+   `chosen()` sends that item's command through `dispatch()`.
+2. Moves the focus once, through `Interface::focus()`: to the picked component, or to nothing
+   when a strip took the press or nothing did. `focus()` ignores a component that is not
+   focusable. The new focus is worked out before the focus moves, so a press from one text box
+   to another never passes through nothing, and text input stays on.
+3. On a picked component: holds it and calls `act()`.
 
 `act()` is a switch on the component type:
 

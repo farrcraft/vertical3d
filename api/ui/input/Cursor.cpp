@@ -116,9 +116,6 @@ bool Cursor::press(const glm::vec2& point) {
     if (!ui_) {
         return false;
     }
-    // a press moves the focus wherever it lands: onto a focusable component, and otherwise
-    // off whatever had it
-    ui_->focus(boost::shared_ptr<Component>());
     // a press puts away any tooltip, until the cursor moves again
     ui_->hovered(boost::shared_ptr<Component>());
     // an open menu bar takes every press, whichever container holds it, so a panel dropped over
@@ -132,19 +129,33 @@ bool Cursor::press(const glm::vec2& point) {
         strips(container, &bars, &toolbars);
         for (const boost::shared_ptr<component::menu::Bar>& bar : bars) {
             if (bar && bar->active()) {
+                ui_->focus(boost::shared_ptr<Component>());
                 return chosen(bar->press(point));
             }
         }
     }
     // any_of stops at the first container that takes the press, so a press never reaches
     // more than one container
-    return std::ranges::any_of(ui_->containers(),
-        [this, &point](const boost::shared_ptr<Container>& container) {
-            return container && container->visible() && press(container, point);
+    boost::shared_ptr<Component> landed;
+    const bool taken = std::ranges::any_of(ui_->containers(),
+        [this, &point, &landed](const boost::shared_ptr<Container>& container) {
+            return container && container->visible() && press(container, point, &landed);
         });
+    // the focus moves once, to where the press landed: onto a focusable component, and
+    // otherwise off whatever had it. A press from one text box to another never leaves
+    // nothing focused between them, which would end an input method's composition
+    ui_->focus(landed);
+    if (landed) {
+        if (landed->type() == component::Type::Button && usable(*landed)) {
+            boost::dynamic_pointer_cast<component::Button>(landed)->state(component::Button::STATE_PRESS);
+        }
+        act(landed, point);
+    }
+    return taken;
 }
 
-bool Cursor::press(const boost::shared_ptr<Container>& container, const glm::vec2& point) {
+bool Cursor::press(const boost::shared_ptr<Container>& container, const glm::vec2& point,
+    boost::shared_ptr<Component>* landed) {
     std::vector<boost::shared_ptr<component::menu::Bar>> bars;
     std::vector<boost::shared_ptr<component::Toolbar>> toolbars;
     strips(container, &bars, &toolbars);
@@ -165,11 +176,7 @@ bool Cursor::press(const boost::shared_ptr<Container>& container, const glm::vec
         return false;
     }
     held_ = picked;
-    ui_->focus(picked);
-    if (picked->type() == component::Type::Button && usable(*picked)) {
-        boost::dynamic_pointer_cast<component::Button>(picked)->state(component::Button::STATE_PRESS);
-    }
-    act(picked, point);
+    *landed = picked;
     return true;
 }
 
@@ -342,7 +349,9 @@ bool Cursor::chosen(const component::Taken& taken) const {
 void Cursor::strips(const boost::shared_ptr<Container>& container,
     std::vector<boost::shared_ptr<component::menu::Bar>>* bars,
     std::vector<boost::shared_ptr<component::Toolbar>>* toolbars) {
-    for (const boost::shared_ptr<Component>& component : container->components()) {
+    const std::vector<boost::shared_ptr<Component>> drawn = container->ordered();
+    for (auto it = drawn.rbegin(); it != drawn.rend(); ++it) {
+        const boost::shared_ptr<Component>& component = *it;
         if (!component || !accepts(*component) || !component->pickable()) {
             continue;
         }
