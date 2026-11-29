@@ -9,7 +9,7 @@
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -112,11 +112,11 @@ BOOST_AUTO_TEST_CASE(moya_deep_a_pixel_behind_a_card_holds_the_card_and_the_wall
     const std::vector<film::DeepSample> & behind = samplesAt(picture, kCarded, kRow);
     BOOST_TEST_REQUIRE(behind.size() == 2U);
     BOOST_TEST(behind[0].depth == kCardDepth, boost::test_tools::tolerance(1.0e-5F));
-    BOOST_TEST(behind[0].object == output::idOf("card"));
-    BOOST_TEST(behind[0].material == output::idOf("red"));
+    BOOST_TEST(behind[0].object == v3d::moya::channel::idOf("card"));
+    BOOST_TEST(behind[0].material == v3d::moya::channel::idOf("red"));
     BOOST_TEST(std::fabs(behind[0].alpha - 0.25F) < 0.1F);
     BOOST_TEST(behind[1].depth == kWallDepth, boost::test_tools::tolerance(1.0e-5F));
-    BOOST_TEST(behind[1].object == output::idOf("wall"));
+    BOOST_TEST(behind[1].object == v3d::moya::channel::idOf("wall"));
     BOOST_TEST(behind[1].alpha == 1.0F, boost::test_tools::tolerance(1.0e-6F));
     const std::vector<film::DeepSample> & wall = samplesAt(picture, kWalled, kRow);
     BOOST_TEST_REQUIRE(wall.size() == 1U);
@@ -181,9 +181,9 @@ BOOST_AUTO_TEST_CASE(moya_deep_the_file_names_its_ids_test) {
     BOOST_TEST(manifest[0].getHashScheme() == Imf::IDManifest::MURMURHASH3_32);
     BOOST_TEST(manifest.find("objectid") == 0U);
     BOOST_TEST(manifest.find("materialid") == 1U);
-    BOOST_TEST((manifest[0].find(output::idOf("wall")) != manifest[0].end()));
-    BOOST_TEST((manifest[0].find(output::idOf("card")) != manifest[0].end()));
-    BOOST_TEST((manifest[1].find(output::idOf("red")) != manifest[1].end()));
+    BOOST_TEST((manifest[0].find(v3d::moya::channel::idOf("wall")) != manifest[0].end()));
+    BOOST_TEST((manifest[0].find(v3d::moya::channel::idOf("card")) != manifest[0].end()));
+    BOOST_TEST((manifest[1].find(v3d::moya::channel::idOf("red")) != manifest[1].end()));
     std::remove(kFile);
 }
 

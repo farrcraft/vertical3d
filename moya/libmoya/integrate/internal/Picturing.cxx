@@ -24,9 +24,9 @@
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/output/Png.h>
-#include <moya/libmoya/output/Outputs.h>
 
 #include <algorithm>
 #include <chrono>
@@ -150,7 +150,7 @@ void Picturing::picture(const Sampling & sampling, std::uint64_t version, bool f
         throw std::logic_error(kUnshown);
     }
     const film::Snapshot snapshot = sampling.film().snapshot();
-    const std::vector<output::Channel> & outputs = sampling.outputs();
+    const std::vector<channel::Channel> & outputs = sampling.outputs();
     Picture out { .version = version,
         .samples = sampling.first(),
         .total = sampling.total(),
@@ -164,8 +164,8 @@ void Picturing::picture(const Sampling & sampling, std::uint64_t version, bool f
         out.denoised = output::displayed(denoised, *display_);
     }
     if (pictures_->guides) {
-        const std::optional<std::uint32_t> albedo = output::guideOf(snapshot, outputs, "albedo");
-        const std::optional<std::uint32_t> normal = output::guideOf(snapshot, outputs, "denoisingNormal");
+        const std::optional<std::uint32_t> albedo = channel::guideOf(snapshot, outputs, "albedo");
+        const std::optional<std::uint32_t> normal = channel::guideOf(snapshot, outputs, "denoisingNormal");
         if (albedo && normal) {
             out.albedo = output::displayed(snapshot, *albedo, *display_);
             out.normal = output::directions(snapshot, *normal);

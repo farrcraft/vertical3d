@@ -10,8 +10,8 @@
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
-#include <moya/libmoya/output/Channel.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Channel.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <cstddef>
@@ -42,7 +42,7 @@ class Coverage final {
     };
 
     /** The coverage of each layer the channels name. **/
-    Coverage(const glm::uvec2 & resolution, const std::vector<output::Channel> & channels, const scene::Scene & scene, const geometry::Prototypes & prototypes);
+    Coverage(const glm::uvec2 & resolution, const std::vector<channel::Channel> & channels, const scene::Scene & scene, const geometry::Prototypes & prototypes);
 
     /** Whether the render has no Cryptomatte layer, and records nothing. **/
     bool none() const;
@@ -70,7 +70,7 @@ class Coverage final {
 
  private:
     std::size_t pixels_ { 0 };
-    std::vector<output::Cryptomatte> layers_;
+    std::vector<channel::Cryptomatte> layers_;
 
     /** Each layer's ID for each index a record names, and the name it was hashed from. **/
     std::vector<std::vector<std::uint32_t>> ids_;

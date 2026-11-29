@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/internal/ExrHeader.h>
+#include <moya/libmoya/exr/Header.h>
 
-#include <moya/libmoya/output/Chromaticities.h>
+#include <moya/libmoya/exr/Chromaticities.h>
 #include <Imath/ImathVec.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfChromaticities.h>
@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-namespace v3d::moya::internal {
+namespace v3d::moya::exr {
 
 std::string componentOf(const std::string & channel, std::uint32_t component) {
     return channel + "." + kRgba.at(component);
@@ -42,19 +42,19 @@ std::optional<std::vector<std::string>> pictureChannelsOf(const Imf::Header & he
 
 std::string interopOf(const Imf::Header & header) {
     if (!Imf::hasChromaticities(header)) {
-        return output::kLinearIds[output::kRec709];
+        return exr::kLinearIds[exr::kRec709];
     }
     const Imf::Chromaticities & given = Imf::chromaticities(header);
     const float xy[4][2] = {
         { given.red.x, given.red.y }, { given.green.x, given.green.y }, { given.blue.x, given.blue.y }, { given.white.x, given.white.y },
     };
-    return output::linearIdOf(xy);
+    return exr::linearIdOf(xy);
 }
 
 void addPrimaries(Imf::Header & header, std::size_t space) {
-    const auto & xy = output::kLinearPrimaries[space];
+    const auto & xy = exr::kLinearPrimaries[space];
     Imf::addChromaticities(header, Imf::Chromaticities(Imath::V2f(xy[0][0], xy[0][1]), Imath::V2f(xy[1][0], xy[1][1]), Imath::V2f(xy[2][0], xy[2][1]),
         Imath::V2f(xy[3][0], xy[3][1])));
 }
 
-};  // namespace v3d::moya::internal
+};  // namespace v3d::moya::exr

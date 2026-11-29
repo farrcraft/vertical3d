@@ -11,9 +11,9 @@
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/kernel/integrate/FirstHit.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 #include <moya/libmoya/output/Output.h>
-#include <moya/libmoya/output/Raw.h>
+#include <moya/libmoya/channel/Raw.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <cstdint>
@@ -27,41 +27,6 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::output {
-
-/**
- * Every channel a scene's outputs name, each once, in the order the outputs name them. A channel
- * no output names is not rendered. A render that denoises anything ends with the albedo and the
- * normal that guide it, kDenoiseAlbedo and kDenoiseNormal, unless the scene names its own.
- *
- * A channel's filter names its combine: `mean`, `sum`, `closest`, `min` or `max`. Its
- * default is its raw value's, as kRaws gives it, and the mean for a channel of no raw value.
- **/
-std::vector<Channel> channelsOf(const scene::Scene & scene);
-
-/**
- * The film channels of channelsOf(), the channels a film is made with. A Cryptomatte layer is the
- * channels of its ranks, and a denoised channel is followed by its denoised copy, of three
- * components. A render that denoises its beauty ends with the denoised beauty's channel.
- **/
-std::vector<film::Channel> filmChannelsOf(const scene::Scene & scene);
-
-/** What a denoised copy's name adds to the name of the channel it copies, or to the beauty's. **/
-inline constexpr std::string_view kDenoised = "_denoised";
-
-/**
- * Where the first float of a raw channel of three components that reads a value sits in a pixel
- * of a snapshot, as film::Snapshot::offset() gives it.
- *
- * @param reading a raw channel's source name, such as `albedo` or `denoisingNormal`
- * @return the offset, or none when the channels hold no such channel
- **/
-std::optional<std::uint32_t> guideOf(const film::Snapshot & snapshot, const std::vector<Channel> & channels, const std::string & reading);
-
-/** Whether the scene's options ask for the beauty denoised. **/
-bool denoisesBeauty(const scene::Scene & scene);
-
-/** The name of a channel's denoised copy. **/
-std::string denoisedOf(const std::string & channel);
 
 /**
  * The scene's outputs, in the order the scene holds them. An EXR output of a render that denoises

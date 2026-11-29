@@ -14,9 +14,9 @@
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Filter.h>
-#include <moya/libmoya/internal/ExrBase.h>
-#include <moya/libmoya/internal/ExrHeader.h>
-#include <moya/libmoya/output/Chromaticities.h>
+#include <moya/libmoya/exr/Base.h>
+#include <moya/libmoya/exr/Header.h>
+#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/texture/Level.h>
 #include <moya/libmoya/texture/internal/Picture.h>
 #include <moya/libmoya/texture/internal/Taps.h>
@@ -75,7 +75,7 @@ std::expected<internal::Picture, v3d::type::Failure> exrPictureOf(const std::str
     Imf::InputFile file(path.c_str());
     const Imf::Header & header = file.header();
     const Imf::ChannelList & list = header.channels();
-    const std::optional<std::vector<std::string>> found = moya::internal::pictureChannelsOf(header);
+    const std::optional<std::vector<std::string>> found = exr::pictureChannelsOf(header);
     if (!found) {
         return v3d::type::fail(path + " holds neither R, G and B nor Y");
     }
@@ -84,14 +84,14 @@ std::expected<internal::Picture, v3d::type::Failure> exrPictureOf(const std::str
     internal::Picture out;
     out.exr = true;
     out.channels = static_cast<std::uint32_t>(names.size());
-    out.interopId = moya::internal::interopOf(header);
+    out.interopId = exr::interopOf(header);
     const Imath::Box2i & window = header.dataWindow();
     out.level.width = static_cast<std::uint32_t>(window.max.x - window.min.x + 1);
     out.level.height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1);
     out.level.values.assign(static_cast<std::size_t>(out.level.width) * out.level.height * out.channels, 0.0F);
 
     const std::size_t across = sizeof(float) * out.channels;
-    char * const base = moya::internal::based(reinterpret_cast<char *>(out.level.values.data()), window, across, across * out.level.width);
+    char * const base = exr::based(reinterpret_cast<char *>(out.level.values.data()), window, across, across * out.level.width);
     Imf::FrameBuffer buffer;
     for (std::size_t i = 0; i < names.size(); ++i) {
         // a channel the file lacks is filled with zero
@@ -153,7 +153,7 @@ std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture &
     std::string id = picture.exr ? picture.interopId : std::string(kSrgb);
     if (id.empty()) {
         logger->get()->warn("the image {} has chromaticities of no space moya knows, so it is read as linear Rec. 709", path);
-        id = output::kLinearIds[output::kRec709];
+        id = exr::kLinearIds[exr::kRec709];
     }
     std::string space = config.spaceOf(id);
     if (space.empty()) {
@@ -279,8 +279,8 @@ Level reduced(const Level & above, std::uint32_t channels, const Making & making
 
 /** The names of a texture's channels: R, G, B and A, or a data texture's Y, or Y and A. **/
 std::vector<std::string> channelNames(std::uint32_t channels) {
-    using moya::internal::kGrey;
-    using moya::internal::kRgba;
+    using exr::kGrey;
+    using exr::kRgba;
     switch (channels) {
     case 1U:
         return { kGrey };
@@ -305,7 +305,7 @@ void write(const std::string & path, const std::vector<Level> & levels, std::uin
     }
     header.insert("wrapmodes", Imf::StringAttribute(wrapName(making.swrap) + "," + wrapName(making.twrap)));
     if (colour) {
-        moya::internal::addPrimaries(header, output::kAp1);
+        exr::addPrimaries(header, exr::kAp1);
     }
 
     Imf::TiledOutputFile file(path.c_str(), header);

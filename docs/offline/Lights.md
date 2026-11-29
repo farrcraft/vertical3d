@@ -165,7 +165,7 @@ how it is made, what it emits and its power. A light sample draws it as
 ## Images
 
 A rect light's `texture` and a dome light's are EXR files. `light::internal::Textures` reads each
-path once, through `output::readExr()`, and holds the images in a device's memory whole, as
+path once, through `exr::readImage()`, and holds the images in a device's memory whole, as
 `kernel::light::Image`s.
 
 - **An image is read as floats**: its R, G and B channels, or its Y as grey. A channel it lacks is

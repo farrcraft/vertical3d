@@ -13,8 +13,8 @@
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
-#include <moya/libmoya/output/Channel.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Channel.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <algorithm>
@@ -30,16 +30,16 @@
 
 namespace v3d::moya::integrate::internal {
 
-Coverage::Coverage(const glm::uvec2 & resolution, const std::vector<output::Channel> & channels, const scene::Scene & scene,
+Coverage::Coverage(const glm::uvec2 & resolution, const std::vector<channel::Channel> & channels, const scene::Scene & scene,
     const geometry::Prototypes & prototypes) :
     pixels_(static_cast<std::size_t>(resolution.x) * resolution.y) {
-    for (const output::Channel & channel : channels) {
-        if (const std::optional<output::Cryptomatte> layer = output::cryptomatteOf(channel)) {
+    for (const channel::Channel & channel : channels) {
+        if (const std::optional<channel::Cryptomatte> layer = channel::cryptomatteOf(channel)) {
             layers_.push_back(*layer);
             names_.push_back(namesOf(layer->names, scene, prototypes));
             std::vector<std::uint32_t> & ids = ids_.emplace_back();
             for (const std::string & name : names_.back()) {
-                ids.push_back(name.empty() ? kernel::integrate::kUncovered : output::idOf(name));
+                ids.push_back(name.empty() ? kernel::integrate::kUncovered : channel::idOf(name));
             }
         }
     }
@@ -64,9 +64,9 @@ void Coverage::add(const std::vector<kernel::integrate::Covered> & records, std:
             whole_[pixel] += record.weight;
             for (std::size_t layer = 0; layer < layers_.size(); ++layer) {
                 std::uint32_t index = record.object;
-                if (layers_[layer].names == output::Cryptomatte::Names::Asset) {
+                if (layers_[layer].names == channel::Cryptomatte::Names::Asset) {
                     index = record.asset;
-                } else if (layers_[layer].names == output::Cryptomatte::Names::Material) {
+                } else if (layers_[layer].names == channel::Cryptomatte::Names::Material) {
                     index = record.material;
                 }
                 if (index >= ids_[layer].size() || ids_[layer][index] == kernel::integrate::kUncovered) {
@@ -91,12 +91,12 @@ void Coverage::rank(std::size_t layer, std::size_t pixel, const std::vector<std:
         return left.weight != right.weight ? left.weight > right.weight : left.id < right.id;
     });
     for (std::uint32_t at = 0; at < layers_[layer].ranks; ++at) {
-        const std::size_t first = (pixel * snapshot.stride) + offsets[at / output::kRanksPerChannel] + (std::size_t { 2 } * (at % output::kRanksPerChannel));
+        const std::size_t first = (pixel * snapshot.stride) + offsets[at / channel::kRanksPerChannel] + (std::size_t { 2 } * (at % channel::kRanksPerChannel));
         float * const out = &snapshot.values[first];
         out[0] = 0.0F;
         out[1] = 0.0F;
         if (at < ranked.size() && whole_[pixel] != 0.0) {
-            out[0] = output::floatOf(ranked[at].id);
+            out[0] = channel::floatOf(ranked[at].id);
             out[1] = static_cast<float>(ranked[at].weight / whole_[pixel]);
         }
     }
@@ -104,7 +104,7 @@ void Coverage::rank(std::size_t layer, std::size_t pixel, const std::vector<std:
 
 void Coverage::into(film::Snapshot & snapshot) const {
     for (std::size_t layer = 0; layer < layers_.size(); ++layer) {
-        const std::vector<std::string> channels = output::rankChannelsOf(layers_[layer]);
+        const std::vector<std::string> channels = channel::rankChannelsOf(layers_[layer]);
         std::vector<std::uint32_t> offsets;
         offsets.reserve(channels.size());
         for (const std::string & channel : channels) {
@@ -123,7 +123,7 @@ void Coverage::into(film::Snapshot & snapshot) const {
                 named.push_back(names_[layer][i]);
             }
         }
-        snapshot.manifests[layers_[layer].name] = output::manifestOf(named);
+        snapshot.manifests[layers_[layer].name] = channel::manifestOf(named);
     }
 }
 

@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <string>
 
-namespace v3d::moya::output {
+namespace v3d::moya::channel {
 
 /** What a channel collects, as UsdRender's RenderVar names its sourceType. **/
 enum class Source : std::uint8_t {
@@ -35,4 +35,4 @@ struct Channel {
     bool denoised { false };
 };
 
-};  // namespace v3d::moya::output
+};  // namespace v3d::moya::channel

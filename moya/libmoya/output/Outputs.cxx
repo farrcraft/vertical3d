@@ -7,19 +7,18 @@
 
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/kernel/film/Combine.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 #include <moya/libmoya/output/Exr.h>
 #include <moya/libmoya/output/ExrPart.h>
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Png.h>
-#include <moya/libmoya/output/Raw.h>
 #include <moya/libmoya/scene/Handle.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/output/DeepExr.h>
 #include <moya/libmoya/output/ExrMetadata.h>
 #include <moya/libmoya/scene/Kinds.h>
@@ -43,32 +42,6 @@
 namespace v3d::moya::output {
 
 namespace {
-
-const std::string & stringOf(const scene::Scene & scene, const scene::Handle & object, const std::string & parameter) {
-    return scene.value(object, parameter).stringArray().front();
-}
-
-Source sourceNamed(const std::string & name) {
-    if (name == "primvar") {
-        return Source::Primvar;
-    }
-    if (name == "lpe") {
-        return Source::Lpe;
-    }
-    return Source::Raw;
-}
-
-/** A channel's combine, by its filter, or by its source when the filter is the default. **/
-kernel::film::Combine combineOf(const std::string & filter, Source source, const std::string & sourceName) {
-    const std::map<std::string, kernel::film::Combine> named { { "mean", kernel::film::Combine::Mean }, { "sum", kernel::film::Combine::Sum },
-        { "closest", kernel::film::Combine::Closest }, { "min", kernel::film::Combine::Least }, { "max", kernel::film::Combine::Most } };
-    const auto found = named.find(filter);
-    if (found != named.end()) {
-        return found->second;
-    }
-    const Raw * raw = source == Source::Raw ? rawNamed(sourceName) : nullptr;
-    return raw != nullptr ? raw->combine : kernel::film::Combine::Mean;
-}
 
 Format formatNamed(const std::string & name) {
     if (name == "deepexr") {
@@ -96,23 +69,23 @@ Compression compressionNamed(const std::string & name) {
 std::vector<Output> declaredOf(const scene::Scene & scene) {
     std::vector<Output> outputs;
     for (const scene::Handle & made : scene.objects("output")) {
-        Output output { .file = stringOf(scene, made, "file"),
-            .format = formatNamed(stringOf(scene, made, "format")),
+        Output output { .file = scene.value(made, "file").stringArray().front(),
+            .format = formatNamed(scene.value(made, "format").stringArray().front()),
             .channels = {},
-            .precision = stringOf(scene, made, "precision") == "float" ? Precision::Float : Precision::Half,
-            .compression = compressionNamed(stringOf(scene, made, "compression")) };
-        const std::vector<Channel> every = channelsOf(scene);
+            .precision = scene.value(made, "precision").stringArray().front() == "float" ? Precision::Float : Precision::Half,
+            .compression = compressionNamed(scene.value(made, "compression").stringArray().front()) };
+        const std::vector<channel::Channel> every = channel::channelsOf(scene);
         for (const scene::Handle & channel : scene.targets(made, "channels")) {
-            const auto named = std::find_if(every.begin(), every.end(), [&](const Channel & held) { return held.film.name == scene.name(channel); });
-            const std::optional<Cryptomatte> layer = named == every.end() ? std::nullopt : cryptomatteOf(*named);
+            const auto named = std::find_if(every.begin(), every.end(), [&](const channel::Channel & held) { return held.film.name == scene.name(channel); });
+            const std::optional<channel::Cryptomatte> layer = named == every.end() ? std::nullopt : channel::cryptomatteOf(*named);
             if (!layer) {
                 output.channels.push_back(scene.name(channel));
                 if (named != every.end() && named->denoised) {
-                    output.channels.push_back(denoisedOf(named->film.name));
+                    output.channels.push_back(channel::denoisedOf(named->film.name));
                 }
                 continue;
             }
-            const std::vector<std::string> ranked = rankChannelsOf(*layer);
+            const std::vector<std::string> ranked = channel::rankChannelsOf(*layer);
             output.channels.insert(output.channels.end(), ranked.begin(), ranked.end());
             output.floats.insert(output.floats.end(), ranked.begin(), ranked.end());
             output.cryptomattes.push_back(layer->name);
@@ -130,12 +103,12 @@ std::vector<Output> declaredOf(const scene::Scene & scene) {
 
 // an EXR output of a render that denoises its beauty starts with the denoised beauty
 std::vector<Output> withDenoised(const scene::Scene & scene, std::vector<Output> outputs) {
-    if (!denoisesBeauty(scene)) {
+    if (!channel::denoisesBeauty(scene)) {
         return outputs;
     }
     for (Output & output : outputs) {
         if (output.format == Format::Exr) {
-            output.channels.insert(output.channels.begin(), denoisedOf(std::string(kBeauty)));
+            output.channels.insert(output.channels.begin(), channel::denoisedOf(std::string(channel::kBeauty)));
         }
     }
     return outputs;
@@ -143,87 +116,9 @@ std::vector<Output> withDenoised(const scene::Scene & scene, std::vector<Output>
 
 };  // namespace
 
-std::vector<Channel> channelsOf(const scene::Scene & scene) {
-    std::vector<Channel> channels;
-    std::vector<scene::Handle> seen;
-    for (const scene::Handle & output : scene.objects("output")) {
-        for (const scene::Handle & channel : scene.targets(output, "channels")) {
-            const auto same = [&channel](const scene::Handle & held) {
-                return held == channel;
-            };
-            if (std::any_of(seen.begin(), seen.end(), same)) {
-                continue;
-            }
-            seen.push_back(channel);
-            const Source source = sourceNamed(stringOf(scene, channel, "sourceType"));
-            const std::string sourceName = stringOf(scene, channel, "sourceName");
-            channels.push_back(Channel { .film = { .name = scene.name(channel),
-                                             .components = static_cast<std::uint32_t>(scene.value(channel, "components").integerArray().front()),
-                                             .combine = combineOf(stringOf(scene, channel, "filter"), source, sourceName) },
-                .source = source,
-                .sourceName = sourceName,
-                .ranks = static_cast<std::uint32_t>(std::max(scene.value(channel, "ranks").integerArray().front(), 1)),
-                .denoised = scene.value(channel, "denoise").integerArray().front() != 0 });
-        }
-    }
-    const bool denoising = denoisesBeauty(scene) || std::any_of(channels.begin(), channels.end(), [](const Channel & each) { return each.denoised; });
-    for (const Raw & raw : kRaws) {
-        if (raw.guide.empty()) {
-            continue;
-        }
-        const bool held = std::any_of(channels.begin(), channels.end(), [&](const Channel & each) {
-            return each.source == Source::Raw && each.sourceName == raw.name && each.film.components == raw.components;
-        });
-        if (denoising && !held) {
-            channels.push_back(Channel { .film = { .name = std::string(raw.guide), .components = raw.components, .combine = raw.combine },
-                .source = Source::Raw,
-                .sourceName = std::string(raw.name) });
-        }
-    }
-    return channels;
-}
-
-std::optional<std::uint32_t> guideOf(const film::Snapshot & snapshot, const std::vector<Channel> & channels, const std::string & reading) {
-    for (const Channel & channel : channels) {
-        if (channel.source == Source::Raw && channel.sourceName == reading && channel.film.components == 3U) {
-            return snapshot.offset(channel.film.name);
-        }
-    }
-    return std::nullopt;
-}
-
-bool denoisesBeauty(const scene::Scene & scene) {
-    return scene::option(scene, "denoise").integerArray().front() != 0;
-}
-
-std::string denoisedOf(const std::string & channel) {
-    return channel + std::string(kDenoised);
-}
-
-std::vector<film::Channel> filmChannelsOf(const scene::Scene & scene) {
-    std::vector<film::Channel> film;
-    for (const Channel & channel : channelsOf(scene)) {
-        const std::optional<Cryptomatte> layer = cryptomatteOf(channel);
-        if (!layer) {
-            film.push_back(channel.film);
-            if (channel.denoised) {
-                film.push_back(film::Channel { .name = denoisedOf(channel.film.name), .components = 3U, .combine = kernel::film::Combine::Sum });
-            }
-            continue;
-        }
-        for (const std::string & ranked : rankChannelsOf(*layer)) {
-            film.push_back(film::Channel { .name = ranked, .components = 2U * kRanksPerChannel, .combine = kernel::film::Combine::Sum });
-        }
-    }
-    if (denoisesBeauty(scene)) {
-        film.push_back(film::Channel { .name = denoisedOf(std::string(kBeauty)), .components = 3U, .combine = kernel::film::Combine::Sum });
-    }
-    return film;
-}
-
 film::Snapshot composited(const film::Snapshot & snapshot, const glm::vec3 & background) {
     film::Snapshot out = snapshot;
-    const std::string denoised = denoisedOf(std::string(kBeauty));
+    const std::string denoised = channel::denoisedOf(std::string(channel::kBeauty));
     const bool cleaned = std::any_of(out.channels.begin(), out.channels.end(), [&denoised](const film::Channel & channel) { return channel.name == denoised; });
     const std::uint32_t cleanAt = cleaned ? out.offset(denoised) : 0U;
     const std::size_t pixels = static_cast<std::size_t>(out.resolution.x) * out.resolution.y;
@@ -286,11 +181,11 @@ std::expected<void, v3d::type::Failure> write(const Output & output, const film:
     }
     switch (output.format) {
     case Format::Exr: {
-        ExrPart part { .name = "", .outputs = { std::string(kBeauty) }, .precision = output.precision, .compression = output.compression, .floats = output.floats };
+        ExrPart part { .name = "", .outputs = { std::string(channel::kBeauty) }, .precision = output.precision, .compression = output.compression, .floats = output.floats };
         part.outputs.insert(part.outputs.end(), output.channels.begin(), output.channels.end());
         ExrMetadata metadata;
         for (const std::string & layer : output.cryptomattes) {
-            const std::string prefix = "cryptomatte/" + keyOf(layer) + "/";
+            const std::string prefix = "cryptomatte/" + channel::keyOf(layer) + "/";
             const auto manifest = written.manifests.find(layer);
             metadata.strings.emplace_back(prefix + "name", layer);
             metadata.strings.emplace_back(prefix + "hash", "MurmurHash3_32");

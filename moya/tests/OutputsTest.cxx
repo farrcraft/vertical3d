@@ -8,9 +8,9 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
-#include <moya/libmoya/output/Channel.h>
-#include <moya/libmoya/output/Exr.h>
-#include <moya/libmoya/output/ExrImage.h>
+#include <moya/libmoya/channel/Channel.h>
+#include <moya/libmoya/channel/Channels.h>
+#include <moya/libmoya/exr/Image.h>
 #include <moya/libmoya/output/ExrPart.h>
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Outputs.h>
@@ -103,22 +103,22 @@ BOOST_AUTO_TEST_CASE(moya_outputs_an_option_the_options_do_not_declare_is_out_of
     scene::Schema bare;
     bare.add(scene::Kind { .name = "options" });
     const scene::Scene made(bare);
-    BOOST_CHECK_THROW(std::ignore = v3d::moya::output::denoisesBeauty(made), std::out_of_range);
+    BOOST_CHECK_THROW(std::ignore = v3d::moya::channel::denoisesBeauty(made), std::out_of_range);
     BOOST_CHECK_THROW(std::ignore = v3d::moya::texture::optionsOf(made), std::out_of_range);
 }
 
 BOOST_AUTO_TEST_CASE(moya_outputs_each_channel_an_output_names_is_rendered_once_test) {
     const Outputs outputs;
-    const std::vector<output::Channel> channels = output::channelsOf(outputs.made);
+    const std::vector<v3d::moya::channel::Channel> channels = v3d::moya::channel::channelsOf(outputs.made);
     BOOST_TEST_REQUIRE(channels.size() == 3U);
     BOOST_TEST(channels[0].film.name == "albedo");
     BOOST_TEST(channels[0].film.components == 3U);
-    BOOST_TEST((channels[0].source == output::Source::Raw));
+    BOOST_TEST((channels[0].source == v3d::moya::channel::Source::Raw));
     BOOST_TEST(channels[1].film.name == "depth");
     BOOST_TEST(channels[1].film.components == 1U);
     BOOST_TEST(channels[1].sourceName == "z");
     BOOST_TEST(channels[2].film.name == "diffuse");
-    BOOST_TEST((channels[2].source == output::Source::Lpe));
+    BOOST_TEST((channels[2].source == v3d::moya::channel::Source::Lpe));
     BOOST_TEST(channels[2].sourceName == "C<RD>L");
 }
 
@@ -128,7 +128,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_a_channel_no_output_names_is_left_out_test) {
     made.create("channel", "alone");
     made.commit();
     made.apply();
-    BOOST_TEST(output::channelsOf(made).empty());
+    BOOST_TEST(v3d::moya::channel::channelsOf(made).empty());
 }
 
 BOOST_AUTO_TEST_CASE(moya_outputs_a_removed_channel_is_no_longer_named_test) {
@@ -136,7 +136,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_a_removed_channel_is_no_longer_named_test) {
     outputs.made.remove(*outputs.made.find("channel", "depth"));
     outputs.made.commit();
     outputs.made.apply();
-    const std::vector<output::Channel> channels = output::channelsOf(outputs.made);
+    const std::vector<v3d::moya::channel::Channel> channels = v3d::moya::channel::channelsOf(outputs.made);
     BOOST_TEST_REQUIRE(channels.size() == 2U);
     BOOST_TEST(channels[0].film.name == "albedo");
     BOOST_TEST(channels[1].film.name == "diffuse");
@@ -177,7 +177,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_a_file_given_replaces_the_first_outputs_test) 
     made.set(picture, "format", scene::Value::string("png"));
     made.commit();
     made.apply();
-    const std::string denoised = output::denoisedOf(std::string(output::kBeauty));
+    const std::string denoised = v3d::moya::channel::denoisedOf(std::string(v3d::moya::channel::kBeauty));
 
     const std::vector<output::Output> exr = output::outputsWritten(made, "given.exr", "fallback.exr");
     BOOST_TEST_REQUIRE(exr.size() == 1U);
@@ -305,7 +305,7 @@ BOOST_AUTO_TEST_CASE(moya_outputs_an_output_writes_over_the_options_background_t
     const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_moya_outputs_background.exr";
     second.file = file.string();
     BOOST_TEST_REQUIRE(output::write(second, picture, colour::Config(), {}).has_value());
-    const output::ExrImage image = output::readExr(file.string()).value();
+    const v3d::moya::exr::Image image = v3d::moya::exr::readImage(file.string()).value();
     boost::filesystem::remove(file);
     // the scene is empty and unlit, so every pixel is the background
     BOOST_TEST_REQUIRE(image.texels.size() == static_cast<std::size_t>(kSide) * kSide);

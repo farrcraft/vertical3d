@@ -11,7 +11,7 @@
 #include <moya/libmoya/film/Film.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/integrate/FirstHit.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 
 #include <string>
 #include <vector>
@@ -24,7 +24,7 @@ namespace v3d::moya::integrate::internal {
  * The channels the path tracer fills at each camera ray's first hit, in a device's memory. The
  * device outlives them.
  *
- * A raw channel fills when output::kRaws holds its source name and its components are the raw
+ * A raw channel fills when channel::kRaws holds its source name and its components are the raw
  * value's. A primvar channel fills from the primvar
  * of its source name, which the gather reads for it. A channel of a light path expression is
  * LightPaths', a Cryptomatte layer is Coverage's, and each other channel is reported, and holds
@@ -36,7 +36,7 @@ class FirstHits final {
      * @param primvarNames the name of each primvar shading reads, by its number, as
      *        geometry::Prototypes gives them
      **/
-    FirstHits(device::Device & device, const std::vector<output::Channel> & channels, const film::Film & film,
+    FirstHits(device::Device & device, const std::vector<channel::Channel> & channels, const film::Film & film,
         const std::vector<std::string> & primvarNames, const boost::shared_ptr<log::Logger> & logger);
 
     /** The channels the path tracer fills at the first hit, as it takes them. **/

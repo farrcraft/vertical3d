@@ -13,7 +13,7 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/integrate/internal/Names.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <algorithm>
@@ -35,7 +35,7 @@ std::vector<std::uint32_t> idsOf(const std::vector<std::string> & names) {
     std::vector<std::uint32_t> out;
     out.reserve(names.size());
     for (const std::string & name : names) {
-        out.push_back(name.empty() ? 0U : output::idOf(name));
+        out.push_back(name.empty() ? 0U : channel::idOf(name));
     }
     return out;
 }
@@ -60,8 +60,8 @@ Deep::Deep(const glm::uvec2 & resolution, bool wanted, float tolerance, const sc
     if (!wanted_) {
         return;
     }
-    objectNames_ = namesOf(output::Cryptomatte::Names::Object, scene, prototypes);
-    materialNames_ = namesOf(output::Cryptomatte::Names::Material, scene, prototypes);
+    objectNames_ = namesOf(channel::Cryptomatte::Names::Object, scene, prototypes);
+    materialNames_ = namesOf(channel::Cryptomatte::Names::Material, scene, prototypes);
     objects_ = idsOf(objectNames_);
     materials_ = idsOf(materialNames_);
     lists_.resize(pixels_);

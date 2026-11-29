@@ -3,11 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/output/ExrImage.h>
+#include <moya/libmoya/exr/Image.h>
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/internal/ExrBase.h>
-#include <moya/libmoya/internal/ExrHeader.h>
+#include <moya/libmoya/exr/Base.h>
+#include <moya/libmoya/exr/Header.h>
 #include <Imath/ImathBox.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfChromaticities.h>
@@ -28,28 +28,28 @@
 
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::output {
+namespace v3d::moya::exr {
 
 namespace {
 
-/** An EXR file's image, read as readExr() says. It throws what OpenEXR throws. **/
-ExrImage imageOf(const std::string & path) {
+/** An EXR file's image, read as readImage() says. It throws what OpenEXR throws. **/
+Image imageOf(const std::string & path) {
     Imf::InputFile file(path.c_str());
     const Imf::Header & header = file.header();
     const Imath::Box2i & window = header.dataWindow();
-    ExrImage out;
+    Image out;
     out.width = static_cast<std::uint32_t>(window.max.x - window.min.x + 1);
     out.height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1);
-    out.interopId = moya::internal::interopOf(header);
+    out.interopId = exr::interopOf(header);
     out.cube = Imf::hasEnvmap(header) && Imf::envmap(header) == Imf::ENVMAP_CUBE;
     out.texels.assign(static_cast<std::size_t>(out.width) * out.height, glm::vec3 { 0.0F });
-    char * const base = moya::internal::based(reinterpret_cast<char *>(out.texels.data()), window, sizeof(glm::vec3), sizeof(glm::vec3) * out.width);
-    const std::optional<std::vector<std::string>> held = moya::internal::pictureChannelsOf(header);
-    const bool grey = held && held->front() == moya::internal::kGrey;
+    char * const base = exr::based(reinterpret_cast<char *>(out.texels.data()), window, sizeof(glm::vec3), sizeof(glm::vec3) * out.width);
+    const std::optional<std::vector<std::string>> held = exr::pictureChannelsOf(header);
+    const bool grey = held && held->front() == exr::kGrey;
     Imf::FrameBuffer buffer;
     // a channel the file lacks is filled with zero, and a grey file's Y is read as red alone
     for (std::size_t component = 0; component < (grey ? 1U : 3U); ++component) {
-        buffer.insert(grey ? moya::internal::kGrey : moya::internal::kRgba.at(component),
+        buffer.insert(grey ? exr::kGrey : exr::kRgba.at(component),
             Imf::Slice(Imf::FLOAT, base + (component * sizeof(float)), sizeof(glm::vec3), sizeof(glm::vec3) * out.width, 1, 1, 0.0));
     }
     file.setFrameBuffer(buffer);
@@ -64,7 +64,7 @@ ExrImage imageOf(const std::string & path) {
 
 };  // namespace
 
-std::expected<ExrImage, v3d::type::Failure> readExr(const std::string & path) {
+std::expected<Image, v3d::type::Failure> readImage(const std::string & path) {
     try {
         return imageOf(path);
     } catch (const std::exception & error) {
@@ -72,4 +72,4 @@ std::expected<ExrImage, v3d::type::Failure> readExr(const std::string & path) {
     }
 }
 
-};  // namespace v3d::moya::output
+};  // namespace v3d::moya::exr

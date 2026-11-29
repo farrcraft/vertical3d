@@ -4,13 +4,14 @@
  */
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/output/Checkpoint.h>
 #include <moya/libmoya/output/Exr.h>
-#include <moya/libmoya/output/ExrImage.h>
+#include <moya/libmoya/exr/Image.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -110,7 +111,7 @@ BOOST_AUTO_TEST_CASE(moya_checkpoint_opens_as_a_picture_test) {
     const std::string path = sandbox.file("render.checkpoint.exr");
     const film::State written = stateOf();
     BOOST_TEST_REQUIRE(output::writeCheckpoint(path, written, kFingerprint).has_value());
-    const output::ExrImage image = output::readExr(path).value();
+    const v3d::moya::exr::Image image = v3d::moya::exr::readImage(path).value();
     BOOST_TEST(image.width == 3U);
     BOOST_TEST(image.height == 2U);
     BOOST_TEST(image.texels[4].x == written.sums[std::size_t { 4 } * written.stored]);
@@ -150,7 +151,7 @@ BOOST_AUTO_TEST_CASE(moya_checkpoint_refuses_what_it_cannot_resume_test) {
     const std::string picture = sandbox.file("render.exr");
     const film::Snapshot snapshot { .resolution = { 1, 1 }, .passes = 1, .stride = 4, .channels = {}, .offsets = {},
         .values = { 1.0F, 1.0F, 1.0F, 1.0F }, .errors = { 0.0F }, .samples = { 1U } };
-    BOOST_TEST_REQUIRE(output::writeExr(picture, snapshot, { { .name = "", .outputs = { std::string(output::kBeauty) } } }, {}).has_value());
+    BOOST_TEST_REQUIRE(output::writeExr(picture, snapshot, { { .name = "", .outputs = { std::string(v3d::moya::channel::kBeauty) } } }, {}).has_value());
     BOOST_TEST(refusedFor(output::readCheckpoint(picture, {}, kFingerprint), "is not a checkpoint"));
 }
 

@@ -7,7 +7,7 @@
 
 #include <api/log/Logger.h>
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 
 #include <vector>
 
@@ -38,14 +38,14 @@ class Denoiser final {
      *
      * @param channels the channels the snapshot's film was made from, the guides among them
      **/
-    void into(film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool beauty);
+    void into(film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool beauty);
 
     /**
      * A snapshot's beauty denoised, three floats a pixel, row by row from the top left. A preview
      * is filtered at OIDN's fast quality from the guides as they are. Any other is filtered as
      * into() filters the beauty, and holds the same bytes.
      **/
-    std::vector<float> beauty(const film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool preview);
+    std::vector<float> beauty(const film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool preview);
 
  private:
     /** OIDN's device, made on the first call. **/

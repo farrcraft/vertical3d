@@ -23,7 +23,7 @@ struct Picture {
     /** Whether it was an EXR file, whose chromaticities name its space. **/
     bool exr { false };
 
-    /** An EXR file's linear space, as output::linearIdOf() gives it. **/
+    /** An EXR file's linear space, as exr::linearIdOf() gives it. **/
     std::string interopId;
 };
 

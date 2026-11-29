@@ -923,7 +923,7 @@ The moya and rib suites pass.
 * **MR16 and MS12.** `Session::picture()` reuses its denoiser. The texture cache's precondition on
   `open()` is stated, and closed numbers are reused.
 
-**State: open.** MR3, MR4, MR8, MR9, MR11, MR12, MR15, MR16 and MS12 are done. MR7 is open.
+**State: open.** Every item is done. The bench is yet to be run before and after.
 
 MS12: no texel is read while a texture opens or closes, which every caller already kept, so the
 unlocked read is not a defect. `Cache::open()` states it, and gives a texture the least number no
@@ -958,6 +958,14 @@ session's thread could not take. That is also how a Hydra render delegate drives
 Every caller now runs `advance()` on its thread, and `edited()` drops a pass from any thread. The
 case of the session's thread renders on a thread of the test's, and the checkpoint case reads its
 failure from `advance()` alone.
+
+MR7: `moya/libmoya/exr/` holds what reads and describes an EXR file: the header's channels and
+chromaticities, the base a slice is addressed from, the linear spaces, and `exr::readImage()`.
+`moya/libmoya/channel/` holds the channel setup: a channel and its source, the table of raw
+values, the Cryptomatte layers, and `channelsOf()` and `filmChannelsOf()`, with the names of the
+beauty and the sample count. `light` and `texture` no longer include `output`, and `integrate`
+and `denoise` reach `output` only for the scene's outputs, the checkpoint and the display. Nothing
+else changed.
 
 The moya suites pass.
 

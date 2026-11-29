@@ -102,7 +102,7 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
  * A colour image is converted into ACEScg before its levels are filtered, so they average light.
  * Its texture holds R, G, B and A if the image has an alpha, which is not converted. A grey colour
  * image becomes R, G and B. A data image keeps its values and its channels, Y for one, Y and A for
- * two. An EXR file whose chromaticities name none of output::kLinearIds' spaces is read as linear
+ * two. An EXR file whose chromaticities name none of exr::kLinearIds' spaces is read as linear
  * Rec. 709, and the log says so.
  *
  * The texture is a tiled OpenEXR file of 64 by 64 texel tiles, every level held, compressed by

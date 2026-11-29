@@ -6,6 +6,7 @@
 #include <moya/libmoya/integrate/Session.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -21,7 +22,6 @@
 #include <moya/libmoya/integrate/internal/Sampling.h>
 #include <moya/libmoya/integrate/internal/State.h>
 #include <moya/libmoya/integrate/internal/structures/Builder.h>
-#include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <algorithm>
@@ -247,7 +247,7 @@ film::Snapshot Session::picture() const {
         throw std::logic_error("a render session's picture before its first advance");
     }
     film::Snapshot out = state_->sampling.snapshot();
-    state_->picturing.denoiser().into(out, state_->sampling.outputs(), output::denoisesBeauty(scene_));
+    state_->picturing.denoiser().into(out, state_->sampling.outputs(), channel::denoisesBeauty(scene_));
     return out;
 }
 

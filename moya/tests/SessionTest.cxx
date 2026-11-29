@@ -4,6 +4,7 @@
  */
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -12,10 +13,8 @@
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/integrate/Session.h>
-#include <moya/libmoya/output/Exr.h>
-#include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/output/Png.h>
-#include <moya/libmoya/output/Raw.h>
+#include <moya/libmoya/channel/Raw.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -801,7 +800,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_the_last_is_denoised_as_a_render_is_t
         const integrate::Picture & last = pictures.back();
         BOOST_TEST(last.samples == (early ? 16U : 64U));
         BOOST_TEST((last.rgb == shownAt(want, 0)), "early " << early);
-        BOOST_TEST((last.denoised == shownAt(want, want.offset(output::denoisedOf(std::string(output::kBeauty))))), "early " << early);
+        BOOST_TEST((last.denoised == shownAt(want, want.offset(v3d::moya::channel::denoisedOf(std::string(v3d::moya::channel::kBeauty))))), "early " << early);
         BOOST_TEST((pictures[pictures.size() - 2U].denoised != last.denoised), "early " << early);
     }
 }
@@ -844,8 +843,8 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_show_the_guides_test) {
         // the last shows the guides the film holds once it has every sample
         const film::Snapshot want = fresh({ denoising });
         const integrate::Picture & last = guided.back();
-        BOOST_TEST((last.albedo == shownAt(want, want.offset(std::string(output::kDenoiseAlbedo)))));
-        BOOST_TEST((last.normal == output::directions(want, want.offset(std::string(output::kDenoiseNormal)))));
+        BOOST_TEST((last.albedo == shownAt(want, want.offset(std::string(v3d::moya::channel::kDenoiseAlbedo)))));
+        BOOST_TEST((last.normal == output::directions(want, want.offset(std::string(v3d::moya::channel::kDenoiseNormal)))));
         BOOST_TEST((last.albedo != last.rgb));
     }
 }
@@ -882,7 +881,7 @@ BOOST_AUTO_TEST_CASE(moya_session_pictures_again_shows_the_latest_as_now_asked_t
     const film::Snapshot want = fresh({ denoising });
     BOOST_TEST((again.rgb == ended.rgb));
     BOOST_TEST(again.samples == ended.samples);
-    BOOST_TEST((again.denoised == shownAt(want, want.offset(output::denoisedOf(std::string(output::kBeauty))))));
+    BOOST_TEST((again.denoised == shownAt(want, want.offset(v3d::moya::channel::denoisedOf(std::string(v3d::moya::channel::kBeauty))))));
     BOOST_TEST(!again.albedo.empty());
     BOOST_TEST(!session.advance().value());
 }

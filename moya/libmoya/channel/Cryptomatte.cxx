@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 
 #include <algorithm>
 #include <bit>
@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-namespace v3d::moya::output {
+namespace v3d::moya::channel {
 
 namespace {
 
@@ -169,4 +169,4 @@ std::string manifestOf(const std::vector<std::string> & names) {
     return out + "}";
 }
 
-};  // namespace v3d::moya::output
+};  // namespace v3d::moya::channel

@@ -6,6 +6,7 @@
 #include <moya/libmoya/view/Hits.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/camera/Camera.h>
 #include <moya/libmoya/device/cpu/Module.h>
 #include <moya/libmoya/device/CpuDevice.h>
@@ -68,7 +69,7 @@ std::expected<film::Snapshot, v3d::type::Failure> hits(device::CpuDevice & devic
 
 std::expected<void, v3d::type::Failure> writeHits(const std::string & path, const film::Snapshot & snapshot) {
     return output::writeExr(path, snapshot,
-        { { .name = "", .outputs = { std::string(output::kBeauty), kDepth, kNormal, kInstance, kFace, kCoverage },
+        { { .name = "", .outputs = { std::string(channel::kBeauty), kDepth, kNormal, kInstance, kFace, kCoverage },
             .precision = output::Precision::Float } },
         {});
 }

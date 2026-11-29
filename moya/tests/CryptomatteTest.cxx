@@ -7,7 +7,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -115,23 +115,23 @@ Rank rankOf(const film::Snapshot & picture, const std::string & layer, std::uint
 
 /** The float a name's ID is written as. **/
 float idFloat(const std::string & name) {
-    return output::floatOf(output::idOf(name));
+    return v3d::moya::channel::floatOf(v3d::moya::channel::idOf(name));
 }
 
 /** A name's ID as the manifest writes it. **/
 std::string hexOf(const std::string & name) {
     char text[9] {};
-    std::snprintf(text, sizeof(text), "%08x", output::idOf(name));
+    std::snprintf(text, sizeof(text), "%08x", v3d::moya::channel::idOf(name));
     return text;
 }
 
 // MurmurHash3's 32-bit hash gives the values its reference gives
 BOOST_AUTO_TEST_CASE(moya_cryptomatte_murmur3_matches_its_reference_test) {
-    BOOST_TEST(output::murmur3("") == 0U);
-    BOOST_TEST(output::murmur3("", 1U) == 0x514e28b7U);
-    BOOST_TEST(output::murmur3("abc") == 0xb3dd93faU);
-    BOOST_TEST(output::murmur3("hello") == 0x248bfa47U);
-    BOOST_TEST(output::murmur3("The quick brown fox jumps over the lazy dog") == 0x2e4ff723U);
+    BOOST_TEST(v3d::moya::channel::murmur3("") == 0U);
+    BOOST_TEST(v3d::moya::channel::murmur3("", 1U) == 0x514e28b7U);
+    BOOST_TEST(v3d::moya::channel::murmur3("abc") == 0xb3dd93faU);
+    BOOST_TEST(v3d::moya::channel::murmur3("hello") == 0x248bfa47U);
+    BOOST_TEST(v3d::moya::channel::murmur3("The quick brown fox jumps over the lazy dog") == 0x2e4ff723U);
 }
 
 // an ID is a name's hash whose float is neither a NaN, an infinity nor a denormal. It differs
@@ -141,18 +141,18 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_an_id_is_a_float_of_every_kind_but_the_spe
     std::uint32_t flipped = 0;
     for (std::uint32_t i = 0; i < 20000U; ++i) {
         const std::string name = "object" + std::to_string(i);
-        const std::uint32_t id = output::idOf(name);
+        const std::uint32_t id = v3d::moya::channel::idOf(name);
         const std::uint32_t exponent = (id >> 23U) & 0xffU;
         BOOST_TEST_REQUIRE((exponent != 0U && exponent != 0xffU));
-        BOOST_TEST_REQUIRE(std::isnormal(output::floatOf(id)));
-        const std::uint32_t changed = id ^ output::murmur3(name);
+        BOOST_TEST_REQUIRE(std::isnormal(v3d::moya::channel::floatOf(id)));
+        const std::uint32_t changed = id ^ v3d::moya::channel::murmur3(name);
         BOOST_TEST_REQUIRE((changed == 0U || changed == (1U << 23U)));
         flipped += changed != 0U ? 1U : 0U;
     }
     BOOST_TEST(flipped > 0U);
     char key[9] {};
-    std::snprintf(key, sizeof(key), "%08x", output::murmur3("CryptoObject"));
-    BOOST_TEST(output::keyOf("CryptoObject") == std::string(key, 7));
+    std::snprintf(key, sizeof(key), "%08x", v3d::moya::channel::murmur3("CryptoObject"));
+    BOOST_TEST(v3d::moya::channel::keyOf("CryptoObject") == std::string(key, 7));
 }
 
 // a pixel inside one object holds that object's ID at a coverage of one, and nothing in its other
@@ -163,7 +163,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_a_pixel_inside_one_object_holds_it_whole_t
     const film::Snapshot picture = squares.render();
     BOOST_TEST(rankOf(picture, "CryptoObject", kInside, kRow, 0).id == idFloat("left"));
     BOOST_TEST(rankOf(picture, "CryptoObject", kInside, kRow, 0).coverage == 1.0F);
-    for (std::uint32_t rank = 1; rank < output::kRanks; ++rank) {
+    for (std::uint32_t rank = 1; rank < v3d::moya::channel::kRanks; ++rank) {
         BOOST_TEST(rankOf(picture, "CryptoObject", kInside, kRow, rank).coverage == 0.0F);
     }
     BOOST_TEST(rankOf(picture, "CryptoObject", 0, 0, 0).coverage == 0.0F);
@@ -219,7 +219,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_the_file_holds_the_ranks_and_the_manifest_
     }
     BOOST_TEST(header.channels().findChannel("CryptoObject03.R") == nullptr);
     BOOST_TEST(header.channels().findChannel("CryptoMaterial02.R") == nullptr);
-    const std::string prefix = "cryptomatte/" + output::keyOf("CryptoObject") + "/";
+    const std::string prefix = "cryptomatte/" + v3d::moya::channel::keyOf("CryptoObject") + "/";
     const auto text = [&](const std::string & name) {
         const auto * attribute = header.findTypedAttribute<Imf::StringAttribute>(name);
         return attribute == nullptr ? std::string("missing") : attribute->value();
@@ -228,7 +228,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_the_file_holds_the_ranks_and_the_manifest_
     BOOST_TEST(text(prefix + "hash") == "MurmurHash3_32");
     BOOST_TEST(text(prefix + "conversion") == "uint32_to_float32");
     BOOST_TEST(text(prefix + "manifest") == picture.manifests.at("CryptoObject"));
-    BOOST_TEST(text("cryptomatte/" + output::keyOf("CryptoMaterial") + "/manifest") ==
+    BOOST_TEST(text("cryptomatte/" + v3d::moya::channel::keyOf("CryptoMaterial") + "/manifest") ==
         "{\"blue\":\"" + hexOf("blue") + "\",\"red\":\"" + hexOf("red") + "\"}");
     std::remove(kFile);
 }

@@ -11,11 +11,11 @@
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/device/Device.h>
-#include <moya/libmoya/internal/ExrHeader.h>
+#include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/kernel/texture/Catalog.h>
 #include <moya/libmoya/kernel/texture/Image.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
-#include <moya/libmoya/output/Chromaticities.h>
+#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Maker.h>
@@ -118,7 +118,7 @@ bool readyAs(const std::string & path, const Request & request) {
     if (!request.colour) {
         return true;
     }
-    return Imf::hasChromaticities(header) && moya::internal::interopOf(header) == output::kLinearIds[output::kAp1];
+    return Imf::hasChromaticities(header) && exr::interopOf(header) == exr::kLinearIds[exr::kAp1];
 }
 
 /**

@@ -8,9 +8,9 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/internal/ExrHeader.h>
+#include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/output/ExrPart.h>
-#include <moya/libmoya/internal/ExrBase.h>
+#include <moya/libmoya/exr/Base.h>
 #include <moya/libmoya/output/internal/ExrWindows.h>
 #include <moya/libmoya/output/internal/Field.h>
 #include <Imath/half.h>
@@ -39,7 +39,7 @@ namespace v3d::moya::output {
 namespace {
 
 /** The colour channels of a sample, in order. **/
-constexpr const auto & kColours = moya::internal::kRgba;
+constexpr const auto & kColours = exr::kRgba;
 constexpr std::size_t kColourCount = std::size(kColours);
 
 /** The Color Interop Forum ID of the space the deep samples' colour is in, ACEScg. **/
@@ -122,7 +122,7 @@ std::expected<void, v3d::type::Failure> writeDeepExr(const std::string & path, c
     }
     Imf::DeepFrameBuffer frame;
     frame.insertSampleCountSlice(Imf::Slice(Imf::UINT,
-        moya::internal::based(reinterpret_cast<char *>(counts.data()), windows.data, sizeof(unsigned int), sizeof(unsigned int) * width),
+        exr::based(reinterpret_cast<char *>(counts.data()), windows.data, sizeof(unsigned int), sizeof(unsigned int) * width),
         sizeof(unsigned int), sizeof(unsigned int) * width));
     for (std::size_t i = 0; i < kColourCount; ++i) {
         if (halves) {

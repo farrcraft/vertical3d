@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 
 #include <cstdint>
 #include <optional>
@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace v3d::moya::output {
+namespace v3d::moya::channel {
 
 /** The ranks a Cryptomatte layer writes unless its channel asks for more. **/
 inline constexpr std::uint32_t kRanks = 6;
@@ -70,4 +70,4 @@ std::vector<std::string> rankChannelsOf(const Cryptomatte & layer);
 /** A layer's manifest: a JSON object of each name and its ID, as eight hex digits. **/
 std::string manifestOf(const std::vector<std::string> & names);
 
-};  // namespace v3d::moya::output
+};  // namespace v3d::moya::channel

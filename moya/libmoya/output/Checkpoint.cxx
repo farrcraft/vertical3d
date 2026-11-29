@@ -10,8 +10,8 @@
 #include <moya/libmoya/film/Covering.h>
 #include <moya/libmoya/film/DeepPoint.h>
 #include <moya/libmoya/film/State.h>
-#include <moya/libmoya/internal/ExrBase.h>
-#include <moya/libmoya/internal/ExrHeader.h>
+#include <moya/libmoya/exr/Base.h>
+#include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/kernel/film/Combine.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/output/internal/Entries.h>
@@ -100,13 +100,13 @@ static_assert(std::size(kTail) == kernel::film::kTailFloats, "a name for each fl
  * channel of a name, so two floats of one name are refused with the name.
  **/
 std::expected<std::vector<std::string>, v3d::type::Failure> namesOf(const std::vector<film::Channel> & channels) {
-    std::vector<std::string> out { moya::internal::kRgba.begin(), moya::internal::kRgba.end() };
+    std::vector<std::string> out { exr::kRgba.begin(), exr::kRgba.end() };
     for (const film::Channel & channel : channels) {
         if (channel.components == 1) {
             out.push_back(channel.name);
         }
         for (std::uint32_t i = 0; channel.components > 1 && i < channel.components && i < 4; ++i) {
-            out.push_back(moya::internal::componentOf(channel.name, i));
+            out.push_back(exr::componentOf(channel.name, i));
         }
         if (channel.combine == kernel::film::Combine::Closest) {
             out.push_back("moya.key." + channel.name);
@@ -416,12 +416,12 @@ std::expected<film::State, v3d::type::Failure> readCheckpoint(const std::string 
         out.stopped.assign(pixels, 0U);
 
         const std::size_t across = sizeof(float) * out.stored;
-        char * const base = moya::internal::based(reinterpret_cast<char *>(out.sums.data()), window, across, across * out.resolution.x);
+        char * const base = exr::based(reinterpret_cast<char *>(out.sums.data()), window, across, across * out.resolution.x);
         Imf::FrameBuffer frame;
         for (std::size_t i = 0; i < names.size(); ++i) {
             frame.insert(names[i], Imf::Slice(Imf::FLOAT, base + (i * sizeof(float)), across, across * out.resolution.x));
         }
-        char * const flags = moya::internal::based(reinterpret_cast<char *>(out.stopped.data()), window, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x);
+        char * const flags = exr::based(reinterpret_cast<char *>(out.stopped.data()), window, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x);
         frame.insert(kStopped, Imf::Slice(Imf::UINT, flags, sizeof(std::uint32_t), sizeof(std::uint32_t) * out.resolution.x));
         file.setFrameBuffer(frame);
         file.readPixels(window.min.y, window.max.y);

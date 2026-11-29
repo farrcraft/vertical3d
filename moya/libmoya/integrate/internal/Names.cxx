@@ -7,7 +7,7 @@
 
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 
@@ -35,9 +35,9 @@ std::vector<std::optional<scene::Handle>> byIndex(const scene::Scene & scene, co
 
 };  // namespace
 
-std::vector<std::string> namesOf(output::Cryptomatte::Names names, const scene::Scene & scene, const geometry::Prototypes & prototypes) {
+std::vector<std::string> namesOf(channel::Cryptomatte::Names names, const scene::Scene & scene, const geometry::Prototypes & prototypes) {
     std::vector<std::string> out;
-    if (names == output::Cryptomatte::Names::Material) {
+    if (names == channel::Cryptomatte::Names::Material) {
         for (const scene::Handle & handle : prototypes.materialHandles) {
             out.push_back(scene.contains(handle) ? scene.name(handle) : std::string());
         }
@@ -48,7 +48,7 @@ std::vector<std::string> namesOf(output::Cryptomatte::Names names, const scene::
     for (std::size_t i = 0; i < instances.size(); ++i) {
         out[i] = instances[i] ? scene.name(*instances[i]) : std::string();
     }
-    if (names == output::Cryptomatte::Names::Asset) {
+    if (names == channel::Cryptomatte::Names::Asset) {
         const std::vector<std::optional<scene::Handle>> groups = byIndex(scene, "group");
         for (const geometry::Instance & instance : prototypes.instances) {
             if (instance.kind != geometry::Prototype::Group || instance.id >= out.size()) {

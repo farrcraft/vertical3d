@@ -13,7 +13,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
-#include <moya/libmoya/output/Chromaticities.h>
+#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/ri/SceneClient.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -351,7 +351,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_colour_texture_is_converted_into_acescg_test
     const std::string picture = sandbox.file("colour.exr");
     const std::string made = sandbox.file("colour.tx");
     // linear Rec. 709 by its chromaticities, two texels of R, G, B and A
-    const auto & xy = v3d::moya::output::kLinearPrimaries[v3d::moya::output::kRec709];
+    const auto & xy = v3d::moya::exr::kLinearPrimaries[v3d::moya::exr::kRec709];
     const Imf::Chromaticities rec709(Imath::V2f(xy[0][0], xy[0][1]), Imath::V2f(xy[1][0], xy[1][1]), Imath::V2f(xy[2][0], xy[2][1]),
         Imath::V2f(xy[3][0], xy[3][1]));
     writeSource(picture, 2, 1, { "R", "G", "B", "A" }, { 1.0F, 0.0F, 0.0F, 0.5F, 0.0F, 0.0F, 1.0F, 1.0F }, Imf::HALF, rec709);
@@ -362,11 +362,11 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_colour_texture_is_converted_into_acescg_test
     BOOST_TEST(wrapmodesOf(read.header) == "black,black");
     BOOST_REQUIRE(Imf::hasChromaticities(read.header));
     const Imf::Chromaticities & held = Imf::chromaticities(read.header);
-    const auto & ap1 = v3d::moya::output::kLinearPrimaries[v3d::moya::output::kAp1];
+    const auto & ap1 = v3d::moya::exr::kLinearPrimaries[v3d::moya::exr::kAp1];
     BOOST_TEST(held.red.x == ap1[0][0]);
     BOOST_TEST(held.white.y == ap1[3][1]);
 
-    const v3d::moya::colour::Transform toAcescg = config.input(config.spaceOf(v3d::moya::output::kLinearIds[v3d::moya::output::kRec709])).value();
+    const v3d::moya::colour::Transform toAcescg = config.input(config.spaceOf(v3d::moya::exr::kLinearIds[v3d::moya::exr::kRec709])).value();
     const glm::vec3 red = toAcescg.apply(glm::vec3(1.0F, 0.0F, 0.0F));
     const glm::vec3 blue = toAcescg.apply(glm::vec3(0.0F, 0.0F, 1.0F));
     BOOST_REQUIRE_EQUAL(read.levels.size(), 2U);

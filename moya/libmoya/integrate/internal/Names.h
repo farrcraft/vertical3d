@@ -6,7 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/geometry/Prototypes.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <string>
@@ -21,6 +21,6 @@ namespace v3d::moya::integrate::internal {
  * places a geometry. A material's is the name of the scene's material, by its place among the
  * prototypes' materials. An index of no object is an empty name.
  **/
-std::vector<std::string> namesOf(output::Cryptomatte::Names names, const scene::Scene & scene, const geometry::Prototypes & prototypes);
+std::vector<std::string> namesOf(channel::Cryptomatte::Names names, const scene::Scene & scene, const geometry::Prototypes & prototypes);
 
 };  // namespace v3d::moya::integrate::internal

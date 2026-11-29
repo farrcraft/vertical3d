@@ -6,7 +6,7 @@
 #include <moya/libmoya/texture/Cache.h>
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/internal/ExrHeader.h>
+#include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/texture/internal/Opened.h>
@@ -47,7 +47,7 @@ constexpr std::size_t kHeld = 4;
 
 /** The channels of a header a texture reads: R, G, B and A, or Y and A, each where it has them. **/
 std::expected<std::vector<std::string>, v3d::type::Failure> channelsOf(const Imf::Header & header, const std::string & path) {
-    std::optional<std::vector<std::string>> held = moya::internal::pictureChannelsOf(header);
+    std::optional<std::vector<std::string>> held = exr::pictureChannelsOf(header);
     if (!held) {
         return v3d::type::fail(path + " holds neither R, G and B nor Y");
     }

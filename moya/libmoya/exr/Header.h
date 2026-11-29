@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace v3d::moya::internal {
+namespace v3d::moya::exr {
 
 /** The names EXR gives a colour's components, in order: red, green, blue and alpha. **/
 inline constexpr std::array<const char *, 4> kRgba { "R", "G", "B", "A" };
@@ -35,12 +35,12 @@ std::string componentOf(const std::string & channel, std::uint32_t component);
 std::optional<std::vector<std::string>> pictureChannelsOf(const Imf::Header & header);
 
 /**
- * The ID among output::kLinearIds of the linear space a header's chromaticities name. A header
+ * The ID among exr::kLinearIds of the linear space a header's chromaticities name. A header
  * with none is linear Rec. 709, and chromaticities of any other space give an empty ID.
  **/
 std::string interopOf(const Imf::Header & header);
 
-/** Gives a header the chromaticities of a linear space, by its place in output::kLinearIds. **/
+/** Gives a header the chromaticities of a linear space, by its place in exr::kLinearIds. **/
 void addPrimaries(Imf::Header & header, std::size_t space);
 
-};  // namespace v3d::moya::internal
+};  // namespace v3d::moya::exr

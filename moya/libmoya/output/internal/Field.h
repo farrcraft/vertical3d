@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/internal/ExrBase.h>
+#include <moya/libmoya/exr/Base.h>
 
 #include <Imath/ImathBox.h>
 #include <OpenEXR/ImfDeepFrameBuffer.h>
@@ -35,7 +35,7 @@ struct Field {
     }
 
     Imf::DeepSlice slice(Imf::PixelType type, std::size_t width, const Imath::Box2i & data) {
-        return Imf::DeepSlice(type, moya::internal::based(reinterpret_cast<char *>(pointers.data()), data, sizeof(char *), sizeof(char *) * width), sizeof(char *),
+        return Imf::DeepSlice(type, exr::based(reinterpret_cast<char *>(pointers.data()), data, sizeof(char *), sizeof(char *) * width), sizeof(char *),
             sizeof(char *) * width, sizeof(T));
     }
 };

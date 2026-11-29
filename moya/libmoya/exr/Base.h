@@ -10,7 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace v3d::moya::internal {
+namespace v3d::moya::exr {
 
 /**
  * The base OpenEXR addresses a slice from, for pixels laid out row by row from the data window's
@@ -25,4 +25,4 @@ inline char * based(char * first, const Imath::Box2i & data, std::size_t across,
     return reinterpret_cast<char *>(reinterpret_cast<std::uintptr_t>(first) - before);
 }
 
-};  // namespace v3d::moya::internal
+};  // namespace v3d::moya::exr

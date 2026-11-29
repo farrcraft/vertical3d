@@ -7,7 +7,7 @@
 
 #include <api/log/Logger.h>
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 
 #include <vector>
 
@@ -39,6 +39,6 @@ float scaleOf(const std::vector<float> & values, std::size_t stride, std::size_t
  *
  * @param channels the channels the snapshot's film was made from, the guides among them
  **/
-void denoise(film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool beauty, const boost::shared_ptr<log::Logger> & logger);
+void denoise(film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool beauty, const boost::shared_ptr<log::Logger> & logger);
 
 };  // namespace v3d::moya::denoise

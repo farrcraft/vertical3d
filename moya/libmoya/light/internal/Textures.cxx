@@ -12,8 +12,8 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/light/Image.h>
 #include <moya/libmoya/kernel/spectrum/Acescg.h>
-#include <moya/libmoya/output/Chromaticities.h>
-#include <moya/libmoya/output/ExrImage.h>
+#include <moya/libmoya/exr/Chromaticities.h>
+#include <moya/libmoya/exr/Image.h>
 
 #include <cmath>
 #include <cstddef>
@@ -78,14 +78,14 @@ std::uint32_t Textures::load(const std::string & path) {
     if (held != byPath_.end()) {
         return held->second;
     }
-    std::expected<output::ExrImage, v3d::type::Failure> opened = output::readExr(path);
+    std::expected<exr::Image, v3d::type::Failure> opened = exr::readImage(path);
     if (!opened) {
         report("the light's texture " + path + " cannot be read, so it is left out: " + opened.error().reason);
         byPath_.emplace(path, kernel::geometry::kNoPrimitive);
         return kernel::geometry::kNoPrimitive;
     }
-    output::ExrImage & read = *opened;
-    const std::string space = config_.spaceOf(read.interopId.empty() ? output::kLinearIds[output::kRec709] : read.interopId);
+    exr::Image & read = *opened;
+    const std::string space = config_.spaceOf(read.interopId.empty() ? exr::kLinearIds[exr::kRec709] : read.interopId);
     if (read.interopId.empty()) {
         report("the light's texture " + path + " has chromaticities of no space moya knows, so it is read as linear Rec. 709");
     }

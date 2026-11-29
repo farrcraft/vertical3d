@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/internal/ExrBase.h>
+#include <moya/libmoya/exr/Base.h>
 
 #include <Imath/ImathBox.h>
 #include <OpenEXR/ImfDeepFrameBuffer.h>
@@ -53,10 +53,10 @@ struct Entries {
      **/
     Imf::DeepFrameBuffer frame(const Imath::Box2i & data, std::size_t width) {
         Imf::DeepFrameBuffer out;
-        out.insertSampleCountSlice(Imf::Slice(Imf::UINT, moya::internal::based(reinterpret_cast<char *>(counts.data()), data, sizeof(unsigned int), sizeof(unsigned int) * width),
+        out.insertSampleCountSlice(Imf::Slice(Imf::UINT, exr::based(reinterpret_cast<char *>(counts.data()), data, sizeof(unsigned int), sizeof(unsigned int) * width),
             sizeof(unsigned int), sizeof(unsigned int) * width));
         for (std::size_t field = 0; field < fields.size(); ++field) {
-            char * const base = moya::internal::based(reinterpret_cast<char *>(pointers[field].data()), data, sizeof(char *), sizeof(char *) * width);
+            char * const base = exr::based(reinterpret_cast<char *>(pointers[field].data()), data, sizeof(char *), sizeof(char *) * width);
             out.insert(channels[field], Imf::DeepSlice(Imf::UINT, base,
                 sizeof(char *), sizeof(char *) * width, sizeof(std::uint32_t)));
         }

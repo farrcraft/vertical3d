@@ -6,6 +6,7 @@
 #include <moya/libmoya/integrate/internal/Sampling.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/camera/Camera.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
@@ -105,7 +106,7 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     settings_ = settingsOf(scene);
     threshold_ = scene::option(scene, "noiseThreshold").floatArray().front();
     least_ = count(scene, "minSamples");
-    const std::vector<film::Channel> channels = output::filmChannelsOf(scene);
+    const std::vector<film::Channel> channels = channel::filmChannelsOf(scene);
 
     // what reads the film goes before it does
     firstHits_.reset();
@@ -117,7 +118,7 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     } else {
         film_->clear();
     }
-    outputs_ = output::channelsOf(scene);
+    outputs_ = channel::channelsOf(scene);
     firstHits_.emplace(device_, outputs_, *film_, made.primvarNames, logger_);
     lightPaths_.emplace(device_, outputs_, *film_, structures.lights().labels(), logger_);
     kept_.reset();

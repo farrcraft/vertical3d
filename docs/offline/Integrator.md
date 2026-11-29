@@ -317,7 +317,7 @@ Background: [ADR-0251](../adr/offline/0251-offline-alpha-through-a-medium-is-its
 ## Values at the first hit
 
 A raw channel names a value by its `sourceName`, which a camera ray reads where it first meets
-the scene. `output::kRaws` is the one table of them: each one's name, what it reads, its
+the scene. `channel::kRaws` is the one table of them: each one's name, what it reads, its
 components, its combine, and the guide a denoiser adds for it. Each is added to its channel by
 the channel's combine, as
 [Film.md](Film.md#the-films-pixels) says. A closest channel keeps the sample of the least depth.

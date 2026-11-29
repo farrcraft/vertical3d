@@ -7,15 +7,18 @@ snapshot, which [The film](Film.md) describes.
 
 ## A scene's outputs
 
-`output/Outputs.h` reads what a scene's `output` and `channel` objects ask for, which
-[Scene.md](Scene.md) describes, and writes it.
+`output/Outputs.h` reads what a scene's `output` objects ask for, which
+[Scene.md](Scene.md) describes, and writes it. The channels they name are set up by
+`channel/Channels.h`, in the namespace `v3d::moya::channel`, beside the Cryptomatte layers of
+`channel/Cryptomatte.h` and the table of raw values of `channel/Raw.h`. The film and the writers
+both read them.
 
-- **`channelsOf(scene)` gives every channel an output names**, each once, in the order the outputs
-  name them. A channel two outputs name is one film channel. A channel no output names is not
-  rendered.
+- **`channel::channelsOf(scene)` gives every channel an output names**, each once, in the order
+  the outputs name them. A channel two outputs name is one film channel. A channel no output
+  names is not rendered.
 - **The render's film holds those channels.** `integrate::render()` makes its film from
-  `filmChannelsOf(scene)`. A channel whose source the path tracer does not fill is reported, and
-  holds zero, as [Integrator.md](Integrator.md#values-at-the-first-hit) says.
+  `channel::filmChannelsOf(scene)`. A channel whose source the path tracer does not fill is
+  reported, and holds zero, as [Integrator.md](Integrator.md#values-at-the-first-hit) says.
 - **`outputsOf(scene)` gives the outputs**, in the order the scene holds them, with each one's
   file, format, channels, precision and compression.
 - **`write(output, snapshot, config, logger)` writes one.** An EXR output is one part of the

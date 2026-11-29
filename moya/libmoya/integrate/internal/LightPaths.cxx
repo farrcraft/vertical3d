@@ -13,7 +13,7 @@
 #include <moya/libmoya/kernel/integrate/Expressions.h>
 #include <moya/libmoya/lpe/Automaton.h>
 #include <moya/libmoya/lpe/Compile.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -46,12 +46,12 @@ std::vector<std::uint32_t> flagsOf(const lpe::Automaton & automaton) {
 
 };  // namespace
 
-LightPaths::LightPaths(device::Device & device, const std::vector<output::Channel> & channels, const film::Film & film,
+LightPaths::LightPaths(device::Device & device, const std::vector<channel::Channel> & channels, const film::Film & film,
     const std::vector<std::string> & labels, const boost::shared_ptr<log::Logger> & logger) {
     std::vector<std::string> expressions;
     std::vector<kernel::integrate::Expressions::Channel> filled;
-    for (const output::Channel & channel : channels) {
-        if (channel.source != output::Source::Lpe) {
+    for (const channel::Channel & channel : channels) {
+        if (channel.source != channel::Source::Lpe) {
             continue;
         }
         const bool fits = channel.film.components == kComponents && filled.size() < kernel::integrate::kMostExpressions;

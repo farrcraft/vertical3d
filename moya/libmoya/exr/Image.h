@@ -14,7 +14,7 @@
 
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::output {
+namespace v3d::moya::exr {
 
 /**
  * An image read from an EXR file: its texels' red, green and blue, row after row from its top, and
@@ -24,7 +24,7 @@ namespace v3d::moya::output {
  *   Rec. 709 when it has none, or empty for chromaticities of any other space.
  * - cube is whether its envmap attribute names a cube map.
  **/
-struct ExrImage {
+struct Image {
     std::uint32_t width { 0 };
     std::uint32_t height { 0 };
     std::vector<glm::vec3> texels;
@@ -39,6 +39,6 @@ struct ExrImage {
  * @param path the file, as UTF-8
  * @return the image, or OpenEXR's reason the file cannot be read
  **/
-[[nodiscard]] std::expected<ExrImage, v3d::type::Failure> readExr(const std::string & path);
+[[nodiscard]] std::expected<Image, v3d::type::Failure> readImage(const std::string & path);
 
-};  // namespace v3d::moya::output
+};  // namespace v3d::moya::exr

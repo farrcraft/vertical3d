@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <string>
 
-namespace v3d::moya::output {
+namespace v3d::moya::exr {
 
 /** How many linear spaces an EXR header's chromaticities name. **/
 inline constexpr std::size_t kLinearSpaces = 6;
@@ -56,4 +56,4 @@ inline std::string linearIdOf(const float (&given)[4][2]) {
     return {};
 }
 
-};  // namespace v3d::moya::output
+};  // namespace v3d::moya::exr

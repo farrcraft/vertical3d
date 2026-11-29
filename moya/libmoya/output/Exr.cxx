@@ -6,14 +6,15 @@
 #include <moya/libmoya/output/Exr.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/channel/Channels.h>
+#include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/internal/ExrHeader.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
-#include <moya/libmoya/output/Chromaticities.h>
+#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/output/ExrMetadata.h>
 #include <moya/libmoya/output/ExrPart.h>
-#include <moya/libmoya/internal/ExrBase.h>
+#include <moya/libmoya/exr/Base.h>
 #include <moya/libmoya/output/internal/ExrWindows.h>
 #include <Imath/ImathBox.h>
 #include <Imath/ImathMatrix.h>
@@ -105,20 +106,20 @@ std::expected<FileChannels, v3d::type::Failure> channelsOf(const film::Snapshot 
         if (!named.insert(output).second) {
             return v3d::type::fail("an EXR part holds " + output + " twice");
         }
-        if (output == kBeauty) {
+        if (output == channel::kBeauty) {
             if (snapshot.stride < kernel::film::kBeautyFloats) {
                 throw std::invalid_argument("an EXR part names the beauty, which a snapshot of fewer floats than its four does not hold");
             }
             for (std::uint32_t i = 0; i < kernel::film::kBeautyFloats; ++i) {
-                add(moya::internal::kRgba.at(i), i);
+                add(exr::kRgba.at(i), i);
             }
             continue;
         }
-        if (output == kSampleCount) {
+        if (output == channel::kSampleCount) {
             if (snapshot.samples.size() != static_cast<std::size_t>(snapshot.resolution.x) * snapshot.resolution.y) {
                 throw std::invalid_argument("an EXR part names the count of samples, which the snapshot does not hold");
             }
-            add(std::string(kSampleCount), kCounted);
+            add(std::string(channel::kSampleCount), kCounted);
             continue;
         }
         const std::size_t index = indexOf(snapshot, output);
@@ -129,7 +130,7 @@ std::expected<FileChannels, v3d::type::Failure> channelsOf(const film::Snapshot 
             continue;
         }
         for (std::uint32_t i = 0; i < channel.components; ++i) {
-            add(moya::internal::componentOf(channel.name, i), first + i);
+            add(exr::componentOf(channel.name, i), first + i);
         }
     }
     if (clash) {
@@ -198,9 +199,9 @@ Imf::Header headerOf(const film::Snapshot & snapshot, const ExrPart & part, cons
     if (!metadata.colourSpace.empty()) {
         Imf::addColorInteropID(header, metadata.colourSpace);
     }
-    for (std::size_t i = 0; i < kLinearSpaces; ++i) {
-        if (metadata.colourSpace == kLinearIds[i]) {
-            moya::internal::addPrimaries(header, i);
+    for (std::size_t i = 0; i < exr::kLinearSpaces; ++i) {
+        if (metadata.colourSpace == exr::kLinearIds[i]) {
+            exr::addPrimaries(header, i);
         }
     }
     if (metadata.worldToCamera) {
@@ -235,11 +236,11 @@ Imf::FrameBuffer frameOf(const film::Snapshot & snapshot, const FileChannels & c
         for (const auto & [name, offset] : channels) {
             if (offset == kCounted) {
                 char * const counted = const_cast<char *>(reinterpret_cast<const char *>(counts.data()));
-                out.insert(name, Imf::Slice(Imf::FLOAT, moya::internal::based(counted, data, sizeof(float), sizeof(float) * snapshot.resolution.x), sizeof(float),
+                out.insert(name, Imf::Slice(Imf::FLOAT, exr::based(counted, data, sizeof(float), sizeof(float) * snapshot.resolution.x), sizeof(float),
                     sizeof(float) * snapshot.resolution.x));
                 continue;
             }
-            out.insert(name, Imf::Slice(Imf::FLOAT, moya::internal::based(base + (offset * sizeof(float)), data, across, down), across, down));
+            out.insert(name, Imf::Slice(Imf::FLOAT, exr::based(base + (offset * sizeof(float)), data, across, down), across, down));
         }
         return out;
     }
@@ -263,10 +264,10 @@ Imf::FrameBuffer frameOf(const film::Snapshot & snapshot, const FileChannels & c
     for (std::size_t i = 0; i < count; ++i) {
         if (floated(part, channels[i].first)) {
             out.insert(channels[i].first,
-                Imf::Slice(Imf::FLOAT, moya::internal::based(floats + (channels[i].second * sizeof(float)), data, floatAcross, floatDown), floatAcross, floatDown));
+                Imf::Slice(Imf::FLOAT, exr::based(floats + (channels[i].second * sizeof(float)), data, floatAcross, floatDown), floatAcross, floatDown));
             continue;
         }
-        out.insert(channels[i].first, Imf::Slice(Imf::HALF, moya::internal::based(base + (i * sizeof(half)), data, across, down), across, down));
+        out.insert(channels[i].first, Imf::Slice(Imf::HALF, exr::based(base + (i * sizeof(half)), data, across, down), across, down));
     }
     return out;
 }

@@ -20,12 +20,6 @@
  **/
 namespace v3d::moya::output {
 
-/** The name the beauty goes by among a film's outputs, beside its channels' names. **/
-inline constexpr std::string_view kBeauty = "beauty";
-
-/** The name each pixel's count of samples goes by among a film's outputs. **/
-inline constexpr std::string_view kSampleCount = "sampleCount";
-
 /**
  * Writes a snapshot of a film to an EXR file, one part for each part given, every part with the
  * whole of the snapshot's resolution. The display window is the snapshot's image, and the data

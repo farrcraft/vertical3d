@@ -9,6 +9,7 @@
 #include <api/image/Image.h>
 #include <api/image/Writer.h>
 #include <api/rib/Sampling.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/colour/Transform.h>
@@ -158,7 +159,7 @@ film::Snapshot rendered(unsigned int threads) {
 /** The snapshot in the working space, written as one float part. **/
 void writeExr(const std::string & path, film::Snapshot snapshot, const v3d::moya::colour::Config & config) {
     config.output().apply(snapshot.values.data(), snapshot.values.size() / snapshot.stride, snapshot.stride);
-    BOOST_TEST_REQUIRE(output::writeExr(path, snapshot, { { .name = "", .outputs = { std::string(output::kBeauty) }, .precision = output::Precision::Float } },
+    BOOST_TEST_REQUIRE(output::writeExr(path, snapshot, { { .name = "", .outputs = { std::string(v3d::moya::channel::kBeauty) }, .precision = output::Precision::Float } },
         { .colourSpace = config.workingInteropId() }).has_value());
 }
 

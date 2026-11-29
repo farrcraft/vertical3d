@@ -10,7 +10,7 @@
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Film.h>
 #include <moya/libmoya/kernel/integrate/Expressions.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 
 #include <cstdint>
 #include <string>
@@ -33,7 +33,7 @@ namespace v3d::moya::integrate::internal {
 class LightPaths final {
  public:
     /** @param labels the names of the render's light groups, by the label each light carries **/
-    LightPaths(device::Device & device, const std::vector<output::Channel> & channels, const film::Film & film, const std::vector<std::string> & labels,
+    LightPaths(device::Device & device, const std::vector<channel::Channel> & channels, const film::Film & film, const std::vector<std::string> & labels,
         const boost::shared_ptr<log::Logger> & logger);
 
     /** The expressions as the path tracer takes them, which hold no channel when none fills. **/

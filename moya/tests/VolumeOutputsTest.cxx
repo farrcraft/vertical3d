@@ -6,7 +6,7 @@
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/output/Cryptomatte.h>
+#include <moya/libmoya/channel/Cryptomatte.h>
 #include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -185,7 +185,7 @@ BOOST_AUTO_TEST_CASE(moya_volume_outputs_cryptomatte_covers_a_fog_by_its_alpha_t
     Fogged fogged(0.01F, 0.005F, 64);
     fogged.channel("CryptoObject", "crypto_object", 0, 2);
     const film::Snapshot picture = fogged.render();
-    const float fog = output::floatOf(output::idOf("fog"));
+    const float fog = v3d::moya::channel::floatOf(v3d::moya::channel::idOf("fog"));
     const std::uint32_t offset = picture.offset("CryptoObject00");
     for (std::uint32_t y = 1; y < kSide; y += 4U) {
         for (std::uint32_t x = 1; x < kSide; x += 4U) {

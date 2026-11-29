@@ -176,7 +176,7 @@ An output of a Cryptomatte layer writes it as the Cryptomatte specification lays
 
 - **Its ranks are the channels `<layer>00.R` to `.A`, `<layer>01` and on**, of 32-bit floats,
   beside a beauty of the output's precision.
-- **An ID is a name's 32-bit MurmurHash3**, `output::idOf()`, with the lowest bit of its exponent
+- **An ID is a name's 32-bit MurmurHash3**, `channel::idOf()`, with the lowest bit of its exponent
   flipped when the exponent is all zeros or all ones. Its float is never a NaN, an infinity or a
   denormal.
 - **The header names each layer under its key**, the first seven hex digits of the layer name's

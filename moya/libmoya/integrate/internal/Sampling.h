@@ -26,7 +26,7 @@
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
-#include <moya/libmoya/output/Channel.h>
+#include <moya/libmoya/channel/Channel.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <chrono>
@@ -146,7 +146,7 @@ class Sampling final {
     }
 
     /** The channels the film was made from, the guides among them. **/
-    const std::vector<output::Channel> & outputs() const {
+    const std::vector<channel::Channel> & outputs() const {
         return outputs_;
     }
 
@@ -171,7 +171,7 @@ class Sampling final {
     kernel::integrate::Settings settings_{};
     float threshold_ { 0.0F };
     std::uint32_t least_ { 0 };
-    std::vector<output::Channel> outputs_{};
+    std::vector<channel::Channel> outputs_{};
 
     // what reads the film is declared after it, so that it is destroyed first
     std::optional<film::Film> film_{};

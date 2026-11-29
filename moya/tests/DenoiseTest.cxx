@@ -4,11 +4,11 @@
  */
 
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/output/Channel.h>
-#include <moya/libmoya/output/Exr.h>
+#include <moya/libmoya/channel/Channel.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Outputs.h>
-#include <moya/libmoya/output/Raw.h>
+#include <moya/libmoya/channel/Raw.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -94,7 +94,7 @@ double distanceOf(const film::Snapshot & picture, std::uint32_t offset, const fi
 
 /** The offset of the denoised beauty. **/
 std::uint32_t denoisedBeauty(const film::Snapshot & picture) {
-    return picture.offset(output::denoisedOf(std::string(output::kBeauty)));
+    return picture.offset(v3d::moya::channel::denoisedOf(std::string(v3d::moya::channel::kBeauty)));
 }
 
 // a render of a few samples, denoised, lies nearer the converged picture than the noisy beauty
@@ -119,7 +119,7 @@ BOOST_AUTO_TEST_CASE(moya_denoise_a_marked_channel_is_denoised_beside_itself_tes
     Lit converged(kConverged, false, false);
     const film::Snapshot reference = converged.staged.render(nullptr);
     const double before = distanceOf(picture, picture.offset("every"), reference);
-    const double after = distanceOf(picture, picture.offset(output::denoisedOf("every")), reference);
+    const double after = distanceOf(picture, picture.offset(v3d::moya::channel::denoisedOf("every")), reference);
     BOOST_TEST(after < 0.5 * before);
 }
 
@@ -139,18 +139,18 @@ BOOST_AUTO_TEST_CASE(moya_denoise_a_render_that_denoises_adds_its_guides_test) {
     Lit lit(kNoisy, true, true);
     lit.staged.made.commit();
     lit.staged.made.apply();
-    const std::vector<output::Channel> channels = output::channelsOf(lit.staged.made);
+    const std::vector<v3d::moya::channel::Channel> channels = v3d::moya::channel::channelsOf(lit.staged.made);
     const auto named = [&](const std::string & name) {
-        return std::any_of(channels.begin(), channels.end(), [&](const output::Channel & each) { return each.film.name == name; });
+        return std::any_of(channels.begin(), channels.end(), [&](const v3d::moya::channel::Channel & each) { return each.film.name == name; });
     };
-    BOOST_TEST(named(std::string(output::kDenoiseAlbedo)));
-    BOOST_TEST(named(std::string(output::kDenoiseNormal)));
+    BOOST_TEST(named(std::string(v3d::moya::channel::kDenoiseAlbedo)));
+    BOOST_TEST(named(std::string(v3d::moya::channel::kDenoiseNormal)));
     const output::Output picture = output::outputsOf(lit.staged.made).front();
     BOOST_TEST((picture.channels == std::vector<std::string> { "beauty_denoised", "every", "every_denoised" }));
     Lit plain(kNoisy, false, false);
     plain.staged.made.commit();
     plain.staged.made.apply();
-    BOOST_TEST(output::channelsOf(plain.staged.made).empty());
+    BOOST_TEST(v3d::moya::channel::channelsOf(plain.staged.made).empty());
 }
 
 };  // namespace

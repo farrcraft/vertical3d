@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace v3d::moya::output {
+namespace v3d::moya::channel {
 
 /** The names of the guides a render that denoises adds when the scene names none of its own. **/
 inline constexpr std::string_view kDenoiseAlbedo = "denoiseAlbedo";
@@ -56,4 +56,4 @@ inline constexpr std::array kRaws {
 /** The raw value a channel's source name collects, or nothing for a name that is none. **/
 const Raw * rawNamed(std::string_view name);
 
-};  // namespace v3d::moya::output
+};  // namespace v3d::moya::channel

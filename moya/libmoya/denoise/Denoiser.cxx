@@ -10,9 +10,8 @@
 #include <moya/libmoya/denoise/internal/Device.h>
 #include <moya/libmoya/denoise/internal/Guides.h>
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/output/Channel.h>
-#include <moya/libmoya/output/Exr.h>
-#include <moya/libmoya/output/Outputs.h>
+#include <moya/libmoya/channel/Channel.h>
+#include <moya/libmoya/channel/Channels.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -80,11 +79,11 @@ void cleaned(oidn::DeviceRef & device, const char * name, std::vector<float> & g
 }
 
 /** The guides of a snapshot, cleaned when asked. **/
-Guides guidesOf(oidn::DeviceRef & device, const film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool clean,
+Guides guidesOf(oidn::DeviceRef & device, const film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool clean,
     const boost::shared_ptr<log::Logger> & logger) {
     Guides out;
-    const std::optional<std::uint32_t> albedoAt = output::guideOf(snapshot, channels, "albedo");
-    const std::optional<std::uint32_t> normalAt = output::guideOf(snapshot, channels, "denoisingNormal");
+    const std::optional<std::uint32_t> albedoAt = channel::guideOf(snapshot, channels, "albedo");
+    const std::optional<std::uint32_t> normalAt = channel::guideOf(snapshot, channels, "denoisingNormal");
     if (albedoAt) {
         out.albedo = pictureAt(snapshot, *albedoAt);
     }
@@ -141,7 +140,7 @@ internal::Device & Denoiser::device() {
     return *device_;
 }
 
-void Denoiser::into(film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool beauty) {
+void Denoiser::into(film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool beauty) {
     struct Target {
         std::string name;
         std::uint32_t from { 0 };
@@ -149,11 +148,11 @@ void Denoiser::into(film::Snapshot & snapshot, const std::vector<output::Channel
     };
     std::vector<Target> targets;
     if (beauty) {
-        targets.push_back(Target { .name = "the beauty", .from = 0, .to = snapshot.offset(output::denoisedOf(std::string(output::kBeauty))) });
+        targets.push_back(Target { .name = "the beauty", .from = 0, .to = snapshot.offset(channel::denoisedOf(std::string(channel::kBeauty))) });
     }
-    for (const output::Channel & channel : channels) {
+    for (const channel::Channel & channel : channels) {
         if (channel.denoised) {
-            targets.push_back(Target { .name = channel.film.name, .from = snapshot.offset(channel.film.name), .to = snapshot.offset(output::denoisedOf(channel.film.name)) });
+            targets.push_back(Target { .name = channel.film.name, .from = snapshot.offset(channel.film.name), .to = snapshot.offset(channel::denoisedOf(channel.film.name)) });
         }
     }
     if (targets.empty()) {
@@ -166,7 +165,7 @@ void Denoiser::into(film::Snapshot & snapshot, const std::vector<output::Channel
     }
 }
 
-std::vector<float> Denoiser::beauty(const film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool preview) {
+std::vector<float> Denoiser::beauty(const film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool preview) {
     oidn::DeviceRef & made = device().device;
     const Guides guides = guidesOf(made, snapshot, channels, !preview, logger_);
     return filtered(made, pictureAt(snapshot, 0), guides, preview, snapshot.resolution, "the beauty", logger_);
