@@ -85,8 +85,8 @@ bool Immediate::typing() const noexcept {
     return context_->typing != 0 && !context_->letGo;
 }
 
-void Immediate::onTyping(const std::function<void(bool)>& changed) {
-    context_->onTyping = changed;
+entt::sink<Immediate::Typing> Immediate::onTyping() {
+    return entt::sink<Typing>(context_->onTyping);
 }
 
 void Immediate::clipboard(const input::Clipboard& clipboard) {

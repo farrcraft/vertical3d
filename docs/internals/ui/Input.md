@@ -113,9 +113,9 @@ and an input item's value once it has one.
 ## Focus
 
 `Interface::focus(component)` writes `Component::focused()` on the old and new components, then
-calls the `onFocus()` listener if the focus changed. The flag lives on the component so that
-painting a component reads only the component. The engine holds the focused component as a
-weak pointer.
+publishes the move to the listeners on `onFocus()` if the focus changed. The flag lives on the
+component so that painting a component reads only the component. The engine holds the focused
+component as a weak pointer.
 
 `Interface::tabOrder()` builds the list that `focusFirst()` and `focusNext()` move through, by
 walking every visible container with `forEachDrawn()` and collecting the focusable components
@@ -126,12 +126,13 @@ are not in it.
 
 `shell::Keyboard` turns `SDL_EVENT_KEY_DOWN` into `Keys::press()` with the name from
 `input::keyName()` and the modifiers from the event, and `SDL_EVENT_TEXT_INPUT` into
-`Keys::text()`. It registers `follow()` with `Interface::onFocus()`. `follow()` turns
+`Keys::text()`. It connects `follow()` to `Interface::onFocus()`. `follow()` turns
 `Window::textInput()` on exactly while the focused component's traits say it takes text, a menu
 bar's capture does as `Keys::typing()` says, or the immediate layer has a field with the
 keyboard. A capture moves no focus, so `follow()` also runs after each key down. It listens to
-the layer through `Immediate::onTyping()`. It gives both listeners back in its destructor. A second
-text-taking component type needs only its `traits().text` flag set.
+the layer through `Immediate::onTyping()`. Both connections are scoped, so the adapter releases
+its own two as it goes and leaves every other listener connected. A second text-taking component
+type needs only its `traits().text` flag set.
 
 The retained ui is offered each key first, through `Keys`, and the immediate layer gets only
 what `Keys` returned false for. With no `ui::Interface`, `Keys` takes nothing, so every key goes to

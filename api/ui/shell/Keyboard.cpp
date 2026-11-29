@@ -29,7 +29,7 @@ Keyboard::Keyboard(const boost::shared_ptr<Interface>& ui, const boost::shared_p
     window_(window),
     keys_(ui, dispatcher, clipboard()) {
     if (ui_) {
-        ui_->onFocus([this](const boost::shared_ptr<Component>& focused) { follow(focused); });
+        focus_ = ui_->onFocus().connect<&Keyboard::follow>(*this);
     }
     // set text input to match whatever is focused now, whatever state the window was left in
     follow(ui_ ? ui_->focused() : boost::shared_ptr<Component>());
@@ -38,25 +38,24 @@ Keyboard::Keyboard(const boost::shared_ptr<Interface>& ui, const boost::shared_p
 /**
  **/
 Keyboard::~Keyboard() {
-    // the engine holds a callback that captured this object. The engine outlives it when an
-    // app keeps the ui and builds a new Keyboard
-    if (ui_) {
-        ui_->onFocus(Interface::Focused());
-    }
     immediate(nullptr);
 }
 
 /**
  **/
 void Keyboard::immediate(Immediate* layer) {
-    if (layer_ != nullptr) {
-        layer_->onTyping(std::function<void(bool)>());
-    }
+    typing_.release();
     layer_ = layer;
     if (layer_ != nullptr) {
         layer_->clipboard(clipboard());
-        layer_->onTyping([this](bool) { follow(ui_ ? ui_->focused() : boost::shared_ptr<Component>()); });
+        typing_ = layer_->onTyping().connect<&Keyboard::typed>(*this);
     }
+    follow(ui_ ? ui_->focused() : boost::shared_ptr<Component>());
+}
+
+/**
+ **/
+void Keyboard::typed(bool) {
     follow(ui_ ? ui_->focused() : boost::shared_ptr<Component>());
 }
 

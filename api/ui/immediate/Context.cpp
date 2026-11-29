@@ -71,8 +71,8 @@ void Context::focus(Id field) {
         written.clear();
     }
     const bool now = typing != 0;
-    if (was != now && onTyping) {
-        onTyping(now);
+    if (was != now) {
+        onTyping.publish(now);
     }
 }
 

@@ -61,6 +61,17 @@ struct Fixture final {
     boost::shared_ptr<v3d::ui::shell::Keyboard> seam;
 };
 
+/** Records each move of the focus it is told of: what it landed on, and that thing's name. **/
+struct Landed final {
+    void moved(const boost::shared_ptr<v3d::ui::Component>& focused) {
+        names.push_back(focused ? std::string(focused->name()) : std::string("-"));
+        held.push_back(focused);
+    }
+
+    std::vector<std::string> names;
+    std::vector<boost::shared_ptr<v3d::ui::Component>> held;
+};
+
 /**
  * A key going down, as SDL would report it. The modifiers ride on the event rather than
  * being polled, and the adapter reads them from there.
@@ -240,18 +251,61 @@ BOOST_AUTO_TEST_CASE(the_focus_move_is_announced) {
     const boost::shared_ptr<v3d::ui::component::TextBox> field = box("abc");
     fixture.container->add(field);
 
-    std::vector<std::string> landed;
-    fixture.ui->onFocus([&landed](const boost::shared_ptr<v3d::ui::Component>& focused) {
-        landed.push_back(focused ? std::string(focused->name()) : std::string("-"));
-    });
+    Landed landed;
+    const entt::scoped_connection listening = fixture.ui->onFocus().connect<&Landed::moved>(landed);
 
     fixture.ui->focus(field);
     fixture.ui->focus(field);  // the same component again is not a move
     fixture.ui->focus(boost::shared_ptr<v3d::ui::Component>());
 
-    BOOST_REQUIRE_EQUAL(landed.size(), 2U);
-    BOOST_CHECK_EQUAL(landed[0], "field");
-    BOOST_CHECK_EQUAL(landed[1], "-");
+    BOOST_REQUIRE_EQUAL(landed.names.size(), 2U);
+    BOOST_CHECK_EQUAL(landed.names[0], "field");
+    BOOST_CHECK_EQUAL(landed.names[1], "-");
+}
+
+/**
+ * Each listener releases only its own connection. One that stops listening leaves the others
+ * told of every move.
+ **/
+BOOST_AUTO_TEST_CASE(a_listener_released_leaves_the_others) {
+    const Fixture fixture;
+    const boost::shared_ptr<v3d::ui::component::TextBox> field = box("abc");
+    fixture.container->add(field);
+
+    Landed first;
+    Landed second;
+    entt::scoped_connection firstListening = fixture.ui->onFocus().connect<&Landed::moved>(first);
+    const entt::scoped_connection secondListening = fixture.ui->onFocus().connect<&Landed::moved>(second);
+    firstListening.release();
+
+    fixture.ui->focus(field);
+
+    BOOST_CHECK(first.names.empty());
+    BOOST_REQUIRE_EQUAL(second.names.size(), 1U);
+    BOOST_CHECK_EQUAL(second.names[0], "field");
+}
+
+/**
+ * An app that builds a new keyboard adapter over the same ui, and then lets the old one go,
+ * keeps every other listener on the focus. The adapter that goes takes only its own.
+ **/
+BOOST_AUTO_TEST_CASE(an_adapter_that_goes_leaves_the_other_listeners) {
+    Fixture fixture;
+    const boost::shared_ptr<v3d::ui::component::TextBox> field = box("abc");
+    fixture.container->add(field);
+
+    Landed landed;
+    const entt::scoped_connection listening = fixture.ui->onFocus().connect<&Landed::moved>(landed);
+    const boost::shared_ptr<v3d::ui::shell::Keyboard> successor =
+        boost::make_shared<v3d::ui::shell::Keyboard>(fixture.ui, fixture.dispatcher, nullptr);
+    fixture.seam.reset();
+
+    fixture.ui->focus(field);
+
+    BOOST_REQUIRE_EQUAL(landed.names.size(), 1U);
+    BOOST_CHECK_EQUAL(landed.names[0], "field");
+    // and the successor still routes keys to the box its predecessor's ui focused
+    BOOST_CHECK(successor->event(keyDown({.key = SDLK_A})));
 }
 
 /**
@@ -264,10 +318,8 @@ BOOST_AUTO_TEST_CASE(what_is_announced_is_what_is_focused) {
     fixture.container->add(field);
     fixture.ui->focus(field);
 
-    std::vector<boost::shared_ptr<v3d::ui::Component>> landed;
-    fixture.ui->onFocus([&landed](const boost::shared_ptr<v3d::ui::Component>& focused) {
-        landed.push_back(focused);
-    });
+    Landed landed;
+    const entt::scoped_connection listening = fixture.ui->onFocus().connect<&Landed::moved>(landed);
 
     const boost::shared_ptr<v3d::ui::component::Panel> plate =
         boost::make_shared<v3d::ui::component::Panel>();
@@ -275,8 +327,8 @@ BOOST_AUTO_TEST_CASE(what_is_announced_is_what_is_focused) {
     fixture.container->add(plate);
     fixture.ui->focus(plate);
 
-    BOOST_REQUIRE_EQUAL(landed.size(), 1U);
-    BOOST_CHECK(!landed.front());
+    BOOST_REQUIRE_EQUAL(landed.held.size(), 1U);
+    BOOST_CHECK(!landed.held.front());
     BOOST_CHECK(!fixture.ui->focused());
 }
 

@@ -100,10 +100,16 @@ class Keyboard final {
      **/
     void follow(const boost::shared_ptr<Component>& focused);
 
+    /** Follow the immediate layer's field taking or giving up the keyboard. **/
+    void typed(bool typing);
+
     boost::shared_ptr<Interface> ui_;
     Immediate* layer_;
     boost::shared_ptr<v3d::window::Window> window_;
     input::Keys keys_;
+    // declared after what they connect to, so that they are released first
+    entt::scoped_connection focus_;
+    entt::scoped_connection typing_;
 };
 
 };  // namespace v3d::ui::shell

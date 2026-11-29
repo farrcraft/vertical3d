@@ -27,8 +27,8 @@ The **focus** is the one component that receives keys. `ui::Interface` holds it.
 - A component that is not usable keeps the focus, whether or not it is reachable. It stops
   being usable when it or anything holding it is disabled. `tab` and `escape` still go to the
   ui. Every other key goes through to the app's bindings.
-- `Interface::focused()` returns the focused component. `Interface::onFocus(callback)` reports
-  every change, in the same frame.
+- `Interface::focused()` returns the focused component. A listener connected to
+  `Interface::onFocus()` is told of every change, in the same frame.
 - A focused component is drawn with a ring around its box, in the `focus` colour at
   `focus-width` thickness of its style class.
 

@@ -271,15 +271,13 @@ void Interface::focus(const boost::shared_ptr<Component>& component) {
     focused_ = wanted;
     // called after both components' flags are set, so a listener that calls focused() sees
     // the finished move
-    if (moved_) {
-        moved_(wanted);
-    }
+    moved_.publish(wanted);
 }
 
 /**
  **/
-void Interface::onFocus(const Focused& moved) {
-    moved_ = moved;
+entt::sink<Interface::Focused> Interface::onFocus() {
+    return entt::sink<Focused>(moved_);
 }
 
 /**

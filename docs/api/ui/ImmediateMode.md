@@ -209,7 +209,7 @@ Keys reach the field between frames, as the app's event loop sees them:
 | `typed(utf8)` | inserts composed characters at the caret | whether the field took them |
 | `composing(utf8)` | shows an input method's composition at the caret, until it is typed in | whether the field took it |
 | `typing()` | | whether a field has the keyboard |
-| `onTyping(callback)` | calls back with `typing()` each time it changes | |
+| `onTyping()` | | the sink a listener connects to, told `typing()` each time it changes |
 | `clipboard(board)` | sets the clipboard cut, copy and paste use | |
 
 The edit lands on a line the layer keeps, and reaches the caller's string when the field is

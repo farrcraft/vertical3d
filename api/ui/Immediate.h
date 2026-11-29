@@ -22,6 +22,7 @@
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
+#include <entt/signal/sigh.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
@@ -623,10 +624,16 @@ class Immediate {
     bool typing() const noexcept;
 
     /**
-     * Be told when typing() changes, with what it changed to. shell::Keyboard listens here
-     * to turn the platform's text input on and off.
+     * What is called when typing() changes, with what it changed to.
      **/
-    void onTyping(const std::function<void(bool)>& changed);
+    typedef entt::sigh<void(bool typing)> Typing;
+
+    /**
+     * Where a listener connects to be told when typing() changes. shell::Keyboard listens here
+     * to turn the platform's text input on and off. Each listener releases the connection it is
+     * given before this layer goes, which removes that listener and no other.
+     **/
+    entt::sink<Typing> onTyping();
 
     /**
      * The clipboard a text field's cut, copy and paste read and write. Without one, a copy

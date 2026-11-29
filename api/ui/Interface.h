@@ -174,15 +174,14 @@ class Interface {
     bool reachable(const boost::shared_ptr<Component>& component) const;
 
     /**
-     * Called when the focus moves.
-     *
-     * @param focused what the keyboard is now on, or null for nothing
+     * What is called when the focus moves. Each listener is passed what the keyboard is now on,
+     * or null for nothing.
      **/
-    typedef std::function<void(const boost::shared_ptr<Component>& focused)> Focused;
+    typedef entt::sigh<void(const boost::shared_ptr<Component>& focused)> Focused;
 
     /**
-     * Set the function called when the focus moves. Code outside this library follows the
-     * focus through it.
+     * Where a listener connects to be called when the focus moves. Code outside this library
+     * follows the focus through it.
      *
      * The focus moves on a press through input::Cursor, on tab or escape through input::Keys,
      * and on focusFirst(). An app sees none of these directly. The call happens as the focus moves,
@@ -192,13 +191,10 @@ class Interface {
      * flags have been set. It passes what focused() would return, so a request to focus a
      * component that is not focusable passes null.
      *
-     * There is one listener, and each call replaces it. ui::shell::Keyboard sets it on
-     * construction and clears it on destruction. An app that wants its own listener sets it
-     * after the Keyboard is built, and clears it before the Keyboard is destroyed.
-     *
-     * @param moved what to call, or an empty function to stop the calls
+     * Any number of listeners may connect. Each keeps the connection it is given and releases
+     * it before this object goes, which removes that listener and no other.
      **/
-    void onFocus(const Focused& moved);
+    entt::sink<Focused> onFocus();
 
     /**
      * Move the focus to the next focusable component, or to the one before it.

@@ -26,7 +26,6 @@
 #include <api/ui/style/Overlay.h>
 
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -291,7 +290,7 @@ class Context final {
     std::string written;  /**< what the field last wrote to the caller's string **/
     input::LineEdit edit;
     input::Clipboard clipboard;
-    std::function<void(bool)> onTyping;
+    Immediate::Typing onTyping;
 
     glm::vec2 itemMin;  /**< the box of the item placed last, which itemHovered() asks about **/
     glm::vec2 itemMax;

@@ -213,15 +213,16 @@ Rules the adapter follows:
   `input::KeyState` never holds a key down that the ui took.
 - A key that `api/input` has no name for is never taken.
 - The key name comes from `input::keyName()`, the same table the bindings use.
-- `Interface::onFocus()` holds one listener, and the last caller wins. The adapter sets it. An
-  app that wants its own listener sets it after building the adapter and clears it before
-  the adapter is destroyed.
+- `Interface::onFocus()` is an entt sink, and any number of listeners connect to it. Each keeps
+  the connection it is given, and releasing it removes that listener and no other. The adapter
+  connects one when it is built and releases it when it is destroyed, so an app can build a new
+  adapter over the same ui, or listen itself, in either order.
 - Only a component whose type takes typed text (a `TextBox`) turns text input on, or an
   immediate layer's field that has the keyboard.
 - The retained ui is offered a key first. An immediate layer sees only what it did not take.
 - The layer must outlive the adapter, or be taken off it with `immediate(nullptr)` first,
-  because the adapter holds a callback on the layer and clears it when it is destroyed.
-- `Immediate::onTyping()` holds one listener, as `Interface::onFocus()` does, and the adapter sets
-  it.
+  because the adapter holds a connection to the layer and releases it when it is destroyed.
+- `Immediate::onTyping()` is a sink as `Interface::onFocus()` is, and the adapter connects one
+  listener to it.
 
 The mouse is not routed by the adapter. See [The mouse](Mouse.md#the-mouse).
