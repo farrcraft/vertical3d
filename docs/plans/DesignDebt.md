@@ -65,7 +65,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [13](#step-13--the-kernels-copies) | The kernel's copies | `moya/libmoya/kernel` | MK1 to MK3, MK5 to MK12 | done |
 | [14](#step-14--moyas-copies) | moya's copies | `moya/libmoya` | MS1 to MS4, MS7 to MS11, MR2, MR5, MR6, MR10, MR13 | done |
 | [15](#step-15--moyas-structure) | moya's structure | `moya/libmoya` | MR3, MR4, MR7 to MR9, MR11, MR12, MR15, MR16, MS12 | done |
-| [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | open |
+| [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | in progress |
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | open |
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | open |
 | [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | open |
@@ -987,6 +987,27 @@ the runs, which reached 20 percent within one build.
   through `Textures`. R9, `Lit::object` checking the frame turn, was done in step 5.
 * **R12 and R13.** The inline barrier moves to `Barriers.h`, and `Recorder::check` refuses a
   pipeline whose formats the pass cannot attach.
+
+**State: in progress.** R5, R8, R10, R12 and R13 are done. R3, R4, R6 and R7 remain.
+
+R12: `memory::bufferUploaded()` is the barrier after a copy into a device-local buffer, and
+`DeviceBuffer::upload()` records it. No barrier is written outside `Barriers.h`. R13:
+`Recorder::check` refuses a pipeline built for a depth format in a pass that attaches no depth.
+It reads the rule the recorder attaches depth by: the pass tests depth and the target has a depth
+view. A new case covers both ways a pass attaches none.
+
+R5: `vulkan::pipeline::encodesSrgb()` in `Formats.h` is the sRGB test, which `Quad`, `World`
+and `Grade` read. `renderer/internal/TextModes.h` numbers the text modes for C++ and for both
+fragment stages, which numbered the distance field and the curves the other way round in
+`world.frag`. No picture changes, since each side matched its own shader.
+
+R8: `Pass::reset()` drops the scene set with the items, since the set is written for one frame
+in flight. A lit scene removes the shadow passes of cascades it does not draw, which stayed in the
+frame and cleared their layers every frame after. A case covers each.
+
+R10: `Resources` takes a texture only from `Textures`. `Textures::unslotted()` registers one
+bound through a set of its own, as the grade's table and scene are, and `slot()` throws for it
+where it gave the white texture's. A new case covers it.
 
 ### Step 17 — The ui
 

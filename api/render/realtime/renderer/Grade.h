@@ -9,7 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
-#include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/memory/Uploader.h>
 
@@ -172,7 +172,7 @@ class Grade final {
 
     boost::shared_ptr<log::Logger> logger_;
     boost::shared_ptr<vulkan::device::Device> device_;
-    boost::shared_ptr<resource::Resources> resources_;
+    boost::shared_ptr<resource::Textures> textures_;
     boost::shared_ptr<vulkan::memory::Uploader> uploader_;
     boost::shared_ptr<renderer::FullScreen> shown_;     /**< for a scene that holds display values **/
     boost::shared_ptr<renderer::FullScreen> decoded_;   /**< for an _SRGB scene, read as linear **/

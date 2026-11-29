@@ -186,11 +186,39 @@ VkImageMemoryBarrier2 afterReadback(VkImage image, VkImageAspectFlags aspect, Vk
 
 /**
  **/
+VkBufferMemoryBarrier2 bufferUploaded(VkBuffer buffer, const VkBufferCopy& copy) {
+    VkBufferMemoryBarrier2 out{};
+    out.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
+    out.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+    out.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    // a buffer may be read as vertices, indices, uniforms or storage, by whichever stage takes it
+    out.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    out.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT;
+    out.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    out.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    out.buffer = buffer;
+    out.offset = copy.dstOffset;
+    out.size = copy.size;
+    return out;
+}
+
+/**
+ **/
 void record(VkCommandBuffer commands, std::initializer_list<VkImageMemoryBarrier2> barriers) {
     VkDependencyInfo dependency{};
     dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
     dependency.imageMemoryBarrierCount = static_cast<uint32_t>(barriers.size());
     dependency.pImageMemoryBarriers = barriers.begin();
+    vkCmdPipelineBarrier2(commands, &dependency);
+}
+
+/**
+ **/
+void record(VkCommandBuffer commands, const VkBufferMemoryBarrier2& barrier) {
+    VkDependencyInfo dependency{};
+    dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.bufferMemoryBarrierCount = 1;
+    dependency.pBufferMemoryBarriers = &barrier;
     vkCmdPipelineBarrier2(commands, &dependency);
 }
 

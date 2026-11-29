@@ -40,7 +40,9 @@ std::expected<void, v3d::type::Failure> MyApp::render() {
 - **`Shot::shadows` is what the shadows are drawn through.** `std::monostate` draws none. A
   `glm::mat4` from `lighting::shadowLight()` is one map, and every caster is drawn into it. A
   `lighting::Cascades` from `fitCascades()` draws a shadow pass for each cascade, and leaves out
-  a static caster that cannot reach it.
+  a static caster that cannot reach it. A shadow pass of a cascade the shot does not draw is
+  removed from the frame, so a frame drawn with fewer cascades than the last records no pass for
+  the rest.
 - **`draw()` builds the passes in an order that records correctly.** Each cascade's shadow pass
   draws into its layer of the map. The lit pass reads the map, and the pass the grade goes into
   reads the scene target, so the frame records shadow, lit, then the app's pass, whatever order

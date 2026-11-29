@@ -12,10 +12,10 @@
 namespace v3d::render::realtime::vulkan::memory {
 
 /**
- * The layout transitions the engine makes, each named for what the image is being made ready
- * for. Every one is the whole of a single level, single layer image. The stages and access
- * masks on either side are set here, not by the caller, so two places that move an image the
- * same way cannot drift apart.
+ * The barriers the engine records. Each image barrier is a layout transition, named for what the
+ * image is being made ready for, and covers the whole of a single level image. The stages and
+ * access masks on either side are set here, not by the caller, so two places that move an image
+ * or a buffer the same way cannot drift apart. No barrier is written anywhere else.
  **/
 
 /**
@@ -87,8 +87,24 @@ VkImageMemoryBarrier2 forReadback(VkImage image, VkImageAspectFlags aspect, VkIm
 VkImageMemoryBarrier2 afterReadback(VkImage image, VkImageAspectFlags aspect, VkImageLayout to);
 
 /**
+ * After a copy into a buffer, for any later command to read what it wrote.
+ *
+ * The queue orders the copy before every later submission, but does not make its writes
+ * visible to a later read. This barrier does that.
+ *
+ * @param buffer the buffer copied into
+ * @param copy the copy, whose destination range the barrier covers
+ **/
+VkBufferMemoryBarrier2 bufferUploaded(VkBuffer buffer, const VkBufferCopy& copy);
+
+/**
  * Record the barriers as one dependency.
  **/
 void record(VkCommandBuffer commands, std::initializer_list<VkImageMemoryBarrier2> barriers);
+
+/**
+ * Record the buffer barrier as one dependency.
+ **/
+void record(VkCommandBuffer commands, const VkBufferMemoryBarrier2& barrier);
 
 };  // namespace v3d::render::realtime::vulkan::memory

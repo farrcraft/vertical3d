@@ -14,6 +14,7 @@
 #include <boost/shared_ptr.hpp>
 
 #include "Allocator.h"
+#include "Barriers.h"
 #include "Buffer.h"
 #include "BufferSpec.h"
 #include "Uploader.h"
@@ -121,26 +122,7 @@ void DeviceBuffer::upload(const void* data, VkDeviceSize bytes, VkDeviceSize off
         copy.size = bytes;
         vkCmdCopyBuffer(commands, source, destination, 1, &copy);
 
-        // the queue orders the copy before every later submission, but does not make its
-        // writes visible to a later read. The barrier does that
-        VkBufferMemoryBarrier2 barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
-        barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
-        barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-        barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-        barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.buffer = destination;
-        barrier.offset = offset;
-        barrier.size = bytes;
-
-        VkDependencyInfo dependency{};
-        dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-        dependency.bufferMemoryBarrierCount = 1;
-        dependency.pBufferMemoryBarriers = &barrier;
-
-        vkCmdPipelineBarrier2(commands, &dependency);
+        record(commands, bufferUploaded(destination, copy));
     }, staging);
 }
 

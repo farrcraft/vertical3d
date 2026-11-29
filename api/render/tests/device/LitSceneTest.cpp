@@ -1102,6 +1102,41 @@ BOOST_AUTO_TEST_CASE(a_lit_scene_draws_a_shadow_pass_per_cascade) {
 }
 
 /**
+ * A frame drawn again with fewer cascades, or with none, records no shadow pass it no longer
+ * draws. The frame keeps its passes across a reset, so the scene removes the ones it left.
+ **/
+BOOST_AUTO_TEST_CASE(a_lit_scene_drops_the_shadow_passes_it_no_longer_draws) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const Stage stage(&headless);
+    LitScene scene(*headless.context, LitScene::Spec{.width = width, .height = height, .output = colourFormat,
+        .shadowTexels = 256, .cascades = 3});
+
+    const std::vector<float> splits = lighting::splitView(0.1F, 60.0F, 3, 0.75F);
+    const std::optional<lighting::Cascades> cascades = lighting::fitCascades(
+        stage.camera.projection() * stage.camera.view(), splits, lighting::Settings().light, {.texels = 256});
+    BOOST_REQUIRE(cascades);
+
+    Frame frame;
+    const boost::shared_ptr<Pass> into = frame.pass("grade");
+    into->target(stage.output);
+    scene.draw(&frame, into.get(), stage.registry, stage.meshes, stage.shot(*cascades));
+    BOOST_REQUIRE(headless.picture(frame, *stage.output, "data_out/lit_scene_three_cascades.png"));
+    frame.reset();
+
+    lighting::Cascades two = *cascades;
+    two.count = 2;
+    scene.draw(&frame, into.get(), stage.registry, stage.meshes, stage.shot(two));
+    BOOST_CHECK((recorded(frame) == std::vector<std::string>{"lit shadow 0", "lit shadow 1", "lit", "grade"}));
+    BOOST_REQUIRE(headless.picture(frame, *stage.output, "data_out/lit_scene_two_cascades.png"));
+    frame.reset();
+
+    scene.draw(&frame, into.get(), stage.registry, stage.meshes, stage.shot(std::monostate()));
+    BOOST_CHECK((recorded(frame) == std::vector<std::string>{"lit", "grade"}));
+    BOOST_REQUIRE(headless.picture(frame, *stage.output, "data_out/lit_scene_no_longer_shadowed.png"));
+    BOOST_CHECK(headless.silent());
+}
+
+/**
  * A second draw of one scene into a frame not yet submitted is refused. It would add its draws
  * to the first draw's passes and rewrite the scene they name. After the frame is drawn, the
  * scene can be drawn into the next one.

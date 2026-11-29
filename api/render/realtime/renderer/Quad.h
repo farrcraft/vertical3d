@@ -107,17 +107,6 @@ class Quad final {
      **/
     void submit(const canvas::Canvas& canvas, frame::Pass* pass, uint16_t layer = 0);
 
-    /**
-     * Whether a quad drawn into this format is decoded to linear before it is written.
-     *
-     * A quad's colour is the colour that should appear. An _SRGB format encodes what is stored,
-     * so for one of those the quad is decoded first and the encode gives the colour back. Any
-     * other format stores what it is given.
-     *
-     * Needs no device, so a test can check which formats are converted.
-     **/
-    static bool linearises(VkFormat colour) noexcept;
-
  private:
     /**
      * What each geometry buffer starts at, in bytes. A screen of quads fits without
@@ -135,18 +124,10 @@ class Quad final {
      **/
     struct Push final {
         glm::mat4 projection;
-        uint32_t text;       /**< how the batch is drawn: PICTURE, DISTANCE or CURVES **/
+        uint32_t text;       /**< how the batch is drawn, one of internal/TextModes.h **/
         uint32_t texture;
         uint32_t bands = 0;  /**< a curve batch's bands **/
     };
-
-    /**
-     * How a batch is drawn, as the fragment stage reads it: a picture multiplied into the colour,
-     * a distance field thresholded, or glyphs found from their curves.
-     **/
-    static constexpr uint32_t PICTURE = 0;
-    static constexpr uint32_t DISTANCE = 1;
-    static constexpr uint32_t CURVES = 2;
 
     /**
      * Compile the quad pipeline twice: once for a pass with a depth attachment and once for a

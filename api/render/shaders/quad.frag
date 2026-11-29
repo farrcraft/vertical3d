@@ -43,10 +43,7 @@ layout(push_constant) uniform Push {
     uint bands;
 } push;
 
-// how a batch is drawn: a picture, a distance field, or glyphs found from their curves
-const uint PICTURE = 0u;
-const uint DISTANCE = 1u;
-const uint CURVES = 2u;
+#include "../realtime/renderer/internal/TextModes.h"
 
 #include "curves.glsl"
 #include "field.glsl"

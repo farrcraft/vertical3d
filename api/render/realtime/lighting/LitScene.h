@@ -140,7 +140,8 @@ class LitScene final {
      * the frame is submitted would add its draws to the first call's passes, and rewrite the
      * scene those draws name, so it throws.
      *
-     * @param frame the frame being built, which the shadow and lit passes are added to
+     * @param frame the frame being built, which the shadow and lit passes are added to. A shadow
+     *        pass of a cascade the shot does not draw is removed from it
      * @param into the pass the graded scene is drawn into, such as the window's colour pass. It
      *        is the caller's, and draws into something of the output format
      * @param registry the entities whose meshes are drawn

@@ -25,6 +25,14 @@ VkDescriptorSet someSet(int* placeholder) {
     return reinterpret_cast<VkDescriptorSet>(placeholder);
 }
 
+/**
+ * A stand-in for an image view, as someSet() is for a set. check() tests only whether a target
+ * names one.
+ **/
+VkImageView someView(int* placeholder) {
+    return reinterpret_cast<VkImageView>(placeholder);
+}
+
 BOOST_AUTO_TEST_SUITE(recorder_check_test)
 
 /**
@@ -110,18 +118,17 @@ BOOST_AUTO_TEST_CASE(an_unstated_format_is_not_checked) {
 }
 
 /**
- * The depth format is compared only for a pass that attaches depth, since one that does not
- * has nothing a pipeline's depth format could disagree with.
+ * A pass that attaches depth draws only with a pipeline built for the depth format it
+ * attaches.
  **/
 BOOST_AUTO_TEST_CASE(a_depth_pass_checks_the_depth_format) {
     Pipeline built;
     built.depthFormat = VK_FORMAT_D32_SFLOAT;
 
+    int placeholder = 0;
     Recorder::Target into;
+    into.depthView = someView(&placeholder);
     into.depthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
-
-    Pass flat("flat");
-    BOOST_CHECK_NO_THROW(Recorder::check(flat, built, into));
 
     Pass tested("tested");
     tested.depth(true);
@@ -129,6 +136,31 @@ BOOST_AUTO_TEST_CASE(a_depth_pass_checks_the_depth_format) {
 
     into.depthFormat = VK_FORMAT_D32_SFLOAT;
     BOOST_CHECK_NO_THROW(Recorder::check(tested, built, into));
+}
+
+/**
+ * A pipeline built for a depth format draws only in a pass that attaches a depth image. A pass
+ * attaches one when it tests depth and its target has one. Vulkan otherwise reports the
+ * mismatch against every draw, and only when validation is enabled.
+ **/
+BOOST_AUTO_TEST_CASE(a_depth_pipeline_needs_a_depth_attachment) {
+    Pipeline built;
+    built.depthFormat = VK_FORMAT_D32_SFLOAT;
+
+    Pass tested("tested");
+    tested.depth(true);
+    Recorder::Target flatTarget;
+    flatTarget.format = VK_FORMAT_B8G8R8A8_UNORM;
+    BOOST_CHECK_THROW(Recorder::check(tested, built, flatTarget), std::runtime_error);
+
+    int placeholder = 0;
+    Recorder::Target deep;
+    deep.depthView = someView(&placeholder);
+    deep.depthFormat = VK_FORMAT_D32_SFLOAT;
+    Pass flat("flat");
+    BOOST_CHECK_THROW(Recorder::check(flat, built, deep), std::runtime_error);
+
+    BOOST_CHECK_NO_THROW(Recorder::check(flat, Pipeline(), deep));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

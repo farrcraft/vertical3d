@@ -22,7 +22,7 @@ v3d_add_test(render
 	"ShadowTest.cpp"
 	"GradeTest.cpp"
 	"CaptureConvertTest.cpp"
-	"QuadFormatTest.cpp"
+	"FormatsTest.cpp"
 	"ResultTest.cpp"
 	"DecodedModelTest.cpp"
 	"UploadQueueTest.cpp")

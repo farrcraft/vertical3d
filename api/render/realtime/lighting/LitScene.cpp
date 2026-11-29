@@ -155,6 +155,12 @@ frame::Pass* LitScene::draw(frame::Frame* frame, frame::Pass* into, const entt::
         }
         entity::casters(registry, shot.alpha, meshes, &lit_, casting.get(), shot.poses, casts);
     }
+    // a frame keeps its passes from one frame to the next, so a cascade drawn last frame and
+    // not this one would still clear its layer and be timed
+    const uint32_t layers = map_ ? map_->layers() : 0U;
+    for (uint32_t cascade = passes; cascade < layers; cascade++) {
+        frame->remove(name_ + " shadow " + std::to_string(cascade));
+    }
 
     const boost::shared_ptr<frame::Pass> drawn = frame->pass(name_);
     drawn->target(scene_);

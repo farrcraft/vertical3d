@@ -256,6 +256,13 @@ Background: [ADR-0061](../../adr/rendering/0061-resources-explicit-release-gener
 - the map from texture to slot, keyed by the whole handle so a handle reused after a release
   never finds an old slot.
 
+**Every texture is registered through `resource::Textures`.** `resource::Resources` takes a
+texture only from it, so no texture a draw reads by slot can be missing one. A texture a renderer
+binds through a set of its own registers with `unslotted()`: a volume, which the array cannot
+hold, or an image sampled with the renderer's own sampler. `renderer::Grade` registers its table
+and its scene that way. It takes no slot, and `slot()` throws for it rather than giving the
+white texture's. `release()` releases it like any other.
+
 A slot is taken when a texture is registered and given back when it is released. The array
 frees a released slot through the ring, so a frame queued before the release still reads the
 texture there, and hands out the lowest free slot first. A slot nothing holds names whatever it

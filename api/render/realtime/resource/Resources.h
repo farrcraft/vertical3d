@@ -66,11 +66,6 @@ class Resources final {
     MaterialHandle add(const Material& material);
 
     /**
-     * Take ownership of a texture and everything backing it.
-     **/
-    TextureHandle add(const vulkan::pipeline::Texture& texture);
-
-    /**
      * Stop addressing a material.
      *
      * Draw items queued before the release may name it, and are recorded into the frame
@@ -98,16 +93,6 @@ class Resources final {
     bool release(const TextureHandle& handle);
 
     /**
-     * Put another texture behind a handle, which goes on naming it.
-     *
-     * Draw items queued before now may read what the handle named, so that is destroyed once
-     * the frame Ring::recording() names has finished.
-     *
-     * @return whether the handle referred to a texture not released
-     **/
-    bool replace(const TextureHandle& handle, const vulkan::pipeline::Texture& texture);
-
-    /**
      * @return the pipeline the handle refers to, or nullptr
      **/
     const vulkan::pipeline::Pipeline* pipeline(const PipelineHandle& handle) const;
@@ -130,6 +115,27 @@ class Resources final {
     std::size_t textureCount() const noexcept;
 
  private:
+    /**
+     * Textures is the one way a texture is registered, so that every texture a draw reads by
+     * slot has one.
+     **/
+    friend class Textures;
+
+    /**
+     * Take ownership of a texture and everything backing it.
+     **/
+    TextureHandle add(const vulkan::pipeline::Texture& texture);
+
+    /**
+     * Put another texture behind a handle, which goes on naming it.
+     *
+     * Draw items queued before now may read what the handle named, so that is destroyed once
+     * the frame Ring::recording() names has finished.
+     *
+     * @return whether the handle referred to a texture not released
+     **/
+    bool replace(const TextureHandle& handle, const vulkan::pipeline::Texture& texture);
+
     /**
      * The registries a release's callback updates. The Ring may run the callback after the
      * Resources is destroyed, so each callback shares ownership of Held.

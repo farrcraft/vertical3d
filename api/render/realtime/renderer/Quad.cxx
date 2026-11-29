@@ -11,6 +11,7 @@
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/renderer/internal/TextModes.h>
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/canvas/Canvas.h>
@@ -73,27 +74,12 @@ Quad::~Quad() {
 
 /**
  **/
-bool Quad::linearises(VkFormat colour) noexcept {
-    switch (colour) {
-        case VK_FORMAT_R8_SRGB:
-        case VK_FORMAT_R8G8_SRGB:
-        case VK_FORMAT_R8G8B8_SRGB:
-        case VK_FORMAT_B8G8R8_SRGB:
-        case VK_FORMAT_R8G8B8A8_SRGB:
-        case VK_FORMAT_B8G8R8A8_SRGB:
-        case VK_FORMAT_A8B8G8R8_SRGB_PACK32:
-            return true;
-        default:
-            return false;
-    }
-}
-
-/**
- **/
 void Quad::createPipelines(const vulkan::pipeline::Formats & formats) {
     const VkFormat colour = formats.colour;
     const VkFormat depth = formats.depth;
-    const bool linear = linearises(colour);
+    // a quad's colour is the colour that should appear. An _SRGB target encodes what is stored,
+    // so for one of those the quad is decoded first and the encode gives the colour back
+    const bool linear = vulkan::pipeline::encodesSrgb(colour);
     vulkan::pipeline::Builder builder(device_);
     builder.name("quad")
         .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
@@ -167,10 +153,10 @@ void Quad::submit(const canvas::Canvas& canvas, frame::Pass* pass, uint16_t laye
             constants.projection = projection;
             // a run with bands draws curves, and the shader takes the curves from its texture
             if (batch.bands.valid()) {
-                constants.text = CURVES;
+                constants.text = internal::CURVES;
                 constants.bands = textures_->slot(batch.bands);
             } else {
-                constants.text = batch.text ? DISTANCE : PICTURE;
+                constants.text = batch.text ? internal::DISTANCE : internal::PICTURE;
             }
             // an unset texture is the untextured case, drawn against white
             constants.texture = textures_->slot(batch.texture);

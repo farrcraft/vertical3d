@@ -278,9 +278,20 @@ MaterialHandle Textures::material() const noexcept {
 
 /**
  **/
+TextureHandle Textures::unslotted(const vulkan::pipeline::Texture& texture) {
+    const TextureHandle handle = resources_->add(texture);
+    unslotted_.insert(handle);
+    return handle;
+}
+
+/**
+ **/
 uint32_t Textures::slot(const TextureHandle& handle) const {
     std::map<TextureHandle, uint32_t>::const_iterator found = slots_.find(handle);
     if (found == slots_.end()) {
+        if (unslotted_.contains(handle)) {
+            throw std::logic_error("A texture held without a slot was asked for its slot");
+        }
         found = slots_.find(white_);
     }
     return found != slots_.end() ? found->second : 0;
@@ -312,6 +323,7 @@ bool Textures::release(const TextureHandle& handle) {
         requests_.erase(request);
     }
 
+    unslotted_.erase(handle);
     const std::map<TextureHandle, uint32_t>::const_iterator found = slots_.find(handle);
     if (found != slots_.end()) {
         // items queued before the release were given this slot, so it is freed only once the

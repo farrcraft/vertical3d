@@ -126,7 +126,8 @@ Background: [ADR-0155](../../adr/rendering/0155-rendering-one-device-presents-to
    the file, and the request is cleared whether or not the write succeeded. The frame returns
    the write's failure. The submit stands when presenting reports a swapchain out of date, so the
    file is written in that case too.
-7. `frame::Frame::reset()` drops every pass's items, in every window's frame, and
+7. `frame::Frame::reset()` drops what each pass holds for one frame, its items and its scene set,
+   in every window's frame, and
    `WindowContext::refresh()` rebuilds each window's swapchain that needs it.
 
 A frame dropped at step 1 or 2, or one the renderer's own window sat out, never reaches step 4, so
@@ -179,9 +180,11 @@ naming the pass, when:
 - the pipeline's layout declares a set 2 and the pass names no `scene()`;
 - the pipeline was built with depth bias and the pass names no `depthBias()`;
 - the pipeline's colour format differs from what the pass draws into;
-- the pass tests depth and the pipeline's depth format differs from the pass's.
+- the pipeline was built for a depth format and the pass attaches no depth, because it does not
+  test depth or its target has none;
+- the pass attaches depth and the pipeline's depth format differs from the target's.
 
-A format is checked only where both sides state one. Vulkan would otherwise read whatever set was
+A format is compared only where both sides state one. Vulkan would otherwise read whatever set was
 left bound, draw at the last bias set, or (for formats) report a validation error per draw. The
 check needs no device and has a unit test.
 

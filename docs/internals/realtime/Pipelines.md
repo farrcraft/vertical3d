@@ -200,7 +200,12 @@ ramp. `text.glsl` applies text's contrast, and in an `_SRGB` target corrects its
 its display space weight. `quad.frag` and `world.frag` include all three.
 
 `srgb.glsl` holds the sRGB decode and encode. `quad.frag` and `grade.frag` include it, so the
-two agree to the bit.
+two agree to the bit. Which formats encode is `vulkan::pipeline::encodesSrgb()` in `Formats.h`,
+and `Quad`, `World` and `Grade` each pick their shader by it.
+
+A number a shader and the C++ both read is stated once, in a header both include.
+`renderer/internal/TextModes.h` is one: its C++ side sits inside `#ifdef __cplusplus`, and the rest
+is written in what the two languages read alike.
 
 The lit shaders share their blocks through includes:
 

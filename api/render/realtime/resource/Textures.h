@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <set>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -47,8 +48,9 @@ namespace v3d::render::realtime::resource {
  * so a context that draws no quads, such as a headless one or one loading meshes, can still
  * register textures.
  *
- * What is registered belongs to Resources. The white texture lives as long as the
- * context. Any other texture lives until it is released here, along with its slot.
+ * Every texture is registered here, never in Resources directly. What is registered belongs to
+ * Resources. The white texture lives as long as the context. Any other texture lives until it
+ * is released here, along with its slot.
  **/
 class Textures final {
  public:
@@ -223,12 +225,22 @@ class Textures final {
     MaterialHandle material() const noexcept;
 
     /**
+     * Register a texture that a renderer binds through a set of its own, not through the array.
+     * That is a volume, which the array cannot hold, or an image sampled with a sampler of the
+     * renderer's. It takes no slot. release() releases it as it does any other.
+     *
+     * @param texture what is registered, which Resources then owns
+     **/
+    TextureHandle unslotted(const vulkan::pipeline::Texture& texture);
+
+    /**
      * Where a texture sits in the array, for a draw to read it by.
      *
      * Read it when the draw is submitted, not once and kept, because a texture filled or
      * replaced later moves to another slot.
      *
      * @return the texture's slot, or the white texture's for an unset handle or one released
+     * @throw std::logic_error for a texture registered by unslotted(), which has no slot
      **/
     uint32_t slot(const TextureHandle& handle) const;
 
@@ -264,6 +276,7 @@ class Textures final {
     MaterialHandle material_;  /**< what binds array_ **/
     TextureHandle white_;
     std::map<TextureHandle, uint32_t> slots_;  /**< keyed by the whole handle, so a slot reused after a release never finds the old one **/
+    std::set<TextureHandle> unslotted_;        /**< the textures held with no slot, which slot() refuses **/
     /**
      * The handle each registered render target image has, by its view. A view cannot be reused
      * while its entry is here, because the registered texture keeps the image alive until it is

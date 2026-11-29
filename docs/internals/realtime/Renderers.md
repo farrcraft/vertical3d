@@ -30,7 +30,9 @@ colour and depth formats they draw into, and each of them compiles a variant per
 swapchain exists.
 
 **Quad text.** A batch carries a text flag and a bands texture, and `Canvas` never merges across
-either. The push constant's `text` value says how the fragment stage draws the batch:
+either. The push constant's `text` value says how the fragment stage draws the batch. The three
+values are stated once, in `renderer/internal/TextModes.h`, which the C++ and both fragment
+stages include, so `World`'s `mode` takes the same numbers:
 
 - `PICTURE` returns `colour * texel`, or for a coverage glyph, whose contrast is 0 or more, the
   colour with its alpha times the corrected coverage in the texel's alpha.

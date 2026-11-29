@@ -18,4 +18,25 @@ struct Formats {
     VkFormat depth = VK_FORMAT_UNDEFINED;
 };
 
+/**
+ * Whether a colour format is one of the 8-bit _SRGB formats, which decode what is read from them
+ * and encode what is stored into them. A shader writing into one writes linear light.
+ *
+ * Needs no device, so a test can check which formats encode.
+ **/
+constexpr bool encodesSrgb(VkFormat colour) noexcept {
+    switch (colour) {
+        case VK_FORMAT_R8_SRGB:
+        case VK_FORMAT_R8G8_SRGB:
+        case VK_FORMAT_R8G8B8_SRGB:
+        case VK_FORMAT_B8G8R8_SRGB:
+        case VK_FORMAT_R8G8B8A8_SRGB:
+        case VK_FORMAT_B8G8R8A8_SRGB:
+        case VK_FORMAT_A8B8G8R8_SRGB_PACK32:
+            return true;
+        default:
+            return false;
+    }
+}
+
 };  // namespace v3d::render::realtime::vulkan::pipeline

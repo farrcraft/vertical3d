@@ -168,6 +168,20 @@ BOOST_AUTO_TEST_CASE(reset_empties_the_queues_and_keeps_the_passes) {
 }
 
 /**
+ * The scene set a pass names is per frame, since it was allocated for one frame in flight, so a
+ * reset drops it along with the items.
+ **/
+BOOST_AUTO_TEST_CASE(reset_drops_the_scene_set) {
+    v3d::render::realtime::frame::Pass pass("lit");
+    int placeholder = 0;
+    pass.scene(reinterpret_cast<VkDescriptorSet>(&placeholder));
+
+    pass.reset();
+
+    BOOST_CHECK(pass.scene() == VK_NULL_HANDLE);
+}
+
+/**
  * A draw item defaults to one instance, since every draw is at least that.
  **/
 BOOST_AUTO_TEST_CASE(a_draw_item_defaults_to_one_instance) {

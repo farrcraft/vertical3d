@@ -5,12 +5,11 @@
 
 #include "World.h"
 
-#include "Quad.h"
-
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/renderer/internal/TextModes.h>
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/canvas/World.h>
@@ -51,13 +50,6 @@ const uint32_t encodedFragmentShader[] =
 #include "shaders/encoded_world.frag.inc"
 ;  // NOLINT(whitespace/semicolon)
 
-/**
- * How world.frag draws a batch, as its push constants name it.
- **/
-constexpr uint32_t PICTURE = 0;
-constexpr uint32_t CURVES = 1;
-constexpr uint32_t DISTANCE = 2;
-
 };  // namespace
 
 /**
@@ -95,7 +87,7 @@ void World::createPipelines(const vulkan::pipeline::Formats & formats) {
 resource::PipelineHandle World::createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend) {
     const VkFormat colour = formats.colour;
     const VkFormat depth = formats.depth;
-    const bool encoded = Quad::linearises(colour);
+    const bool encoded = vulkan::pipeline::encodesSrgb(colour);
     vulkan::pipeline::Builder builder(device_);
     builder.name(name)
         .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
@@ -160,9 +152,9 @@ void World::submit(const canvas::World& canvas, frame::Pass* pass, uint16_t laye
         }
         // an unset texture is the untextured case, drawn against white
         // a run with bands draws curves, and the shader takes the curves from its texture
-        uint32_t mode = batch.bands.valid() ? CURVES : PICTURE;
+        uint32_t mode = batch.bands.valid() ? internal::CURVES : internal::PICTURE;
         if (batch.field) {
-            mode = DISTANCE;
+            mode = internal::DISTANCE;
         }
         const Push constants{.tint = tint, .texture = textures_->slot(batch.texture), .bands = batch.bands.valid() ? textures_->slot(batch.bands) : 0U,
             .mode = mode};

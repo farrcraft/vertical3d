@@ -223,7 +223,7 @@ void Recorder::record(VkCommandBuffer commands, const Pass& pass, const Target& 
     colour.clearValue.color.float32[2] = pass.clearColour().b;
     colour.clearValue.color.float32[3] = pass.clearColour().a;
 
-    const bool depth = pass.depth() && target.depthView != VK_NULL_HANDLE;
+    const bool depth = attachesDepth(pass, target);
 
     VkRenderingAttachmentInfo depthAttachment{};
     depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -303,6 +303,12 @@ void Recorder::dynamics(VkCommandBuffer commands, const Pass& pass, const vulkan
 
 /**
  **/
+bool Recorder::attachesDepth(const Pass& pass, const Target& into) noexcept {
+    return pass.depth() && into.depthView != VK_NULL_HANDLE;
+}
+
+/**
+ **/
 void Recorder::check(const Pass& pass, const vulkan::pipeline::Pipeline& pipeline, const Target& into) {
     if (pipeline.scene && pass.scene() == VK_NULL_HANDLE) {
         std::stringstream msg;
@@ -323,7 +329,16 @@ void Recorder::check(const Pass& pass, const vulkan::pipeline::Pipeline& pipelin
             << " with a pipeline built for colour format " << pipeline.colourFormats.front();
         throw std::runtime_error(msg.str());
     }
-    if (pass.depth() && into.depthFormat != VK_FORMAT_UNDEFINED && pipeline.depthFormat != VK_FORMAT_UNDEFINED &&
+    // a pipeline built for depth draws only where the pass attaches a depth image, and one
+    // built without draws where it attaches none. Vulkan holds both sides to the attachment
+    const bool attached = attachesDepth(pass, into);
+    if (!attached && pipeline.depthFormat != VK_FORMAT_UNDEFINED) {
+        std::stringstream msg;
+        msg << "The " << pass.name() << " pass attaches no depth, and draws with a pipeline built for depth format "
+            << pipeline.depthFormat;
+        throw std::runtime_error(msg.str());
+    }
+    if (attached && into.depthFormat != VK_FORMAT_UNDEFINED && pipeline.depthFormat != VK_FORMAT_UNDEFINED &&
         pipeline.depthFormat != into.depthFormat) {
         std::stringstream msg;
         msg << "The " << pass.name() << " pass draws into depth format " << into.depthFormat
