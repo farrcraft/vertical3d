@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kind.h>
 #include <moya/libmoya/scene/Samples.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
@@ -57,7 +58,7 @@ kernel::geometry::Sampled still(std::size_t first, std::size_t count) {
 
 std::vector<scene::Handle> shapedLights(const scene::Scene & scene) {
     std::vector<scene::Handle> out;
-    for (const char * kind : { "rectLight", "diskLight", "sphereLight", "cylinderLight" }) {
+    for (const std::string & kind : scene.schema().named(scene::Category::ShapedLight)) {
         for (const scene::Handle & handle : scene.objects(kind)) {
             if (shaped(scene, handle)) {
                 out.push_back(handle);

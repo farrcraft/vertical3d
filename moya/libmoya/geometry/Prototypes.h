@@ -34,6 +34,14 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
+namespace v3d::moya::colour {
+class Config;
+};  // namespace v3d::moya::colour
+
+namespace v3d::moya::device {
+class CpuDevice;
+};  // namespace v3d::moya::device
+
 namespace v3d::moya::geometry {
 
 class Cache;
@@ -161,10 +169,23 @@ struct Prototypes {
  * radius, facing -z. A sphere is its radius, and a cylinder its radius and length along x, with no
  * caps. Each is visible to indirect rays, to camera rays only while its camera parameter is 1,
  * and never to shadow rays.
+ *
+ * A surface's displacement runs on the device, and converts its colours into ACEScg by the
+ * configuration.
+ **/
+Prototypes gather(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger);
+
+/** The prototypes gather() gives, each geometry the cache holds placed from it, as Cache says. **/
+Prototypes gather(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+    Cache & cache);
+
+/**
+ * The prototypes gather() gives a caller with no device: displacement runs on a device of one
+ * thread, made for this gather, and converts its colours by the default configuration.
  **/
 Prototypes gather(const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger);
 
-/** The prototypes gather() gives, each geometry the cache holds placed from it, as Cache says. **/
+/** The prototypes gather() gives a caller with no device, placed from the cache as Cache says. **/
 Prototypes gather(const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, Cache & cache);
 
 };  // namespace v3d::moya::geometry

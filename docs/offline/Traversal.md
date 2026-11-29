@@ -208,8 +208,15 @@ orthographic, at the origin.
 
 ## Gathering the scene
 
-`geometry::gather(scene, logger)` gathers every prototype the scene's instances reach from the
-world into a `geometry::Prototypes`, each in its own space, with the instances that place them.
+`geometry::gather(device, config, scene, logger)` gathers every prototype the scene's instances
+reach from the world into a `geometry::Prototypes`, each in its own space, with the instances
+that place them. A surface's displacement runs on the device, by the colour configuration.
+`gather(scene, logger)` is the same gather for a caller with no device: it runs displacement on a
+device of one thread, made for the gather, by the default configuration.
+
+- **A kind is gathered by its category.** An instance's prototype that is a group or a volume is
+  placed as one. Every quadric is converted alike, and each other surface by its kind's
+  converter. A prototype of any other kind is left out, and reported.
 
 - **A prototype placed many times is held once.** A `Geometry` is a mesh, a point cloud, a
   quadric or a set of curves. It says its `Form`: triangles, round points, flat points, a quadric,
@@ -230,13 +237,13 @@ world into a `geometry::Prototypes`, each in its own space, with the instances t
     one per varying value take their constant width, and are reported.
 - **Each geometry and group keeps its index in the scene** as its `id`. The world's is
   `Group::kWorld`, which no object has.
-- **`gather(scene, logger, cache)` places what a `geometry::Cache` holds.** A geometry the cache
-  holds is placed as it was made, with its reports, and only the others are made and kept there.
-  A subdivision surface is placed from the cache only when it is measured from the same dicing
-  camera, edge length and placement as it was cut for. Otherwise it is cut again from the limit
-  surface the cache keeps. The cache drops what the gather did not place, and `made()` names
-  what it made, by the scene's index. Whoever owns the cache forgets a changed object's geometry
-  before it gathers again.
+- **`gather(device, config, scene, logger, cache)` places what a `geometry::Cache` holds.**
+  A geometry the cache holds is placed as it was made, with its reports, and only the others are
+  made and kept there. A subdivision surface is placed from the cache only when it is measured
+  from the same dicing camera, edge length and placement as it was cut for. Otherwise it is cut
+  again from the limit surface the cache keeps. The cache drops what the gather did not place,
+  and `made()` names what it made, by the scene's index. Whoever owns the cache forgets a
+  changed object's geometry before it gathers again.
 - **An instance names its prototype**, a geometry or a group, and its transformation into the space
   of the group that holds it. It keeps its index in the scene. Its `camera`, `shadow` and
   `indirect` parameters give the kinds of ray it is visible to.

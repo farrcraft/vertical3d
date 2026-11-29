@@ -131,8 +131,14 @@ std::vector<float> filtered(oidn::DeviceRef & device, const std::vector<float> &
 };  // namespace
 
 Denoiser::Denoiser(const boost::shared_ptr<log::Logger> & logger) : device_(boost::make_shared<internal::Device>()), logger_(logger) {
-    device_->device = oidn::newDevice(oidn::DeviceType::CPU);
-    device_->device.commit();
+}
+
+internal::Device & Denoiser::device() {
+    if (!device_->device) {
+        device_->device = oidn::newDevice(oidn::DeviceType::CPU);
+        device_->device.commit();
+    }
+    return *device_;
 }
 
 void Denoiser::into(film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool beauty) {
@@ -153,15 +159,17 @@ void Denoiser::into(film::Snapshot & snapshot, const std::vector<output::Channel
     if (targets.empty()) {
         return;
     }
-    const Guides guides = guidesOf(device_->device, snapshot, channels, true, logger_);
+    oidn::DeviceRef & made = device().device;
+    const Guides guides = guidesOf(made, snapshot, channels, true, logger_);
     for (const Target & target : targets) {
-        putAt(snapshot, target.to, filtered(device_->device, pictureAt(snapshot, target.from), guides, false, snapshot.resolution, target.name, logger_));
+        putAt(snapshot, target.to, filtered(made, pictureAt(snapshot, target.from), guides, false, snapshot.resolution, target.name, logger_));
     }
 }
 
 std::vector<float> Denoiser::beauty(const film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool preview) {
-    const Guides guides = guidesOf(device_->device, snapshot, channels, !preview, logger_);
-    return filtered(device_->device, pictureAt(snapshot, 0), guides, preview, snapshot.resolution, "the beauty", logger_);
+    oidn::DeviceRef & made = device().device;
+    const Guides guides = guidesOf(made, snapshot, channels, !preview, logger_);
+    return filtered(made, pictureAt(snapshot, 0), guides, preview, snapshot.resolution, "the beauty", logger_);
 }
 
 };  // namespace v3d::moya::denoise

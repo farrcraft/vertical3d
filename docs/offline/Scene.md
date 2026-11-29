@@ -9,8 +9,13 @@ fill it.
 
 Every object of the scene is of a kind, and a kind declares its parameters once.
 
-- **A `Kind`** has a name and a list of `Declaration`s. A `Schema` holds the kinds a scene's
-  objects can be, each reached by its index.
+- **A `Kind`** has a name, a list of `Declaration`s and a `Category`. A `Schema` holds the
+  kinds a scene's objects can be, each reached by its index.
+- **A category says what a renderer makes of a kind's objects.** A kind is a surface described
+  by its points, one of RI's quadrics, a volume or a group. Or it is a light of a shape of its
+  own, or another light. Any other kind is `Category::Other`. A reader that takes every kind of
+  one sort finds them by category, through `Schema::category()` and `Schema::named()`, so a
+  kind added to a category is read with the others.
 - **A `Declaration`** gives a parameter's name, its `Type`, its element count, whether it holds
   samples over the shutter, and its fallback. An object's parameter holds its fallback until a
   client sets it.

@@ -36,8 +36,8 @@ struct Tiles;
  * limit below one tile holds one. A texel's value is the file's whatever the cache holds.
  *
  * Every tile is held as four floats for each texel, as kernel::texture::expanded() gives them.
- * Any number of threads may read texels at once. A thread loading a tile holds only its file's
- * lock while it reads.
+ * Any number of threads may read texels at once, while no thread opens or closes a texture. A
+ * thread loading a tile holds only its file's lock while it reads.
  **/
 class Cache final {
  public:
@@ -49,7 +49,9 @@ class Cache final {
 
     /**
      * Opens a texture file, a tiled OpenEXR file of every level rounded down, as texture::make()
-     * writes one, and gives its number. It reads the file's R, G, B and A, or its Y and A.
+     * writes one, and gives its number. It reads the file's R, G, B and A, or its Y and A. The
+     * number is the least that no open texture holds, so a closed texture's number is given
+     * again. No texel may be read meanwhile.
      *
      * @param path the file, as UTF-8
      * @return the texture's number, or why it was not opened: the file is not such a texture,
@@ -58,16 +60,15 @@ class Cache final {
     [[nodiscard]] std::expected<std::uint32_t, v3d::type::Failure> open(const std::string & path);
 
     /**
-     * Closes a texture: its file is released, and its tiles leave the cache. Its number is not
-     * given to another texture. A texel of a closed texture is zero. No texel may be read
-     * meanwhile.
+     * Closes a texture: its file is released, and its tiles leave the cache. A texel of a closed
+     * texture is zero until open() gives its number to another. No texel may be read meanwhile.
      **/
     void close(std::uint32_t texture);
 
     /** How many textures are open, not counting those closed. **/
     std::size_t opened() const;
 
-    /** Each texture's size, by its number. **/
+    /** Each texture's size, by its number, and an empty size for a number closed. **/
     const std::vector<kernel::texture::Texture> & textures() const {
         return textures_;
     }

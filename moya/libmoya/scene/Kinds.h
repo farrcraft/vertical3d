@@ -50,6 +50,11 @@ class Value;
  *   and otherwise only the instances its shadowInstances names. A mesh light takes its shape
  *   from a geometry prototype.
  *
+ * The geometry prototypes are Category::Surface, the quadrics Category::Quadric, the volume and
+ * the group their own categories, the rect, disk, sphere and cylinder lights
+ * Category::ShapedLight, and the other lights Category::Light. An instance may place a kind of
+ * any of the first four categories, and a mesh light takes its shape from a surface or a quadric.
+ *
  * Every default is RI's where RI names one. A parameter whose RI default depends on another, as
  * the screen window depends on the frame's aspect, is empty or zero until a client sets it, and is
  * then derived as RI derives it.

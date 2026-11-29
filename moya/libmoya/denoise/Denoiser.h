@@ -20,10 +20,10 @@ struct Device;
 };  // namespace internal
 
 /**
- * OIDN's CPU device, kept for the pictures it denoises. Each is filtered by OIDN's RT filter,
- * guided by the albedo and the normal the snapshot's channels hold, of the input scale scaleOf()
- * gives it. A picture with no albedo is filtered alone. A filter that fails is reported, and
- * gives the noisy picture.
+ * OIDN's CPU device, made when the first picture is denoised and kept for the others. Each is
+ * filtered by OIDN's RT filter, guided by the albedo and the normal the snapshot's channels hold,
+ * of the input scale scaleOf() gives it. A picture with no albedo is filtered alone. A filter
+ * that fails is reported, and gives the noisy picture.
  *
  * One thread uses a denoiser at a time.
  **/
@@ -48,6 +48,9 @@ class Denoiser final {
     std::vector<float> beauty(const film::Snapshot & snapshot, const std::vector<output::Channel> & channels, bool preview);
 
  private:
+    /** OIDN's device, made on the first call. **/
+    internal::Device & device();
+
     boost::shared_ptr<internal::Device> device_;
     boost::shared_ptr<log::Logger> logger_;
 };

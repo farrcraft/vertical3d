@@ -12,6 +12,9 @@
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstddef>
+#include <functional>
+#include <map>
+#include <stdexcept>
 #include <string>
 
 #include <glm/trigonometric.hpp>
@@ -66,33 +69,44 @@ kernel::geometry::primitive::Quadric quadricAt(const scene::Scene & scene, const
     const auto number = [&](const char * name) {
         return numberAt(scene.samples(handle, name), time);
     };
+    using kernel::geometry::primitive::Shape;
+    static const std::map<std::string, Shape, std::less<>> kShapes { { "sphere", Shape::Sphere }, { "cone", Shape::Cone }, { "cylinder", Shape::Cylinder },
+        { "hyperboloid", Shape::Hyperboloid }, { "paraboloid", Shape::Paraboloid }, { "disk", Shape::Disk }, { "torus", Shape::Torus } };
     const std::string & kind = scene.schema().kind(handle.kind).name;
+    const auto shape = kShapes.find(kind);
+    if (shape == kShapes.end()) {
+        throw std::invalid_argument("a " + kind + " is not one of RI's quadrics");
+    }
     kernel::geometry::primitive::Quadric out;
+    out.shape = shape->second;
     out.thetamax = glm::radians(number("thetamax"));
-    if (kind == "sphere" || kind == "cylinder") {
-        out.shape = kind == "sphere" ? kernel::geometry::primitive::Shape::Sphere : kernel::geometry::primitive::Shape::Cylinder;
-        out.radius = number("radius");
-        out.zmin = number("zmin");
-        out.zmax = number("zmax");
-    } else if (kind == "cone" || kind == "disk") {
-        out.shape = kind == "cone" ? kernel::geometry::primitive::Shape::Cone : kernel::geometry::primitive::Shape::Disk;
-        out.radius = number("radius");
-        out.height = number("height");
-    } else if (kind == "paraboloid") {
-        out.shape = kernel::geometry::primitive::Shape::Paraboloid;
-        out.radius = number("rmax");
-        out.zmin = number("zmin");
-        out.zmax = number("zmax");
-    } else if (kind == "hyperboloid") {
-        out.shape = kernel::geometry::primitive::Shape::Hyperboloid;
-        out.point1 = pointOf(scene.samples(handle, "point1"), time);
-        out.point2 = pointOf(scene.samples(handle, "point2"), time);
-    } else {
-        out.shape = kernel::geometry::primitive::Shape::Torus;
-        out.radius = number("majorRadius");
-        out.minorRadius = number("minorRadius");
-        out.phimin = glm::radians(number("phimin"));
-        out.phimax = glm::radians(number("phimax"));
+    switch (out.shape) {
+        case Shape::Sphere:
+        case Shape::Cylinder:
+            out.radius = number("radius");
+            out.zmin = number("zmin");
+            out.zmax = number("zmax");
+            break;
+        case Shape::Cone:
+        case Shape::Disk:
+            out.radius = number("radius");
+            out.height = number("height");
+            break;
+        case Shape::Paraboloid:
+            out.radius = number("rmax");
+            out.zmin = number("zmin");
+            out.zmax = number("zmax");
+            break;
+        case Shape::Hyperboloid:
+            out.point1 = pointOf(scene.samples(handle, "point1"), time);
+            out.point2 = pointOf(scene.samples(handle, "point2"), time);
+            break;
+        case Shape::Torus:
+            out.radius = number("majorRadius");
+            out.minorRadius = number("minorRadius");
+            out.phimin = glm::radians(number("phimin"));
+            out.phimax = glm::radians(number("phimax"));
+            break;
     }
     return out;
 }

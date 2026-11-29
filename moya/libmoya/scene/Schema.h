@@ -50,6 +50,12 @@ class Schema final {
 
     std::uint32_t size() const noexcept;
 
+    /** The category of a kind, or Category::Other for an index that names no kind. **/
+    Category category(std::uint32_t index) const noexcept;
+
+    /** The names of the kinds of a category, in the order they were added. **/
+    std::vector<std::string> named(Category category) const;
+
     /**
      * Whether a declaration is one add() takes for a kind's parameter, and a scene takes for a
      * primvar. It needs a name, a fallback of its type that it admits, choices only for a string,

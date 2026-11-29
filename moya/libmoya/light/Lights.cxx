@@ -14,10 +14,10 @@
 #include <api/log/Logger.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Instance.h>
-#include <moya/libmoya/geometry/ConvertedMaterials.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/ShapedLight.h>
 #include <moya/libmoya/geometry/World.h>
+#include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
@@ -50,6 +50,7 @@
 #include <moya/libmoya/light/Shading.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kind.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
@@ -89,9 +90,6 @@ constexpr float kWholeSphere = 4.0F * kPi;
 
 /** A sphere's area over the area of the disk it casts: 4 pi r^2 over pi r^2. **/
 constexpr float kSphereOverDisk = 4.0F;
-
-/** The kinds of the scene's lights. An update makes one again when its object changes. **/
-constexpr std::array<std::string_view, 7> kLightKinds { "rectLight", "diskLight", "sphereLight", "cylinderLight", "distantLight", "domeLight", "meshLight" };
 
 /** The kinds of the objects no light reads but through the reach and the shutter. **/
 constexpr std::array<std::string_view, 4> kQuietKinds { "camera", "options", "output", "channel" };
@@ -396,7 +394,7 @@ void appendMesh(const geometry::Prototypes & prototypes, kernel::light::Light ma
  * light that makes each geometry emit, by the geometry's index in the scene, and made each light
  * of the scene as it was made, by its index.
  **/
-void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototypes, const std::vector<kernel::surface::Material> & materials,
+void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototypes, const kernel::Array<kernel::surface::Material> & materials,
     const std::map<std::uint32_t, scene::Handle> & named, const std::map<std::uint32_t, internal::Made> & made, const boost::shared_ptr<log::Logger> & logger,
     internal::Gathered & out) {
     std::set<std::uint32_t> reported;
@@ -569,13 +567,29 @@ std::vector<scene::Handle> unshaped(const scene::Scene & scene) {
     return sorted(out);
 }
 
+/**
+ * Whether a kind of the schema is a light's. An update makes a light again when its object
+ * changes.
+ **/
+bool lit(const scene::Schema & schema, std::uint32_t kind) {
+    const scene::Category category = schema.category(kind);
+    return category == scene::Category::ShapedLight || category == scene::Category::Light;
+}
+
 /** Whether a light of the scene lights only the instances it names. **/
 bool linked(const scene::Scene & scene) {
-    return std::ranges::any_of(kLightKinds, [&](std::string_view kind) {
-        return std::ranges::any_of(scene.objects(std::string(kind)), [&](const scene::Handle & handle) {
+    for (std::uint32_t kind = 0; kind < scene.schema().size(); ++kind) {
+        if (!lit(scene.schema(), kind)) {
+            continue;
+        }
+        const bool any = std::ranges::any_of(scene.objects(scene.schema().kind(kind).name), [&](const scene::Handle & handle) {
             return scene.value(handle, "includeRoot").integerArray().front() == 0;
         });
-    });
+        if (any) {
+            return true;
+        }
+    }
+    return false;
 }
 
 };  // namespace
@@ -609,7 +623,7 @@ void Lights::update(const scene::Scene & scene, const geometry::Prototypes & pro
         for (const scene::Change & change : scene.changes(version_)) {
             const std::string & kind = scene.schema().kind(change.handle.kind).name;
             quiet = quiet && among(kQuietKinds, kind) && kind != "options";
-            if (among(kLightKinds, kind)) {
+            if (lit(scene.schema(), change.handle.kind)) {
                 kept_->made.erase(change.handle.index);
                 stale = true;
             } else if ((linking || linked_ || volumes || volumes_) && !among(kQuietKinds, kind)) {
@@ -623,14 +637,11 @@ void Lights::update(const scene::Scene & scene, const geometry::Prototypes & pro
     // what the geometry emits is made from the prototypes and their materials, which such edits
     // leave as they were
     if (!quiet || stale) {
-        // the surfaces built from the same prototypes note a colour space the configuration lacks
-        colour::Inputs inputs(config_);
-        const std::vector<kernel::surface::Material> materials = geometry::ConvertedMaterials::of(prototypes, inputs).materials;
         const std::map<std::uint32_t, scene::Handle> named = internal::meshEmitters(scene);
-        std::vector<std::uint8_t> emitting = internal::emitting(prototypes, materials, named, shading);
+        std::vector<std::uint8_t> emitting = internal::emitting(prototypes, named, shading);
         stale = stale || emitting != emitting_;
         if (stale) {
-            place(scene, prototypes, shading, reach, materials, named);
+            place(scene, prototypes, shading, reach, named);
         }
         emitting_ = std::move(emitting);
     }
@@ -680,7 +691,7 @@ bool Lights::make(const scene::Scene & scene, const geometry::Prototypes & proto
 }
 
 void Lights::place(const scene::Scene & scene, const geometry::Prototypes & prototypes, const Shading & shading, float reach,
-    const std::vector<kernel::surface::Material> & materials, const std::map<std::uint32_t, scene::Handle> & named) {
+    const std::map<std::uint32_t, scene::Handle> & named) {
     internal::Gathered all;
     std::vector<kernel::light::Light> & lights = all.lights;
     std::vector<kernel::geometry::Key> keys;
@@ -744,7 +755,7 @@ void Lights::place(const scene::Scene & scene, const geometry::Prototypes & prot
     for (std::size_t use = 0; use < profiled.size(); ++use) {
         lights[profiled[use]].profile = static_cast<std::uint32_t>(use);
     }
-    meshLights(scene, prototypes, materials, named, kept_->made, logger_, all);
+    meshLights(scene, prototypes, shading.surfaces.materials, named, kept_->made, logger_, all);
     volumeLights(prototypes, shading, all);
     keepInverses(lights);
     labels_ = labelled(scene, all.handles, lights);

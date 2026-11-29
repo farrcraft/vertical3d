@@ -172,9 +172,12 @@ class Lights final {
      **/
     bool make(const scene::Scene & scene, const geometry::Prototypes & prototypes);
 
-    /** Places the lights of the scene's objects and of its geometries, and builds the tree. **/
+    /**
+     * Places the lights of the scene's objects and of its geometries, and builds the tree. A
+     * geometry's material is read from the shading's surfaces.
+     **/
     void place(const scene::Scene & scene, const geometry::Prototypes & prototypes, const Shading & shading, float reach,
-        const std::vector<kernel::surface::Material> & materials, const std::map<std::uint32_t, scene::Handle> & named);
+        const std::map<std::uint32_t, scene::Handle> & named);
 
     device::Device & device_;
     const colour::Config & config_;

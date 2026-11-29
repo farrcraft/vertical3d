@@ -86,9 +86,16 @@ std::expected<std::uint32_t, v3d::type::Failure> Cache::open(const std::string &
         .height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1),
         .levels = static_cast<std::uint32_t>(opened->file->numLevels()) };
     const std::lock_guard<std::mutex> lock(mutex_);
-    files_.push_back(opened);
-    textures_.push_back(texture);
-    return static_cast<std::uint32_t>(textures_.size() - 1U);
+    const auto closed = std::ranges::find(files_, nullptr);
+    const auto number = static_cast<std::size_t>(closed - files_.begin());
+    if (closed == files_.end()) {
+        files_.push_back(opened);
+        textures_.push_back(texture);
+    } else {
+        *closed = opened;
+        textures_[number] = texture;
+    }
+    return static_cast<std::uint32_t>(number);
 }
 
 void Cache::fetch(void * cache, std::uint32_t texture, std::uint32_t level, std::uint32_t column, std::uint32_t row, float * out) noexcept {

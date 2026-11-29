@@ -16,6 +16,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace v3d::moya::scene {
 
@@ -112,6 +113,20 @@ const Value & Schema::fallback(const std::string & kind, const std::string & par
 
 std::uint32_t Schema::size() const noexcept {
     return static_cast<std::uint32_t>(kinds_.size());
+}
+
+Category Schema::category(std::uint32_t index) const noexcept {
+    return index < kinds_.size() ? kinds_[index].category : Category::Other;
+}
+
+std::vector<std::string> Schema::named(Category category) const {
+    std::vector<std::string> out;
+    for (const Kind & kind : kinds_) {
+        if (kind.category == category) {
+            out.push_back(kind.name);
+        }
+    }
+    return out;
 }
 
 };  // namespace v3d::moya::scene

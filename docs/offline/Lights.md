@@ -371,7 +371,7 @@ only what the changes touch. The constructor that takes a scene makes the lights
   option's, and a material's that emits nothing all keep every light and the tree.
 - **Edits to cameras, outputs and channels alone are not compared.** Every edit since the last
   update may be to one of those, with nothing above holding. What the geometry's lights are made
-  from is then taken as it was, without converting the materials or reading the prototypes again. An
+  from is then taken as it was, without reading the materials or the prototypes again. An
   option's edit is compared, since the options can change what the gather makes.
 - **An update ends where lights made from nothing end.** Every run of the view holds the same
   bytes as the lights made from nothing for the same scene, and the labels are the same.

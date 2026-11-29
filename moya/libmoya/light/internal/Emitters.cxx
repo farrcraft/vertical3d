@@ -9,6 +9,7 @@
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
@@ -97,7 +98,7 @@ std::uint32_t materialOf(const geometry::Prototypes & prototypes, const std::vec
     return kernel::surface::kNoMaterial;
 }
 
-bool materialEmitter(const std::vector<kernel::surface::Material> & materials, std::uint32_t material, bool doubleSided, kernel::light::Light & out) {
+bool materialEmitter(const kernel::Array<kernel::surface::Material> & materials, std::uint32_t material, bool doubleSided, kernel::light::Light & out) {
     if (material == kernel::surface::kNoMaterial) {
         return false;
     }
@@ -126,8 +127,7 @@ std::map<std::uint32_t, scene::Handle> meshEmitters(const scene::Scene & scene) 
     return out;
 }
 
-std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, const std::vector<kernel::surface::Material> & materials,
-    const std::map<std::uint32_t, scene::Handle> & named, const Shading & shading) {
+std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, const std::map<std::uint32_t, scene::Handle> & named, const Shading & shading) {
     std::vector<std::uint8_t> out;
     put(out, prototypes.open);
     put(out, prototypes.close);
@@ -137,7 +137,7 @@ std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, cons
         const auto naming = named.find(shape.id);
         const std::uint32_t material = materialOf(prototypes, placed);
         kernel::light::Light glowing;
-        const bool glows = materialEmitter(materials, material, prototypes.instances[placed.back()].doubleSided, glowing);
+        const bool glows = materialEmitter(shading.surfaces.materials, material, prototypes.instances[placed.back()].doubleSided, glowing);
         const bool encloses =
             material != kernel::surface::kNoMaterial && material < shading.surfaces.materials.size && shading.surfaces.materials[material].encloses();
         if (naming == named.end() && !glows && !encloses) {

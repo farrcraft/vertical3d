@@ -16,7 +16,6 @@
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/colour/RgbTables.h>
-#include <moya/libmoya/denoise/Denoise.h>
 #include <moya/libmoya/denoise/Denoiser.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/cpu/Module.h>
@@ -202,10 +201,11 @@ Session::Session(device::CpuDevice & device, const scene::Scene & scene, const g
     const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails) :
     device_(device), scene_(scene), logger_(logger), config_(config), checkpoints_(checkpoints), profile_(profile), trails_(trails),
     state_(std::make_unique<internal::State>()) {
+    state_->denoiser.emplace(logger);
     if (prototypes != nullptr) {
         state_->given.emplace(*prototypes);
     } else {
-        state_->assembler.emplace(device, logger);
+        state_->assembler.emplace(device, config, logger);
     }
 }
 
@@ -536,7 +536,7 @@ std::expected<void, v3d::type::Failure> Session::close() {
         return wrote;
     }
     // the version ends on a picture of every sample, denoised as a batch render is
-    if (state_->first != 0U && (state_->unseen || (state_->denoiser && !state_->settled))) {
+    if (state_->first != 0U && (state_->unseen || (state_->pictures && state_->pictures->denoised && !state_->settled))) {
         pictured(true, true);
     }
     return {};
@@ -631,7 +631,7 @@ void Session::pictured(bool forced, bool last) {
     if (!state_->pictures || (!forced && std::chrono::duration<double>(std::chrono::steady_clock::now() - state_->pictured).count() < state_->pictures->interval)) {
         return;
     }
-    if (!state_->film || !state_->sampler || !state_->display) {
+    if (!state_->film || !state_->sampler || !state_->display || !state_->denoiser) {
         throw std::logic_error(kUnbuilt);
     }
     const film::Snapshot snapshot = state_->film->snapshot();
@@ -643,7 +643,7 @@ void Session::pictured(bool forced, bool last) {
         .image = state_->image,
         .origin = state_->window.origin,
         .rgb = output::displayed(snapshot, *state_->display) };
-    if (state_->denoiser && (last || state_->first >= state_->pictures->denoiseFrom)) {
+    if (state_->pictures->denoised && (last || state_->first >= state_->pictures->denoiseFrom)) {
         const film::Snapshot denoised { .resolution = snapshot.resolution, .stride = 3, .values = state_->denoiser->beauty(snapshot, state_->outputs, !last) };
         out.denoised = output::displayed(denoised, *state_->display);
     }
@@ -679,10 +679,6 @@ std::expected<void, v3d::type::Failure> Session::show(const Pictures & pictures)
     }
     state_->display.emplace(*shown);
     state_->pictures = pictures;
-    state_->denoiser.reset();
-    if (pictures.denoised) {
-        state_->denoiser.emplace(logger_);
-    }
     return {};
 }
 
@@ -745,13 +741,13 @@ Rendered Session::rendered() {
 }
 
 film::Snapshot Session::picture() const {
-    if (!state_->built || !state_->film || !state_->kept) {
+    if (!state_->built || !state_->film || !state_->kept || !state_->denoiser) {
         throw std::logic_error("a render session's picture before its first advance");
     }
     film::Snapshot out = state_->film->snapshot();
     state_->kept->coverage.into(out);
     state_->kept->deep.into(out);
-    denoise::denoise(out, state_->outputs, output::denoisesBeauty(scene_), logger_);
+    state_->denoiser->into(out, state_->outputs, output::denoisesBeauty(scene_));
     out.origin = state_->window.origin;
     out.image = state_->image;
     return out;

@@ -268,6 +268,32 @@ BOOST_AUTO_TEST_CASE(moya_texture_cache_of_one_tile_reads_what_any_cache_reads_t
     BOOST_TEST(!ample.open(picture).has_value());
 }
 
+// a closed texture's number is given to the next texture opened, which reads its own file
+BOOST_AUTO_TEST_CASE(moya_texture_cache_gives_a_closed_number_again_test) {
+    const Sandbox sandbox("reused");
+    texture::Making data;
+    data.data = true;
+    const std::string dark = sandbox.file("dark.tx");
+    const std::string bright = sandbox.file("bright.tx");
+    writeY(sandbox.file("dark.exr"), 2, 2, std::vector<float>(4, 0.25F));
+    writeY(sandbox.file("bright.exr"), 2, 2, std::vector<float>(4, 0.75F));
+    BOOST_TEST_REQUIRE(texture::make(sandbox.file("dark.exr"), dark, data, v3d::moya::colour::Config(), logOf()).has_value());
+    BOOST_TEST_REQUIRE(texture::make(sandbox.file("bright.exr"), bright, data, v3d::moya::colour::Config(), logOf()).has_value());
+
+    texture::Cache cache(std::size_t { 1 } << 20U);
+    const std::expected<std::uint32_t, v3d::type::Failure> first = cache.open(dark);
+    BOOST_TEST_REQUIRE(first.has_value());
+    cache.close(*first);
+    const std::expected<std::uint32_t, v3d::type::Failure> second = cache.open(bright);
+    BOOST_TEST_REQUIRE(second.has_value());
+    BOOST_TEST(*second == *first);
+    BOOST_TEST(cache.textures().size() == 1U);
+    BOOST_TEST(cache.opened() == 1U);
+    float texel[4] = {};
+    texture::Cache::fetch(&cache, *second, 0, 0, 0, texel);
+    BOOST_TEST(texel[0] == 0.75F);
+}
+
 // a file that is not tiled, or that is not there, gives why the cache cannot open it
 BOOST_AUTO_TEST_CASE(moya_texture_cache_says_why_a_file_is_not_a_texture_test) {
     const Sandbox sandbox("refused");

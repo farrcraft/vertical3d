@@ -22,6 +22,10 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
+namespace v3d::moya::colour {
+class Config;
+};  // namespace v3d::moya::colour
+
 namespace v3d::moya::accel {
 
 namespace internal {
@@ -38,11 +42,12 @@ struct Hierarchies;
  * group's hierarchy, and the world's, is built again when the group or one of its instances
  * changed, its instances are not the ones it held, or one of their prototypes was built again.
  * Every other hierarchy is placed as it was built. The assembly is the one assemble() builds from
- * the same prototypes.
+ * the same prototypes. The device and the colour configuration outlive the assembler.
  **/
 class Assembler final {
  public:
-    Assembler(device::CpuDevice & device, const boost::shared_ptr<log::Logger> & logger);
+    /** An assembler that gathers on the device, by the colour configuration, as gather() says. **/
+    Assembler(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
     Assembler(const Assembler &) = delete;
     Assembler & operator=(const Assembler &) = delete;
     ~Assembler();
@@ -82,6 +87,7 @@ class Assembler final {
 
  private:
     device::CpuDevice & device_;
+    const colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     geometry::Cache cache_;
     geometry::Prototypes prototypes_;

@@ -3,8 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Description.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kind.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
@@ -14,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include <boost/test/unit_test.hpp>
 
@@ -201,6 +204,40 @@ BOOST_AUTO_TEST_CASE(moya_scene_a_material_has_a_volume_terminal_and_a_mesh_ligh
 
     BOOST_TEST((scene.value(look, "volume") == scene::Value::handle(medium)));
     BOOST_TEST((scene.value(look, "volumeOutput") == scene::Value::string("out")));
+}
+
+/** The targets a kind's handle parameter may name. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the kind, then its parameter
+std::vector<std::string> targetsOf(const scene::Schema & schema, const std::string & kind, const std::string & parameter) {
+    for (const scene::Declaration & declaration : schema.kind(*schema.find(kind)).parameters) {
+        if (declaration.name == parameter) {
+            return declaration.targets;
+        }
+    }
+    return {};
+}
+
+// each kind is in its category, and an instance and a mesh light name the kinds of theirs
+BOOST_AUTO_TEST_CASE(moya_scene_each_kind_is_in_its_category_test) {
+    using Names = std::vector<std::string>;
+    const scene::Schema schema = scene::kinds();
+    const Names surfaces { "mesh", "subdivision", "curves", "points" };
+    const Names quadrics { "sphere", "cone", "cylinder", "hyperboloid", "paraboloid", "disk", "torus" };
+    BOOST_TEST(schema.named(scene::Category::Surface) == surfaces, boost::test_tools::per_element());
+    BOOST_TEST(schema.named(scene::Category::Quadric) == quadrics, boost::test_tools::per_element());
+    BOOST_TEST(schema.named(scene::Category::Volume) == Names({ "volume" }), boost::test_tools::per_element());
+    BOOST_TEST(schema.named(scene::Category::Group) == Names({ "group" }), boost::test_tools::per_element());
+    BOOST_TEST(schema.named(scene::Category::ShapedLight) == Names({ "rectLight", "diskLight", "sphereLight", "cylinderLight" }), boost::test_tools::per_element());
+    BOOST_TEST(schema.named(scene::Category::Light) == Names({ "meshLight", "distantLight", "domeLight" }), boost::test_tools::per_element());
+    BOOST_TEST((schema.category(*schema.find("camera")) == scene::Category::Other));
+    BOOST_TEST((schema.category(schema.size()) == scene::Category::Other));
+
+    Names shapes = surfaces;
+    shapes.insert(shapes.end(), quadrics.begin(), quadrics.end());
+    BOOST_TEST(targetsOf(schema, "meshLight", "geometry") == shapes, boost::test_tools::per_element());
+    Names placed = shapes;
+    placed.insert(placed.end(), { "volume", "group" });
+    BOOST_TEST(targetsOf(schema, "instance", "prototype") == placed, boost::test_tools::per_element());
 }
 
 };  // namespace

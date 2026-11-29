@@ -25,6 +25,14 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
+namespace v3d::moya::colour {
+class Config;
+};  // namespace v3d::moya::colour
+
+namespace v3d::moya::device {
+class CpuDevice;
+};  // namespace v3d::moya::device
+
 namespace v3d::moya::geometry::internal {
 
 /**
@@ -46,8 +54,8 @@ struct Lift {
  * sample. Its shading point lies where the placement puts it, with the limit's normal there as its
  * shading and geometric normal, so the program reads its position, normal and primvars as the
  * surface's own. Its tangent frame is the one Surfaces gives that point, from its `tangent` or its
- * `st`. The point has no footprint. The program's images are read through a texture cache of the
- * options, and its colours are converted into ACEScg by the default colour configuration.
+ * `st`. The point has no footprint. The program runs on the device. Its images are read through a
+ * texture cache of the options, and its colours are converted into ACEScg by the configuration.
  *
  * @param piece the surface, cut and undisplaced, as one geometry
  * @param displacement the material's displacement, of values
@@ -55,8 +63,9 @@ struct Lift {
  * @param normals the limit's normal at each place, three floats each, in the surface's own space
  * @param logger where the texture cache logs, or none for it to log through a logger of its own
  **/
-std::vector<Lift> liftsOf(const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners,
-    const std::vector<float> & normals, const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger);
+std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & config, const Piece & piece, const material::Compiled & displacement,
+    const std::vector<std::uint32_t> & corners, const std::vector<float> & normals, const glm::mat4 & placement, const texture::Options & options,
+    const boost::shared_ptr<log::Logger> & logger);
 
 /** Holds each lift no longer than a bound, along its own direction. True when one was longer. **/
 bool heldWithin(std::vector<Lift> & lifts, float bound);

@@ -81,6 +81,8 @@ struct State {
     /** How pictures are made, and the transform to their display. **/
     std::optional<Pictures> pictures{};
     std::optional<colour::Transform> display{};
+
+    /** The denoiser of every picture the session makes, and of each picture() it gives. **/
     std::optional<denoise::Denoiser> denoiser{};
 
     /** The session's thread, and what it shares with the threads that call it. **/

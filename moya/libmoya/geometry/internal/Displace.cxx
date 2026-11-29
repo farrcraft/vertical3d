@@ -71,13 +71,12 @@ Prototypes alone(const Piece & piece) {
 
 };  // namespace
 
-std::vector<Lift> liftsOf(const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners,
-    const std::vector<float> & normals, const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger) {
+std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & config, const Piece & piece, const material::Compiled & displacement,
+    const std::vector<std::uint32_t> & corners, const std::vector<float> & normals, const glm::mat4 & placement, const texture::Options & options,
+    const boost::shared_ptr<log::Logger> & logger) {
     const std::size_t places = normals.size() / 3U;
     Prototypes held = alone(piece);
     const kernel::surface::Material running = Programs::append(displacement, held);
-    device::CpuDevice device(1);
-    const colour::Config config;
     const Surfaces surfaces(device, held, config);
     const kernel::surface::Surfaces view = surfaces.view();
     // a gather given no logger still has its textures log somewhere

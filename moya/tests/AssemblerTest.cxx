@@ -4,6 +4,7 @@
  */
 
 #include <moya/libmoya/accel/Assembler.h>
+#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -107,7 +108,8 @@ void agrees(CpuDevice & device, const accel::Assembler & assembler, const scene:
 BOOST_AUTO_TEST_CASE(moya_assembler_the_first_update_builds_every_hierarchy_test) {
     const Placed placed;
     CpuDevice device;
-    accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    accel::Assembler assembler(device, config, {});
     assembler.update(placed.scene);
     BOOST_TEST(assembler.version() == placed.scene.version());
     BOOST_TEST((assembler.builtGeometries() == Indices { placed.left.index, placed.right.index }));
@@ -126,7 +128,8 @@ BOOST_AUTO_TEST_CASE(moya_assembler_the_first_update_builds_every_hierarchy_test
 BOOST_AUTO_TEST_CASE(moya_assembler_moving_one_instance_rebuilds_no_prototypes_hierarchy_test) {
     Placed placed;
     CpuDevice device;
-    accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    accel::Assembler assembler(device, config, {});
     assembler.update(placed.scene);
 
     placed.scene.set(placed.leftInstance, "transform", scene::Value::matrix(moved(-5.0F, 0.0F, 0.0F)));
@@ -150,7 +153,8 @@ BOOST_AUTO_TEST_CASE(moya_assembler_moving_one_instance_rebuilds_no_prototypes_h
 BOOST_AUTO_TEST_CASE(moya_assembler_changing_one_mesh_rebuilds_that_meshs_alone_test) {
     Placed placed;
     CpuDevice device;
-    accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    accel::Assembler assembler(device, config, {});
     assembler.update(placed.scene);
 
     placed.scene.set(placed.right, "P", scene::Value::points({ { 0.0F, 0.0F, 1.0F }, { 2.0F, 0.0F, 1.0F }, { 0.0F, 2.0F, 1.0F } }));
@@ -166,7 +170,8 @@ BOOST_AUTO_TEST_CASE(moya_assembler_changing_one_mesh_rebuilds_that_meshs_alone_
 BOOST_AUTO_TEST_CASE(moya_assembler_a_removed_prototypes_instances_are_left_out_test) {
     Placed placed;
     CpuDevice device;
-    accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    accel::Assembler assembler(device, config, {});
     assembler.update(placed.scene);
 
     placed.scene.remove(placed.left);
@@ -185,7 +190,8 @@ BOOST_AUTO_TEST_CASE(moya_assembler_a_removed_prototypes_instances_are_left_out_
 BOOST_AUTO_TEST_CASE(moya_assembler_a_geometry_placed_by_nothing_is_dropped_test) {
     Placed placed;
     CpuDevice device;
-    accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    accel::Assembler assembler(device, config, {});
     assembler.update(placed.scene);
 
     placed.scene.remove(placed.leftInstance);
@@ -209,7 +215,8 @@ BOOST_AUTO_TEST_CASE(moya_assembler_a_change_that_places_nothing_builds_nothing_
     placed.scene.commit();
     placed.scene.apply();
     CpuDevice device;
-    accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    accel::Assembler assembler(device, config, {});
     assembler.update(placed.scene);
 
     placed.scene.set(light, "intensity", scene::Value::number(2.0F));
@@ -240,7 +247,8 @@ BOOST_AUTO_TEST_CASE(moya_assembler_a_surface_is_cut_again_when_its_dicing_camer
     scene.commit();
     scene.apply();
     CpuDevice device;
-    accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    accel::Assembler assembler(device, config, {});
     assembler.update(scene);
     const std::size_t near = assembler.prototypes().faces.size();
 

@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/light/Shading.h>
@@ -40,7 +41,7 @@ std::uint32_t materialOf(const geometry::Prototypes & prototypes, const std::vec
  * faces where the instance that places its geometry is double-sided. A material that is not
  * layered, or emits no luminance, makes none.
  **/
-bool materialEmitter(const std::vector<kernel::surface::Material> & materials, std::uint32_t material, bool doubleSided, kernel::light::Light & out);
+bool materialEmitter(const kernel::Array<kernel::surface::Material> & materials, std::uint32_t material, bool doubleSided, kernel::light::Light & out);
 
 /**
  * The mesh light that makes each geometry of the scene emit, by the geometry's index in the
@@ -53,9 +54,9 @@ std::map<std::uint32_t, scene::Handle> meshEmitters(const scene::Scene & scene);
  * of instances from the world whose geometry a mesh light names, whose material emits, or whose
  * material encloses a medium. It holds the instances' transformations, what the material emits
  * and the geometry's points or dimensions. Two prototypes give the same bytes when they give their
- * geometries the same lights. Their volumes are left out.
+ * geometries the same lights. Their volumes are left out. The materials are the shading's
+ * surfaces'.
  **/
-std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, const std::vector<kernel::surface::Material> & materials,
-    const std::map<std::uint32_t, scene::Handle> & named, const Shading & shading);
+std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, const std::map<std::uint32_t, scene::Handle> & named, const Shading & shading);
 
 };  // namespace v3d::moya::light::internal

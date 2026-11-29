@@ -1238,7 +1238,8 @@ BOOST_AUTO_TEST_CASE(moya_lights_changing_a_light_rebuilds_its_shape_test) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    v3d::moya::accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    v3d::moya::accel::Assembler assembler(device, config, {});
     assembler.update(scene);
     scene.set(disk, "radius", scene::Value::number(2.0F));
     scene.commit();

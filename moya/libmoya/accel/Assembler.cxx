@@ -30,8 +30,8 @@
 
 namespace v3d::moya::accel {
 
-Assembler::Assembler(device::CpuDevice & device, const boost::shared_ptr<log::Logger> & logger) :
-    device_(device), logger_(logger), parts_(std::make_unique<internal::Hierarchies>()) {
+Assembler::Assembler(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
+    device_(device), config_(config), logger_(logger), parts_(std::make_unique<internal::Hierarchies>()) {
 }
 
 Assembler::~Assembler() = default;
@@ -45,7 +45,7 @@ void Assembler::update(const scene::Scene & scene) {
             cache_.forget(change.handle.index);
         }
     }
-    prototypes_ = geometry::gather(scene, logger_, cache_);
+    prototypes_ = geometry::gather(device_, config_, scene, logger_, cache_);
     builtGeometries_.clear();
     builtGroups_.clear();
 

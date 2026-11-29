@@ -119,12 +119,14 @@ file input names, and whether its output is a colour.
   where the file has none, and two channels as grey and alpha. The limit counts those floats.
 - **A texel's value never depends on what the cache holds**, so a render gives the same picture
   with any limit.
-- **Any number of threads read at once.** A thread loading a tile holds only its file's lock while
-  it reads, and the cache's own lock while it finds or adds a tile.
+- **Any number of threads read at once**, while no thread opens or closes a texture. A thread
+  loading a tile holds only its file's lock while it reads, and the cache's own lock while it
+  finds or adds a tile.
 - **A texel that cannot be read is zero**, and the render logs each file that failed once it
   ends.
-- **A closed texture's tiles leave the cache**, and its file is released. Its number is never
-  given to another texture, and a texel of it is zero.
+- **A closed texture's tiles leave the cache**, and its file is released. A texel of it is zero
+  until its number is given again: `open()` gives a texture the least number no open texture
+  holds.
 
 ## Textures kept across versions
 

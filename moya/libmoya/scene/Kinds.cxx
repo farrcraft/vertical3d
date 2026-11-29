@@ -13,6 +13,7 @@
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <vector>
@@ -294,17 +295,30 @@ Kind group() {
     return Kind { .name = "group" };
 }
 
-/** What an instance may place. **/
-const std::vector<std::string> & prototypes() {
-    static const std::vector<std::string> kinds = { "mesh", "subdivision", "curves", "points", "sphere", "cone", "cylinder", "hyperboloid",
-        "paraboloid", "disk", "torus", "volume", "group" };
-    return kinds;
+/** The kinds of the categories, in the order the schema holds them. **/
+std::vector<std::string> namedIn(const Schema & schema, std::initializer_list<Category> categories) {
+    std::vector<std::string> out;
+    for (const Category category : categories) {
+        const std::vector<std::string> named = schema.named(category);
+        out.insert(out.end(), named.begin(), named.end());
+    }
+    return out;
 }
 
-Kind instance() {
+/** A kind in a category. **/
+Kind in(Kind kind, Category category) {
+    kind.category = category;
+    return kind;
+}
+
+/** An instance, which may place a kind of the schema's surfaces, quadrics, volumes and groups. **/
+Kind instance(const Schema & schema) {
     return Kind { .name = "instance",
         .parameters = {
-            Declaration { .name = "prototype", .type = Type::Handle, .fallback = Value::handle({}), .targets = prototypes() },
+            Declaration { .name = "prototype",
+                .type = Type::Handle,
+                .fallback = Value::handle({}),
+                .targets = namedIn(schema, { Category::Surface, Category::Quadric, Category::Volume, Category::Group }) },
             Declaration { .name = "group", .type = Type::Handle, .fallback = Value::handle({}), .targets = { "group" } },
             Declaration { .name = "transform", .type = Type::Matrix, .motion = true, .fallback = Value::matrix(glm::mat4(1.0F)) },
             Declaration { .name = "material", .type = Type::Handle, .fallback = Value::handle({}), .targets = { "material" } },
@@ -409,33 +423,32 @@ Declaration texture() {
     return Declaration { .name = "texture", .type = Type::String, .fallback = Value::string("") };
 }
 
-/** What a mesh light may take its shape from: a geometry with a surface, not a group or volume. **/
-std::vector<std::string> shapes() {
-    std::vector<std::string> kinds = prototypes();
-    std::erase(kinds, "group");
-    std::erase(kinds, "volume");
-    return kinds;
-}
-
-/** UsdLux's lights, with its parameters and defaults. **/
-std::vector<Kind> lights() {
+/**
+ * UsdLux's lights, with its parameters and defaults. A mesh light takes its shape from a kind of
+ * the schema's surfaces and quadrics.
+ **/
+std::vector<Kind> lights(const Schema & schema) {
+    const std::vector<std::string> shapes = namedIn(schema, { Category::Surface, Category::Quadric });
     return {
-        Kind { .name = "rectLight", .parameters = areaLight({ size("width", 1.0F), size("height", 1.0F), texture() }) },
-        Kind { .name = "diskLight", .parameters = areaLight({ size("radius", kLightRadius) }) },
+        Kind { .name = "rectLight", .parameters = areaLight({ size("width", 1.0F), size("height", 1.0F), texture() }), .category = Category::ShapedLight },
+        Kind { .name = "diskLight", .parameters = areaLight({ size("radius", kLightRadius) }), .category = Category::ShapedLight },
         Kind { .name = "sphereLight",
             .parameters = areaLight({ size("radius", kLightRadius),
-                Declaration { .name = "treatAsPoint", .type = Type::Integer, .fallback = Value::integer(0) } }) },
-        Kind { .name = "cylinderLight", .parameters = areaLight({ size("radius", kLightRadius), size("length", 1.0F) }) },
+                Declaration { .name = "treatAsPoint", .type = Type::Integer, .fallback = Value::integer(0) } }),
+            .category = Category::ShapedLight },
+        Kind { .name = "cylinderLight", .parameters = areaLight({ size("radius", kLightRadius), size("length", 1.0F) }), .category = Category::ShapedLight },
         Kind { .name = "meshLight",
-            .parameters = areaLight({ Declaration { .name = "geometry", .type = Type::Handle, .fallback = Value::handle({}), .targets = shapes() } }) },
-        Kind { .name = "distantLight", .parameters = farLight({ size("angle", kSunAngle) }) },
+            .parameters = areaLight({ Declaration { .name = "geometry", .type = Type::Handle, .fallback = Value::handle({}), .targets = shapes } }),
+            .category = Category::Light },
+        Kind { .name = "distantLight", .parameters = farLight({ size("angle", kSunAngle) }), .category = Category::Light },
         Kind { .name = "domeLight",
             .parameters = farLight({ texture(),
                 Declaration { .name = "camera", .type = Type::Integer, .fallback = Value::integer(1) },
                 Declaration { .name = "format",
                     .type = Type::String,
                     .fallback = Value::string("automatic"),
-                    .choices = { "automatic", "latlong", "mirroredBall", "angular", "cubeMapVerticalCross" } } }) } };
+                    .choices = { "automatic", "latlong", "mirroredBall", "angular", "cubeMapVerticalCross" } } }),
+            .category = Category::Light } };
 }
 
 };  // namespace
@@ -446,21 +459,20 @@ Schema kinds() {
     schema.add(options());
     schema.add(channel());
     schema.add(output());
-    schema.add(mesh());
-    schema.add(subdivision());
-    schema.add(curves());
-    schema.add(pointCloud());
+    for (const Kind & surface : { mesh(), subdivision(), curves(), pointCloud() }) {
+        schema.add(in(surface, Category::Surface));
+    }
     for (const Kind & quadric : quadrics()) {
-        schema.add(quadric);
+        schema.add(in(quadric, Category::Quadric));
     }
     schema.add(openVdbAsset());
-    schema.add(volume());
-    schema.add(group());
+    schema.add(in(volume(), Category::Volume));
+    schema.add(in(group(), Category::Group));
     schema.add(shader());
     schema.add(connection());
     schema.add(material());
-    schema.add(instance());
-    for (const Kind & each : lights()) {
+    schema.add(instance(schema));
+    for (const Kind & each : lights(schema)) {
         schema.add(each);
     }
     return schema;

@@ -38,6 +38,7 @@
 #include <moya/libmoya/material/Compile.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kind.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Samples.h>
 #include <moya/libmoya/scene/Schema.h>
@@ -163,8 +164,8 @@ std::size_t widthOf(std::uint32_t number) {
 
 };  // namespace
 
-Walk::Walk(const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, Cache * cache) :
-    scene_(scene), logger_(logger), groups_(byGroup(scene)), cache_(cache), programs_(scene, cache) {
+Walk::Walk(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, Cache * cache) :
+    device_(device), config_(config), scene_(scene), logger_(logger), groups_(byGroup(scene)), cache_(cache), programs_(scene, cache) {
     prototypes_.primvarNames = programs_.names();
     if (cache_ != nullptr) {
         cache_->made_.clear();
@@ -257,7 +258,8 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
         out.material = material(*named);
     }
     const std::string & kind = scene_.schema().kind(prototype.kind).name;
-    if (kind == "group") {
+    const scene::Category category = scene_.schema().category(prototype.kind);
+    if (category == scene::Category::Group) {
         // the world is held by nothing, so only a group's member can close a loop
         if (holder.valid() && held(prototype.index).contains(holder.index)) {
             report("group " + scene_.name(prototype) + " holds itself, and is left out where it does");
@@ -265,7 +267,7 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
         }
         out.kind = Prototype::Group;
         out.prototype = group(prototype);
-    } else if (kind == "volume") {
+    } else if (category == scene::Category::Volume) {
         const std::optional<std::uint32_t> fields = volume(prototype);
         if (!fields) {
             return std::nullopt;
@@ -404,21 +406,20 @@ std::optional<std::uint32_t> Walk::geometry(const scene::Handle & handle, const 
             return index;
         }
     }
-    const Mark mark = marked();
-    std::optional<std::uint32_t> out;
-    if (kind == "mesh") {
-        out = mesh(handle);
-    } else if (kind == "points") {
-        out = cloud(handle);
-    } else if (kind == "sphere" || kind == "cone" || kind == "cylinder" || kind == "hyperboloid" || kind == "paraboloid" || kind == "disk" ||
-        kind == "torus") {
-        out = quadric(handle);
-    } else if (kind == "curves") {
-        out = curves(handle);
-    } else {
+    // every quadric is converted alike, and each other surface by its kind's converter
+    using Converter = std::optional<std::uint32_t> (*)(Walk & walk, const scene::Handle & handle);
+    static const std::map<std::string, Converter, std::less<>> kSurfaces {
+        { "mesh", [](Walk & walk, const scene::Handle & surface) { return walk.mesh(surface); } },
+        { "points", [](Walk & walk, const scene::Handle & surface) { return std::optional<std::uint32_t>(walk.cloud(surface)); } },
+        { "curves", [](Walk & walk, const scene::Handle & surface) { return walk.curves(surface); } } };
+    const scene::Category category = scene_.schema().category(handle.kind);
+    const auto converter = kSurfaces.find(kind);
+    if (category != scene::Category::Quadric && (category != scene::Category::Surface || converter == kSurfaces.end())) {
         report("a " + kind + " is not traced, so " + scene_.name(handle) + " is left out");
         return std::nullopt;
     }
+    const Mark mark = marked();
+    const std::optional<std::uint32_t> out = category == scene::Category::Quadric ? quadric(handle) : converter->second(*this, handle);
     if (!out) {
         return std::nullopt;
     }
@@ -795,7 +796,7 @@ void Walk::displace(const Uncut & uncut, const subdivision::Tessellation & tesse
     const Mark & mark) {
     const scene::Samples & samples = scene_.samples(uncut.handle, "P");
     const std::vector<float> normals = uncut.surface.normals(floatsOf(samples.values.front()), tessellation);
-    std::vector<Lift> lifts = liftsOf(pieceOf(uncut.index, mark), displacement, tessellation.corners, normals, placement, texture::optionsOf(scene_), logger_);
+    std::vector<Lift> lifts = liftsOf(device_, config_, pieceOf(uncut.index, mark), displacement, tessellation.corners, normals, placement, texture::optionsOf(scene_), logger_);
     const float bound = std::max(scene_.value(uncut.handle, "displacementBound").floatArray().front(), 0.0F);
     if (heldWithin(lifts, bound)) {
         std::ostringstream message;
@@ -960,7 +961,7 @@ const std::set<std::uint32_t> & Walk::held(std::uint32_t group) {
         }
         for (const scene::Handle & handle : members->second) {
             const std::optional<scene::Handle> prototype = scene_.target(handle, "prototype");
-            if (prototype && scene_.schema().kind(prototype->kind).name == "group" && out.insert(prototype->index).second) {
+            if (prototype && scene_.schema().category(prototype->kind) == scene::Category::Group && out.insert(prototype->index).second) {
                 open.push_back(prototype->index);
             }
         }

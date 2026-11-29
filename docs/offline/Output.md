@@ -84,8 +84,9 @@ Every part's header holds:
 ## Denoised channels
 
 A render denoises its beauty, and each channel the scene marks, after its last pass, through
-OIDN's `RT` filter on its CPU device, in `denoise::denoise()`. A `denoise::Denoiser` keeps that
-device for the pictures it denoises, and `denoise()` is one denoiser's `into()`.
+OIDN's `RT` filter on its CPU device. A `denoise::Denoiser` makes that device when it first
+denoises, and keeps it for every picture after. A render session holds one denoiser for its
+pictures and for each `picture()` it gives. `denoise::denoise()` is a new denoiser's `into()`.
 
 - **What is denoised.** The beauty is denoised while the options' `denoise` is 1, or under
   `moya --denoise`. A channel is denoised while its own `denoise` is 1, which suits a

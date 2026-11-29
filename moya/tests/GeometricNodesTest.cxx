@@ -326,7 +326,8 @@ BOOST_AUTO_TEST_CASE(moya_geometric_a_cached_geometry_gains_a_primvar_a_material
     const scene::Handle surface = node(scene, "surface", kOpenPbr, {});
     place(scene, mesh, surface, glm::mat4(1.0F));
     v3d::moya::device::CpuDevice device;
-    v3d::moya::accel::Assembler assembler(device, {});
+    const v3d::moya::colour::Config config;
+    v3d::moya::accel::Assembler assembler(device, config, {});
     assembler.update(scene);
     const auto holds = [&](const std::string & name) {
         const geometry::Prototypes & prototypes = assembler.prototypes();

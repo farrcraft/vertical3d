@@ -106,12 +106,12 @@ hierarchy is built, so every device sees the same triangles.
   [Materials.md](Materials.md#compiling-a-displacement) says. A surface whose material has no
   such displacement lies on its limit.
 - **The program runs on the host, once at each place.** `internal::liftsOf()` gathers the cut,
-  undisplaced surface as prototypes of its own and views them through a CPU device. Each place is
-  shaded where it first lies among the triangles' corners, at the first sample, where the
-  placement puts it, with its limit normal as its shading and geometric normal. Its tangent frame
-  is the one `Surfaces::tangentFrame()` gives it, from its `tangent` or its `st`, and it has
-  no footprint. Its images are read through a texture cache of the scene's texture options, and
-  colours are converted by the default colour configuration.
+  undisplaced surface as prototypes of its own and views them through the gather's CPU device.
+  Each place is shaded where it first lies among the triangles' corners, at the first sample,
+  where the placement puts it, with its limit normal as its shading and geometric normal. Its
+  tangent frame is the one `Surfaces::tangentFrame()` gives it, from its `tangent` or its `st`,
+  and it has no footprint. Its images are read through a texture cache of the scene's texture
+  options, and colours are converted by the gather's colour configuration.
 - **A displacement moves a place along its tangent, its bitangent and its normal**, in the
   surface's own space. A positive height along the normal moves it toward the side its faces are
   wound counterclockwise from. Each sample moves along its own limit normals, with the first

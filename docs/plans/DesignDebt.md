@@ -923,6 +923,26 @@ The moya and rib suites pass.
 * **MR16 and MS12.** `Session::picture()` reuses its denoiser. The texture cache's precondition on
   `open()` is stated, and closed numbers are reused.
 
+**State: open.** MR8, MR9, MR11, MR15, MR16 and MS12 are done. MR3, MR4, MR7 and MR12 are open.
+
+MS12: no texel is read while a texture opens or closes, which every caller already kept, so the
+unlocked read is not a defect. `Cache::open()` states it, and gives a texture the least number no
+open texture holds. A new case covers the reuse. MR16: the session holds one `denoise::Denoiser`,
+which makes OIDN's device when it first denoises, for its pictures and for each `picture()`.
+
+MR11 and MR15: a `scene::Kind` has a `Category`, and `Schema::category()` and `Schema::named()`
+read them. The instance's and the mesh light's targets, `Walk`'s dispatch, the shaped lights and
+the lights' list of kinds read the categories. `Walk` converts every quadric alike and each other
+surface through a table of converters. `quadricAt()` finds a shape by a table and throws for a
+kind that is no quadric, where it took one as a torus. A new case covers the categories.
+
+MR8: `Lights` reads the materials from the shading's surfaces. MR9: `gather()` takes a CPU
+device and a colour configuration, which displacement runs on and converts by, and the assembler
+passes the session's. A caller with no device has `gather(scene, logger)`, which makes one
+device for the gather, where displacement made one for each surface.
+
+The moya suites pass.
+
 ### Step 16 — render/realtime
 
 * **R3.** A pipeline can be released through the ring, and each renderer releases what it added.
