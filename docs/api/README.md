@@ -48,9 +48,9 @@ is `v3d::type::camera`. Two libraries sit inside another library's directory: `a
 ## How they depend on each other
 
 Each library links the libraries and packages it uses, so an app names only the `v3d::`
-targets it calls into. The list below is the dependency manifest in
-[cmake/v3dApiLibraries.cmake](../../cmake/v3dApiLibraries.cmake). Every library also links
-Boost.
+targets it calls into. The table below states the dependency manifest in
+[cmake/v3dApiLibraries.cmake](../../cmake/v3dApiLibraries.cmake), and each row comes after the
+rows of the libraries it links. Every library also links Boost.
 
 | Library | Api libraries it links | Third-party packages |
 |---|---|---|
@@ -59,7 +59,7 @@ Boost.
 | `type` | none | glm |
 | `animation` | type | glm |
 | `grid` | type | glm |
-| `image` | log, type | libpng, libjpeg, glm |
+| `image` | log, type | libpng, libjpeg, NanoSVG, glm |
 | `asset` | log, type | (Boost only) |
 | `event` | log, asset, type | glm, EnTT |
 | `database` | none | SQLite |
@@ -67,18 +67,18 @@ Boost.
 | `brep` | type | glm |
 | `curve` | type | glm |
 | `model` | animation | glm |
-| `font` | log, image, type | FreeType, glm |
+| `font` | log, image, type | FreeType, HarfBuzz, ICU, ThorVG, glm |
 | `input` | event, type | **SDL3**, glm, EnTT |
 | `interchange` | asset, curve, type | cgltf, glm |
 | `interchange_usd` | interchange, curve, type | **OpenUSD**, glm |
-| `asset_media` | log, animation, asset, image, interchange, model | glm |
+| `asset_media` | log, animation, asset, image, interchange, model, type | cgltf, glm |
 | `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |
 | `rib` | log, type | glm |
 | `script` | type | QuickJS-ng |
 | `window` | log, type | **SDL3**, glm |
 | `render` | log, animation, asset, asset_media, ecs, image, model, type, version, window | **Vulkan**, VulkanMemoryAllocator, **SDL3**, glm, EnTT |
-| `ui` | log, render, asset, event, font, image, input, type, window | **SDL3**, glm, EnTT |
-| `engine` | log, asset, ecs, event, input, type, version, window | **SDL3**, EnTT, glm |
+| `ui` | log, render, asset, event, font, input, type, window | **SDL3**, glm, EnTT |
+| `engine` | log, asset, ecs, event, image, input, type, version, window | **SDL3**, EnTT, glm |
 | `shell` | engine, event, ui, asset, render, type, window | EnTT |
 
 The same picture as layers, lowest first. A library uses only libraries in the rows above it.

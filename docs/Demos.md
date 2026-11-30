@@ -29,8 +29,10 @@ covers the build.
 
 Every demo follows the same pattern:
 
-- `main` is one call to `v3d::engine::run<T>(argv[0], identity)`, and the demo is a subclass of
-  `v3d::engine::Engine`. The identity names the directory a player's files are kept in.
+- `main` is one call to `v3d::engine::run<T>(argc, argv, identity)`, in the one file that
+  includes `api/engine/Main.h`, and the demo is a subclass of `v3d::engine::Engine`. The
+  identity names the directory a player's files are kept in. The engine reads its options from
+  the command line.
 - Data is read from the `data/` directory beside the executable. The build copies the demo's
   own `data/` into `data/<demo>/`, and the shared fonts and game theme from the repository's
   root `data/` into `data/`.

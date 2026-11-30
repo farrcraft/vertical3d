@@ -28,7 +28,7 @@ twice by the slice that found it. The defects marked **re-read** were read a thi
 the code by the reviewer who wrote this record. None was built or run.
 
 Two subjects were reviewed beforehand and are planned in
-[HeaderBoundaries](../plans/completed/HeaderBoundaries.md): public headers that include internal ones, and
+[HeaderBoundaries](../../plans/completed/HeaderBoundaries.md): public headers that include internal ones, and
 `ri::SceneClient`'s jobs. They are not repeated here.
 
 ## Verdict

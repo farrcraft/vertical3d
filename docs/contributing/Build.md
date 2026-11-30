@@ -191,10 +191,14 @@ has been added. Two checks run after every library is added, and either one stop
 The checks run at configure time, so a header edited afterwards is checked at the next configure.
 CI configures on every run.
 
-**A library added to the manifest gets a row in the table of libraries** in
-[docs/api/README.md](../api/README.md#the-libraries), in the manifest's order, linking its
-directory. `scripts/librarytable.ts` checks the table against the manifest, and the review gates
-run it.
+**A library added to the manifest gets a row in each of the two tables of libraries** in
+[docs/api/README.md](../api/README.md#the-libraries). The table of libraries is in the
+manifest's order, and each row links the library's directory. The table of dependencies names
+what the manifest's `REQUIRES` and `PACKAGES` list for the library, and each row comes after the
+rows of the libraries it links. A change to either list changes the row too.
+`scripts/librarytable.ts` checks both tables against the manifest, and the review gates run it.
+A package new to the manifest is given the name the table shows it by in the gate's
+`PACKAGE_NAMES`.
 
 `cgltf` is the one manifest entry these checks cannot confirm. It adds an include directory rather
 than an imported target, so it never appears in a link line.

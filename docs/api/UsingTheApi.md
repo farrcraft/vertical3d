@@ -218,7 +218,7 @@ points below are the ones a first app needs.
 #include "AppEngine.h"
 
 int main(int /* argc */, char* argv[]) {
-    return v3d::engine::run<AppEngine>(argv[0], "myapp");
+    return v3d::engine::run<AppEngine>(argv[0], { .organization = "Vertical3D", .application = "MyApp" });
 }
 ```
 

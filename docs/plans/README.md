@@ -23,7 +23,6 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 | Plan | Area | What it delivers |
 |---|---|---|
 | [CiWorkflows](CiWorkflows.md) | CI, testing, security | Workflows that fit their time limits and tell a pull request of a failure within an hour: the cache within its size, moya's suite made cheaper and split, jobs split across runners, checks chosen by event, required checks, and the workflows audited by a security linter |
-| [DesignDebt](DesignDebt.md) | All of the tree | The design review's defects fixed, each with a test that failed first; each rule it found copied by hand given one implementation; failures reported by one rule; the editor's largest classes split by job; and one text stack |
 | [EditorScripting](EditorScripting.md) | Editor, script, moya | Scenes a script can finish: a rotation order for each item, shared geometry in the document and in renders, commands to place an item and set a key's interpolation, a headless run, and batches in parallel |
 
 ## Completed plans
@@ -32,6 +31,7 @@ Newest first.
 
 | Plan | Area | Closed | What it delivered |
 |---|---|---|---|
+| [DesignDebt](completed/DesignDebt.md) | All of the tree | 2026-11-30 | The design review's defects fixed, each with a test that failed first or a reason none can; each rule it found copied by hand given one implementation; failures reported by one rule; the editor's largest classes split by job; one text stack; and the table of dependencies checked against the manifest |
 | [HeaderBoundaries](completed/HeaderBoundaries.md) | Code, moya, rib, ui | 2026-11-23 | Public headers that include no internal one, with a gate that reports one that does; moya's RIB handler split into the parts of its reader that each do one job; and the session, the caches, the assembler, the lights and RIB's reader with their internal state behind one pointer each |
 | [MoyaInteractive](completed/MoyaInteractive.md) | Offline rendering, editor | 2026-11-22 | Renders that take edits while they run: a session that keeps its structures across versions, passes that stop between tiles, pictures and denoised pictures as samples arrive, a render view that shows them in a channel of its own, a 3D view that shows moya's picture, and the time from an edit to a picture measured |
 | [MoyaVolumes](completed/MoyaVolumes.md) | Offline rendering | 2026-11-20 | The rebuilt moya's volumes: homogeneous media and OpenVDB grids tracked at four wavelengths, nested media, random-walk subsurface, a hair BSDF on curves, volumetric lights, volumes in the compositing outputs, and all of it named in RIB |

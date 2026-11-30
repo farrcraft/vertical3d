@@ -33,7 +33,7 @@ const TABLE = 'docs/api/README.md';
 const PROJECT_PARENTS: ReadonlySet<string> = new Set(['demos', 'examples']);
 
 /** Every component directory, relative to the root, sorted and without repeats. */
-export function components(files: readonly string[], libraries: readonly Library[]): string[] {
+export function components(files: readonly string[], libraries: readonly Pick<Library, 'directory'>[]): string[] {
     const found = new Set<string>();
     for (const file of files) {
         const parts = file.split('/');

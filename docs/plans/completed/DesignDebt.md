@@ -1,13 +1,13 @@
 # Design Debt — The Review's Defects Fixed, and Each Rule in One Place
 
 Drafted 2026-11-22 against `78af1431`. When this plan closes, every defect in
-[DesignReview.md](../audits/DesignReview.md) is fixed with a test that failed first, or recorded as
+[DesignReview.md](../../audits/completed/DesignReview.md) is fixed with a test that failed first, or recorded as
 not a defect. Each rule the review found written in several places has one implementation. A
 failure is reported by one stated rule. The editor's classes that grew with every feature are
 split by job, and the tree has one text stack.
 
 The plan works off the review's list, and names each item by the review's id. It follows
-[HeaderBoundaries](completed/HeaderBoundaries.md), which split `ri::SceneClient` by job and put
+[HeaderBoundaries](HeaderBoundaries.md), which split `ri::SceneClient` by job and put
 internal state behind private implementations.
 
 ---
@@ -36,10 +36,10 @@ MS-D1 to MS-D3 were fixed by step 3 of HeaderBoundaries, which moved the code th
 
 | ADR | Decides | Step |
 |---|---|---|
-| [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md) | How a failure is reported: thrown, returned in a value, or logged | [1](#step-1--the-record-how-a-failure-is-reported) |
-| [ADR-0262](../adr/engine/0262-loop-the-engine-holds-a-games-pause.md) | Who pauses a game: the engine or the game | [2](#step-2--the-record-who-pauses-a-game) |
-| [ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Who registers the media loaders | [3](#step-3--the-record-who-registers-the-media-loaders) |
-| [ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | How the editor's scene reaches moya's | [4](#step-4--the-record-the-editors-path-into-moyas-scene) |
+| [ADR-0261](../../adr/project/0261-code-expected-failures-are-values-bugs-throw.md) | How a failure is reported: thrown, returned in a value, or logged | [1](#step-1--the-record-how-a-failure-is-reported) |
+| [ADR-0262](../../adr/engine/0262-loop-the-engine-holds-a-games-pause.md) | Who pauses a game: the engine or the game | [2](#step-2--the-record-who-pauses-a-game) |
+| [ADR-0263](../../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Who registers the media loaders | [3](#step-3--the-record-who-registers-the-media-loaders) |
+| [ADR-0264](../../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | How the editor's scene reaches moya's | [4](#step-4--the-record-the-editors-path-into-moyas-scene) |
 
 Each record step researches how established projects make the choice, and the owner chooses among
 the options before the record is drafted. Its number is taken when it is drafted.
@@ -74,7 +74,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | done |
 | [23](#step-23--the-apis-edges) | The api's edges | `api/asset`, `api/image`, `api/event`, `api/interchange`, `api/window` | A4, A6, A11 to A13 | done |
 | [24](#step-24--one-text-stack) | One text stack | `api/font` | A10 | done |
-| [25](#step-25--the-documents) | The documents | `docs`, `imagetool`, `scripts` | X7, A14 | open |
+| [25](#step-25--the-documents) | The documents | `docs`, `imagetool`, `scripts` | X7, A14 | done |
 
 ## What blocks what
 
@@ -144,7 +144,7 @@ library and app.
 The record also settles whether a handler may throw through the RIB reader (MS6), and what a
 script sees of a command that failed (EA3).
 
-**State: done.** [ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md)
+**State: done.** [ADR-0261](../../adr/project/0261-code-expected-failures-are-values-bugs-throw.md)
 chooses the first option. A failure on good use returns `std::expected`, a broken precondition
 throws, and the log only describes. A RIB handler returns its refusal, and a command returns its
 outcome. Conventions.md states the rule.
@@ -166,7 +166,7 @@ says it runs while paused. Five demos write the rule by hand today, and two have
 
 The record also settles whether the isometric controller's rotation (A1) pauses with the game.
 
-**State: done.** [ADR-0262](../adr/engine/0262-loop-the-engine-holds-a-games-pause.md)
+**State: done.** [ADR-0262](../../adr/engine/0262-loop-the-engine-holds-a-games-pause.md)
 chooses the first option. The engine holds the pause and the shell's menu sets it. While it is
 set, the loop skips `simulate()`, and the registry drops each command not registered to run while
 paused, except a release. The isometric controller's rotation pauses with the game.
@@ -186,7 +186,7 @@ something above it does (A6).
   itself. Godot registers each format's loader in the module that brings it.
 
 **State: done.**
-[ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
+[ADR-0263](../../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
 chooses the third option. An app calls the `registerLoaders()` of each kind it reads, and a
 manager asked for an extension with no loader returns an error that names it.
 
@@ -208,7 +208,7 @@ export (EV2). Each RI feature then has three implementations.
   Maya's scene directly, not through RIB. `SceneTranslatorTest` pins the two paths together.
 
 **State: done.**
-[ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
+[ADR-0264](../../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
 chooses a fourth option. Each client keeps its own walk, and moya offers typed builders for the
 ideas every client writes: lights, a camera from a lens, an output from a file name, a mesh and
 curves. The RIB client, the translator and a later Hydra delegate call them.
@@ -409,7 +409,7 @@ constructor.
 ### Step 12 — Failures reported by the record
 
 Each library and app is brought in line with
-[ADR-0261](../adr/project/0261-code-expected-failures-are-values-bugs-throw.md). A failure on good
+[ADR-0261](../../adr/project/0261-code-expected-failures-are-values-bugs-throw.md). A failure on good
 use returns `std::expected`, a broken precondition throws, and the log only describes. The
 libraries move in the order of their dependencies, so each one moves after those it calls already
 return values. Each part is one commit.
@@ -1225,7 +1225,7 @@ edit is never hidden by it, which the tree before held without a cache.
 ### Step 21 — The editor's path into moya's scene
 
 moya gains the builders
-[ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
+[ADR-0264](../../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
 decides, and the RIB client and `render::SceneTranslator` both call them.
 
 * **The builders.** A point, spot and distant light each come from their terms, and a camera
@@ -1263,7 +1263,7 @@ output cases pass unchanged, and every test scene still reads into its committed
 ### Step 22 — Games
 
 * **A2.** The engine holds the pause, as
-  [ADR-0262](../adr/engine/0262-loop-the-engine-holds-a-games-pause.md) decides.
+  [ADR-0262](../../adr/engine/0262-loop-the-engine-holds-a-games-pause.md) decides.
   `simulate()` is skipped and the registry drops a command not registered to run while paused,
   except a release. The menu's commands run while paused. The five demos drop their own pause,
   and keep only the pointer and their audio buses in the shell's `Suspend`. Loop.md gains a
@@ -1313,7 +1313,7 @@ as it states.
 ### Step 23 — The api's edges
 
 * **A6.** Each app registers the loaders it reads, as
-  [ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
+  [ADR-0263](../../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
   decides. engine stops linking `asset_media`, and the editor and the demos call
   `asset::media::registerLoaders()` where they read pictures or models. A manager asked for an
   extension with no loader returns an error naming it. Assets.md's Loaders section states the
@@ -1382,3 +1382,45 @@ pass without them.
 * **A14.** imagetool returns its status rather than calling `exit()`.
 * **The records' statuses** are set, the review moves to `audits/completed/`, and this plan moves
   to `completed/` with an outcome.
+
+**State: done.** `librarytable.ts` checks the table of dependencies as well as the table of
+libraries. Each library has one row, naming what the manifest's `REQUIRES` and `PACKAGES` list,
+and each row comes after the rows of the libraries it links. The table names a package by its
+project's name, which the gate's `PACKAGE_NAMES` gives, and a package the map lacks is reported.
+The gate found six rows wrong: `image` lacked NanoSVG, `font` HarfBuzz, ICU and ThorVG,
+`asset_media` `type` and cgltf, and `engine` `image`, and `ui` named `image`, which it does not
+link. Build.md, Gates.md and Review.md state the rule.
+
+Demos.md names `run<T>(argc, argv, identity)` and `Main.h`. UsingTheApi.md passed a string where
+`run<T>` takes an `Identity`, and now passes one. The comments in `scene/item/Item.h` and
+`tool/Select.h` say the scene's `Components` holds a mesh's component selection, not its parts.
+The editor's include table gives `view/` `selection/` and `render/`, and `control/` `selection/`
+and `command/`, which each includes.
+
+imagetool returns its status from every path, and `readImage` returns null on a file it cannot
+read. A14 has no case that fails first. imagetool has no suite, and `exit()` and a return from
+`main` give the same status, so the two differ only in the destructors `exit()` skips.
+
+The seven new cases in `scripts/tests/librarytable.test.ts` fail to load against the gate before
+the step. The four records were accepted in steps 1 to 4, and their statuses stand.
+
+---
+
+## Outcome
+
+Closed 2026-11-30. Every defect in [DesignReview.md](../../audits/completed/DesignReview.md) is
+fixed with a case that failed first, or recorded in its step as one no case can produce. MR-D3
+and MR-D4 are the two of those, MS12's unlocked read was found not to be a defect, and MK-D4 and
+MK-D5 were confirmed. Each rule the review found copied by hand has one implementation. A failure
+is a `type::Failure` returned in a value, a bug throws, and `failures.ts` reports the two older
+shapes. The engine holds a game's pause, each app registers the loaders it reads, and the editor
+and moya's RIB client build moya's scene through shared builders. The editor's controller, its
+commands, its context and its scene are split by job, and the tree has one text stack.
+
+- **What turned out differently.** ADR-0263 said an app registers its loaders in its
+  constructor. The manager is built as the engine initializes, after the constructor, so step 23
+  registers them in `start()` and the record says so. Step 12 was taken in parts, 12a onwards,
+  each moving one area to the record. Step 25 found that the dependency table had drifted
+  further than A5 said, in six rows, and that UsingTheApi.md's `main` did not compile.
+- **What was left open.** MR-D3's rounding of shader inputs to six digits is an entry in
+  [TODO.md](../../TODO.md).

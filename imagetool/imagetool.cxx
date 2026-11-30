@@ -326,8 +326,9 @@ void describeOptions(boost::program_options::options_description* opts_desc) {
 }
 
 /**
- * Read the image a --file names, and print its size and depth when info is set. A file that
- * cannot be read ends the process.
+ * Read the image a --file names, and print its size and depth when info is set.
+ *
+ * @return the image, or null when the file cannot be read, which is reported here
  **/
 boost::shared_ptr<v3d::image::Image> readImage(v3d::image::Factory* factory, const std::string& infile, bool info,
     bool silent) {
@@ -338,7 +339,7 @@ boost::shared_ptr<v3d::image::Image> readImage(v3d::image::Factory* factory, con
     const v3d::image::Decoded read = factory->read(infile);
     if (!read) {
         std::cout << "error: " << read.error().reason << "\n";
-        exit(EXIT_FAILURE);
+        return nullptr;
     }
     const boost::shared_ptr<v3d::image::Image>& image = *read;
 
@@ -352,7 +353,7 @@ boost::shared_ptr<v3d::image::Image> readImage(v3d::image::Factory* factory, con
 
 /**
  * Cut a rectangle out of the image when cut is not null, then write the image to outfile when
- * one is named. A file that cannot be written ends the process.
+ * one is named.
  *
  * @param cut x, y, width and height, or null for no crop
  * @return the exit status
@@ -377,11 +378,11 @@ int writeImage(v3d::image::Factory* factory, boost::shared_ptr<v3d::image::Image
         const v3d::image::Encoded encoded = factory->encode(image, v3d::image::Factory::kind(outfile));
         if (!encoded) {
             std::cout << "error: " << encoded.error().reason << "\n";
-            exit(EXIT_FAILURE);
+            return EXIT_FAILURE;
         }
         if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(outfile, *encoded); !written) {
             std::cout << "error: " << written.error().reason << "\n";
-            exit(EXIT_FAILURE);
+            return EXIT_FAILURE;
         }
     }
 
@@ -401,11 +402,11 @@ int run(int argc, char *argv[]) {
     // process options
     if (var_map.count("help") != 0) {
         std::cout << opts_desc << "\n";
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
     if (var_map.count("version") != 0) {
         std::cout << "imagetool " << v3d::version::text() << "\n";
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
 
     bool info = false;
@@ -444,13 +445,14 @@ int run(int argc, char *argv[]) {
 
     if (infile.empty()) {
         std::cout << opts_desc << "\n";
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
-
-    auto logger = boost::make_shared<v3d::log::Logger>();
 
     v3d::image::Factory factory;
     const boost::shared_ptr<v3d::image::Image> image = readImage(&factory, infile, info, silent);
+    if (!image) {
+        return EXIT_FAILURE;
+    }
 
     // the crop happens after info, so that info describes the file that was read whatever
     // else the run does to it

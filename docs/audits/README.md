@@ -12,12 +12,11 @@ finished. The deleted source can still be recovered with `git show <commit>^:<pa
 - **While its list is open**, a record sits in this directory.
 - **When every item is closed**, it moves to [completed/](completed/).
 
-One record is open: [DesignReview.md](DesignReview.md), a design review of the whole tree
-rather than a record of a tree. [DesignDebt](../plans/DesignDebt.md) works through its list.
-
-Every tree record is complete. Besides the four tree records below, completed/ holds
-[ApiDesignReview.md](completed/ApiDesignReview.md). That is an earlier design review of `api/`,
-and [ApiDesignDebt](../plans/completed/ApiDesignDebt.md) worked through its items.
+Every record is complete. Besides the four tree records below, completed/ holds two design
+reviews. [DesignReview.md](completed/DesignReview.md) reviews the whole tree, and
+[DesignDebt](../plans/completed/DesignDebt.md) worked through its items.
+[ApiDesignReview.md](completed/ApiDesignReview.md) is an earlier review of `api/`, and
+[ApiDesignDebt](../plans/completed/ApiDesignDebt.md) worked through its items.
 
 ## The records
 
