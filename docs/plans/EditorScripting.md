@@ -64,9 +64,10 @@ The tree was read at `48cc20b8`.
 * **No command sets a placement by value.** The manipulators write one of translation, rotation
   and scale. `command::same()` in `src/command/Placement.h` compares two placements, and a
   gesture is undone by restoring the whole placement.
-* **A script's parameter types** are `Boolean`, `Number`, `Integer`, `Text`, `Item`, `Items` and
-  `Parts` ([Scripting.md](../editor/Scripting.md#commands-a-script-can-run)). None holds three
-  numbers.
+* **A script's parameter types** are `Boolean`, `Number`, `Integer`, `Vector`, `Text`, `Item`,
+  `Items`, `Parts` and `Keys` ([Scripting.md](../editor/Scripting.md#commands-a-script-can-run)).
+  `Vector` holds three numbers. Camera and light creation take a translation and a rotation as
+  vectors, in the one rotation order the editor uses now.
 * **A key's interpolation** is `animation::Curve::Interpolation`: step, linear or Bezier. A key
   made in the editor is Bezier. No command sets it.
 
@@ -76,12 +77,13 @@ The tree was read at `48cc20b8`.
   by default. The editor does not override it.
 * **`--script` runs at the end of `start()`**, in the window. A script that stops on a problem
   fails `start()`, so the editor does not open.
-* **`app::Context` holds the views, the tools and the render view**, and includes
-  `control/RenderView.h`. A command reads what it needs when it runs. `Context::atView()` runs
-  its body against the active view.
+* **Each class of commands takes the parts of the editor it reads**, and reads them when it
+  runs. `RenderCommands` takes the render view. A command that needs the active view and is not
+  given what it would read from it refuses, as `app::viewpoint()` does.
 * **`RenderView` holds the batch**, which the controller builds with the path of moya.exe.
   `render::Batch` itself depends on nothing in `control/`.
-* **A batch from a scene with no camera is rendered from the active view.**
+* **A batch from a scene with no camera is rendered from the view its parameters describe**,
+  filled from the active view. With neither it is refused.
 
 **Batches and moya's path tracer:**
 
@@ -357,8 +359,10 @@ Every committed translator description stays as it is.
 
 ### Step 11 — Placing an item by value
 
-* **A parameter type of three numbers.** A script writes an array of three finite numbers.
-  `script::Parameter` gains the type, and `editor.d.ts` declares it as a tuple.
+* **A parameter type of three numbers** is `script::Type::Vector`, which a script writes as an
+  array of three finite numbers and `editor.d.ts` declares as a tuple. It is there already.
+  `transform::place` takes it in each item's own order, so a rotation vector of camera and light
+  creation follows the order once items have one.
 * **`transform::place`** takes `items`, `translation`, `rotation` and `scale`, each optional, and
   the space record 0219 settles. It sets what it is given as one change through the history.
   A rotation is given as angles in degrees, in each item's own order.
@@ -384,8 +388,9 @@ under each setting takes it. A frame with no key is refused.
 
 ### Step 13 — Commands with no views
 
-* **Each command a script can run works with no views**, or refuses with a notice. `Context`
-  holds the views as optional, and `Context::atView()` refuses when there is none.
+* **Each command a script can run works with no views**, or refuses with a notice.
+  `app::Places` holds the views as optional, and a command that needs one refuses when there is
+  none.
 * **A test runs every command in the table** against a context with a document and no views. Each
   must act or refuse, and none may fail. A command added later is in the test without a change to
   it.
@@ -394,9 +399,9 @@ under each setting takes it. A frame with no key is refused.
 
 ### Step 14 — The batch out of the render view
 
-* **The batch is held where every command can reach it**, beside the document in `Context`, and
-  the render view reads its status from there. `Context` stops including `control/RenderView.h`
-  for it.
+* **The batch is held where every command can reach it**, beside the document in the
+  controller, and the render view reads its status from there. `RenderCommands` takes the batch
+  rather than the render view.
 * **A batch with no scene camera and no view is refused**, since it has nothing to render from.
 * **The caption and the render view** show a batch as they do now.
 

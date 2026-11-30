@@ -6,6 +6,7 @@
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/script/Parameter.h>
+#include <vertical3d/src/script/Text.h>
 
 #include <cstdint>
 #include <optional>
@@ -14,6 +15,7 @@
 
 #include <boost/json/parse.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -26,8 +28,8 @@ using v3d::editor::script::Type;
  * @return the parameters of a command that takes one of each type
  **/
 std::vector<Parameter> each() {
-    return { { "on", Type::Boolean }, { "amount", Type::Number }, { "frame", Type::Integer }, { "label", Type::Text },
-        { "item", Type::Item }, { "items", Type::Items }, { "parts", Type::Parts } };
+    return { { "on", Type::Boolean }, { "amount", Type::Number }, { "frame", Type::Integer }, { "at", Type::Vector }, { "label", Type::Text },
+        { "item", Type::Item }, { "items", Type::Items }, { "parts", Type::Parts }, { "keys", Type::Keys } };
 }
 
 /**
@@ -63,6 +65,30 @@ BOOST_AUTO_TEST_CASE(a_stranger_or_a_wrong_type_is_refused) {
     BOOST_CHECK_EQUAL(checked(R"({"item": ["Cube"]})").value_or(""), "item is an item's name");
     BOOST_CHECK_EQUAL(checked(R"({"items": "Cube"})").value_or(""), "items is a list of item names");
     BOOST_CHECK_EQUAL(checked(R"({"parts": ["Cube.f[0]", 2]})").value_or(""), "parts is a list of parts");
+}
+
+/**
+ * A vector is three numbers, whole or not, and a list of keys is a list of texts. A list of
+ * another length, or holding anything but numbers, is not a vector.
+ **/
+BOOST_AUTO_TEST_CASE(a_vector_and_keys_are_checked) {
+    BOOST_CHECK(!checked(R"({"at": [1, 2.5, -3], "keys": ["Cube@12"]})"));
+    BOOST_CHECK_EQUAL(checked(R"({"at": [1, 2]})").value_or(""), "at is a list of three numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"at": [1, 2, 3, 4]})").value_or(""), "at is a list of three numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"at": [1, "2", 3]})").value_or(""), "at is a list of three numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"keys": "Cube@12"})").value_or(""), "keys is a list of keys");
+}
+
+/**
+ * A vector filled from floats is listed as each float would be typed, and reads back as the
+ * same floats. One given is read as given.
+ **/
+BOOST_AUTO_TEST_CASE(a_vector_is_listed_as_its_floats_are_typed) {
+    Arguments arguments;
+    const glm::vec3 filled(0.1F, 2.0F, -3.25F);
+    BOOST_CHECK(arguments.vector("at", [&filled]() { return filled; }) == filled);
+    BOOST_CHECK_EQUAL(v3d::editor::script::line("move", each(), arguments.values()), "move({ at: [0.1, 2, -3.25] })");
+    BOOST_CHECK(Arguments(arguments.values()).vector("at", []() { return glm::vec3(0.0F); }) == filled);
 }
 
 /**

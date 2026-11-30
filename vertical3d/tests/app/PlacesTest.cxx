@@ -6,7 +6,7 @@
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <cstddef>
@@ -26,7 +26,7 @@ namespace {
 using v3d::editor::view::AreaLayout;
 
 /**
- * A context over two areas side by side: a viewport, and an area holding an outliner and a
+ * The places of two areas side by side: a viewport, and an area holding an outliner and a
  * properties editor as tabs, the outliner shown. It counts the changes to the areas, and opens a
  * window only when one is allowed, keeping each kind it was asked to show.
  **/
@@ -36,10 +36,10 @@ struct Shown {
         BOOST_REQUIRE(layout->load(boost::json::parse(R"({"root": {"split": "horizontal", "children": [)"
             R"({"editors": [{"kind": "viewport", "camera": "Front"}]},)"
             R"({"editors": [{"kind": "outliner"}, {"kind": "properties"}]}]}})").as_object()));
-        context.layout = layout;
-        context.areasChanged = [this]() { changes++; };
-        context.logger = boost::make_shared<v3d::log::Logger>();
-        context.window = [this](std::string_view kind) -> std::expected<void, v3d::type::Failure> {
+        places.layout = layout;
+        places.areasChanged = [this]() { changes++; };
+        places.logger = boost::make_shared<v3d::log::Logger>();
+        places.window = [this](std::string_view kind) -> std::expected<void, v3d::type::Failure> {
             asked.emplace_back(kind);
             if (!windows) {
                 return v3d::type::fail("no window can be opened");
@@ -60,8 +60,8 @@ struct Shown {
     }
 
     boost::shared_ptr<AreaLayout> layout;
-    v3d::editor::app::Context context;
-    // what the context's callbacks record, which a case reads from a fixture it never changes
+    v3d::editor::app::Places places;
+    // what the places' callbacks record, which a case reads from a fixture it never changes
     mutable std::vector<std::string> asked;
     bool windows = true;
     mutable int changes = 0;
@@ -76,14 +76,14 @@ v3d::event::Event carrying(int area) {
     return made;
 }
 
-BOOST_AUTO_TEST_SUITE(context_test)
+BOOST_AUTO_TEST_SUITE(places_test)
 
 /**
  * An editor an area holds is chosen there, and no window is opened for it.
  **/
 BOOST_AUTO_TEST_CASE(an_editor_an_area_holds_is_chosen) {
     const Shown shown;
-    shown.context.show("properties", true);
+    shown.places.show("properties", true);
     BOOST_CHECK_EQUAL(shown.layout->areas()[1].chosen, 1U);
     BOOST_CHECK(shown.asked.empty());
     BOOST_CHECK_EQUAL(shown.changes, 1);
@@ -94,7 +94,7 @@ BOOST_AUTO_TEST_CASE(an_editor_an_area_holds_is_chosen) {
  **/
 BOOST_AUTO_TEST_CASE(an_editor_no_area_holds_opens_a_window) {
     const Shown shown;
-    shown.context.show("render-view", true);
+    shown.places.show("render-view", true);
     BOOST_CHECK(shown.asked == std::vector<std::string>({ "render-view" }));
     BOOST_CHECK(shown.kinds(0) == std::vector<std::string>({ "viewport" }));
     BOOST_CHECK_EQUAL(shown.changes, 0);
@@ -106,7 +106,7 @@ BOOST_AUTO_TEST_CASE(an_editor_no_area_holds_opens_a_window) {
 BOOST_AUTO_TEST_CASE(an_editor_with_no_window_becomes_a_tab) {
     Shown shown;
     shown.windows = false;
-    shown.context.show("render-view", true);
+    shown.places.show("render-view", true);
     BOOST_CHECK(shown.kinds(0) == std::vector<std::string>({ "viewport", "render-view" }));
     BOOST_CHECK_EQUAL(shown.changes, 1);
 }
@@ -116,7 +116,7 @@ BOOST_AUTO_TEST_CASE(an_editor_with_no_window_becomes_a_tab) {
  **/
 BOOST_AUTO_TEST_CASE(an_editor_not_windowed_becomes_a_tab) {
     const Shown shown;
-    shown.context.show("render-settings");
+    shown.places.show("render-settings");
     BOOST_CHECK(shown.asked.empty());
     BOOST_CHECK(shown.kinds(0) == std::vector<std::string>({ "viewport", "render-settings" }));
 }
@@ -129,18 +129,18 @@ BOOST_AUTO_TEST_CASE(a_command_finds_its_areas_window) {
     Shown shown;
     const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(5000);
     BOOST_REQUIRE(other->load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})").as_object()));
-    shown.context.others.push_back({ .layout = other, .views = nullptr });
+    shown.places.others.push_back({ .layout = other, .views = nullptr });
 
-    const v3d::editor::app::Context::Placed there = shown.context.placeOf(carrying(5000));
+    const v3d::editor::app::Places::Placed there = shown.places.placeOf(carrying(5000));
     BOOST_CHECK(there.layout == other);
     BOOST_CHECK_EQUAL(there.area, 0U);
 
     const std::size_t first = shown.layout->areas()[1].id;
-    const v3d::editor::app::Context::Placed here = shown.context.placeOf(carrying(static_cast<int>(first)));
+    const v3d::editor::app::Places::Placed here = shown.places.placeOf(carrying(static_cast<int>(first)));
     BOOST_CHECK(here.layout == shown.layout);
     BOOST_CHECK_EQUAL(here.area, 1U);
 
-    BOOST_CHECK(shown.context.placeOf(v3d::event::Event("area::maximise")).layout == shown.layout);
+    BOOST_CHECK(shown.places.placeOf(v3d::event::Event("area::maximise")).layout == shown.layout);
 }
 
 /**
@@ -152,15 +152,15 @@ BOOST_AUTO_TEST_CASE(a_key_acts_in_the_window_it_was_typed_in) {
     const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(5000);
     BOOST_REQUIRE(other->load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})").as_object()));
     bool there = true;
-    shown.context.keyed = [&]() -> std::optional<v3d::editor::app::Context::Placed> {
+    shown.places.keyed = [&]() -> std::optional<v3d::editor::app::Places::Placed> {
         if (!there) {
             return std::nullopt;
         }
-        return v3d::editor::app::Context::Placed{ .layout = other, .views = nullptr, .area = 0 };
+        return v3d::editor::app::Places::Placed{ .layout = other, .views = nullptr, .area = 0 };
     };
-    BOOST_CHECK(shown.context.placeOf(v3d::event::Event("area::maximise")).layout == other);
+    BOOST_CHECK(shown.places.placeOf(v3d::event::Event("area::maximise")).layout == other);
     there = false;
-    BOOST_CHECK(shown.context.placeOf(v3d::event::Event("area::maximise")).layout == shown.layout);
+    BOOST_CHECK(shown.places.placeOf(v3d::event::Event("area::maximise")).layout == shown.layout);
 }
 
 /**
@@ -170,11 +170,11 @@ BOOST_AUTO_TEST_CASE(an_editor_is_found_in_its_window) {
     Shown shown;
     const boost::shared_ptr<AreaLayout> other = boost::make_shared<AreaLayout>(5000);
     BOOST_REQUIRE(other->load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})").as_object()));
-    shown.context.others.push_back({ .layout = other, .views = nullptr });
+    shown.places.others.push_back({ .layout = other, .views = nullptr });
 
-    const std::optional<v3d::editor::app::Context::Placed> found = shown.context.editorOf(5000);
+    const std::optional<v3d::editor::app::Places::Placed> found = shown.places.editorOf(5000);
     BOOST_CHECK(found && found->layout == other);
-    BOOST_CHECK(!shown.context.editorOf(4999));
+    BOOST_CHECK(!shown.places.editorOf(4999));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

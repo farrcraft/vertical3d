@@ -1,0 +1,31 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/tool/CameraControl.h>
+#include <vertical3d/src/tool/Select.h>
+#include <vertical3d/src/tool/Transform.h>
+
+#include <boost/shared_ptr.hpp>
+
+namespace v3d::editor::app {
+
+/**
+ * The tools a command drives: the camera's, the select tool and the transform tool.
+ **/
+struct Tools final {
+    /**
+     * Choose what a click selects, for the select tool and the transform tool together.
+     **/
+    void selectMask(selection::SelectMask mask) const;
+
+    boost::shared_ptr<tool::CameraControl> camera;
+    boost::shared_ptr<tool::Select> select;
+    boost::shared_ptr<tool::Transform> transform;
+};
+
+};  // namespace v3d::editor::app

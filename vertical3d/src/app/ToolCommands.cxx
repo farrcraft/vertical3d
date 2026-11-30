@@ -8,7 +8,7 @@
 #include <api/event/Event.h>
 #include <api/event/State.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
@@ -22,8 +22,8 @@ namespace v3d::editor::app {
 
 /**
  **/
-ToolCommands::ToolCommands(const Context& context) :
-    context_(context) {
+ToolCommands::ToolCommands(const Parts& parts) :
+    parts_(parts) {
 }
 
 /**
@@ -36,13 +36,13 @@ void ToolCommands::registerCommands(CommandTable* table) const {
             return {};
         });
     }
-    table->checks([this]() { return control::chrome::Area::marks(context_.selectTool->mask()); });
+    table->checks([this]() { return control::chrome::Area::marks(parts_.tools.select->mask()); });
 
     // the View > Navigate menu latches a move, so a drag with no modifier drives the
     // camera until the move is chosen again or a transform mode is
     for (const char* move : { "truck", "dolly", "zoom", "pan", "pitch" }) {
-        table->press(std::string("camera::") + move, [this, move]() { context_.cameraTool->latch(move); });
-        table->check(std::string("camera::") + move, [this, move]() { return context_.cameraTool->latched() == tool::CameraControl::named(move); });
+        table->press(std::string("camera::") + move, [this, move]() { parts_.tools.camera->latch(move); });
+        table->check(std::string("camera::") + move, [this, move]() { return parts_.tools.camera->latched() == tool::CameraControl::named(move); });
     }
     for (const char* mode : { "select", "translate", "rotate", "scale" }) {
         table->script(std::string("transform::") + mode, [this, mode]() -> Ran {
@@ -51,7 +51,7 @@ void ToolCommands::registerCommands(CommandTable* table) const {
         });
         table->check(std::string("transform::") + mode, [this, mode]() {
             tool::Transform::Mode named = tool::Transform::Mode::None;
-            return tool::transformMode(mode, &named) && context_.transformTool->mode() == named;
+            return tool::transformMode(mode, &named) && parts_.tools.transform->mode() == named;
         });
     }
 
@@ -67,11 +67,11 @@ void ToolCommands::registerCommands(CommandTable* table) const {
     table->hold("view::camera::pan", [this](const v3d::event::Event& event) {
         const bool pressed = event.state() != v3d::event::State::Released;
         cameraMode("pan", pressed);
-        context_.cameraTool->button(1, pressed, context_.pointer ? context_.pointer->cursor() : glm::vec2(0.0F, 0.0F));
+        parts_.tools.camera->button(1, pressed, parts_.pointer ? parts_.pointer->cursor() : glm::vec2(0.0F, 0.0F));
     });
     // held: while it is down a click adds to the selection or takes away from it
     table->hold("select::add", [this](const v3d::event::Event& event) {
-        context_.selectTool->adding(event.state() != v3d::event::State::Released);
+        parts_.tools.select->adding(event.state() != v3d::event::State::Released);
     });
 }
 
@@ -79,16 +79,16 @@ void ToolCommands::registerCommands(CommandTable* table) const {
  **/
 void ToolCommands::transformMode(const std::string& name) const {
     // choosing a manipulator asks for the handles, so a latched camera move lets them go
-    context_.cameraTool->unlatch();
-    context_.transformTool->activate(name);
+    parts_.tools.camera->unlatch();
+    parts_.tools.transform->activate(name);
 }
 
 /**
  **/
 void ToolCommands::selectMask(const std::string& name) const {
-    selection::SelectMask mask = context_.selectTool->mask();
+    selection::SelectMask mask = parts_.tools.select->mask();
     if (selection::selectMask(name, &mask)) {
-        context_.selectMask(mask);
+        parts_.tools.selectMask(mask);
     }
 }
 
@@ -96,9 +96,9 @@ void ToolCommands::selectMask(const std::string& name) const {
  **/
 void ToolCommands::cameraMode(const std::string& name, bool pressed) const {
     if (pressed) {
-        context_.cameraTool->activate(name);
+        parts_.tools.camera->activate(name);
     } else {
-        context_.cameraTool->deactivate(name);
+        parts_.tools.camera->deactivate(name);
     }
 }
 

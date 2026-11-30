@@ -11,6 +11,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/FrameKey.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 
 #include <array>
 #include <cstddef>
@@ -83,7 +84,11 @@ class TimelineEditor final : public Panel {
         float frame(float x) const;
     };
 
-    TimelineEditor(const boost::shared_ptr<document::Document>& document, const boost::shared_ptr<Playback>& playback, const Report& report);
+    /**
+     * @param keys the keys chosen, which every timeline editor shares with the commands
+     **/
+    TimelineEditor(const boost::shared_ptr<document::Document>& document, const boost::shared_ptr<Playback>& playback,
+        const boost::shared_ptr<selection::ChosenKeys>& keys, const Report& report);
 
     /**
      * What gives the image an icon's source resolves to.
@@ -149,17 +154,6 @@ class TimelineEditor final : public Panel {
      * Drop an editor's range fields and its drag. The chosen keys are every timeline's, and stay.
      **/
     void forget(std::size_t editor) override;
-
-    /**
-     * @return the chosen keys
-     **/
-    const std::vector<scene::FrameKey>& chosen() const noexcept;
-
-    /**
-     * Delete the chosen keys, and choose none once they are deleted.
-     * @return what it did, which it has already reported
-     **/
-    document::Outcome deleteChosen();
 
  private:
     /**
@@ -299,20 +293,10 @@ class TimelineEditor final : public Panel {
      **/
     Span span(const v3d::ui::Immediate::Surface& surface, float line) const;
 
-    /**
-     * @return whether a key is chosen
-     **/
-    bool isChosen(const scene::FrameKey& key) const;
-
-    /**
-     * Forget the chosen keys of items no longer selected, and of frames no longer keyed.
-     **/
-    void prune();
-
     boost::shared_ptr<document::Document> document_;
     boost::shared_ptr<Playback> playback_;
     Report report_;
-    std::vector<scene::FrameKey> chosen_;
+    boost::shared_ptr<selection::ChosenKeys> chosen_;
     std::map<std::size_t, State> states_;
     Icons icons_;
     Shortcuts shortcuts_;

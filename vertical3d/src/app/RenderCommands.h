@@ -6,7 +6,12 @@
 #pragma once
 
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/control/RenderView.h>
+#include <vertical3d/src/document/Document.h>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
@@ -17,7 +22,19 @@ namespace v3d::editor::app {
  **/
 class RenderCommands final {
  public:
-    explicit RenderCommands(const Context& context);
+    /**
+     * What the commands read. Each is read when a command runs, so it may be made after the
+     * commands are registered.
+     **/
+    struct Parts final {
+        const Reporter& reporter;
+        // the active view, which the shot is chosen from, and the areas a render view shows in
+        const Places& places;
+        const boost::shared_ptr<document::Document>& document;
+        const boost::shared_ptr<control::RenderView>& view;
+    };
+
+    explicit RenderCommands(const Parts& parts);
 
     /**
      * Register every command.
@@ -25,7 +42,7 @@ class RenderCommands final {
     void registerCommands(CommandTable* table) const;
 
  private:
-    const Context& context_;
+    Parts parts_;
 };
 
 };  // namespace v3d::editor::app

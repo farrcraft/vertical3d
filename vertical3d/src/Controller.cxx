@@ -58,6 +58,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/CameraLock.h>
@@ -102,19 +103,21 @@ namespace v3d::editor {
  **/
 Controller::Controller(const std::string& path) :
 v3d::engine::Engine(path),
+path_(path),
+keys_(boost::make_shared<selection::ChosenKeys>()),
 shell_(this, shellOptions()),
 table_(&commands(), [this]() { commandRan(); }),
 scripting_(&table_),
-edits_(context_),
-toolCommands_(context_),
-viewCommands_(context_),
-areaCommands_(context_),
-workspaces_(&context_),
-files_(context_, &workspaces_),
-playbackCommands_(context_),
-renderCommands_(context_) {
-    context_.path = path;
-    context_.areasChanged = [this]() { areasChanged(); };
+edits_({ .reporter = reporter_, .places = places_, .tools = toolset_, .document = document_, .keys = keys_ }),
+toolCommands_({ .tools = toolset_, .pointer = places_.pointer }),
+viewCommands_({ .reporter = reporter_, .places = places_, .profiles = profiles_ }),
+areaCommands_(places_),
+workspaces_({ .reporter = reporter_, .places = places_, .document = document_, .chooser = chooser_ }),
+files_({ .reporter = reporter_, .places = places_, .document = document_, .transform = toolset_.transform, .chooser = chooser_, .prompt = prompt_ },
+    &workspaces_),
+playbackCommands_({ .reporter = reporter_, .document = document_, .playback = playback_ }),
+renderCommands_({ .reporter = reporter_, .places = places_, .document = document_, .view = renderView_ }) {
+    places_.areasChanged = [this]() { areasChanged(); };
     registerCommands();
 }
 
@@ -151,7 +154,7 @@ void Controller::registerCommands() {
     table_.press("search::open", [this]() { openSearch(); });
     // the version names the build a bug report is about
     table_.press("help::about", [this]() {
-        context_.prompt->open("Vertical|3D " + std::string(v3d::version::text()), { { "Close", {} } }, {});
+        prompt_->open("Vertical|3D " + std::string(v3d::version::text()), { { "Close", {} } }, {});
     });
     table_.press("search::run", [this]() { runSearch(); });
     table_.hold("view::drag", [this](const v3d::event::Event& event) {
@@ -159,7 +162,7 @@ void Controller::registerCommands() {
         const v3d::input::MouseState* held = mouse();
         const std::uint32_t in = held != nullptr ? held->window() : 0;
         const Windows::Opened* opened = windows_.find(in);
-        const boost::shared_ptr<control::chrome::Pointer> pointer = opened != nullptr ? opened->pointer : context_.pointer;
+        const boost::shared_ptr<control::chrome::Pointer> pointer = opened != nullptr ? opened->pointer : places_.pointer;
         if (pointer) {
             pointer->button(event.state() == v3d::event::State::Pressed, clicks_);
             syncPointerShape();
@@ -173,15 +176,15 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     if (!manifest()) {
         return v3d::type::fail("the editor needs its config to know what to draw");
     }
-    context_.logger = logger();
-    context_.settings = settings();
-    context_.keptWindows = [this]() { return windows_.kept(); };
-    context_.keyed = [this]() { return windows_.keyed(); };
-    context_.reopen = [this](const boost::json::array& windows) { windows_.reopen(windows); };
+    reporter_.logger = logger();
+    places_.logger = logger();
+    places_.keptWindows = [this]() { return windows_.kept(); };
+    places_.keyed = [this]() { return windows_.keyed(); };
+    places_.reopen = [this](const boost::json::array& windows) { windows_.reopen(windows); };
     if (std::expected<void, v3d::type::Failure> built = buildDocument(); !built) {
         return built;
     }
-    if (std::expected<void, v3d::type::Failure> started = workspaces_.start(document(view::AreaLayout::DOCUMENT)); !started) {
+    if (std::expected<void, v3d::type::Failure> started = workspaces_.start(document(view::AreaLayout::DOCUMENT), settings()); !started) {
         return started;
     }
     if (std::expected<void, v3d::type::Failure> built = buildViews(); !built) {
@@ -199,18 +202,18 @@ std::expected<void, v3d::type::Failure> Controller::start() {
         return built;
     }
     renderer_->ui(shell_.ui());
-    renderer_->pointer(context_.pointer);
+    renderer_->pointer(places_.pointer);
     reportCommands();
 
     layoutViews(window()->width(), window()->height());
     // the windows the first workspace keeps open once there is a ui to give them
-    windows_.start({ .engine = this, .renderer = renderer_, .themes = shell_.ui(), .tools = tools_, .main = context_.layout,
+    windows_.start({ .engine = this, .renderer = renderer_, .themes = shell_.ui(), .tools = tools_, .main = places_.layout,
         .make = [this](const view::AreaLayout::Editor& editor) { return makeView(editor); },
         .gizmo = [this](const view::AreaViews& views, const glm::vec2& point) { return gizmo(views, point); },
-        .changed = [this]() { syncUi(); }, .areas = &context_.others });
+        .changed = [this]() { syncUi(); }, .areas = &places_.others });
     syncUi();
     syncCaption();
-    logger()->get()->info("{} with {} areas", context_.layout->name(), context_.layout->areas().size());
+    logger()->get()->info("{} with {} areas", places_.layout->name(), places_.layout->areas().size());
 
     // the editor starts on the default project without reading it, so an autosave a crash left
     // there is the one way back to that session's work. A startup script waits for the answer
@@ -237,22 +240,22 @@ std::expected<void, v3d::type::Failure> Controller::buildDocument() {
     // the user's documents hold the default project. An editor with no identity, as in a test,
     // has none, and keeps it beside the executable
     const std::string documents = v3d::engine::documentsPath(identity());
-    context_.document = boost::make_shared<document::Document>(logger(),
-        boost::filesystem::path(documents.empty() ? context_.path : documents) / "project");
-    context_.playback = boost::make_shared<control::Playback>(context_.document);
-    context_.profiles = boost::make_shared<v3d::engine::CameraProfiles>(logger());
+    document_ = boost::make_shared<document::Document>(logger(),
+        boost::filesystem::path(documents.empty() ? path_ : documents) / "project");
+    playback_ = boost::make_shared<control::Playback>(document_);
+    profiles_ = boost::make_shared<v3d::engine::CameraProfiles>(logger());
     const boost::json::object* cameras = document(v3d::engine::CameraProfiles::DOCUMENT);
     if (cameras == nullptr) {
         return v3d::type::fail("the editor has no camera config, so its views would have no cameras");
     }
-    return context_.profiles->load(*cameras);
+    return profiles_->load(*cameras);
 }
 
 /**
  **/
 std::expected<void, v3d::type::Failure> Controller::buildViews() {
-    context_.views = boost::make_shared<view::AreaViews>(context_.layout, [this](const view::AreaLayout::Editor& editor) { return makeView(editor); });
-    return context_.views->sync();
+    places_.views = boost::make_shared<view::AreaViews>(places_.layout, [this](const view::AreaLayout::Editor& editor) { return makeView(editor); });
+    return places_.views->sync();
 }
 
 /**
@@ -262,11 +265,11 @@ view::AreaViews::Made Controller::makeView(const view::AreaLayout::Editor& edito
     // a view that follows the scene's camera starts as a free perspective view
     const bool follows = state.camera == view::SCENE_CAMERA;
     const std::string profile = follows ? std::string(view::ViewPort::FREE_VIEW) : state.camera;
-    if (!context_.profiles->has(profile)) {
+    if (!profiles_->has(profile)) {
         return v3d::type::fail(profile.empty() ? "it names no camera profile" : "it names the camera profile " + profile + ", which does not exist");
     }
     // the name is the view's pass name, so the editor's id keeps two views of a profile apart
-    boost::shared_ptr<view::ViewPort> made = boost::make_shared<view::ViewPort>(profile + " " + std::to_string(editor.id), context_.profiles->get(profile));
+    boost::shared_ptr<view::ViewPort> made = boost::make_shared<view::ViewPort>(profile + " " + std::to_string(editor.id), profiles_->get(profile));
     made->through({ .camera = state.through, .scene = follows, .locked = state.locked });
     // the view starts in the shading its state names, as the Shading workspace's view names smooth
     made->display().shading = state.shading;
@@ -277,17 +280,17 @@ view::AreaViews::Made Controller::makeView(const view::AreaLayout::Editor& edito
 /**
  **/
 void Controller::buildTools() {
-    const boost::shared_ptr<scene::Scene>& scene = context_.document->scene();
-    context_.cameraTool = boost::make_shared<tool::CameraControl>();
-    cameraLock_ = boost::make_shared<tool::CameraLock>(context_.document->history());
-    context_.cameraTool->watch([this](view::ViewPort& view, tool::CameraControl::Navigated what) { navigated(view, what); });
-    context_.selectTool = boost::make_shared<tool::Select>(scene, logger());
-    context_.transformTool = boost::make_shared<tool::Transform>(scene, logger());
-    context_.transformTool->commands(context_.document->history());
+    const boost::shared_ptr<scene::Scene>& scene = document_->scene();
+    toolset_.camera = boost::make_shared<tool::CameraControl>();
+    cameraLock_ = boost::make_shared<tool::CameraLock>(document_->history());
+    toolset_.camera->watch([this](view::ViewPort& view, tool::CameraControl::Navigated what) { navigated(view, what); });
+    toolset_.select = boost::make_shared<tool::Select>(scene, logger());
+    toolset_.transform = boost::make_shared<tool::Transform>(scene, logger());
+    toolset_.transform->commands(document_->history());
     tools_ = boost::make_shared<tool::Router>();
-    tools_->add(context_.cameraTool);
-    tools_->add(context_.transformTool);
-    tools_->add(context_.selectTool);
+    tools_->add(toolset_.camera);
+    tools_->add(toolset_.transform);
+    tools_->add(toolset_.select);
 }
 
 /**
@@ -303,13 +306,13 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
         logger()->get()->error("The editor has no icon sheet it can read, so its toolbar shows labels");
     }
     renderer_->icons(icons);
-    renderer_->views(context_.views);
-    renderer_->scene(context_.document->scene());
-    renderer_->transformTool(context_.transformTool);
-    renderer_->selectTool(context_.selectTool);
-    context_.notices = boost::make_shared<control::chrome::Notices>();
-    context_.journal = table_.journal();
-    renderer_->notices(context_.notices);
+    renderer_->views(places_.views);
+    renderer_->scene(document_->scene());
+    renderer_->transformTool(toolset_.transform);
+    renderer_->selectTool(toolset_.select);
+    reporter_.notices = boost::make_shared<control::chrome::Notices>();
+    reporter_.journal = table_.journal();
+    renderer_->notices(reporter_.notices);
     return {};
 }
 
@@ -334,15 +337,15 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
     renderer_->opened([this](v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas, std::uint32_t window) {
         drawOpened(layer, canvas, window);
     });
-    context_.window = [this](std::string_view kind) { return windows_.show(kind); };
-    context_.chooser = boost::make_shared<v3d::ui::shell::FileChooser>(vgui);
-    context_.prompt = boost::make_shared<v3d::ui::shell::Prompt>(vgui);
+    places_.window = [this](std::string_view kind) { return windows_.show(kind); };
+    chooser_ = boost::make_shared<v3d::ui::shell::FileChooser>(vgui);
+    prompt_ = boost::make_shared<v3d::ui::shell::Prompt>(vgui);
     search_ = boost::make_shared<control::CommandSearch>(vgui);
     topBar_ = boost::make_shared<control::chrome::TopBar>(vgui, firstDialog, renderer_->type(),
         [this](const boost::shared_ptr<v3d::ui::Component>& component) { renderer_->resolve(component); });
     // moya.exe is built beside the editor
-    context_.renderView = boost::make_shared<control::RenderView>(boost::make_shared<render::MoyaDelegate>(logger()),
-        boost::make_shared<render::Batch>(logger(), boost::filesystem::path(context_.path) / MOYA),
+    renderView_ = boost::make_shared<control::RenderView>(boost::make_shared<render::MoyaDelegate>(logger()),
+        boost::make_shared<render::Batch>(logger(), boost::filesystem::path(path_) / MOYA),
         [this](const std::string& slot, const boost::shared_ptr<v3d::image::Image>& image) { return renderer_->picture(slot, image); });
     rendered_ = boost::make_shared<view::RenderedViews>([this] { return boost::make_shared<render::MoyaDelegate>(logger()); },
         [this](const std::string& view, const boost::shared_ptr<v3d::image::Image>& image) { renderer_->picture(view, image); });
@@ -353,28 +356,28 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
 /**
  **/
 void Controller::buildPanels() {
-    const control::GraphEditor::Report report = [this](const document::Outcome& outcome) { std::ignore = context_.report(outcome); };
+    const control::GraphEditor::Report report = [this](const document::Outcome& outcome) { std::ignore = reporter_.report(outcome); };
     const auto icons = [this](const std::string& source) { return renderer_->image(source); };
     const boost::shared_ptr<control::Outliner> outliner = boost::make_shared<control::Outliner>();
     outliner->icons(icons);
     outliner->eye([this](const boost::shared_ptr<scene::item::Item>& item) {
-        std::ignore = context_.report(item->shown().views ? context_.document->hide({ item }) : context_.document->show({ item }));
+        std::ignore = reporter_.report(item->shown().views ? document_->hide({ item }) : document_->show({ item }));
     });
-    outliner->source(context_.document->scene(), [this]() { return context_.selectTool->adding(); });
-    const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(context_.document, report);
-    context_.timeline = boost::make_shared<control::TimelineEditor>(context_.document, context_.playback, report);
-    context_.timeline->icons(icons);
-    context_.timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });
-    const boost::shared_ptr<control::GraphEditor> graph = boost::make_shared<control::GraphEditor>(context_.document, report);
+    outliner->source(document_->scene(), [this]() { return toolset_.select->adding(); });
+    const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(document_, report);
+    const boost::shared_ptr<control::TimelineEditor> timeline = boost::make_shared<control::TimelineEditor>(document_, playback_, keys_, report);
+    timeline->icons(icons);
+    timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });
+    const boost::shared_ptr<control::GraphEditor> graph = boost::make_shared<control::GraphEditor>(document_, report);
     graph->navigation([this]() { return graphNavigation(); });
     console_ = boost::make_shared<control::ConsoleEditor>(table_.journal(), [this](const std::string& line) { scripting_.line(line); });
     panels_.add(control::Outliner::KIND, outliner);
     panels_.add(control::PropertiesEditor::KIND, properties);
-    panels_.add(control::TimelineEditor::KIND, context_.timeline);
+    panels_.add(control::TimelineEditor::KIND, timeline);
     panels_.add(control::GraphEditor::KIND, graph);
     panels_.add(control::ConsoleEditor::KIND, console_);
-    panels_.add(control::RenderView::KIND, context_.renderView);
-    panels_.add(control::RenderSettingsEditor::KIND, boost::make_shared<control::RenderSettingsEditor>(context_.document, report));
+    panels_.add(control::RenderView::KIND, renderView_);
+    panels_.add(control::RenderSettingsEditor::KIND, boost::make_shared<control::RenderSettingsEditor>(document_, report));
     for (const std::string& kind : panels_.missing()) {
         logger()->get()->error("No panel draws an editor of the kind {}, so an area showing one is empty", kind);
     }
@@ -388,12 +391,12 @@ void Controller::buildPointer(const boost::shared_ptr<v3d::ui::Interface>& vgui)
     // on the character drawn under the pointer
     const boost::shared_ptr<v3d::ui::input::Cursor> cursor =
         boost::make_shared<v3d::ui::input::Cursor>(vgui, dispatcher(), renderer_->type());
-    context_.pointer = boost::make_shared<control::chrome::Pointer>(cursor, context_.views, tools_, [this](const boost::shared_ptr<view::ViewPort>&) {
+    places_.pointer = boost::make_shared<control::chrome::Pointer>(cursor, places_.views, tools_, [this](const boost::shared_ptr<view::ViewPort>&) {
         // the show flags a check item draws are the active view's
         syncUi();
     });
-    context_.pointer->tabs([this](const glm::vec2& point) { return chrome_ ? chrome_->tabAt(point) : std::nullopt; });
-    context_.pointer->controls([this](const glm::vec2& point) { return gizmo(*context_.views, point); });
+    places_.pointer->tabs([this](const glm::vec2& point) { return chrome_ ? chrome_->tabAt(point) : std::nullopt; });
+    places_.pointer->controls([this](const glm::vec2& point) { return gizmo(*places_.views, point); });
 }
 
 /**
@@ -440,14 +443,14 @@ void Controller::navigated(view::ViewPort& view, tool::CameraControl::Navigated 
                     }
                 }
             };
-            free(context_.layout, context_.views);
+            free(places_.layout, places_.views);
             for (const Windows::Opened& opened : windows_.opened()) {
                 free(opened.layout, opened.views);
             }
             break;
         }
         case tool::CameraControl::Navigated::Moved:
-            cameraLock_->moved(context_.document->scene(), view);
+            cameraLock_->moved(document_->scene(), view);
             break;
         case tool::CameraControl::Navigated::Ended:
             cameraLock_->ended();
@@ -498,7 +501,7 @@ void Controller::reportCommands() const {
 /**
  **/
 void Controller::syncCameras() {
-    const control::chrome::Area::Cameras cameras = control::chrome::Area::of(*context_.document->scene());
+    const control::chrome::Area::Cameras cameras = control::chrome::Area::of(*document_->scene());
     if (chrome_) {
         chrome_->cameras(cameras);
     }
@@ -506,7 +509,7 @@ void Controller::syncCameras() {
         opened.chrome->cameras(cameras);
     }
     if (cameraMenu_) {
-        const boost::shared_ptr<view::ViewPort> active = context_.activeView();
+        const boost::shared_ptr<view::ViewPort> active = places_.activeView();
         cameraMenu_->sync(cameras, active ? active->looking() : 0);
     }
 }
@@ -547,13 +550,13 @@ void Controller::commandRan() {
 /**
  **/
 void Controller::syncCaption() {
-    const boost::shared_ptr<document::Document>& document = context_.document;
+    const boost::shared_ptr<document::Document>& document = document_;
     if (!document) {
         return;
     }
     std::string caption = "Vertical|3D - " + document->project()->directory().filename().string() +
         (document->dirty() ? " *" : "") + " - frame " + std::to_string(document->scene()->timeline().frame);
-    const render::Batch::Status batch = context_.renderView ? context_.renderView->batchStatus() : render::Batch::Status();
+    const render::Batch::Status batch = renderView_ ? renderView_->batchStatus() : render::Batch::Status();
     if (batch.running) {
         caption += " - rendering " + std::to_string(batch.done + 1) + " of " + std::to_string(batch.total);
     }
@@ -567,8 +570,8 @@ void Controller::syncCaption() {
 /**
  **/
 void Controller::syncPointerShape() {
-    if (context_.pointer) {
-        shapePointer(window().get(), *context_.pointer);
+    if (places_.pointer) {
+        shapePointer(window().get(), *places_.pointer);
     }
     for (const Windows::Opened& opened : windows_.opened()) {
         shapePointer(opened.window.get(), *opened.pointer);
@@ -578,8 +581,8 @@ void Controller::syncPointerShape() {
 /**
  **/
 void Controller::areasChanged() {
-    if (context_.pointer) {
-        context_.pointer->place();
+    if (places_.pointer) {
+        places_.pointer->place();
     }
     for (const Windows::Opened& opened : windows_.opened()) {
         std::ignore = opened.views->sync();  // checked: the window's views were made when it opened
@@ -591,7 +594,7 @@ void Controller::areasChanged() {
 /**
  **/
 void Controller::drawPanels(v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas) {
-    drawAreas(layer, canvas, *context_.layout, context_.pointer.get(), window() ? window()->id() : 0);
+    drawAreas(layer, canvas, *places_.layout, places_.pointer.get(), window() ? window()->id() : 0);
     // a panel keeps what it holds of an editor while any window's layout holds the editor
     std::vector<std::size_t> editors;
     const auto held = [&editors](const view::AreaLayout& layout) {
@@ -601,7 +604,7 @@ void Controller::drawPanels(v3d::ui::Immediate* layer, v3d::render::realtime::ca
             }
         }
     };
-    held(*context_.layout);
+    held(*places_.layout);
     for (const Windows::Opened& opened : windows_.opened()) {
         held(*opened.layout);
     }
@@ -644,7 +647,7 @@ void Controller::drawAreas(v3d::ui::Immediate* layer, v3d::render::realtime::can
  **/
 control::GraphEditor::Navigate Controller::graphNavigation() const {
     // a graph moves its view by the camera move in force, as an orthographic view does
-    switch (context_.cameraTool->mode()) {
+    switch (toolset_.camera->mode()) {
         case tool::CameraControl::CAMERA_MODE_TRUCK:
             return control::GraphEditor::Navigate::Pan;
         case tool::CameraControl::CAMERA_MODE_ZOOM:
@@ -663,8 +666,8 @@ control::GraphEditor::Navigate Controller::graphNavigation() const {
  **/
 control::chrome::TopBar::State Controller::topState() const {
     control::chrome::TopBar::State state{ .workspaces = {}, .shown = workspaces_.shown(),
-        .project = context_.document->project()->directory().filename().string(), .dirty = context_.document->dirty() };
-    for (const boost::json::object& workspace : context_.workspaces->all()) {
+        .project = document_->project()->directory().filename().string(), .dirty = document_->dirty() };
+    for (const boost::json::object& workspace : workspaces_.workspaces()->all()) {
         state.workspaces.emplace_back(v3d::asset::readString(workspace, "name").value_or(std::string()));
     }
     return state;
@@ -676,7 +679,7 @@ void Controller::openSearch() {
     std::vector<boost::shared_ptr<v3d::ui::component::menu::Bar>> bars{ menu_ };
     // an area's commands are on its header, and run from the search they act on the area a key
     // acts on: the active area of the window the keyboard is in
-    const app::Context::Placed at = context_.placeOf(v3d::event::Event());
+    const app::Places::Placed at = places_.placeOf(v3d::event::Event());
     const auto opened = std::ranges::find(windows_.opened(), at.layout, &Windows::Opened::layout);
     const boost::shared_ptr<v3d::ui::Interface> ui = opened != windows_.opened().end() ? opened->ui : shell_.ui();
     if (at.area < at.layout->areas().size()) {
@@ -703,7 +706,7 @@ void Controller::runSearch() {
     const std::optional<v3d::event::Event> command = search_->chosen();
     search_->close();
     if (command && !commands().invoke(*command)) {
-        std::ignore = context_.refuse("nothing runs " + command->str());
+        std::ignore = reporter_.refuse("nothing runs " + command->str());
     }
 }
 
@@ -711,11 +714,11 @@ void Controller::runSearch() {
  **/
 control::chrome::Status Controller::status() const {
     control::chrome::Status made;
-    const boost::shared_ptr<view::ViewPort> view = context_.activeView();
+    const boost::shared_ptr<view::ViewPort> view = places_.activeView();
     const bool perspective = view && view->camera() && !view->camera()->orthographic();
-    made.buttons = control::chrome::StatusBar::buttons(*context_.cameraTool, *context_.transformTool, *context_.selectTool, perspective);
-    made.selection = control::chrome::StatusBar::selection(*context_.document->scene(), context_.selectTool->mask());
-    made.frame = control::chrome::StatusBar::frame(context_.document->scene()->timeline());
+    made.buttons = control::chrome::StatusBar::buttons(*toolset_.camera, *toolset_.transform, *toolset_.select, perspective);
+    made.selection = control::chrome::StatusBar::selection(*document_->scene(), toolset_.select->mask());
+    made.frame = control::chrome::StatusBar::frame(document_->scene()->timeline());
     made.rate = control::chrome::StatusBar::rate(statistics().mean());
     made.health = control::chrome::StatusBar::health({ .mean = statistics().mean(), .refresh = window()->refreshRate() });
     return made;
@@ -725,16 +728,16 @@ control::chrome::Status Controller::status() const {
  **/
 bool Controller::quitRequested() {
     // Escape while a divider is held puts the divider back rather than quitting
-    if (context_.pointer && context_.pointer->cancel()) {
+    if (places_.pointer && places_.pointer->cancel()) {
         syncPointerShape();
         return false;
     }
-    if (!context_.document || !context_.document->dirty()) {
+    if (!document_ || !document_->dirty()) {
         return true;
     }
     // a second close while the question is up would replace it, and lose what the first one
     // was asking for
-    if (context_.prompt && context_.prompt->visible()) {
+    if (prompt_ && prompt_->visible()) {
         return false;
     }
     files_.askBeforeDiscarding([this]() { quit(); });
@@ -787,14 +790,14 @@ bool Controller::onEvent(const SDL_Event& event) {
 /**
  **/
 void Controller::layoutViews(int width, int height) {
-    if (!context_.pointer) {
+    if (!places_.pointer) {
         return;
     }
     // the menu bar and the toolbars cover strips along the top and the left, the status bar
     // one along the foot, and the views divide what is left
     const glm::vec2 inset = renderer_ ? renderer_->insets() : glm::vec2(0.0F, 0.0F);
     const float foot = renderer_ ? renderer_->barHeight() : 0.0F;
-    context_.pointer->resize(glm::vec4(inset.x, inset.y,
+    places_.pointer->resize(glm::vec4(inset.x, inset.y,
         std::max(0.0F, static_cast<float>(width) - inset.x),
         std::max(0.0F, static_cast<float>(height) - inset.y - foot)));
 }
@@ -806,7 +809,7 @@ std::expected<void, v3d::type::Failure> Controller::render() {
     const float scale = renderer_->scale();
     if (scale != metricsScale_) {
         metricsScale_ = scale;
-        context_.layout->metrics({ .gap = std::max(1.0F, std::round(view::AreaLayout::Metrics::GAP * scale)),
+        places_.layout->metrics({ .gap = std::max(1.0F, std::round(view::AreaLayout::Metrics::GAP * scale)),
             .reach = view::AreaLayout::Metrics::REACH * scale, .least = view::AreaLayout::Metrics::LEAST * scale,
             .strip = renderer_->barHeight() });
         layoutViews(window()->width(), window()->height());
@@ -826,10 +829,10 @@ std::expected<void, v3d::type::Failure> Controller::render() {
     // between frames, so a header is never built again while a press on it is being handled
     if (chrome_) {
         chrome_->restoreKey(shell_.screen()->shortcut(v3d::event::Event("area::maximise")));
-        chrome_->sync(*context_.views, context_.selectTool->mask(), renderer_->barHeight(), context_.pointer ? context_.pointer->activeArea() : 0,
+        chrome_->sync(*places_.views, toolset_.select->mask(), renderer_->barHeight(), places_.pointer ? places_.pointer->activeArea() : 0,
             renderer_->frameLine());
     }
-    windows_.sync(shell_.screen()->shortcut(v3d::event::Event("area::maximise")), context_.selectTool->mask());
+    windows_.sync(shell_.screen()->shortcut(v3d::event::Event("area::maximise")), toolset_.select->mask());
     renderer_->status(status());
     return renderer_->draw();
 }
@@ -838,16 +841,16 @@ std::expected<void, v3d::type::Failure> Controller::render() {
  **/
 bool Controller::release() {
     workspaces_.record();
-    if (context_.document) {
-        context_.document->close();
+    if (document_) {
+        document_->close();
     }
     // each window's keyboard, the editor's own and each opened one's, lets go of its screen's
     // layer before the renderer releases the screen
     windows_.release();
     uiKeys_.reset();
     // a render's thread and a batch's are waited for, before anything they report to goes
-    if (context_.renderView) {
-        context_.renderView->release();
+    if (renderView_) {
+        renderView_->release();
     }
     if (rendered_) {
         rendered_->release();
@@ -864,26 +867,26 @@ bool Controller::release() {
 /**
  **/
 bool Controller::tick(unsigned int delta) {
-    if (context_.document) {
-        context_.document->tick(delta);
+    if (document_) {
+        document_->tick(delta);
     }
     // a render view's buttons send what the Render menu does, after the frame that drew them
-    const control::RenderView::Asked asked = context_.renderView ? context_.renderView->asked() : control::RenderView::Asked::Nothing;
+    const control::RenderView::Asked asked = renderView_ ? renderView_->asked() : control::RenderView::Asked::Nothing;
     if (asked != control::RenderView::Asked::Nothing) {
         commands().invoke(v3d::event::Event(asked == control::RenderView::Asked::Render ? "render::view" : "render::stop"));
     }
-    if (context_.renderView && context_.activeView() && context_.activeView()->camera()) {
-        context_.renderView->tick(*context_.document->scene(), context_.shot(), renderChannels(), std::chrono::milliseconds(delta));
+    if (renderView_ && places_.activeView() && places_.activeView()->camera()) {
+        renderView_->tick(*document_->scene(), view::shot(*document_->scene(), *places_.activeView()), renderChannels(), std::chrono::milliseconds(delta));
     }
-    if (context_.renderView) {
+    if (renderView_) {
         syncCaption();
     }
-    if (rendered_ && context_.document) {
-        std::vector<boost::shared_ptr<view::ViewPort>> shown = context_.views->shown();
+    if (rendered_ && document_) {
+        std::vector<boost::shared_ptr<view::ViewPort>> shown = places_.views->shown();
         for (const Windows::Opened& opened : windows_.opened()) {
             shown.insert(shown.end(), opened.views->shown().begin(), opened.views->shown().end());
         }
-        rendered_->tick(*context_.document->scene(), shown);
+        rendered_->tick(*document_->scene(), shown);
     }
     return Engine::tick(delta);
 }
@@ -891,9 +894,9 @@ bool Controller::tick(unsigned int delta) {
 /**
  **/
 bool Controller::simulate(float step) {
-    if (context_.playback) {
-        const bool playing = context_.playback->playing();
-        context_.playback->simulate(step);
+    if (playback_) {
+        const bool playing = playback_->playing();
+        playback_->simulate(step);
         if (playing) {
             syncCaption();
         }
@@ -919,8 +922,8 @@ void Controller::handleMotion(const v3d::event::kind::MouseMotion& event) {
         syncPointerShape();
         return;
     }
-    if (context_.pointer && ownWindow(event.window())) {
-        context_.pointer->motion(event.position(), event.modifiers().ctrl);
+    if (places_.pointer && ownWindow(event.window())) {
+        places_.pointer->motion(event.position(), event.modifiers().ctrl);
         syncPointerShape();
     }
 }
@@ -933,7 +936,7 @@ void Controller::handleButton(const v3d::event::kind::MouseButton& event) {
     }
     if (event.button() == "left") {
         clicks_ = event.clicks();
-    } else if (event.button() == "right" && event.pressed() && context_.pointer && context_.pointer->cancel()) {
+    } else if (event.button() == "right" && event.pressed() && places_.pointer && places_.pointer->cancel()) {
         syncPointerShape();
     }
 }
@@ -949,7 +952,7 @@ std::vector<control::RenderView::Channel> Controller::renderChannels() const {
             }
         }
     };
-    held(*context_.layout);
+    held(*places_.layout);
     for (const Windows::Opened& each : windows_.opened()) {
         held(*each.layout);
     }

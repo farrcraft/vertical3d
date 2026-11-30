@@ -5,44 +5,66 @@
 
 #include "RenderCommands.h"
 
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Subjects.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
+#include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/script/Arguments.h>
+#include <vertical3d/src/view/Through.h>
+#include <vertical3d/src/view/ViewPort.h>
+
+#include <algorithm>
+#include <expected>
+
+#include <boost/pointer_cast.hpp>
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
 /**
  **/
-RenderCommands::RenderCommands(const Context& context) :
-    context_(context) {
+RenderCommands::RenderCommands(const Parts& parts) :
+    parts_(parts) {
 }
 
 /**
  **/
 void RenderCommands::registerCommands(CommandTable* table) const {
-    const Context& context = context_;
-    table->script("render::view", [&context]() {
-        return context.atView("a render is seen", [&context](const v3d::type::camera::Profile&) -> Ran {
-            context.renderView->render(*context.document->scene(), context.shot());
-            context.show(control::RenderView::KIND, true);
-            return {};
-        });
-    });
-    table->script("render::stop", [&context]() -> Ran {
-        context.renderView->stop();
+    const Parts parts = parts_;
+    table->script("render::view", [parts]() -> Ran {
+        const boost::shared_ptr<view::ViewPort> active = parts.places.activeView();
+        if (!active || !active->camera()) {
+            return parts.reporter.refuse("a render is seen at a view, and there is no active view");
+        }
+        parts.view->render(*parts.document->scene(), view::shot(*parts.document->scene(), *active));
+        parts.places.show(control::RenderView::KIND, true);
         return {};
     });
-    table->script("render::settings", [&context]() -> Ran {
-        context.show(control::RenderSettingsEditor::KIND);
+    table->script("render::stop", [parts]() -> Ran {
+        parts.view->stop();
         return {};
     });
-    table->script("render::batch", [&context]() {
-        return context.atView("a batch with no scene camera is seen", [&context](const v3d::type::camera::Profile&) {
-            return context.report(context.renderView->batch(context.document->scene().get(), context.shot(),
-                context.document->project()->directory() / "renders"));
+    table->script("render::settings", [parts]() -> Ran {
+        parts.places.show(control::RenderSettingsEditor::KIND);
+        return {};
+    });
+    // a batch renders from each scene camera, and a scene with none from the view the
+    // parameters describe, which only then are filled
+    table->script("render::batch", viewed(Seen::Projection), [parts](script::Arguments* arguments) {
+        const scene::Scene& scene = *parts.document->scene();
+        const bool cameras = std::ranges::any_of(scene.items(), [](const boost::shared_ptr<scene::item::Item>& item) {
+            return boost::dynamic_pointer_cast<scene::item::Camera>(item) != nullptr;
         });
+        const std::expected<v3d::type::camera::Profile, v3d::type::Failure> seen = cameras ? v3d::type::camera::Profile("view")
+            : viewpoint(parts.places, arguments, Seen::Projection, "a batch with no scene camera is seen");
+        return parts.reporter.report(seen.and_then([&parts](const v3d::type::camera::Profile& from) {
+            return parts.view->batch(parts.document->scene().get(), from, parts.document->project()->directory() / "renders");
+        }));
     });
 }
 

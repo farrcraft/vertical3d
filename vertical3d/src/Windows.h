@@ -10,7 +10,7 @@
 #include <api/ui/Interface.h>
 #include <api/ui/shell/Keyboard.h>
 #include <api/window/Window.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -40,7 +40,7 @@ class Renderer;
  *
  * Each window has its own ui, its own layout and views, its own headers and the pointer over
  * them, and its own keyboard. Its layout gives out ids a million past the last window's, so an id
- * names one area or editor across every window. The context lists each window's areas, so a
+ * names one area or editor across every window. The places list each window's areas, so a
  * command carrying an id finds the layout that holds it.
  *
  * Windows a workspace kept are held until start(), when there is a renderer and a ui to open
@@ -81,7 +81,7 @@ class Windows final {
         // run when the active view changes, so what the menus check follows it
         std::function<void()> changed;
         // where each window's areas are listed for the commands
-        std::vector<app::Context::Areas>* areas = nullptr;
+        std::vector<app::Places::Areas>* areas = nullptr;
     };
 
     /**
@@ -144,7 +144,7 @@ class Windows final {
      * @return the active area of the window the keyboard is in, or nothing while it is in the
      *         editor's own window
      **/
-    std::optional<app::Context::Placed> keyed() const;
+    std::optional<app::Places::Placed> keyed() const;
 
     /**
      * Lay out each window's areas in it, and build their headers again where they changed.

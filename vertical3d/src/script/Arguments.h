@@ -14,8 +14,16 @@
 #include "Parameter.h"
 
 #include <boost/json.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::script {
+
+/**
+ * @return the double that a float's shortest decimal reads as. A value filled from a float is
+ *         kept as this, so its line lists the float as it would be typed, and reads back as the
+ *         same float
+ **/
+double decimal(float value);
 
 /**
  * The arguments one run of a command had: those a script gave, and those the command filled
@@ -46,7 +54,13 @@ class Arguments final {
     std::string text(std::string_view name, const std::function<std::string()>& fill);
 
     /**
-     * The names given for a parameter of items or parts, or those fill makes.
+     * The vector given for a parameter, or the one fill makes. Each number is kept as the
+     * shortest decimal that reads back as the same float.
+     **/
+    glm::vec3 vector(std::string_view name, const std::function<glm::vec3()>& fill);
+
+    /**
+     * The names given for a parameter of items, parts or keys, or those fill makes.
      **/
     std::vector<std::string> names(std::string_view name, const std::function<std::vector<std::string>()>& fill);
 

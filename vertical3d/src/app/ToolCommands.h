@@ -6,9 +6,12 @@
 #pragma once
 
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Tools.h>
+#include <vertical3d/src/control/chrome/Pointer.h>
 
 #include <string>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
@@ -18,7 +21,17 @@ namespace v3d::editor::app {
  **/
 class ToolCommands final {
  public:
-    explicit ToolCommands(const Context& context);
+    /**
+     * What the commands read. Each is read when a command runs, so it may be made after the
+     * commands are registered.
+     **/
+    struct Parts final {
+        const Tools& tools;
+        // where the pointer is, which a held pan starts from
+        const boost::shared_ptr<control::chrome::Pointer>& pointer;
+    };
+
+    explicit ToolCommands(const Parts& parts);
 
     /**
      * Register every command.
@@ -38,7 +51,7 @@ class ToolCommands final {
      **/
     void cameraMode(const std::string& name, bool pressed) const;
 
-    const Context& context_;
+    Parts parts_;
 };
 
 };  // namespace v3d::editor::app

@@ -140,10 +140,12 @@ immediate layer.
   along by whole frames, drawn where it will land, and moves them when it is let go. The move is
   one change, `move keys`, which `Document::moveKeys()` makes. A moved key keeps its value,
   interpolation and slopes, and replaces a key it lands on.
-- **Delete Keys** deletes the chosen keys through `Document::deleteKeys()`, as one change,
-  `delete keys`. A curve left with no keys is removed.
-- The chosen keys are shared by every timeline editor. A key stops being chosen when its item
-  stops being selected or its frame is no longer keyed.
+- **Delete Keys** deletes the chosen keys, or those a script names, through
+  `Document::deleteKeys()`, as one change, `delete keys`. A curve left with no keys is removed,
+  and a deleted key stops being chosen.
+- The chosen keys are a `selection::ChosenKeys`, which every timeline editor and Delete Keys
+  share. A key stops being chosen when its item stops being selected or its frame is no longer
+  keyed.
 
 ## The graph editor
 

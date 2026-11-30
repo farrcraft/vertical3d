@@ -749,7 +749,7 @@ through a screen of its own that shares the main screen's text, scale and theme.
   frame with a depth buffer of its own, and the tools act in them as in the main window's.
 - **Ids are unique across windows.** Each window's layout starts its area and editor ids a
   million past the last, so a command carrying an id acts on the layout that holds it.
-  `Context::placeOf()` finds it, and a command carrying none acts on the active area of the
+  `Places::placeOf()` finds it, and a command carrying none acts on the active area of the
   window the keyboard is in.
 - **The mouse and the keyboard act on the window they are in.** Every mouse event names its
   window, and the pointer of that window takes it. A key or text goes to the ui of the window it

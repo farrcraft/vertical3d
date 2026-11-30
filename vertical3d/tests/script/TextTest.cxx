@@ -3,10 +3,12 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/brep/Index.h>
 #include <api/brep/Primitives.h>
 #include <api/curve/Curves.h>
 #include <api/curve/Poly.h>
+#include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -111,6 +113,33 @@ BOOST_FIXTURE_TEST_CASE(items_are_found_by_name, Cubes) {
 
     BOOST_CHECK_EQUAL(v3d::editor::script::resolve(scene, { "Cube", "Sphere" }, &found).value_or(""), "there is no item called Sphere");
     BOOST_CHECK_EQUAL(found.size(), 2U);
+}
+
+/**
+ * A key is written as its item's name, an @ and its frame, and read back from the end, so a name
+ * may hold an @. A text not in the form, an item the scene lacks and a frame the item has no key
+ * on are each refused.
+ **/
+BOOST_FIXTURE_TEST_CASE(keys_are_read_and_written, Cubes) {
+    v3d::animation::Curve curve;
+    curve.set(12.0F, 0.0F);
+    curve.set(2.5F, 1.0F);
+    scene.curve(cube->id(), "translation.x", curve);
+    box->name("Box@2");
+    scene.curve(box->id(), "translation.x", curve);
+    const std::vector<v3d::editor::scene::FrameKey> keys{ { .item = cube->id(), .frame = 12.0F }, { .item = box->id(), .frame = 2.5F } };
+    const std::vector<std::string> named = v3d::editor::script::keyNames(scene, keys);
+    BOOST_CHECK(named == (std::vector<std::string>{ "Cube@12", "Box@2@2.5" }));
+
+    std::vector<v3d::editor::scene::FrameKey> found;
+    BOOST_CHECK(!v3d::editor::script::resolveKeys(scene, named, &found));
+    BOOST_CHECK(found == keys);
+
+    BOOST_CHECK_EQUAL(v3d::editor::script::resolveKeys(scene, { "Cube" }, &found).value_or(""), "Cube does not name a key, as Cube@12 does");
+    BOOST_CHECK_EQUAL(v3d::editor::script::resolveKeys(scene, { "Cube@x" }, &found).value_or(""), "Cube@x does not name a key, as Cube@12 does");
+    BOOST_CHECK_EQUAL(v3d::editor::script::resolveKeys(scene, { "Sphere@1" }, &found).value_or(""), "there is no item called Sphere");
+    BOOST_CHECK_EQUAL(v3d::editor::script::resolveKeys(scene, { "Cube@13" }, &found).value_or(""), "Cube has no key on frame 13");
+    BOOST_CHECK(found == keys);
 }
 
 /**

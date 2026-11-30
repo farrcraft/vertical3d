@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/engine/CameraProfiles.h>
 #include <api/engine/Engine.h>
 #include <api/event/kind/MouseButton.h>
 #include <api/event/kind/MouseMotion.h>
@@ -14,16 +15,20 @@
 #include <api/type/Failure.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/menu/Bar.h>
+#include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Keyboard.h>
+#include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/PlaybackCommands.h>
 #include <vertical3d/src/app/ProjectFiles.h>
 #include <vertical3d/src/app/RenderCommands.h>
+#include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
 #include <vertical3d/src/app/ToolCommands.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/app/ViewCommands.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
@@ -31,12 +36,15 @@
 #include <vertical3d/src/control/CommandSearch.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
 #include <vertical3d/src/control/GraphEditor.h>
+#include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/control/Panels.h>
 #include <vertical3d/src/control/PropertiesEditor.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/control/chrome/TopBar.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/CameraLock.h>
 #include <vertical3d/src/tool/Router.h>
@@ -360,8 +368,21 @@ class Controller final : public v3d::engine::Engine {
      **/
     void layoutViews(int width, int height);
 
-    // what the commands act on, which start() fills in
-    app::Context context_;
+    // the directory relative asset paths are resolved against, which moya.exe is built in
+    std::string path_;
+    // what the commands act on, which start() fills in. Each kind of command takes the parts it
+    // reads, and reads them when it runs
+    app::Reporter reporter_;
+    app::Places places_;
+    app::Tools toolset_;
+    boost::shared_ptr<document::Document> document_;
+    boost::shared_ptr<control::Playback> playback_;
+    // the keys chosen in every timeline editor
+    boost::shared_ptr<selection::ChosenKeys> keys_;
+    boost::shared_ptr<v3d::engine::CameraProfiles> profiles_;
+    boost::shared_ptr<control::RenderView> renderView_;
+    boost::shared_ptr<v3d::ui::shell::FileChooser> chooser_;
+    boost::shared_ptr<v3d::ui::shell::Prompt> prompt_;
     // the ui, the screen and the statistics overlay. The editor's menu is its own menu bar
     v3d::shell::Shell shell_;
     app::CommandTable table_;

@@ -15,7 +15,7 @@
 #include <api/ui/shell/Keyboard.h>
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -184,7 +184,7 @@ void Windows::close(std::uint32_t window) {
     const Opened closed = std::move(*found);
     opened_.erase(found);
     if (parts_->areas != nullptr) {
-        std::erase_if(*parts_->areas, [&closed](const app::Context::Areas& each) { return each.layout == closed.layout; });
+        std::erase_if(*parts_->areas, [&closed](const app::Places::Areas& each) { return each.layout == closed.layout; });
     }
     parts_->renderer->close(closed.window);
     parts_->engine->removeWindow(closed.window);
@@ -221,12 +221,12 @@ v3d::ui::shell::Keyboard* Windows::typed(std::uint32_t window) {
 
 /**
  **/
-std::optional<app::Context::Placed> Windows::keyed() const {
+std::optional<app::Places::Placed> Windows::keyed() const {
     const Opened* opened = find(keyWindow_);
     if (opened == nullptr) {
         return std::nullopt;
     }
-    return app::Context::Placed{ .layout = opened->layout, .views = opened->views, .area = opened->pointer->activeArea() };
+    return app::Places::Placed{ .layout = opened->layout, .views = opened->views, .area = opened->pointer->activeArea() };
 }
 
 /**

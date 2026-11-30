@@ -6,12 +6,19 @@
 #pragma once
 
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/Prompt.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
 
 #include <functional>
 #include <string>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
@@ -23,9 +30,24 @@ namespace v3d::editor::app {
 class ProjectFiles final {
  public:
     /**
+     * What the commands read. Each is read when a command runs, so it may be made after the
+     * commands are registered.
+     **/
+    struct Parts final {
+        const Reporter& reporter;
+        // the active view, which an export is seen from
+        const Places& places;
+        const boost::shared_ptr<document::Document>& document;
+        // the gesture under way, which is cancelled before the document is replaced
+        const boost::shared_ptr<tool::Transform>& transform;
+        const boost::shared_ptr<v3d::ui::shell::FileChooser>& chooser;
+        const boost::shared_ptr<v3d::ui::shell::Prompt>& prompt;
+    };
+
+    /**
      * @param workspaces records the arrangement left behind, and shows a project's own
      **/
-    ProjectFiles(const Context& context, WorkspaceSwitcher* workspaces);
+    ProjectFiles(const Parts& parts, WorkspaceSwitcher* workspaces);
 
     /**
      * Register the project's commands, and the file chooser's and the prompt's.
@@ -71,7 +93,7 @@ class ProjectFiles final {
      **/
     void exportRib() const;
 
-    const Context& context_;
+    Parts parts_;
     WorkspaceSwitcher* workspaces_;
 };
 

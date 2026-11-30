@@ -52,7 +52,7 @@ a higher one is in the wrong place.
 | Path | Holds | Includes |
 |---|---|---|
 | `src/scene/` | The model. `item/` holds the kinds of item and their parts: which parts of each mesh are selected, and the items made from a view. The root holds the scene, its evaluation, animation and render settings, and the items an imported scene becomes | nothing of the editor's |
-| `src/selection/` | What a select mask takes | `scene/` |
+| `src/selection/` | What a select mask takes, and the keys chosen in the timeline | `scene/` |
 | `src/script/` | What a script names: a command's parameters and arguments, the text forms of items and parts, and the journal of what was run | `scene/` |
 | `src/store/` | The project directory and the scene document it saves, with a codec for each kind of item | `scene/` |
 | `src/render/` | Rendering the scene with moya: the RIB export, a shot, live render and batches | `scene/` |
@@ -62,7 +62,7 @@ a higher one is in the wrong place.
 | `src/tool/` | The camera, select and transform tools, the router that gives each press to one of them, and picking | `scene/`, `selection/`, `view/`, `manipulator/`, `command/` |
 | `src/document/` | The document: the scene, its history and its project, and every operation on them | `scene/`, `store/`, `render/`, `command/` |
 | `src/control/` | The editors and panels: the controllers for playback and the Render menu, the workspaces, the command search, the icon sheet, the table of panels, the outliner, and the properties, timeline, graph, console, render view and render settings editors. `chrome/` holds the window's furniture: the routing of the mouse, the areas' headers, the View menu's scene cameras, the top bar, the divider hint, and what the status bar and notices say | `scene/`, `script/`, `render/`, `view/`, `tool/`, `document/` |
-| `src/app/` | The commands: the `Context` they act on, the `CommandTable` they register in, a class of commands for each part of the editor, the project's files and the questions asked about them, and the workspace shown | every directory above it here |
+| `src/app/` | The commands: the parts of the editor they act on, the `CommandTable` they register in, a class of commands for each part of the editor, the project's files and the questions asked about them, and the workspace shown | every directory above it here |
 | `src/Controller.*` | The app: building the parts and wiring them together, the ui that shows them, the routing of input, and the command search | any |
 | `src/Windows.*` | The windows the editor opens beside its own: opening, keeping, reopening and closing them, and which one the keyboard is in | any |
 | `src/Renderer.*` | Builds each frame's passes from the viewports and the ui | any |

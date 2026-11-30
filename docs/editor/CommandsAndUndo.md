@@ -22,8 +22,9 @@ one: `1 item`, `3 keys`. The status bar counts the same way.
   profile. The modelling operations act on the scene's selected parts, as `splitEdges()` says.
   None of them reads the select tool, the active view or the pane under the cursor.
 - **The command table supplies the arguments.** Each handler reads the selection, the frame or
-  the active view from the `Context` and passes them in. The select mask is a rule of the
-  ui, not of the document, so the handler checks it before a modelling operation runs.
+  the active view from the parts of the editor its class was given, and passes them in. The
+  select mask is a rule of the ui, not of the document, so the handler checks it before a
+  modelling operation runs.
 - **A gesture is not an operation.** A tool changes the document while the cursor moves, and
   records the gesture in `Document::history()` when it ends.
 - **A frame is not a change.** `Document::goTo()` moves the current frame, which drops every
@@ -124,8 +125,22 @@ returns.
 runs the handler each command names. The engine requires every command to be registered in the
 app's constructor, before `start()` builds what the handlers act on. Each part of the editor
 has a class in `src/app/` that registers that part's commands from the constructor, through a
-`CommandTable`. A handler reads what it acts on from the `Context` when it runs, and the
-controller fills the context in at start.
+`CommandTable`.
+
+**Each class takes the parts it reads.** Its constructor takes a `Parts` struct of references
+to what the controller holds, and names only what its commands read. The parts are these:
+
+- `app::Reporter` says what a command did: the log, a notice, and the journal.
+- `app::Places` holds the windows and their areas. Its `placeOf()` finds the area a command acts
+  on, and its `activeView()` the view the pointer last chose.
+- `app::Tools` holds the camera, select and transform tools, and chooses the select mask for
+  both of the last two.
+- The document, the playback, the keys chosen in the timeline, the camera profiles, the render
+  view and the dialogs are each the controller's own.
+
+A handler reads its parts when it runs, so the controller can make them in `start()`, after
+every command is registered. `app/Subjects.h` holds what several classes read from a script's
+arguments: the items, the parts, the keys and a view.
 
 | Class | Commands |
 |---|---|
@@ -208,10 +223,11 @@ Mouse motion and window resizes reach the editor as `event::kind::MouseMotion` a
    itself and returns an `Outcome`.
 2. Register a handler in the `registerCommands()` of the part's class in `src/app/`, with
    `script()` when a script should be able to run it, and `press()` or `hold()` otherwise. A
-   command that acts on items, parts or a frame declares a parameter for each, and fills it from
-   the context when it is left out. A handler that runs an operation passes it what it acts on,
-   and reports its `Outcome`. `Context::report()` logs the message and shows it as a notice, and
-   `Context::refuse()` does the same for a request the handler turns down itself. Both return
+   command that acts on items, parts, keys, a frame or a view declares a parameter for each, and
+   fills it from the editor's state when it is left out. A handler that runs an operation passes
+   it what it acts on, and reports its `Outcome`. `Reporter::report()` logs the message and shows
+   it as a notice, and `Reporter::refuse()` does the same for a request the handler turns down
+   itself. Both return
    the refusal, and a handler registered with `script()` returns it in turn, as `Ran`. A
    command that cannot refuse returns nothing. A command for a part with no class yet gets a
    class of its own.

@@ -28,11 +28,14 @@ std::string_view typed(Type type) {
         case Type::Number:
         case Type::Integer:
             return "number";
+        case Type::Vector:
+            return "[number, number, number]";
         case Type::Text:
         case Type::Item:
             return "string";
         case Type::Items:
         case Type::Parts:
+        case Type::Keys:
             return "string[]";
     }
     return "unknown";

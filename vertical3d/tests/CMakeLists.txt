@@ -53,7 +53,7 @@ v3d_add_test(vertical3d
 	"app/CommandTableTest.cxx"
 	"app/ProjectFilesTest.cxx"
 	"app/ScriptingTest.cxx"
-	"app/ContextTest.cxx"
+	"app/PlacesTest.cxx"
 	"app/WorkspaceSwitcherTest.cxx"
 	"control/RenderSettingsEditorTest.cxx"
 	"control/RenderViewTest.cxx"

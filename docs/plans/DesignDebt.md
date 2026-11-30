@@ -68,7 +68,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [16](#step-16--renderrealtime) | render/realtime | `api/render/realtime` | R3 to R8, R10, R12, R13 | done |
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | done |
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | done |
-| [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | open: EA11, part of EA10 |
+| [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | done |
 | [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | open |
 | [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | open |
 | [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | open |
@@ -1127,8 +1127,15 @@ startup script, and closes cleanly. Every other suite passes.
 * **EA12, EA15 and EA16.** One helper for a document operation, one plural, and a timeline test
   that tells the rule from a reset.
 
-**State: open.** EA4, EA6 to EA9, EA12, EA15 and EA16 are done, and EA10 in part. EA11 and the
-rest of EA10 are open.
+**State: done.** EA4 and EA6 to EA12, EA15 and EA16 are done.
+
+EA11: `app::Context` is gone. Each command class takes a `Parts` struct naming only what its
+commands read. The parts are an `app::Reporter` for what a command says, the `app::Places` of
+the windows and their areas, and the `app::Tools`. The document, the playback, the camera
+profiles, the render view and the dialogs are each a part of their own. `AreaCommands` takes
+the places alone. The controller holds each part, and the workspace switcher holds the
+workspaces it makes. The chosen keys are a `selection::ChosenKeys`, which every timeline editor
+and Delete Keys share, so the timeline panel no longer deletes them.
 
 EA6: `selection::selectMasks()` lists the nine masks with their names in the menus' order. The
 `select::mask::` commands, the mask menu and its checks read it, and the menu's separator falls
@@ -1149,16 +1156,19 @@ changes neither.
 EA4: `Document::reparent()`, `renders()` and `units()` are operations, and the properties
 editor takes the document and a report, as the timeline and the graph do.
 
-EA10, in part: the moves to a key declare `items`, and the play toggle declares `on`. Making a
-camera or a light still reads the active view's camera, and a render the shot, which no
-parameter names. Delete Keys reads the timeline's chosen keys, which move with EA11.
+EA10: the moves to a key declare `items`, and the play toggle declares `on`. Delete Keys declares
+`keys`, written as `Cube@12`. Making a light declares its `translation` and `rotation`, and a
+camera its lens as well. A batch declares the same and `orthographic`, and fills them only for a
+scene with no camera. Two parameter types are new for them, `Keys` and `Vector`. Render View
+declares nothing. The render view renders the shot again whenever the shot or the scene changes,
+so its line starts the same live render, which has no input of its own to replay.
 
 EA12: `Document::commit()` does a change and records it, and hide, show and show all share one
 builder. EA15: `document::counted()` is the one plural. A refused batch already said why, since
 step 12. EA16: the range test sets the frame inside the new range first, so a reset to the start
 fails it.
 
-The editor's suites pass with five new cases and the changed ones. Every new case fails first.
+The editor's suites pass with ten new cases and the changed ones. Every new case fails first.
 
 ### Step 20 — The editor's scene and tools
 

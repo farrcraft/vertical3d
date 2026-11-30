@@ -16,8 +16,10 @@
 #include <api/type/Failure.h>
 #include <api/ui/shell/FileChooser.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/control/Workspaces.h>
+#include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <cstddef>
@@ -39,8 +41,8 @@ namespace v3d::editor::app {
 
 /**
  **/
-WorkspaceSwitcher::WorkspaceSwitcher(Context* context) :
-    context_(context) {
+WorkspaceSwitcher::WorkspaceSwitcher(const Parts& parts) :
+    parts_(parts) {
 }
 
 /**
@@ -49,7 +51,7 @@ void WorkspaceSwitcher::registerCommands(CommandTable* table) {
     auto change = [this, table](const std::string& name, const v3d::event::Commands::Handler& handler) {
         table->add(name, [this, handler](const v3d::event::Event& event) {
             handler(event);
-            context_->areasChanged();
+            parts_.places.areasChanged();
         });
     };
     change("workspace::next", [this](const v3d::event::Event& event) {
@@ -75,21 +77,21 @@ void WorkspaceSwitcher::registerCommands(CommandTable* table) {
         record();
         if (show(name)) {
             record();
-            context_->logger->get()->info("Showing the {} workspace", shown_);
+            parts_.reporter.logger->get()->info("Showing the {} workspace", shown_);
         }
     });
     change("workspace::save", [this](const v3d::event::Event&) {
         boost::json::object layout = arranged();
         layout["name"] = shown_;
-        if (const std::expected<void, v3d::type::Failure> kept = context_->workspaces->keep(layout); !kept) {
-            std::ignore = context_->refuse("The workspace could not be saved: " + kept.error().reason);
+        if (const std::expected<void, v3d::type::Failure> kept = workspaces_->keep(layout); !kept) {
+            std::ignore = parts_.reporter.refuse("The workspace could not be saved: " + kept.error().reason);
             return;
         }
         record();
     });
     change("workspace::reset", [this](const v3d::event::Event&) {
-        context_->workspaces->reset(shown_);
-        context_->workspaces->forget({ .project = context_->projectKey(), .workspace = shown_ });
+        workspaces_->reset(shown_);
+        workspaces_->forget({ .project = projectKey(), .workspace = shown_ });
         show(shown_);
         record();
     });
@@ -100,8 +102,8 @@ void WorkspaceSwitcher::registerCommands(CommandTable* table) {
 /**
  **/
 boost::json::object WorkspaceSwitcher::arranged() const {
-    boost::json::object layout = context_->layout->save();
-    const boost::json::array windows = context_->keptWindows ? context_->keptWindows() : boost::json::array();
+    boost::json::object layout = parts_.places.layout->save();
+    const boost::json::array windows = parts_.places.keptWindows ? parts_.places.keptWindows() : boost::json::array();
     if (!windows.empty()) {
         layout["windows"] = windows;
     }
@@ -110,30 +112,32 @@ boost::json::object WorkspaceSwitcher::arranged() const {
 
 /**
  **/
-std::expected<void, v3d::type::Failure> WorkspaceSwitcher::start(const boost::json::object* shipped) {
-    context_->workspaces = boost::make_shared<control::Workspaces>(context_->logger);
+std::expected<void, v3d::type::Failure> WorkspaceSwitcher::start(const boost::json::object* shipped,
+    const boost::shared_ptr<v3d::engine::Settings>& settings) {
+    settings_ = settings;
+    workspaces_ = boost::make_shared<control::Workspaces>(parts_.reporter.logger);
     if (shipped == nullptr) {
         return v3d::type::fail("the editor ships no workspaces, so it would have no views");
     }
-    if (const std::expected<void, v3d::type::Failure> loaded = context_->workspaces->load(*shipped); !loaded) {
+    if (const std::expected<void, v3d::type::Failure> loaded = workspaces_->load(*shipped); !loaded) {
         return v3d::type::fail("the editor has no workspace it can read, so it would have no views: " + loaded.error().reason);
     }
-    const std::string front = nameOf(context_->workspaces->all().front());
+    const std::string front = nameOf(workspaces_->all().front());
     std::string first = front;
-    if (const boost::shared_ptr<v3d::engine::Settings>& store = context_->settings) {
-        context_->workspaces->restore({ .saved = store->value(std::string(control::Workspaces::SAVED)),
+    if (const boost::shared_ptr<v3d::engine::Settings>& store = settings_) {
+        workspaces_->restore({ .saved = store->value(std::string(control::Workspaces::SAVED)),
             .projects = store->value(std::string(control::Workspaces::PROJECTS)) });
-        const std::size_t pruned = context_->workspaces->prune([](const std::string& project) { return boost::filesystem::is_directory(project); });
+        const std::size_t pruned = workspaces_->prune([](const std::string& project) { return boost::filesystem::is_directory(project); });
         if (pruned > 0) {
-            context_->logger->get()->info("Forgot the arrangements of projects that no longer exist: {}", pruned);
+            parts_.reporter.logger->get()->info("Forgot the arrangements of projects that no longer exist: {}", pruned);
         }
         first = store->text(std::string(control::Workspaces::LAST)).value_or(first);
     }
     // the project's own record wins over the workspace last shown
-    if (const std::optional<control::Workspaces::Record> kept = context_->workspaces->recall(context_->projectKey())) {
+    if (const std::optional<control::Workspaces::Record> kept = workspaces_->recall(projectKey())) {
         first = kept->workspace;
     }
-    context_->layout = boost::make_shared<view::AreaLayout>();
+    parts_.places.layout = boost::make_shared<view::AreaLayout>();
     // the shipped workspaces were each read once already, so the first of them shows
     if (!show(first) && !show(front)) {
         return v3d::type::fail("the workspace " + front + " could not be shown");
@@ -144,29 +148,29 @@ std::expected<void, v3d::type::Failure> WorkspaceSwitcher::start(const boost::js
 /**
  **/
 bool WorkspaceSwitcher::show(const std::string& name) {
-    const control::Workspaces& workspaces = *context_->workspaces;
+    const control::Workspaces& workspaces = *workspaces_;
     const std::size_t index = workspaces.find(name);
     if (index >= workspaces.all().size()) {
         return false;
     }
     // the project's own arrangement of the workspace, when it has one, and the workspace as it
     // is kept otherwise
-    const std::optional<control::Workspaces::Record> kept = workspaces.recall(context_->projectKey());
+    const std::optional<control::Workspaces::Record> kept = workspaces.recall(projectKey());
     const auto arranged = kept ? kept->layouts.find(name) : decltype(kept->layouts.find(name))();
     const bool own = kept && arranged != kept->layouts.end();
-    view::AreaLayout& layout = *context_->layout;
+    view::AreaLayout& layout = *parts_.places.layout;
     if (!layout.load(own ? arranged->second : workspaces.all()[index]) && (!own || !layout.load(workspaces.all()[index]))) {
         return false;
     }
     shown_ = name;
     // a workspace's windows come with it, and the last one's go
-    if (context_->reopen) {
+    if (parts_.places.reopen) {
         const boost::json::object& shownLayout = own ? arranged->second : workspaces.all()[index];
         const boost::json::array* windows = v3d::asset::readArray(shownLayout, "windows");
-        context_->reopen(windows != nullptr ? *windows : boost::json::array());
+        parts_.places.reopen(windows != nullptr ? *windows : boost::json::array());
     }
-    if (context_->views) {
-        context_->areasChanged();
+    if (parts_.places.views) {
+        parts_.places.areasChanged();
     }
     return true;
 }
@@ -174,17 +178,17 @@ bool WorkspaceSwitcher::show(const std::string& name) {
 /**
  **/
 void WorkspaceSwitcher::record() {
-    if (!context_->workspaces || !context_->layout || shown_.empty()) {
+    if (!workspaces_ || !parts_.places.layout || shown_.empty()) {
         return;
     }
-    context_->workspaces->remember({ .project = context_->projectKey(), .workspace = shown_ }, arranged());
+    workspaces_->remember({ .project = projectKey(), .workspace = shown_ }, arranged());
     saveSettings();
 }
 
 /**
  **/
 void WorkspaceSwitcher::projectChanged() {
-    const std::optional<control::Workspaces::Record> kept = context_->workspaces->recall(context_->projectKey());
+    const std::optional<control::Workspaces::Record> kept = workspaces_->recall(projectKey());
     if (kept && show(kept->workspace)) {
         return;
     }
@@ -200,6 +204,21 @@ const std::string& WorkspaceSwitcher::shown() const noexcept {
 
 /**
  **/
+const boost::shared_ptr<control::Workspaces>& WorkspaceSwitcher::workspaces() const noexcept {
+    return workspaces_;
+}
+
+/**
+ **/
+std::string WorkspaceSwitcher::projectKey() const {
+    if (!parts_.document) {
+        return {};
+    }
+    return boost::filesystem::absolute(parts_.document->project()->directory()).lexically_normal().generic_string();
+}
+
+/**
+ **/
 std::string WorkspaceSwitcher::nameOf(const boost::json::object& workspace) {
     return std::string(v3d::asset::readString(workspace, "name").value_or(std::string()));
 }
@@ -207,41 +226,41 @@ std::string WorkspaceSwitcher::nameOf(const boost::json::object& workspace) {
 /**
  **/
 void WorkspaceSwitcher::saveSettings() {
-    const boost::shared_ptr<v3d::engine::Settings>& store = context_->settings;
+    const boost::shared_ptr<v3d::engine::Settings>& store = settings_;
     if (!store) {
         return;
     }
-    store->set(std::string(control::Workspaces::PROJECTS), context_->workspaces->projects());
-    if (const std::optional<boost::json::value> own = context_->workspaces->saved()) {
+    store->set(std::string(control::Workspaces::PROJECTS), workspaces_->projects());
+    if (const std::optional<boost::json::value> own = workspaces_->saved()) {
         store->set(std::string(control::Workspaces::SAVED), *own);
     }
     store->set(std::string(control::Workspaces::LAST), shown_);
     if (const std::expected<void, v3d::type::Failure> saved = store->save(); !saved) {
-        context_->logger->get()->warn("{}, so the workspaces last only until the editor quits", saved.error().describe());
+        parts_.reporter.logger->get()->warn("{}, so the workspaces last only until the editor quits", saved.error().describe());
     }
 }
 
 /**
  **/
 void WorkspaceSwitcher::step(int step) {
-    const std::size_t count = context_->workspaces->all().size();
+    const std::size_t count = workspaces_->all().size();
     if (count < 2) {
         return;
     }
     // the arrangement left behind is kept, so coming back to the workspace finds it
     record();
-    const std::size_t at = context_->workspaces->find(shown_);
+    const std::size_t at = workspaces_->find(shown_);
     const std::size_t from = at < count ? at : 0;
     const std::size_t next = (from + count + static_cast<std::size_t>(step + static_cast<int>(count))) % count;
-    show(nameOf(context_->workspaces->all()[next]));
+    show(nameOf(workspaces_->all()[next]));
     record();
-    context_->logger->get()->info("Showing the {} workspace", shown_);
+    parts_.reporter.logger->get()->info("Showing the {} workspace", shown_);
 }
 
 /**
  **/
 void WorkspaceSwitcher::exportShown() {
-    context_->chooser->open(v3d::ui::shell::FileChooser::Mode::Save, context_->document->project()->directory().parent_path(), { ".json" },
+    parts_.chooser->open(v3d::ui::shell::FileChooser::Mode::Save, parts_.document->project()->directory().parent_path(), { ".json" },
         [this](const boost::filesystem::path& chosen) {
             boost::json::object layout = arranged();
             layout["name"] = shown_;
@@ -251,34 +270,34 @@ void WorkspaceSwitcher::exportShown() {
             }
             if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeDocument(file, boost::json::value(control::Workspaces::exported(layout)));
                 !written) {
-                std::ignore = context_->refuse("The workspace could not be exported: " + written.error().reason);
+                std::ignore = parts_.reporter.refuse("The workspace could not be exported: " + written.error().reason);
                 return;
             }
-            context_->logger->get()->info("Exported the {} workspace to {}", shown_, file.generic_string());
+            parts_.reporter.logger->get()->info("Exported the {} workspace to {}", shown_, file.generic_string());
         });
 }
 
 /**
  **/
 void WorkspaceSwitcher::importChosen() {
-    context_->chooser->open(v3d::ui::shell::FileChooser::Mode::Open, context_->document->project()->directory().parent_path(), { ".json" },
+    parts_.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, parts_.document->project()->directory().parent_path(), { ".json" },
         [this](const boost::filesystem::path& chosen) {
             const std::optional<std::string> text = v3d::asset::readFile(chosen.string());
             boost::system::error_code error;
             const boost::json::value file = text ? boost::json::parse(*text, error) : boost::json::value();
             if (error || !file.is_object()) {
-                std::ignore = context_->refuse(chosen.generic_string() + " is not a JSON object, so it holds no workspace");
+                std::ignore = parts_.reporter.refuse(chosen.generic_string() + " is not a JSON object, so it holds no workspace");
                 return;
             }
-            const std::expected<std::vector<std::string>, v3d::type::Failure> imported = context_->workspaces->imported(file.as_object());
+            const std::expected<std::vector<std::string>, v3d::type::Failure> imported = workspaces_->imported(file.as_object());
             if (!imported) {
-                std::ignore = context_->refuse(chosen.generic_string() + " holds no workspace the editor can read: " + imported.error().reason);
+                std::ignore = parts_.reporter.refuse(chosen.generic_string() + " holds no workspace the editor can read: " + imported.error().reason);
                 return;
             }
             const std::vector<std::string>& names = *imported;
             record();
             // an imported workspace is shown as it was exported
-            context_->workspaces->forget({ .project = context_->projectKey(), .workspace = names.front() });
+            workspaces_->forget({ .project = projectKey(), .workspace = names.front() });
             show(names.front());
             record();
         });

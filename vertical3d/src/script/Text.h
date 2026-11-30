@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/brep/Index.h>
+#include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -76,6 +77,21 @@ std::vector<std::string> selectedParts(const scene::Scene& scene, const scene::I
  * @return why one could not be found, or nothing when every one was
  **/
 std::optional<std::string> resolve(const scene::Scene& scene, const std::vector<std::string>& names, scene::Items* items);
+
+/**
+ * @return the text that names each of some keys: the item's name, an @ and the frame, as
+ *         "Cube@12". A key of an item the scene no longer holds is left out
+ **/
+std::vector<std::string> keyNames(const scene::Scene& scene, const std::vector<scene::FrameKey>& keys);
+
+/**
+ * Find the keys a script named. The item's name may hold an @, since the form is read from its
+ * end.
+ * @param keys filled with the keys, in the order named
+ * @return why one could not be found, or nothing when every one was: a text not in the form, an
+ *         item the scene does not hold, or a frame the item has no key on
+ **/
+std::optional<std::string> resolveKeys(const scene::Scene& scene, const std::vector<std::string>& names, std::vector<scene::FrameKey>* keys);
 
 /**
  * Say why one of the parts a script named cannot be selected. Its text may not be in the form,

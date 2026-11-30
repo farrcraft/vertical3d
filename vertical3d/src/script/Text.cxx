@@ -5,7 +5,9 @@
 
 #include "Text.h"
 
+#include <api/animation/Curve.h>
 #include <api/brep/Index.h>
+#include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Parts.h>
@@ -15,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -177,6 +180,53 @@ std::optional<std::string> resolve(const scene::Scene& scene, const std::vector<
         }
     }
     *items = std::move(found);
+    return std::nullopt;
+}
+
+/**
+ **/
+std::vector<std::string> keyNames(const scene::Scene& scene, const std::vector<scene::FrameKey>& keys) {
+    std::vector<std::string> made;
+    for (const scene::FrameKey& key : keys) {
+        if (const boost::shared_ptr<scene::item::Item> item = scene.item(key.item)) {
+            std::array<char, 32> digits{};
+            const std::to_chars_result written = std::to_chars(digits.data(), digits.data() + digits.size(), key.frame);
+            made.push_back(item->name() + "@" + std::string(digits.data(), written.ptr));
+        }
+    }
+    return made;
+}
+
+/**
+ **/
+std::optional<std::string> resolveKeys(const scene::Scene& scene, const std::vector<std::string>& names, std::vector<scene::FrameKey>* keys) {
+    std::vector<scene::FrameKey> found;
+    for (const std::string& name : names) {
+        const std::size_t at = name.rfind('@');
+        float frame = 0.0F;
+        bool formed = at != std::string::npos && at > 0;
+        if (formed) {
+            const char* end = name.data() + name.size();
+            const std::from_chars_result read = std::from_chars(name.data() + at + 1, end, frame);
+            formed = read.ec == std::errc() && read.ptr == end && std::isfinite(frame);
+        }
+        if (!formed) {
+            return name + " does not name a key, as Cube@12 does";
+        }
+        const std::string itemName = name.substr(0, at);
+        const boost::shared_ptr<scene::item::Item> item = scene.named(itemName);
+        if (!item) {
+            return "there is no item called " + itemName;
+        }
+        const std::vector<float> frames = scene.keyedFrames({ item });
+        const auto keyed = std::find_if(frames.begin(), frames.end(),
+            [frame](float each) { return std::fabs(each - frame) <= v3d::animation::Curve::SAME_FRAME; });
+        if (keyed == frames.end()) {
+            return itemName + " has no key on frame " + name.substr(at + 1);
+        }
+        found.push_back({ .item = item->id(), .frame = *keyed });
+    }
+    *keys = std::move(found);
     return std::nullopt;
 }
 

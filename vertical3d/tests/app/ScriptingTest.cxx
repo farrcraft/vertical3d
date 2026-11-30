@@ -8,12 +8,15 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/tool/Select.h>
 
@@ -51,14 +54,14 @@ struct Console {
         project(boost::filesystem::temp_directory_path() / "v3d_scripting"),
         logger(boost::make_shared<v3d::log::Logger>()) {
         boost::filesystem::remove_all(project);
-        context.logger = logger;
-        context.document = boost::make_shared<v3d::editor::document::Document>(logger, project);
-        context.selectTool = boost::make_shared<v3d::editor::tool::Select>(context.document->scene(), logger);
-        context.journal = table.journal();
-        v3d::editor::app::EditCommands(context).registerCommands(&table);
+        reporter.logger = logger;
+        reporter.journal = table.journal();
+        document = boost::make_shared<v3d::editor::document::Document>(logger, project);
+        tools.select = boost::make_shared<v3d::editor::tool::Select>(document->scene(), logger);
+        v3d::editor::app::EditCommands({ .reporter = reporter, .places = places, .tools = tools, .document = document, .keys = keys }).registerCommands(&table);
         scripting.bind();
-        std::ignore = context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
-        cube = context.document->scene()->named("Cube");
+        std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+        cube = document->scene()->named("Cube");
         BOOST_REQUIRE(cube);
     }
 
@@ -90,7 +93,11 @@ struct Console {
     v3d::editor::app::Scripting scripting;
     boost::filesystem::path project;
     boost::shared_ptr<v3d::log::Logger> logger;
-    v3d::editor::app::Context context;
+    v3d::editor::app::Reporter reporter;
+    v3d::editor::app::Places places;
+    v3d::editor::app::Tools tools;
+    boost::shared_ptr<v3d::editor::document::Document> document;
+    boost::shared_ptr<v3d::editor::selection::ChosenKeys> keys = boost::make_shared<v3d::editor::selection::ChosenKeys>();
     boost::shared_ptr<v3d::editor::scene::item::Item> cube;
 };
 
@@ -109,7 +116,7 @@ BOOST_FIXTURE_TEST_CASE(a_line_runs_commands, Console) {
     BOOST_CHECK_EQUAL(added[1].second, R"(timeline.set({ items: ["Cube"], frame: 1 }))");
     BOOST_CHECK(added[2].first == Journal::Kind::Done);
     BOOST_CHECK_EQUAL(added[3].second, R"(timeline.set({ items: ["Cube"], frame: 24 }))");
-    BOOST_CHECK(context.document->scene()->keyedFrames({ cube }) == (std::vector<float>{ 1.0F, 24.0F }));
+    BOOST_CHECK(document->scene()->keyedFrames({ cube }) == (std::vector<float>{ 1.0F, 24.0F }));
 }
 
 /**
@@ -121,7 +128,7 @@ BOOST_FIXTURE_TEST_CASE(a_refusal_stops_the_line, Console) {
     BOOST_CHECK(added[2].first == Journal::Kind::Refused);
     BOOST_CHECK(added[3].first == Journal::Kind::Failed);
     BOOST_CHECK_EQUAL(added[3].second, "1:9 Error: set key: there is no item called Sphere");
-    BOOST_CHECK(context.document->scene()->keyedFrames({ cube }).empty());
+    BOOST_CHECK(document->scene()->keyedFrames({ cube }).empty());
 
     const Added caught = typed("try { edit.undo(); edit.undo(); } catch (e) { console.log('caught', e.message) }");
     BOOST_REQUIRE(!caught.empty());

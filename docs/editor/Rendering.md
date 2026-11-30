@@ -100,7 +100,9 @@ Background: [ADR-0106](../adr/editor/0106-editor-a-renderer-interface-for-intera
 
 The camera is the one selected scene camera. When there is not exactly one, it is the scene
 camera the active view looks through, else the active view's own camera. `view::shot()` in
-`src/view/Through.h` picks it, for a render, the RIB export and a batch. A scene camera is taken
+`src/view/Through.h` picks it, for a render and the RIB export. A batch renders from every scene
+camera, and from the view its parameters describe in a scene with none, as
+[Scripting.md](Scripting.md#commands-a-script-can-run) says. A scene camera is taken
 with its own lens, never the wider lens a view gives it to frame the picture. `shoot()` in
 `src/render/Shot.h` sends the scene from the camera to a RIB
 handler as the settings say. `writeShot()` is `shoot()` into a `rib::Writer`, which makes a RIB
