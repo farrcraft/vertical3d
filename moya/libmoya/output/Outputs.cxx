@@ -90,7 +90,7 @@ std::vector<Output> declaredOf(const scene::Scene & scene) {
             output.floats.insert(output.floats.end(), ranked.begin(), ranked.end());
             output.cryptomattes.push_back(layer->name);
         }
-        const scene::Value & background = scene::option(scene, "background");
+        const scene::Value background = scene::option(scene, "background");
         const std::vector<float> & floats = background.floatArray();
         if (floats.size() >= 3U) {
             output.background = glm::vec3 { floats[0], floats[1], floats[2] };
