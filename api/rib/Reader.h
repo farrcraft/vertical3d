@@ -62,7 +62,10 @@ class Reader final {
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> read(const std::string & path, Handler * handler);
     /**
+     * @param stream the RIB to read
+     * @param handler where the requests go
      * @param source what a failure's place names the stream as, or empty
+     * @return what stopped the read, when it stopped before the end of the stream
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> read(std::istream & stream, Handler * handler, const std::string & source = {});
 
