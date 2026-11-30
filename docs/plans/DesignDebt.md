@@ -1306,6 +1306,10 @@ follow it. The new cases are in the event, engine, shell, audio, tetris and voxe
 cases of its own pause are removed, and the one that steered a paused scene keeps its checks
 without the pause.
 
+Thirteen of the fourteen new cases fail to build on the tree before the step. The fourteenth,
+pong's case of a key let go, is the paused case with the pause taken out, and passes before it
+as it states.
+
 ### Step 23 — The api's edges
 
 * **A6.** Each app registers the loaders it reads, as
