@@ -110,12 +110,6 @@ class RIBExportVisitor final : public scene::Visitor {
     static constexpr const char* FRAMEBUFFER = "vertical3d";
 
     /**
-     * How many Bezier segments each span of a NURBS curve that is weighted, or above cubic, is
-     * approximated by. Four keep a circle within 0.05% of its radius.
-     **/
-    static constexpr unsigned int APPROXIMATION_PIECES = 4;
-
-    /**
      * Send the camera's light when the scene had none, then the meshes, and close the world
      * block. A render without this renders nothing.
      *

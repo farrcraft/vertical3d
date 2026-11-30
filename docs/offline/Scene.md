@@ -162,6 +162,44 @@ then derived as RI derives it.
 
 Background: [ADR-0230](../adr/offline/0230-offline-channels-follow-usds-render-vars.md)
 
+## Builders
+
+The builders in `scene/build/`, in the namespace `v3d::moya::scene::build`, turn the ideas
+every client of moya names into the parameters of moya's kinds. Each client keeps its own walk
+of its own source, and builds each of these ideas through them, so that two clients make one
+idea alike. The RIB client and the editor's translator both use them.
+
+- **A builder gives parameters, and sets none.** Each holds an idea's terms, and its
+  `parameters()` gives a list of names and values in the order they are set. A parameter it
+  leaves out keeps its kind's fallback. A client makes the object, sets the list, and adds what
+  is its own, such as a transformation over the shutter or an output's channels.
+- **A `Light` is a point, a distant light or a spot.** Its terms are its place, the point it
+  shines towards, its colour and its intensity. A spot also has its cone and the angle its edge
+  softens over, in radians. A point or a spot is a `sphereLight` of radius zero, normalised,
+  with four times the intensity, so that its radiant intensity is the one given, as
+  [Lights.md](Lights.md#points) says. A spot's `coneAngle` is its cone in degrees. Its
+  `coneSoftness` is the angle it softens over as a share of its cone, from 0 to 1, and 0 for a
+  cone of nothing. A distant light is a `distantLight` of the intensity given and no `angle`.
+- **A light's `kind()` and `placement()`** name the kind it is made as and where it is in the
+  space its terms are given in. The placement is at its place, its -z looking towards the point
+  it shines at. A point light has no direction, so it looks down z wherever it is told to shine.
+- **A `Lens` is what a camera sees**: its projection, a perspective camera's `fov`, the
+  screen window, the clipping distances, what it focuses on, and when its shutter opens and
+  closes. Each term it leaves empty is left out. An orthographic camera has no field of view, so
+  its `fov` is left out too.
+- **A `Picture` is the options' size and sampling**: the resolution, the pixel aspect, the
+  samples along each axis of a pixel, and whether the beauty is written denoised. Its `samples`
+  is the two counts multiplied.
+- **An `Output` is a file name and where its picture goes.** A file is written as PNG when its
+  name ends in `.png`, and as EXR otherwise. A deep file is a deep EXR, and a framebuffer keeps
+  the picture in the renderer, under the file's name.
+- **A `Mesh` and `Curves` are a geometry's points and how they join.** A mesh holds the count of
+  each face's corners and each corner's point. Curves hold the count of each curve's points,
+  whether they are cubic and periodic, and the basis a cubic curve is evaluated through. They
+  also hold a width per value, a constant width, or both.
+
+Background: [ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
+
 ## Values
 
 A `Value` is an array of elements of one type.

@@ -93,8 +93,8 @@ class Shapes final {
     /** The points of a request: its "P", or its "Pw" divided out. **/
     static scene::Value pointsOf(const v3d::rib::ParameterList & parameters);
 
-    /** Counts as the scene's integers. **/
-    static scene::Value integersOf(const std::vector<unsigned int> & counts);
+    /** Counts as the scene holds integers. **/
+    static std::vector<std::int32_t> countsOf(const std::vector<unsigned int> & counts);
 
     /** Add a request's `"width"` and `"constantwidth"` to a shape, as the kind names them. **/
     static void widths(const v3d::rib::ParameterList & parameters, Shape * shape);

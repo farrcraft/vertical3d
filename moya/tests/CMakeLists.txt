@@ -78,6 +78,7 @@ v3d_add_test(moya
 	"RgbTest.cxx"
 	"SceneClientTest.cxx"
 	"SessionTest.cxx"
+	"SceneBuildersTest.cxx"
 	"SceneDescriptionTest.cxx"
 	"SceneGeometryTest.cxx"
 	"SceneHitsTest.cxx"

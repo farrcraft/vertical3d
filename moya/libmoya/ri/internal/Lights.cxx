@@ -8,13 +8,14 @@
 #include <api/log/Logger.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/LightSource.h>
+#include <moya/libmoya/scene/build/Light.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Placement.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 
-#include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -22,7 +23,6 @@
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/mat4x4.hpp>
-#include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -36,17 +36,18 @@ namespace {
 
 typedef v3d::rib::ParameterList ParameterList;
 
-/** A normalised point's radiant intensity is its emission over this. **/
-constexpr float kPointShare = 4.0F;
-
-/**
- * Makes a sphere light a point whose radiant intensity is RI's intensity, so that it lights a
- * surface with its intensity over the distance squared, as RI's lights do.
- **/
-void asPoint(scene::Scene * scene, const scene::Handle & made, const ParameterList & parameters) {
-    scene->set(made, "radius", scene::Value::number(0.0F));
-    scene->set(made, "normalize", scene::Value::integer(1));
-    scene->set(made, "intensity", scene::Value::number(kPointShare * parameters.number("intensity", 1.0F)));
+/** The scene's light each of RI's standard light shaders names, or none for another shader. **/
+std::optional<scene::build::Light::Type> standardType(const std::string & shader) {
+    if (shader == "pointlight") {
+        return scene::build::Light::Type::Point;
+    }
+    if (shader == "distantlight") {
+        return scene::build::Light::Type::Distant;
+    }
+    if (shader == "spotlight") {
+        return scene::build::Light::Type::Spot;
+    }
+    return std::nullopt;
 }
 
 /** The UsdLux light each of RenderMan's analytic lights becomes. **/
@@ -91,45 +92,44 @@ void Lights::clear() {
     instances_ = 0;
 }
 
-scene::Handle Lights::light(const std::string & kind, const std::string & name, const ParameterList & parameters, const glm::vec3 & defaultTo,
-    const Sampled & transformation) {
-    const scene::Handle made = objects_->make(kind, name);
-    const glm::mat4 placed = scene::aimed(pointOf(parameters, "from", glm::vec3(0.0F)), pointOf(parameters, "to", defaultTo));
-    Sampled aimed = transformation;
-    for (glm::mat4 & matrix : aimed.matrices) {
-        matrix = matrix * placed;
+scene::Handle Lights::place(const Placed & light, const std::string & name, const ParameterList & parameters, const Sampled & transformation) {
+    const scene::Handle made = objects_->make(light.kind, objects_->unique(light.kind, name));
+    Sampled placed = transformation;
+    for (glm::mat4 & matrix : placed.matrices) {
+        matrix = matrix * light.placement;
     }
-    aimed.set(scene_, made, "transform", logger_);
-    scene_->set(made, "colour", scene::Value::colour(pointOf(parameters, "lightcolor", glm::vec3(1.0F))));
-    scene_->set(made, "intensity", scene::Value::number(parameters.number("intensity", 1.0F)));
+    placed.set(scene_, made, "transform", logger_);
+    for (const auto & [parameter, value] : light.parameters) {
+        scene_->set(made, parameter, value);
+    }
     grouped(made, parameters);
     return made;
 }
 
 bool Lights::source(const v3d::rib::requests::LightSource & request, const ParameterList & parameters, const std::string & name,
     const Sampled & transformation) {
+    const glm::vec3 from = pointOf(parameters, "from", glm::vec3(0.0F));
+    const glm::vec3 to = pointOf(parameters, "to", glm::vec3(0.0F, 0.0F, 1.0F));
+    const glm::vec3 colour = pointOf(parameters, "lightcolor", glm::vec3(1.0F));
+    const float intensity = parameters.number("intensity", 1.0F);
     scene::Handle made;
-    if (request.shader == "pointlight") {
-        // a point light has no direction, so it looks down z from where it is
-        const glm::vec3 from = pointOf(parameters, "from", glm::vec3(0.0F));
-        made = light("sphereLight", objects_->unique("sphereLight", name), parameters, from + glm::vec3(0.0F, 0.0F, 1.0F), transformation);
-        asPoint(scene_, made, parameters);
-    } else if (request.shader == "distantlight") {
-        made = light("distantLight", objects_->unique("distantLight", name), parameters, glm::vec3(0.0F, 0.0F, 1.0F), transformation);
-        scene_->set(made, "angle", scene::Value::number(0.0F));
+    if (const std::optional<scene::build::Light::Type> type = standardType(request.shader)) {
+        const scene::build::Light terms { .type = *type,
+            .from = from,
+            .to = to,
+            .colour = colour,
+            .intensity = intensity,
+            .cone = parameters.number("coneangle", scene::build::Light::kCone),
+            .delta = parameters.number("conedeltaangle", scene::build::Light::kDelta) };
+        made = place({ .kind = terms.kind(), .placement = terms.placement(), .parameters = terms.parameters() }, name, parameters, transformation);
     } else if (request.shader == "ambientlight") {
         // RI's ambient light lights every point alike: a dome of its colour that shadows nothing
         // and the camera does not see
-        made = light("domeLight", objects_->unique("domeLight", name), parameters, glm::vec3(0.0F, 0.0F, 1.0F), transformation);
-        scene_->set(made, "shadowIncludeRoot", scene::Value::integer(0));
-        scene_->set(made, "camera", scene::Value::integer(0));
-    } else if (request.shader == "spotlight") {
-        made = light("sphereLight", objects_->unique("sphereLight", name), parameters, glm::vec3(0.0F, 0.0F, 1.0F), transformation);
-        asPoint(scene_, made, parameters);
-        const float cone = parameters.number("coneangle", kConeAngle);
-        const float delta = parameters.number("conedeltaangle", kConeDelta);
-        scene_->set(made, "coneAngle", scene::Value::number(glm::degrees(cone)));
-        scene_->set(made, "coneSoftness", scene::Value::number(cone > 0.0F ? std::clamp(delta / cone, 0.0F, 1.0F) : 0.0F));
+        const Placed dome { .kind = "domeLight",
+            .placement = scene::aimed(from, to),
+            .parameters = { { "colour", scene::Value::colour(colour) }, { "intensity", scene::Value::number(intensity) },
+                { "shadowIncludeRoot", scene::Value::integer(0) }, { "camera", scene::Value::integer(0) } } };
+        made = place(dome, name, parameters, transformation);
     } else {
         warnings_->once("light " + request.shader, "moya makes no light of the shader \"" + request.shader + "\"");
         unmade_.insert(request.handle);
@@ -159,7 +159,7 @@ void Lights::rename(const scene::Handle & made, const std::string & kind, const 
     static constexpr Renamed kShaping[] = { { .from = "coneAngle", .to = "coneAngle", .integer = false },
         { .from = "coneSoftness", .to = "coneSoftness", .integer = false }, { .from = "iesProfileScale", .to = "iesAngleScale", .integer = false },
         { .from = "iesProfileNormalize", .to = "iesNormalize", .integer = true } };
-    const auto copy = [&](const Renamed & each) {
+    const auto carry = [&](const Renamed & each) {
         if (!parameters.has(each.from)) {
             return;
         }
@@ -167,7 +167,7 @@ void Lights::rename(const scene::Handle & made, const std::string & kind, const 
         scene_->set(made, each.to, each.integer ? scene::Value::integer(value != 0.0F ? 1 : 0) : scene::Value::number(value));
     };
     for (const Renamed & each : kEvery) {
-        copy(each);
+        carry(each);
     }
     grouped(made, parameters);
     if (parameters.has("lightColor")) {
@@ -175,13 +175,13 @@ void Lights::rename(const scene::Handle & made, const std::string & kind, const 
     }
     // UsdLux never normalises a dome
     if (kind != "domeLight") {
-        copy(Renamed { .from = "areaNormalize", .to = "normalize", .integer = true });
+        carry(Renamed { .from = "areaNormalize", .to = "normalize", .integer = true });
     }
     if (kind == "domeLight" || kind == "distantLight" || kind == "meshLight") {
         return;
     }
     for (const Renamed & each : kShaping) {
-        copy(each);
+        carry(each);
     }
     if (parameters.has("iesProfile")) {
         scene_->set(made, "iesFile", scene::Value::string(parameters.string("iesProfile")));

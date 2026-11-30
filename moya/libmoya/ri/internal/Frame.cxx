@@ -17,10 +17,14 @@
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
 #include <api/type/Checked.h>
+#include <moya/libmoya/scene/build/Lens.h>
+#include <moya/libmoya/scene/build/Parameters.h>
+#include <moya/libmoya/scene/build/Picture.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -62,17 +66,24 @@ bool Frame::resolution(int width, int height) {
         return false;
     }
     resolution_ = glm::ivec2(width, height);
-    scene_->set(options_, "resolution", scene::Value::integers({ width, height }));
+    set(options_, scene::build::Picture { .resolution = resolution_ }.parameters());
     return true;
 }
 
 void Frame::format(const v3d::rib::requests::Format & request) {
+    scene::build::Picture picture { .pixelAspect = request.pixelAspect };
     if (!resolution_) {
         const int width = request.width == 0 ? kWidth : static_cast<int>(request.width);
         const int height = request.height == 0 ? kHeight : static_cast<int>(request.height);
-        scene_->set(options_, "resolution", scene::Value::integers({ width, height }));
+        picture.resolution = glm::ivec2(width, height);
     }
-    scene_->set(options_, "pixelAspect", scene::Value::number(request.pixelAspect));
+    set(options_, picture.parameters());
+}
+
+void Frame::set(const scene::Handle & object, const scene::build::Parameters & parameters) {
+    for (const auto & [parameter, value] : parameters) {
+        scene_->set(object, parameter, value);
+    }
 }
 
 void Frame::frameAspectRatio(float aspect) {
@@ -80,7 +91,7 @@ void Frame::frameAspectRatio(float aspect) {
 }
 
 void Frame::screenWindow(const v3d::rib::requests::ScreenWindow & request) {
-    scene_->set(camera_, "screen", scene::Value::floats({ request.left, request.right, request.bottom, request.top }));
+    set(camera_, scene::build::Lens { .screen = std::array<float, 4> { request.left, request.right, request.bottom, request.top } }.parameters());
 }
 
 void Frame::cropWindow(const v3d::rib::requests::CropWindow & request) {
@@ -92,29 +103,28 @@ void Frame::projection(const std::string & name, const v3d::rib::ParameterList &
         warnings_->once("projection " + name, "moya's camera is perspective or orthographic, so Projection \"" + name + "\" changes nothing");
         return;
     }
-    scene_->set(camera_, "projection", scene::Value::string(name));
+    scene::build::Lens lens { .projection = name == "orthographic" ? scene::build::Lens::Projection::Orthographic : scene::build::Lens::Projection::Perspective };
     if (parameters.has("fov")) {
-        scene_->set(camera_, "fov", scene::Value::number(parameters.number("fov", 0.0F)));
+        lens.fov = parameters.number("fov", 0.0F);
     }
+    set(camera_, lens.parameters());
 }
 
 void Frame::clipping(const v3d::rib::requests::Clipping & request) {
-    scene_->set(camera_, "near", scene::Value::number(request.hither));
-    scene_->set(camera_, "far", scene::Value::number(request.yon));
+    set(camera_, scene::build::Lens { .clipping = glm::vec2(request.hither, request.yon) }.parameters());
 }
 
 void Frame::depthOfField(const v3d::rib::requests::DepthOfField & request) {
-    scene_->set(camera_, "fstop", scene::Value::number(request.fstop));
-    scene_->set(camera_, "focalLength", scene::Value::number(request.focalLength));
-    scene_->set(camera_, "focalDistance", scene::Value::number(request.focalDistance));
+    const scene::build::Lens::Focus focus { .fstop = request.fstop, .focalLength = request.focalLength, .focalDistance = request.focalDistance };
+    set(camera_, scene::build::Lens { .focus = focus }.parameters());
 }
 
 void Frame::shutter(const v3d::rib::requests::Shutter & request) {
-    scene_->set(camera_, "shutter", scene::Value::floats({ request.open, request.close }));
+    set(camera_, scene::build::Lens { .shutter = glm::vec2(request.open, request.close) }.parameters());
 }
 
 void Frame::pixelSamples(const glm::uvec2 & samples) {
-    scene_->set(options_, "samples", scene::Value::integer(static_cast<std::int32_t>(samples.x * samples.y)));
+    set(options_, scene::build::Picture { .samples = samples }.parameters());
 }
 
 void Frame::pixelFilter(v3d::rib::Filter filter, float xwidth, float ywidth) {
@@ -150,7 +160,7 @@ void Frame::option(const std::string & name, const v3d::rib::ParameterList & par
         scene_->set(options_, "shaderSearchPath", scene::Value::string(shaderSearchPath_));
     }
     if (name == "moya" && parameters.has("denoise")) {
-        scene_->set(options_, "denoise", scene::Value::integer(parameters.number("denoise", 0.0F) != 0.0F ? 1 : 0));
+        set(options_, scene::build::Picture { .denoise = parameters.number("denoise", 0.0F) != 0.0F }.parameters());
     }
     if (name == "moya" && parameters.has("deepTolerance")) {
         scene_->set(options_, "deepTolerance", scene::Value::number(parameters.number("deepTolerance", 0.0F)));

@@ -46,7 +46,10 @@ file stands between the render and its picture.
 
 - **An edit is committed to the retained scene, and the session applies it.** Each `update()`
   brings moya's retained scene in step with the editor's through a `SceneTranslator`, on the
-  caller's thread, changing only what moved, and commits the change as one batch. The session
+  caller's thread, changing only what moved, and commits the change as one batch. The
+  translator makes its options, camera, output, lights, meshes and curves through moya's
+  [builders](../offline/Scene.md#builders), which the RIB client calls too, so a scene
+  rendered from RIB and one rendered from the editor are made alike. The session
   drops the pass in progress, applies the batch, and rebuilds only what it touched. The render's
   thread owns the retained scene: it applies every batch, and is the only thread that reads the
   scene while a render runs. [The scene](../offline/Scene.md) describes what it holds.

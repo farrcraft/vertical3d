@@ -70,7 +70,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | done |
 | [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | done |
 | [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | done |
-| [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | open |
+| [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | done |
 | [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | open |
 | [23](#step-23--the-apis-edges) | The api's edges | `api/asset`, `api/image`, `api/event`, `api/interchange`, `api/window` | A4, A6, A11 to A13 | open |
 | [24](#step-24--one-text-stack) | One text stack | `api/font` | A10 | done |
@@ -1239,6 +1239,26 @@ decides, and the RIB client and `render::SceneTranslator` both call them.
 
 **Tests:** `SceneTranslatorTest` and the delegate's picture test pass unchanged, and each builder
 has a case of its own.
+
+**State: done.** The builders are in `moya/libmoya/scene/build/`: a `Light`, a `Lens`, a
+`Picture`, an `Output`, a `Mesh` and `Curves`, each holding an idea's terms and giving its
+parameters. A light also gives its kind and its placement. The RIB client's `Lights`, `Frame`,
+`Outputs` and `Shapes` build through them, and so does the translator. Each client still sets
+what is its own: the RIB client a transformation over the shutter and a light's group, the
+translator its instances, its material and the output's channels. RI's ambient light stays the
+RIB client's, since no other client names one.
+
+The translator gives each object its whole list, and a parameter it set before and no longer
+gives goes back to its fallback. That one rule replaces its two resets, the spot's cone and the
+orthographic camera's field of view. The RIB client changes in two places a description shows.
+An orthographic Projection no longer sets a field of view it was given, and a point light's
+placement ignores a `to` it was given. Neither changes a picture. `render::Triangles`,
+`render::runs()` and `render::Aim` are the editor's one mesh cut, curve runs and light aim, which
+the RIB export and the translator share.
+
+The builders have seven cases of their own, each failing to build on the tree before. The
+translator's cases and the editor's suite pass unchanged. moya's scene client, shape, curve and
+output cases pass unchanged, and every test scene still reads into its committed description.
 
 ### Step 22 — Games
 

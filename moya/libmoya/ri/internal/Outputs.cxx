@@ -9,6 +9,7 @@
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/Display.h>
 #include <api/rib/requests/DisplayChannel.h>
+#include <moya/libmoya/scene/build/Output.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -25,11 +26,6 @@
 namespace v3d::moya::ri::internal {
 
 namespace {
-
-/** Whether a file name ends with a suffix, compared exactly. **/
-bool endsWith(const std::string & text, const std::string & suffix) {
-    return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
-}
 
 /** The words of a declaration, apart at spaces. **/
 std::vector<std::string> wordsOf(const std::string & text) {
@@ -77,13 +73,15 @@ void Outputs::display(const v3d::rib::requests::Display & request) {
     }
 
     Output & made = output(file);
-    std::string format = endsWith(file, ".png") ? "png" : "exr";
+    scene::build::Output written { .file = file };
     if (request.type == "framebuffer") {
-        format = "framebuffer";
+        written.written = scene::build::Output::Written::Framebuffer;
     } else if (request.type == "deepexr") {
-        format = "deepexr";
+        written.written = scene::build::Output::Written::Deep;
     }
-    scene_->set(made.handle, "format", scene::Value::string(format));
+    for (const auto & [parameter, value] : written.parameters()) {
+        scene_->set(made.handle, parameter, value);
+    }
 
     std::vector<scene::Handle> channels;
     std::size_t from = 0;

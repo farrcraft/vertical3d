@@ -5,10 +5,6 @@
 
 #include "RIBExportVisitor.h"
 
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
-#include <api/brep/Triangulation.h>
-#include <api/brep/Vertex.h>
 #include <api/curve/Basis.h>
 #include <api/curve/Curves.h>
 #include <api/rib/Bases.h>
@@ -26,24 +22,23 @@
 #include <vertical3d/src/scene/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 
-#include <array>
-#include <cstddef>
 #include <expected>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
-#include <glm/gtc/quaternion.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+
+#include "Aim.h"
+#include "Runs.h"
+#include "Triangles.h"
 
 namespace v3d::editor::render {
 
@@ -178,27 +173,16 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
         return;
     }
     open();
-    const boost::shared_ptr<v3d::brep::BRep>& mesh = item->geometry();
-
-    // RI draws a polygon only when it is convex and flat, which a face with more than three
-    // corners need not be, so every face is sent as the triangles it is cut into. Those wind
-    // the other way from the face's loop, and are turned back to wind as the loop does
-    v3d::rib::requests::PointsPolygons faces;
-    for (v3d::brep::Index face = 0; face < mesh->faceCount(); face++) {
-        for (const std::array<v3d::brep::Index, 3>& triangle : v3d::brep::triangulateFace(*mesh, face)) {
-            faces.counts.push_back(3);
-            for (const v3d::brep::Index corner : { triangle[0], triangle[2], triangle[1] }) {
-                faces.indices.push_back(static_cast<unsigned int>(corner));
-            }
-        }
-    }
-    if (faces.counts.empty()) {
+    const Triangles cut = Triangles::of(*item->geometry());
+    if (cut.indices.empty()) {
         return;
     }
+    v3d::rib::requests::PointsPolygons faces;
+    faces.counts.assign(cut.indices.size() / 3, 3U);
+    faces.indices.assign(cut.indices.begin(), cut.indices.end());
     std::vector<float> points;
-    points.reserve(mesh->vertexCount() * 3);
-    for (v3d::brep::Index vertex = 0; vertex < mesh->vertexCount(); vertex++) {
-        const glm::vec3 point = mesh->vertex(vertex)->point();
+    points.reserve(cut.points.size() * 3);
+    for (const glm::vec3& point : cut.points) {
         points.insert(points.end(), { point.x, point.y, point.z });
     }
     ParameterList list;
@@ -227,14 +211,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve,
     }
     open();
 
-    // RI evaluates every curve of one Curves request through one basis and one wrap, so the
-    // curves are sent in runs that share both
-    const v3d::curve::Curves& geometry = *curve->geometry();
-    std::vector<v3d::curve::BasisCurve> run;
-    const auto sendRun = [this, &run, &curve]() {
-        if (run.empty()) {
-            return;
-        }
+    for (const std::vector<v3d::curve::BasisCurve>& run : runs(*curve->geometry())) {
         const v3d::curve::BasisCurve& first = run.front();
         if (first.basis != v3d::curve::Basis::Linear) {
             v3d::rib::requests::Basis basis;
@@ -254,16 +231,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve,
         list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), points, {});
         list.add("constantwidth", Declaration(Declaration::Storage::CONSTANT, Declaration::Type::FLOAT, 1), { curve->style().width }, {});
         send(body_.curves(request, list));
-        run.clear();
-    };
-    for (std::size_t index = 0; index < geometry.size(); index++) {
-        v3d::curve::BasisCurve converted = v3d::curve::toBasis(geometry.curve(index), APPROXIMATION_PIECES);
-        if (!run.empty() && (run.front().basis != converted.basis || run.front().periodic != converted.periodic)) {
-            sendRun();
-        }
-        run.push_back(std::move(converted));
     }
-    sendRun();
 }
 
 /**
@@ -274,9 +242,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Light>& light,
     if (!light) {
         return;
     }
-    // a light is not scaled, so its direction is its world rotation alone
-    const glm::vec3 from(placed.world[3]);
-    const glm::vec3 to = from + (scene::orientation(placed.world) * glm::vec3(0.0F, 0.0F, 1.0F));
+    const auto [from, to] = Aim::of(placed);
 
     std::string shader;
     switch (emission.type) {

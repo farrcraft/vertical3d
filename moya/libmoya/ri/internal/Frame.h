@@ -15,6 +15,7 @@
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
+#include <moya/libmoya/scene/build/Parameters.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 
@@ -105,6 +106,9 @@ class Frame final {
     /** RI's default picture, which a side of zero in a Format asks for. **/
     static constexpr int kWidth = 320;
     static constexpr int kHeight = 240;
+
+    /** Set each parameter a builder gives an object. **/
+    void set(const scene::Handle & object, const scene::build::Parameters & parameters);
 
     /** Set the background to a colour parameter, black when it is not given. **/
     void background(const v3d::rib::ParameterList & parameters, const std::string & colour);

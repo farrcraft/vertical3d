@@ -6,6 +6,8 @@
 #pragma once
 
 #include <api/type/camera/Profile.h>
+#include <moya/libmoya/scene/build/Light.h>
+#include <moya/libmoya/scene/build/Parameters.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -34,13 +36,15 @@ namespace v3d::editor::render {
 
 /**
  * Keeps moya's retained scene in step with the editor's. It makes the objects the RIB export
- * makes through moya's RIB client, so the two describe alike. The options, the camera and the
- * output come first. Each mesh is a prototype and an instance, each run of a curve's curves is
- * a prototype and an instance, and each light is one of UsdLux's. Every surface takes one
- * material of RI's `matte`, and a scene with no light gets the camera's distant light.
+ * makes through moya's RIB client, so the two describe alike. The options, the camera, the
+ * output, each light and each mesh and run of curves come from moya's builders, which the RIB
+ * client calls too. The options, the camera and the output come first. Each mesh is a prototype
+ * and an instance, and each run of a curve's curves is a prototype and an instance. Every surface
+ * takes one material of RI's `matte`, and a scene with no light gets the camera's distant light.
  *
  * **An update changes only what moved.** Each object is kept by its kind and name, which come
- * from the item, and a parameter is set only when its value differs from the one set before.
+ * from the item, and a parameter is set only when its value differs from the one set before. A
+ * parameter set before that an update no longer gives goes back to its kind's fallback.
  * A name its kind already holds in the update gets a number after it, in the order the walk meets
  * them, as moya's RIB client numbers it. Each run of a curve after the first, and a mesh named as
  * one of them, then each keep an instance of their own.
@@ -104,14 +108,14 @@ class SceneTranslator final {
      **/
     std::string unique(const std::string& kind, const std::string& base) const;
 
-    /** Set a parameter when its value differs from the one set before. **/
-    void put(const v3d::moya::scene::Handle& object, const std::string& parameter, const v3d::moya::scene::Value& value);
-
     /**
-     * Set a parameter an update set before back to its kind's fallback, for a value an item no
-     * longer gives. Nothing is set when the parameter was never set or already holds it.
+     * Give an object these parameters, setting each whose value differs from the one set before.
+     * A parameter set before that is not among them is set back to its kind's fallback.
      **/
-    void reset(const v3d::moya::scene::Handle& object, const std::string& parameter);
+    void assign(const v3d::moya::scene::Handle& object, const v3d::moya::scene::build::Parameters& parameters);
+
+    /** The light of some terms, named for the item that makes it. **/
+    void light(const v3d::moya::scene::build::Light& terms, const std::string& name);
 
     /** The one material every surface takes, made when the first surface needs it. **/
     v3d::moya::scene::Handle material();

@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <api/rib/Parameters.h>
 #include <api/rib/requests/LightSource.h>
+#include <moya/libmoya/scene/build/Parameters.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 
@@ -18,6 +19,7 @@
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 #include "Objects.h"
@@ -29,11 +31,11 @@ namespace v3d::moya::ri::internal {
 /**
  * The lights a world makes from RI's light shaders, and the instances each one lights.
  *
- * `pointlight`, `distantlight` and `spotlight` become a sphere light of radius zero, a distant
- * light and a sphere light of radius zero shaped by a cone. Each points down its `to` from its
- * `from`. A sphere light of radius zero is normalised, with four times RI's intensity, so its
- * radiant intensity is RI's. Another light shader is logged and makes no light. An area light
- * makes a mesh light of a geometry.
+ * `pointlight`, `distantlight` and `spotlight` are the scene::build::Light of the same terms, so
+ * that a point's radiant intensity is RI's intensity. Each points down its `to` from its
+ * `from`. `ambientlight` is a dome of its colour that shadows nothing and that the camera does
+ * not see. Another light shader is logged and makes no light. An area light makes a mesh light of
+ * a geometry.
  *
  * RenderMan's `PxrRectLight`, `PxrDiskLight`, `PxrSphereLight`, `PxrCylinderLight`,
  * `PxrDistantLight` and `PxrDomeLight` become the UsdLux light of the same shape, with
@@ -101,19 +103,26 @@ class Lights final {
         std::vector<scene::Handle> lit{};
     };
 
-    /** RI's spotlight defaults, in radians. **/
-    static constexpr float kConeAngle = 0.5235988F;
-    static constexpr float kConeDelta = 0.0872665F;
-
     /** RenderMan's distant light's default intensity, where UsdLux's is one. **/
     static constexpr float kDistantIntensity = 50000.0F;
 
     /** A point a light's parameters give, or the fallback when they give none. **/
     static glm::vec3 pointOf(const v3d::rib::ParameterList & parameters, const std::string & name, const glm::vec3 & fallback);
 
-    /** A light at a transformation, from `from` towards `to`. **/
-    scene::Handle light(const std::string & kind, const std::string & name, const v3d::rib::ParameterList & parameters,
-        const glm::vec3 & defaultTo, const Sampled & transformation);
+    /** A light to make: its kind, where it is in its own space, and its parameters. **/
+    struct Placed {
+        std::string kind{};
+        glm::mat4 placement { 1.0F };
+        scene::build::Parameters parameters{};
+    };
+
+    /**
+     * Make a light at a transformation, in the light group its request's parameters name.
+     *
+     * @param name what the light is called before it is made unique
+     **/
+    scene::Handle place(const Placed & light, const std::string & name, const v3d::rib::ParameterList & parameters,
+        const Sampled & transformation);
 
     /** A number RenderMan names, its UsdLux name, and whether UsdLux's is an integer. **/
     struct Renamed {

@@ -18,6 +18,8 @@
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
 #include <moya/libmoya/ri/internal/primitives/Primvars.h>
+#include <moya/libmoya/scene/build/Curves.h>
+#include <moya/libmoya/scene/build/Mesh.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 
@@ -51,13 +53,13 @@ scene::Value Shapes::pointsOf(const ParameterList & parameters) {
     return scene::Value::points({});
 }
 
-scene::Value Shapes::integersOf(const std::vector<unsigned int> & counts) {
+std::vector<std::int32_t> Shapes::countsOf(const std::vector<unsigned int> & counts) {
     std::vector<std::int32_t> values;
     values.reserve(counts.size());
     for (const unsigned int count : counts) {
         values.push_back(static_cast<std::int32_t>(count));
     }
-    return scene::Value::integers(values);
+    return values;
 }
 
 std::string Shapes::boundaryOf(unsigned int rule) {
@@ -112,8 +114,7 @@ Shape Shapes::polygon(unsigned int vertices, const ParameterList & parameters) {
     }
     return Shape { .kind = "mesh",
         .request = "Polygon",
-        .parameters = { { "P", pointsOf(parameters) }, { "vertices", scene::Value::integers({ static_cast<std::int32_t>(vertices) }) },
-            { "indices", scene::Value::integers(indices) } },
+        .parameters = scene::build::Mesh { .points = pointsOf(parameters), .vertices = { static_cast<std::int32_t>(vertices) }, .indices = indices }.parameters(),
         .primvars = parameters,
         .taken = { "P", "Pw", "Pz" } };
 }
@@ -121,22 +122,28 @@ Shape Shapes::polygon(unsigned int vertices, const ParameterList & parameters) {
 Shape Shapes::mesh(const v3d::rib::requests::PointsPolygons & request, const ParameterList & parameters) {
     return Shape { .kind = "mesh",
         .request = "PointsPolygons",
-        .parameters = { { "P", pointsOf(parameters) }, { "vertices", integersOf(request.counts) }, { "indices", integersOf(request.indices) } },
+        .parameters = scene::build::Mesh { .points = pointsOf(parameters), .vertices = countsOf(request.counts), .indices = countsOf(request.indices) }.parameters(),
         .primvars = parameters,
         .taken = { "P", "Pw", "Pz" } };
 }
 
 Shape Shapes::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters, const std::string & basis) {
-    Shape shape { .kind = "curves",
+    scene::build::Curves curves { .points = pointsOf(parameters),
+        .vertices = countsOf(request.vertices),
+        .cubic = request.cubic,
+        .periodic = request.periodic,
+        .basis = basis };
+    if (parameters.has("width")) {
+        curves.widths = parameters.floats("width");
+    }
+    if (parameters.has("constantwidth")) {
+        curves.constantWidth = parameters.number("constantwidth", 1.0F);
+    }
+    return Shape { .kind = "curves",
         .request = "Curves",
-        .parameters = { { "P", pointsOf(parameters) }, { "vertices", integersOf(request.vertices) },
-            { "type", scene::Value::string(request.cubic ? "cubic" : "linear") },
-            { "wrap", scene::Value::string(request.periodic ? "periodic" : "nonperiodic") },
-            { "basis", scene::Value::string(basis) } },
+        .parameters = curves.parameters(),
         .primvars = parameters,
         .taken = { "P", "Pw", "Pz", "width", "constantwidth" } };
-    widths(parameters, &shape);
-    return shape;
 }
 
 Shape Shapes::points(const ParameterList & parameters) {
@@ -179,7 +186,8 @@ Shape Shapes::subdivision(const v3d::rib::requests::SubdivisionMesh & request, c
 
     return Shape { .kind = "subdivision",
         .request = "SubdivisionMesh",
-        .parameters = { { "P", pointsOf(parameters) }, { "vertices", integersOf(request.counts) }, { "indices", integersOf(request.indices) },
+        .parameters = { { "P", pointsOf(parameters) }, { "vertices", scene::Value::integers(countsOf(request.counts)) },
+            { "indices", scene::Value::integers(countsOf(request.indices)) },
             { "scheme", scene::Value::string(scheme) }, { "creases", scene::Value::integers(edges.creases) },
             { "creaseLengths", scene::Value::integers(edges.creaseLengths) }, { "creaseSharpness", scene::Value::floats(edges.creaseSharpness) },
             { "corners", scene::Value::integers(edges.corners) }, { "cornerSharpness", scene::Value::floats(edges.cornerSharpness) },
