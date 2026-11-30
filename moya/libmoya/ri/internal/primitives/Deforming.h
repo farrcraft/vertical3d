@@ -59,7 +59,7 @@ class Deforming final : public Shaping<v3d::rib::Geometry> {
      * one whose kind declares nothing it holds for motion.
      **/
     v3d::rib::Accepted shaped(const Shape & shape) override;
-    const std::string & basis() const override;
+    const std::string & cubicBasis() const override;
     Warnings * warnings() override;
 
     scene::Scene * scene_;

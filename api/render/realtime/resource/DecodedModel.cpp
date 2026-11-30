@@ -45,7 +45,7 @@ std::expected<DecodedModel, v3d::type::Failure> decodeModel(asset::Manager& asse
     for (std::size_t index = 0; index < materials.size(); index++) {
         const std::string& named = materials[index].baseColourTexture;
         if (loaded->baseColourImage(index)) {
-            decoded.albedos[index] = DecodedModel::Albedo{ path + "#albedo" + std::to_string(index), loaded->baseColourImage(index) };
+            decoded.albedos[index] = DecodedModel::Albedo{ .key = path + "#albedo" + std::to_string(index), .pixels = loaded->baseColourImage(index), .missing = {} };
         } else if (!named.empty()) {
             decoded.albedos[index].key = (boost::filesystem::path(path).parent_path() / named).generic_string();
         }

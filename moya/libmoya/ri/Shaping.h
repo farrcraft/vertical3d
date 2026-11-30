@@ -71,7 +71,7 @@ class Shaping : public Base {
     /** Take a primitive's shape, or refuse it. **/
     virtual v3d::rib::Accepted shaped(const internal::primitives::Shape & shape) = 0;
     /** The basis the current attribute state gives a cubic curve. **/
-    virtual const std::string & basis() const = 0;
+    virtual const std::string & cubicBasis() const = 0;
     /** Where a primitive the scene cannot hold as given is logged. **/
     virtual internal::Warnings * warnings() = 0;
 

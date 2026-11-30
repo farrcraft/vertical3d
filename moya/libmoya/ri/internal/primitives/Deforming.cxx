@@ -89,7 +89,7 @@ v3d::rib::Accepted Deforming::shaped(const Shape & shape) {
     return {};
 }
 
-const std::string & Deforming::basis() const {
+const std::string & Deforming::cubicBasis() const {
     return basis_;
 }
 

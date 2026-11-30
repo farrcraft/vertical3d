@@ -314,7 +314,7 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * kind cannot declare one of its primvars.
      **/
     v3d::rib::Accepted shaped(const internal::primitives::Shape & shape) override;
-    const std::string & basis() const override;
+    const std::string & cubicBasis() const override;
     internal::Warnings * warnings() override;
 
     /** An instance of a prototype at the current state, lit by the lights that are on. **/

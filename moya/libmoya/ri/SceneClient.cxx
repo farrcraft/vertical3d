@@ -388,7 +388,7 @@ bool SceneClient::inWorld(const std::string & thing, const std::string & outcome
     return state_->world;
 }
 
-const std::string & SceneClient::basis() const {
+const std::string & SceneClient::cubicBasis() const {
     return state_->current.basis;
 }
 

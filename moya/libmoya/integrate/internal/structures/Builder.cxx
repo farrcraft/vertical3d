@@ -60,7 +60,7 @@ float reach(const accel::LinearBox & bounds) {
 void filterInto(std::optional<film::Filter> & out, device::CpuDevice & device, const scene::Scene & scene) {
     rib::Filter kind = rib::Filter::Gaussian;
     rib::filterNamed(scene::option(scene, "filter").stringArray().front(), &kind);
-    const std::vector<float> & width = scene::option(scene, "filterWidth").floatArray();
+    const std::vector<float> width = scene::option(scene, "filterWidth").floatArray();
     out.reset();
     out.emplace(device, kind, glm::vec2 { width[0], width[1] });
 }

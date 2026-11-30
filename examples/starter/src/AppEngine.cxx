@@ -8,6 +8,7 @@
 #include <api/engine/Feature.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/type/Failure.h>
 
 #include <expected>

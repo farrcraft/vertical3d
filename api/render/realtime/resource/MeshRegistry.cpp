@@ -212,7 +212,7 @@ MeshHandle MeshRegistry::add(const std::string& name, const model::Model& model,
     std::vector<DecodedModel::Albedo> sources(model.materials().size());
     for (std::size_t index = 0; index < sources.size(); index++) {
         if (index < albedos.size() && albedos[index]) {
-            sources[index] = DecodedModel::Albedo{ name + "#albedo" + std::to_string(index), albedos[index] };
+            sources[index] = DecodedModel::Albedo{ .key = name + "#albedo" + std::to_string(index), .pixels = albedos[index], .missing = {} };
         } else {
             sources[index].key = model.materials()[index].baseColourTexture;
         }
