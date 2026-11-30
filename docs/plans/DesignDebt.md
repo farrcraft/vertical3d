@@ -1216,8 +1216,11 @@ EV12: `Scene::revision()` is the scene's own count of changes, taken from a coun
 shares, and the sum of its items' revisions. The delegate keeps the revision, the camera and the
 settings it last handed the render, in place of its signature of every item's values.
 
-The editor's suites pass with nine new cases and the changed ones, and the brep suite with its
-tests built through `build()`. Every new case fails first.
+The editor's suites pass with seven new cases and the changed ones, and the brep suite with its
+tests built through `build()`. The picker's case fails on the tree before the fix, and the case of
+an item added twice fails there too. The case of a lens's and an emission's stored fields passes
+there, since it holds the format to what it was. The case of the kept evaluation checks that an
+edit is never hidden by it, which the tree before held without a cache.
 
 ### Step 21 — The editor's path into moya's scene
 
