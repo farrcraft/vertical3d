@@ -158,7 +158,7 @@ listed as a number with no record, as the ADR index requires.
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-toolchain-on-this-machine) | The toolchain on this machine | this plan | — | done |
-| [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0265** | open |
+| [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0265** | done |
 | [3](#step-3--the-record-the-device-seam) | The record: the device seam | `docs/adr` | **0266** | open |
 | [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | open |
 | [5](#step-5--the-record-textures-on-the-device) | The record: textures on the device | `docs/adr` | **0268** | open |
@@ -368,6 +368,25 @@ moya loads the result, so that a build and a machine without HIP lose nothing.
 * How the HIP SDK is found, as `VULKAN_SDK` finds the Vulkan SDK, and the option that turns the back
   end on.
 * Whether HIP RT's own kernels are linked as bitcode or compiled with moya's.
+
+**Decided, on 2026-11-30**, as
+[ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md):
+
+* **Compiled ahead of time by a custom command**, with ROCm 10.2's clang, for a CMake list of
+  targets whose default is `gfx10-3-generic`, `gfx11-generic` and `gfx12-generic`. Nothing
+  compiles at run time. CMake's HIP language would need the whole tree on ROCm's clang, and
+  Blender, Houdini, RenderMan and the VFX Reference Platform all build their Windows hosts with
+  MSVC.
+* **HIP RT's bitcode is linked at build time**, into one code object for each target, so moya
+  builds HIP RT's table of custom functions itself. Step 9 measures that the link works for a
+  generic target, which step 1 did not try.
+* **The HIP device is a library loaded at run time**, built by MSVC, as each CPU instruction set
+  is. moya.exe starts on a machine with no HIP runtime.
+* **HIP RT 3.2 comes from an overlay port**, built from source against the same ROCm, with its
+  kernels as bitcode.
+* **`V3D_MOYA_HIP` turns it on, and is off by default.** The build finds ROCm through `HIP_PATH`,
+  as it finds the Vulkan SDK through `VULKAN_SDK`, and refuses a clang older than MSVC's standard
+  library accepts.
 
 ### Step 3 — The record: the device seam
 

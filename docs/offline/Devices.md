@@ -104,3 +104,23 @@ A processor older than SSE4.2 does not run moya.
 
 Background: [ADR-0206](../adr/offline/0206-offline-the-cpu-path-is-built-per-instruction-set.md),
 [ADR-0210](../adr/offline/0210-offline-each-cpu-instruction-set-is-a-library.md)
+
+## The HIP back end
+
+The HIP back end renders on AMD GPUs, and is built only when the CMake option `V3D_MOYA_HIP` is
+on. The build finds ROCm through `HIP_PATH`. A build without it, and a machine without HIP, render
+on the CPU as before.
+
+- **The kernels are compiled ahead of time**, by ROCm's clang, for a list of GPU targets. By
+  default the list is the generic targets of RDNA 2, 3 and 4, `gfx10-3-generic`, `gfx11-generic`
+  and `gfx12-generic`. Each target's kernels are linked with HIP RT's bitcode into one code
+  object. Nothing compiles kernel code at run time.
+- **The host side is built by MSVC**, as the rest of the tree is. Only the kernels go through
+  ROCm's clang.
+- **The HIP device is a library loaded at run time**, as the CPU's instruction sets are. It loads
+  the code object for the GPU present. A GPU outside the target list has no code object and
+  renders on the CPU.
+- **HIP RT is built from source** by an overlay port in `ports/`, against the same ROCm that
+  compiles the kernels. HIP RT's bitcode links only with code from its own ROCm's compiler.
+
+Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md)

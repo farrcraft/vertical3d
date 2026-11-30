@@ -132,6 +132,7 @@ reported, so the table lists only tags in use.
 | [0245](offline/0245-offline-grids-are-held-as-nanovdb-on-every-device.md) | Offline: grids are held as NanoVDB on every device |
 | [0260](project/0260-code-a-public-header-never-includes-an-internal-one.md) | Code: a public header never includes an internal one |
 | [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
+| [0265](offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md) | Offline: HIP kernels are compiled ahead of time |
 
 ### camera
 
@@ -464,6 +465,7 @@ reported, so the table lists only tags in use.
 | [0255](offline/0255-offline-each-picture-is-denoised-once-it-holds-enough-samples.md) | Offline: each picture is denoised once it holds enough samples |
 | [0256](editor/0256-editor-a-rendered-view-has-its-own-session-and-raster-depth.md) | Editor: a rendered view has its own session and raster depth |
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
+| [0265](offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md) | Offline: HIP kernels are compiled ahead of time |
 
 ### particles
 
