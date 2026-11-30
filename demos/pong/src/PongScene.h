@@ -50,10 +50,9 @@ class PongScene {
     };
 
     /**
-     * Apply a paddle command: one of paddleCommands, with whether its key is held now. A held
-     * key is ignored while the game is paused. A key that is not held stops its paddle, so a key
-     * let go while the menu is up does not leave its paddle moving. Outside coop mode the
-     * computer steers the right paddle, and its commands do nothing.
+     * Apply a paddle command: one of paddleCommands, with whether its key is held now. A key
+     * that is not held stops its paddle. Outside coop mode the computer steers the right paddle,
+     * and its commands do nothing.
      *
      * @return whether the name was a paddle command
      **/

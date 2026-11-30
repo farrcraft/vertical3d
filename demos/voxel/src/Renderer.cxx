@@ -8,7 +8,6 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/DeviceContext.h>
-#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/canvas/Canvas.h>
@@ -295,7 +294,7 @@ void Renderer::drawDebug(const v3d::ui::shell::StatisticsOverlay::Sample& statis
  **/
 std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::ui::shell::StatisticsOverlay::Sample& statistics,
     const v3d::ui::Immediate::Input& tools) {
-    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
         return begun.transform([](bool) {});
     }
     const v3d::render::realtime::canvas::Canvas& canvas = screen_->canvas();
@@ -314,16 +313,12 @@ std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::ui::shell::Sta
     if (debug_) {
         drawDebug(statistics, tools);
     }
-    shell_->draw(statistics);
-
     // the text goes in a second pass. The terrain pass is depth tested and sorted front to
     // back, and the text over it must be drawn in painter order with no depth test
     const boost::shared_ptr<v3d::render::realtime::frame::Pass> overlay = engine_.frame()->pass(overlayPass);
     overlay->keepColour();
     overlay->depth(false);
-    engine_.quads()->submit(canvas, overlay.get());
-
-    return engine_.renderFrame();
+    return shell_->end(overlay.get(), 0, statistics);
 }
 
 /**

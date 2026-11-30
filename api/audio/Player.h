@@ -93,6 +93,19 @@ class Player final {
     [[nodiscard]] std::expected<void, v3d::type::Failure> initialize();
 
     /**
+     * Start the player as a game does: register the sound loader with the app's manager, open
+     * the device, and load the clips the sound document names. A game plays on without sound
+     * when this fails, so the player stays usable whatever it returns.
+     *
+     * @param assets the app's manager, which the loader is registered with and the clips are
+     *        loaded through
+     * @param document the app's sound document, or null for none
+     * @return why no device opened, in which case no clip is loaded, or why the document did
+     *         not load
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> open(v3d::asset::Manager& assets, const boost::json::object* document);
+
+    /**
      * Stop every sound, let the clips go and close the device. An app calls this from its
      * release(), because the engine quits SDL once release() returns, and a player destroyed
      * after that while it holds a sound faults. The destructor calls it too, and it does nothing

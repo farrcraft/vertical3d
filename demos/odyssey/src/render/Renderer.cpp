@@ -11,13 +11,11 @@
 #include <api/grid/TileCoord.h>
 #include <api/grid/TileGrid.h>
 #include <api/log/Logger.h>
-#include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/shell/Shell.h>
 #include <api/ui/shell/Screen.h>
 #include <api/type/Failure.h>
 #include <api/window/Window.h>
-#include <api/render/realtime/renderer/Quad.h>
 #include <demos/odyssey/src/engine/Player.h>
 #include <demos/odyssey/src/engine/Unit.h>
 #include <demos/odyssey/src/tile/Map.h>
@@ -106,7 +104,7 @@ void Renderer::shutdown() {
 /**
  **/
 std::expected<void, v3d::type::Failure> Renderer::draw() {
-    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
         return begun.transform([](bool) {});
     }
 
@@ -114,13 +112,7 @@ std::expected<void, v3d::type::Failure> Renderer::draw() {
     drawWorld(topLeft);
     drawPlayer(topLeft);
 
-    shell_->draw();
-
-    const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass =
-        engine_.frame()->pass(v3d::render::realtime::WindowRenderer::colourPass);
-    engine_.quads()->submit(screen_->canvas(), pass.get());
-
-    return engine_.renderFrame();
+    return shell_->end();
 }
 
 /**

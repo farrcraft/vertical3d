@@ -98,6 +98,26 @@ BOOST_AUTO_TEST_CASE(shell_puts_up_the_menu_the_ui_names) {
 }
 
 /**
+ * The menu pauses the engine while it is up, and its own commands still run, so the command
+ * that opened it closes it again. A menu that only called the app's callback would leave the
+ * engine running behind it.
+ **/
+BOOST_AUTO_TEST_CASE(shell_the_menu_pauses_the_engine) {
+    TestEngine engine(game);
+    v3d::shell::Shell shell(&engine, { .menu = true, .statistics = "game::statistics" });
+    BOOST_REQUIRE(engine.initialize());
+    BOOST_REQUIRE(shell.start());
+
+    BOOST_TEST(engine.commands().invoke(press("ui", "showGameMenu")));
+    BOOST_TEST(engine.paused());
+    BOOST_TEST(engine.commands().runs("game::statistics"));
+    BOOST_TEST(engine.commands().runs("ui::quit"));
+    BOOST_TEST(engine.commands().invoke(press("ui", "showGameMenu")));
+    BOOST_TEST(!shell.menu()->visible());
+    BOOST_TEST(!engine.paused());
+}
+
+/**
  * The game theme goes beneath the ui document's own theme, so a game's theme that names no
  * style is drawn in the game theme's. An app can ask for nothing beneath its theme.
  **/

@@ -6,11 +6,13 @@
 #include "Controller.h"
 
 #include <api/engine/Engine.h>
+#include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/type/Failure.h>
 #include <api/ui/shell/GameMenu.h>
 
 #include <expected>
+#include <random>
 #include <string>
 
 #include "Tetrad.h"
@@ -28,10 +30,10 @@ Controller::Controller(const std::string& path) :
     });
 
     // a play command acts on a held key's repeats too, so a piece keeps sliding while its key
-    // is down. Play commands do nothing while the game is paused or over
+    // is down. Play commands do nothing once the game is over
     auto play = [this](const std::string& name, const v3d::event::Commands::Handler& action) {
         commands().add(name, [this, action](const v3d::event::Event& event) {
-            if (!scene_->paused() && !scene_->board()->over()) {
+            if (!scene_->board()->over()) {
                 action(event);
             }
         });
@@ -44,22 +46,23 @@ Controller::Controller(const std::string& path) :
         scene_->board()->dropTetrad(event.repeat());
     });
 
-    // what the menu's items send
+    // what the menu's items send, which run while the menu has the game paused
     commands().addPress("ui::newGame", [this]() {
         scene_->reset();
         shell_.menu()->toggle();
-    });
+    }, v3d::event::Commands::Paused::Runs);
 }
 
 std::expected<void, v3d::type::Failure> Controller::start() {
     window()->caption("Tetris!");
 
-    const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { scene_->pause(suspended); };
-    if (std::expected<void, v3d::type::Failure> started = shell_.start(pause); !started) {
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
         return started;
     }
 
-    scene_ = boost::make_shared<TetrisScene>(logger());
+    // each game draws its pieces from a seed of its own
+    std::random_device entropy;
+    scene_ = boost::make_shared<TetrisScene>(logger(), entropy());
     if (std::expected<void, v3d::type::Failure> loaded = scene_->load(assets()); !loaded) {
         return loaded;
     }
@@ -97,7 +100,7 @@ std::expected<void, v3d::type::Failure> Controller::render() {
 /**
  **/
 bool Controller::release() {
-    // the screen draws through the renderer, so it goes first
+    // the shell waits for the device, and the screen draws through the renderer, so it goes first
     shell_.release();
     if (renderer_) {
         // the device has to be idle before the window it presents to is destroyed

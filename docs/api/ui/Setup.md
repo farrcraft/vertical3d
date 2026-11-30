@@ -28,7 +28,7 @@ shell_->present(&engine_, options);   // or build a Screen directly, without the
 screen_ = shell_->screen();
 ```
 
-Each frame:
+Each frame, for an app that draws through a screen without the shell's `begin()` and `end()`:
 
 ```cpp
 if (!screen_->begin(shell_->ui().get())) {

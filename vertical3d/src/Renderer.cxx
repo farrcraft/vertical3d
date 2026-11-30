@@ -451,7 +451,7 @@ view::OverlayMetrics Renderer::overlay() const {
 /**
  **/
 std::expected<void, v3d::type::Failure> Renderer::draw() {
-    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
         return begun.transform([](bool) {});
     }
     // a change of scale changes the icon size, and the icons are drawn again at the new one

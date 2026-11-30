@@ -13,6 +13,7 @@ What the engine calls each frame, and which call a piece of work belongs in.
 3. **`simulate(step)`**, zero or more times: once for each whole fixed step the elapsed time
    covers. `step` is always `1/60` of a second. Before each one, the engine snapshots every
    component type the app registered with `interpolate<T>()`, as [ECS.md](../ECS.md) describes.
+   A paused game skips this step.
 4. **`render()`**, once.
 5. **Clear the input edges**, so the next frame starts with no presses or releases recorded.
 
@@ -26,6 +27,35 @@ routes it, and starts again. It does not tick, simulate or render. A minimised w
 nothing, so the game pauses there and resumes where it stopped, and the time spent minimised is
 not counted as a frame. The engine tracks the state from SDL's minimise, restore and maximise
 events, and from the window's flags when the loop starts. Sound keeps playing.
+
+### A paused game
+
+**The engine holds whether the game is paused.** `Engine::pause(true)` pauses it,
+`pause(false)` resumes it, and `paused()` says which. The shell's game menu pauses the game as it
+opens and resumes it as it closes, so a game that has the menu pauses by doing nothing.
+
+While the game is paused:
+
+- **The loop does not call `simulate()`.** It still polls events, ticks and renders, so a menu
+  animates over the game. The time spent paused is not simulated later, so the game resumes
+  where it stopped rather than catching up, and `alpha()` stays where it was.
+- **The command registry drops every command not registered to run while paused.** A command
+  runs while paused when it is registered with `event::Commands::Paused::Runs`. Every other
+  command is handled and does nothing, except a key's release, which still reaches its handler.
+  A key let go behind the menu therefore does not stay held in a handler that tracks both edges.
+- **`held()` reads a command that does not run while paused as not held.** A pan or a walk read
+  with `held()` in `simulate()` stops at once when the game resumes if its key was let go.
+- **What runs while paused:** the game menu's own commands and the shell's statistics command,
+  `ui::quit` and `ui::fullscreen`, and whatever the game registers with `Paused::Runs`. A game
+  registers the commands its menu's items send that way, such as a new game or a setting.
+
+A game keeps only the parts of a pause that are its own, in the callback it gives the shell's
+`start()`. It hands back the pointer it took for mouse look, and it pauses its sound: the engine
+does not depend on `audio`, so the game pauses its own buses. Input a game reads in `tick()`
+rather than through a command, such as the mouse wheel or mouse motion, checks `paused()`
+itself.
+
+Background: [ADR-0262](../../adr/engine/0262-loop-the-engine-holds-a-games-pause.md)
 
 ### tick and simulate
 

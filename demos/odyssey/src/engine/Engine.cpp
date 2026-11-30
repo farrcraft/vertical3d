@@ -13,7 +13,6 @@
 #include <api/grid/Pathfinding.h>
 #include <api/grid/TileCoord.h>
 #include <api/type/Failure.h>
-#include <api/ui/shell/GameMenu.h>
 #include <demos/odyssey/src/render/Renderer.h>
 #include <demos/odyssey/src/system/Movement.h>
 #include <demos/odyssey/src/tile/World.h>
@@ -41,11 +40,10 @@ Engine::Engine(const std::string& appPath) :
     shell_(this, { .menu = true, .statistics = "odyssey::toggleStatistics" }) {
     // the bindings name no state, so a command receives both the press and the release of its
     // key. Only the press moves the player, or every key would take two steps. A held key's
-    // repeats are not releases, so each repeat takes a step and holding a key walks. Nothing
-    // moves the player while the menu is up
+    // repeats are not releases, so each repeat takes a step and holding a key walks
     auto press = [this](const std::string& name, const std::function<void()>& action) {
-        commands().add(name, [this, action](const v3d::event::Event& event) {
-            if (!paused_ && event.state() != v3d::event::State::Released) {
+        commands().add(name, [action](const v3d::event::Event& event) {
+            if (event.state() != v3d::event::State::Released) {
                 action();
             }
         });
@@ -62,8 +60,7 @@ Engine::Engine(const std::string& appPath) :
 std::expected<void, v3d::type::Failure> Engine::start() {
     window()->caption("Odyssey");
 
-    const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { paused_ = suspended; };
-    if (std::expected<void, v3d::type::Failure> started = shell_.start(pause); !started) {
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
         return started;
     }
 
@@ -149,7 +146,7 @@ void Engine::step(int dx, int dy) {
 /**
  **/
 bool Engine::release() {
-    // the screen draws through the renderer, so it goes first
+    // the shell waits for the device, and the screen draws through the renderer, so it goes first
     shell_.release();
     if (renderer_) {
         // the device has to be idle before the window it presents to is destroyed
@@ -180,9 +177,6 @@ bool Engine::tick(unsigned int delta) {
 bool Engine::simulate(float step) {
     if (!v3d::engine::Engine::simulate(step)) {
         return false;
-    }
-    if (paused_) {
-        return true;
     }
     if (!movementSystem_->simulate(step)) {
         return false;

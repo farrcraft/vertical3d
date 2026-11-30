@@ -7,6 +7,7 @@
 
 #include <api/asset/Json.h>
 #include <api/asset/Manager.h>
+#include <api/audio/Loaders.h>
 #include <api/audio/kind/Sound.h>
 #include <api/event/kind/Sound.h>
 #include <api/log/Logger.h>
@@ -42,6 +43,17 @@ Player::Player(const boost::shared_ptr<v3d::log::Logger> & logger, const boost::
 
 Player::~Player() {
     shutdown();
+}
+
+std::expected<void, v3d::type::Failure> Player::open(v3d::asset::Manager& assets, const boost::json::object* document) {
+    registerLoaders(assets, logger_);
+    if (std::expected<void, v3d::type::Failure> opened = initialize(); !opened) {
+        return opened;
+    }
+    if (document == nullptr) {
+        return {};
+    }
+    return load(*document, assets);
 }
 
 void Player::shutdown() {

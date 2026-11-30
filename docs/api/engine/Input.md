@@ -201,6 +201,10 @@ config. A controls screen reads and changes them there:
   value does.
 - `addHeld(name)` registers a command that the app reads with `held()` rather than handling.
   Its event is handled and does nothing.
+- Each takes a last argument that says what the command does while the game is paused.
+  `Commands::Paused::Drops`, the default, drops it but for a release, and `held()` reads it as
+  not held. `Commands::Paused::Runs` runs it, as a menu's commands do.
+  [Loop.md](Loop.md#a-paused-game) has the rule.
 
 **Register in the constructor.** A test can then build the app without a window and check the
 bindings it ships with `Engine::unhandled(document)`. Every game's suite does this for its
@@ -214,7 +218,8 @@ bindings it ships with `Engine::unhandled(document)`. Every game's suite does th
 - A name registered twice is refused, and the first handler stays.
 - The engine registers `ui::quit`, which ends the loop once the app agrees (see
   [Lifecycle.md](Lifecycle.md#rules)), and `ui::fullscreen`, which switches
-  the window between full screen and a window. An app binds them and writes no handler.
+  the window between full screen and a window. An app binds them and writes no handler. Both
+  run while the game is paused.
 - An app's `shell::Shell` registers the pause menu's commands and the statistics command as it
   is built, in the app's constructor. See [Shell.md](Shell.md).
 
@@ -266,18 +271,21 @@ counting command edges, so it works for a binding that fires on press only, and 
 `engine::IsometricController` moves a `type::camera::Isometric` the app owns, from commands:
 
 ```cpp
-// in start()
-controller_ = std::make_unique<v3d::engine::IsometricController>(&orbit_, *this);
+// in the app's constructor, with the controller a member declared after the orbit
+AppEngine::AppEngine(const std::string& path) :
+    v3d::engine::Engine(path),
+    controller_(&orbit_, *this) {
+}
 
-// in tick(), from what the mouse did this frame
-controller_->wheel(mouse()->wheel());
-controller_->cursor(mouse()->position(), viewport, ui->capturing());
+// in tick(), from what the mouse did this frame. The wheel is not a command, so the pause is
+// checked here
+if (!paused()) {
+    controller_.wheel(mouse()->wheel());
+}
+controller_.cursor(mouse()->position(), viewport, ui->capturing());
 
 // in simulate(step)
-controller_->simulate(step);
-
-// in release()
-controller_.reset();
+controller_.simulate(step);
 ```
 
 - **Bind the keys in the binding document**, to `camera::rotate_left`, `camera::rotate_right`,
@@ -291,11 +299,11 @@ controller_.reset();
   speeds are in `IsometricController::Speeds`: world units a second for a pan, and orthographic
   half height a second for a zoom. A pan follows the view's own axes, so up stays up on screen
   after a rotate.
-- **It answers every rotate command that reaches the dispatcher.** A key the app consumes in
-  `onEvent()` or with `consume()` makes no command, and so does not turn the camera. An app that
-  instead drops commands in its own handlers, because its ui has focus or because of the state
-  it is in, cannot use the controller. It calls `rotate()`, `pan()` and `zoomBy()` from those
-  handlers.
+- **It registers its commands in the app's registry as it is built**, the rotates with handlers
+  and the pans and zooms as held. It is built in the app's constructor, so the engine finds them
+  handled when it reads the bindings. A command something registered first is left as it is.
+  A paused game therefore neither turns, pans nor zooms its camera. A key the app consumes in
+  `onEvent()` or with `consume()` makes no command, and so does not turn the camera either.
 - **The wheel zooms a step a notch.** `wheel(notches)` zooms by `Speeds::notch` of half height a
   notch, inside the orbit's clamps. A notch away from the player zooms in. A negative
   `Speeds::notch` turns the wheel round, for a player who prefers it the other way. A notch is not
@@ -306,7 +314,7 @@ controller_.reset();
   forward. `cursor(at, viewport, overUi)` tells the controller where the cursor is. A cursor outside
   the window, or over the ui, pans nothing. A key held toward the same edge pans at one speed, not
   two. `edgePan(0)` turns it off again, for a player who has turned it off.
-- Destroying the controller disconnects it from the dispatcher.
+- Destroying the controller removes the commands it registered.
 
 ### Mouse look
 

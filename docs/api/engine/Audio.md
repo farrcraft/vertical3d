@@ -6,21 +6,22 @@ optional backend.
 ## Audio
 
 `api/audio` plays sound through SDL3_mixer. The engine does not create an audio player or link
-the library, so an app that plays sound does three things in `start()`:
+the library, so an app that plays sound builds one in `start()` and opens it:
 
 ```cpp
 // link v3d::audio, then:
 sound_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
-v3d::audio::registerLoaders(*assets(), logger());      // the .wav loader
-if (const auto opened = sound_->initialize(); !opened) {  // open the audio device
+if (const auto opened = sound_->open(*assets(), document(v3d::audio::Player::DOCUMENT)); !opened) {
     logger()->get()->warn("{}, so the game is silent", opened.error().describe());
 }
-if (const boost::json::object* sounds = document(v3d::audio::Player::DOCUMENT)) {
-    if (const auto loaded = sound_->load(*sounds, *assets()); !loaded) {
-        logger()->get()->warn("{}", loaded.error().describe());
-    }
-}
 ```
+
+- **`open(assets, document)` starts the player as a game does.** It registers the `.wav` loader
+  with the manager, opens the device, and loads the clips the sound document names. The document
+  may be null. It returns why no device opened, and then loads nothing, or why the document did
+  not load. The player stays usable either way, so a game plays on silent.
+- `registerLoaders()`, `initialize()` and `load()` are the three steps on their own, for an app
+  that takes them at different times or loads its clips another way.
 
 The sound document lists clips by id:
 

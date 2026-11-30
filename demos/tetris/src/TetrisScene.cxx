@@ -9,10 +9,11 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 
+#include <cstdint>
 #include <expected>
 
-TetrisScene::TetrisScene(const boost::shared_ptr<v3d::log::Logger>& logger) :
-    board_(logger), paused_(false), debug_(false) {
+TetrisScene::TetrisScene(const boost::shared_ptr<v3d::log::Logger>& logger, uint64_t seed) :
+    board_(logger, seed), debug_(false) {
 }
 
 std::expected<void, v3d::type::Failure> TetrisScene::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
@@ -28,26 +29,14 @@ GameBoard * TetrisScene::board() {
 
 void TetrisScene::reset() {
     board_.reset();
-    paused_ = false;
 }
 
 void TetrisScene::tick(float step) {
-    if (paused_) {
-        return;
-    }
     board_.update(step);
 }
 
 unsigned int TetrisScene::score() const {
     return board_.score();
-}
-
-bool TetrisScene::paused() const {
-    return paused_;
-}
-
-void TetrisScene::pause(bool paused) {
-    paused_ = paused;
 }
 
 bool TetrisScene::debug() const {

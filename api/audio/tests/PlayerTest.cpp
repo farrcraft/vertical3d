@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/asset/Manager.h>
 #include <api/audio/AudioClip.h>
 #include <api/audio/Player.h>
 #include <api/audio/Events.h>
@@ -361,6 +362,38 @@ BOOST_AUTO_TEST_CASE(audio_engine_bus_level_is_kept_without_a_device_test) {
     std::ignore = sound->initialize();
     sound->shutdown();
     BOOST_CHECK_EQUAL(sound->busGain("music"), 0.5F);
+}
+
+/**
+ * open() registers the sound loader with the manager, opens the device, and loads the clips the
+ * document names through the manager. Without open() the manager has no loader for a wav, and
+ * the clip does not load.
+ **/
+BOOST_FIXTURE_TEST_CASE(audio_engine_open_starts_the_player_as_a_game_does_test, DummyDevice) {
+    v3dtest::writeWav("opened.wav");
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    v3d::asset::Manager assets("", logger);
+    const boost::json::object document = config(R"({"sounds": [{"clip_id": "opened", "file": "opened.wav"}]})");
+
+    auto sound = engine();
+    BOOST_REQUIRE(sound->open(assets, &document).has_value());
+    BOOST_TEST(sound->has("opened"));
+    BOOST_CHECK(sound->play("opened", bed("ambience", 1.0F)) != v3d::audio::Voice::None);
+}
+
+/**
+ * A game with no sound document still gets a device, and a document that does not load says
+ * why.
+ **/
+BOOST_FIXTURE_TEST_CASE(audio_engine_open_says_why_a_document_did_not_load_test, DummyDevice) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    v3d::asset::Manager assets("", logger);
+    const boost::json::object missing = config(R"({"sounds": [{"clip_id": "gone", "file": "no-such-file.wav"}]})");
+
+    BOOST_TEST(engine()->open(assets, nullptr).has_value());
+    const std::expected<void, v3d::type::Failure> opened = engine()->open(assets, &missing);
+    BOOST_REQUIRE(!opened.has_value());
+    BOOST_TEST(opened.error().reason.find("no-such-file.wav") != std::string::npos);
 }
 
 /**

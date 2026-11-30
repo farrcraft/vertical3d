@@ -11,7 +11,7 @@ the best example of.
 | [Pong](#pong) | The shell's menu and statistics overlay, commands read while their key is held, rebinding a key, a canvas coordinate space, drawing between steps, and sound |
 | [Tetris](#tetris) | The smallest complete game: an app command on the menu, a text asset, and textures loaded by name |
 | [Voxel](#voxel) | `tick()` beside `simulate()`, mouse look, an app's own pipeline and shaders, timing a frame, and the immediate-mode ui |
-| [Odyssey](#odyssey) | `api/grid`, regions loaded on a worker thread, an app's own document kind, an `ecs::System`, and the shell over an app that pauses itself |
+| [Odyssey](#odyssey) | `api/grid`, regions loaded on a worker thread, an app's own document kind, an `ecs::System`, and a game the engine pauses with nothing of its own |
 | [Diorama](#diorama) | A lit scene of glTF models with a shadow map, the isometric camera controller, and a voice placed in the world |
 
 The editor in `vertical3d/` has its own document, [editor/](editor/README.md). The offline renderer
@@ -171,7 +171,9 @@ Falling tetrads on a board. Sources are in `demos/tetris/src/`.
 | F1 | `ui::fullscreen` | Switch between full screen and a window |
 
 A rotation that does not fit tries the same rotation shifted 1 and then 2 columns either way
-before giving up. Play commands are ignored while the game is paused or over.
+before giving up. Play commands are ignored once the game is over, and the engine drops them
+while the game is paused. Each game draws its pieces from a seed of its own, through a
+`type::Random` the board holds.
 
 **Data files** (`demos/tetris/data/`):
 
@@ -335,10 +337,10 @@ remembered ones that are out of sight.
 - **`ecs::System`.** `system::Movement` derives from `v3d::ecs::System` and advances each
   entity's `Path` component in `simulate()`. The player's tile is a `grid::TileCoord` component.
   See [api/ECS.md](api/ECS.md).
-- **The shell over a game that pauses itself.** odyssey holds a `shell::Shell` with the menu
-  and a statistics command, and its renderer draws the world into the shell's screen before the
-  menu and the overlay. The menu's suspend callback sets the engine's own pause flag, which the
-  commands and `simulate()` read. See [api/engine/Shell.md](api/engine/Shell.md).
+- **A game the engine pauses.** odyssey holds a `shell::Shell` with the menu and a statistics
+  command, and its renderer draws the world between the shell's `begin()` and `end()`. It gives
+  the menu no callback: the engine pauses its commands and its `simulate()` while the menu is
+  up. See [api/engine/Loop.md](api/engine/Loop.md#a-paused-game).
 
 ## Diorama
 
@@ -361,13 +363,10 @@ is no game. Sources are in `demos/diorama/src/`.
 | Q, E | `camera::rotate_left`, `camera::rotate_right` | Turn the view a quarter turn |
 | R, F | `camera::zoom_in`, `camera::zoom_out` | Zoom while held |
 | Mouse wheel | (no binding) | Zoom a step a notch |
-| Escape | `ui::showGameMenu` | Show or hide the menu (Resume, Quit), which pauses the sun and the pan and zoom |
+| Escape | `ui::showGameMenu` | Show or hide the menu (Resume, Quit), which pauses the sun and the camera |
 | Up, Down, Return | `ui::menuPrevious`, `ui::menuNext`, `ui::selectMenu` | Navigate the menu |
 | F3 | `diorama::toggleStatistics` | Show or hide the frame statistics |
 | F1 | `ui::fullscreen` | Switch between full screen and a window |
-
-Q and E still turn the view while the menu is up, because the camera controller answers every
-rotate command that reaches the dispatcher.
 
 **Data files** (`demos/diorama/data/`):
 
@@ -401,10 +400,12 @@ node demos/diorama/assets/make_sounds.ts
   out of the fit. Each frame builds the light's matrix from where the sun is with
   `lighting::shadowLight()`, so the shadows turn with it.
 - **The isometric camera controller.** `engine::IsometricController` drives a
-  `type::camera::Isometric` from the camera commands and the wheel. The camera commands have no
-  handler of their own, so each is registered with `addHeld()`, which the bindings check needs.
-  See [api/engine/Input.md](api/engine/Input.md#driving-an-isometric-camera).
+  `type::camera::Isometric` from the camera commands and the wheel. The controller is a member
+  built in the diorama's constructor, and registers the camera commands as it is built, which
+  the bindings check needs. The wheel is not a command, so `tick()` reads it only while the game
+  is not paused. See [api/engine/Input.md](api/engine/Input.md#driving-an-isometric-camera).
 - **A voice placed in the world.** The well's clip loops at the water, through `audio::Play`'s
-  `position`. `tick()` sets the listener from the camera's profile, so the well moves between the
-  ears as the view turns. `release()` calls `audio::Player::shutdown()`. See
+  `position`. `start()` opens the player with `audio::Player::open()`. `tick()` sets the
+  listener from the camera's profile, so the well moves between the ears as the view turns.
+  `release()` calls `audio::Player::shutdown()`. See
   [api/engine/Audio.md](api/engine/Audio.md).

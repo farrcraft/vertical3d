@@ -18,16 +18,16 @@ namespace v3d::event {
 
 /**
  **/
-bool Commands::add(const std::string& name, const Handler& handler) {
+bool Commands::add(const std::string& name, const Handler& handler, Paused paused) {
     if (name.empty() || !handler) {
         return false;
     }
-    return handlers_.emplace(name, handler).second;
+    return handlers_.emplace(name, Entry{ .handler = handler, .paused = paused }).second;
 }
 
 /**
  **/
-bool Commands::addPress(const std::string& name, const PressHandler& handler) {
+bool Commands::addPress(const std::string& name, const PressHandler& handler, Paused paused) {
     if (!handler) {
         return false;
     }
@@ -36,13 +36,13 @@ bool Commands::addPress(const std::string& name, const PressHandler& handler) {
         if (event.state() != State::Released && !event.repeat()) {
             handler();
         }
-    });
+    }, paused);
 }
 
 /**
  **/
-bool Commands::addHeld(const std::string& name) {
-    return add(name, [](const Event&) { });
+bool Commands::addHeld(const std::string& name, Paused paused) {
+    return add(name, [](const Event&) { }, paused);
 }
 
 /**
@@ -60,12 +60,34 @@ bool Commands::has(const std::string& name) const {
 /**
  **/
 bool Commands::invoke(const Event& event) const {
-    const std::map<std::string, Handler>::const_iterator entry = handlers_.find(event.str());
+    const std::map<std::string, Entry>::const_iterator entry = handlers_.find(event.str());
     if (entry == handlers_.end()) {
         return false;
     }
-    entry->second(event);
+    if (paused_ && entry->second.paused == Paused::Drops && event.state() != State::Released) {
+        return true;
+    }
+    entry->second.handler(event);
     return true;
+}
+
+/**
+ **/
+void Commands::pause(bool paused) noexcept {
+    paused_ = paused;
+}
+
+/**
+ **/
+bool Commands::paused() const noexcept {
+    return paused_;
+}
+
+/**
+ **/
+bool Commands::runs(const std::string& name) const {
+    const std::map<std::string, Entry>::const_iterator entry = handlers_.find(name);
+    return entry != handlers_.end() && (!paused_ || entry->second.paused == Paused::Runs);
 }
 
 /**
@@ -73,7 +95,7 @@ bool Commands::invoke(const Event& event) const {
 std::vector<std::string> Commands::names() const {
     std::vector<std::string> names;
     names.reserve(handlers_.size());
-    for (const std::pair<const std::string, Handler>& entry : handlers_) {
+    for (const std::pair<const std::string, Entry>& entry : handlers_) {
         names.push_back(entry.first);
     }
     return names;

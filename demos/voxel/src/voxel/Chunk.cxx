@@ -8,8 +8,9 @@
 #include <demos/voxel/src/engine/MortonCode.h>
 
 #include "TerrainMap.h"
+#include "Voxel.h"
 
-Chunk::Chunk(TerrainMap * terrain, glm::ivec3 chunkPosition, unsigned int ceiling) :
+Chunk::Chunk(TerrainMap * terrain, glm::ivec3 chunkPosition, unsigned int ceiling, Voxel::BlockType type) :
     position_(chunkPosition),
     dirty_(false),
     empty_(false),
@@ -19,9 +20,6 @@ Chunk::Chunk(TerrainMap * terrain, glm::ivec3 chunkPosition, unsigned int ceilin
     unsigned int hash = 0;
     chunkPosition *= size_;
     unsigned int allocated = 0;
-
-    // pick a random block type for this chunk. valid solid block type numbers are [1-16].
-    Voxel::BlockType chunkBlockType = static_cast<Voxel::BlockType>(rand() % 16 + 1); //  NOLINT
 
     for (unsigned int x = 0; x < size_; x++) {
         const float posX = static_cast<float>(x + chunkPosition.x);
@@ -42,7 +40,7 @@ Chunk::Chunk(TerrainMap * terrain, glm::ivec3 chunkPosition, unsigned int ceilin
                     const glm::vec3 position(posX, posY, posZ);
                     // Voxel::BlockType type = Voxel::BLOCK_TYPE_DIRT;
 
-                    const boost::shared_ptr<Voxel> voxel(new Voxel(chunkBlockType, position));
+                    const boost::shared_ptr<Voxel> voxel(new Voxel(type, position));
                     blocks_[hash] = voxel;
                     allocated++;
                 }

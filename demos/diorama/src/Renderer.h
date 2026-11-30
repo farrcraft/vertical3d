@@ -95,8 +95,8 @@ class Renderer final {
     const v3d::type::camera::Camera& camera() const noexcept;
 
     /**
-     * Release the scene and the models, and wait for everything in flight, before the window
-     * the device draws to goes away.
+     * Release the scene, the models and the window renderer, before the window the device draws
+     * to goes away. Called after the shell's release(), which waits for every frame in flight.
      **/
     void shutdown();
 

@@ -65,7 +65,7 @@ std::expected<void, v3d::type::Failure> PongRenderer::draw(float alpha) {
         return {};
     }
 
-    if (const std::expected<bool, v3d::type::Failure> begun = screen->begin(shell_->ui().get()); !begun || !*begun) {
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
         return begun.transform([](bool) {});
     }
     const v3d::render::realtime::canvas::Canvas& ui = screen->canvas();
@@ -78,15 +78,12 @@ std::expected<void, v3d::type::Failure> PongRenderer::draw(float alpha) {
     drawBall(alpha);
     drawScores();
 
-    shell_->draw();
-
     // the screen's canvas is a layer of its own, in front of the court
     const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass =
         engine_.frame()->pass(v3d::render::realtime::WindowRenderer::colourPass);
     engine_.quads()->submit(court_, pass.get(), 0);
-    engine_.quads()->submit(ui, pass.get(), 1);
 
-    return engine_.renderFrame();
+    return shell_->end(pass.get(), 1, shell_->sample());
 }
 
 /**

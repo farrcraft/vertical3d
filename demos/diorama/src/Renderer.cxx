@@ -17,7 +17,6 @@
 #include <api/font/text/style/Effect.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/DeviceContext.h>
-#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/lighting/LitScene.h>
@@ -26,7 +25,6 @@
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/component/Mesh.h>
-#include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/lighting/Shadow.h>
 #include <api/render/realtime/canvas/World.h>
 #include <api/render/realtime/renderer/World.h>
@@ -180,7 +178,7 @@ std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::type::camera::
         refused->reason += ", so the sign's text could not be drawn";
         return std::unexpected(std::move(*refused));
     }
-    if (const std::expected<bool, v3d::type::Failure> begun = screen_->begin(shell_->ui().get()); !begun || !*begun) {
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
         return begun.transform([](bool) {});
     }
     if (screen_->resized()) {
@@ -205,10 +203,7 @@ std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::type::camera::
     v3d::render::realtime::frame::Pass* lit = scene_->draw(frame.get(), colour.get(), registry, *meshes_, shot);
     drawSign(lit);
 
-    shell_->draw();
-    engine_.quads()->submit(screen_->canvas(), colour.get());
-
-    return engine_.renderFrame();
+    return shell_->end(colour.get(), 0, shell_->sample());
 }
 
 /**
@@ -243,12 +238,8 @@ const v3d::type::camera::Camera& Renderer::camera() const noexcept {
 /**
  **/
 void Renderer::shutdown() {
-    // the scene's targets and the models' buffers may still be read by a frame in flight, so
-    // the device finishes every frame before they are released
-    const boost::shared_ptr<v3d::render::realtime::DeviceContext> context = engine_.context();
-    if (context) {
-        context->ring()->waitIdleNoThrow();
-    }
+    // the shell has waited for the device to finish every frame, so the scene's targets and the
+    // models' buffers are released at once
     scene_.reset();
     signs_.reset();
     signText_.reset();

@@ -71,7 +71,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | done |
 | [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | done |
 | [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | done |
-| [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | open |
+| [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | done |
 | [23](#step-23--the-apis-edges) | The api's edges | `api/asset`, `api/image`, `api/event`, `api/interchange`, `api/window` | A4, A6, A11 to A13 | open |
 | [24](#step-24--one-text-stack) | One text stack | `api/font` | A10 | done |
 | [25](#step-25--the-documents) | The documents | `docs`, `imagetool`, `scripts` | X7, A14 | open |
@@ -1273,6 +1273,38 @@ output cases pass unchanged, and every test scene still reads into its committed
 * **A3.** One end of a frame and one release, in the shell, so the order lives once.
 * **A8 and A9.** tetris and voxel take a `type::Random`. The audio player is started and stopped
   in one place.
+
+**State: done.** `event::Commands` holds the pause. Each registration says what it does while
+paused, `Paused::Drops` by default or `Paused::Runs`, and a paused registry drops the first kind
+but for a release. `Engine::pause()` sets it, the loop neither simulates nor accumulates time
+while paused, and `held()` reads a dropped command as not held. The shell's menu pauses the
+engine before it calls a game's callback, and its commands, the statistics command, `ui::quit`
+and `ui::fullscreen` run while paused. The five demos drop their own pause. pong's and tetris's
+menu items run while paused. voxel keeps the pointer in its callback and checks `paused()` for
+mouse look, and diorama checks it for the wheel. voxel's `GameState`, which held only the
+pause, is removed. No demo pauses a bus. pong's sounds come only from play, and the diorama's
+well plays on behind its menu.
+
+`IsometricController` registers its rotates and its held pans and zooms in the registry as it
+is built, and removes them as it is destroyed. The diorama builds it in its constructor, so a
+rotate no longer turns the camera behind the menu.
+
+`Shell::begin()` and `Shell::end()` open and close each demo's frame. `end()` draws the ui,
+submits the canvas to the pass the renderer names or to the colour pass, and renders the frame.
+`Shell::release()` waits for the device first, so diorama no longer reaches the Vulkan ring to
+wait before releasing. The editor opens its frame with `begin()` and keeps its own end, since
+it draws over the ui and renders more than one window.
+
+tetris's board and voxel's world take a seed and draw from a `type::Random`, and each game seeds
+it from `std::random_device`. A voxel chunk is given its block type, and voxel's `main` is the
+same as every other game's. `audio::Player::open()` registers the loader, opens the device and
+loads the sound document, and pong and diorama call it. Stopping was already one call,
+`shutdown()`.
+
+Loop.md gains a section that states the pause, and Input.md, Shell.md, Audio.md and Demos.md
+follow it. The new cases are in the event, engine, shell, audio, tetris and voxel suites. pong's
+cases of its own pause are removed, and the one that steered a paused scene keeps its checks
+without the pause.
 
 ### Step 23 — The api's edges
 

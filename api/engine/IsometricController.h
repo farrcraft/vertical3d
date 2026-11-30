@@ -5,18 +5,17 @@
 
 #pragma once
 
-#include <api/event/Event.h>
+#include <api/event/Commands.h>
 #include <api/type/camera/Isometric.h>
 
 #include <functional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "IsometricCommands.h"
 #include "IsometricSpeeds.h"
 
-#include <boost/shared_ptr.hpp>
-
-#include <entt/entt.hpp>
 #include <glm/vec2.hpp>
 
 namespace v3d::engine {
@@ -28,7 +27,9 @@ class Engine;
  * a speed while a command is held.
  *
  * It reads commands rather than keys. The keys are bound to the commands in the app's binding
- * document, as every other command is, so a player can rebind them from settings.
+ * document, as every other command is, so a player can rebind them from settings. The
+ * controller registers its commands in the app's command registry as it is built, and removes
+ * them as it is destroyed. A paused game therefore neither turns nor pans its camera.
  *
  * - A rotate command turns the orbit one step when it is pressed. A repeat of a held key does
  *   not, so holding the key does not spin the camera.
@@ -43,8 +44,8 @@ class Engine;
  *   where the cursor is through cursor(), and simulate() pans at the same speed a held pan
  *   command does.
  *
- * The listener is disconnected when the controller is destroyed, so one released in release()
- * leaves nothing on the dispatcher.
+ * An app builds the controller in its constructor, so that its commands are registered before
+ * the engine reads the bindings that send them.
  **/
 class IsometricController final {
  public:
@@ -58,26 +59,34 @@ class IsometricController final {
 
     /**
      * @param orbit the orbit to drive. The app owns it, and it outlives this
-     * @param dispatcher where the rotate commands arrive
+     * @param registry where the controller registers its commands, which outlives this. A
+     *        command already registered there is left as it is
      * @param held asked each simulate() step whether a pan or zoom command is held
      * @param commands the command each move answers to
      * @param speeds how fast a held command moves the orbit, and how far a wheel notch zooms
      **/
-    IsometricController(type::camera::Isometric* orbit, const boost::shared_ptr<entt::dispatcher>& dispatcher, Held held,
+    IsometricController(type::camera::Isometric* orbit, event::Commands* registry, Held held,
         const Commands& commands = Commands(), const Speeds& speeds = Speeds());
 
     /**
      * @param orbit the orbit to drive. The app owns it, and it outlives this
-     * @param engine the engine whose dispatcher and held() the controller reads, which outlives
-     *        this
+     * @param engine the engine whose commands() the controller registers in and whose held() it
+     *        reads, which outlives this
      * @param commands the command each move answers to
      * @param speeds how fast a held command moves the orbit, and how far a wheel notch zooms
      **/
-    IsometricController(type::camera::Isometric* orbit, const Engine& engine, const Commands& commands = Commands(),
+    IsometricController(type::camera::Isometric* orbit, Engine& engine, const Commands& commands = Commands(),
         const Speeds& speeds = Speeds());
+
+    /**
+     * Removes the commands this controller registered.
+     **/
+    ~IsometricController();
 
     IsometricController(const IsometricController&) = delete;
     IsometricController& operator=(const IsometricController&) = delete;
+    IsometricController(IsometricController&&) = delete;
+    IsometricController& operator=(IsometricController&&) = delete;
 
     /**
      * Pan and zoom by whatever is held, for one simulation step.
@@ -112,12 +121,12 @@ class IsometricController final {
      **/
     void cursor(const glm::vec2& at, const glm::vec2& viewport, bool overUi) noexcept;
 
-    /**
-     * Turn the orbit for a rotate command. Connected to the dispatcher by the constructor.
-     **/
-    void receive(const event::Event& event);
-
  private:
+    /**
+     * Register a command, and remember it to remove, unless something registered it first.
+     **/
+    void own(bool registered, const std::string& name);
+
     /**
      * Which way the cursor pans the view, from where it sits against the window's edges: -1, 0
      * or 1 along right() and forward(). Zero both ways when edge pan is off, the cursor is over
@@ -133,8 +142,8 @@ class IsometricController final {
     glm::vec2 cursor_{-1.0F};  /**< where the cursor was last, off the window until told **/
     glm::vec2 viewport_{0.0F};
     bool overUi_ = false;
-    /**< disconnects when the controller goes **/
-    entt::scoped_connection listening_;
+    event::Commands* registry_;
+    std::vector<std::string> registered_;  /**< what the destructor removes **/
 };
 
 };  // namespace v3d::engine

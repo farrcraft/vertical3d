@@ -167,6 +167,24 @@ class Engine {
     bool quitting() const noexcept;
 
     /**
+     * Pause the game, or resume it. The shell's menu pauses the game as it opens and resumes it
+     * as it closes.
+     *
+     * While the game is paused, the loop still calls tick() and render() but not simulate(), and
+     * the paused time is not simulated later. The command registry drops every command not
+     * registered with Commands::Paused::Runs, except a key's release, and held() reads such a
+     * command as not held. A game keeps only what is its own: handing back the pointer, pausing
+     * its sound, and checking paused() for input it reads in tick() rather than through a
+     * command, such as the mouse wheel.
+     **/
+    void pause(bool paused) noexcept;
+
+    /**
+     * @return whether the game is paused
+     **/
+    bool paused() const noexcept;
+
+    /**
      * Name the app, before initialize(). run<T> does this. An engine with an identity reads
      * the player's settings as it starts, and saves the player's key bindings in them.
      **/
@@ -250,7 +268,8 @@ class Engine {
     const v3d::input::MouseState* mouse() const;
 
     /**
-     * Whether a command is held: whether any key bound to it is down now.
+     * Whether a command is held: whether any key bound to it is down now. While the game is
+     * paused, a command that does not run while paused is not held.
      *
      * Reads the keyboard's current state, not the edges the command was sent on. The result
      * is the same for a binding that fires only on press. It follows a rebind, and it ends
@@ -282,7 +301,8 @@ class Engine {
      * An app registers its commands in its constructor, including the ones it reads with
      * held(), so that a test can build the app without a window and check its bindings. A
      * handler runs only once the loop has started, so it may use what start() builds. The
-     * engine registers "ui::quit" and "ui::fullscreen" itself.
+     * engine registers "ui::quit" and "ui::fullscreen" itself, and both run while the game is
+     * paused.
      **/
     v3d::event::Commands& commands() noexcept;
     const v3d::event::Commands& commands() const noexcept;

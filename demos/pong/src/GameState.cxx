@@ -5,16 +5,8 @@
 
 #include "GameState.h"
 
-GameState::GameState() : ballSize_(DEFAULT_BALL_SIZE), coop_(true), paused_(false), maxScore_(DEFAULT_MAX_SCORE) {
+GameState::GameState() : ballSize_(DEFAULT_BALL_SIZE), coop_(true), maxScore_(DEFAULT_MAX_SCORE) {
     reset();
-}
-
-void GameState::pause(bool state) {
-    paused_ = state;
-}
-
-bool GameState::paused() const {
-    return paused_;
 }
 
 void GameState::reset() {

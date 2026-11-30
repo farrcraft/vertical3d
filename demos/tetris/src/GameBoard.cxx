@@ -13,21 +13,18 @@
 #include "Piece.h"
 #include "Tetrad.h"
 
-#include <cstdlib>
-#include <ctime>
+#include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <sstream>
 #include <string>
 #include <vector>
 
-GameBoard::GameBoard(const boost::shared_ptr<v3d::log::Logger>& logger) :
+GameBoard::GameBoard(const boost::shared_ptr<v3d::log::Logger>& logger, uint64_t seed) :
                         rows_(boardRows), cols_(boardColumns), fallRate_(fallRate),
                         fastFallMultiplier_(8), fastFall_(false), nextMove_(fallRate),
-                        debug_(false), score_(0), over_(false), logger_(logger) {
+                        debug_(false), score_(0), over_(false), logger_(logger), random_(seed) {
     reset();
-
-    // random seed
-    srand((unsigned)time(0));  // NOLINT
 }
 
 std::expected<void, v3d::type::Failure> GameBoard::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
@@ -186,12 +183,11 @@ bool GameBoard::fits(const Tetrad & tetrad, const glm::ivec2 & cell) const {
 
 Tetrad GameBoard::randomTetrad() {
     // pick a shape
-    const size_t shapeCount = shapes_.size();
-    size_t num = rand() % shapeCount;  // NOLINT
+    const size_t num = random_.below(static_cast<uint32_t>(shapes_.size()));
 
     Tetrad piece(shapes_[num]);
     // and an initial rotation
-    unsigned int rot = rand() % 4;  // NOLINT
+    const unsigned int rot = random_.below(4);
     for (unsigned int i = 0; i < rot; i++) {
         piece.rotate(Tetrad::CLOCKWISE);
     }

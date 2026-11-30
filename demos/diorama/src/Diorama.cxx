@@ -5,7 +5,6 @@
 
 #include "Diorama.h"
 
-#include <api/audio/Loaders.h>
 #include <api/audio/Play.h>
 #include <api/audio/Player.h>
 #include <api/engine/Engine.h>
@@ -15,7 +14,6 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Isometric.h>
 #include <api/type/camera/Profile.h>
-#include <api/ui/shell/GameMenu.h>
 #include <api/window/Window.h>
 #include <demos/diorama/src/Layout.h>
 #include <demos/diorama/src/Renderer.h>
@@ -33,14 +31,7 @@ namespace diorama {
  **/
 Diorama::Diorama(const std::string& appPath) :
     v3d::engine::Engine(appPath),
-    shell_(this, { .menu = true, .statistics = "diorama::toggleStatistics" }) {
-    // the pans and zooms are read while held, and the rotates reach the controller through the
-    // dispatcher, so each is registered with no handler of its own
-    const v3d::engine::IsometricController::Commands camera;
-    for (const std::string& command : { camera.rotateLeft, camera.rotateRight, camera.panUp, camera.panDown,
-        camera.panLeft, camera.panRight, camera.zoomIn, camera.zoomOut }) {
-        commands().addHeld(command);
-    }
+    shell_(this, { .menu = true, .statistics = "diorama::toggleStatistics" }), controller_(&orbit_, *this) {
 }
 
 /**
@@ -48,26 +39,18 @@ Diorama::Diorama(const std::string& appPath) :
 std::expected<void, v3d::type::Failure> Diorama::start() {
     window()->caption("Diorama");
 
+    // a player that did not open stays silent, and the diorama runs without sound
     sound_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
-    v3d::audio::registerLoaders(*assets(), logger());
-    // a player with no device stays silent, and the diorama runs without sound
-    if (const std::expected<void, v3d::type::Failure> opened = sound_->initialize(); !opened) {
+    if (const std::expected<void, v3d::type::Failure> opened = sound_->open(*assets(), document(v3d::audio::Player::DOCUMENT)); !opened) {
         logger()->get()->warn("{}, so the diorama is silent", opened.error().describe());
     }
-    if (const boost::json::object* sounds = document(v3d::audio::Player::DOCUMENT)) {
-        if (const std::expected<void, v3d::type::Failure> loaded = sound_->load(*sounds, *assets()); !loaded) {
-            logger()->get()->warn("{}", loaded.error().describe());
-        }
-    }
 
-    const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { paused_ = suspended; };
-    if (std::expected<void, v3d::type::Failure> started = shell_.start(pause); !started) {
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
         return started;
     }
 
     orbit_.start(v3d::type::camera::Isometric::DIAGONAL_START);
     orbit_.zoom(START_ZOOM);
-    controller_ = boost::make_shared<v3d::engine::IsometricController>(&orbit_, *this);
 
     renderer_ = boost::make_shared<Renderer>(logger(), &shell_);
     if (std::expected<void, v3d::type::Failure> started = renderer_->start(window(), assets()); !started) {
@@ -95,9 +78,10 @@ bool Diorama::tick(unsigned int delta) {
     if (!v3d::engine::Engine::tick(delta)) {
         return false;
     }
+    // the wheel is read here rather than through a command, so the pause is checked here
     const v3d::input::MouseState* pointer = mouse();
-    if (pointer != nullptr && !paused_) {
-        controller_->wheel(pointer->wheel());
+    if (pointer != nullptr && !paused()) {
+        controller_.wheel(pointer->wheel());
     }
     // the camera of the last frame drawn, which is at most a frame behind
     const v3d::type::camera::Profile& view = renderer_->camera().profile();
@@ -111,10 +95,7 @@ bool Diorama::simulate(float step) {
     if (!v3d::engine::Engine::simulate(step)) {
         return false;
     }
-    if (paused_) {
-        return true;
-    }
-    controller_->simulate(step);
+    controller_.simulate(step);
     time_ += step;
     if (time_ >= DAY) {
         time_ -= DAY;
@@ -131,13 +112,12 @@ std::expected<void, v3d::type::Failure> Diorama::render() {
 /**
  **/
 bool Diorama::release() {
-    controller_.reset();
     if (sound_) {
         // the engine quits SDL as soon as release() returns, and the player's tracks have to go
         // before the audio subsystem does
         sound_->shutdown();
     }
-    // the screen draws through the renderer, so it goes first
+    // the shell waits for the device, and the screen draws through the renderer, so it goes first
     shell_.release();
     if (renderer_) {
         // the device has to be idle before the window it presents to is destroyed

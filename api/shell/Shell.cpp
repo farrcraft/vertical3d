@@ -12,10 +12,16 @@
 #include <api/engine/Statistics.h>
 #include <api/event/Bindings.h>
 #include <api/event/Chord.h>
+#include <api/event/Commands.h>
 #include <api/event/Context.h>
 #include <api/event/Event.h>
 #include <api/event/kind/DisplayScale.h>
+#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/WindowRenderer.h>
+#include <api/render/realtime/frame/Frame.h>
+#include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/renderer/Quad.h>
+#include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/window/Window.h>
 #include <api/ui/Interface.h>
 #include <api/ui/shell/GameMenu.h>
@@ -23,6 +29,7 @@
 #include <api/ui/shell/StatisticsOverlay.h>
 #include <api/type/Failure.h>
 
+#include <cstdint>
 #include <expected>
 #include <string>
 
@@ -54,7 +61,7 @@ Shell::Shell(v3d::engine::Engine* engine, const Options& options) :
             if (screen_ && screen_->statistics()) {
                 screen_->statistics()->toggle();
             }
-        });
+        }, v3d::event::Commands::Paused::Runs);
     }
 }
 
@@ -63,7 +70,13 @@ Shell::Shell(v3d::engine::Engine* engine, const Options& options) :
 std::expected<void, v3d::type::Failure> Shell::start(const v3d::ui::shell::GameMenu::Suspend& suspend) {
     ui_ = boost::make_shared<v3d::ui::Interface>(engine_->events(), engine_->dispatcher(), engine_->logger());
     if (options_.menu) {
-        menu_ = boost::make_shared<v3d::ui::shell::GameMenu>(ui_, suspend);
+        v3d::engine::Engine* const engine = engine_;
+        menu_ = boost::make_shared<v3d::ui::shell::GameMenu>(ui_, [engine, suspend](bool suspended) {
+            engine->pause(suspended);
+            if (suspend) {
+                suspend(suspended);
+            }
+        });
     }
     const boost::shared_ptr<v3d::asset::Manifest>& manifest = engine_->manifest();
     const boost::shared_ptr<v3d::asset::kind::Json> document =
@@ -110,6 +123,7 @@ void Shell::present(v3d::render::realtime::WindowRenderer* renderer, const v3d::
             return std::string();
         };
     }
+    renderer_ = renderer;
     screen_ = boost::make_shared<v3d::ui::shell::Screen>(renderer, engine_->assets(), engine_->logger(), shown);
     // the monitor's scale now, and whenever it changes after
     if (engine_->window()) {
@@ -130,7 +144,46 @@ void Shell::rescale(const v3d::event::kind::DisplayScale& event) {
 
 /**
  **/
+std::expected<bool, v3d::type::Failure> Shell::begin() {
+    if (!screen_) {
+        return false;
+    }
+    return screen_->begin(ui_.get());
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Shell::end(v3d::render::realtime::frame::Pass* pass, uint16_t layer,
+    const v3d::ui::shell::StatisticsOverlay::Sample& sample) {
+    if (!screen_ || renderer_ == nullptr) {
+        return {};
+    }
+    draw(sample);
+    boost::shared_ptr<v3d::render::realtime::frame::Pass> colour;
+    if (pass == nullptr) {
+        colour = renderer_->frame()->pass(v3d::render::realtime::WindowRenderer::colourPass);
+        pass = colour.get();
+    }
+    renderer_->quads()->submit(screen_->canvas(), pass, layer);
+    return renderer_->renderFrame();
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Shell::end() {
+    return end(nullptr, 0, sample());
+}
+
+/**
+ **/
 void Shell::release() {
+    // the screen's text, and what the app drew, may still be read by a frame in flight
+    if (renderer_ != nullptr) {
+        if (const boost::shared_ptr<v3d::render::realtime::DeviceContext> context = renderer_->context()) {
+            context->ring()->waitIdleNoThrow();
+        }
+    }
+    renderer_ = nullptr;
     engine_->capturer({});
     scaled_.release();
     screen_.reset();

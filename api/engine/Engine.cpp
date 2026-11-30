@@ -97,22 +97,34 @@ Engine::Engine(const std::string& appPath) :
     appPath_(appPath),
     needShutdown_(false),
     quitting_(false) {
-    // the two commands every app shares. A menu's quit item and a quit key both send
-    // "ui::quit", which ends the loop as a closed window does
-    commands_.addPress("ui::quit", [this]() { requestQuit(); });
+    // the two commands every app shares, which run while the game is paused. A menu's quit item
+    // and a quit key both send "ui::quit", which ends the loop as a closed window does
+    commands_.addPress("ui::quit", [this]() { requestQuit(); }, v3d::event::Commands::Paused::Runs);
     commands_.addPress("ui::fullscreen", [this]() {
         if (window_) {
             if (const std::expected<void, v3d::type::Failure> changed = window_->fullscreen(!window_->fullscreen()); !changed) {
                 logger_->get()->warn("{}", changed.error().describe());
             }
         }
-    });
+    }, v3d::event::Commands::Paused::Runs);
 }
 
 /**
  **/
 void Engine::quit() noexcept {
     quitting_ = true;
+}
+
+/**
+ **/
+void Engine::pause(bool paused) noexcept {
+    commands_.pause(paused);
+}
+
+/**
+ **/
+bool Engine::paused() const noexcept {
+    return commands_.paused();
 }
 
 /**
@@ -653,9 +665,11 @@ std::expected<void, v3d::type::Failure> Engine::eventLoop() {
             return v3d::type::fail("The app's tick() stopped the loop");
         }
         // advance the simulation by each whole fixed step now due. The accumulator clamps
-        // the frame and carries the remainder forward
-        statistics_.frame(std::chrono::nanoseconds(elapsed), accumulator_.accumulate(elapsed));
-        while (accumulator_.drain()) {
+        // the frame and carries the remainder forward. A paused game takes no time, so it
+        // resumes where it stopped rather than catching up
+        const unsigned int due = paused() ? 0U : accumulator_.accumulate(elapsed);
+        statistics_.frame(std::chrono::nanoseconds(elapsed), due);
+        while (!paused() && accumulator_.drain()) {
             if (!step(Accumulator::seconds)) {
                 return v3d::type::fail("The app's simulate() stopped the loop");
             }
@@ -709,6 +723,11 @@ const v3d::input::MouseState* Engine::mouse() const {
 bool Engine::held(std::string_view command) const {
     const v3d::input::KeyState* state = keys();
     if (!bindings_ || state == nullptr) {
+        return false;
+    }
+    // a paused game reads no command it drops as held, so a key held behind the menu moves
+    // nothing until the menu closes
+    if (commands_.paused() && !commands_.runs(std::string(command))) {
         return false;
     }
     // a chord is held while its key and every modifier it names are down, on either side

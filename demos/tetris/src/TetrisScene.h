@@ -17,7 +17,11 @@
 
 class TetrisScene {
  public:
-    explicit TetrisScene(const boost::shared_ptr<v3d::log::Logger>& logger);
+    /**
+     * @param seed what the board draws its pieces from. Two scenes given one seed draw the same
+     *        pieces
+     **/
+    TetrisScene(const boost::shared_ptr<v3d::log::Logger>& logger, uint64_t seed);
 
     /**
      * Read what the board needs before it can be played.
@@ -44,17 +48,10 @@ class TetrisScene {
      */
     unsigned int score() const;
 
-    /**
-     * Whether the game is paused. A paused game still draws, but its board does not fall.
-     */
-    bool paused() const;
-    void pause(bool paused);
-
     bool debug() const;
     void debug(bool dbg);
 
  private:
     GameBoard board_;
-    bool paused_;
     bool debug_;
 };

@@ -62,9 +62,6 @@ bool PongScene::steer(std::string_view command, bool held) {
     if (right && !gameState_.coop()) {
         return true;
     }
-    if (held && gameState_.paused()) {
-        return true;
-    }
     Paddle & paddle = left ? left_ : right_;
     if (command == "leftPaddleUp" || command == "rightPaddleUp") {
         paddle.up(held);
@@ -224,10 +221,6 @@ void PongScene::movePaddles(float step) {
 }
 
 void PongScene::tick(float step) {
-    if (gameState_.paused()) {
-        return;
-    }
-
     checkVictory();
 
     // every phase reads the ball's position from before this step. A bounce changes only the

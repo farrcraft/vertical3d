@@ -80,7 +80,7 @@ class Controller final : public v3d::engine::Engine {
         static constexpr const char* primaryButton = "left";
 
         /**
-         * Pause the world while the menu is over it, and give the pointer back.
+         * Give the pointer back while the menu is over the world, which the engine pauses.
          *
          * Relative mode is off while the menu is open. Relative mode hides the cursor, and the
          * menu needs one to be clicked.

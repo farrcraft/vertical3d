@@ -6,8 +6,8 @@
 #include "PongEngine.h"
 
 #include <api/audio/Player.h>
-#include <api/audio/Loaders.h>
 #include <api/engine/Engine.h>
+#include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/event/Source.h>
 #include <api/event/State.h>
@@ -51,42 +51,34 @@ PongEngine::PongEngine(const std::string & path) :
         commands().addHeld("pong::" + std::string(command));
     }
 
-    // what the menu's items send
+    // what the menu's items send, which run while the menu has the game paused
+    constexpr v3d::event::Commands::Paused menu = v3d::event::Commands::Paused::Runs;
     commands().add("ui::setMaxScore", [this](const v3d::event::Event& event) {
         boost::optional<v3d::event::EventData> data = event.data();
         if (data && std::holds_alternative<int>(data.get())) {
             scene_->state().maxScore(std::get<int>(data.get()));
         }
-    });
+    }, menu);
     for (const auto& binding : PADDLE_COMMANDS) {
         commands().add("ui::" + std::string(binding.first), [this](const v3d::event::Event& event) {
             rebindPaddleKey(event);
-        });
+        }, menu);
     }
-    commands().addPress("ui::setSingleplayerMode", [this]() { mode(false); });
-    commands().addPress("ui::setCoopMode", [this]() { mode(true); });
+    commands().addPress("ui::setSingleplayerMode", [this]() { mode(false); }, menu);
+    commands().addPress("ui::setCoopMode", [this]() { mode(true); }, menu);
 }
 
 std::expected<void, v3d::type::Failure> PongEngine::start() {
     window()->caption("Pong!");
 
+    // a player that did not open stays silent, and play() returns Voice::None
     player_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
-    v3d::audio::registerLoaders(*assets(), logger());
-    // a player with no device stays silent, and play() returns Voice::None
-    if (const std::expected<void, v3d::type::Failure> opened = player_->initialize(); !opened) {
+    if (const std::expected<void, v3d::type::Failure> opened = player_->open(*assets(), document(v3d::audio::Player::DOCUMENT)); !opened) {
         logger()->get()->warn("{}, so the game is silent", opened.error().describe());
     }
 
-    const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { scene_->state().pause(suspended); };
-    if (std::expected<void, v3d::type::Failure> started = shell_.start(pause); !started) {
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
         return started;
-    }
-
-    const boost::json::object* sounds = document(v3d::audio::Player::DOCUMENT);
-    if (sounds != nullptr) {
-        if (const std::expected<void, v3d::type::Failure> loaded = player_->load(*sounds, *assets()); !loaded) {
-            logger()->get()->warn("{}", loaded.error().describe());
-        }
     }
     const boost::shared_ptr<v3d::window::Window> win = window();
     renderer_ = boost::make_shared<PongRenderer>(logger(), &shell_);
@@ -117,8 +109,9 @@ bool PongEngine::simulate(float step) {
     if (!v3d::engine::Engine::simulate(step)) {
         return false;
     }
-    // steer by the keys held now, not by the presses and releases received. A key held while
-    // the menu was open, or across a change of mode, then moves its paddle as soon as play resumes
+    // steer by the keys held now, not by the presses and releases received. A key let go while
+    // the menu was open stops its paddle, and one held across a change of mode moves it, as soon
+    // as play resumes
     for (const std::string_view command : PongScene::paddleCommands) {
         scene_->steer(command, held("pong::" + std::string(command)));
     }
@@ -136,7 +129,7 @@ bool PongEngine::release() {
     if (player_) {
         player_->shutdown();
     }
-    // the screen draws through the renderer, so it goes first
+    // the shell waits for the device, and the screen draws through the renderer, so it goes first
     shell_.release();
     if (renderer_) {
         // the device has to be idle before the window it presents to is destroyed

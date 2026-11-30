@@ -43,12 +43,12 @@ BOOST_AUTO_TEST_CASE(chunk_ceiling_is_measured_in_blocks_test) {
     // chunk above the first empty
     FlatTerrain terrain(255.0F);
 
-    Chunk full(&terrain, glm::ivec3(0, 1, 0), worldHeightInBlocks);
+    Chunk full(&terrain, glm::ivec3(0, 1, 0), worldHeightInBlocks, Voxel::BLOCK_TYPE_DIRT);
     BOOST_CHECK(!full.empty());
     BOOST_CHECK_EQUAL(full.blocks().size(), chunkSize * chunkSize * chunkSize);
 
     // passing the chunk count instead leaves the same chunk empty
-    Chunk starved(&terrain, glm::ivec3(0, 1, 0), worldHeightInBlocks / chunkSize);
+    Chunk starved(&terrain, glm::ivec3(0, 1, 0), worldHeightInBlocks / chunkSize, Voxel::BLOCK_TYPE_DIRT);
     BOOST_CHECK(starved.empty());
     BOOST_CHECK_EQUAL(starved.blocks().size(), 0U);
 }
@@ -58,19 +58,19 @@ BOOST_AUTO_TEST_CASE(chunk_column_scales_with_the_heightmap_test) {
     // gets its bottom layer and nothing above it
     FlatTerrain terrain(128.0F);
 
-    Chunk below(&terrain, glm::ivec3(0, 0, 0), worldHeightInBlocks);
+    Chunk below(&terrain, glm::ivec3(0, 0, 0), worldHeightInBlocks, Voxel::BLOCK_TYPE_DIRT);
     BOOST_CHECK_EQUAL(below.blocks().size(), chunkSize * chunkSize * chunkSize);
 
-    Chunk edge(&terrain, glm::ivec3(0, 2, 0), worldHeightInBlocks);
+    Chunk edge(&terrain, glm::ivec3(0, 2, 0), worldHeightInBlocks, Voxel::BLOCK_TYPE_DIRT);
     BOOST_CHECK_EQUAL(edge.blocks().size(), chunkSize * chunkSize);
 
-    const Chunk above(&terrain, glm::ivec3(0, 3, 0), worldHeightInBlocks);
+    const Chunk above(&terrain, glm::ivec3(0, 3, 0), worldHeightInBlocks, Voxel::BLOCK_TYPE_DIRT);
     BOOST_CHECK(above.empty());
 }
 
 BOOST_AUTO_TEST_CASE(chunk_hides_faces_between_its_own_blocks_test) {
     FlatTerrain terrain(255.0F);
-    Chunk chunk(&terrain, glm::ivec3(0, 0, 0), worldHeightInBlocks);
+    Chunk chunk(&terrain, glm::ivec3(0, 0, 0), worldHeightInBlocks, Voxel::BLOCK_TYPE_DIRT);
 
     // a block surrounded by its own chunk contributes no geometry at all
     const glm::ivec3 interior(8, 8, 8);
@@ -90,7 +90,7 @@ BOOST_AUTO_TEST_CASE(chunk_hides_faces_between_its_own_blocks_test) {
 BOOST_AUTO_TEST_CASE(chunk_positions_its_blocks_in_the_world_test) {
     FlatTerrain terrain(255.0F);
     const glm::ivec3 position(2, 1, 3);
-    Chunk chunk(&terrain, position, worldHeightInBlocks);
+    Chunk chunk(&terrain, position, worldHeightInBlocks, Voxel::BLOCK_TYPE_DIRT);
 
     // the block at the chunk's own corner sits at the corner of the chunk in world blocks.
     // MeshCache subtracts that corner to make the mesh chunk local
@@ -99,6 +99,19 @@ BOOST_AUTO_TEST_CASE(chunk_positions_its_blocks_in_the_world_test) {
     BOOST_CHECK_EQUAL(corner->position().x, static_cast<float>(position.x * chunkSize));
     BOOST_CHECK_EQUAL(corner->position().y, static_cast<float>(position.y * chunkSize));
     BOOST_CHECK_EQUAL(corner->position().z, static_cast<float>(position.z * chunkSize));
+}
+
+/**
+ * Every block of a chunk is the type it was given, so the world's seed alone decides a chunk's
+ * look. A chunk that drew its own type from rand() could not be given one.
+ **/
+BOOST_AUTO_TEST_CASE(chunk_fills_with_the_type_it_is_given_test) {
+    FlatTerrain terrain(255.0F);
+    Chunk chunk(&terrain, glm::ivec3(0, 0, 0), worldHeightInBlocks, Voxel::BLOCK_TYPE_SAND);
+    BOOST_REQUIRE(!chunk.empty());
+    for (const auto& [hash, block] : chunk.blocks()) {
+        BOOST_TEST(block->type() == Voxel::BLOCK_TYPE_SAND);
+    }
 }
 
 };  // namespace

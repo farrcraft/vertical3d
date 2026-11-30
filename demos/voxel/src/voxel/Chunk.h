@@ -16,7 +16,11 @@
 
 class Chunk {
  public:
-    Chunk(TerrainMap * terrain, glm::ivec3 chunkPosition, unsigned int ceiling);
+    /**
+     * @param ceiling the world's height in blocks, which the heightmap is scaled against
+     * @param type the solid block type every block of the chunk is
+     **/
+    Chunk(TerrainMap * terrain, glm::ivec3 chunkPosition, unsigned int ceiling, Voxel::BlockType type);
 
     void update();
     void render();

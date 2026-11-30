@@ -76,7 +76,8 @@ class GameMenu {
     /**
      * Register the menu's commands: "ui::showGameMenu" toggles it, "ui::menuPrevious",
      * "ui::menuNext" and "ui::selectMenu" navigate it, and "ui::menuLess" and "ui::menuMore"
-     * step the chosen slider. A held key's repeats toggle nothing.
+     * step the chosen slider. A held key's repeats toggle nothing. Each runs while the game is
+     * paused.
      *
      * An app calls this from its constructor, before the menu exists, and passes the member it
      * will hold the menu in. Each command does nothing while that member is empty.

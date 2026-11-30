@@ -5,6 +5,7 @@
 
 #include <api/ecs/Previous.h>
 #include <api/event/Bindings.h>
+#include <api/event/Commands.h>
 #include <api/event/Context.h>
 #include <api/event/Event.h>
 #include <api/event/Source.h>
@@ -288,6 +289,55 @@ class CapturingEngine final : public v3d::engine::Engine {
 
     int rendered_ = 0;
     int failAt_ = 0;
+
+ protected:
+    v3d::engine::Features features() const override {
+        return v3d::engine::Features();
+    }
+};
+
+/**
+ * An engine with no features that pauses before its first frame and resumes after PAUSED
+ * frames. Each tick takes at least FRAME_MS, so the paused frames last six steps or more. It
+ * counts the steps it simulates in each frame and quits after LIMIT frames.
+ **/
+class PausingEngine final : public v3d::engine::Engine {
+ public:
+    static constexpr int PAUSED = 10;
+    static constexpr int LIMIT = 40;
+    static constexpr Uint32 FRAME_MS = 10;
+
+    explicit PausingEngine(const std::string& path) :
+        Engine(path) {
+    }
+
+    bool tick(unsigned int /* delta */) override {
+        if (ticks_ == 0) {
+            pause(true);
+        } else if (ticks_ == PAUSED) {
+            pause(false);
+        }
+        steps_.push_back(0);
+        ticks_++;
+        SDL_Delay(FRAME_MS);
+        return true;
+    }
+
+    bool simulate(float /* step */) override {
+        steps_.back()++;
+        return true;
+    }
+
+    std::expected<void, v3d::type::Failure> render() override {
+        if (static_cast<int>(steps_.size()) == LIMIT) {
+            quit();
+        }
+        return {};
+    }
+
+    int ticks_ = 0;
+    // the steps simulated in each frame, in order
+    std::vector<int> steps_;
 
  protected:
     v3d::engine::Features features() const override {
@@ -894,6 +944,69 @@ BOOST_AUTO_TEST_CASE(engine_runs_a_registered_command_test) {
     jump.state(v3d::event::State::Pressed);
     engine.dispatcher()->trigger(jump);
     BOOST_CHECK_EQUAL(jumps, 1);
+}
+
+/**
+ * A paused game is not simulated, though the loop still ticks and renders it, and the time it
+ * spent paused is not simulated once it resumes. An engine that only skipped simulate() would
+ * run the paused frames' steps in the first frame after it resumes.
+ **/
+BOOST_AUTO_TEST_CASE(engine_does_not_simulate_a_paused_game_test) {
+    BOOST_REQUIRE(SDL_InitSubSystem(SDL_INIT_EVENTS));
+    {
+        PausingEngine engine(appPath("good"));
+        BOOST_REQUIRE(engine.initialize());
+        BOOST_TEST(engine.eventLoop().has_value());
+
+        BOOST_REQUIRE_EQUAL(engine.steps_.size(), static_cast<std::size_t>(PausingEngine::LIMIT));
+        for (int frame = 0; frame < PausingEngine::PAUSED; ++frame) {
+            BOOST_CHECK_EQUAL(engine.steps_[frame], 0);
+        }
+        // the paused frames last six steps or more. The first frame after the resume simulates
+        // only its own time, which a slow timer makes a step or two
+        BOOST_CHECK_LE(engine.steps_[PausingEngine::PAUSED], 2);
+        int resumed = 0;
+        for (std::size_t frame = PausingEngine::PAUSED; frame < engine.steps_.size(); ++frame) {
+            resumed += engine.steps_[frame];
+        }
+        BOOST_CHECK_GT(resumed, 0);
+    }
+    SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+
+/**
+ * While the game is paused, a command it drops does not run and its key does not read as held,
+ * and one registered to run while paused does both. Resuming restores the first.
+ **/
+BOOST_AUTO_TEST_CASE(engine_a_paused_game_drops_its_commands_test) {
+    TestEngine engine(appPath("good"), boundFeature);
+    int jumps = 0;
+    int menus = 0;
+    BOOST_REQUIRE(engine.commands().addPress("game::jump", [&jumps]() { jumps++; }));
+    BOOST_REQUIRE(engine.commands().addPress("game::menu", [&menus]() { menus++; }, v3d::event::Commands::Paused::Runs));
+    BOOST_REQUIRE(engine.commands().addHeld("pong::leftPaddleUp"));
+    BOOST_REQUIRE(engine.initialize());
+
+    const auto send = [&engine](const std::string& name) {
+        v3d::event::Event event(name, engine.events()->resolveContext("game"));
+        event.type(v3d::event::Type::Destination);
+        event.state(v3d::event::State::Pressed);
+        engine.dispatcher()->trigger(event);
+    };
+
+    engine.offer(keyDown(SDLK_W));
+    engine.pause(true);
+    BOOST_TEST(engine.paused());
+    send("jump");
+    send("menu");
+    BOOST_CHECK_EQUAL(jumps, 0);
+    BOOST_CHECK_EQUAL(menus, 1);
+    BOOST_CHECK(!engine.held("pong::leftPaddleUp"));
+
+    engine.pause(false);
+    send("jump");
+    BOOST_CHECK_EQUAL(jumps, 1);
+    BOOST_CHECK(engine.held("pong::leftPaddleUp"));
 }
 
 /**
