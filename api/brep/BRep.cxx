@@ -11,9 +11,9 @@
 #include "Face.h"
 #include "HalfEdge.h"
 #include "Index.h"
+#include "Vertex.h"
 
 #include <algorithm>
-#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -32,111 +32,6 @@ BRep::BRep() {
 }
 
 BRep::~BRep() {
-}
-
-Index BRep::addVertex(const glm::vec3& v) {
-    changes_++;
-    Index index = 0;
-    for (; index < static_cast<Index>(vertices_.size()); index++) {
-        if (vertices_[index] == v) {
-            return index;
-        }
-    }
-    const Vertex vert(v);
-    vertices_.push_back(vert);
-    return static_cast<Index>(vertices_.size() - 1);
-}
-
-Index BRep::addEdge(Index vertex) {
-    changes_++;
-    const HalfEdge halfEdge(vertex);
-    edges_.push_back(halfEdge);
-    return static_cast<Index>(edges_.size() - 1);
-}
-
-void BRep::addFace(const std::vector<glm::vec3>& vertices, const glm::vec3& normal) {
-    changes_++;
-    // add vertices
-    std::vector<Index> indices;
-    Index vertex;
-    std::vector<glm::vec3>::const_iterator it = vertices.begin();
-    for (; it != vertices.end(); it++) {
-        vertex = addVertex(*it);
-        indices.push_back(vertex);
-    }
-
-    // add edges
-    Index index = 0;
-    Index edge_id;
-    std::vector<Index> edges;
-    for (; index < static_cast<Index>(indices.size()); index++) {
-        edge_id = addEdge(indices[index]);
-        edges.push_back(edge_id);
-    }
-
-    // add face
-    Index face;
-    const Face newFace(normal, edges[0]);
-    faces_.push_back(newFace);
-    face = static_cast<Index>(faces_.size() - 1);
-
-    // finish constructing edges
-    HalfEdge* ep;
-
-    for (index = 0; index < static_cast<Index>(edges.size()); index++) {
-        ep = edge(edges[index]);
-        assert(ep != 0);
-        ep->face(face);
-        Index next;
-        if (index != static_cast<Index>(edges.size()) - 1) {
-            next = edges[index + 1];
-        } else {
-            next = edges[0];
-        }
-        ep->next(next);
-    }
-
-    for (index = 0; index < static_cast<Index>(edges.size()); index++) {
-        ep = edge(edges[index]);
-        assert(ep != 0);
-        Index pair = INVALID_ID;
-        if (index != 0) {
-            pair = findPair(edges[index], edges[index - 1]);
-        } else {
-            pair = findPair(edges[index], edges[static_cast<Index>(edges.size()) - 1]);
-        }
-        if (pair != INVALID_ID) {
-            ep->pair(pair);
-            edge(pair)->pair(edges[index]);
-        }
-    }
-}
-
-Index BRep::findPair(Index edge, Index prevEdge) {
-    // a half edge runs from the vertex prevEdge ends at to the vertex it ends at itself. Its
-    // pair runs the other way, in another face. The pair therefore ends at prevEdge's vertex,
-    // and the half edge before the pair in its loop ends at this edge's vertex
-
-    Index index = 0;
-    // pairs never share the same face
-    const Index face = edges_[edge].face();
-    for (; index < static_cast<Index>(edges_.size()); index++) {
-        if (edges_[index].face() != face &&
-            edges_[index].vertex() == edges_[prevEdge].vertex()) {
-            // find the half edge before the candidate in its loop. The walk is bounded by the
-            // edge count, so a ring that does not close ends the search
-            Index pair_prev = edges_[index].next();
-            std::size_t steps = 0;
-            while (pair_prev < edges_.size() && edges_[pair_prev].next() != index && steps++ < edges_.size()) {
-                pair_prev = edges_[pair_prev].next();
-            }
-            if (pair_prev < edges_.size() && edges_[pair_prev].next() == index &&
-                edges_[pair_prev].vertex() == edges_[edge].vertex()) {
-                return index;
-            }
-        }
-    }
-    return INVALID_ID;
 }
 
 HalfEdge* BRep::edge(Index index) {

@@ -8,8 +8,8 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
-
-#include <string>
+#include <vertical3d/src/tool/CameraControl.h>
+#include <vertical3d/src/tool/Transform.h>
 
 #include <boost/shared_ptr.hpp>
 
@@ -40,16 +40,14 @@ class ToolCommands final {
 
  private:
     /**
-     * Choose the transform tool's mode, or the select mask the select tool picks under and the
-     * transform tool's handles move.
+     * Choose the transform tool's mode.
      **/
-    void transformMode(const std::string& name) const;
-    void selectMask(const std::string& name) const;
+    void transformMode(tool::Transform::Mode mode) const;
 
     /**
      * Hold or release a camera move for as long as its modifier is down.
      **/
-    void cameraMode(const std::string& name, bool pressed) const;
+    void cameraMode(tool::CameraControl::CameraMode move, bool pressed) const;
 
     Parts parts_;
 };

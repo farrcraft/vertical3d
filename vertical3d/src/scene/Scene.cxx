@@ -24,6 +24,7 @@
 #include "Visitor.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -78,9 +79,32 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
 
 /**
  **/
+Scene::Scene() {
+    revise();
+}
+
+/**
+ **/
+void Scene::revise() noexcept {
+    static std::atomic<std::uint64_t> counted{ 0 };  // process-wide: a run-unique count, so no two scenes share a revision
+    changes_ = ++counted;
+}
+
+/**
+ **/
+Scene::Revision Scene::revision() const noexcept {
+    Revision revision{ .scene = changes_ };
+    for (const boost::shared_ptr<item::Item>& each : items_) {
+        revision.items += each->revision();
+    }
+    return revision;
+}
+
+/**
+ **/
 unsigned int Scene::add(const boost::shared_ptr<item::Item>& item) {
-    if (!item) {
-        return 0;
+    if (!item || ids_.contains(item->id())) {
+        return item ? item->id() : 0;
     }
     if (item->documentId() == 0) {
         item->documentId(nextDocumentId_++);
@@ -90,7 +114,10 @@ unsigned int Scene::add(const boost::shared_ptr<item::Item>& item) {
         item->name(name);
     }
     items_.push_back(item);
+    ids_[item->id()] = item;
+    documents_[item->documentId()] = item;
     settle(*item);
+    revise();
     return item->id();
 }
 
@@ -114,15 +141,19 @@ bool Scene::remove(unsigned int id) {
             }
         }
     }
-    for (const boost::shared_ptr<item::Item>& each : items_) {
-        if (gone.contains(each->documentId())) {
-            components_.clear(each->id());
+    for (const std::int64_t each : gone) {
+        const auto found = documents_.find(each);
+        if (found != documents_.end()) {
+            components_.clear(found->second->id());
+            ids_.erase(found->second->id());
+            documents_.erase(found);
         }
     }
     std::erase_if(items_, [&gone](const boost::shared_ptr<item::Item>& each) { return gone.contains(each->documentId()); });
     std::erase_if(parents_, [&gone](const auto& link) { return gone.contains(link.first); });
     std::erase_if(curves_, [&gone](const auto& owned) { return gone.contains(owned.first); });
     std::erase_if(settled_, [&gone](const auto& held) { return gone.contains(held.first); });
+    revise();
     return true;
 }
 
@@ -135,6 +166,7 @@ bool Scene::parent(unsigned int child, unsigned int parent) {
     }
     if (parent == 0) {
         parents_.erase(below->documentId());
+        revise();
         return true;
     }
     const boost::shared_ptr<item::Item> above = item(parent);
@@ -146,6 +178,7 @@ bool Scene::parent(unsigned int child, unsigned int parent) {
         return false;
     }
     parents_[below->documentId()] = above->documentId();
+    revise();
     return true;
 }
 
@@ -238,9 +271,11 @@ bool Scene::curve(unsigned int id, const std::string& path, const v3d::animation
                 curves_.erase(owned);
             }
         }
+        revise();
         return true;
     }
     curves_[found->documentId()][path] = curve;
+    revise();
     return true;
 }
 
@@ -275,6 +310,7 @@ void Scene::frame(int frame) {
     for (const boost::shared_ptr<item::Item>& each : items_) {
         settle(*each);
     }
+    revise();
 }
 
 /**
@@ -287,6 +323,7 @@ const Timeline& Scene::timeline() const noexcept {
  **/
 void Scene::timeline(const Timeline& timeline) noexcept {
     timeline_ = timeline;
+    revise();
 }
 
 /**
@@ -299,6 +336,7 @@ const RenderSettings& Scene::renderSettings() const noexcept {
  **/
 void Scene::renderSettings(const RenderSettings& settings) noexcept {
     renderSettings_ = settings;
+    revise();
 }
 
 /**
@@ -311,6 +349,7 @@ Length Scene::length() const noexcept {
  **/
 void Scene::length(Length unit) noexcept {
     length_ = unit;
+    revise();
 }
 
 /**
@@ -328,10 +367,18 @@ Evaluation Scene::evaluate(float frame) const {
 /**
  **/
 Evaluation Scene::evaluated(float frame, bool pending) const {
+    const Revision now = revision();
+    if (!evaluated_ || evaluated_->revision != now || evaluated_->frame != frame || evaluated_->pending != pending) {
+        evaluated_ = Evaluated{ .revision = now, .frame = frame, .pending = pending, .evaluation = composed(frame, pending) };
+    }
+    return evaluated_->evaluation;
+}
+
+/**
+ **/
+Evaluation Scene::composed(float frame, bool pending) const {
     Evaluation evaluation;
-    std::unordered_map<std::int64_t, const item::Item*> documents;
     for (const boost::shared_ptr<item::Item>& each : items_) {
-        documents[each->documentId()] = each.get();
         Pose pose = scene::pose(*each);
         const auto owned = curves_.find(each->documentId());
         if (owned != curves_.end()) {
@@ -349,9 +396,9 @@ Evaluation Scene::evaluated(float frame, bool pending) const {
         }
         evaluation.pose(each->id(), pose);
     }
-    const auto above = [this, &documents](const item::Item& below) -> const item::Item* {
+    const auto above = [this](const item::Item& below) -> const item::Item* {
         const auto link = parents_.find(below.documentId());
-        return link == parents_.end() ? nullptr : documents.at(link->second);
+        return link == parents_.end() ? nullptr : documents_.at(link->second).get();
     };
 
     std::unordered_set<unsigned int> placed;
@@ -379,12 +426,8 @@ Evaluation Scene::evaluated(float frame, bool pending) const {
 /**
  **/
 boost::shared_ptr<item::Item> Scene::item(unsigned int id) const {
-    auto it = std::find_if(items_.begin(), items_.end(),
-        [id](const boost::shared_ptr<item::Item>& item) { return item->id() == id; });
-    if (it == items_.end()) {
-        return boost::shared_ptr<item::Item>();
-    }
-    return *it;
+    const auto found = ids_.find(id);
+    return found == ids_.end() ? boost::shared_ptr<item::Item>() : found->second;
 }
 
 /**
@@ -453,6 +496,8 @@ std::size_t Scene::count() const noexcept {
  **/
 void Scene::clear() noexcept {
     items_.clear();
+    ids_.clear();
+    documents_.clear();
     parents_.clear();
     curves_.clear();
     settled_.clear();
@@ -460,6 +505,8 @@ void Scene::clear() noexcept {
     timeline_ = Timeline();
     renderSettings_ = RenderSettings();
     nextDocumentId_ = 1;
+    evaluated_.reset();
+    revise();
 }
 
 /**
@@ -472,6 +519,7 @@ std::int64_t Scene::nextDocumentId() const noexcept {
  **/
 void Scene::nextDocumentId(std::int64_t id) noexcept {
     nextDocumentId_ = id;
+    revise();
 }
 
 /**
@@ -525,12 +573,8 @@ void Scene::accept(Visitor* visitor, const Evaluation& evaluation, Showing showi
 /**
  **/
 boost::shared_ptr<item::Item> Scene::document(std::int64_t id) const {
-    auto it = std::find_if(items_.begin(), items_.end(),
-        [id](const boost::shared_ptr<item::Item>& each) { return each->documentId() == id; });
-    if (it == items_.end()) {
-        return boost::shared_ptr<item::Item>();
-    }
-    return *it;
+    const auto found = documents_.find(id);
+    return found == documents_.end() ? boost::shared_ptr<item::Item>() : found->second;
 }
 
 /**

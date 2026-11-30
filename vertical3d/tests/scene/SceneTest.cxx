@@ -4,6 +4,10 @@
  */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
+#include <api/brep/Polygons.h>
 #include <api/animation/Curve.h>
 #include <vertical3d/src/scene/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -15,10 +19,13 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
+#include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/scene/Visitor.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -293,7 +300,7 @@ BOOST_AUTO_TEST_CASE(scene_deselect_test) {
     quad.push_back(glm::vec3(1.0F, 0.0F, 0.0F));
     quad.push_back(glm::vec3(1.0F, 1.0F, 0.0F));
     quad.push_back(glm::vec3(0.0F, 1.0F, 0.0F));
-    mesh->geometry()->addFace(quad, glm::vec3(0.0F, 0.0F, 1.0F));
+    mesh->geometry()->restore(v3d::brep::build(v3d::brep::Polygons::of({ quad }), v3d::brep::BuildOptions{}).value().mesh->snapshot());
     mesh->selected(true);
     scene.components().select(mesh->id(), v3d::editor::scene::item::Component::Edge, 0, true);
     scene.add(mesh);
@@ -635,6 +642,105 @@ BOOST_AUTO_TEST_CASE(scene_uppermost_test) {
     const v3d::editor::scene::Items alone = scene.uppermost({ deep });
     BOOST_REQUIRE_EQUAL(alone.size(), 1U);
     BOOST_CHECK(alone[0] == deep);
+}
+
+BOOST_AUTO_TEST_CASE(scene_revision_test) {
+    v3d::editor::scene::Scene scene;
+    const v3d::editor::scene::Scene other;
+
+    // two scenes never share a revision, and reading one changes nothing
+    BOOST_CHECK(!(scene.revision() == other.revision()));
+    BOOST_CHECK(scene.revision() == scene.revision());
+
+    // every change to the scene or to an item it holds moves its revision to one it has not had,
+    // a removal followed by edits included
+    const boost::shared_ptr<v3d::editor::scene::item::Group> group = boost::make_shared<v3d::editor::scene::item::Group>();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = emptyMesh();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> gone = emptyMesh();
+    std::vector<v3d::editor::scene::Scene::Revision> seen{ scene.revision() };
+    const auto moved = [&scene, &seen](const char* what) {
+        BOOST_TEST_CONTEXT(what) {
+            const v3d::editor::scene::Scene::Revision now = scene.revision();
+            BOOST_CHECK(std::ranges::none_of(seen, [&now](const v3d::editor::scene::Scene::Revision& before) { return before == now; }));
+            seen.push_back(now);
+        }
+    };
+    scene.add(group);
+    moved("add");
+    scene.add(mesh);
+    moved("add another");
+    scene.add(gone);
+    moved("add a third");
+    gone->translate(glm::vec3(5.0F, 0.0F, 0.0F));
+    moved("move the third");
+    scene.remove(gone->id());
+    moved("remove the third");
+    mesh->translate(glm::vec3(1.0F, 0.0F, 0.0F));
+    moved("move one");
+    mesh->geometry()->touch();
+    moved("change its geometry");
+    scene.parent(mesh->id(), group->id());
+    moved("link");
+    scene.curve(mesh->id(), "translation.x", between(0.0F, 10.0F));
+    moved("key");
+    scene.frame(4);
+    moved("frame");
+    v3d::editor::scene::Timeline timeline = scene.timeline();
+    timeline.end = 50;
+    scene.timeline(timeline);
+    moved("timeline");
+    v3d::editor::scene::RenderSettings settings = scene.renderSettings();
+    settings.samples = 3;
+    scene.renderSettings(settings);
+    moved("settings");
+    scene.length(v3d::editor::scene::Length::Inch);
+    moved("unit");
+    scene.clear();
+    moved("clear");
+}
+
+BOOST_AUTO_TEST_CASE(scene_evaluation_is_kept_test) {
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = emptyMesh();
+    scene.add(mesh);
+    scene.curve(mesh->id(), "translation.x", between(0.0F, 10.0F));
+    scene.frame(1);
+
+    // an evaluation kept for a frame is not given for another frame, nor for the same frame
+    // without the pending edits
+    BOOST_CHECK_EQUAL(position(scene.evaluate(), *mesh).x, 0.0F);
+    BOOST_CHECK_EQUAL(position(scene.evaluate(11.0F), *mesh).x, 10.0F);
+    mesh->translation(glm::vec3(6.0F, 0.0F, 0.0F));
+    BOOST_CHECK_EQUAL(position(scene.evaluate(1.0F), *mesh).x, 0.0F);
+
+    // nor once an item changes in place, though the scene was not told of it
+    BOOST_CHECK_EQUAL(position(scene.evaluate(), *mesh).x, 6.0F);
+    mesh->translation(glm::vec3(7.0F, 0.0F, 0.0F));
+    BOOST_CHECK_EQUAL(position(scene.evaluate(), *mesh).x, 7.0F);
+
+    // nor once an item is removed and another added
+    const unsigned int id = mesh->id();
+    scene.remove(id);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> next = emptyMesh();
+    next->translation(glm::vec3(2.0F, 0.0F, 0.0F));
+    scene.add(next);
+    const v3d::editor::scene::Evaluation after = scene.evaluate();
+    BOOST_CHECK_EQUAL(position(after, *next).x, 2.0F);
+    BOOST_CHECK(glm::vec3(after.placed(id).world[3]) == glm::vec3(0.0F));
+}
+
+BOOST_AUTO_TEST_CASE(scene_add_twice_test) {
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = emptyMesh();
+
+    // an item already in the scene is not added again, and keeps its id and its name
+    const unsigned int id = scene.add(mesh);
+    BOOST_CHECK_EQUAL(scene.add(mesh), id);
+    BOOST_CHECK_EQUAL(scene.count(), 1U);
+    BOOST_CHECK_EQUAL(mesh->name(), "Mesh");
+    BOOST_CHECK(scene.remove(id));
+    BOOST_CHECK(!scene.item(id));
+    BOOST_CHECK_EQUAL(scene.count(), 0U);
 }
 
 };  // namespace

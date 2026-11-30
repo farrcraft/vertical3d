@@ -5,13 +5,22 @@
 
 #include "Primitives.h"
 
+#include <api/type/Failure.h>
+
 #include <cmath>
+#include <expected>
+#include <stdexcept>
 #include <vector>
 
 #include "BRep.h"
+#include "BuildOptions.h"
+#include "Builder.h"
+#include "Built.h"
+#include "Polygons.h"
 
-#include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
 #include <glm/gtc/constants.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::brep {
 
@@ -35,80 +44,47 @@ std::vector<glm::vec3> ring(float radius, float height) {
     return points;
 }
 
+/**
+ * A mesh built from faces, each its points wound clockwise seen from outside. A point that two
+ * faces share is one vertex.
+ *
+ * @throws std::logic_error when build() refuses the faces, which a primitive never gives it
+ **/
+boost::shared_ptr<BRep> built(const std::vector<std::vector<glm::vec3>>& faces) {
+    const std::expected<Built, v3d::type::Failure> made = build(Polygons::of(faces), BuildOptions{});
+    if (!made) {
+        throw std::logic_error("a primitive's faces were refused: " + made.error().describe());
+    }
+    return made->mesh;
+}
+
 };  // namespace
 
 /**
  **/
 boost::shared_ptr<BRep> cube() {
     const float half = 0.5F;
-    boost::shared_ptr<BRep> mesh = boost::make_shared<BRep>();
-
-    std::vector<glm::vec3> points;
-
-    // front
-    points.push_back(glm::vec3(-half, -half, -half));
-    points.push_back(glm::vec3(half, -half, -half));
-    points.push_back(glm::vec3(half, half, -half));
-    points.push_back(glm::vec3(-half, half, -half));
-    mesh->addFace(points, glm::vec3(0.0F, 0.0F, -1.0F));
-
-    // right
-    points.clear();
-    points.push_back(glm::vec3(half, -half, -half));
-    points.push_back(glm::vec3(half, -half, half));
-    points.push_back(glm::vec3(half, half, half));
-    points.push_back(glm::vec3(half, half, -half));
-    mesh->addFace(points, glm::vec3(1.0F, 0.0F, 0.0F));
-
-    // top
-    points.clear();
-    points.push_back(glm::vec3(-half, half, -half));
-    points.push_back(glm::vec3(half, half, -half));
-    points.push_back(glm::vec3(half, half, half));
-    points.push_back(glm::vec3(-half, half, half));
-    mesh->addFace(points, glm::vec3(0.0F, 1.0F, 0.0F));
-
-    // left
-    points.clear();
-    points.push_back(glm::vec3(-half, -half, half));
-    points.push_back(glm::vec3(-half, -half, -half));
-    points.push_back(glm::vec3(-half, half, -half));
-    points.push_back(glm::vec3(-half, half, half));
-    mesh->addFace(points, glm::vec3(-1.0F, 0.0F, 0.0F));
-
-    // back
-    points.clear();
-    points.push_back(glm::vec3(half, -half, half));
-    points.push_back(glm::vec3(-half, -half, half));
-    points.push_back(glm::vec3(-half, half, half));
-    points.push_back(glm::vec3(half, half, half));
-    mesh->addFace(points, glm::vec3(0.0F, 0.0F, 1.0F));
-
-    // bottom
-    points.clear();
-    points.push_back(glm::vec3(half, -half, -half));
-    points.push_back(glm::vec3(-half, -half, -half));
-    points.push_back(glm::vec3(-half, -half, half));
-    points.push_back(glm::vec3(half, -half, half));
-    mesh->addFace(points, glm::vec3(0.0F, -1.0F, 0.0F));
-
-    return mesh;
+    return built({
+        // front
+        { glm::vec3(-half, -half, -half), glm::vec3(half, -half, -half), glm::vec3(half, half, -half), glm::vec3(-half, half, -half) },
+        // right
+        { glm::vec3(half, -half, -half), glm::vec3(half, -half, half), glm::vec3(half, half, half), glm::vec3(half, half, -half) },
+        // top
+        { glm::vec3(-half, half, -half), glm::vec3(half, half, -half), glm::vec3(half, half, half), glm::vec3(-half, half, half) },
+        // left
+        { glm::vec3(-half, -half, half), glm::vec3(-half, -half, -half), glm::vec3(-half, half, -half), glm::vec3(-half, half, half) },
+        // back
+        { glm::vec3(half, -half, half), glm::vec3(-half, -half, half), glm::vec3(-half, half, half), glm::vec3(half, half, half) },
+        // bottom
+        { glm::vec3(half, -half, -half), glm::vec3(-half, -half, -half), glm::vec3(-half, -half, half), glm::vec3(half, -half, half) },
+    });
 }
 
 /**
  **/
 boost::shared_ptr<BRep> plane() {
     const float half = 0.5F;
-    boost::shared_ptr<BRep> mesh = boost::make_shared<BRep>();
-
-    std::vector<glm::vec3> vertices;
-    vertices.push_back(glm::vec3(-half, 0.0F, -half));
-    vertices.push_back(glm::vec3(half, 0.0F, -half));
-    vertices.push_back(glm::vec3(half, 0.0F, half));
-    vertices.push_back(glm::vec3(-half, 0.0F, half));
-    mesh->addFace(vertices, glm::vec3(0.0F, 1.0F, 0.0F));
-
-    return mesh;
+    return built({ { glm::vec3(-half, 0.0F, -half), glm::vec3(half, 0.0F, -half), glm::vec3(half, 0.0F, half), glm::vec3(-half, 0.0F, half) } });
 }
 
 /**
@@ -116,26 +92,15 @@ boost::shared_ptr<BRep> plane() {
 boost::shared_ptr<BRep> cone() {
     const float radius = 0.5F;
     const float half = 0.5F;
-    boost::shared_ptr<BRep> mesh = boost::make_shared<BRep>();
-
     const std::vector<glm::vec3> base = ring(radius, -half);
     const glm::vec3 apex(0.0F, half, 0.0F);
 
+    std::vector<std::vector<glm::vec3>> faces;
+    faces.reserve(sides);
     for (unsigned int index = 0; index < sides; index++) {
-        const glm::vec3& from = base[index];
-        const glm::vec3& to = base[(index + 1) % sides];
-
-        std::vector<glm::vec3> face;
-        face.push_back(from);
-        face.push_back(to);
-        face.push_back(apex);
-
-        // the loop runs clockwise seen from outside, so the outward normal is the cross
-        // product taken the other way round
-        mesh->addFace(face, glm::normalize(glm::cross(apex - from, to - from)));
+        faces.push_back({ base[index], base[(index + 1) % sides], apex });
     }
-
-    return mesh;
+    return built(faces);
 }
 
 /**
@@ -143,25 +108,16 @@ boost::shared_ptr<BRep> cone() {
 boost::shared_ptr<BRep> cylinder() {
     const float radius = 0.5F;
     const float half = 0.5F;
-    boost::shared_ptr<BRep> mesh = boost::make_shared<BRep>();
-
     const std::vector<glm::vec3> bottom = ring(radius, -half);
     const std::vector<glm::vec3> top = ring(radius, half);
 
+    std::vector<std::vector<glm::vec3>> faces;
+    faces.reserve(sides);
     for (unsigned int index = 0; index < sides; index++) {
         const unsigned int next = (index + 1) % sides;
-
-        std::vector<glm::vec3> face;
-        face.push_back(bottom[index]);
-        face.push_back(bottom[next]);
-        face.push_back(top[next]);
-        face.push_back(top[index]);
-
-        // the wall faces outward, which is the ring point's own direction from the axis
-        mesh->addFace(face, glm::normalize(glm::vec3(bottom[index].x + bottom[next].x, 0.0F, bottom[index].z + bottom[next].z)));
+        faces.push_back({ bottom[index], bottom[next], top[next], top[index] });
     }
-
-    return mesh;
+    return built(faces);
 }
 
 };  // namespace v3d::brep

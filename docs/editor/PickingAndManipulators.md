@@ -17,7 +17,7 @@ What a click tests depends on the select mask:
 
 | Mask | Test | Winner |
 |---|---|---|
-| Object, Mesh, Face, on a mesh | The ray against a triangle fan over each face | Nearest to the camera |
+| Object, Mesh, Face, on a mesh | The ray against the triangles each face is cut into | Nearest to the camera |
 | Vertex, Edge | Each vertex or edge projected to the screen; within 5 pixels of the cursor counts | Nearest to the camera |
 | Vertex, Handle, on a curve | Each control point, or each Bezier handle, projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Object, Light, Camera, on a light or a camera | Each segment of its glyph projected to the screen; within 5 pixels counts | Nearest to the camera |
@@ -34,8 +34,8 @@ Rules the picker follows:
   geometry is not moved. `Ray::transformed()` does not renormalise the direction, so a distance
   along it is the same distance along the world ray, and gives the hit's place in the world.
 - A mesh whose bounding box the ray misses is skipped.
-- A face is split into a fan from its first vertex. This is only correct for planar convex
-  faces.
+- A face is cut into triangles by `brep::triangulateFace()`, as the shaded pass and the exports
+  cut it. A concave face is hit only inside itself.
 - Picking tests geometry, not pixels. A mesh hidden behind another is still hit if the ray
   reaches it.
 - A click picks only what the view draws. `ViewPort::visible()` returns a `ViewPort::Visible` from

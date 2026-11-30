@@ -57,15 +57,22 @@ class CameraControl final : public Tool {
     static constexpr float narrowest = 1.0F;
     static constexpr float widest = 170.0F;
 
-    // tool overrides: the held move, by name
-    void activate(const std::string& name) override;
-    void deactivate(const std::string& name) override;
+    /**
+     * Hold a move while its modifier is down. CAMERA_MODE_NONE holds nothing.
+     **/
+    void hold(CameraMode move) noexcept;
 
     /**
-     * Latch a move by name, or release it when it is the move already latched, as choosing a
-     * checked menu item again unchecks it.
+     * Let a held move go. Letting go of a move other than the one held leaves the held move
+     * alone.
      **/
-    void latch(const std::string& name);
+    void release(CameraMode move) noexcept;
+
+    /**
+     * Latch a move, or release it when it is the move already latched, as choosing a checked
+     * menu item again unchecks it.
+     **/
+    void latch(CameraMode move) noexcept;
 
     /**
      * Release the latched move, if there is one.

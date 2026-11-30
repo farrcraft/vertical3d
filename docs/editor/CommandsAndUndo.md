@@ -265,9 +265,12 @@ keyboard is in. An area's command found there acts on that area.
 ## Tools
 
 `v3d::editor::tool::Tool` is the interface for something that holds a gesture of the mouse open
-across events: `activate(name)` and `deactivate(name)`, `view(view)`, `takes(position)`,
-`dragging()`, `motion(position)` and `button(button, pressed, position)`. `tool::CameraControl`,
-`tool::Select` and `tool::Transform` implement it. `Tool` lives in the editor because no other app
+across events: `view(view)`, `takes(position)`, `dragging()`, `motion(position)` and
+`button(button, pressed, position)`. `tool::CameraControl`, `tool::Select` and `tool::Transform`
+implement it. What a drag does is each tool's own typed mode, which the commands set: the camera
+move held or latched, the select mask, and the transform mode. `tool::transformModes()` names each
+transform mode, as `selection::selectMasks()` names each mask, and `ToolCommands` registers a
+command for each. `Tool` lives in the editor because no other app
 holds a gesture open across events.
 
 **`tool::Router` gives the primary button to one tool at a time.** A press is offered to each tool

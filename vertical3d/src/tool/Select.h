@@ -13,7 +13,6 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <optional>
-#include <string>
 
 #include "Picker.h"
 #include "Tool.h"
@@ -66,8 +65,6 @@ class Select final : public Tool {
     Select(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<v3d::log::Logger>& logger);
 
     // tool overrides
-    void activate(const std::string& name) override;
-    void deactivate(const std::string& name) override;
     void motion(const glm::vec2& position) override;
     void button(unsigned int button, bool pressed, const glm::vec2& position) override;
 

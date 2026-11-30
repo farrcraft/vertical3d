@@ -17,6 +17,13 @@ A key drives one number. Every property a curve can drive has a path:
 
 `properties(kind)` in `src/scene/Properties.h` lists them, and `declares(kind, path)` checks one.
 
+**What a kind adds to its placement is one table.** `added(kind)` gives a camera's lens and a
+light's emission as `Pose::Property` entries. Each holds its path, the field and element a
+document stores the number at, and how to read it from a `Pose` and write it into one.
+`properties()`, `values()`, `posed()` and the camera's and the light's codecs all read the table,
+so a new number is one entry. A field of one number is stored as that number, and a field of
+several, such as a lens's `clipping`, as an array.
+
 **A rotation is keyed as three Euler angles, in degrees,** turned about x first, then y, then z.
 An item holds its rotation as a quaternion, which more than one set of angles gives. A key takes
 the set closest to the curves' values at that frame, adding whole turns where they bring it

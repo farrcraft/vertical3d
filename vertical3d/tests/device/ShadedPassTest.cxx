@@ -4,8 +4,12 @@
  */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/Index.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
@@ -74,9 +78,7 @@ boost::shared_ptr<v3d::brep::BRep> facing() {
             for (const v3d::brep::Index edge : v3d::brep::faceLoop(*cube, face)) {
                 points.push_back(cube->vertex(cube->edge(edge)->vertex())->point());
             }
-            const boost::shared_ptr<v3d::brep::BRep> quad = boost::make_shared<v3d::brep::BRep>();
-            quad->addFace(points, cube->face(face)->normal());
-            return quad;
+            return v3d::brep::build(v3d::brep::Polygons::of({ points }), v3d::brep::BuildOptions{}).value().mesh;
         }
     }
     return nullptr;

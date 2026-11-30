@@ -4,7 +4,11 @@
  */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Index.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Triangulation.h>
 
@@ -36,9 +40,7 @@ struct Expected {
  **/
 v3d::brep::BRep oneFace(std::vector<glm::vec3> counterClockwise) {
     std::reverse(counterClockwise.begin(), counterClockwise.end());
-    v3d::brep::BRep mesh;
-    mesh.addFace(counterClockwise, glm::vec3(0.0F, 0.0F, 1.0F));
-    return mesh;
+    return *v3d::brep::build(v3d::brep::Polygons::of({ counterClockwise }), v3d::brep::BuildOptions{}).value().mesh;
 }
 
 /**
@@ -139,9 +141,10 @@ BOOST_AUTO_TEST_CASE(triangulate_smooth_normals_test) {
 
 BOOST_AUTO_TEST_CASE(triangulate_zero_normal_test) {
     // a face whose stored normal is zero, as an extrude's ring has, takes one from its points
-    v3d::brep::BRep mesh;
-    mesh.addFace({ glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) },
-        glm::vec3(0.0F));
+    const v3d::brep::Polygons square = v3d::brep::Polygons::of(
+        { { glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) } });
+    v3d::brep::BRep mesh = *v3d::brep::build(square, v3d::brep::BuildOptions{}).value().mesh;
+    mesh.face(0)->normal(glm::vec3(0.0F));
     const v3d::brep::Triangles flat = v3d::brep::triangulate(mesh, v3d::brep::Normals::Face);
     BOOST_REQUIRE(!flat.normals.empty());
     BOOST_CHECK_SMALL(glm::distance(flat.normals[0], glm::vec3(0.0F, 0.0F, 1.0F)), 0.0001F);

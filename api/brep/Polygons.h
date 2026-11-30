@@ -23,6 +23,12 @@ struct Polygons {
     std::vector<glm::vec3> points;
     std::vector<std::uint32_t> counts;
     std::vector<std::uint32_t> indices;
+
+    /**
+     * @return faces each given as its points in loop order, one point for every corner of
+     *         every face. build() makes one vertex of the points two faces share
+     **/
+    static Polygons of(const std::vector<std::vector<glm::vec3>>& faces);
 };
 
 };  // namespace v3d::brep

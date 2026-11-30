@@ -4,7 +4,11 @@
  */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Index.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/Curves.h>
@@ -41,7 +45,7 @@ boost::shared_ptr<v3d::editor::scene::item::Mesh> quad() {
     points.push_back(glm::vec3(1.0F, 0.0F, 0.0F));
     points.push_back(glm::vec3(1.0F, 1.0F, 0.0F));
     points.push_back(glm::vec3(0.0F, 1.0F, 0.0F));
-    mesh->geometry()->addFace(points, glm::vec3(0.0F, 0.0F, 1.0F));
+    mesh->geometry()->restore(v3d::brep::build(v3d::brep::Polygons::of({ points }), v3d::brep::BuildOptions{}).value().mesh->snapshot());
     return mesh;
 }
 

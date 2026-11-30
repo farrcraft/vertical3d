@@ -8,6 +8,7 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/Topology.h>
+#include <api/brep/Triangulation.h>
 #include <api/brep/Vertex.h>
 #include <api/curve/Curves.h>
 #include <api/type/camera/Camera.h>
@@ -326,24 +327,15 @@ void Picker::surface(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
 
     const std::size_t faces = mesh->faceCount();
     for (v3d::brep::Index face = 0; face < faces; face++) {
-        const std::vector<v3d::brep::Index> loop = v3d::brep::faceLoop(*mesh, face);
-        if (loop.size() < 3) {
-            continue;
-        }
-
-        // a fan from the loop's first vertex is correct only for a planar convex face.
-        // Every primitive the editor creates has only such faces
-        const std::optional<v3d::brep::Segment> opening = v3d::brep::loopSegment(*mesh, loop, 0);
-        if (!opening) {
-            continue;
-        }
-        const glm::vec3& first = opening->from;
-        for (std::size_t index = 1; index + 1 < loop.size(); index++) {
-            const std::optional<v3d::brep::Segment> edge = v3d::brep::loopSegment(*mesh, loop, index);
-            if (!edge) {
+        // the face is cut as every other reader cuts it, so a concave face is hit only inside
+        for (const std::array<v3d::brep::Index, 3>& triangle : v3d::brep::triangulateFace(*mesh, face)) {
+            const v3d::brep::Vertex* first = mesh->vertex(triangle[0]);
+            const v3d::brep::Vertex* second = mesh->vertex(triangle[1]);
+            const v3d::brep::Vertex* third = mesh->vertex(triangle[2]);
+            if (first == nullptr || second == nullptr || third == nullptr) {
                 continue;
             }
-            if (local.intersects(first, edge->from, edge->to, &distance)) {
+            if (local.intersects(first->point(), second->point(), third->point(), &distance)) {
                 const glm::vec3 world = ray_.origin() + (ray_.direction() * distance);
                 offer({.item = current_, .component = face, .depth = camera_->project(world, viewport_)[2]});
             }

@@ -4,24 +4,31 @@
  */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Operations.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Topology.h>
+#include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
 #include <api/type/geometry/AABBox.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <string>
 #include <vector>
 
+#include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
-#include <boost/make_shared.hpp>
 
 #include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -33,7 +40,16 @@ std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
 }
 
 /**
- * A unit quad in the z = 0 plane, wound counter-clockwise.
+ * A mesh built from faces, each its points in loop order. A point two faces share is one vertex.
+ **/
+boost::shared_ptr<v3d::brep::BRep> built(const std::vector<std::vector<glm::vec3>>& faces) {
+    const std::expected<v3d::brep::Built, v3d::type::Failure> made = v3d::brep::build(v3d::brep::Polygons::of(faces), v3d::brep::BuildOptions{});
+    BOOST_REQUIRE(made.has_value());
+    return made->mesh;
+}
+
+/**
+ * A unit square in the plane at z, wound counter-clockwise seen from above, so it faces down.
  **/
 std::vector<glm::vec3> quad(float z) {
     std::vector<glm::vec3> vertices;
@@ -63,9 +79,9 @@ BOOST_AUTO_TEST_CASE(brep_empty_test) {
 }
 
 BOOST_AUTO_TEST_CASE(brep_face_test) {
-    const boost::shared_ptr<v3d::brep::BRep> mesh = boost::make_shared<v3d::brep::BRep>();
-    const glm::vec3 normal(0.0F, 0.0F, 1.0F);
-    mesh->addFace(quad(0.0F), normal);
+    const boost::shared_ptr<v3d::brep::BRep> mesh = built({ quad(0.0F) });
+    // the loop runs clockwise seen from below, so the normal found from its points points down
+    const glm::vec3 normal(0.0F, 0.0F, -1.0F);
 
     BOOST_CHECK_EQUAL(mesh->vertexCount(), 4U);
     BOOST_CHECK_EQUAL(mesh->edgeCount(), 4U);
@@ -97,8 +113,7 @@ BOOST_AUTO_TEST_CASE(brep_face_test) {
 }
 
 BOOST_AUTO_TEST_CASE(brep_face_loop_test) {
-    const boost::shared_ptr<v3d::brep::BRep> mesh = boost::make_shared<v3d::brep::BRep>();
-    mesh->addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    const boost::shared_ptr<v3d::brep::BRep> mesh = built({ quad(0.0F) });
 
     // the loop walks the ring once and then stops
     const std::vector<v3d::brep::Index> loop = v3d::brep::faceLoop(*mesh, 0);
@@ -119,30 +134,28 @@ BOOST_AUTO_TEST_CASE(brep_face_loop_test) {
 }
 
 BOOST_AUTO_TEST_CASE(brep_shared_vertex_test) {
-    const boost::shared_ptr<v3d::brep::BRep> mesh = boost::make_shared<v3d::brep::BRep>();
-    mesh->addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
-
-    // a second face over the same four points reuses the vertices it already has, but
-    // gets its own half edges
-    mesh->addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, -1.0F));
-    BOOST_CHECK_EQUAL(mesh->vertexCount(), 4U);
-    BOOST_CHECK_EQUAL(mesh->edgeCount(), 8U);
-    BOOST_CHECK_EQUAL(mesh->faceCount(), 2U);
-    BOOST_CHECK_EQUAL(mesh->face(1)->edge(), 4U);
-
-    // a face somewhere else adds all of its own
-    mesh->addFace(quad(2.0F), glm::vec3(0.0F, 0.0F, 1.0F));
-    BOOST_CHECK_EQUAL(mesh->vertexCount(), 8U);
+    // a second square beside the first shares the two vertices of their edge, and has half
+    // edges of its own, the shared one paired with the first square's. A square somewhere else
+    // adds all of its own
+    std::vector<glm::vec3> beside = quad(0.0F);
+    for (glm::vec3& point : beside) {
+        point.x += 1.0F;
+    }
+    const boost::shared_ptr<v3d::brep::BRep> mesh = built({ quad(0.0F), beside, quad(2.0F) });
+    BOOST_CHECK_EQUAL(mesh->vertexCount(), 10U);
+    BOOST_CHECK_EQUAL(mesh->edgeCount(), 12U);
     BOOST_CHECK_EQUAL(mesh->faceCount(), 3U);
+    BOOST_CHECK_EQUAL(mesh->face(1)->edge(), 4U);
+    BOOST_CHECK_EQUAL(mesh->edge(2)->pair(), 4U);
+    BOOST_CHECK_EQUAL(mesh->edge(4)->pair(), 2U);
 
     const v3d::type::geometry::AABBox bound = mesh->bound();
     BOOST_CHECK_EQUAL((bound.min() == glm::vec3(0.0F, 0.0F, 0.0F)), true);
-    BOOST_CHECK_EQUAL((bound.max() == glm::vec3(1.0F, 1.0F, 2.0F)), true);
+    BOOST_CHECK_EQUAL((bound.max() == glm::vec3(2.0F, 1.0F, 2.0F)), true);
 }
 
 BOOST_AUTO_TEST_CASE(brep_copy_test) {
-    v3d::brep::BRep original;
-    original.addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    const v3d::brep::BRep original = *built({ quad(0.0F) });
 
     // a mesh is geometry alone, so a copy is a separate mesh with the same parts
     v3d::brep::BRep copy = original;
@@ -156,8 +169,7 @@ BOOST_AUTO_TEST_CASE(brep_copy_test) {
  * holds, as a hand-edited document might have, fails validation and names that reference.
  **/
 BOOST_AUTO_TEST_CASE(brep_validate_test) {
-    v3d::brep::BRep mesh;
-    mesh.addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    v3d::brep::BRep mesh = *built({ quad(0.0F) });
     BOOST_CHECK_EQUAL(reason(mesh.validate()), "");
 
     mesh.edge(2)->next(40);
@@ -169,40 +181,16 @@ BOOST_AUTO_TEST_CASE(brep_validate_test) {
 }
 
 /**
- * A ring that does not close ends a face's loop after each edge has been walked once. A face
- * added after it, wound the other way, pairs with the edges whose ring is intact.
+ * A ring that does not close ends a face's loop after each edge has been walked once.
  **/
 BOOST_AUTO_TEST_CASE(brep_open_ring_test) {
-    v3d::brep::BRep mesh;
-    mesh.addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    v3d::brep::BRep mesh = *built({ quad(0.0F) });
     // the last edge points back into the ring part way round, so it never reaches the first
     mesh.edge(3)->next(1);
     const std::vector<v3d::brep::Index> loop = v3d::brep::faceLoop(mesh, 0);
     const std::vector<v3d::brep::Index> walked = {0, 1, 2, 3};
     BOOST_CHECK_EQUAL_COLLECTIONS(loop.begin(), loop.end(), walked.begin(), walked.end());
     BOOST_CHECK_LE(loop.size(), mesh.edgeCount());
-
-    // the same square wound the other way, so its edges run opposite the first face's
-    std::vector<glm::vec3> reversed = quad(0.0F);
-    std::reverse(reversed.begin() + 1, reversed.end());
-    mesh.addFace(reversed, glm::vec3(0.0F, 0.0F, -1.0F));
-    BOOST_REQUIRE_EQUAL(mesh.faceCount(), 2U);
-    BOOST_REQUIRE_EQUAL(mesh.edgeCount(), 8U);
-
-    // edge 6 runs from vertex 3 to 2 and edge 7 from 2 to 1, opposite edges 3 and 2
-    BOOST_CHECK_EQUAL(mesh.edge(6)->pair(), 3U);
-    BOOST_CHECK_EQUAL(mesh.edge(3)->pair(), 6U);
-    BOOST_CHECK_EQUAL(mesh.edge(7)->pair(), 2U);
-    BOOST_CHECK_EQUAL(mesh.edge(2)->pair(), 7U);
-    // the broken ring gives edge 0 no predecessor and edge 1 the wrong one, so neither pairs
-    BOOST_CHECK_EQUAL(mesh.edge(0)->pair(), v3d::brep::INVALID_ID);
-    BOOST_CHECK_EQUAL(mesh.edge(1)->pair(), v3d::brep::INVALID_ID);
-    BOOST_CHECK_EQUAL(mesh.edge(4)->pair(), v3d::brep::INVALID_ID);
-    BOOST_CHECK_EQUAL(mesh.edge(5)->pair(), v3d::brep::INVALID_ID);
-
-    const std::vector<v3d::brep::Index> second = v3d::brep::faceLoop(mesh, 1);
-    const std::vector<v3d::brep::Index> ring = {4, 5, 6, 7};
-    BOOST_CHECK_EQUAL_COLLECTIONS(second.begin(), second.end(), ring.begin(), ring.end());
 }
 
 /**
@@ -210,14 +198,9 @@ BOOST_AUTO_TEST_CASE(brep_open_ring_test) {
  * of a unit cube they are x and y. On its +x side they are y and z.
  **/
 BOOST_AUTO_TEST_CASE(brep_face_uv_of_a_cube_face_test) {
-    v3d::brep::BRep mesh;
-    mesh.addFace(quad(1.0F), glm::vec3(0.0F, 0.0F, 1.0F));
-    std::vector<glm::vec3> side;
-    side.push_back(glm::vec3(1.0F, 0.0F, 0.0F));
-    side.push_back(glm::vec3(1.0F, 1.0F, 0.0F));
-    side.push_back(glm::vec3(1.0F, 1.0F, 1.0F));
-    side.push_back(glm::vec3(1.0F, 0.0F, 1.0F));
-    mesh.addFace(side, glm::vec3(1.0F, 0.0F, 0.0F));
+    const std::vector<glm::vec3> side{ glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 1.0F),
+        glm::vec3(1.0F, 0.0F, 1.0F) };
+    const v3d::brep::BRep mesh = *built({ quad(1.0F), side });
 
     glm::vec3 u(0.0F);
     glm::vec3 v(0.0F);
@@ -236,19 +219,10 @@ BOOST_AUTO_TEST_CASE(brep_face_uv_of_a_cube_face_test) {
  * they were.
  **/
 BOOST_AUTO_TEST_CASE(brep_face_uv_of_a_degenerate_face_test) {
-    v3d::brep::BRep mesh;
-    std::vector<glm::vec3> straight;
-    straight.push_back(glm::vec3(0.0F, 0.0F, 0.0F));
-    straight.push_back(glm::vec3(1.0F, 0.0F, 0.0F));
-    straight.push_back(glm::vec3(2.0F, 0.0F, 0.0F));
-    straight.push_back(glm::vec3(2.0F, 1.0F, 0.0F));
-    straight.push_back(glm::vec3(0.0F, 1.0F, 0.0F));
-    mesh.addFace(straight, glm::vec3(0.0F, 0.0F, 1.0F));
-    std::vector<glm::vec3> line;
-    line.push_back(glm::vec3(0.0F, 0.0F, 5.0F));
-    line.push_back(glm::vec3(1.0F, 0.0F, 5.0F));
-    line.push_back(glm::vec3(2.0F, 0.0F, 5.0F));
-    mesh.addFace(line, glm::vec3(0.0F, 0.0F, 1.0F));
+    const std::vector<glm::vec3> straight{ glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F),
+        glm::vec3(2.0F, 1.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F) };
+    const std::vector<glm::vec3> line{ glm::vec3(0.0F, 0.0F, 5.0F), glm::vec3(1.0F, 0.0F, 5.0F), glm::vec3(2.0F, 0.0F, 5.0F) };
+    const v3d::brep::BRep mesh = *built({ straight, line });
 
     glm::vec3 u(0.0F);
     glm::vec3 v(0.0F);
@@ -268,23 +242,17 @@ BOOST_AUTO_TEST_CASE(brep_face_uv_of_a_degenerate_face_test) {
  * every half edge finds its pair. Faces 0 to 5 are bottom, top, front (y = 0), back, left
  * (x = 0) and right. Vertex 0 is the corner at the origin.
  **/
-v3d::brep::BRep* cube(v3d::brep::BRep* mesh) {
+v3d::brep::BRep cube() {
     const glm::vec3 origin(0.0F, 0.0F, 0.0F);
     const glm::vec3 x(1.0F, 0.0F, 0.0F);
     const glm::vec3 y(0.0F, 1.0F, 0.0F);
     const glm::vec3 z(0.0F, 0.0F, 1.0F);
-    mesh->addFace({origin, x, x + y, y}, -z);
-    mesh->addFace({z, y + z, x + y + z, x + z}, z);
-    mesh->addFace({origin, z, x + z, x}, -y);
-    mesh->addFace({y, x + y, x + y + z, y + z}, y);
-    mesh->addFace({origin, y, y + z, z}, -x);
-    mesh->addFace({x, x + z, x + y + z, x + y}, x);
-    return mesh;
+    return *built({ { origin, x, x + y, y }, { z, y + z, x + y + z, x + z }, { origin, z, x + z, x }, { y, x + y, x + y + z, y + z },
+        { origin, y, y + z, z }, { x, x + z, x + y + z, x + y } });
 }
 
 BOOST_AUTO_TEST_CASE(brep_strict_cube_test) {
-    v3d::brep::BRep mesh;
-    cube(&mesh);
+    const v3d::brep::BRep mesh = cube();
     BOOST_REQUIRE_EQUAL(mesh.edgeCount(), 24U);
     BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "");
     for (v3d::brep::Index id = 0; id < mesh.edgeCount(); id++) {
@@ -292,14 +260,12 @@ BOOST_AUTO_TEST_CASE(brep_strict_cube_test) {
     }
 
     // an open mesh has a boundary, and an edge with no pair is not a fault
-    v3d::brep::BRep open;
-    open.addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    const v3d::brep::BRep open = *built({ quad(0.0F) });
     BOOST_CHECK(open.validateStrict().has_value());
 }
 
 BOOST_AUTO_TEST_CASE(brep_strict_pair_test) {
-    v3d::brep::BRep mesh;
-    cube(&mesh);
+    v3d::brep::BRep mesh = cube();
     const v3d::brep::Index pair = mesh.edge(0)->pair();
     mesh.edge(pair)->pair(v3d::brep::INVALID_ID);
     BOOST_CHECK(mesh.validate().has_value());
@@ -312,8 +278,7 @@ BOOST_AUTO_TEST_CASE(brep_strict_pair_test) {
 }
 
 BOOST_AUTO_TEST_CASE(brep_strict_loop_test) {
-    v3d::brep::BRep mesh;
-    cube(&mesh);
+    v3d::brep::BRep mesh = cube();
     // the last edge of the first face points back into the ring part way round
     mesh.edge(3)->next(1);
     BOOST_CHECK(mesh.validate().has_value());
@@ -325,8 +290,7 @@ BOOST_AUTO_TEST_CASE(brep_strict_loop_test) {
 }
 
 BOOST_AUTO_TEST_CASE(brep_strict_face_test) {
-    v3d::brep::BRep mesh;
-    cube(&mesh);
+    v3d::brep::BRep mesh = cube();
     mesh.edge(1)->face(2);
     BOOST_CHECK(mesh.validate().has_value());
     BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "edge 1 is in face 0's loop and names face 2");
@@ -337,19 +301,30 @@ BOOST_AUTO_TEST_CASE(brep_strict_face_test) {
 
 BOOST_AUTO_TEST_CASE(brep_strict_span_test) {
     // a face that goes out to a vertex and comes straight back runs twice between the same
-    // two vertices. Its half edges pair with each other, so only this check finds it
+    // two vertices. Its half edges pair with each other, so only this check finds it. build()
+    // refuses such a face, so its parts are laid by hand
     v3d::brep::BRep mesh;
-    const glm::vec3 first(0.0F, 0.0F, 0.0F);
-    const glm::vec3 second(1.0F, 0.0F, 0.0F);
-    const glm::vec3 third(1.0F, 1.0F, 0.0F);
-    mesh.addFace({first, second, third, second}, glm::vec3(0.0F, 0.0F, 1.0F));
+    mesh.addVertex(v3d::brep::Vertex(glm::vec3(0.0F, 0.0F, 0.0F)));
+    mesh.addVertex(v3d::brep::Vertex(glm::vec3(1.0F, 0.0F, 0.0F)));
+    mesh.addVertex(v3d::brep::Vertex(glm::vec3(1.0F, 1.0F, 0.0F)));
+    const std::vector<v3d::brep::Index> corners{ 0, 1, 2, 1 };
+    for (std::size_t corner = 0; corner < corners.size(); corner++) {
+        v3d::brep::HalfEdge half(corners[corner]);
+        half.face(0);
+        half.next(static_cast<v3d::brep::Index>((corner + 1) % corners.size()));
+        mesh.addEdge(half);
+    }
+    mesh.edge(0)->pair(1);
+    mesh.edge(1)->pair(0);
+    mesh.edge(2)->pair(3);
+    mesh.edge(3)->pair(2);
+    mesh.addFace(v3d::brep::Face(glm::vec3(0.0F, 0.0F, 1.0F), 0));
     BOOST_CHECK(mesh.validate().has_value());
     BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "face 0 has two edges between vertices 0 and 1");
 }
 
 BOOST_AUTO_TEST_CASE(brep_walk_corner_test) {
-    v3d::brep::BRep mesh;
-    cube(&mesh);
+    const v3d::brep::BRep mesh = cube();
     BOOST_REQUIRE(mesh.vertex(0)->point() == glm::vec3(0.0F, 0.0F, 0.0F));
 
     // bottom, front and left meet at the origin
@@ -375,8 +350,7 @@ BOOST_AUTO_TEST_CASE(brep_walk_corner_test) {
 }
 
 BOOST_AUTO_TEST_CASE(brep_newell_normal_test) {
-    v3d::brep::BRep mesh;
-    cube(&mesh);
+    const v3d::brep::BRep mesh = cube();
     // every face of the cube points out of it
     const glm::vec3 outward[6] = {
         glm::vec3(0.0F, 0.0F, -1.0F), glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, -1.0F, 0.0F),
@@ -387,9 +361,8 @@ BOOST_AUTO_TEST_CASE(brep_newell_normal_test) {
 
     // a quad with one corner lifted out of its plane still gets a unit normal close to the
     // plane's, tipped away from the lifted corner. It is wound clockwise seen from above
-    v3d::brep::BRep bent;
-    bent.addFace({glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.2F),
-        glm::vec3(1.0F, 0.0F, 0.0F)}, glm::vec3(0.0F, 0.0F, 1.0F));
+    const v3d::brep::BRep bent = *built({ { glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.2F),
+        glm::vec3(1.0F, 0.0F, 0.0F) } });
     const glm::vec3 normal = v3d::brep::newellNormal(bent, 0);
     BOOST_CHECK_CLOSE(glm::length(normal), 1.0F, 0.001F);
     BOOST_CHECK_GT(normal.z, 0.98F);
@@ -397,9 +370,7 @@ BOOST_AUTO_TEST_CASE(brep_newell_normal_test) {
     BOOST_CHECK_LT(normal.y, 0.0F);
 
     // a face on a line has no area and no normal
-    v3d::brep::BRep line;
-    line.addFace({glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F)},
-        glm::vec3(0.0F, 0.0F, 1.0F));
+    const v3d::brep::BRep line = *built({ { glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F) } });
     BOOST_CHECK(v3d::brep::newellNormal(line, 0) == glm::vec3(0.0F));
     BOOST_CHECK(v3d::brep::newellNormal(line, 7) == glm::vec3(0.0F));
 }
@@ -408,22 +379,24 @@ BOOST_AUTO_TEST_CASE(brep_changes_test) {
     v3d::brep::BRep mesh;
     BOOST_CHECK_EQUAL(mesh.changes(), 0U);
 
-    // adding a part counts
-    mesh.addFace(quad(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
-    const std::uint64_t built = mesh.changes();
-    BOOST_CHECK_GT(built, 0U);
+    // adding a part counts, and so does a restore
+    mesh.addVertex(v3d::brep::Vertex(glm::vec3(0.0F)));
+    BOOST_CHECK_EQUAL(mesh.changes(), 1U);
+    mesh.restore(built({ quad(0.0F) })->snapshot());
+    const std::uint64_t whole = mesh.changes();
+    BOOST_CHECK_EQUAL(whole, 2U);
 
     // a part changed in place is counted by touch(), and a restore counts
     const v3d::brep::BRep::Snapshot before = mesh.snapshot();
     mesh.vertex(0)->point(glm::vec3(5.0F));
     mesh.touch();
-    BOOST_CHECK_EQUAL(mesh.changes(), built + 1);
+    BOOST_CHECK_EQUAL(mesh.changes(), whole + 1);
     mesh.restore(before);
-    BOOST_CHECK_EQUAL(mesh.changes(), built + 2);
+    BOOST_CHECK_EQUAL(mesh.changes(), whole + 2);
 
     // an operation counts, because it works through the mesh
     BOOST_REQUIRE(v3d::brep::splitEdge(mesh, 0).has_value());
-    BOOST_CHECK_GT(mesh.changes(), built + 2);
+    BOOST_CHECK_GT(mesh.changes(), whole + 2);
 }
 
 };  // namespace

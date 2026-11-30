@@ -25,7 +25,7 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstddef>
-#include <string>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -34,41 +34,30 @@
 
 namespace v3d::editor::tool {
 
+namespace {
+
+constexpr Transform::NamedMode NAMED[] = {
+    { .mode = Transform::Mode::None, .name = "select" }, { .mode = Transform::Mode::Translate, .name = "translate" },
+    { .mode = Transform::Mode::Rotate, .name = "rotate" }, { .mode = Transform::Mode::Scale, .name = "scale" },
+};
+
+};  // namespace
+
 /**
  **/
-const char* Transform::modeName(Transform::Mode mode) {
-    switch (mode) {
-    case Transform::Mode::Translate:
-        return "translate";
-    case Transform::Mode::Rotate:
-        return "rotate";
-    case Transform::Mode::Scale:
-        return "scale";
-    case Transform::Mode::None:
-    default:
-        return "select";
-    }
+std::span<const Transform::NamedMode> transformModes() {
+    return NAMED;
 }
 
 /**
  **/
-bool transformMode(const std::string& name, Transform::Mode* mode) {
-    Transform::Mode wanted;
-    if (name == "select") {
-        wanted = Transform::Mode::None;
-    } else if (name == "translate") {
-        wanted = Transform::Mode::Translate;
-    } else if (name == "rotate") {
-        wanted = Transform::Mode::Rotate;
-    } else if (name == "scale") {
-        wanted = Transform::Mode::Scale;
-    } else {
-        return false;
+const char* transformModeName(Transform::Mode mode) {
+    for (const Transform::NamedMode& each : NAMED) {
+        if (each.mode == mode) {
+            return each.name;
+        }
     }
-    if (mode != nullptr) {
-        *mode = wanted;
-    }
-    return true;
+    return "select";
 }
 
 /**
@@ -84,22 +73,6 @@ Transform::Transform(const boost::shared_ptr<scene::Scene>& scene,
     dragging_(false),
     last_(0.0F, 0.0F),
     mask_(selection::SelectMask::Object) {
-}
-
-/**
- **/
-void Transform::activate(const std::string& name) {
-    Mode wanted = mode_;
-    if (transformMode(name, &wanted)) {
-        mode(wanted);
-    }
-}
-
-/**
- **/
-void Transform::deactivate(const std::string& /* name */) {
-    // the modes latch rather than being held, so there is nothing to undo when the key
-    // that chose one comes up
 }
 
 /**
@@ -142,7 +115,7 @@ void Transform::mode(Mode mode) {
     dragging_ = false;
     mode_ = mode;
     if (logger_) {
-        logger_->get()->info("transform tool is {}", modeName(mode_));
+        logger_->get()->info("transform tool is {}", transformModeName(mode_));
     }
 }
 
@@ -268,7 +241,7 @@ void Transform::commit() {
             curves.push_back({.part = part, .before = outlines[index], .after = after});
         }
         if (moved) {
-            commands_->push(boost::make_shared<command::Vertex>(changes, curves, modeName(mode_)));
+            commands_->push(boost::make_shared<command::Vertex>(changes, curves, transformModeName(mode_)));
         }
         return;
     }
@@ -290,7 +263,7 @@ void Transform::commit() {
             was.placement = change.before;
             keyed.push_back({ .item = change.item, .before = was, .after = scene::pose(*change.item) });
         }
-        commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Transform>(changes, modeName(mode_)), keyed));
+        commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed));
         return;
     }
     // a drag that measured nothing still wrote each placement, from where the evaluation put

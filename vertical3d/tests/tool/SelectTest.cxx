@@ -216,7 +216,7 @@ BOOST_AUTO_TEST_CASE(select_tool_add_component_test) {
     cubes.left->selected(true);
     cubes.right->selected(true);
 
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
     select->button(1, true, cubes.leftCube);
     select->adding(true);
     select->button(1, true, cubes.rightCube);
@@ -245,7 +245,7 @@ BOOST_AUTO_TEST_CASE(select_tool_add_component_test) {
     select->adding(true);
     select->button(1, true, cubes.rightCube);
     BOOST_CHECK_EQUAL(selectedComponents(*cubes.scene, cubes.right), 1U);
-    select->activate("vertex");
+    select->mask(v3d::editor::selection::SelectMask::Vertex);
     BOOST_CHECK_EQUAL(selectedComponents(*cubes.scene, cubes.left), 0U);
     BOOST_CHECK_EQUAL(selectedComponents(*cubes.scene, cubes.right), 0U);
     BOOST_CHECK_EQUAL(cubes.scene->selection().size(), 2U);
@@ -285,7 +285,7 @@ BOOST_AUTO_TEST_CASE(select_tool_band_component_test) {
     const TwoSmallCubes cubes;
     const boost::shared_ptr<v3d::editor::tool::Select> select = tool(cubes.scene);
     cubes.left->selected(true);
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
 
     // only the selected object's faces are found, and every one of them is inside
     drag(select.get(), glm::vec2(10.0F, 10.0F), glm::vec2(390.0F, 390.0F));
@@ -345,18 +345,18 @@ BOOST_AUTO_TEST_CASE(select_tool_component_test) {
     scene->add(cube);
 
     const boost::shared_ptr<v3d::editor::tool::Select> select = tool(scene);
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
     BOOST_CHECK(select->mask() == v3d::editor::selection::SelectMask::Face);
 
     // nothing is selected, so there is no object to pick a component of
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK_EQUAL(selectedComponents(*scene, cube), 0U);
 
-    select->activate("object");
+    select->mask(v3d::editor::selection::SelectMask::Object);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK_EQUAL(cube->selected(), true);
 
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK_EQUAL(selectedComponents(*scene, cube), 1U);
     // the object stays selected while its components are being worked on
@@ -380,20 +380,16 @@ BOOST_AUTO_TEST_CASE(select_tool_mask_change_test) {
 
     const boost::shared_ptr<v3d::editor::tool::Select> select = tool(scene);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK_EQUAL(selectedComponents(*scene, cube), 1U);
 
     // changing the mask clears the components: a face selection means nothing to an
     // operation working on edges, and leaving it set would let two kinds be selected at once
-    select->activate("edge");
+    select->mask(v3d::editor::selection::SelectMask::Edge);
     BOOST_CHECK(select->mask() == v3d::editor::selection::SelectMask::Edge);
     BOOST_CHECK_EQUAL(selectedComponents(*scene, cube), 0U);
     BOOST_CHECK_EQUAL(cube->selected(), true);
-
-    // a name that is not a mask leaves the tool alone
-    select->activate("spline");
-    BOOST_CHECK(select->mask() == v3d::editor::selection::SelectMask::Edge);
 }
 
 BOOST_AUTO_TEST_CASE(select_tool_no_view_test) {
@@ -472,13 +468,13 @@ BOOST_AUTO_TEST_CASE(select_tool_curve_parts_test) {
     };
 
     // under the vertex mask a click on the second point selects it, and the curve stays selected
-    select->activate("vertex");
+    select->mask(v3d::editor::selection::SelectMask::Vertex);
     select->button(1, true, at(glm::vec3(0.5F, 0.0F, 0.0F)));
     BOOST_CHECK(scene->components().of(curve->id(), v3d::editor::scene::item::Component::Vertex) == std::vector<v3d::brep::Index>{ 1 });
     BOOST_CHECK(curve->selected());
 
     // under the handle mask a click on the first point's right handle selects that handle alone
-    select->activate("handle");
+    select->mask(v3d::editor::selection::SelectMask::Handle);
     BOOST_CHECK(!scene->components().any(curve->id()));
     select->button(1, true, at(glm::vec3(-0.5F, 0.25F, 0.0F)));
     BOOST_CHECK(scene->components().of(curve->id(), v3d::editor::scene::item::Component::Handle) == std::vector<v3d::brep::Index>{ 1 });
@@ -496,7 +492,7 @@ BOOST_AUTO_TEST_CASE(select_tool_light_mask_test) {
 
     // under the light mask a click selects the light whole, through the cube in front of the
     // view's middle, which that mask does not take
-    select->activate("light");
+    select->mask(v3d::editor::selection::SelectMask::Light);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK(light->selected());
     BOOST_CHECK(!cube->selected());

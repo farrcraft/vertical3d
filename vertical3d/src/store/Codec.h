@@ -43,9 +43,9 @@ using Decoded = std::expected<boost::shared_ptr<scene::item::Item>, v3d::type::F
  * holds every field its version defines and nothing else, so a change to what a kind stores is
  * a new version of the codec.
  *
- * Adding a kind of item to a document is writing its codec, returning it from codecOf(), and
- * listing it in codecs(). codecOf() switches on every kind, so a kind it does not return a
- * codec for does not compile.
+ * Adding a kind of item to a document is writing its codec and returning it from codecOf().
+ * codecOf() switches on every kind, so a kind it does not return a codec for does not compile,
+ * and codecs() is built from it.
  **/
 class Codec {
  public:
@@ -95,7 +95,7 @@ class Codec {
 const Codec& codecOf(scene::item::Item::Kind kind);
 
 /**
- * @return the codec of every kind of item a document holds
+ * @return the codec of every kind of item a document holds, in the order of the kinds
  **/
 const std::vector<const Codec*>& codecs();
 

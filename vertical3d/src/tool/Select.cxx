@@ -17,7 +17,6 @@
 
 #include <cmath>
 #include <optional>
-#include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -50,20 +49,6 @@ Select::Select(const boost::shared_ptr<scene::Scene>& scene, const boost::shared
     cursor_(0.0F, 0.0F),
     held_(false),
     anchor_(0.0F, 0.0F) {
-}
-
-/**
- **/
-void Select::activate(const std::string& name) {
-    selection::SelectMask wanted = mask_;
-    if (selectMask(name, &wanted)) {
-        mask(wanted);
-    }
-}
-
-/**
- **/
-void Select::deactivate(const std::string& /* name */) {
 }
 
 /**

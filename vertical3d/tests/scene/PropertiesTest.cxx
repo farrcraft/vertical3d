@@ -9,10 +9,14 @@
 #include <vertical3d/src/scene/Properties.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
@@ -128,6 +132,32 @@ BOOST_AUTO_TEST_CASE(properties_euler_test) {
     // at a quarter turn about y the angles still give the rotation back
     const glm::quat locked = v3d::editor::scene::fromEuler(glm::vec3(10.0F, 90.0F, 0.0F));
     BOOST_CHECK(sameTurn(v3d::editor::scene::fromEuler(v3d::editor::scene::eulerNear(locked, glm::vec3(0.0F))), locked));
+}
+
+BOOST_AUTO_TEST_CASE(properties_added_test) {
+    // what each kind adds to its placement is its paths after the nine of the placement. Each
+    // number is read back from a pose as it was written, and moves only its own path
+    for (const v3d::editor::scene::item::Item::Kind kind : { v3d::editor::scene::item::Item::Kind::Mesh, v3d::editor::scene::item::Item::Kind::Camera,
+        v3d::editor::scene::item::Item::Kind::Light, v3d::editor::scene::item::Item::Kind::Group, v3d::editor::scene::item::Item::Kind::Curve }) {
+        const std::vector<std::string>& paths = v3d::editor::scene::properties(kind);
+        const std::span<const v3d::editor::scene::Pose::Property> added = v3d::editor::scene::added(kind);
+        BOOST_REQUIRE_EQUAL(paths.size(), 9U + added.size());
+        std::set<std::pair<std::string, std::size_t>> places;
+        for (std::size_t index = 0; index < added.size(); index++) {
+            const v3d::editor::scene::Pose::Property& property = added[index];
+            BOOST_TEST_CONTEXT(property.path) {
+                BOOST_CHECK_EQUAL(paths[9 + index], property.path);
+                BOOST_CHECK(places.insert({ property.field, property.element }).second);
+                v3d::editor::scene::Pose pose;
+                const std::map<std::string, float> before = v3d::editor::scene::values(kind, pose, glm::vec3(0.0F));
+                property.write(&pose, 0.375F);
+                BOOST_CHECK_EQUAL(property.read(pose), 0.375F);
+                const std::set<std::string> moved = v3d::editor::scene::changed(before, v3d::editor::scene::values(kind, pose, glm::vec3(0.0F)));
+                BOOST_CHECK((moved == std::set<std::string>{ property.path }));
+            }
+        }
+    }
+    BOOST_CHECK(v3d::editor::scene::added(v3d::editor::scene::item::Item::Kind::Mesh).empty());
 }
 
 };  // namespace

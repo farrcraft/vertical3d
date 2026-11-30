@@ -17,7 +17,7 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstdint>
-#include <string>
+#include <span>
 #include <vector>
 
 #include "Tool.h"
@@ -56,13 +56,19 @@ class Transform final : public Tool {
     };
 
     /**
+     * A mode and the name the commands and the log call it by.
+     **/
+    struct NamedMode final {
+        Mode mode;
+        const char* name;
+    };
+
+    /**
      * @param scene what is being transformed in, which the controller owns
      **/
     Transform(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<v3d::log::Logger>& logger);
 
     // tool overrides
-    void activate(const std::string& name) override;
-    void deactivate(const std::string& name) override;
     void motion(const glm::vec2& position) override;
     void button(unsigned int button, bool pressed, const glm::vec2& position) override;
 
@@ -130,11 +136,6 @@ class Transform final : public Tool {
 
  private:
     /**
-     * What a mode is called, for the log.
-     **/
-    static const char* modeName(Transform::Mode mode);
-
-    /**
      * @return the view's camera and region, which the handles are seen through
      **/
     manipulator::Screen screen() const;
@@ -179,10 +180,14 @@ class Transform final : public Tool {
 };
 
 /**
- * @param name one of "select", "translate", "rotate" or "scale"
- * @param mode set to the mode named, and untouched if the name is not one of them
- * @return whether the name named a mode
+ * @return every mode with its name. Mode::None is "select", since with no manipulator a press
+ *         selects
  **/
-bool transformMode(const std::string& name, Transform::Mode* mode);
+std::span<const Transform::NamedMode> transformModes();
+
+/**
+ * @return the name of a mode
+ **/
+const char* transformModeName(Transform::Mode mode);
 
 };  // namespace v3d::editor::tool

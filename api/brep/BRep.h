@@ -95,8 +95,6 @@ class BRep {
          **/
         void restore(const Snapshot & snapshot);
 
-        void addFace(const std::vector<glm::vec3> & vertices, const glm::vec3 & normal);
-
         /**
          * @return how many times the mesh has been changed. It never goes down
          **/
@@ -114,11 +112,6 @@ class BRep {
         Index addVertex(const Vertex & v);
         Index addEdge(const HalfEdge & newEdge);
         Index addFace(const Face & newFace);
-
- protected:
-        Index addVertex(const glm::vec3 & v);
-        Index addEdge(Index vertex);
-        Index findPair(Index edge, Index prevEdge);
 
  private:
         /**

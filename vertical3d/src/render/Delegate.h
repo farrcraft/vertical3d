@@ -11,10 +11,6 @@
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstdint>
-#include <map>
-#include <string>
-#include <tuple>
-#include <vector>
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -139,13 +135,11 @@ class Delegate {
 
  private:
     /**
-     * Everything a picture shows: each item's document id, revision and parent, the values an
-     * evaluation of the current frame gives each one, the camera and the settings. Two equal
-     * signatures render the same picture.
+     * What a render was last handed: the scene's revision, the camera and the settings. The
+     * render is handed them again only when one differs.
      **/
-    struct Signature {
-        std::vector<std::tuple<std::int64_t, std::uint64_t, std::int64_t>> items;
-        std::vector<std::map<std::string, float>> poses;
+    struct Handed {
+        scene::Scene::Revision revision;
         glm::vec3 eye{ 0.0F };
         glm::vec3 direction{ 0.0F };
         glm::vec3 up{ 0.0F };
@@ -155,12 +149,12 @@ class Delegate {
         glm::vec2 clipping{ 0.0F };
         scene::RenderSettings settings;
 
-        static Signature of(const scene::Scene& scene, const v3d::type::camera::Profile& from, const scene::RenderSettings& settings);
-        bool operator==(const Signature& other) const = default;
+        static Handed of(const scene::Scene& scene, const v3d::type::camera::Profile& from, const scene::RenderSettings& settings);
+        bool operator==(const Handed& other) const = default;
     };
 
     bool rendered_ = false;
-    Signature last_;
+    Handed last_;
 };
 
 };  // namespace v3d::editor::render

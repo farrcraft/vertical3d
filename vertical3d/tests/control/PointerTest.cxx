@@ -37,10 +37,6 @@ namespace {
  **/
 class Holding final : public v3d::editor::tool::Tool {
  public:
-    void activate(const std::string& /* name */) override {
-    }
-    void deactivate(const std::string& /* name */) override {
-    }
     void view(const boost::shared_ptr<v3d::editor::view::ViewPort>& view) override {
         shown = view;
     }

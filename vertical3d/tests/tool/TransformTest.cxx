@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -74,8 +75,8 @@ struct TwoCubes {
      * Grab at one point, drag to another and let go, then check that the gesture is one
      * command that undoes and redoes both cubes exactly.
      **/
-    void gesture(const std::string& mode, const glm::vec2& from, const glm::vec2& to) const {
-        transformTool->activate(mode);
+    void gesture(v3d::editor::tool::Transform::Mode mode, const glm::vec2& from, const glm::vec2& to) const {
+        transformTool->mode(mode);
         const v3d::type::Transform leftBefore = left->placement();
         const v3d::type::Transform rightBefore = right->placement();
         const std::size_t depth = history->undoDepth();
@@ -91,7 +92,7 @@ struct TwoCubes {
         BOOST_CHECK(!v3d::editor::command::same(leftAfter, leftBefore));
         BOOST_CHECK(!v3d::editor::command::same(rightAfter, rightBefore));
 
-        BOOST_CHECK_EQUAL(history->undo()->name(), mode);
+        BOOST_CHECK_EQUAL(history->undo()->name(), v3d::editor::tool::transformModeName(mode));
         BOOST_CHECK(v3d::editor::command::same(left->placement(), leftBefore));
         BOOST_CHECK(v3d::editor::command::same(right->placement(), rightBefore));
         history->redo();
@@ -141,7 +142,7 @@ struct Components {
         scene->add(cube);
         transformTool->commands(history);
         transformTool->mask(mask);
-        transformTool->activate("translate");
+        transformTool->mode(v3d::editor::tool::Transform::Mode::Translate);
     }
 
     /**
@@ -247,23 +248,31 @@ BOOST_AUTO_TEST_CASE(transform_tool_mode_test) {
     BOOST_CHECK(transform->mode() == v3d::editor::tool::Transform::Mode::None);
     BOOST_CHECK(!transform->manipulator());
 
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
     BOOST_CHECK(transform->mode() == v3d::editor::tool::Transform::Mode::Translate);
     BOOST_CHECK(transform->manipulator());
 
-    transform->activate("rotate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Rotate);
     BOOST_CHECK(transform->mode() == v3d::editor::tool::Transform::Mode::Rotate);
 
-    transform->activate("scale");
+    transform->mode(v3d::editor::tool::Transform::Mode::Scale);
     BOOST_CHECK(transform->mode() == v3d::editor::tool::Transform::Mode::Scale);
 
-    transform->activate("select");
+    transform->mode(v3d::editor::tool::Transform::Mode::None);
     BOOST_CHECK(transform->mode() == v3d::editor::tool::Transform::Mode::None);
+}
 
-    // a name that is not a mode leaves the tool where it was
-    transform->activate("translate");
-    transform->activate("extrude");
-    BOOST_CHECK(transform->mode() == v3d::editor::tool::Transform::Mode::Translate);
+BOOST_AUTO_TEST_CASE(transform_tool_mode_names_test) {
+    // every mode has one name, which no other mode has, and the one with no manipulator selects
+    std::set<std::string> names;
+    std::set<v3d::editor::tool::Transform::Mode> modes;
+    for (const v3d::editor::tool::Transform::NamedMode& named : v3d::editor::tool::transformModes()) {
+        BOOST_CHECK(names.insert(named.name).second);
+        BOOST_CHECK(modes.insert(named.mode).second);
+        BOOST_CHECK_EQUAL(std::string(v3d::editor::tool::transformModeName(named.mode)), named.name);
+    }
+    BOOST_CHECK_EQUAL(modes.size(), 4U);
+    BOOST_CHECK_EQUAL(std::string(v3d::editor::tool::transformModeName(v3d::editor::tool::Transform::Mode::None)), "select");
 }
 
 BOOST_AUTO_TEST_CASE(transform_tool_drag_test) {
@@ -273,7 +282,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_drag_test) {
     scene->add(cube);
 
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
 
     // a press on the x handle grabs it, and the press goes to this tool rather than to the
     // one that selects
@@ -300,7 +309,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_miss_test) {
     scene->add(cube);
 
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
 
     // a press away from every handle is not a drag, so the same press can go on to select
     transform->button(1, true, glm::vec2(30.0F, 370.0F));
@@ -325,16 +334,16 @@ BOOST_AUTO_TEST_CASE(transform_tool_takes_a_press_on_a_handle_test) {
     scene->add(cube);
 
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
 
     BOOST_CHECK(transform->takes(glm::vec2(centre.x + 45.0F, centre.y)));
     BOOST_CHECK(!transform->takes(glm::vec2(30.0F, 370.0F)));
     BOOST_CHECK(!transform->dragging());
 
     // with no mode there are no handles, and with nothing selected there is nothing to move
-    transform->activate("select");
+    transform->mode(v3d::editor::tool::Transform::Mode::None);
     BOOST_CHECK(!transform->takes(glm::vec2(centre.x + 45.0F, centre.y)));
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
     scene->deselect();
     BOOST_CHECK(!transform->takes(glm::vec2(centre.x + 45.0F, centre.y)));
 }
@@ -349,7 +358,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_hidden_handles_test) {
     scene->add(cube);
 
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
     transform->view()->show(v3d::editor::view::ViewPort::SHOW_HANDLE, false);
 
     const glm::vec2 handle(centre.x + 45.0F, centre.y);
@@ -367,12 +376,12 @@ BOOST_AUTO_TEST_CASE(transform_tool_mode_change_test) {
     scene->add(cube);
 
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
     transform->button(1, true, glm::vec2(centre.x + 45.0F, centre.y));
     BOOST_CHECK_EQUAL(transform->dragging(), true);
 
     // the handle being dragged is about to stop existing, so the drag goes with it
-    transform->activate("rotate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Rotate);
     BOOST_CHECK_EQUAL(transform->dragging(), false);
     transform->motion(glm::vec2(centre.x + 145.0F, centre.y));
     BOOST_CHECK_SMALL(cube->translation().x, 0.001F);
@@ -387,7 +396,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_history_test) {
     const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
     transform->commands(history);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
 
     // one gesture is one undoable unit, however many motion events it took
     transform->button(1, true, glm::vec2(centre.x + 45.0F, centre.y));
@@ -418,7 +427,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_auto_key_test) {
     const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
     transform->commands(history);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
 
     // with auto key on, a gesture keys what it moved at the current frame, in the same change
     transform->button(1, true, glm::vec2(centre.x + 45.0F, centre.y));
@@ -446,7 +455,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_no_gesture_test) {
     const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
     transform->commands(history);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
 
     // a handle grabbed and let go without moving changed nothing, so there is nothing to undo
     transform->button(1, true, glm::vec2(centre.x + 45.0F, centre.y));
@@ -468,14 +477,14 @@ BOOST_AUTO_TEST_CASE(transform_tool_abandoned_gesture_test) {
     const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
     const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
     transform->commands(history);
-    transform->activate("translate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Translate);
 
     transform->button(1, true, glm::vec2(centre.x + 45.0F, centre.y));
     transform->motion(glm::vec2(centre.x + 145.0F, centre.y));
 
     // the mode change drops the drag, but what it already wrote to the mesh stays, so it
     // has to be recorded in the history
-    transform->activate("rotate");
+    transform->mode(v3d::editor::tool::Transform::Mode::Rotate);
     BOOST_CHECK_EQUAL(history->undoDepth(), 1U);
     BOOST_CHECK_EQUAL(history->undo()->name(), "translate");
     BOOST_CHECK_SMALL(cube->translation().x, 0.001F);
@@ -483,7 +492,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_abandoned_gesture_test) {
 
 BOOST_AUTO_TEST_CASE(transform_tool_set_translate_test) {
     const TwoCubes cubes;
-    cubes.gesture("translate", glm::vec2(centre.x + 45.0F, centre.y), glm::vec2(centre.x + 145.0F, centre.y));
+    cubes.gesture(v3d::editor::tool::Transform::Mode::Translate, glm::vec2(centre.x + 45.0F, centre.y), glm::vec2(centre.x + 145.0F, centre.y));
     BOOST_CHECK_SMALL(cubes.left->translation().x, 0.01F);
     BOOST_CHECK_CLOSE(cubes.right->translation().x, 1.0F, 1.0F);
 }
@@ -491,21 +500,21 @@ BOOST_AUTO_TEST_CASE(transform_tool_set_translate_test) {
 BOOST_AUTO_TEST_CASE(transform_tool_set_rotate_test) {
     const TwoCubes cubes;
     // the z ring, which faces this view, is ninety pixels round the pivot
-    cubes.gesture("rotate", glm::vec2(centre.x + 90.0F, centre.y), glm::vec2(centre.x, centre.y + 90.0F));
+    cubes.gesture(v3d::editor::tool::Transform::Mode::Rotate, glm::vec2(centre.x + 90.0F, centre.y), glm::vec2(centre.x, centre.y + 90.0F));
     BOOST_CHECK_CLOSE(cubes.left->translation().y, 0.5F, 0.5F);
     BOOST_CHECK_CLOSE(cubes.right->translation().y, -0.5F, 0.5F);
 }
 
 BOOST_AUTO_TEST_CASE(transform_tool_set_scale_test) {
     const TwoCubes cubes;
-    cubes.gesture("scale", glm::vec2(centre.x + 45.0F, centre.y), glm::vec2(centre.x + 135.0F, centre.y));
+    cubes.gesture(v3d::editor::tool::Transform::Mode::Scale, glm::vec2(centre.x + 45.0F, centre.y), glm::vec2(centre.x + 135.0F, centre.y));
     BOOST_CHECK_CLOSE(cubes.left->translation().x, -1.0F, 1.0F);
     BOOST_CHECK_CLOSE(cubes.right->translation().x, 1.0F, 1.0F);
 }
 
 BOOST_AUTO_TEST_CASE(transform_tool_set_kept_test) {
     const TwoCubes cubes;
-    cubes.transformTool->activate("translate");
+    cubes.transformTool->mode(v3d::editor::tool::Transform::Mode::Translate);
 
     // a drag moves the set it grabbed, whatever happens to the selection mid gesture
     cubes.transformTool->button(1, true, glm::vec2(centre.x + 45.0F, centre.y));
@@ -618,7 +627,7 @@ BOOST_AUTO_TEST_CASE(transform_tool_curve_handle_test) {
     const boost::shared_ptr<v3d::editor::tool::Transform> transformTool = tool(scene);
     transformTool->commands(history);
     transformTool->mask(v3d::editor::selection::SelectMask::Handle);
-    transformTool->activate("translate");
+    transformTool->mode(v3d::editor::tool::Transform::Mode::Translate);
     const v3d::curve::Curve before = curves->curve(0);
     const glm::vec3 grabbed = std::get<v3d::curve::Bezier>(before.shape).points[0].right;
 

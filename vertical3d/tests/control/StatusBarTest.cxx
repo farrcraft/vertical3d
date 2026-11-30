@@ -75,9 +75,9 @@ BOOST_FIXTURE_TEST_CASE(the_left_button_selects_or_moves, Tools) {
     select.adding(true);
     BOOST_CHECK_EQUAL(left(), "Add or remove");
     select.adding(false);
-    handles.activate("rotate");
+    handles.mode(v3d::editor::tool::Transform::Mode::Rotate);
     BOOST_CHECK_EQUAL(left(), "Select, or drag a handle to rotate");
-    handles.activate("translate");
+    handles.mode(v3d::editor::tool::Transform::Mode::Translate);
     BOOST_CHECK_EQUAL(left(), "Select, or drag a handle to move");
 }
 
@@ -85,14 +85,14 @@ BOOST_FIXTURE_TEST_CASE(the_left_button_selects_or_moves, Tools) {
  * A camera move held or latched takes the left button, and a held one wins over a latched one.
  **/
 BOOST_FIXTURE_TEST_CASE(a_camera_move_takes_the_left_button, Tools) {
-    camera.latch("dolly");
+    camera.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     BOOST_CHECK_EQUAL(left(), "Dolly");
-    camera.activate("truck");
+    camera.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     BOOST_CHECK_EQUAL(left(), "Truck");
-    camera.deactivate("truck");
+    camera.release(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     BOOST_CHECK_EQUAL(left(), "Dolly");
     camera.unlatch();
-    camera.activate("pan");
+    camera.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_PAN);
     BOOST_CHECK_EQUAL(left(), "Orbit");
 }
 
@@ -129,7 +129,7 @@ BOOST_FIXTURE_TEST_CASE(the_keys_held_with_the_left_button_follow_it, Tools) {
     select.adding(true);
     BOOST_CHECK_EQUAL(StatusBar::buttons(camera, handles, select, false).size(), 1U);
     select.adding(false);
-    camera.latch("dolly");
+    camera.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     BOOST_CHECK_EQUAL(StatusBar::buttons(camera, handles, select, false).size(), 1U);
 }
 

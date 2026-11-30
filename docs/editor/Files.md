@@ -92,8 +92,8 @@ name, its version, its payload and its blobs. `MeshCodec`, `CameraCodec`, `Light
 `codecNamed(name)` by the name a row carries. `store::Scene` writes and reads what every item
 shares, and hands the rest to the codec. A codec's `read()` returns the item, or a
 `type::Failure` that says why the row is not one. A new kind of item is a new codec, returned
-from `codecOf()` and listed in `codecs()`. `codecOf()` switches on every kind, so a kind with no
-codec does not compile.
+from `codecOf()`. `codecOf()` switches on every kind, so a kind with no codec does not compile.
+`codecs()`, the list of every codec, is built from it.
 
 **Each mesh or curve item stores its own geometry.** Two items that share a `BRep` or a
 `curve::Curves` are written with a copy each, and read back as two.

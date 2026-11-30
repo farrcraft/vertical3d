@@ -29,10 +29,10 @@ ToolCommands::ToolCommands(const Parts& parts) :
 /**
  **/
 void ToolCommands::registerCommands(CommandTable* table) const {
-    for (const selection::NamedMask& mask : selection::selectMasks()) {
-        const std::string name = mask.name;
-        table->script("select::mask::" + name, [this, name]() -> Ran {
-            selectMask(name);
+    for (const selection::NamedMask& named : selection::selectMasks()) {
+        const selection::SelectMask mask = named.mask;
+        table->script(std::string("select::mask::") + named.name, [this, mask]() -> Ran {
+            parts_.tools.selectMask(mask);
             return {};
         });
     }
@@ -40,25 +40,25 @@ void ToolCommands::registerCommands(CommandTable* table) const {
 
     // the View > Navigate menu latches a move, so a drag with no modifier drives the
     // camera until the move is chosen again or a transform mode is
-    for (const char* move : { "truck", "dolly", "zoom", "pan", "pitch" }) {
-        table->press(std::string("camera::") + move, [this, move]() { parts_.tools.camera->latch(move); });
-        table->check(std::string("camera::") + move, [this, move]() { return parts_.tools.camera->latched() == tool::CameraControl::named(move); });
+    for (const char* name : { "truck", "dolly", "zoom", "pan", "pitch" }) {
+        const tool::CameraControl::CameraMode move = tool::CameraControl::named(name);
+        table->press(std::string("camera::") + name, [this, move]() { parts_.tools.camera->latch(move); });
+        table->check(std::string("camera::") + name, [this, move]() { return parts_.tools.camera->latched() == move; });
     }
-    for (const char* mode : { "select", "translate", "rotate", "scale" }) {
-        table->script(std::string("transform::") + mode, [this, mode]() -> Ran {
+    for (const tool::Transform::NamedMode& named : tool::transformModes()) {
+        const tool::Transform::Mode mode = named.mode;
+        table->script(std::string("transform::") + named.name, [this, mode]() -> Ran {
             transformMode(mode);
             return {};
         });
-        table->check(std::string("transform::") + mode, [this, mode]() {
-            tool::Transform::Mode named = tool::Transform::Mode::None;
-            return tool::transformMode(mode, &named) && parts_.tools.transform->mode() == named;
-        });
+        table->check(std::string("transform::") + named.name, [this, mode]() { return parts_.tools.transform->mode() == mode; });
     }
 
     // these are held: the modifier going down chooses what a drag of the primary button
     // performs, and it coming up puts the tool back to whatever is latched
-    for (const char* move : { "zoom", "dolly", "truck" }) {
-        table->hold(std::string("view::camera::") + move, [this, move](const v3d::event::Event& event) {
+    for (const char* name : { "zoom", "dolly", "truck" }) {
+        const tool::CameraControl::CameraMode move = tool::CameraControl::named(name);
+        table->hold(std::string("view::camera::") + name, [this, move](const v3d::event::Event& event) {
             cameraMode(move, event.state() != v3d::event::State::Released);
         });
     }
@@ -66,7 +66,7 @@ void ToolCommands::registerCommands(CommandTable* table) const {
     // whatever the primary button is doing
     table->hold("view::camera::pan", [this](const v3d::event::Event& event) {
         const bool pressed = event.state() != v3d::event::State::Released;
-        cameraMode("pan", pressed);
+        cameraMode(tool::CameraControl::CAMERA_MODE_PAN, pressed);
         parts_.tools.camera->button(1, pressed, parts_.pointer ? parts_.pointer->cursor() : glm::vec2(0.0F, 0.0F));
     });
     // held: while it is down a click adds to the selection or takes away from it
@@ -77,28 +77,19 @@ void ToolCommands::registerCommands(CommandTable* table) const {
 
 /**
  **/
-void ToolCommands::transformMode(const std::string& name) const {
+void ToolCommands::transformMode(tool::Transform::Mode mode) const {
     // choosing a manipulator asks for the handles, so a latched camera move lets them go
     parts_.tools.camera->unlatch();
-    parts_.tools.transform->activate(name);
+    parts_.tools.transform->mode(mode);
 }
 
 /**
  **/
-void ToolCommands::selectMask(const std::string& name) const {
-    selection::SelectMask mask = parts_.tools.select->mask();
-    if (selection::selectMask(name, &mask)) {
-        parts_.tools.selectMask(mask);
-    }
-}
-
-/**
- **/
-void ToolCommands::cameraMode(const std::string& name, bool pressed) const {
+void ToolCommands::cameraMode(tool::CameraControl::CameraMode move, bool pressed) const {
     if (pressed) {
-        parts_.tools.camera->activate(name);
+        parts_.tools.camera->hold(move);
     } else {
-        parts_.tools.camera->deactivate(name);
+        parts_.tools.camera->release(move);
     }
 }
 

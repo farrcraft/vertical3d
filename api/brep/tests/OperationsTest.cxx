@@ -4,10 +4,14 @@
  */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Operations.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
@@ -33,6 +37,15 @@ std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
 }
 
 /**
+ * Make a mesh hold what build() makes of faces, each its points in loop order.
+ **/
+void faces(v3d::brep::BRep* mesh, const std::vector<std::vector<glm::vec3>>& loops) {
+    const std::expected<v3d::brep::Built, v3d::type::Failure> made = v3d::brep::build(v3d::brep::Polygons::of(loops), v3d::brep::BuildOptions{});
+    BOOST_REQUIRE(made.has_value());
+    mesh->restore(made->mesh->snapshot());
+}
+
+/**
  * A unit cube from the origin to (1, 1, 1), each face wound clockwise seen from outside, so
  * every half edge finds its pair. Faces 0 to 5 are bottom, top, front (y = 0), back, left
  * (x = 0) and right.
@@ -42,12 +55,8 @@ void cube(v3d::brep::BRep* mesh) {
     const glm::vec3 x(1.0F, 0.0F, 0.0F);
     const glm::vec3 y(0.0F, 1.0F, 0.0F);
     const glm::vec3 z(0.0F, 0.0F, 1.0F);
-    mesh->addFace({origin, x, x + y, y}, -z);
-    mesh->addFace({z, y + z, x + y + z, x + z}, z);
-    mesh->addFace({origin, z, x + z, x}, -y);
-    mesh->addFace({y, x + y, x + y + z, y + z}, y);
-    mesh->addFace({origin, y, y + z, z}, -x);
-    mesh->addFace({x, x + z, x + y + z, x + y}, x);
+    faces(mesh, { { origin, x, x + y, y }, { z, y + z, x + y + z, x + z }, { origin, z, x + z, x }, { y, x + y, x + y + z, y + z },
+        { origin, y, y + z, z }, { x, x + z, x + y + z, x + y } });
 }
 
 /**
@@ -102,8 +111,10 @@ BOOST_AUTO_TEST_CASE(brep_snapshot_test) {
 
     // a restore puts back every array whole, including what was appended since
     mesh.vertex(0)->point(glm::vec3(5.0F));
-    mesh.addFace({glm::vec3(3.0F, 0.0F, 0.0F), glm::vec3(4.0F, 0.0F, 0.0F), glm::vec3(4.0F, 1.0F, 0.0F)},
-        glm::vec3(0.0F, 0.0F, 1.0F));
+    const v3d::brep::Index appended = mesh.addVertex(v3d::brep::Vertex(glm::vec3(3.0F, 0.0F, 0.0F)));
+    v3d::brep::HalfEdge alone(appended);
+    alone.next(mesh.addEdge(alone));
+    mesh.addFace(v3d::brep::Face(glm::vec3(0.0F, 0.0F, 1.0F), alone.next()));
     BOOST_CHECK(!same(mesh.snapshot(), before));
     mesh.restore(before);
     BOOST_CHECK(same(mesh.snapshot(), before));
@@ -147,8 +158,7 @@ BOOST_AUTO_TEST_CASE(brep_split_edge_test) {
 BOOST_AUTO_TEST_CASE(brep_split_boundary_edge_test) {
     // an edge on an open boundary has no pair, so only its one half is split
     v3d::brep::BRep mesh;
-    mesh.addFace({glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F)},
-        glm::vec3(0.0F, 0.0F, 1.0F));
+    faces(&mesh, { { glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) } });
     const std::expected<v3d::brep::Index, v3d::type::Failure> middle = v3d::brep::splitEdge(mesh, 2);
     BOOST_REQUIRE(middle);
     sound(mesh);
@@ -293,8 +303,7 @@ BOOST_AUTO_TEST_CASE(brep_extrude_region_test) {
 BOOST_AUTO_TEST_CASE(brep_extrude_open_face_test) {
     // a face alone has no faces beside it, so the ring's lower edges are a new boundary
     v3d::brep::BRep mesh;
-    mesh.addFace({glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F)},
-        glm::vec3(0.0F, 0.0F, 1.0F));
+    faces(&mesh, { { glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) } });
     const v3d::brep::BRep::Snapshot before = mesh.snapshot();
     const std::expected<std::vector<v3d::brep::Index>, v3d::type::Failure> ring = v3d::brep::extrudeFaces(mesh, {0});
     BOOST_REQUIRE(ring);
@@ -410,10 +419,8 @@ BOOST_AUTO_TEST_CASE(brep_merge_face_test) {
 BOOST_AUTO_TEST_CASE(brep_merge_weld_test) {
     // two quads a gap apart, merged across the gap at both ends, share the edge between them
     v3d::brep::BRep mesh;
-    mesh.addFace({glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F)},
-        glm::vec3(0.0F, 0.0F, 1.0F));
-    mesh.addFace({glm::vec3(1.5F, 0.0F, 0.0F), glm::vec3(1.5F, 1.0F, 0.0F), glm::vec3(2.0F, 1.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F)},
-        glm::vec3(0.0F, 0.0F, 1.0F));
+    faces(&mesh, { { glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) },
+        { glm::vec3(1.5F, 0.0F, 0.0F), glm::vec3(1.5F, 1.0F, 0.0F), glm::vec3(2.0F, 1.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F) } });
     BOOST_REQUIRE(v3d::brep::mergeVertices(mesh, {at(mesh, glm::vec3(1.0F, 0.0F, 0.0F)), at(mesh, glm::vec3(1.5F, 0.0F, 0.0F))}));
     BOOST_REQUIRE(v3d::brep::mergeVertices(mesh, {at(mesh, glm::vec3(1.0F, 1.0F, 0.0F)), at(mesh, glm::vec3(1.5F, 1.0F, 0.0F))}));
     sound(mesh);

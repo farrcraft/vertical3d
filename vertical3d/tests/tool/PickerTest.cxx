@@ -4,7 +4,11 @@
  */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Index.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
@@ -14,6 +18,7 @@
 #include <api/curve/Poly.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
@@ -26,6 +31,8 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -252,6 +259,35 @@ BOOST_AUTO_TEST_CASE(picker_face_test) {
     const std::optional<v3d::brep::Segment> found = v3d::brep::loopSegment(*cube->geometry(), loop, 0);
     BOOST_REQUIRE(found.has_value());
     BOOST_CHECK_LT(found.value_or(v3d::brep::Segment()).from[2], 0.0F);
+}
+
+BOOST_AUTO_TEST_CASE(picker_concave_face_test) {
+    // a dart facing the front view, whose corner at the middle points in. The notch between its
+    // two back corners is outside the face, though a fan from either back corner covers it. The
+    // face is built from each of its corners in turn, so its loop starts at each
+    const std::vector<glm::vec3> corners{ glm::vec3(-0.5F, 0.5F, 0.0F), glm::vec3(0.5F, 0.0F, 0.0F), glm::vec3(-0.5F, -0.5F, 0.0F),
+        glm::vec3(0.0F, 0.0F, 0.0F) };
+    const boost::shared_ptr<v3d::editor::view::ViewPort> view = frontView();
+    for (std::uint32_t first = 0; first < corners.size(); ++first) {
+        BOOST_TEST_CONTEXT("from corner " << first) {
+            v3d::brep::Polygons dart;
+            dart.points = corners;
+            dart.counts = { 4 };
+            for (std::uint32_t corner = 0; corner < corners.size(); ++corner) {
+                dart.indices.push_back((first + corner) % 4);
+            }
+            const std::expected<v3d::brep::Built, v3d::type::Failure> built = v3d::brep::build(dart, v3d::brep::BuildOptions{});
+            BOOST_REQUIRE(built.has_value());
+            v3d::editor::scene::Scene scene;
+            const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = boost::make_shared<v3d::editor::scene::item::Mesh>(built->mesh);
+            mesh->selected(true);
+            scene.add(mesh);
+
+            v3d::editor::tool::Picker picker;
+            BOOST_CHECK(picker.pick(scene, *view, screen(view, glm::vec3(0.2F, 0.0F, 0.0F)), v3d::editor::selection::SelectMask::Face).valid);
+            BOOST_CHECK(!picker.pick(scene, *view, screen(view, glm::vec3(-0.3F, 0.0F, 0.0F)), v3d::editor::selection::SelectMask::Face).valid);
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(picker_component_needs_an_object_test) {

@@ -100,7 +100,7 @@ BOOST_AUTO_TEST_CASE(a_locked_drag_moves_the_camera_as_one_change) {
     tool.view(locked.view);
     const glm::vec3 before = locked.camera->translation();
 
-    tool.activate("truck");
+    tool.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     tool.button(1, true, glm::vec2(200.0F, 200.0F));
     tool.motion(glm::vec2(260.0F, 200.0F));
     tool.button(1, false, glm::vec2(260.0F, 200.0F));
@@ -128,7 +128,7 @@ BOOST_AUTO_TEST_CASE(an_unlocked_drag_frees_the_view) {
     tool.view(locked.view);
     const glm::vec3 before = locked.camera->translation();
 
-    tool.activate("truck");
+    tool.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     tool.button(1, true, glm::vec2(200.0F, 200.0F));
     tool.motion(glm::vec2(260.0F, 200.0F));
     tool.button(1, false, glm::vec2(260.0F, 200.0F));

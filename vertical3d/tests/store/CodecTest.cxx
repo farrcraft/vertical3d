@@ -35,6 +35,7 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace {
@@ -108,8 +109,10 @@ boost::shared_ptr<v3d::editor::scene::item::Curve> everyCurve() {
 }
 
 BOOST_AUTO_TEST_CASE(codec_every_kind_test) {
-    // every kind has one codec, under a name no other has, and the name finds it again
+    // every kind has one codec, under a name no other has, and the name finds it again. The list
+    // of every codec holds each kind's, in the order of the kinds
     std::set<std::string_view> names;
+    const std::vector<const v3d::editor::store::Codec*>& all = v3d::editor::store::codecs();
     for (const v3d::editor::scene::item::Item::Kind kind : { v3d::editor::scene::item::Item::Kind::Mesh, v3d::editor::scene::item::Item::Kind::Camera,
         v3d::editor::scene::item::Item::Kind::Light, v3d::editor::scene::item::Item::Kind::Group, v3d::editor::scene::item::Item::Kind::Curve }) {
         const v3d::editor::store::Codec& codec = v3d::editor::store::codecOf(kind);
@@ -117,8 +120,10 @@ BOOST_AUTO_TEST_CASE(codec_every_kind_test) {
         BOOST_CHECK(names.insert(codec.name()).second);
         BOOST_CHECK(v3d::editor::store::codecNamed(codec.name()) == &codec);
         BOOST_CHECK_GT(codec.version(), 0);
+        BOOST_REQUIRE_LT(names.size() - 1, all.size());
+        BOOST_CHECK(all[names.size() - 1] == &codec);
     }
-    BOOST_CHECK_EQUAL(v3d::editor::store::codecs().size(), names.size());
+    BOOST_CHECK_EQUAL(all.size(), names.size());
     BOOST_CHECK(v3d::editor::store::codecNamed("spline") == nullptr);
 
     // only a mesh and a curve write blobs
@@ -150,6 +155,41 @@ BOOST_AUTO_TEST_CASE(codec_round_trip_test) {
     BOOST_CHECK_EQUAL(shape->geometry()->edgeCount(), mesh.geometry()->edgeCount());
 
     BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::Group>(roundTrip(v3d::editor::scene::item::Group())));
+}
+
+BOOST_AUTO_TEST_CASE(codec_stores_a_lens_and_an_emission_as_documented_test) {
+    // a camera stores its field of view and extent as numbers and its clipping as two, and a
+    // light its colour as three and its intensity, cone and delta as numbers
+    v3d::editor::scene::item::Camera camera;
+    camera.lens({ .fov = 40.0F, .extent = 3.0F, .clipping = glm::vec2(0.5F, 80.0F) });
+    const boost::json::object lens = payloadOf(camera);
+    BOOST_CHECK_EQUAL(lens.size(), 4U);
+    BOOST_CHECK_EQUAL(lens.at("projection").as_string(), "perspective");
+    BOOST_CHECK_EQUAL(lens.at("fov").to_number<double>(), 40.0);
+    BOOST_CHECK_EQUAL(lens.at("extent").to_number<double>(), 3.0);
+    BOOST_REQUIRE(lens.at("clipping").is_array());
+    BOOST_REQUIRE_EQUAL(lens.at("clipping").as_array().size(), 2U);
+    BOOST_CHECK_EQUAL(lens.at("clipping").as_array()[0].to_number<double>(), 0.5);
+    BOOST_CHECK_EQUAL(lens.at("clipping").as_array()[1].to_number<double>(), 80.0);
+
+    v3d::editor::scene::item::Light light;
+    light.emission({ .type = v3d::editor::scene::item::Light::Type::Spot, .colour = glm::vec3(0.5F, 0.25F, 1.0F), .intensity = 3.0F, .cone = 0.5F,
+        .delta = 0.125F });
+    const boost::json::object emission = payloadOf(light);
+    BOOST_CHECK_EQUAL(emission.size(), 5U);
+    BOOST_CHECK_EQUAL(emission.at("type").as_string(), "spot");
+    BOOST_REQUIRE(emission.at("colour").is_array());
+    BOOST_REQUIRE_EQUAL(emission.at("colour").as_array().size(), 3U);
+    BOOST_CHECK_EQUAL(emission.at("colour").as_array()[1].to_number<double>(), 0.25);
+    BOOST_CHECK_EQUAL(emission.at("intensity").to_number<double>(), 3.0);
+    BOOST_CHECK_EQUAL(emission.at("cone").to_number<double>(), 0.5);
+    BOOST_CHECK_EQUAL(emission.at("delta").to_number<double>(), 0.125);
+
+    // and a field that is not the number or the numbers it should be is refused
+    boost::json::object clipped = lens;
+    clipped["clipping"] = boost::json::array{ 0.5 };
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Camera).read(clipped, {})),
+        "a field of its lens is not a finite number");
 }
 
 BOOST_AUTO_TEST_CASE(codec_refuses_test) {

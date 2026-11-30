@@ -5,8 +5,6 @@
 
 #pragma once
 
-#include <string>
-
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 
@@ -19,23 +17,13 @@ namespace v3d::editor::tool {
 /**
  * Something the user does with the mouse in a viewport.
  *
- * A tool is activated by name, as a command is invoked, and it also receives motion and
- * button events. A Router offers it presses in turn with the other tools.
+ * A tool receives motion and button events. A Router offers it presses in turn with the other
+ * tools. What a tool does with a drag is chosen through the tool's own typed mode, which the
+ * commands set.
  **/
 class Tool {
  public:
     virtual ~Tool() { }
-
-    /**
-     * Become the active tool. The name is which of the tool's modes was asked for, so
-     * one tool can serve several bindings.
-     **/
-    virtual void activate(const std::string& name) = 0;
-
-    /**
-     * Stop being the active tool.
-     **/
-    virtual void deactivate(const std::string& name) = 0;
 
     /**
      * The viewport the tool works in, set as the cursor moves between viewports.

@@ -29,16 +29,12 @@ reverses each face's loop. Background:
 reference to nothing, such as the `pair` of an edge on an open boundary. **Do not change
 `INVALID_ID`.** Scene documents store it, so a new value breaks every saved project.
 
-**Building.** `BRep::addFace(points, normal)` adds a face from a list of points. It reuses an
-existing vertex at the same position and pairs each new half edge with an existing one by
-search. Because of that search, rebuilding a mesh through `addFace` can number its parts
-differently. The lower-level `addVertex`, `addEdge` and `addFace` overloads that take a
-`Vertex`, `HalfEdge` or `Face` append exactly what they are given.
-
-**Building from a file's faces.** `brep::build()` in `api/brep/Builder.h` makes a whole mesh
-from `Polygons`: a list of points, and each face as a run of indices into it. Use it for
-anything larger than a primitive, because `addFace` searches the mesh for each vertex and pair,
-and `build()` finds them through hash tables.
+**Building.** `brep::build()` in `api/brep/Builder.h` makes a whole mesh from `Polygons`: a
+list of points, and each face as a run of indices into it. It is the one way to build a mesh from
+faces. The primitives, the importers and the tests build through it. It finds shared vertices and
+pairs through hash tables, and finds each face's normal from its points. The lower-level
+`addVertex`, `addEdge` and `addFace` overloads that take a `Vertex`, `HalfEdge` or `Face`
+append exactly what they are given, which an operation on a mesh uses.
 
 - Points at exactly the same position become one vertex, and -0 counts as 0.
 - `BuildOptions::winding` says which way the input's faces run seen from outside. A
@@ -221,6 +217,14 @@ five kinds:
   `Curves::changes()`. A setter that writes what is already there counts too. Each count only
   goes up, so the sum moves exactly when one of them does. A change of selection does not move
   it. A save writes an item again only when its revision has moved.
+- **The scene's revision.** `Scene::revision()` moves whenever anything the scene shows changes.
+  It is two counts. The first is the scene's own, which an item added or removed, a link, a
+  curve, the frame, the timeline, the render settings, the unit and the next document id each
+  move. It is taken from one count every scene shares, so no two scenes have the same revision.
+  The second is the sum of its items' revisions. Between two of the scene's own changes it holds
+  the same items, and each of their counts only goes up, so the sum moves with every change to
+  one. A reader that keeps what it made from the scene compares revisions to know whether to
+  make it again.
 - **Kinds.** `Item::kind()` names an item's class, and `as<T>(item)` casts to that class, or
   gives an empty pointer for any other kind. `Scene::mesh(id)` is the typed lookup for a mesh,
   and `Scene::item(id)` finds any kind.
@@ -272,6 +276,12 @@ share one `BRep`.
   each item's `Placed`: the parent's world matrix, the local matrix and the world matrix. It
   also gives each item's `Pose`: its placement, and a camera's lens or a light's emission. It is
   a copy, so an edit made after it shows only in a later evaluation.
+- **The scene keeps its latest evaluation.** It is kept with its frame, whether it shows the
+  pending edits, and the revision it was made at. An evaluation of the same frame, the same way,
+  at the same revision is that one again, so the views, the passes and the tools of one frame
+  evaluate the scene once. The scene is read and changed on one thread.
+- **The scene finds an item by its id or its document id in a table.** `item(id)`, `parent(id)`
+  and the evaluation's walk up to each parent each look up a table rather than search the items.
 - **Every reader takes placement from an evaluation.** The wireframe, the shaded pass, the
   picker, the manipulators, the RIB export and `profile_of()` all do. None of them reads an
   item's own matrix as where it is, or a camera's or a light's own lens or emission. A visitor

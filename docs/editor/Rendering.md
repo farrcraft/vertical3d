@@ -17,9 +17,10 @@ what the editor drives:
 - `render(scene, camera, settings)` starts a render from its first sample, and starts one already
   running again.
 - `update(scene, camera, settings)` hands the render whatever its picture shows that has changed,
-  and does nothing otherwise. What the picture shows is each item's document id, revision and
-  parent, the values an evaluation of the current frame gives each item, the camera's placement
-  and lens, and the settings. A change of frame or a pending edit is handed over too.
+  and does nothing otherwise. The delegate keeps what it last handed the render: the scene's
+  revision, the camera's placement and lens, and the settings. It hands them again when one
+  differs. A change of frame or a pending edit moves the scene's revision, so it is handed over
+  too. The render compares what it is handed with what it holds, and takes only what differs.
 - `cancel()` stops a running render. Its latest picture stays, and holds what was sampled before
   the stop.
 - `resume()` lets a stopped render sample on from the samples its picture holds, and it ends on

@@ -69,7 +69,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [17](#step-17--the-ui) | The ui | `api/ui` | U3, U4, U6 to U9 | done |
 | [18](#step-18--the-editors-controller-and-panels) | The editor's controller and panels | `vertical3d/src`, `src/control` | EA1, EA2, EA5, EA13, EA14 | done |
 | [19](#step-19--the-editors-commands-and-context) | The editor's commands and context | `vertical3d/src/app`, `src/document` | EA4, EA6 to EA12, EA15, EA16 | done |
-| [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | open |
+| [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | done |
 | [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | open |
 | [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | open |
 | [23](#step-23--the-apis-edges) | The api's edges | `api/asset`, `api/image`, `api/event`, `api/interchange`, `api/window` | A4, A6, A11 to A13 | open |
@@ -1180,6 +1180,44 @@ The editor's suites pass with ten new cases and the changed ones. Every new case
 * **EV6.** Primitives build through `brep::build()`, and `BRep`'s second builder is removed.
 * **EV11 and EV12.** Each tool takes a typed mode, not `activate(name)`. A scene revision replaces
   the delegate's signature.
+
+**State: done.** EV1, EV3 to EV6, EV11 and EV12 are done.
+
+EV1: `scene::added(kind)` is the one table of what a camera's lens and a light's emission add to
+the placement. Each entry holds a number's path, the field and element a document stores it at,
+and how to read and write it in a `Pose`. `properties()`, `values()` and `posed()` read it. The
+camera's and the light's codecs write and read their numbers through `store::writeNumbers()` and
+`readNumbers()`. A document's fields keep their names and shapes. Only the order a light's fields
+are written in changes, which a reader does not depend on.
+
+EV3: the scene finds an item by its id or document id in a table, and keeps its latest evaluation
+with the frame, the pending edits and the revision it was made at. The views, passes and tools of
+one frame evaluate the scene once. An item added twice was held twice, and is now added once.
+
+EV4: `codecs()` is built by walking `codecOf()` up from the first kind, so the exhaustive switch
+is the one list.
+
+EV5: the picker cuts each face with `brep::triangulateFace()`. Its fan covered the notch of a
+concave face, so a click outside the face picked it. The case builds a dart from each corner, and
+two of the four starts failed before.
+
+EV6: the primitives build through `brep::build()`, through `Polygons::of()`, which packs faces
+given as point lists. `BRep::addFace(points, normal)` and the vertex and pair searches behind it
+are removed. Their numbering was the same as `build()`'s, and a face's normal is now found from its
+points rather than given. Every test that built a mesh face by face builds through `build()`. A
+test that needs a malformed face lays its parts by hand.
+
+EV11: `Tool` has no `activate()` or `deactivate()`. The camera control holds, releases and
+latches a typed `CameraMode`, the select tool takes a mask and the transform tool a mode.
+`tool::transformModes()` names each transform mode, as `selectMasks()` names each mask, and the
+commands are registered from it.
+
+EV12: `Scene::revision()` is the scene's own count of changes, taken from a count every scene
+shares, and the sum of its items' revisions. The delegate keeps the revision, the camera and the
+settings it last handed the render, in place of its signature of every item's values.
+
+The editor's suites pass with nine new cases and the changed ones, and the brep suite with its
+tests built through `build()`. Every new case fails first.
 
 ### Step 21 — The editor's path into moya's scene
 

@@ -14,6 +14,7 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,32 @@
 namespace v3d::editor::scene {
 
 namespace {
+
+constexpr Pose::Property LENS[] = {
+    { .path = "lens.fov", .field = "fov", .element = 0, .read = [](const Pose& pose) { return pose.lens.fov; },
+        .write = [](Pose* pose, float value) { pose->lens.fov = value; } },
+    { .path = "lens.extent", .field = "extent", .element = 0, .read = [](const Pose& pose) { return pose.lens.extent; },
+        .write = [](Pose* pose, float value) { pose->lens.extent = value; } },
+    { .path = "lens.near", .field = "clipping", .element = 0, .read = [](const Pose& pose) { return pose.lens.clipping.x; },
+        .write = [](Pose* pose, float value) { pose->lens.clipping.x = value; } },
+    { .path = "lens.far", .field = "clipping", .element = 1, .read = [](const Pose& pose) { return pose.lens.clipping.y; },
+        .write = [](Pose* pose, float value) { pose->lens.clipping.y = value; } },
+};
+
+constexpr Pose::Property EMISSION[] = {
+    { .path = "emission.intensity", .field = "intensity", .element = 0, .read = [](const Pose& pose) { return pose.emission.intensity; },
+        .write = [](Pose* pose, float value) { pose->emission.intensity = value; } },
+    { .path = "emission.red", .field = "colour", .element = 0, .read = [](const Pose& pose) { return pose.emission.colour.r; },
+        .write = [](Pose* pose, float value) { pose->emission.colour.r = value; } },
+    { .path = "emission.green", .field = "colour", .element = 1, .read = [](const Pose& pose) { return pose.emission.colour.g; },
+        .write = [](Pose* pose, float value) { pose->emission.colour.g = value; } },
+    { .path = "emission.blue", .field = "colour", .element = 2, .read = [](const Pose& pose) { return pose.emission.colour.b; },
+        .write = [](Pose* pose, float value) { pose->emission.colour.b = value; } },
+    { .path = "emission.cone", .field = "cone", .element = 0, .read = [](const Pose& pose) { return pose.emission.cone; },
+        .write = [](Pose* pose, float value) { pose->emission.cone = value; } },
+    { .path = "emission.delta", .field = "delta", .element = 0, .read = [](const Pose& pose) { return pose.emission.delta; },
+        .write = [](Pose* pose, float value) { pose->emission.delta = value; } },
+};
 
 const char* const AXES[3] = { "x", "y", "z" };
 
@@ -46,8 +73,10 @@ std::vector<std::string> placement() {
     return paths;
 }
 
-std::vector<std::string> with(std::vector<std::string> paths, const std::vector<std::string>& more) {
-    paths.insert(paths.end(), more.begin(), more.end());
+std::vector<std::string> with(std::vector<std::string> paths, std::span<const Pose::Property> more) {
+    for (const Pose::Property& property : more) {
+        paths.emplace_back(property.path);
+    }
     return paths;
 }
 
@@ -78,12 +107,26 @@ bool any(const std::map<std::string, float>& values, const std::string& group) {
 
 /**
  **/
+std::span<const Pose::Property> added(item::Item::Kind kind) {
+    switch (kind) {
+        case item::Item::Kind::Camera:
+            return LENS;
+        case item::Item::Kind::Light:
+            return EMISSION;
+        case item::Item::Kind::Mesh:
+        case item::Item::Kind::Group:
+        case item::Item::Kind::Curve:
+            break;
+    }
+    return {};
+}
+
+/**
+ **/
 const std::vector<std::string>& properties(item::Item::Kind kind) {
     static const std::vector<std::string> plain = placement();
-    static const std::vector<std::string> camera = with(placement(),
-        { "lens.fov", "lens.extent", "lens.near", "lens.far" });
-    static const std::vector<std::string> light = with(placement(),
-        { "emission.intensity", "emission.red", "emission.green", "emission.blue", "emission.cone", "emission.delta" });
+    static const std::vector<std::string> camera = with(placement(), LENS);
+    static const std::vector<std::string> light = with(placement(), EMISSION);
     switch (kind) {
         case item::Item::Kind::Camera:
             return camera;
@@ -126,18 +169,8 @@ std::map<std::string, float> values(item::Item::Kind kind, const Pose& pose, con
         found[std::string("rotation.") + AXES[axis]] = rotation[axis];
         found[std::string("scale.") + AXES[axis]] = pose.placement.scale[axis];
     }
-    if (kind == item::Item::Kind::Camera) {
-        found["lens.fov"] = pose.lens.fov;
-        found["lens.extent"] = pose.lens.extent;
-        found["lens.near"] = pose.lens.clipping.x;
-        found["lens.far"] = pose.lens.clipping.y;
-    } else if (kind == item::Item::Kind::Light) {
-        found["emission.intensity"] = pose.emission.intensity;
-        found["emission.red"] = pose.emission.colour.r;
-        found["emission.green"] = pose.emission.colour.g;
-        found["emission.blue"] = pose.emission.colour.b;
-        found["emission.cone"] = pose.emission.cone;
-        found["emission.delta"] = pose.emission.delta;
+    for (const Pose::Property& property : added(kind)) {
+        found[property.path] = property.read(pose);
     }
     return found;
 }
@@ -182,20 +215,11 @@ Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>&
         }
         placement.rotation = fromEuler(rotation);
     }
-    if (kind == item::Item::Kind::Camera) {
-        item::Camera::Lens& lens = pose.lens;
-        lens.fov = either(values, "lens.fov", lens.fov);
-        lens.extent = either(values, "lens.extent", lens.extent);
-        lens.clipping.x = either(values, "lens.near", lens.clipping.x);
-        lens.clipping.y = either(values, "lens.far", lens.clipping.y);
-    } else if (kind == item::Item::Kind::Light) {
-        item::Light::Emission& emission = pose.emission;
-        emission.intensity = either(values, "emission.intensity", emission.intensity);
-        emission.colour.r = either(values, "emission.red", emission.colour.r);
-        emission.colour.g = either(values, "emission.green", emission.colour.g);
-        emission.colour.b = either(values, "emission.blue", emission.colour.b);
-        emission.cone = either(values, "emission.cone", emission.cone);
-        emission.delta = either(values, "emission.delta", emission.delta);
+    for (const Pose::Property& property : added(kind)) {
+        const auto found = values.find(property.path);
+        if (found != values.end()) {
+            property.write(&pose, found->second);
+        }
     }
     return pose;
 }
