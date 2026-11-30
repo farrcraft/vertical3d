@@ -161,7 +161,7 @@ listed as a number with no record, as the ADR index requires.
 | [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0265** | done |
 | [3](#step-3--the-record-the-device-seam) | The record: the device seam | `docs/adr` | **0266** | done |
 | [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | done |
-| [5](#step-5--the-record-textures-on-the-device) | The record: textures on the device | `docs/adr` | **0268** | open |
+| [5](#step-5--the-record-textures-on-the-device) | The record: textures on the device | `docs/adr` | **0268** | done |
 | [6](#step-6--the-record-the-scene-in-hip-rt) | The record: the scene in HIP RT | `docs/adr` | **0269** | open |
 | [7](#step-7--the-device-seam) | The device seam | `moya/libmoya/device`, `integrate`, `view` | 0266 | open |
 | [8](#step-8--the-hierarchy-and-textures-behind-the-seam) | The hierarchy and textures behind the seam | `moya/libmoya/accel`, `texture`, `light` | 0266 | open |
@@ -487,6 +487,23 @@ in its memory.
 
 **The record also settles** the memory limit on the device, how the CPU's cache feeds the device,
 and how UDIM tiles are found.
+
+**Decided, on 2026-11-30**, as
+[ADR-0268](../adr/offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md),
+which amends ADR-0225:
+
+* **A tile cache, as ADR-0225 already chose.** Every texture resident does not fit a production
+  scene. The GPU's texture units filter differently from moya. RenderMan XPU reads a level coarser
+  on the GPU to save memory, which moya's rule that a texel never depends on memory forbids.
+* **A miss ends its sample, which runs again from generate within its wave**, once the host has
+  loaded its tiles, as OptiX's demand loading launches again. A path that waited at the stage that
+  missed would need every texture-reading stage to resume, and cannot wait inside HIP RT's
+  traversal.
+* **A pool of tiles in device memory, with a page table and a map of requests.** The host feeds it
+  through `texture::Cache`, and evicts the tile used longest ago, only between waves.
+* **The pool takes `textureMemory`**, capped by what the device holds after the path state. A wave
+  whose requests do not fit runs its marked samples again in smaller groups.
+* **UDIM grids** go to device memory as the CPU's access holds them.
 
 ### Step 6 — The record: the scene in HIP RT
 

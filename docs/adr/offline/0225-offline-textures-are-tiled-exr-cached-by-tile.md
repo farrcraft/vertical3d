@@ -1,8 +1,9 @@
 # ADR-0225: Offline: textures are tiled EXR, cached by tile
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-11-11
 **Tags**: offline, textures, files
+**Amended by**: [ADR-0268](0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md)
 **Documented in**: [offline/Textures.md](../../offline/Textures.md)
 
 ## Context

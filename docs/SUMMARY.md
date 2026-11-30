@@ -268,6 +268,7 @@
     - [ADR-0265: Offline: HIP kernels are compiled ahead of time](adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md)
     - [ADR-0266: Offline: each device brings its traversal, textures and schedule](adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
     - [ADR-0267: Offline: a GPU adds each sample from its own slot, in order](adr/offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md)
+    - [ADR-0268: Offline: a GPU runs a sample again when a tile is missing](adr/offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)

@@ -469,6 +469,7 @@ reported, so the table lists only tags in use.
 | [0265](offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md) | Offline: HIP kernels are compiled ahead of time |
 | [0266](offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md) | Offline: each device brings its traversal, textures and schedule |
 | [0267](offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md) | Offline: a GPU adds each sample from its own slot, in order |
+| [0268](offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md) | Offline: a GPU runs a sample again when a tile is missing |
 
 ### particles
 
@@ -608,6 +609,7 @@ reported, so the table lists only tags in use.
 | [0224](offline/0224-offline-a-rays-footprint-is-a-cone.md) | Offline: a ray's footprint is a cone |
 | [0225](offline/0225-offline-textures-are-tiled-exr-cached-by-tile.md) | Offline: textures are tiled EXR, cached by tile |
 | [0229](offline/0229-offline-stages-take-their-texture-access-as-a-type.md) | Offline: stages take their texture access as a type |
+| [0268](offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md) | Offline: a GPU runs a sample again when a tile is missing |
 
 ### tooling
 

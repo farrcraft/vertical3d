@@ -181,3 +181,27 @@ textures and each texture's size, and gives one texel of a texture's level. The 
 
 Background: [ADR-0225](../adr/offline/0225-offline-textures-are-tiled-exr-cached-by-tile.md),
 [ADR-0229](../adr/offline/0229-offline-stages-take-their-texture-access-as-a-type.md)
+
+## Textures on a GPU
+
+A GPU holds the tiles its lookups read in a pool in device memory, and filters them with moya's
+own code, so its texels are the CPU's.
+
+- **A page table names the tile each slot of the pool holds.** A lookup reads the page table to
+  find its tile.
+- **A lookup whose tile is not in the pool misses.** It sets the tile's bit in a map of requests,
+  and its sample ends, marked to run again. A miss in the opacity filter, inside the traversal,
+  ends its sample the same way.
+- **The host loads the requested tiles between kernels**, through `texture::Cache`, and copies
+  them into the pool. The wave then runs its marked samples again from generate. A wave is added
+  to the film once none of its samples missed, and its picture is the one a pool that held every
+  tile gives.
+- **Tiles leave the pool only between waves**, the one used longest ago first, so the pool does not
+  change under a wave.
+- **The pool takes `textureMemory`**, capped at what the device holds after the path state. When
+  a wave requests more tiles than the pool holds, its marked samples run again in smaller groups.
+  The pool always holds the tiles one path reads.
+- **Each image's grid of textures**, a UDIM image's among them, is in device memory as the CPU's
+  access holds it.
+
+Background: [ADR-0268](../adr/offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md)
