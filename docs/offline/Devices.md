@@ -21,6 +21,24 @@ The device layer is host code, in `moya/libmoya/device/` and the namespace `v3d:
   whose address is not aligned throws `std::invalid_argument`. A type aligned more than a buffer
   does not compile.
 
+## How host code reaches a device
+
+Host code holds a `Device` and names no device of its own. What differs between devices stays
+inside each one.
+
+- **A device builds its own traversal** from an `accel::Assembly`. The CPU's is moya's hierarchy
+  in its eight-wide layout, and a GPU's is the one its ray tracing library builds.
+- **A device makes its own texture access**, which kernel code reads texels through.
+- **A device makes the work that runs kernel code**: a pass of the integrator, the hit view and
+  traced rays. The CPU runs a pass as one launch of the fused path, and a GPU as a loop of kernels
+  over queues of paths. Host code calls each once per pass, never per pixel.
+- **Each device's parameter types and entry points are its own.** Host code never builds them.
+- **Host work runs on the CPU**, whichever device renders: building the hierarchy, the light tree
+  and displaced geometry. A GPU render has a `CpuDevice` beside it for that work, and host work
+  reads textures through the CPU's texture cache.
+
+Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
+
 ## Launching kernel code
 
 A launch belongs to each device's own class, not to `Device`, because each device starts kernel

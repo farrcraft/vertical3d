@@ -159,7 +159,7 @@ listed as a number with no record, as the ADR index requires.
 |---|---|---|---|---|
 | [1](#step-1--the-toolchain-on-this-machine) | The toolchain on this machine | this plan | — | done |
 | [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0265** | done |
-| [3](#step-3--the-record-the-device-seam) | The record: the device seam | `docs/adr` | **0266** | open |
+| [3](#step-3--the-record-the-device-seam) | The record: the device seam | `docs/adr` | **0266** | done |
 | [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | open |
 | [5](#step-5--the-record-textures-on-the-device) | The record: textures on the device | `docs/adr` | **0268** | open |
 | [6](#step-6--the-record-the-scene-in-hip-rt) | The record: the scene in HIP RT | `docs/adr` | **0269** | open |
@@ -411,6 +411,20 @@ moya loads the result, so that a build and a machine without HIP lose nothing.
 * How kernel code the host runs, for mesh lights, emitting volumes and displacement, reads textures
   when the render's textures are on a GPU.
 * What a stop means for a device whose launch is a queue of kernels.
+
+**Decided, on 2026-11-30**, as
+[ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md):
+
+* **`Device` grows to the operations a render needs**, as Cycles' does. It holds memory, builds
+  the device's traversal from an `accel::Assembly`, and makes its texture access. It makes the
+  work that runs a pass, the hit view and traced rays. Each runs once per pass or per build.
+* **The table of entry points stays inside the CPU device.** `cpu::Module` and its loader keep
+  their behaviour, and the HIP library exports one function that makes its `Device`.
+* **Host work runs on the CPU's threads** whichever device renders. A GPU render has a
+  `CpuDevice` beside it, and host work that runs kernel code reads textures through the CPU's
+  cache.
+* **A stop on a GPU is asked between the iterations of its loop**, as the CPU asks between tiles,
+  and the pass reports whether it finished. Step 4 says what a pass that stopped keeps.
 
 ### Step 4 — The record: the queued schedule
 
