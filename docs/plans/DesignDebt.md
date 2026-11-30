@@ -1353,6 +1353,9 @@ constructor. Window.md, Shell.md and the api README state the rule.
 
 The new cases are in the asset, asset_media, image, window and engine suites.
 
+Of the six new cases, the manager's refusal naming the extension fails on the tree before the
+step, and the other five fail to build there.
+
 ### Step 24 — One text stack
 
 * **`font::texture` is removed**: `Font`, `FontCache`, `TextBuffer`, `Buffer`, its internal
