@@ -146,6 +146,7 @@ any thread count on the CPU. `moya_bench` has no GPU.
 | 0267 | How the GPU queues paths, sorts them, and keeps one picture on every run | [4](#step-4--the-record-the-queued-schedule) |
 | 0268 | Where a GPU's textures live, and what it does when they do not fit | [5](#step-5--the-record-textures-on-the-device) |
 | 0269 | How moya's scene becomes HIP RT's geometry and scenes, with motion and cut-out surfaces | [6](#step-6--the-record-the-scene-in-hip-rt) |
+| 0270 | How a transformation is decomposed, so that every device moves an instance the same way | [6](#step-6--the-record-the-scene-in-hip-rt) |
 
 Each record step researches how production renderers make the choice, and the owner chooses
 among the options before the record is drafted. A record that a later step shows is not needed is
@@ -162,7 +163,7 @@ listed as a number with no record, as the ADR index requires.
 | [3](#step-3--the-record-the-device-seam) | The record: the device seam | `docs/adr` | **0266** | done |
 | [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | done |
 | [5](#step-5--the-record-textures-on-the-device) | The record: textures on the device | `docs/adr` | **0268** | done |
-| [6](#step-6--the-record-the-scene-in-hip-rt) | The record: the scene in HIP RT | `docs/adr` | **0269** | open |
+| [6](#step-6--the-record-the-scene-in-hip-rt) | The record: the scene in HIP RT | `docs/adr` | **0269**, **0270** | done |
 | [7](#step-7--the-device-seam) | The device seam | `moya/libmoya/device`, `integrate`, `view` | 0266 | open |
 | [8](#step-8--the-hierarchy-and-textures-behind-the-seam) | The hierarchy and textures behind the seam | `moya/libmoya/accel`, `texture`, `light` | 0266 | open |
 | [9](#step-9--the-kernel-compiles-for-hip) | The kernel compiles for HIP | `moya/libmoya/kernel`, `cmake` | 0191, 0265 | open |
@@ -522,6 +523,29 @@ scenes, and how its filters run.
 * Rebuilding what changed: what HIP RT updates in place, and what it builds again.
 * How `Hit` is filled from HIP RT's result, so that a stage reads the same `Hit` from any traversal.
 
+**Decided, on 2026-11-30**, as
+[ADR-0269](../adr/offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md) and
+[ADR-0270](../adr/offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md).
+HIP RT 3.1's headers give two kinds of geometry, triangle meshes and lists of boxes, motion on
+instances alone, four levels of instances and a 32-bit mask:
+
+* **A deforming primitive is one box for each segment between its samples**, and the custom
+  function refuses a ray outside its segment's times, as Cycles splits time steps into entries.
+  One box over the whole shutter is loose where motion is fast. Running moya's moving hierarchy
+  inside a custom function gives up the hardware's traversal.
+* **A transformation decomposes into a rotation and an upper triangular scale on every device**,
+  the form `hiprtFrameSRT` and OptiX's SRT motion take. Moya's polar decomposition agrees with it
+  at every sample, and differs between samples only where a sample holds shear. The CPU changes
+  in step 11.
+* **Still meshes are triangle meshes**, and points, quadrics and curves lists of boxes.
+* **Instances nest to four**, and moving ones hold their keys as SRT frames at their own times,
+  which HIP RT accepts unevenly spaced.
+* **A ray's kind is a mask bit.**
+* **A cut-out surface is a filter function.** A geometry that may be cut out has a geometry type of
+  its own, so solid geometry has no filter.
+* **An update builds again what the assembler names**, and refits nothing.
+* **`Hit` maps each level's instance ID** through a table for each HIP RT scene.
+
 ### Step 7 — The device seam
 
 * **The host reaches the CPU through the seam ADR-0266 chooses.** `integrate`, `view` and the
@@ -575,9 +599,13 @@ between blocks, buffers copied and sized, and one picture on every run.
 * **Every primitive but the triangle runs moya's test** from `kernel/geometry/primitive/`.
 * **Motion, instances and cut-out surfaces** as the record says.
 * **Rebuilding what changed.** An edit rebuilds only the HIP RT geometry and scenes it touched.
+* **One decomposition on every device.** `geometry::decompose()` gives a rotation and an upper
+  triangular scale, as ADR-0270 says, and the CPU's traversal and sweeps read it.
 
 **Tests:** each case `tests/Tracing.h` runs on each instruction set runs on the HIP traversal and
 agrees with `BruteForce`. The hit view of each test scene is compared with the CPU's.
+`decompose()`'s cases hold a sheared key to its matrix and its parts to upper triangular form.
+Every committed reference render gives the same bytes, unless its motion holds shear.
 
 ### Step 12 — Textures on the device
 

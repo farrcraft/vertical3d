@@ -277,17 +277,18 @@ motion.
   and one after it closes as at the close. A hit keeps its ray's own time.
 - **A mesh's points are interpolated linearly** between the two samples around a time.
   `sampleAt()` reads them, and a time outside the samples takes the nearer end.
-- **A transformation is decomposed at each sample** by `geometry::decompose()`, by polar
-  decomposition, into a translation, a rotation and a symmetric scale that holds any shear. A
-  `kernel::geometry::Key` holds the three. A linear part that mirrors keeps a rotation, and its
-  scale mirrors.
+- **A transformation is decomposed at each sample** by `geometry::decompose()`, into a
+  translation, a rotation and an upper triangular matrix that holds its scale and shear, the form
+  HIP RT's and OptiX's frames take. A `kernel::geometry::Key` holds the three. A linear part that
+  mirrors keeps a rotation, and its scale mirrors.
 - **`transformAt()` interpolates between the keys around a time**: the translation and the scale
   linearly, and the rotation the shortest way at an even speed. Each key's rotation takes the
   sign nearer the key before it, so the shortest way is the one the samples meant.
 - **An instance with one sample holds still**, and is traced by its matrix as it stands, with no
   decomposition.
 
-Background: [ADR-0201](../adr/offline/0201-offline-each-scene-object-keeps-its-own-sample-times.md)
+Background: [ADR-0201](../adr/offline/0201-offline-each-scene-object-keeps-its-own-sample-times.md),
+[ADR-0270](../adr/offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md)
 
 ## Placing the scene
 
@@ -530,6 +531,38 @@ traced through.
 The brute-force traversal is the oracle for instances, motion, points and quadrics too. Its
 triangles are moved into the world and the hierarchy's rays into each instance, so the two round
 apart, and their distances agree within a tolerance rather than exactly.
+
+## HIP RT's traversal
+
+On an AMD GPU, HIP RT traverses the scene, and its hardware tests boxes and triangles. Every other
+primitive is tested by moya's own code, in a custom function.
+
+- **A still mesh is a HIP RT triangle mesh.** Its triangles are tested in hardware, and agree with
+  the CPU's within the hardware's rounding.
+- **Points, quadrics and the segments of curves are lists of boxes**, one box to a primitive, each
+  tested by its test in `kernel/geometry/primitive/`.
+- **A primitive that deforms is one box for each segment between its geometry's samples.** Each
+  box bounds the primitive over its segment alone. The custom function refuses a ray whose time is
+  outside the segment, and tests the primitive at the ray's time. A mesh whose points move is
+  tested by moya's triangle test, not in hardware.
+- **Instances are HIP RT instances**, in scenes within scenes, at most `kInstanceDepth` deep. A
+  moving instance holds its keys as HIP RT's frames, at their own times, each the translation,
+  rotation and scale its key holds.
+- **A ray's kind is a bit of HIP RT's mask.** An instance's mask holds the kinds of ray it is
+  visible to.
+- **A cut-out surface is a filter function** that runs the material's opacity program, as the
+  CPU's filter does. A geometry that some chain places with a cut-out material has a geometry type
+  of its own, so a geometry that is never cut out has no filter. The filter counts a hit at once
+  when the hit's chain is solid.
+- **An update builds again what the assembler names**: each geometry in `builtGeometries()`, and
+  the scene of each group in `builtGroups()`. Nothing is refitted.
+- **A hit is filled from HIP RT's**: its distance, primitive and uv as HIP RT gives them, and the
+  ray's time. Each level's instance ID is mapped to the instance's index in the scene through a
+  table for each HIP RT scene, and the depth counts the levels a hit holds. A miss is told by its
+  primitive alone.
+
+Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md),
+[ADR-0269](../adr/offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md)
 
 ## Speed
 

@@ -470,6 +470,8 @@ reported, so the table lists only tags in use.
 | [0266](offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md) | Offline: each device brings its traversal, textures and schedule |
 | [0267](offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md) | Offline: a GPU adds each sample from its own slot, in order |
 | [0268](offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md) | Offline: a GPU runs a sample again when a tile is missing |
+| [0269](offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md) | Offline: HIP RT bounds a deforming primitive per time segment |
+| [0270](offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md) | Offline: a transformation decomposes into rotation and triangular scale |
 
 ### particles
 
