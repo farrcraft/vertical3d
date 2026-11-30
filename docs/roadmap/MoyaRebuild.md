@@ -203,6 +203,8 @@ Done. [MoyaInteractive](../plans/completed/MoyaInteractive.md) was its plan, and
 
 ### 10. The HIP back end
 
+[MoyaHip](../plans/MoyaHip.md) is its plan.
+
 - HIP builds the kernel subset for AMD GPUs, and HIP RT traverses boxes and triangles.
 - moya's own code intersects curves, points and quadrics, through HIP RT's custom primitives.
 - Each stage runs as its own kernel over queues of paths, sorted by material.

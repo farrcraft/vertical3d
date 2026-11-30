@@ -397,6 +397,7 @@
 - [Plans](plans/README.md)
   - [CI Workflows](plans/CiWorkflows.md)
   - [Editor Scripting](plans/EditorScripting.md)
+  - [Moya HIP](plans/MoyaHip.md)
 - [Roadmaps](roadmap/README.md)
   - [Editor Scripting](roadmap/EditorScripting.md)
   - [Moya Rebuild](roadmap/MoyaRebuild.md)

@@ -1,0 +1,539 @@
+# Moya HIP — The Path Tracer on AMD GPUs
+
+Drafted 2026-11-30 against `06620e12`. This plan takes up section 10 of
+[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, moya renders on an AMD GPU
+through HIP. HIP RT's hardware traverses boxes and triangles, and moya's own code intersects
+everything else. The integrator's stages run as kernels over queues of paths, sorted by material.
+Textures are read from device memory. moya.exe, the editor's delegate and the session can each
+render on the GPU or the CPU. A GPU picture agrees with the CPU's within a statistical tolerance,
+and gives the same bytes on every run.
+
+The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
+ADR-0264, all accepted. This plan follows six of them:
+
+* [ADR-0191](../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md): one C++ kernel
+  source compiles for the CPU, HIP and CUDA. A device layer holds memory, ray traversal and the
+  texture cache. A GPU back end is an optional build with its vendor's SDK.
+* [ADR-0192](../adr/offline/0192-offline-path-stages-run-fused-on-the-cpu-queued-on-the-gpu.md): a
+  GPU runs each stage as its own kernel over queues of paths, sorted by material.
+* [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md): a GPU's
+  hardware traverses boxes and triangles, and every other primitive is intersected by moya's own
+  code on every device.
+* [ADR-0194](../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): each device
+  gives one picture on every run, and a GPU's picture is compared with the CPU's statistically.
+* [ADR-0212](../adr/offline/0212-offline-the-path-state-is-declared-once-laid-out-per-device.md):
+  the path state is declared once, and a GPU lays it out as one array per field.
+* [ADR-0204](../adr/offline/0204-offline-stages-take-their-traversal-as-a-type.md) and
+  [ADR-0229](../adr/offline/0229-offline-stages-take-their-texture-access-as-a-type.md): a stage
+  takes its traversal and its texture access as types, so a device brings its own.
+
+The plan keeps the roadmap's items, with four changes:
+
+* **The toolchain is measured on this machine first.** The development GPU is a Radeon RX 6600,
+  gfx1032. AMD's Windows tables mark it supported by the HIP runtime but not by the HIP SDK, and
+  ROCm 10.2 does not list it. LLVM compiles for gfx1032 and for `gfx10-3-generic`, and HIP RT
+  traverses in hardware on RDNA 2. Whether a kernel built here runs here decides how the build is
+  chosen, so it is measured before any record. [Step 1](#step-1--the-toolchain-on-this-machine).
+* **The host gets a device seam before any kernel moves.** The abstract `Device` holds memory and
+  nothing else. About fifty of libmoya's sources name `CpuDevice` or a `device::cpu` type,
+  including the hierarchy builder, the tracing view, the texture view and every launch. A second
+  device cannot be added beside the first until the host reaches both the same way.
+  [Steps 7](#step-7--the-device-seam) and [8](#step-8--the-hierarchy-and-textures-behind-the-seam).
+* **Determinism on the GPU is a decision of its own.** ADR-0194 asks one picture on every run of a
+  device, and a pixel adds its samples in index order. A queued schedule finishes a pixel's samples
+  in any order. How the GPU keeps the order is not settled by ADR-0192, so it is a record.
+  [Step 4](#step-4--the-record-the-queued-schedule).
+* **Denoising on the device.** OIDN has a HIP back end, so a GPU render can denoise without taking
+  its channels to the host. The roadmap does not name it. [Step 17](#step-17--denoising-on-the-device).
+
+## What the survey found
+
+The tree was read at `06620e12`.
+
+**The device layer:**
+
+* **`Device` holds memory only.** `device/Device.h` declares `name()`, `allocate()`, `upload()`
+  and `download()`. A launch belongs to each device's own class, as
+  [Devices.md](../offline/Devices.md#launching-kernel-code) says. `CpuDevice` is the only device.
+* **The film, the filter, the lights, the textures and the record buffers take `Device&`.** These
+  already work for any device that holds memory.
+* **Everything that launches or builds takes `CpuDevice&`.** `integrate/Render.h`,
+  `integrate/Session.h`, the session's internal parts (`Sampling`, `Picturing`, `Records`,
+  `Tallies`, `TrailSteps`, `State`, `structures/*`), all of `accel/`, `geometry/Prototypes.h`,
+  `geometry/internal/{Walk,Displace}.h` and `view/{Hits,Tracing}.h`. The hierarchy builders use
+  `CpuDevice::each()` to build in parallel.
+* **CPU types reach host structures.** `view::Tracing::hierarchy()` gives a
+  `device::cpu::Traversal`. `texture::Textures::view()` gives a `device::cpu::Textures`, and
+  `light::Shading` holds one. `accel::Hierarchy` and `MovingHierarchy` are built straight into the
+  CPU's eight-wide node layouts.
+* **The host runs kernel code.** Mesh lights and emitting volumes run materials and grids through
+  `light::Shading` when the light tree is built. Displacement runs material programs when geometry
+  is gathered. `material/Fold.cxx` runs programs with no textures. All of this runs on the host and
+  reads the CPU's texture access.
+* **The CPU's kernels are a table of entry points.** Each instruction set's library exports
+  `moya_cpu_module`, a `cpu::Module` of `hits`, `trace`, `paths` and `profiled`, at
+  `kModuleVersion` 22. `CpuLibrary::open()` loads it at run time.
+
+**The kernel:**
+
+* **`MOYA_KERNEL` and `MOYA_KERNEL_DATA` already expand for HIP** (`kernel/Qualifiers.h`), and are
+  the only HIP hook in the tree. CMake has no HIP language, option or target.
+* **The kernel compiles as C++20 with contraction off.** A HIP device compile contracts by default,
+  so the device build must pass `-ffp-contract=off` as the kernel target does.
+* **Whether every function carries `MOYA_KERNEL` is checked by review alone.** No compiler has
+  checked it yet.
+* **Three pieces of shared code are CPU only.** `device/cpu/Textures.h`'s `texel()` calls a host
+  function by its address. `kernel/texture/Texels.h`'s `started()` and `finished()` are the
+  profiler's hooks. `device/cpu/Entry.cxx` uses intrinsics, `<bit>` and lambdas, which is right for
+  the CPU's library and is not shared.
+
+**The integrator:**
+
+* **One kernel function runs a whole sample.** `kernel/integrate/Paths.h`'s `paths()` runs generate
+  and then `trace()`, a loop that intersects, tracks media, meets lights, shades, passes cut-out
+  surfaces, gathers emission, samples lights and scatters. It adds each sample to its pixel in
+  index order.
+* **The path state is ready for arrays.** `MOYA_PATH_FIELDS` lists every field, and stage code
+  reaches a field through `MOYA_PATH(state, field)`.
+* **Cut-out surfaces are tested inside the traversal.** The traversal's filter runs the material's
+  opacity program, with textures. On HIP RT that is a filter function.
+* **Records are written per sample.** First hits, the denoiser's features, LPE events, coverage and
+  deep samples go into buffers a pass downloads and merges on the host.
+* **Adaptive sampling** skips pixels the host marked done between passes. A pass is
+  `kSamplesPerPass`, 16, samples.
+
+**Traversal and textures:**
+
+* **`Hit` is already sized for HIP RT and OptiX**: a distance, a time, a primitive, two
+  coordinates and a chain of up to `kInstanceDepth`, 4, instances.
+* **Subdivision and displacement become triangles** when geometry is gathered, so the traversal
+  meets triangles, points, quadrics and four forms of curve. A light's shape is a primitive.
+* **Motion is of transformations and of geometry.** HIP RT moves instances by keys and has no
+  moving geometry. Cycles makes moving triangles a custom primitive with its own test.
+* **`kernel::texture::Resident`** holds every level of every texture in device memory, and is the
+  oracle every texture access is checked against. The CPU's cache loads tiles on demand within
+  `textureMemory`, 1 GiB by default.
+
+**The tests:** moya's suite is one binary, `v3dtest_moya`, run as ten ctest parts. The traversals
+are checked against `BruteForce`. Light and BSDF samples are held to their densities by
+chi-squared. The path tracer's and compositing's reference renders are compared with committed EXRs
+within 5 sigmas, by `film/Compare.h`. `DeviceTest.cxx` checks a launch, a stop and one picture at
+any thread count on the CPU. `moya_bench` has no GPU.
+
+**HIP and HIP RT, as of 2026-11-30:**
+
+* **The HIP SDK for Windows is 7.2**, an installer that needs admin rights. ROCm's newer line,
+  10.2, installs on Windows as pip wheels, which llama.cpp's CI uses. vcpkg's `rocm` port supports
+  Linux only. GitHub's Windows images have no HIP.
+* **CMake has had a HIP language since 3.21.** No Visual Studio generator builds it. AMD
+  documents no build with MSVC as the C++ compiler and HIP enabled. Cycles compiles its kernels
+  with `hipcc --genco` through a custom command, one code object for each GPU, and loads them at
+  run time.
+* **HIP RT is 3.2**, MIT licensed in source, with Orochi inside. It builds boxes, triangle meshes,
+  lists of boxes for custom primitives, and scenes of instances nested to several levels. Instances
+  move by keyed frames. Custom intersection and filter functions are a table by geometry and ray
+  type. The HIP SDK ships a HIP RT library, and vcpkg has no port.
+* **Compiling needs no GPU.** A CI runner can build the HIP back end without running it.
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0265 | How the HIP back end is built, found and loaded, and where HIP RT comes from | [2](#step-2--the-record-the-build-and-the-library) |
+| 0266 | How host code reaches any device: what `Device` holds, and what each device brings | [3](#step-3--the-record-the-device-seam) |
+| 0267 | How the GPU queues paths, sorts them, and keeps one picture on every run | [4](#step-4--the-record-the-queued-schedule) |
+| 0268 | Where a GPU's textures live, and what it does when they do not fit | [5](#step-5--the-record-textures-on-the-device) |
+| 0269 | How moya's scene becomes HIP RT's geometry and scenes, with motion and cut-out surfaces | [6](#step-6--the-record-the-scene-in-hip-rt) |
+
+Each record step researches how production renderers make the choice, and the owner chooses
+among the options before the record is drafted. A record that a later step shows is not needed is
+listed as a number with no record, as the ADR index requires.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--the-toolchain-on-this-machine) | The toolchain on this machine | this plan | — | open |
+| [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0265** | open |
+| [3](#step-3--the-record-the-device-seam) | The record: the device seam | `docs/adr` | **0266** | open |
+| [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | open |
+| [5](#step-5--the-record-textures-on-the-device) | The record: textures on the device | `docs/adr` | **0268** | open |
+| [6](#step-6--the-record-the-scene-in-hip-rt) | The record: the scene in HIP RT | `docs/adr` | **0269** | open |
+| [7](#step-7--the-device-seam) | The device seam | `moya/libmoya/device`, `integrate`, `view` | 0266 | open |
+| [8](#step-8--the-hierarchy-and-textures-behind-the-seam) | The hierarchy and textures behind the seam | `moya/libmoya/accel`, `texture`, `light` | 0266 | open |
+| [9](#step-9--the-kernel-compiles-for-hip) | The kernel compiles for HIP | `moya/libmoya/kernel`, `cmake` | 0191, 0265 | open |
+| [10](#step-10--the-hip-device) | The HIP device: memory and launches | `moya/libmoya/device/hip` | 0265, 0266 | open |
+| [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | open |
+| [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | open |
+| [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | open |
+| [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | open |
+| [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | open |
+| [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/libmoya/integrate` | 0253, 0266 | open |
+| [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265 | open |
+| [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | open |
+| [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
+| [20](#step-20--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0265 | open |
+| [21](#step-21--speed) | Speed | `moya/bench` | — | open |
+| [22](#step-22--the-documents) | The documents | `docs` | — | open |
+
+## What blocks what
+
+```
+1 Toolchain ──> 2 ADR build ──────────────────────────> 9 Kernel for HIP ──> 10 HIP device
+                3 ADR seam ──> 7 Seam ──> 8 Hierarchy, textures ─────────────────┤
+                6 ADR scene ─────────────────────────────────────> 11 HIP RT <───┤
+                5 ADR textures ──────────────────────────────────> 12 Textures <─┘
+                4 ADR schedule ──> 13 Stages (after 11, 12) ──> 14 Records ──> 15 Sorted
+                                                                     │
+                                                                     └──> 16 Session ──> 18 Choosing
+                                                                                  └──> 17 Denoising
+(13 to 18) ──> 19 GPU against CPU ──> 21 Speed ──> 22 Documents
+9 ──> 20 CI compiles
+```
+
+Step 1 comes first, because what runs on this machine bounds the build the record of step 2
+chooses. Steps 3 to 6 need only the survey and can run beside step 2. Steps 7 and 8 change the
+CPU's path alone and can land before any HIP code, with no picture changed. Step 9 needs the build
+record. Steps 10, 11 and 12 need the seam and the kernel's HIP build, and their records. Step 13
+needs a device that traverses and reads textures. Steps 14 and 15 complete the schedule step 13
+starts. Step 16 puts a session on the GPU, and steps 17 and 18 build on it. Step 19 checks
+everything before it against the CPU, and step 20 can start once the kernel compiles for HIP.
+Step 21 measures, and step 22 checks that the documents read as a whole. Each step updates its own
+section of the reference documents as it lands.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. Kernel code passes `kernel.ts`. The verify preset
+  builds on each step.
+* **A build without HIP is unchanged.** The HIP back end is an option, off unless asked for. With it
+  off, the tree configures, builds and tests as before, on Windows and on Linux.
+* **The suites.** The offline suite, moya's suite and the editor's suite pass. Each step with code
+  adds cases, and `failsfirst.ts` is run on the change to show that each new case fails without
+  it.
+* **No CPU picture changes.** Steps 7 and 8 move code behind a seam. Every committed reference
+  render in `moya/tests/data/` gives the same bytes as before each of them, and so does the CPU
+  after every later step.
+* **One picture on every run of the GPU.** A GPU render run twice gives the same bytes in every
+  channel, with and without a stop part way through a pass.
+* **The GPU agrees with the CPU statistically.** Each reference render, rendered on the GPU, is
+  within the tolerance `film/Compare.h` measures of the CPU's committed EXR. Each traversal case
+  checked against `BruteForce` on the CPU is checked on the GPU too. Custom primitives agree with
+  the CPU's tests exactly, since both run moya's code without contraction. Triangles agree within
+  the hardware's rounding.
+* **A suite with no GPU says so.** A case that needs a HIP device is skipped, with the reason in
+  its log, when none is present. It never passes without running.
+* **Linux.** portable.yml's clang job builds `v3dlib_moya` and runs moya's suite under the
+  sanitizers, with the HIP back end off. The HIP build is compiled on Linux in CI as step 20 says.
+
+---
+
+### Step 1 — The toolchain on this machine
+
+The facts the records rest on, measured here and written into this step.
+
+* **A kernel compiled here runs here.** Install the HIP SDK, 7.2 or newer. Compile a small kernel
+  ahead of time for `gfx1032` and for `gfx10-3-generic`, load each through `hipModuleLoadData`,
+  and run it on the RX 6600. Do the same through hiprtc at run time. Repeat with ROCm 10.2's
+  wheels if the SDK refuses.
+* **HIP RT runs here in hardware.** Build HIP RT 3.2 from source against the SDK and run its own
+  tests. Trace a triangle mesh, a list of boxes with a custom intersection function, a filter
+  function, two levels of instances and an instance with two keyed frames.
+* **Which compiler a host target may be.** Build a library with MSVC as the C++ compiler that
+  includes HIP's host headers and links `hip::host`, under Ninja. Then try `enable_language(HIP)`
+  in the same tree.
+* **What a device compile of the kernel makes of it.** Compile `Kernel.cxx` with `hipcc
+  -x hip --cuda-device-only -std=c++20 -ffp-contract=off` and count what fails.
+
+**Recorded** here, as findings the records of steps 2 to 6 cite. If no route runs a kernel on the
+RX 6600, this step says so and the plan stops for the owner to choose a GPU, since every later
+step runs on one.
+
+### Step 2 — The record: the build and the library
+
+**The question.** How the HIP back end is compiled, how the build finds the SDK and HIP RT, and how
+moya loads the result, so that a build and a machine without HIP lose nothing.
+
+**The options:**
+
+* **Code objects compiled by a custom command, loaded at run time.** `hipcc --genco` compiles the
+  device kernels once for each GPU named in a CMake list, and a host library, built by MSVC,
+  loads the matching code object through `hipModuleLoadData`. Cycles builds its HIP and HIP RT
+  kernels this way. No target of the tree but the custom command needs HIP's compiler.
+* **A HIP target built by CMake's HIP language**, compiled whole by ROCm's clang, as llama.cpp
+  builds its Windows release. The host half and the kernels are one library.
+* **Kernels compiled at run time by hiprtc**, from source shipped with moya, for whatever GPU is
+  present, and cached. Cycles falls back to this when it has no code object for the GPU.
+
+**The record also settles:**
+
+* Whether the HIP device is a library loaded at run time, as the CPU's instruction sets are, so
+  that moya.exe starts on a machine with no HIP runtime.
+* Which GPUs a build compiles for by default, including a generic target.
+* Where HIP RT comes from: built from source by an overlay port in `ports/`, the copy the HIP SDK
+  ships, or AMD's binary.
+* How the HIP SDK is found, as `VULKAN_SDK` finds the Vulkan SDK, and the option that turns the back
+  end on.
+* Whether HIP RT's own kernels are linked as bitcode or compiled with moya's.
+
+### Step 3 — The record: the device seam
+
+**The question.** How libmoya's host code reaches a device it does not name: which operations
+`Device` holds, and what stays a device's own.
+
+**The options:**
+
+* **`Device` grows every operation a render needs**: launching each kernel by name, running host
+  work in parallel, building a hierarchy and making a texture access. Each device implements them,
+  and the host holds only a `Device&`. Cycles' `Device` works this way.
+* **A table of entry points for each device**, loaded from a library, as `cpu::Module` is now. The
+  host asks the device for its table and calls through it. The CPU's instruction sets and a GPU
+  are then the same kind of thing.
+* **The host's render code becomes templates over the device type**, so a render is instantiated
+  once for each device. No virtual call, and every type stays concrete.
+
+**The record also settles:**
+
+* Where host work runs: the hierarchy build, light tree and displacement stay on the CPU's threads
+  whichever device renders. A GPU render then has a CPU device beside it.
+* How kernel code the host runs, for mesh lights, emitting volumes and displacement, reads textures
+  when the render's textures are on a GPU.
+* What a stop means for a device whose launch is a queue of kernels.
+
+### Step 4 — The record: the queued schedule
+
+**The question.** How the GPU runs the stages over queues, how it sorts by material, and how it
+keeps one picture on every run when a pixel's samples finish in any order.
+
+**The options for order:**
+
+* **Each sample's contribution kept until its pixel's samples are all done**, in a slot of its own,
+  and added in index order by a final kernel. The film's sums are those of the CPU's order. The cost
+  is memory for a pass's samples.
+* **One sample of each pixel in flight at a time**, so each wave of paths adds its samples in index
+  order. The queue holds at most one path for each pixel, which limits how full a GPU stays on a
+  small image.
+* **Contributions added by atomics in any order.** Fastest, and the picture changes from run to run.
+  It breaks ADR-0194 and is listed to be weighed against it.
+
+**The record also settles:**
+
+* How many paths are in flight, and how the state's arrays are sized against device memory.
+* Which stages are kernels of their own: generate, intersect, shadow, shade surface, shade volume,
+  meet a light, leave the scene and accumulate, as Cycles and pbrt-v4 split them.
+* How the queues are kept: counters and compaction, or a pass over every path.
+* How paths are sorted by material: a sort by key each bounce, or buckets by counters and prefix
+  sums as Cycles does.
+* How a subsurface walk and the tracking through a medium, each a loop inside a stage on the CPU,
+  are split.
+
+### Step 5 — The record: textures on the device
+
+**The question.** Where a GPU's textures live, and what happens when a scene's textures do not fit
+in its memory.
+
+**The options:**
+
+* **Every level of every texture resident**, as `kernel::texture::Resident` holds them. A scene
+  that does not fit fails, or renders on the CPU.
+* **A tile cache in device memory with demand loading.** A lookup of a tile not resident records a
+  request, the host loads it, and the path is run again. OptiX's demand loading and RenderMan XPU
+  work this way.
+* **The GPU's texture units**, through `hipTextureObject_t` as Cycles does. Their filtering is not
+  moya's, so a GPU picture would read textures differently from the CPU's.
+
+**The record also settles** the memory limit on the device, how the CPU's cache feeds the device,
+and how UDIM tiles are found.
+
+### Step 6 — The record: the scene in HIP RT
+
+**The question.** How moya's prototypes, instances and motion become HIP RT's geometries and
+scenes, and how its filters run.
+
+**The record settles:**
+
+* Triangles as HIP RT triangle meshes. Points, quadrics and curves as lists of boxes, each tested
+  by moya's own intersection in a custom function.
+* Moving geometry: a custom primitive tested by moya's own triangle and curve code at the ray's
+  time, as Cycles does, or geometry keyed into segments.
+* Instances nested to `kInstanceDepth` as HIP RT scenes within scenes, and moving instances by
+  HIP RT's keyed frames against moya's own keys.
+* Cut-out surfaces as filter functions that run the material's opacity program.
+* Rebuilding what changed: what HIP RT updates in place, and what it builds again.
+* How `Hit` is filled from HIP RT's result, so that a stage reads the same `Hit` from any traversal.
+
+### Step 7 — The device seam
+
+* **The host reaches the CPU through the seam ADR-0266 chooses.** `integrate`, `view` and the
+  session's parts no longer name `CpuDevice`, and `Render.h` and `Session.h` take the device the
+  record says.
+* **The CPU's library is one device behind the seam.** Its table of entry points and its loader
+  keep their behaviour.
+
+**Tests:** every committed reference render gives the same bytes. `DeviceTest.cxx`'s cases are
+written against the seam, so a second device runs them as they are.
+
+### Step 8 — The hierarchy and textures behind the seam
+
+* **A device builds its own hierarchy.** `accel/` builds what the CPU traverses, and
+  `view::Tracing` gives a device's traversal through the seam, not a `device::cpu::Traversal`.
+* **A device makes its own texture access.** `texture::Textures::view()` and `light::Shading` no
+  longer name `device::cpu::Textures`.
+* **Host work stays on the CPU**, as the record says, whatever device renders.
+
+**Tests:** every committed reference render gives the same bytes, and the assembler's cases still
+agree with assemblies built from nothing.
+
+### Step 9 — The kernel compiles for HIP
+
+* **A target compiles every kernel header for the device**, as ADR-0265 says, with C++20, no
+  exceptions, no RTTI and contraction off. Under that compile a function not marked `MOYA_KERNEL`
+  and called from device code fails. A missing mark is then found by a compiler rather than by
+  review.
+* **The CPU-only pieces are kept out.** The profiler's hooks in `Texels.h` and the CPU's texture
+  access compile on the host only.
+* **glm and NanoVDB compile for the device**, through the marks they put on their own functions.
+
+**Tests:** the target builds with the option on. A kernel that runs the BSDF library, the light
+sampling and the ZSobol sampler for a fixed set of inputs on the GPU gives the CPU's values.
+
+### Step 10 — The HIP device
+
+* **Memory.** A HIP device allocates, uploads and downloads with `Buffer::kAlignment` held. A
+  buffer's `address()` is the device's pointer, and the host cannot read through it.
+* **Launches.** A launch runs a kernel over an image in blocks, and returns when every pixel has
+  run. A launch that stops asks between blocks, as the CPU's asks between tiles.
+* **A machine without HIP** reports the device unavailable with the reason, and the CPU renders.
+
+**Tests:** `DeviceTest.cxx`'s cases run on the HIP device: a launch runs every pixel once, a stop
+between blocks, buffers copied and sized, and one picture on every run.
+
+### Step 11 — Traversal on HIP RT
+
+* **The HIP device's traversal gives `nearest` and `any`**, as the concept `Traversal` names,
+  through HIP RT, with the scene built as ADR-0269 says.
+* **Every primitive but the triangle runs moya's test** from `kernel/geometry/primitive/`.
+* **Motion, instances and cut-out surfaces** as the record says.
+* **Rebuilding what changed.** An edit rebuilds only the HIP RT geometry and scenes it touched.
+
+**Tests:** each case `tests/Tracing.h` runs on each instruction set runs on the HIP traversal and
+agrees with `BruteForce`. The hit view of each test scene is compared with the CPU's.
+
+### Step 12 — Textures on the device
+
+* **The HIP device's texture access gives a texel**, as `kernel::texture::Texels` names, from
+  device memory as ADR-0268 says.
+* **Filtering is moya's own**, in kernel code, so a lookup reads the texels the CPU's reads.
+* **Memory is bounded** by the device's limit, as the record says.
+
+**Tests:** every lookup case checked against `Resident` on the CPU runs on the HIP access and
+agrees exactly. A scene whose textures exceed the limit renders as the record says.
+
+### Step 13 — The stages as kernels
+
+* **`trace()` is split into stage functions** in kernel code, each a step the CPU's fused loop calls
+  in turn and a GPU launches as a kernel. The CPU's loop is the same stages run back to back, so its
+  pictures do not change.
+* **The path state is one array per field** on the GPU, laid out from `MOYA_PATH_FIELDS`, with a
+  `MOYA_PATH` of its own.
+* **Shadow rays are a queue of their own**, traced by `any`.
+* **Media and subsurface walks** are split as ADR-0267 says.
+* **A pass adds its samples in index order**, as the record says.
+
+**Tests:** the CPU's committed reference renders give the same bytes after the split. A GPU render
+of the path tracer's reference scenes is within tolerance of the CPU's, and gives the same bytes
+twice.
+
+### Step 14 — Records and adaptive sampling on the GPU
+
+* **First hits, features, LPE events, coverage, deep samples and trails** are written on the GPU
+  into the buffers a pass downloads, in the layout the host already merges.
+* **Light groups and Cryptomatte** follow from those records.
+* **Adaptive sampling** skips the pixels the host marked done, and the GPU's queues hold no path for
+  them.
+
+**Tests:** compositing's reference renders on the GPU are within tolerance of the CPU's in every
+channel. An adaptive render stops the same pixels on every run.
+
+### Step 15 — Sorted by material
+
+* **Paths waiting to be shaded are ordered by material** before the shade kernel runs, as ADR-0267
+  says.
+* **The order does not reach the picture.** Sorting changes which thread shades a path, never what
+  the path adds.
+
+**Tests:** a scene of many materials gives the same bytes sorted and unsorted. `moya_bench`'s
+painted room is faster sorted than unsorted on this machine, and the figures go in the baseline.
+
+### Step 16 — The session on the GPU
+
+* **A session renders on the device it is given.** It applies edits between passes, rebuilds only
+  what they touched on the GPU, and starts the film again, as it does on the CPU.
+* **Coarse pictures and growing passes** run on the GPU.
+* **A stop waits for one block**, and a resume from a checkpoint ends on the bytes of a render that
+  never stopped.
+
+**Tests:** the session's cases on edits run on the GPU. An edited render ends on the bytes of a
+fresh GPU render of the edited scene, for each kind of edit the session's cases name.
+
+### Step 17 — Denoising on the device
+
+* **OIDN builds with its HIP back end**, in the overlay port, when the HIP back end is on.
+* **A GPU render denoises on the GPU**, from the beauty, albedo and normal in device memory, with no
+  copy to the host before it.
+
+**Tests:** a denoised GPU picture is within tolerance of the same picture denoised on the CPU.
+
+### Step 18 — Choosing the device
+
+* **moya.exe takes a device**, on its command line and as a RIB option, and says which device
+  rendered in its log.
+* **The editor's render settings name the device**, and the delegate's session renders on it. A
+  device that is not present is shown as such, and the CPU renders.
+* **A rendered view and the render view** may each run on either device.
+
+**Tests:** moya.exe renders a reference scene on each device. The editor's suite renders through the
+delegate on the GPU and compares it with moya.exe's GPU render of the RIB export.
+
+### Step 19 — The GPU against the CPU
+
+* **Every reference render runs on each device present**, and the GPU's is held to the CPU's
+  committed EXR within the tolerance `film/Compare.h` measures.
+* **A case that cannot run on the GPU says why.** A known difference is listed against its case with
+  the reason, as Cycles lists its blocked tests, and the list is empty when the plan closes.
+
+**Tests:** this step is the tests. `failsfirst.ts` shows each new comparison fails on a GPU render
+made wrong on purpose.
+
+### Step 20 — CI compiles the back end
+
+* **A Windows job builds the HIP back end** on a runner with no GPU, with the SDK installed as
+  ADR-0265 says and cached within the budget the CI plan sets.
+* **A Linux job builds it** against ROCm.
+* **No job runs the GPU cases.** They are skipped, with the reason, as the suite says.
+
+**Tests:** the jobs build on a pull request. A kernel header that drops `MOYA_KERNEL` from a
+function the device calls fails the job.
+
+### Step 21 — Speed
+
+* **`moya_bench` runs on the GPU**, for each scene it runs on the CPU, and `moya/bench/Baseline.md`
+  records the GPU's figures beside the CPU's.
+* **The time from an edit to a picture** is measured on the GPU, as the interactive plan measured it
+  on the CPU.
+
+**Tests:** `BenchTest.cxx`'s short pass runs on the GPU when one is present.
+
+### Step 22 — The documents
+
+* **Devices.md** describes the seam and the HIP device. **Kernel.md** gives the HIP compile as what
+  enforces the rules. **Traversal.md**, **Textures.md** and **Integrator.md** describe the GPU's
+  traversal, texture access and schedule.
+* **Dependencies.md** has a section on the HIP SDK and HIP RT. **Build.md** names the option.
+  **RunningAndTesting.md** says how the GPU cases run and skip.
+* **The moya manual** and **the editor's manual** say how to choose the device.
+* **The roadmap** records section 10 as done.
