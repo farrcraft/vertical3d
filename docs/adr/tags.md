@@ -468,6 +468,7 @@ reported, so the table lists only tags in use.
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 | [0265](offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md) | Offline: HIP kernels are compiled ahead of time |
 | [0266](offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md) | Offline: each device brings its traversal, textures and schedule |
+| [0267](offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md) | Offline: a GPU adds each sample from its own slot, in order |
 
 ### particles
 

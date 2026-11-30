@@ -92,6 +92,28 @@ pixel in index order.
 A path ends when it leaves the scene, when it meets a light, at a depth limit, when the BSDF
 refuses a sample, when a medium absorbs it, or by Russian roulette.
 
+## The stages on a GPU
+
+A GPU runs the same stages, each as a kernel of its own over a queue of paths.
+
+- **A pass runs in waves.** A wave is a block of pixels, in the order the film's pixels run, times
+  the pass's samples. The number of paths in flight is sized from the device's free memory, and
+  capped.
+- **Each path writes what it adds into a slot of its own**, with its records. Accumulate is a
+  final kernel that adds each pixel's slots to the film in index order. The film's sums are then
+  taken in the CPU's order, and the picture is the same on every run.
+- **The kernels** are generate, intersect, shadow, shade a surface, shade a medium, leave the scene
+  and accumulate. A shadow ray is traced by the traversal's `any`.
+- **A queue is a count and a list of paths**, which a stage appends to by an atomic. The order of a
+  queue never reaches the picture, since each path writes only its own slot.
+- **Paths waiting to be shaded are sorted by material**, by counting them into a bucket for each
+  material and taking a prefix sum of the counts.
+- **Tracking through a medium and a walk below a surface** each run as a loop within their own
+  kernel. A path goes back to the queues between bounces.
+- **A stop is asked between waves.** A pass that stops is dropped whole, as on the CPU.
+
+Background: [ADR-0267](../adr/offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md)
+
 ## A ray's footprint
 
 A path carries a cone, `geometry::Cone`: how wide the area its camera sample covers is where its

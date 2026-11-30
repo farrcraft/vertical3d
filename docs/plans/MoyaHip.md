@@ -160,7 +160,7 @@ listed as a number with no record, as the ADR index requires.
 | [1](#step-1--the-toolchain-on-this-machine) | The toolchain on this machine | this plan | — | done |
 | [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0265** | done |
 | [3](#step-3--the-record-the-device-seam) | The record: the device seam | `docs/adr` | **0266** | done |
-| [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | open |
+| [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | done |
 | [5](#step-5--the-record-textures-on-the-device) | The record: textures on the device | `docs/adr` | **0268** | open |
 | [6](#step-6--the-record-the-scene-in-hip-rt) | The record: the scene in HIP RT | `docs/adr` | **0269** | open |
 | [7](#step-7--the-device-seam) | The device seam | `moya/libmoya/device`, `integrate`, `view` | 0266 | open |
@@ -452,6 +452,23 @@ keeps one picture on every run when a pixel's samples finish in any order.
   sums as Cycles does.
 * How a subsurface walk and the tracking through a medium, each a loop inside a stage on the CPU,
   are split.
+
+**Decided, on 2026-11-30**, as
+[ADR-0267](../adr/offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md):
+
+* **Each sample's contribution has a slot of its own**, with its records, and a final kernel adds
+  each pixel's slots in index order. pbrt-v4 keeps one sample of a pixel in flight, which leaves
+  the GPU idle on coarse pictures, crops and an adaptive render's last pixels. Cycles adds by
+  float atomics, which changes the picture from run to run.
+* **A pass runs in waves**, each a block of pixels times the pass's samples. The paths in flight
+  are sized from free device memory, and capped.
+* **The kernels** are generate, intersect, shadow, shade a surface, shade a medium, leave the scene
+  and accumulate.
+* **Queues are counts and lists appended to by atomics.** Their order never reaches the picture.
+* **Sorting counts paths into a bucket per material** and takes a prefix sum, as Cycles does.
+  Step 15 measures whether Cycles' partitions for locality pay here.
+* **Tracking through a medium and a subsurface walk** each loop within their own kernel.
+* **A stop is asked between waves**, and a pass that stops is dropped whole.
 
 ### Step 5 — The record: textures on the device
 
