@@ -157,7 +157,7 @@ listed as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-toolchain-on-this-machine) | The toolchain on this machine | this plan | — | open |
+| [1](#step-1--the-toolchain-on-this-machine) | The toolchain on this machine | this plan | — | done |
 | [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0265** | open |
 | [3](#step-3--the-record-the-device-seam) | The record: the device seam | `docs/adr` | **0266** | open |
 | [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | open |
@@ -252,6 +252,95 @@ The facts the records rest on, measured here and written into this step.
 **Recorded** here, as findings the records of steps 2 to 6 cite. If no route runs a kernel on the
 RX 6600, this step says so and the plan stops for the owner to choose a GPU, since every later
 step runs on one.
+
+**Found, on 2026-11-30**, with HIP SDK 7.2 at `C:\Program Files\AMD\ROCm\7.2`, Visual Studio 18
+with MSVC 14.52 and CMake 4.3. The test programs are not kept in the tree.
+
+* **The RX 6600 runs HIP.** `hipInfo` reports gfx1032, 14 compute units, 8 GB, wave size 32.
+* **The SDK's offline compiler cannot compile against this machine's standard library.** The SDK's
+  clang is 21. MSVC 14.52's `yvals_core.h` refuses any clang older than 22 (STL1000), which
+  `_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` silences. Its `<cmath>` then declares `isgreater` and
+  its kin as constexpr overloads whenever the compiler is clang. HIP makes a constexpr function
+  host and device, so they collide with the device declarations in clang's
+  `__clang_cuda_math_forward_declares.h`. No macro turns them off. Every HIP source fails, since
+  `hip_runtime.h` includes `<cmath>`. That covers `hipcc --genco`, `clang -x hip` and CMake's HIP
+  language. MSVC 14.52 is the only toolset installed.
+* **The clash is the only obstacle to an offline compile.** A scratch copy of MSVC's headers whose
+  `<cmath>` skips the clang block under `__HIP__`, reached through `INCLUDE`, builds code objects
+  for `gfx1032` and for `gfx10-3-generic`. Each loads through `hipModuleLoadData` and runs
+  correctly on the RX 6600. A `gfx1030` code object does not load: "no kernel image is available".
+* **hiprtc compiles and runs here, with no workaround.** It brings its own headers and never reads
+  MSVC's. A kernel compiled at run time for gfx1032, with `-std=c++20 -ffp-contract=off`, runs
+  correctly. `gfx10-3-generic` compiles too once `--rocm-path` names the SDK, and runs.
+* **MSVC builds a host against HIP.** A library built by cl under Ninja, linking `hip::host` from
+  the SDK's `find_package(hip)`, builds. HIP's headers raise C4201 at `/W4`, so they are included
+  as external headers. A host built by cl loads code objects and calls hiprtc and HIP RT.
+* **CMake's HIP language cannot join the tree.** Once the clash is worked around, CMake 4.3 stops at
+  `Windows-Clang.cmake`: a project may not mix MSVC and Clang as the compilers of C++ and HIP.
+* **The SDK ships HIP RT 3.1.0**, not 3.2: `hiprt.h` gives 3.1.0 and API 3001. Its files are
+  `hiprt0300164.dll` and `.lib`, the library as bitcode in `hiprt03001_7.2_amd_lib_win.bc`, and
+  its own kernels in `hiprt03001_7.2_amd.hipfb`.
+* **HIP RT runs here, linked from bitcode.** Moya's style of kernel compiled by hiprtc to
+  relocatable bitcode (`-fgpu-rdc -Xclang -mno-constructor-aliases -DHIPRT_RTIP=11`), and given to
+  `hiprtBuildTraceKernelsFromBitcode`, traced every case right on the RX 6600. The cases were:
+  * a triangle mesh, through a geometry traversal and a scene traversal, closest and any
+  * a list of boxes whose custom function tests a sphere
+  * a filter function that cuts out one triangle, which rejects a hit by returning true
+  * a scene instanced within a scene, which gave the hit both instance IDs
+  * an instance keyed at two times, which hit where it was at times 0, 0.5 and 1, and missed
+    where it was not
+
+  On a miss, the instance IDs after the first are left as they were, so a hit is told from a
+  miss by its primitive alone.
+* **HIP RT's compile from source fails in the SDK's build.** `hiprtBuildTraceKernels` compiles
+  against headers embedded in the DLL, and that set includes `hiprt/impl/BvhConfig.h` without
+  shipping it. The tag 3.1.0 source's copy then redefines `MaxFatLeafSize`. HIP RT also adds
+  `-ffast-math` to a trace kernel's compile unless the caller passes fast math itself. moya's
+  rule of no contraction needs it kept off.
+* **The kernel compiles for the device.** `Kernel.cxx`, compiled with `clang -x hip
+  --cuda-device-only --offload-arch=gfx1032 -std=c++20 -ffp-contract=off -fno-exceptions
+  -fno-rtti -fsyntax-only` against the scratch headers, glm and NanoVDB, gives no errors. Nothing
+  in it is a `__global__` entry, so no device function is emitted. A host-only call from kernel
+  code is reported only once an entry reaches it, which is step 9's work.
+
+**ROCm 10.2's wheels:**
+
+* **They install with no admin rights.** `pip install --index-url
+  https://stable.repo.amd.com/rocm/whl-next/ "rocm[devel]==10.2.0"` installed into a virtual
+  environment beside the SDK, which stayed in place. The SDK is under
+  `Lib\site-packages\_rocm_sdk_devel`, its clang under `lib\llvm\bin`, and its device libraries
+  under `lib\llvm\amdgcn\bitcode`, which a compile names with `--rocm-device-lib-path`. HIP reports
+  7.17, and hiprtc is `hiprtc0717.dll`. gfx1032 has no `device-` extra, and none is needed to
+  compile. The wheels ship no HIP RT.
+* **Its clang is 24, and it compiles against MSVC 14.52's headers as they are.** No override and
+  no scratch headers are needed. Code objects for `gfx1032` and for `gfx10-3-generic` built offline
+  run correctly on the RX 6600.
+* **The kernel compiles for the device.** `Kernel.cxx`, compiled as above with the stock headers,
+  gives no errors and no warnings once `_HAS_STATIC_RTTI=0` is defined. Clang 24's HIP wrapper
+  includes `<complex>`, which reaches `<memory>` and `<functional>`, and those name `typeid` unless
+  static RTTI is off. cl allows that under `/GR-`, and clang's `-fno-rtti` does not.
+* **Its bitcode does not link with the SDK's HIP RT.** Moya's style of kernel compiled by clang 24
+  to relocatable bitcode fails in the SDK's `hiprtBuildTraceKernelsFromBitcode` with
+  `HIPRTC_ERROR_LINKING`. That HIP RT links with the SDK's clang 21, which does not read a newer
+  compiler's bitcode. A HIP RT and the compiler of moya's kernels come from the same ROCm.
+
+**HIP RT from source:**
+
+* **HIP RT 3.2.0 builds against ROCm 10.2 with MSVC.** Its own CMake, under Ninja with cl and
+  `FORCE_DISABLE_CUDA=ON`, with `HIP_PATH` naming the wheels' SDK, builds `hiprt0300264.dll` and
+  its tests. Its host code reaches HIP through Orochi and needs no HIP compiler.
+* **Its own tests pass on the RX 6600.** All 24 of `hiprt*` that need no CUDA pass, among them
+  `Cutout`, `CustomIntersection`, `SceneIntersection`, `MotionBlur`, `MotionBlurMatrix`,
+  `MotionBlurSlerp`, `Shear`, `Rebuild`, `Update` and `TraceKernel`. `CudaEnabled` fails, as it
+  must in a build without CUDA. The `Obj*` cases need scene files the repository does not hold.
+* **moya's cases pass through it, compiled at run time.** Every case listed above for the SDK's
+  HIP RT passes through `hiprtBuildTraceKernels`, compiled by 10.2's hiprtc, which Orochi chose
+  over the 7.1 `hiprtc0701.dll` the build copies beside the library. On a miss, the instance IDs
+  after the first are again left as they were.
+* **A build without its kernels baked in reads them from source at run time**, by paths relative
+  to the working directory, `..\hiprt\impl` and `..\contrib\Orochi`. A library moya ships bakes its
+  kernels in or precompiles them to bitcode, as its `BAKE_KERNEL`, `BITCODE` and `PRECOMPILE`
+  options do.
 
 ### Step 2 — The record: the build and the library
 
