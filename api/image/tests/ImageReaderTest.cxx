@@ -15,6 +15,7 @@
 #include <fstream>
 #include <ios>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -272,7 +273,7 @@ BOOST_AUTO_TEST_CASE(imagereader_lists_the_formats_it_reads) {
 
     const std::vector<std::string> kinds = factory.readable();
     BOOST_CHECK_EQUAL(kinds.size(), 5U);
-    for (const std::string& kind : { "bmp", "jpeg", "jpg", "png", "tga" }) {
+    for (const std::string_view kind : { "bmp", "jpeg", "jpg", "png", "tga" }) {
         BOOST_TEST_CONTEXT(kind) {
             BOOST_CHECK(std::ranges::find(kinds, kind) != kinds.end());
             BOOST_CHECK(factory.reads(kind));
