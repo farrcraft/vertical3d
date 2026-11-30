@@ -7,7 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/integrate/Built.h>
@@ -66,7 +66,7 @@ struct State;
 class Session final {
  public:
     /** A session over a scene, which builds nothing until the first advance(). **/
-    Session(device::CpuDevice & device, scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, const colour::Config & config,
+    Session(device::Device & device, scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, const colour::Config & config,
         const Checkpoints & checkpoints = {});
 
     Session(const Session &) = delete;
@@ -142,9 +142,9 @@ class Session final {
     const Built & lastBuild() const;
 
  private:
-    friend Rendered render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+    friend Rendered render(device::Device & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
         const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
-    friend Rendered render(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
+    friend Rendered render(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
         const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile,
         Trails * trails);
 
@@ -152,7 +152,7 @@ class Session final {
      * A session that takes no edits, over the prototypes given or, when there are none, those
      * gathered from the scene. It fills the profile and the trails, either of which may be null.
      **/
-    Session(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes * prototypes, const boost::shared_ptr<log::Logger> & logger,
+    Session(device::Device & device, const scene::Scene & scene, const geometry::Prototypes * prototypes, const boost::shared_ptr<log::Logger> & logger,
         const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
 
     /**

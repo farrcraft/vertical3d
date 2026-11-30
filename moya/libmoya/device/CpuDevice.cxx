@@ -9,6 +9,10 @@
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuLibrary.h>
+#include <moya/libmoya/device/CpuTraversal.h>
+#include <moya/libmoya/device/CpuWork.h>
+#include <moya/libmoya/device/Traversal.h>
+#include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/device/cpu/Module.h>
 #include <moya/libmoya/device/internal/Arena.h>
 #include <moya/libmoya/device/internal/HostBuffer.h>
@@ -83,6 +87,22 @@ void CpuDevice::download(const Buffer & from, void * to, std::size_t bytes) {
     if (bytes > 0) {
         std::memcpy(to, from.address(), bytes);
     }
+}
+
+CpuDevice & CpuDevice::host() {
+    return *this;
+}
+
+boost::shared_ptr<Traversal> CpuDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) {
+    return boost::make_shared<CpuTraversal>(*this, prototypes, assembly);
+}
+
+boost::shared_ptr<Traversal> CpuDevice::bruteForce(const geometry::World & world) {
+    return boost::make_shared<CpuTraversal>(world);
+}
+
+boost::shared_ptr<Work> CpuDevice::work() {
+    return boost::make_shared<CpuWork>(*this);
 }
 
 cpu::Isa CpuDevice::isa() const {

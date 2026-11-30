@@ -11,7 +11,8 @@
 #include <moya/libmoya/accel/Box.h>
 #include <moya/libmoya/accel/Sweep.h>
 #include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/CpuTextures.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Filter.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/Surfaces.h>
@@ -57,7 +58,7 @@ float reach(const accel::LinearBox & bounds) {
 }
 
 /** The pixel filter the scene's options name, of the width they give. **/
-void filterInto(std::optional<film::Filter> & out, device::CpuDevice & device, const scene::Scene & scene) {
+void filterInto(std::optional<film::Filter> & out, device::Device & device, const scene::Scene & scene) {
     rib::Filter kind = rib::Filter::Gaussian;
     rib::filterNamed(scene::option(scene, "filter").stringArray().front(), &kind);
     const std::vector<float> width = scene::option(scene, "filterWidth").floatArray();
@@ -76,7 +77,7 @@ const T & built(const std::optional<T> & structure) {
 
 };  // namespace
 
-Builder::Builder(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source) :
+Builder::Builder(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source) :
     device_(device), config_(config), logger_(logger), source_(std::move(source)) {
 }
 
@@ -119,7 +120,7 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
         textures_.emplace(device_, made.images, options, config_, logger_);
     }
     record.textures = lap();
-    const light::Shading shading { .surfaces = surfaces_->view(), .textures = textures_->view(), .volumes = volumes_->view() };
+    const light::Shading shading { .surfaces = surfaces_->view(), .textures = device::cpuTextures(*textures_), .volumes = volumes_->view() };
     if (!lights_) {
         lights_.emplace(device_, config_, logger_);
     }

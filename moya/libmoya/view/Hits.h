@@ -6,7 +6,7 @@
 #pragma once
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/view/Tracing.h>
@@ -41,10 +41,10 @@ inline constexpr const char * kCoverage = "coverage";
  *
  * @param time where the rays are drawn over the shutter, from 0 at its opening to 1 at its close
  * @param tracer the traversal the rays are traced through
- * @return the hit view, or why the CPU device's library cannot be used when the hierarchy is
- *         asked for
+ * @return the hit view, or why the device cannot run kernel code when the hierarchy is asked
+ *         for
  **/
-[[nodiscard]] std::expected<film::Snapshot, v3d::type::Failure> hits(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+[[nodiscard]] std::expected<film::Snapshot, v3d::type::Failure> hits(device::Device & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
     float time = 0.0F, Tracer tracer = Tracer::Hierarchy);
 
 /**

@@ -171,9 +171,12 @@ parameter, beside its traversal. The access holds the catalog of images, each im
 textures and each texture's size, and gives one texel of a texture's level. The concept
 `kernel::texture::Texels` names what it gives.
 
-- **The CPU's access is `device::cpu::Textures`.** It reads each texel through a host function in
-  libmoya, `texture::Cache::fetch()`, which loads the tile when the cache does not hold it. The
-  CPU's libraries call it by its address and compile none of it.
+- **A device makes its own access** from `texture::Textures`, whose `catalog()` is in the
+  device's memory and whose `reader()` is the cache a lookup loads tiles through.
+- **The CPU's access is `device::cpu::Textures`**, which `device::cpuTextures()` makes. It reads
+  each texel through a host function in libmoya, `texture::Cache::fetch()`, which loads the tile
+  when the cache does not hold it. The CPU's libraries call it by its address and compile none of
+  it. Host work that runs kernel code reads textures through it, whichever device renders.
 - **`kernel::texture::Resident` holds every level of every texture in device memory.** It is the
   oracle every device's access is checked against.
 - **`kernel::texture::Untextured` holds no image**, so every lookup gives its default. A caller

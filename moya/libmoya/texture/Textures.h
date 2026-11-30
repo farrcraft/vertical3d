@@ -7,7 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/cpu/Textures.h>
+#include <moya/libmoya/kernel/texture/Catalog.h>
 #include <moya/libmoya/kernel/texture/Image.h>
 #include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Options.h>
@@ -76,8 +76,16 @@ class Textures final {
         return options_;
     }
 
-    /** The CPU's texture access, reading through the cache. Valid while this object lives. **/
-    device::cpu::Textures view() const;
+    /**
+     * The catalog of images, grids and textures, in the device's memory. Valid while this object
+     * lives.
+     **/
+    kernel::texture::Catalog catalog() const;
+
+    /** The cache a lookup reads its tiles through, which loads a tile it does not hold. **/
+    Cache & reader() const {
+        return *cache_;
+    }
 
     /** Logs each file a texel could not be read from while rendering. **/
     void report() const;

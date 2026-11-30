@@ -24,18 +24,28 @@ The device layer is host code, in `moya/libmoya/device/` and the namespace `v3d:
 ## How host code reaches a device
 
 Host code holds a `Device` and names no device of its own. What differs between devices stays
-inside each one.
+inside each one, behind three calls beside memory.
 
-- **A device builds its own traversal** from an `accel::Assembly`. The CPU's is moya's hierarchy
-  in its eight-wide layout, and a GPU's is the one its ray tracing library builds.
-- **A device makes its own texture access**, which kernel code reads texels through.
-- **A device makes the work that runs kernel code**: a pass of the integrator, the hit view and
-  traced rays. The CPU runs a pass as one launch of the fused path, and a GPU as a loop of kernels
-  over queues of paths. Host code calls each once per pass, never per pixel.
+- **`traversal(prototypes, assembly)` builds the device's traversal** of an `accel::Assembly`,
+  and `bruteForce(world)` its brute-force traversal of triangles placed in its memory. Each gives
+  a `device::Traversal`, which host code holds and never looks inside. The CPU's is moya's
+  hierarchy in its eight-wide layout, and a GPU's is the one its ray tracing library builds. A
+  device's work takes only a traversal that device built.
+- **`work()` makes the work that runs kernel code**, a `device::Work`. `paths()` runs a pass of
+  the integrator, `hits()` the hit view and `trace()` a list of rays, each once for a whole
+  image, never per pixel. The CPU runs a pass as one launch of the fused path, and a GPU as a loop
+  of kernels over queues of paths.
+- **`ready()` says whether the device can run kernel code**, or why not. Host code asks before a
+  call, so a device that cannot run is found before anything is written to the film.
+- **The work makes the device's texture access** from a `texture::Textures`: its catalog, in the
+  device's memory, and the cache it reads tiles through.
+- **A counted render** asks the work to `count()` the image's pixels, and `counts()` gives the
+  rays traced and the shares of time a device measured.
 - **Each device's parameter types and entry points are its own.** Host code never builds them.
-- **Host work runs on the CPU**, whichever device renders: building the hierarchy, the light tree
-  and displaced geometry. A GPU render has a `CpuDevice` beside it for that work, and host work
-  reads textures through the CPU's texture cache.
+- **Host work runs on the CPU**, whichever device renders: gathering geometry, building the
+  hierarchies and the light tree, and displacing geometry. `host()` gives the `CpuDevice` that
+  runs it, which is the device itself when the CPU renders. Host work that runs kernel code reads
+  textures through `device::cpuTextures()`, the CPU's texture access.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
 
@@ -73,6 +83,12 @@ pass this way for an edit, as [Interactive.md](Interactive.md#stopping-and-resum
 - **TBB is behind `device/internal/Arena.h`**, so only the device's source includes it, and
   libmoya links it PRIVATE.
 - **An image with no pixels runs nothing.**
+
+**The CPU's work is `CpuWork`, and its traversal `CpuTraversal`.** The work runs the
+integrator, the hit view and traced rays through the entry points of the library for the device's
+instruction set, and the brute-force traversal straight from libmoya, which needs no library. Its
+`ready()` loads the library. A counted pass runs the library's `profiled` entry point, with a
+`cpu::Tally` for each pixel.
 
 **A texture lookup calls the host.** The CPU's texture access reads each texel through a function
 of libmoya's, which loads the texel's tile into the texture cache when the cache does not hold it,

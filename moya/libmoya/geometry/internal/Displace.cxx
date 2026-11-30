@@ -9,6 +9,7 @@
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/geometry/internal/Piece.h>
 #include <moya/libmoya/geometry/internal/Programs.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -82,7 +83,7 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & con
     // a gather given no logger still has its textures log somewhere
     const boost::shared_ptr<log::Logger> logging = logger ? logger : boost::make_shared<log::Logger>();
     const texture::Textures textures(device, held.images, options, config, logging);
-    const device::cpu::Textures access = textures.view();
+    const device::cpu::Textures access = device::cpuTextures(textures);
 
     // the first corner each place lies at
     constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();

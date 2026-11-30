@@ -11,6 +11,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
@@ -343,7 +344,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_image_is_made_once_and_read_again_test) {
         const texture::Textures first(device, requests, options, v3d::moya::colour::Config(), logOf());
         // the colour and data readings are two textures, and the third request shares the first's
         BOOST_TEST(first.cache().textures().size() == 2U);
-        const v3d::moya::device::cpu::Textures view = first.view();
+        const v3d::moya::device::cpu::Textures view = v3d::moya::device::cpuTextures(first);
         BOOST_TEST(view.catalog.tiles[0] == view.catalog.tiles[2]);
     }
     BOOST_TEST(filesIn(options.directory) == 2U);
@@ -355,7 +356,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_image_is_made_once_and_read_again_test) {
 
     // a file not found reads as nothing
     const texture::Textures absent(device, { texture::Request { .file = "absent.png", .colourSpace = "", .colour = true } }, options, v3d::moya::colour::Config(), logOf());
-    BOOST_TEST(absent.view().catalog.tiles[0] == v3d::moya::kernel::texture::kNoTexture);
+    BOOST_TEST(absent.catalog().tiles[0] == v3d::moya::kernel::texture::kNoTexture);
 }
 
 // a UDIM image's tiles are found by their numbers, ten to a row of v
@@ -368,7 +369,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_udim_image_finds_its_tiles_test) {
     v3d::moya::device::CpuDevice device;
     const texture::Textures held(device, { texture::Request { .file = sandbox.file("paint.<UDIM>.exr"), .colourSpace = "", .colour = false } }, options,
         v3d::moya::colour::Config(), logOf());
-    const v3d::moya::device::cpu::Textures view = held.view();
+    const v3d::moya::device::cpu::Textures view = v3d::moya::device::cpuTextures(held);
     BOOST_REQUIRE(view.catalog.images.size == 1U);
     BOOST_TEST(view.catalog.images[0].columns == 10U);
     BOOST_TEST(view.catalog.images[0].rows == 2U);

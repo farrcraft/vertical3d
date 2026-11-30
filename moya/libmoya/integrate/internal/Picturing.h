@@ -8,7 +8,8 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/denoise/Denoiser.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/integrate/Picture.h>
 #include <moya/libmoya/integrate/Pictures.h>
 #include <moya/libmoya/integrate/internal/Sampling.h>
@@ -39,7 +40,7 @@ namespace v3d::moya::integrate::internal {
  **/
 class Picturing final {
  public:
-    Picturing(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
+    Picturing(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
 
     /**
      * Makes pictures as Session::show() says.
@@ -105,7 +106,8 @@ class Picturing final {
     /** Hands a picture to the caller. **/
     void shown(const Picture & picture);
 
-    device::CpuDevice & device_;
+    device::Device & device_;
+    boost::shared_ptr<device::Work> work_;
     const colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     denoise::Denoiser denoiser_;

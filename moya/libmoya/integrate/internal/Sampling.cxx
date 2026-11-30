@@ -9,9 +9,8 @@
 #include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/camera/Camera.h>
 #include <moya/libmoya/colour/RgbTables.h>
-#include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/cpu/Module.h>
-#include <moya/libmoya/device/cpu/ProfileParams.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Film.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -29,7 +28,6 @@
 #include <moya/libmoya/integrate/internal/Options.h>
 #include <moya/libmoya/integrate/internal/Records.h>
 #include <moya/libmoya/integrate/internal/structures/Builder.h>
-#include <moya/libmoya/integrate/internal/Tallies.h>
 #include <moya/libmoya/integrate/internal/TrailSteps.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
@@ -45,6 +43,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -89,9 +88,9 @@ std::expected<std::uint32_t, v3d::type::Failure> resumed(const std::string & pat
 
 };  // namespace
 
-Sampling::Sampling(device::CpuDevice & device, const boost::shared_ptr<log::Logger> & logger, const Checkpoints & checkpoints, Profile * profile,
+Sampling::Sampling(device::Device & device, const boost::shared_ptr<log::Logger> & logger, const Checkpoints & checkpoints, Profile * profile,
     Trails * trails) :
-    device_(device), logger_(logger), checkpoints_(checkpoints), profile_(profile), trails_(trails) {
+    device_(device), work_(device.work()), logger_(logger), checkpoints_(checkpoints), profile_(profile), trails_(trails) {
 }
 
 std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Scene & scene, const structures::Builder & structures, bool resuming) {
@@ -126,9 +125,8 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
         .deep = Deep(resolution, deepened(scene), scene::option(scene, "deepTolerance").floatArray().front(), scene, made) });
     records_.reset();
     records_.emplace(device_, resolution, kSamplesPerPass, !kept_->coverage.none() || !kept_->deep.none());
-    tallies_.reset();
     if (profile_ != nullptr && profile_->counted) {
-        tallies_.emplace(device_, resolution);
+        work_->count(resolution);
     }
     trail_.reset();
     trail_.emplace(device_, resolution, trails_ != nullptr);
@@ -148,30 +146,29 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     return held;
 }
 
-device::cpu::PathParams Sampling::paths(const structures::Builder & structures, const kernel::film::Pixels & pixels, std::uint32_t first, std::uint32_t count,
+kernel::integrate::PathInputs Sampling::paths(const structures::Builder & structures, const kernel::film::Pixels & pixels, std::uint32_t first, std::uint32_t count,
     std::uint32_t run) const {
     if (!sampler_ || !firstHits_ || !trail_ || !lightPaths_ || !records_) {
         throw std::logic_error(kUnmade);
     }
-    return device::cpu::PathParams { kernel::integrate::PathInputs { .pixels = pixels,
-                                         .filter = structures.filter().view(),
-                                         .camera = camera_,
-                                         .sampler = *sampler_,
-                                         .surfaces = structures.surfaces().view(),
-                                         .volumes = structures.volumes().view(),
-                                         .lights = structures.lights().view(),
-                                         .table = colour::acescgTable(),
-                                         .albedos = material::ggxAlbedos(),
-                                         .settings = settings_,
-                                         .first = first,
-                                         .count = count,
-                                         .run = run,
-                                         .firstHits = firstHits_->view(),
-                                         .features = firstHits_->features(),
-                                         .trail = trail_->view(),
-                                         .expressions = lightPaths_->view(),
-                                         .covered = records_->view() },
-        structures.tracing().hierarchy(), structures.textures().view() };
+    return kernel::integrate::PathInputs { .pixels = pixels,
+        .filter = structures.filter().view(),
+        .camera = camera_,
+        .sampler = *sampler_,
+        .surfaces = structures.surfaces().view(),
+        .volumes = structures.volumes().view(),
+        .lights = structures.lights().view(),
+        .table = colour::acescgTable(),
+        .albedos = material::ggxAlbedos(),
+        .settings = settings_,
+        .first = first,
+        .count = count,
+        .run = run,
+        .firstHits = firstHits_->view(),
+        .features = firstHits_->features(),
+        .trail = trail_->view(),
+        .expressions = lightPaths_->view(),
+        .covered = records_->view() };
 }
 
 std::expected<bool, v3d::type::Failure> Sampling::sample(const structures::Builder & structures, std::uint32_t samples, std::uint32_t run,
@@ -179,18 +176,11 @@ std::expected<bool, v3d::type::Failure> Sampling::sample(const structures::Build
     if (!film_ || !kept_ || !records_) {
         throw std::logic_error(kUnmade);
     }
-    const std::expected<device::cpu::Module, v3d::type::Failure> loaded = device_.module();
-    if (!loaded) {
-        return std::unexpected(loaded.error());
+    if (std::expected<void, v3d::type::Failure> ready = work_->ready(); !ready) {
+        return std::unexpected(ready.error());
     }
-    const device::cpu::Module & module = *loaded;
     const auto launch = [&](const kernel::film::Pixels & pixels) {
-        const device::cpu::PathParams params = paths(structures, pixels, first_, samples, run);
-        if (tallies_) {
-            return device_.launch(window_.size.x, window_.size.y, device::cpu::ProfileParams { .paths = params, .tallies = tallies_->view() },
-                module.profiled, during);
-        }
-        return device_.launch(window_.size.x, window_.size.y, params, module.paths, during);
+        return work_->paths(window_.size, paths(structures, pixels, first_, samples, run), structures.tracing().traversal(), structures.textures(), during);
     };
     const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
     // a pass that cannot stop keeps no copy of the film to go back to
@@ -266,8 +256,15 @@ void Sampling::finish(const std::vector<std::string> & labels) const {
         profile_->seconds = passing_;
         profile_->coverage = kept_->coverageSeconds;
         profile_->deep = kept_->deepSeconds;
-        if (tallies_) {
-            tallies_->into(*profile_);
+        if (const std::optional<device::Work::Counts> counts = work_->counts()) {
+            profile_->nearest += counts->nearest;
+            profile_->any += counts->any;
+            profile_->traversal = counts->traversal;
+            profile_->programs = counts->programs;
+            profile_->lookups = counts->lookups;
+            profile_->tracking = counts->tracking;
+            profile_->grids = counts->grids;
+            profile_->hair = counts->hair;
         }
     }
     if (trails_ != nullptr) {

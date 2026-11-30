@@ -325,7 +325,7 @@ The hit view is a picture of what rays hit, which lights nothing. `view::hits(de
 time, tracer)` traces one camera ray through the centre of each pixel and of the lens, at a point
 over the shutter, through the hierarchy unless the brute-force traversal is asked for. The scene is
 placed at that time, for the brute-force traversal and for each hit's normal and face. It
-returns why the CPU device's library cannot be used, when the hierarchy is asked for.
+returns why the device cannot run kernel code, when the hierarchy is asked for.
 `view::writeHits()` writes it as an EXR file of float channels, and `moya --hits` writes the hit
 view of a RIB file. [CommandLine.md](../manual/moya/CommandLine.md) lists the options `--hits` takes
 and refuses.
@@ -518,15 +518,16 @@ children at once: as one AVX register for AVX2 and AVX-512, and as two SSE regis
 - **A hit names the same primitive as the brute-force traversal's**: the primitive's index within
   its geometry, with the chain of instances the ray entered to reach it, outermost first.
 
-`view::Tracing` holds a scene's prototypes on a CPU device: their primitives placed at a time for
-the brute-force traversal, and the hierarchies when the hierarchy is traced through. One made
+`view::Tracing` holds a scene's prototypes on a device: their primitives placed at a time for
+the brute-force traversal, and the device's traversal, of the hierarchies or of the placed
+primitives as its tracer says. One made
 from an assembly holds the hierarchies alone, and refuses the brute-force traversal.
 `view::trace(device, prototypes, rays, tracer)` traces a list of rays and gives each one's
 nearest hit and whether anything lies on it. Through the brute-force traversal it places the
 scene again for each time a ray holds, so each ray is traced against the scene at its own time.
 `view::trace(device, tracing, rays)` traces a list through a tracing already on the device, in
-one launch. Each returns why the CPU device's library cannot be used, when the hierarchy is
-traced through.
+one launch. Each returns why the device cannot run kernel code, when the hierarchy is traced
+through.
 
 The brute-force traversal is the oracle for instances, motion, points and quadrics too. Its
 triangles are moved into the world and the hierarchy's rays into each instance, so the two round

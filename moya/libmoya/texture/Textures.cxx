@@ -9,7 +9,6 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/kernel/texture/Catalog.h>
@@ -192,12 +191,10 @@ void Textures::update(device::Device & device, const std::vector<Request> & imag
     textureBuffer_ = device::uploaded(device, cache_->textures());
 }
 
-device::cpu::Textures Textures::view() const {
-    return device::cpu::Textures { .catalog = kernel::texture::Catalog { .images = device::view<kernel::texture::Image>(*imageBuffer_),
-                                       .tiles = device::view<std::uint32_t>(*tileBuffer_),
-                                       .textures = device::view<kernel::texture::Texture>(*textureBuffer_) },
-        .cache = cache_.get(),
-        .fetch = &Cache::fetch };
+kernel::texture::Catalog Textures::catalog() const {
+    return kernel::texture::Catalog { .images = device::view<kernel::texture::Image>(*imageBuffer_),
+        .tiles = device::view<std::uint32_t>(*tileBuffer_),
+        .textures = device::view<kernel::texture::Texture>(*textureBuffer_) };
 }
 
 void Textures::report() const {

@@ -55,6 +55,15 @@ class CpuDevice final : public Device {
     void upload(Buffer & to, const void * from, std::size_t bytes) override;
     void download(const Buffer & from, void * to, std::size_t bytes) override;
 
+    /** The CPU runs its own host work. **/
+    CpuDevice & host() override;
+
+    boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) override;
+
+    boost::shared_ptr<Traversal> bruteForce(const geometry::World & world) override;
+
+    boost::shared_ptr<Work> work() override;
+
     /** How many threads a launch runs on at most. **/
     unsigned int threads() const;
 

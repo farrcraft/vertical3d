@@ -290,12 +290,13 @@ The scene's options set the integrator's `Settings`, which `integrate::settingsO
 ## Rendering a scene
 
 `integrate::render(device, scene, logger, config, checkpoints)` renders a scene through the
-integrator on the CPU, through the hierarchy, and gives the film's snapshot. Its overload that
+integrator on a device, through the hierarchy, and gives the film's snapshot. Its overload that
 takes `geometry::Prototypes` renders those in place of gathering them from the scene, so a case
 can change what was gathered, such as a material's closures, before it renders.
 
-- **The integrator runs through the CPU's library for its instruction set**, as its `paths` entry
-  point, since only those libraries define the CPU's traversal.
+- **The integrator runs through the device's work**, as [Devices.md](Devices.md#how-host-code-reaches-a-device)
+  says. On the CPU that is the `paths` entry point of the library for its instruction set, since
+  only those libraries define the CPU's traversal.
 - **Each pixel takes the samples the options name**, rounded up to a power of two, in passes of
   at most `kSamplesPerPass`. The options' pixel filter and frame are used.
 - **The scene's lights** are lit, through `light::Lights`, with the world's reach from the box
@@ -430,7 +431,7 @@ fallback, a render keeps no checkpoint.
   for during a pass lets the tiles already running end and drops the pass, so the film holds the
   passes before it. Either writes its checkpoint and returns the snapshot of what it holds.
 - **A render returns why it stopped**, as an `integrate::Rendered`, a `std::expected` of the
-  snapshot. It stops when the CPU device's library cannot be used, or when a checkpoint cannot be
+  snapshot. It stops when the device cannot run kernel code, or when a checkpoint cannot be
   written. It also stops when the checkpoint to resume from cannot be read, is of another scene,
   or lacks the coverage or deep lists the render keeps.
 
@@ -443,10 +444,11 @@ fallback, a render keeps no checkpoint.
 - **`coverage` and `deep` are always measured too.** They are the seconds the host took after
   each pass, summed, to merge its samples' Cryptomatte coverage and to join their deep lists.
   Each is part of `seconds`, and each is zero for a render with neither output.
-- **A counted render**, with `counted` true, runs the CPU library's `profiled` entry point in
-  place of `paths`. It wraps the traversal in `device::cpu::Profiled`, which counts each ray into
-  its pixel's `device::cpu::Tally` and reads the processor's time-stamp counter around it, and the
-  whole pixel's time around that. Each pixel has a tally of its own, so no two threads write one.
+- **A counted render**, with `counted` true, asks the device's work to count. On the CPU it
+  runs the library's `profiled` entry point in place of `paths`. It wraps the traversal in
+  `device::cpu::Profiled`, which counts each ray into its pixel's `device::cpu::Tally` and reads
+  the processor's time-stamp counter around it, and the whole pixel's time around that. Each
+  pixel has a tally of its own, so no two threads write one.
 - **The textures are wrapped too**, in `device::cpu::ProfiledTextures`. The texture access is
   the one timer every stage of a path reaches, so the kernel tells it when each kind of
   `kernel::texture::Work` starts and ends, through `kernel::texture::started()` and

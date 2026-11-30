@@ -6,7 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
 
@@ -28,7 +28,7 @@ namespace v3d::moya::integrate::internal {
 class Records final {
  public:
     /** A buffer for passes of up to samples to a pixel when wanted is true, and none otherwise. **/
-    Records(device::CpuDevice & device, const glm::uvec2 & resolution, std::uint32_t samples, bool wanted);
+    Records(device::Device & device, const glm::uvec2 & resolution, std::uint32_t samples, bool wanted);
 
     /** The buffer as the kernel takes it, which is empty while the render records nothing. **/
     kernel::Array<kernel::integrate::Covered> view() const;
@@ -37,7 +37,7 @@ class Records final {
     std::vector<kernel::integrate::Covered> taken(std::uint32_t samples) const;
 
  private:
-    device::CpuDevice & device_;
+    device::Device & device_;
     std::size_t pixels_ { 0 };
     boost::shared_ptr<device::Buffer> buffer_;
 };

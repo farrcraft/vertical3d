@@ -6,7 +6,7 @@
 #include <moya/libmoya/integrate/internal/Records.h>
 
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
 
@@ -18,7 +18,7 @@
 
 namespace v3d::moya::integrate::internal {
 
-Records::Records(device::CpuDevice & device, const glm::uvec2 & resolution, std::uint32_t samples, bool wanted) :
+Records::Records(device::Device & device, const glm::uvec2 & resolution, std::uint32_t samples, bool wanted) :
     device_(device), pixels_(static_cast<std::size_t>(resolution.x) * resolution.y) {
     if (!wanted) {
         return;

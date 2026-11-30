@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/integrate/Built.h>
@@ -40,26 +41,26 @@ namespace v3d::moya::integrate {
 namespace {
 
 /** The prototypes given, or, when there are none, those an assembler gathers at each version. **/
-std::unique_ptr<internal::structures::Source> sourceOf(device::CpuDevice & device, const geometry::Prototypes * prototypes, const colour::Config & config,
+std::unique_ptr<internal::structures::Source> sourceOf(device::CpuDevice & host, const geometry::Prototypes * prototypes, const colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) {
     if (prototypes != nullptr) {
-        return std::make_unique<internal::structures::Given>(device, *prototypes);
+        return std::make_unique<internal::structures::Given>(host, *prototypes);
     }
-    return std::make_unique<internal::structures::Gathered>(device, config, logger);
+    return std::make_unique<internal::structures::Gathered>(host, config, logger);
 }
 
 };  // namespace
 
-Session::Session(device::CpuDevice & device, scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, const colour::Config & config,
+Session::Session(device::Device & device, scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, const colour::Config & config,
     const Checkpoints & checkpoints) :
     Session(device, scene, nullptr, logger, config, checkpoints, nullptr, nullptr) {
     edits_ = &scene;
 }
 
-Session::Session(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes * prototypes,
+Session::Session(device::Device & device, const scene::Scene & scene, const geometry::Prototypes * prototypes,
     const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails) :
     scene_(scene), logger_(logger), checkpoints_(checkpoints),
-    state_(std::make_unique<internal::State>(device, config, logger, checkpoints, profile, trails, sourceOf(device, prototypes, config, logger))) {
+    state_(std::make_unique<internal::State>(device, config, logger, checkpoints, profile, trails, sourceOf(device.host(), prototypes, config, logger))) {
 }
 
 Session::~Session() = default;

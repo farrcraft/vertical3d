@@ -164,8 +164,8 @@ listed as a number with no record, as the ADR index requires.
 | [4](#step-4--the-record-the-queued-schedule) | The record: the queued schedule | `docs/adr` | **0267** | done |
 | [5](#step-5--the-record-textures-on-the-device) | The record: textures on the device | `docs/adr` | **0268** | done |
 | [6](#step-6--the-record-the-scene-in-hip-rt) | The record: the scene in HIP RT | `docs/adr` | **0269**, **0270** | done |
-| [7](#step-7--the-device-seam) | The device seam | `moya/libmoya/device`, `integrate`, `view` | 0266 | open |
-| [8](#step-8--the-hierarchy-and-textures-behind-the-seam) | The hierarchy and textures behind the seam | `moya/libmoya/accel`, `texture`, `light` | 0266 | open |
+| [7](#step-7--the-device-seam) | The device seam | `moya/libmoya/device`, `integrate`, `view` | 0266 | done |
+| [8](#step-8--the-hierarchy-and-textures-behind-the-seam) | The hierarchy and textures behind the seam | `moya/libmoya/accel`, `texture`, `light` | 0266 | done |
 | [9](#step-9--the-kernel-compiles-for-hip) | The kernel compiles for HIP | `moya/libmoya/kernel`, `cmake` | 0191, 0265 | open |
 | [10](#step-10--the-hip-device) | The HIP device: memory and launches | `moya/libmoya/device/hip` | 0265, 0266 | open |
 | [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | open |
@@ -557,6 +557,22 @@ instances alone, four levels of instances and a 32-bit mask:
 **Tests:** every committed reference render gives the same bytes. `DeviceTest.cxx`'s cases are
 written against the seam, so a second device runs them as they are.
 
+**Done, on 2026-11-30, with step 8.** Host code could not stop naming the CPU while
+`view::Tracing` and `texture::Textures` gave the CPU's own types, so the two steps landed as one.
+
+* **`Device` gained `host()`, `traversal()`, `bruteForce()` and `work()`.** A
+  `device::Traversal` is a handle host code never looks inside. A `device::Work` runs a pass, the
+  hit view and a list of rays, says whether the device is `ready()`, and counts a profiled render.
+* **The CPU's are `CpuTraversal` and `CpuWork`.** The work calls the library's entry points as
+  `Sampling`, `Picturing`, `view::hits()` and `view::trace()` did, and launches the brute-force
+  traversal from libmoya. The integrator's `Tallies` became the CPU work's own.
+* **`integrate` and `view` take a `Device`.** Only the structures' sources, `Given` and
+  `Gathered`, take a `CpuDevice`, which `host()` gives, because gathering and building
+  hierarchies are host work.
+* **`DeviceTest.cxx` checks the seam**: the CPU is its own host, a work is ready where its
+  library loads, counts only once asked, traces through either traversal alike, and integrates
+  only through the hierarchy.
+
 ### Step 8 — The hierarchy and textures behind the seam
 
 * **A device builds its own hierarchy.** `accel/` builds what the CPU traverses, and
@@ -567,6 +583,17 @@ written against the seam, so a second device runs them as they are.
 
 **Tests:** every committed reference render gives the same bytes, and the assembler's cases still
 agree with assemblies built from nothing.
+
+**Done, on 2026-11-30, with step 7.**
+
+* **`view::Tracing` holds a `device::Traversal`** the device builds, and `CpuTraversal` copies an
+  assembly into the CPU's layout as `Tracing` did. `accel/` still builds the CPU's eight-wide
+  nodes, as host work.
+* **`texture::Textures` gives its `catalog()` and the cache it reads through**, and a device makes
+  its access from them. `device::cpuTextures()` makes the CPU's.
+* **`light::Shading` and displacement keep `device::cpu::Textures`.** ADR-0266 has host work read
+  textures through the CPU's cache whichever device renders, so naming the CPU's access there is
+  the rule, not a leftover.
 
 ### Step 9 — The kernel compiles for HIP
 

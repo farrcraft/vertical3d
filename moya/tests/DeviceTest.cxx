@@ -3,25 +3,44 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/log/Logger.h>
+#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Traversal.h>
+#include <moya/libmoya/device/Work.h>
+#include <moya/libmoya/geometry/Geometry.h>
+#include <moya/libmoya/geometry/Instance.h>
+#include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/geometry/Hit.h>
+#include <moya/libmoya/kernel/geometry/Ray.h>
+#include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/Launch.h>
+#include <moya/libmoya/texture/Options.h>
+#include <moya/libmoya/texture/Textures.h>
+#include <moya/libmoya/view/Tracing.h>
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
+#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
 typedef v3d::moya::device::CpuDevice CpuDevice;
+typedef v3d::moya::device::Device Device;
 
 /** A count of how often each pixel ran, one per pixel in rows. **/
 struct Counts {
@@ -55,6 +74,40 @@ class Misaligned final : public v3d::moya::device::Buffer {
  private:
     boost::shared_ptr<v3d::moya::device::Buffer> aligned_;
 };
+
+/** One triangle across the origin, facing along z, in the world. **/
+v3d::moya::geometry::Prototypes triangle() {
+    namespace geometry = v3d::moya::geometry;
+    geometry::Prototypes prototypes;
+    prototypes.points = { glm::vec3 { -1.0F, -1.0F, 0.0F }, glm::vec3 { 1.0F, -1.0F, 0.0F }, glm::vec3 { 0.0F, 1.0F, 0.0F } };
+    prototypes.faces = { 0 };
+    prototypes.geometries.push_back(geometry::Geometry { .first = 0, .count = 1, .points = { .first = 0, .count = 3 } });
+    prototypes.instances.push_back(geometry::Instance { .id = 7, .visibility = v3d::moya::kernel::geometry::kEveryRay });
+    prototypes.world.instances.push_back(0);
+    return prototypes;
+}
+
+/** Traces two rays down z, one through the triangle and one past it, through a device's work. **/
+std::vector<v3d::moya::kernel::geometry::Hit> traced(Device & device, const v3d::moya::device::Traversal & traversal) {
+    namespace kg = v3d::moya::kernel::geometry;
+    kg::Ray through;
+    through.origin = glm::vec3 { 0.0F, 0.0F, 5.0F };
+    through.direction = glm::vec3 { 0.0F, 0.0F, -1.0F };
+    kg::Ray past = through;
+    past.origin = glm::vec3 { 4.0F, 4.0F, 5.0F };
+    const std::vector<kg::Ray> rays { through, past };
+    const auto input = v3d::moya::device::uploaded(device, rays);
+    const auto nearest = device.allocate(rays.size() * sizeof(kg::Hit));
+    const auto any = device.allocate(rays.size() * sizeof(std::uint32_t));
+    const v3d::moya::device::Work::RayInputs inputs { .rays = v3d::moya::device::view<kg::Ray>(*input),
+        .nearest = v3d::moya::device::view<kg::Hit>(*nearest),
+        .any = v3d::moya::device::view<std::uint32_t>(*any),
+        .width = 2 };
+    device.work()->trace(glm::uvec2 { 2, 1 }, inputs, traversal);
+    std::vector<kg::Hit> out(rays.size());
+    device.download(*nearest, out.data(), out.size() * sizeof(kg::Hit));
+    return out;
+}
 
 void count(const Counts & params, v3d::moya::kernel::Item item) {
     params.counts[(item.y * params.width) + item.x] += 1;
@@ -230,6 +283,65 @@ BOOST_AUTO_TEST_CASE(moya_device_a_view_of_a_misaligned_buffer_is_refused_test) 
     CpuDevice device;
     const Misaligned buffer(device.allocate((sizeof(float) * 4) + 1));
     BOOST_CHECK_THROW(v3d::moya::device::view<float>(buffer), std::invalid_argument);
+}
+
+// host work runs on the CPU, so a CPU device is its own host
+BOOST_AUTO_TEST_CASE(moya_device_the_cpu_runs_its_own_host_work_test) {
+    CpuDevice cpu;
+    Device & device = cpu;
+    BOOST_TEST(&device.host() == &cpu);
+}
+
+// a CPU device whose library loads can run kernel code, and its work says so before any call
+BOOST_AUTO_TEST_CASE(moya_device_a_work_is_ready_where_its_library_loads_test) {
+    CpuDevice cpu;
+    Device & device = cpu;
+    BOOST_TEST(device.work()->ready().has_value());
+}
+
+// a work counts nothing until asked, and then counts from zero
+BOOST_AUTO_TEST_CASE(moya_device_a_work_counts_only_once_asked_test) {
+    CpuDevice cpu;
+    Device & device = cpu;
+    const boost::shared_ptr<v3d::moya::device::Work> work = device.work();
+    BOOST_TEST(!work->counts().has_value());
+    work->count(glm::uvec2 { 4, 3 });
+    BOOST_TEST(work->counts().has_value());
+    // a count of one stands in for none, so a work that counted nothing fails each check
+    const v3d::moya::device::Work::Counts counts = work->counts().value_or(v3d::moya::device::Work::Counts { .nearest = 1, .any = 1, .traversal = 1.0 });
+    BOOST_TEST(counts.nearest == 0U);
+    BOOST_TEST(counts.any == 0U);
+    BOOST_TEST(counts.traversal == 0.0);
+}
+
+// rays traced through a device's work meet the same triangle through the hierarchy as through
+// the brute-force traversal, and the device builds both from host structures alone
+BOOST_AUTO_TEST_CASE(moya_device_a_work_traces_through_either_traversal_test) {
+    CpuDevice cpu;
+    Device & device = cpu;
+    const v3d::moya::geometry::Prototypes prototypes = triangle();
+    const v3d::moya::view::Tracing hierarchy(device, prototypes, v3d::moya::view::Tracer::Hierarchy, 0.0F);
+    const v3d::moya::view::Tracing bruteForce(device, prototypes, v3d::moya::view::Tracer::BruteForce, 0.0F);
+    const std::vector<v3d::moya::kernel::geometry::Hit> through = traced(device, hierarchy.traversal());
+    const std::vector<v3d::moya::kernel::geometry::Hit> oracle = traced(device, bruteForce.traversal());
+    BOOST_TEST(through[0].found());
+    BOOST_TEST(through[0].distance == 5.0F);
+    BOOST_TEST(oracle[0].found());
+    BOOST_TEST(oracle[0].distance == 5.0F);
+    BOOST_TEST(!through[1].found());
+    BOOST_TEST(!oracle[1].found());
+}
+
+// the CPU runs the integrator only through the hierarchy, which its libraries define
+BOOST_AUTO_TEST_CASE(moya_device_the_cpu_integrates_only_through_the_hierarchy_test) {
+    CpuDevice cpu;
+    Device & device = cpu;
+    const v3d::moya::geometry::Prototypes prototypes = triangle();
+    const v3d::moya::view::Tracing bruteForce(device, prototypes, v3d::moya::view::Tracer::BruteForce, 0.0F);
+    const v3d::moya::texture::Textures textures(device, {}, v3d::moya::texture::Options {}, v3d::moya::colour::Config(),
+        boost::make_shared<v3d::log::Logger>());
+    BOOST_CHECK_THROW(device.work()->paths(glm::uvec2 { 1, 1 }, v3d::moya::kernel::integrate::PathInputs {}, bruteForce.traversal(), textures, {}),
+        std::logic_error);
 }
 
 };  // namespace

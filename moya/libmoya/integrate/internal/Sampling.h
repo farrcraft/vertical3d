@@ -6,8 +6,8 @@
 #pragma once
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/cpu/Module.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/film/Film.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/film/State.h>
@@ -20,10 +20,10 @@
 #include <moya/libmoya/integrate/internal/LightPaths.h>
 #include <moya/libmoya/integrate/internal/Records.h>
 #include <moya/libmoya/integrate/internal/structures/Builder.h>
-#include <moya/libmoya/integrate/internal/Tallies.h>
 #include <moya/libmoya/integrate/internal/TrailSteps.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
+#include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
 #include <moya/libmoya/channel/Channel.h>
@@ -54,7 +54,7 @@ namespace v3d::moya::integrate::internal {
  **/
 class Sampling final {
  public:
-    Sampling(device::CpuDevice & device, const boost::shared_ptr<log::Logger> & logger, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
+    Sampling(device::Device & device, const boost::shared_ptr<log::Logger> & logger, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
 
     /**
      * Makes the camera, the sampler and the film of the scene's version, or empties the film it
@@ -79,7 +79,7 @@ class Sampling final {
      * and the records, and the samples from first, count of them, in runs of run.
      **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the first sample, its count, the run
-    device::cpu::PathParams paths(const structures::Builder & structures, const kernel::film::Pixels & pixels, std::uint32_t first, std::uint32_t count,
+    kernel::integrate::PathInputs paths(const structures::Builder & structures, const kernel::film::Pixels & pixels, std::uint32_t first, std::uint32_t count,
         std::uint32_t run) const;
 
     /** Whether the film holds every sample the version takes. **/
@@ -157,7 +157,8 @@ class Sampling final {
     /** The film's state for a checkpoint, with every pixel's coverage and deep list. **/
     film::State stateOf() const;
 
-    device::CpuDevice & device_;
+    device::Device & device_;
+    boost::shared_ptr<device::Work> work_;
     boost::shared_ptr<log::Logger> logger_;
     Checkpoints checkpoints_;
     Profile * profile_ { nullptr };
@@ -179,7 +180,6 @@ class Sampling final {
     std::optional<LightPaths> lightPaths_{};
     std::optional<Kept> kept_{};
     std::optional<Records> records_{};
-    std::optional<Tallies> tallies_{};
     std::optional<TrailSteps> trail_{};
 
     std::uint32_t first_ { 0 };

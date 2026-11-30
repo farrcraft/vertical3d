@@ -6,6 +6,7 @@
 #include <api/log/Logger.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/surface/TextureFootprint.h>
@@ -235,7 +236,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_lookup_the_cpu_reads_what_the_oracle_holds_tes
     options.memory = 1;
     const texture::Textures made(device, { texture::Request { .file = picture, .colourSpace = "", .colour = false } }, options, v3d::moya::colour::Config(),
         boost::make_shared<v3d::log::Logger>());
-    const v3d::moya::device::cpu::Textures cpu = made.view();
+    const v3d::moya::device::cpu::Textures cpu = v3d::moya::device::cpuTextures(made);
     BOOST_TEST_REQUIRE(cpu.catalog.textures.size == 1U);
     BOOST_TEST(cpu.catalog.textures[0].levels == oracle.catalog.textures[0].levels);
 

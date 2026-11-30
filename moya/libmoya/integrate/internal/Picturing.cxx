@@ -8,8 +8,8 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
-#include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/cpu/Module.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/film/Film.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Picture.h>
@@ -23,6 +23,7 @@
 #include <moya/libmoya/integrate/internal/TrailSteps.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
+#include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
 #include <moya/libmoya/channel/Channel.h>
 #include <moya/libmoya/channel/Channels.h>
@@ -52,8 +53,8 @@ constexpr const char * kUnshown = "a render session made a picture before it was
 
 };  // namespace
 
-Picturing::Picturing(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
-    device_(device), config_(config), logger_(logger), denoiser_(logger) {
+Picturing::Picturing(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
+    device_(device), work_(device.work()), config_(config), logger_(logger), denoiser_(logger) {
 }
 
 std::expected<void, v3d::type::Failure> Picturing::show(const Pictures & pictures) {
@@ -95,17 +96,15 @@ std::expected<bool, v3d::type::Failure> Picturing::coarsen(const structures::Bui
     const LightPaths paths(device_, {}, film, structures.lights().labels(), logger_);
     const Records records(device_, size, 1, false);
     const TrailSteps trail(device_, size, false);
-    const std::expected<device::cpu::Module, v3d::type::Failure> loaded = device_.module();
-    if (!loaded) {
-        return std::unexpected(loaded.error());
+    if (std::expected<void, v3d::type::Failure> ready = work_->ready(); !ready) {
+        return std::unexpected(ready.error());
     }
-    const device::cpu::Module & module = *loaded;
     kernel::camera::Camera camera = sampling.camera();
     camera.resolution /= static_cast<float>(block);
     const kernel::sample::ZSobol sampler(1, (sampling.image() + (block - 1U)) / block, 0, sampling.frame(), low);
     bool ran = true;
     film.pass([&](const kernel::film::Pixels & pixels) {
-        device::cpu::PathParams params = sampling.paths(structures, pixels, 0, 1, 1);
+        kernel::integrate::PathInputs params = sampling.paths(structures, pixels, 0, 1, 1);
         params.camera = camera;
         params.sampler = sampler;
         params.firstHits = hits.view();
@@ -113,7 +112,7 @@ std::expected<bool, v3d::type::Failure> Picturing::coarsen(const structures::Bui
         params.trail = trail.view();
         params.expressions = paths.view();
         params.covered = records.view();
-        ran = device_.launch(size.x, size.y, params, module.paths, during);
+        ran = work_->paths(size, params, structures.tracing().traversal(), structures.textures(), during);
     });
     if (!ran) {
         return false;

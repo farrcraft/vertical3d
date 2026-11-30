@@ -6,7 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/accel/Assembly.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Filter.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/Surfaces.h>
@@ -42,7 +42,7 @@ namespace v3d::moya::integrate::internal::structures {
  **/
 class Builder final {
  public:
-    Builder(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source);
+    Builder(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source);
 
     /**
      * Brings every structure up to the scene's version, and records what each rebuilt and the
@@ -73,7 +73,7 @@ class Builder final {
     const film::Filter & filter() const;
 
  private:
-    device::CpuDevice & device_;
+    device::Device & device_;
     const colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     std::unique_ptr<Source> source_;

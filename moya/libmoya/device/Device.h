@@ -14,18 +14,32 @@
 
 #include <boost/shared_ptr.hpp>
 
+namespace v3d::moya::accel {
+struct Assembly;
+};  // namespace v3d::moya::accel
+
+namespace v3d::moya::geometry {
+struct Prototypes;
+class World;
+};  // namespace v3d::moya::geometry
+
 /**
  * The devices moya renders on, and the memory each holds. Kernel code runs on a device. Host code
  * allocates its memory, copies data in and out, and launches it.
  **/
 namespace v3d::moya::device {
 
+class CpuDevice;
+class Traversal;
+class Work;
+
 /**
  * A processor moya renders on: the CPU, or one kind of GPU. What differs between devices is here:
- * how memory is held and copied.
+ * how memory is held and copied, the traversal it traces through, and the work that runs kernel
+ * code. Host code holds a Device and names no device of its own.
  *
- * Each device launches kernel functions its own way, so a launch is on the device's own class. The
- * CPU calls a function directly, and a GPU starts the entry point it compiled.
+ * Host work, such as building hierarchies and gathering geometry, runs on the CPU whichever device
+ * renders, through host().
  **/
 class Device {
  public:
@@ -50,6 +64,24 @@ class Device {
      * @throws std::out_of_range when the buffer holds fewer bytes
      **/
     virtual void download(const Buffer & from, void * to, std::size_t bytes) = 0;
+
+    /** The CPU that runs host work beside this device: the device itself when it is the CPU. **/
+    virtual CpuDevice & host() = 0;
+
+    /**
+     * This device's traversal of a scene's prototypes through an assembly of their hierarchies,
+     * built from them. The traversal holds copies, so neither need outlive it.
+     **/
+    virtual boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) = 0;
+
+    /**
+     * This device's brute-force traversal of triangles placed in its memory, which every other
+     * traversal is checked against. The placed triangles outlive it.
+     **/
+    virtual boost::shared_ptr<Traversal> bruteForce(const geometry::World & world) = 0;
+
+    /** The work that runs kernel code on this device, which the device outlives. **/
+    virtual boost::shared_ptr<Work> work() = 0;
 };
 
 /** A buffer of a device's that holds a copy of the values. **/

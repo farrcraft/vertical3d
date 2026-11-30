@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/integrate/Profile.h>
 #include <moya/libmoya/integrate/Render.h>
@@ -37,7 +37,7 @@ namespace v3d::moya::integrate::internal {
  * it traces, the film it samples into, and the pictures it makes, with where the session stands.
  **/
 struct State {
-    State(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, const Checkpoints & checkpoints,
+    State(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, const Checkpoints & checkpoints,
         Profile * profile, Trails * trails, std::unique_ptr<structures::Source> source) :
         builder(device, config, logger, std::move(source)), sampling(device, logger, checkpoints, profile, trails), picturing(device, config, logger) {
     }

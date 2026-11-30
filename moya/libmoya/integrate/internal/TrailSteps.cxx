@@ -6,7 +6,7 @@
 #include <moya/libmoya/integrate/internal/TrailSteps.h>
 
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/integrate/Trails.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/integrate/Trail.h>
@@ -19,7 +19,7 @@
 
 namespace v3d::moya::integrate::internal {
 
-TrailSteps::TrailSteps(device::CpuDevice & device, const glm::uvec2 & resolution, bool recording) :
+TrailSteps::TrailSteps(device::Device & device, const glm::uvec2 & resolution, bool recording) :
     device_(device), count_(recording ? std::size_t { resolution.x } * resolution.y * kernel::integrate::kTrailSteps : 0U) {
     if (count_ == 0U) {
         return;

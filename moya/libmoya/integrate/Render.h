@@ -7,7 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -101,14 +101,14 @@ std::uint64_t fingerprint(const scene::Scene & scene, const std::vector<film::Ch
  *         a checkpoint may not be written. The checkpoint to resume from may not be readable, or
  *         not be one of this scene's
  **/
-[[nodiscard]] Rendered render(device::CpuDevice & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+[[nodiscard]] Rendered render(device::Device & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
     const colour::Config & config, const Checkpoints & checkpoints = {}, Profile * profile = nullptr, Trails * trails = nullptr);
 
 /**
  * A scene rendered as render() renders it, from the prototypes gathered from it, which the caller
  * may have changed since. It fails as render() fails.
  **/
-[[nodiscard]] Rendered render(device::CpuDevice & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
+[[nodiscard]] Rendered render(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
     const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints = {}, Profile * profile = nullptr,
     Trails * trails = nullptr);
 
