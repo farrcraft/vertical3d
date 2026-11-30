@@ -78,7 +78,7 @@ Boost.
 | `window` | log, type | **SDL3**, glm |
 | `render` | log, animation, asset, asset_media, ecs, image, model, type, version, window | **Vulkan**, VulkanMemoryAllocator, **SDL3**, glm, EnTT |
 | `ui` | log, render, asset, event, font, image, input, type, window | **SDL3**, glm, EnTT |
-| `engine` | log, asset, asset_media, ecs, event, input, type, version, window | **SDL3**, EnTT, glm |
+| `engine` | log, asset, ecs, event, input, type, version, window | **SDL3**, EnTT, glm |
 | `shell` | engine, event, ui, asset, render, type, window | EnTT |
 
 The same picture as layers, lowest first. A library uses only libraries in the rows above it.
@@ -100,8 +100,9 @@ shell                                      joins engine and ui
 Three consequences matter when choosing what to link:
 
 - **Anything that links `render` needs the Vulkan SDK to configure**, because the renderer's
-  shaders are compiled at build time. That includes `ui`. `engine` does not link `render`, so
-  a tool that runs the engine with no window needs no Vulkan.
+  shaders are compiled at build time. That includes `ui`. `engine` does not link `render`, and
+  opens a window for Vulkan only when the renderer's flags are named to it, so a tool that runs
+  the engine with no renderer needs no Vulkan.
 - **Only `audio` needs SDL3_mixer.** The engine does not link it, so an app that plays sound
   links `v3d::audio` itself and registers its loader. [engine/Audio.md](engine/Audio.md#audio)
   shows how.

@@ -50,7 +50,7 @@ Windowed::Windowed(std::optional<render::realtime::vulkan::memory::Allocator::Ki
     }
     logger = boost::make_shared<v3d::log::Logger>();
     window = boost::make_shared<v3d::window::Window>(logger);
-    if (const std::expected<void, v3d::type::Failure> made = window->create(glm::ivec2(windowWidth, windowHeight)); !made) {
+    if (const std::expected<void, v3d::type::Failure> made = window->create(glm::ivec2(windowWidth, windowHeight), v3d::render::realtime::WindowRenderer::WINDOW_FLAGS); !made) {
         SDL_Quit();
         throw std::runtime_error(made.error().describe());
     }

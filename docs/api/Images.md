@@ -38,6 +38,9 @@ if (!bytes) {
 return v3d::asset::writeFile("out.tga", *bytes);
 ```
 
+- **`readable()` lists the format keys the factory reads, and `reads(kind)` asks for one.** The
+  asset manager's picture loader is registered for each one's extension, and imagetool packs the
+  files a directory holds of each. A format added to the factory reaches both.
 - `read(data, size, kind)` decodes from memory. Pass the format key, such as `"png"`, because a
   buffer has no extension. A glTF file's embedded images are read this way.
 - Every reader returns rows top to bottom. A bmp is read at 8, 16, 24 or 32 bits, uncompressed

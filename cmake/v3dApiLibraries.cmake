@@ -58,9 +58,12 @@ set(V3D_API_ecs_REQUIRES animation type)
 set(V3D_API_ecs_PACKAGES glm EnTT)
 
 set(V3D_API_engine_PATH "engine")
-set(V3D_API_engine_REQUIRES log asset asset_media ecs event image input type version window)
+set(V3D_API_engine_REQUIRES log asset ecs event image input type version window)
 set(V3D_API_engine_PACKAGES SDL3 EnTT glm)
 
+# asset only for its checked JSON reads, which the bindings document is read through. A leaf
+# library holding the reads would save event only Boost.Filesystem, which asset adds to log and
+# type, and every app that dispatches events links it through engine.
 set(V3D_API_event_PATH "event")
 set(V3D_API_event_REQUIRES log asset type)
 set(V3D_API_event_PACKAGES glm EnTT)
@@ -82,6 +85,9 @@ set(V3D_API_input_REQUIRES event type)
 set(V3D_API_input_PACKAGES SDL3 glm EnTT)
 
 # Scenes read from interchange formats, in no format's terms. It owns cgltf's implementation.
+# asset only for readFile, which every file the api reads goes through, so that one function
+# decides how a file is opened. A leaf library holding it would save interchange only log and
+# Boost.Filesystem.
 set(V3D_API_interchange_PATH "interchange")
 set(V3D_API_interchange_REQUIRES asset curve type)
 set(V3D_API_interchange_PACKAGES cgltf glm)

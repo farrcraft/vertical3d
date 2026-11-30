@@ -6,6 +6,7 @@
 #include "Controller.h"
 
 #include <api/asset/Json.h>
+#include <api/asset/media/Loaders.h>
 #include <api/engine/Application.h>
 #include <api/engine/CameraProfiles.h>
 #include <api/engine/Engine.h>
@@ -176,6 +177,7 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     if (!manifest()) {
         return v3d::type::fail("the editor needs its config to know what to draw");
     }
+    v3d::asset::media::registerLoaders(*assets(), logger());
     reporter_.logger = logger();
     places_.logger = logger();
     places_.keptWindows = [this]() { return windows_.kept(); };

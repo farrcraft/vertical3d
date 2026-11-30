@@ -109,12 +109,16 @@ for the class of asset it produces, its kind, and a list of extensions.
 | | `.gltf`, `.glb` | `asset::media::kind::Model` |
 | `audio::registerLoaders()` (`v3d::audio`) | `.wav` | `audio::kind::Sound` |
 
-- **The game engine registers the media loaders on the manager it builds.** It does not register
-  the audio loader; an app that plays sound calls `audio::registerLoaders()` itself. See
+- **An app registers the loaders for each kind it reads,** in its `start()`, on the manager the
+  engine builds. Neither the engine nor the shell registers one for it, so an app links only
+  the decoders it uses. An app that reads pictures or models calls
+  `asset::media::registerLoaders()` and links `v3d::asset_media`. An app that plays sound
+  opens an `audio::Player`, which registers the audio loader. See
   [engine/Audio.md](engine/Audio.md#audio).
-- **A manager you build yourself**, in a test or a tool, has only the JSON and text loaders.
-  Call `registerLoaders()` for the others. Forgetting is a failed load at run time, not a link
-  error.
+- **A manager you build yourself**, in a test or a tool, has only the JSON and text loaders in
+  the same way.
+- **Forgetting a loader is a failed load at run time, not a link error.** The failure names the
+  extension no loader is registered for.
 - **A typeface is not an asset.** The size a face is rasterized at belongs to the caller, so
   `ui::paint::TextRenderer` opens the face itself at the path `Manager::path()` gives.
 
@@ -142,7 +146,8 @@ documents needs only the JSON loader, so it does not pull in libpng, libjpeg or 
 app that links `audio` pulls in SDL3_mixer.
 
 Background: [ADR-0079](../adr/engine/0079-assets-loaders-are-registered.md),
-[ADR-0118](../adr/engine/0118-assets-a-loader-is-keyed-by-the-kind-it-produces.md)
+[ADR-0118](../adr/engine/0118-assets-a-loader-is-keyed-by-the-kind-it-produces.md),
+[ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
 
 ## JSON documents
 

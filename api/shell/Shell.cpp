@@ -53,6 +53,8 @@ v3d::ui::shell::Screen::Options Shell::game() {
 Shell::Shell(v3d::engine::Engine* engine, const Options& options) :
     engine_(engine),
     options_(options) {
+    // the shell draws through a WindowRenderer, so every window the engine opens is made for it
+    engine_->presentWith(v3d::render::realtime::WindowRenderer::WINDOW_FLAGS);
     if (options_.menu) {
         v3d::ui::shell::GameMenu::declare(engine_->commands(), menu_);
     }

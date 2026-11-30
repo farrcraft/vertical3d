@@ -7,8 +7,10 @@
 #include <api/asset/media/Loaders.h>
 #include <api/asset/media/kind/Image.h>
 #include <api/asset/media/kind/Model.h>
+#include <api/image/Factory.h>
 #include <api/log/Logger.h>
 
+#include <string>
 #include <typeinfo>
 
 #include <boost/make_shared.hpp>
@@ -42,6 +44,23 @@ BOOST_AUTO_TEST_CASE(media_registered_by_extension_test) {
     auto models = assets->resolveLoader<v3d::asset::media::kind::Model>();
     BOOST_REQUIRE(models);
     BOOST_TEST((models->kind() == typeid(v3d::asset::media::kind::Model)));
+}
+
+/**
+ * Every format image::Factory reads is registered by its extension, so a format the factory
+ * learns is loaded with nothing else changed. A missing file of each is refused as missing,
+ * not as an extension nothing reads.
+ **/
+BOOST_AUTO_TEST_CASE(media_registers_every_format_the_factory_reads_test) {
+    auto assets = manager();
+
+    for (const std::string& kind : v3d::image::Factory().readable()) {
+        BOOST_TEST_CONTEXT(kind) {
+            const v3d::asset::Loaded loaded = assets->load("absent." + kind);
+            BOOST_REQUIRE(!loaded.has_value());
+            BOOST_TEST(loaded.error().reason.find("no loader") == std::string::npos);
+        }
+    }
 }
 
 /**

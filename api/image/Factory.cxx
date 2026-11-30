@@ -25,6 +25,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -60,6 +61,19 @@ Factory::Factory() {
     const boost::shared_ptr<Writer> jpegWriter = boost::make_shared<writer::Jpeg>();
     add("jpg", jpegWriter);
     add("jpeg", jpegWriter);
+}
+
+std::vector<std::string> Factory::readable() const {
+    std::vector<std::string> kinds;
+    kinds.reserve(readers_.size());
+    for (const auto& entry : readers_) {
+        kinds.push_back(entry.first);
+    }
+    return kinds;
+}
+
+bool Factory::reads(std::string_view kind) const {
+    return readers_.contains(std::string(kind));
 }
 
 void Factory::add(const std::string& name, const boost::shared_ptr<Reader>& reader) {

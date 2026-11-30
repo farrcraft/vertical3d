@@ -31,7 +31,7 @@ Window::Window(const boost::shared_ptr<v3d::log::Logger>& logger) noexcept :
 
 /**
 **/
-std::expected<void, v3d::type::Failure> Window::create(const glm::ivec2& size) {
+std::expected<void, v3d::type::Failure> Window::create(const glm::ivec2& size, SDL_WindowFlags presents) {
     if (size.x > 0) {
         width_ = size.x;
     }
@@ -40,7 +40,7 @@ std::expected<void, v3d::type::Failure> Window::create(const glm::ivec2& size) {
     }
 
     logger_->get()->info("Creating window {} x {}", width_, height_);
-    window_ = SDL_CreateWindow("Vertical3D", width_, height_, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+    window_ = SDL_CreateWindow("Vertical3D", width_, height_, presents | SDL_WINDOW_RESIZABLE);
     if (window_ == nullptr) {
         return v3d::type::fail(std::string("the window could not be created: ") + SDL_GetError());
     }

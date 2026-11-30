@@ -7,8 +7,12 @@ library that links OpenUSD. The editor imports through both. A game that only dr
 loads glTF through [asset_media](Models.md#loading-gltf) instead, which merges a file into one
 `model::Model`.
 
-The library also owns cgltf's implementation, which is compiled once for every program.
-`asset_media` links it for that.
+The library also owns cgltf's implementation, which is compiled once for every program, and
+opens every glTF file the api reads. `interchange::GltfFile`
+([api/interchange/GltfFile.h](../../api/interchange/GltfFile.h)) reads a file and the buffers
+it names through `asset::readFile`, and checks every accessor against its buffer before
+anything reads one. Its failure gives the same reasons as a scene's, below. `asset_media`'s model
+loader opens its files through it.
 
 Background: [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral-scene.md)
 

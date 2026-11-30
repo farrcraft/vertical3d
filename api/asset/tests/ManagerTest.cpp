@@ -128,6 +128,26 @@ BOOST_AUTO_TEST_CASE(manager_unknown_extension_test) {
 }
 
 /**
+ * A refusal for an extension no loader reads names the extension, so an app that did not
+ * register the loaders for a kind learns which extension it is missing.
+ **/
+BOOST_AUTO_TEST_CASE(manager_unknown_extension_named_test) {
+    auto assets = manager();
+
+    const v3d::asset::Loaded untyped = assets->load("units.PNG");
+    BOOST_REQUIRE(!untyped.has_value());
+    BOOST_TEST(untyped.error().reason.find("\".png\"") != std::string::npos);
+
+    const auto typed = assets->load<v3d::asset::Asset>("knight.glb");
+    BOOST_REQUIRE(!typed.has_value());
+    BOOST_TEST(typed.error().reason.find("\".glb\"") != std::string::npos);
+
+    const v3d::asset::Loaded bare = assets->load("notes");
+    BOOST_REQUIRE(!bare.has_value());
+    BOOST_TEST(bare.error().reason.find("no extension") != std::string::npos);
+}
+
+/**
  * A file whose extension no loader reads is loaded by the loader for the kind the caller
  * names.
  **/

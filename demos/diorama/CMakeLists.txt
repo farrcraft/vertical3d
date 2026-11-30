@@ -7,6 +7,7 @@ add_executable(diorama
 
 target_link_libraries(diorama PRIVATE
 	v3dlib_asset
+	v3dlib_asset_media
 	v3dlib_audio
 	v3dlib_ecs
 	v3dlib_engine

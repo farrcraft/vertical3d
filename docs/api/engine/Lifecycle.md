@@ -143,8 +143,9 @@ cannot run without, as odyssey does when its world document is refused.
 
 `release()` is where an app releases its renderer and anything else that presents to the
 window. The renderer's context owns the Vulkan device, and the device keeps the window's
-surface alive. `Window::destroy()` unloads the Vulkan library. A surface still held after
-that is never destroyed, and the Vulkan instance reports it as leaked.
+surface alive. `Window::destroy()` unloads the Vulkan library that a window made for Vulkan
+loaded. A surface still held after that is never destroyed, and the Vulkan instance reports it as
+leaked.
 
 The engine's destructor destroys the window and SDL if `shutdown()` never ran, for example in a
 test or after a failed start. It cannot call the app's `release()`, because the app's members

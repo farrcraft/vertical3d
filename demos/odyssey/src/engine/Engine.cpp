@@ -6,6 +6,7 @@
 #include "Engine.h"
 
 #include <api/asset/Worker.h>
+#include <api/asset/media/Loaders.h>
 #include <api/engine/Engine.h>
 #include <api/event/Event.h>
 #include <api/event/State.h>
@@ -59,6 +60,7 @@ Engine::Engine(const std::string& appPath) :
  **/
 std::expected<void, v3d::type::Failure> Engine::start() {
     window()->caption("Odyssey");
+    v3d::asset::media::registerLoaders(*assets(), logger());
 
     if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
         return started;

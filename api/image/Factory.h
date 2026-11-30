@@ -12,6 +12,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace v3d::image {
 /**
@@ -70,6 +71,17 @@ class Factory {
      * dot. A name with no extension gives an empty key, which nothing is under.
      **/
     static std::string kind(std::string_view filename);
+
+    /**
+     * @return the keys of the formats a reader is registered under, in order, as kind() gives
+     *         them for a file name
+     **/
+    std::vector<std::string> readable() const;
+
+    /**
+     * @return whether a reader is registered under a format key
+     **/
+    bool reads(std::string_view kind) const;
 
  private:
     std::map<std::string, boost::shared_ptr<Reader> > readers_;

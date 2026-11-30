@@ -5,6 +5,7 @@
 
 #include "Controller.h"
 
+#include <api/asset/media/Loaders.h>
 #include <api/engine/Engine.h>
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
@@ -55,6 +56,7 @@ Controller::Controller(const std::string& path) :
 
 std::expected<void, v3d::type::Failure> Controller::start() {
     window()->caption("Tetris!");
+    v3d::asset::media::registerLoaders(*assets(), logger());
 
     if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
         return started;

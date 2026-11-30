@@ -8,14 +8,22 @@
 #include <api/asset/Manager.h>
 #include <api/asset/media/loader/Gltf.h>
 #include <api/asset/media/loader/Image.h>
+#include <api/image/Factory.h>
 #include <api/log/Logger.h>
+
+#include <string>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 
 namespace v3d::asset::media {
 
 void registerLoaders(Manager& manager, const boost::shared_ptr<v3d::log::Logger>& logger) {
-    manager.registerLoader(boost::make_shared<loader::Image>(logger), {".png", ".jpg", ".jpeg", ".tga", ".bmp"});
+    std::vector<std::string> pictures;
+    for (const std::string& kind : v3d::image::Factory().readable()) {
+        pictures.push_back("." + kind);
+    }
+    manager.registerLoader(boost::make_shared<loader::Image>(logger), pictures);
     manager.registerLoader(boost::make_shared<loader::Gltf>(logger), {".gltf", ".glb"});
 }
 

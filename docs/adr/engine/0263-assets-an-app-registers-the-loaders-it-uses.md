@@ -16,7 +16,7 @@ it, leaving the app to choose which modules or plugins it takes.
 
 ## Decision
 
-An app calls the `registerLoaders()` of each kind of asset it reads, in its constructor, and
+An app calls the `registerLoaders()` of each kind of asset it reads, in its start(), and
 neither the engine nor the shell calls one for it. A manager asked for a file whose extension has
 no loader returns an error that names the extension.
 

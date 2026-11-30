@@ -16,6 +16,8 @@
 #include <api/type/Failure.h>
 #include <api/window/Window.h>
 
+#include <SDL3/SDL.h>
+
 #include "WindowContext.h"
 
 #include <expected>
@@ -48,6 +50,12 @@ namespace v3d::render::realtime {
  **/
 class WindowRenderer final {
  public:
+    /**
+     * The flags a window has to be made with for the renderer to present to it. SDL loads the
+     * Vulkan loader when a window with them is made, and makes a Vulkan surface only for one.
+     **/
+    static constexpr SDL_WindowFlags WINDOW_FLAGS = SDL_WINDOW_VULKAN;
+
     /**
      * Another window the renderer draws to, and the frame being built for it.
      **/

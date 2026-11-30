@@ -6,6 +6,7 @@
 #include "AppEngine.h"
 
 #include <api/engine/Feature.h>
+#include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/type/Failure.h>
 
@@ -17,6 +18,8 @@
 #include <glm/vec4.hpp>
 
 AppEngine::AppEngine(const std::string& path) : v3d::engine::Engine(path) {
+    // the window is drawn by a WindowRenderer, so it has to be made with the flags it needs
+    presentWith(v3d::render::realtime::WindowRenderer::WINDOW_FLAGS);
 }
 
 v3d::engine::Features AppEngine::features() const {

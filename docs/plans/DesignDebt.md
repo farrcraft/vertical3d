@@ -72,7 +72,7 @@ the options before the record is drafted. Its number is taken when it is drafted
 | [20](#step-20--the-editors-scene-and-tools) | The editor's scene and tools | `vertical3d/src`, `api/brep` | EV1, EV3 to EV6, EV11, EV12 | done |
 | [21](#step-21--the-editors-path-into-moyas-scene) | The editor's path into moya's scene | `vertical3d/src/render`, `moya/libmoya/ri` | EV2 | done |
 | [22](#step-22--games) | Games | `api/engine`, `api/ui/shell`, `demos` | A1 to A3, A8, A9 | done |
-| [23](#step-23--the-apis-edges) | The api's edges | `api/asset`, `api/image`, `api/event`, `api/interchange`, `api/window` | A4, A6, A11 to A13 | open |
+| [23](#step-23--the-apis-edges) | The api's edges | `api/asset`, `api/image`, `api/event`, `api/interchange`, `api/window` | A4, A6, A11 to A13 | done |
 | [24](#step-24--one-text-stack) | One text stack | `api/font` | A10 | done |
 | [25](#step-25--the-documents) | The documents | `docs`, `imagetool`, `scripts` | X7, A14 | open |
 
@@ -1324,6 +1324,34 @@ as it states.
   to a leaf, or the manifest's comment states why `event` and `interchange` depend on `asset`.
 * **A13.** `serializeDocument` tests a subtree by reference.
 * **`window`** leaves the graphics flag to the renderer that needs it.
+
+**State: done.** The engine registers no loader. The editor, diorama, odyssey and tetris call
+`asset::media::registerLoaders()` in `start()`, since the manager is built as the engine
+initializes, after the app's constructor. ADR-0263 said the constructor, and now says
+`start()`. pong and voxel read no picture or model. A manager's refusal for an extension no
+loader reads names the extension. Assets.md's Loaders section, Build.md and UsingTheApi.md
+state the rule, and say that opening an `audio::Player` registers the sound loader.
+
+`image::Factory::readable()` lists the formats a reader is registered under, and `reads(kind)`
+asks for one. The media loaders register an extension for each, and imagetool packs the files of
+a directory the factory reads.
+
+`interchange::GltfFile` opens a glTF file: it reads the file and its buffers through
+`asset::readFile`, validates it, and frees it when destroyed. The scene reader and the media
+model loader both open through it, and the media loader's refusals take the scene reader's
+reasons. Its header declares `cgltf_data` rather than including cgltf.
+
+The manifest's comments state why `event` and `interchange` link `asset`. A leaf library for
+`readFile` and the checked JSON reads would save each only Boost.Filesystem, and `log` for
+`interchange`, so the helpers stay. `serializeDocument` tests an array or an object by
+reference, with no copy.
+
+`Window::create(size, presents)` takes the flags of the renderer that presents to the window, and
+`WindowRenderer::WINDOW_FLAGS` holds Vulkan's. `Engine::presentWith(flags)` names them for every
+window the engine opens. The shell names them as it is built, and the starter example in its
+constructor. Window.md, Shell.md and the api README state the rule.
+
+The new cases are in the asset, asset_media, image, window and engine suites.
 
 ### Step 24 — One text stack
 

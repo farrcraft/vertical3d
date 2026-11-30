@@ -28,7 +28,7 @@ namespace {
 struct Second {
     explicit Second(const v3d::test::Windowed& windowed) :
         window(boost::make_shared<v3d::window::Window>(windowed.logger)) {
-        BOOST_REQUIRE(window->create(glm::ivec2(160, 120)));
+        BOOST_REQUIRE(window->create(glm::ivec2(160, 120), v3d::render::realtime::WindowRenderer::WINDOW_FLAGS));
     }
 
     ~Second() {

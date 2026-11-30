@@ -21,7 +21,6 @@
 #include <imagetool/SheetRequest.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -45,18 +44,12 @@ constexpr unsigned int LARGEST_SHEET = 4096;
 /** The document a sheet's sprites are written to, beside the sheet's image. **/
 constexpr const char* SPRITES_DOCUMENT = "sprites.json";
 
-/** Whether the file's extension is one the image factory reads. **/
-bool readable(const boost::filesystem::path & file) {
-    std::string extension = file.extension().string();
-    std::ranges::transform(extension, extension.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-    return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp" || extension == ".tga";
-}
-
 /**
  * The image files named: a file as it is, and every image in a directory, in name order so a
- * run packs the same sheet every time. A directory's other files are skipped.
+ * run packs the same sheet every time. A directory's files that no reader in the factory reads
+ * are skipped.
  **/
-std::vector<boost::filesystem::path> imageFiles(const std::vector<std::string> & named) {
+std::vector<boost::filesystem::path> imageFiles(const std::vector<std::string> & named, const v3d::image::Factory & factory) {
     std::vector<boost::filesystem::path> files;
     for (const std::string & name : named) {
         const boost::filesystem::path path(name);
@@ -66,7 +59,7 @@ std::vector<boost::filesystem::path> imageFiles(const std::vector<std::string> &
         }
         std::vector<boost::filesystem::path> found;
         for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator(path)) {
-            if (boost::filesystem::is_regular_file(entry.path()) && readable(entry.path())) {
+            if (boost::filesystem::is_regular_file(entry.path()) && factory.reads(v3d::image::Factory::kind(entry.path().string()))) {
                 found.push_back(entry.path());
             }
         }
@@ -88,7 +81,7 @@ bool plainName(const std::string & name) {
 int packSheet(const SheetRequest & request, const boost::shared_ptr<v3d::log::Logger> & logger) {
     v3d::image::Factory factory;
     std::vector<v3d::image::Sprite> sprites;
-    for (const boost::filesystem::path & file : imageFiles(request.pack)) {
+    for (const boost::filesystem::path & file : imageFiles(request.pack, factory)) {
         if (!request.silent) {
             std::cout << "Reading: " << file.string() << "\n";
         }

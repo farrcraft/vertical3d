@@ -9,7 +9,6 @@
 #include <api/asset/Manager.h>
 #include <api/asset/Manifest.h>
 #include <api/asset/kind/Json.h>
-#include <api/asset/media/Loaders.h>
 #include <api/event/Bindings.h>
 #include <api/event/Chord.h>
 #include <api/event/Modifiers.h>
@@ -244,7 +243,6 @@ std::expected<void, v3d::type::Failure> Engine::initialize() {
     logger_->get()->info("Initializing engine...");
 
     assetManager_ = boost::make_shared<v3d::asset::Manager>(dataRoots(appPath_, launch_), logger_);
-    v3d::asset::media::registerLoaders(*assetManager_, logger_);
 
     dispatcher_ = boost::make_shared<entt::dispatcher>();
     router_ = boost::make_shared<v3d::event::Router>(dispatcher_);
@@ -347,7 +345,7 @@ std::expected<void, v3d::type::Failure> Engine::openWindow() {
             icon = windowIcon(doc);
         }
     }
-    if (std::expected<void, v3d::type::Failure> made = window_->create(glm::ivec2(width, height)); !made) {
+    if (std::expected<void, v3d::type::Failure> made = window_->create(glm::ivec2(width, height), presents_); !made) {
         return made;
     }
     if (icon) {
@@ -609,12 +607,18 @@ std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> Engine
         return v3d::type::fail("no window can be added before the app's own window is open");
     }
     boost::shared_ptr<v3d::window::Window> made = boost::make_shared<v3d::window::Window>(logger_);
-    if (std::expected<void, v3d::type::Failure> created = made->create(size); !created) {
+    if (std::expected<void, v3d::type::Failure> created = made->create(size, presents_); !created) {
         return std::unexpected(std::move(created.error()));
     }
     showIcon(made.get());
     windows_.push_back(made);
     return made;
+}
+
+/**
+ **/
+void Engine::presentWith(SDL_WindowFlags presents) noexcept {
+    presents_ = presents;
 }
 
 /**

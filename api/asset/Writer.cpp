@@ -34,30 +34,26 @@ bool scalar(const boost::json::value& value) {
 }
 
 /**
- * Whether a value is an array of scalars, such as a point, a vector or a quaternion.
+ * Whether every item of an array is a scalar, as in a point, a vector or a quaternion.
  **/
-bool scalarArray(const boost::json::value& value) {
-    if (!value.is_array()) {
-        return false;
-    }
-    return std::ranges::all_of(value.as_array(), scalar);
+bool scalarArray(const boost::json::array& values) {
+    return std::ranges::all_of(values, scalar);
 }
 
 /**
- * Whether a value is kept on one line: a scalar, an array of scalars, or an object whose
- * members are those, such as an edge or a face. A mesh printed one number to a line would be
- * unreadable, and its diff would be noise.
+ * Whether a value is a scalar or an array of scalars.
  **/
-bool compact(const boost::json::value& value) {
-    if (scalar(value) || scalarArray(value)) {
-        return true;
-    }
-    if (!value.is_object()) {
-        return false;
-    }
-    return std::ranges::all_of(value.as_object(), [](const auto& entry) {
-        return scalar(entry.value()) || scalarArray(entry.value());
-    });
+bool flat(const boost::json::value& value) {
+    return scalar(value) || (value.is_array() && scalarArray(value.as_array()));
+}
+
+/**
+ * Whether an object is kept on one line: each of its members is a scalar or an array of
+ * scalars, as in an edge or a face. A mesh printed one number to a line would be unreadable,
+ * and its diff would be noise. Arrays of scalars stay on one line for the same reason.
+ **/
+bool compact(const boost::json::object& entries) {
+    return std::ranges::all_of(entries, [](const auto& entry) { return flat(entry.value()); });
 }
 
 /**
@@ -103,7 +99,7 @@ void printArray(std::string* out, const boost::json::array& values, int depth) {
         out->append("[]");
         return;
     }
-    const bool oneLine = scalarArray(boost::json::value(values));
+    const bool oneLine = scalarArray(values);
     out->append("[");
     for (std::size_t item = 0; item < values.size(); item++) {
         if (item > 0) {
@@ -129,7 +125,7 @@ void printObject(std::string* out, const boost::json::object& entries, int depth
         out->append("{}");
         return;
     }
-    const bool oneLine = compact(boost::json::value(entries));
+    const bool oneLine = compact(entries);
     out->append("{");
     std::size_t item = 0;
     for (const auto& entry : entries) {

@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/asset/Loader.h>
 #include <api/ecs/Previous.h>
 #include <api/event/Bindings.h>
 #include <api/event/Commands.h>
@@ -342,6 +343,21 @@ class PausingEngine final : public v3d::engine::Engine {
  protected:
     v3d::engine::Features features() const override {
         return v3d::engine::Features();
+    }
+};
+
+/**
+ * An engine that opens a window and nothing else.
+ **/
+class WindowedEngine final : public v3d::engine::Engine {
+ public:
+    explicit WindowedEngine(const std::string& path) :
+        Engine(path) {
+    }
+
+ protected:
+    v3d::engine::Features features() const override {
+        return v3d::engine::Feature::Window;
     }
 };
 
@@ -1201,6 +1217,45 @@ BOOST_AUTO_TEST_CASE(engine_run_refuses_a_command_line_it_cannot_read_test) {
     const char* arguments[] = { "engine_test.exe", "--capture-after", "soon" };
     BOOST_CHECK_EQUAL(v3d::engine::run<LifecycleEngine>(3, const_cast<char**>(arguments), lifecycle(), &counts), EXIT_FAILURE);
     BOOST_CHECK_EQUAL(counts.started, 0);
+}
+
+
+/**
+ * The engine registers no loader beyond the manager's own documents. A picture is refused, and
+ * the reason names its extension, until the app registers the loaders for pictures.
+ **/
+BOOST_AUTO_TEST_CASE(engine_registers_no_media_loaders_test) {
+    TestEngine engine(appPath("good"));
+    BOOST_REQUIRE(engine.initialize());
+
+    const v3d::asset::Loaded picture = engine.assets()->load("pixel.png");
+    BOOST_REQUIRE(!picture.has_value());
+    BOOST_TEST(picture.error().reason.find("\".png\"") != std::string::npos);
+}
+
+/**
+ * The engine opens its window with the flags presentWith() named, and with no graphics API's
+ * until then. SDL's dummy driver has no Vulkan, so it makes the first window and refuses the
+ * second.
+ **/
+BOOST_AUTO_TEST_CASE(engine_window_made_with_the_flags_named_test) {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    {
+        WindowedEngine plain(appPath("good"));
+        BOOST_REQUIRE(plain.initialize());
+        BOOST_REQUIRE(plain.window());
+        BOOST_TEST((SDL_GetWindowFlags(plain.window()->sdl()) & SDL_WINDOW_VULKAN) == 0U);
+    }
+    // the first engine quit SDL as it was destroyed, which resets every hint
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    {
+        WindowedEngine presented(appPath("good"));
+        presented.presentWith(SDL_WINDOW_VULKAN);
+        const std::expected<void, v3d::type::Failure> initialized = presented.initialize();
+        BOOST_REQUIRE(!initialized.has_value());
+        BOOST_TEST(initialized.error().reason.starts_with("the window could not be created"));
+    }
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
 }
 
 };  // namespace

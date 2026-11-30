@@ -27,6 +27,32 @@
 
 namespace v3d::asset {
 
+namespace {
+
+/**
+ * A name's extension as the loaders are registered under it: with the dot, in lower case.
+ * A name with no extension gives an empty string.
+ **/
+std::string extensionOf(std::string_view name) {
+    std::string ext = boost::filesystem::path(std::string(name)).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+        [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+    return ext;
+}
+
+/**
+ * Why nothing loads a name: the extension no loader is registered for, or that it has none.
+ **/
+std::string unread(std::string_view name) {
+    const std::string ext = extensionOf(name);
+    if (ext.empty()) {
+        return std::string(name) + " has no extension";
+    }
+    return "no loader is registered for the extension \"" + ext + "\" of " + std::string(name);
+}
+
+};  // namespace
+
 /**
  **/
 Manager::Manager(std::string_view path, const boost::shared_ptr<v3d::log::Logger>& logger) :
@@ -84,10 +110,7 @@ std::string Manager::path(std::string_view name) const {
 /**
  **/
 boost::shared_ptr<Loader> Manager::forExtension(std::string_view name) const {
-    std::string ext = boost::filesystem::path(static_cast<std::string>(name)).extension().string();
-    std::transform(ext.begin(), ext.end(), ext.begin(),
-        [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
-    auto found = extensions_.find(ext);
+    auto found = extensions_.find(extensionOf(name));
     if (found == extensions_.end()) {
         return boost::shared_ptr<Loader>();
     }
@@ -99,7 +122,7 @@ boost::shared_ptr<Loader> Manager::forExtension(std::string_view name) const {
 Loaded Manager::load(std::string_view name) {
     const boost::shared_ptr<Loader> loader = forExtension(name);
     if (!loader) {
-        return v3d::type::fail("nothing is registered to load the extension of " + std::string(name));
+        return v3d::type::fail(unread(name));
     }
     return loader->load(path(name));
 }
@@ -112,7 +135,7 @@ Loaded Manager::load(std::string_view name, std::type_index kind) {
         loader = resolveLoader(kind);
     }
     if (!loader) {
-        return v3d::type::fail("nothing is registered to load " + std::string(name) + " as a " + kind.name());
+        return v3d::type::fail(unread(name) + ", and none for the kind " + kind.name());
     }
     return loader->load(path(name));
 }

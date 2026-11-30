@@ -238,6 +238,18 @@ class Engine {
     void removeWindow(const boost::shared_ptr<v3d::window::Window>& window);
 
     /**
+     * Name the flags every window the engine opens is made with, the app's own and each
+     * addWindow() opens, for the renderer that presents to them. The engine names no graphics
+     * API, and opens windows with none of these flags until this is called.
+     *
+     * Call it before the engine initializes: in the app's constructor, or in the constructor
+     * of something the app builds there, as shell::Shell does.
+     *
+     * @param presents the renderer's flags, as render::realtime::WindowRenderer::WINDOW_FLAGS
+     **/
+    void presentWith(SDL_WindowFlags presents) noexcept;
+
+    /**
      * What the engine built, for an app to build on. Each is null until initialize() runs.
      * manifest() stays null unless the app asks for Feature::Config.
      **/
@@ -555,6 +567,8 @@ class Engine {
      v3d::event::Commands commands_;
      bool quitting_;
      bool minimized_ = false;
+     // the flags presentWith() named, which every window is made with
+     SDL_WindowFlags presents_ = 0;
      boost::shared_ptr<v3d::input::Devices> devices_;
      Launch launch_{};
      Capturer capturer_{};

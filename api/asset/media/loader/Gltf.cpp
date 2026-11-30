@@ -5,12 +5,12 @@
 
 #include "Gltf.h"
 
-#include <api/asset/File.h>
 #include <api/asset/Loader.h>
 #include <api/asset/media/kind/Model.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
 #include <api/image/Reader.h>
+#include <api/interchange/GltfFile.h>
 #include <api/log/Logger.h>
 #include <api/model/Model.h>
 #include <api/type/Failure.h>
@@ -32,7 +32,6 @@
 #include <expected>
 #include <map>
 #include <numeric>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -352,32 +351,6 @@ std::vector<std::string> notesOf(const internal::Dropped& dropped) {
 }
 
 /**
- * cgltf's file reader: the document and every buffer it names are read through
- * asset::readFile, as the asset manager reads any other file. cgltf has already joined a
- * buffer's uri to the document's directory and decoded its percent-escapes.
- **/
-cgltf_result readThroughAssets(const cgltf_memory_options* /* memory */, const cgltf_file_options* /* file */,
-    const char* path, cgltf_size* size, void** data) {
-    const std::optional<std::string> contents = v3d::asset::readFile(path);
-    if (!contents) {
-        return cgltf_result_file_not_found;
-    }
-    // cgltf frees what it is given through releaseRead()
-    void* copy = std::malloc(contents->empty() ? 1 : contents->size());
-    if (copy == nullptr) {
-        return cgltf_result_out_of_memory;
-    }
-    std::copy(contents->begin(), contents->end(), static_cast<char*>(copy));
-    *size = contents->size();
-    *data = copy;
-    return cgltf_result_success;
-}
-
-void releaseRead(const cgltf_memory_options* /* memory */, const cgltf_file_options* /* file */, void* data) {
-    std::free(data);  // NOLINT(cppcoreguidelines-no-malloc) - cgltf hands back what readThroughAssets() allocated
-}
-
-/**
  * A skinned vertex's influence, in the skeleton's joint order and with weights that sum to
  * one. A weight given to a joint the skin does not have is left out. A vertex whose weights
  * then sum to zero or less follows the first root.
@@ -628,30 +601,13 @@ Loaded Gltf::load(std::string_view name) {
     logger()->get()->info("Looking for gltf asset at: {}", name);
 
     const std::string path(name);
-    cgltf_options options{};
-    options.file.read = readThroughAssets;
-    options.file.release = releaseRead;
-    cgltf_data* data = nullptr;
+    const std::expected<v3d::interchange::GltfFile, v3d::type::Failure> file = v3d::interchange::GltfFile::open(path);
+    if (!file) {
+        return std::unexpected(file.error());
+    }
+    const cgltf_data& data = file->data();
 
-    if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success) {
-        return v3d::type::fail("the gltf asset " + path + " does not parse");
-    }
-    // a .gltf refers to its buffers and a .glb contains them. Either way, no accessor can be
-    // read until they are loaded
-    if (cgltf_load_buffers(&options, data, path.c_str()) != cgltf_result_success) {
-        cgltf_free(data);
-        return v3d::type::fail("the buffers of the gltf asset " + path + " could not be loaded");
-    }
-    // cgltf reads an accessor without checking its bounds. cgltf_validate() checks every
-    // accessor against its buffer view, and every view against its buffer, before any is read.
-    // It also requires a primitive's attributes to share one count, and a sampler's output to
-    // match its input. It does not compare a skin's inverse bind matrices with its joints.
-    if (cgltf_validate(data) != cgltf_result_success) {
-        cgltf_free(data);
-        return v3d::type::fail("the gltf asset " + path + " fails validation");
-    }
-
-    const std::vector<const cgltf_node*> starts = roots(*data);
+    const std::vector<const cgltf_node*> starts = roots(data);
     const boost::shared_ptr<v3d::model::Model> model = boost::make_shared<v3d::model::Model>();
 
     // a model has one skeleton, read from the first skin a mesh is bound to
@@ -660,7 +616,6 @@ Loaded Gltf::load(std::string_view name) {
         const cgltf_skin* skin = firstSkin(*start);
         if (skin != nullptr && skin->joints_count > 0) {
             if (!bindsEveryJoint(*skin)) {
-                cgltf_free(data);
                 return v3d::type::fail("the skin of the gltf asset " + path + " does not give each of its joints an inverse bind matrix");
             }
             model->skeleton() = readSkeleton(*skin, &rig);
@@ -670,7 +625,7 @@ Loaded Gltf::load(std::string_view name) {
 
     internal::Dropped dropped;
     if (rig.skin != nullptr) {
-        model->clips() = readClips(*data, rig, &dropped);
+        model->clips() = readClips(data, rig, &dropped);
     }
 
     std::vector<internal::Bucket> buckets;
@@ -694,7 +649,7 @@ Loaded Gltf::load(std::string_view name) {
         const cgltf_image* embedded = nullptr;
         model->materials().push_back(bucket.material != nullptr ? readMaterial(*bucket.material, &embedded)
                                                                 : v3d::model::Model::Material());
-        // decoded before cgltf_free(), which frees the image's bytes
+        // decoded while the file is open, since closing it frees the image's bytes
         boost::shared_ptr<v3d::image::Image> pixels;
         if (embedded != nullptr) {
             const std::expected<boost::shared_ptr<v3d::image::Image>, v3d::type::Failure> decoded = decodeEmbedded(*embedded);
@@ -708,7 +663,6 @@ Loaded Gltf::load(std::string_view name) {
         baseColours.push_back(pixels);
     }
 
-    cgltf_free(data);
     // the traversal and the primitives above both record what they drop
     std::vector<std::string> notes = notesOf(dropped);
     notes.insert(notes.end(), textures.begin(), textures.end());

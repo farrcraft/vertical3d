@@ -424,12 +424,12 @@ Specific rules:
   [Files.md](../api/engine/Files.md#paths) states the path rule.
 - **Only an app that plays sound links the mixer.** It names `v3dlib_audio`, which links
   `SDL3_mixer::SDL3_mixer` PRIVATE. That is enough because audio's headers declare the mixer's
-  handles and do not include the mixer. The app calls `audio::registerLoaders()` on its asset
-  manager. No other api library depends on audio.
-- **An asset manager loads only the file types registered on it.** `engine::Engine` registers
-  `v3dlib_asset_media`'s loaders on the manager it builds. A manager built anywhere else,
-  including in a test, starts with JSON and text documents only and must call
-  `asset::media::registerLoaders()` itself.
+  handles and do not include the mixer. Opening an `audio::Player` registers the sound loader
+  on the app's asset manager. No other api library depends on audio.
+- **An asset manager loads only the file types registered on it.** Every manager starts with
+  JSON and text documents only, the one `engine::Engine` builds included. An app or a test
+  that reads pictures or models links `v3dlib_asset_media` and calls
+  `asset::media::registerLoaders()` on its manager.
 - **There is no OpenGL in the tree.** A target that names `OpenGL::GL` or `GLEW::GLEW` fails
   to configure, because no package defines those targets. A target that names `v3dlib_gl`
   configures, because CMake treats a plain name that is not a target as a library file. The

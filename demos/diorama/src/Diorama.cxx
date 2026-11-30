@@ -5,6 +5,7 @@
 
 #include "Diorama.h"
 
+#include <api/asset/media/Loaders.h>
 #include <api/audio/Play.h>
 #include <api/audio/Player.h>
 #include <api/engine/Engine.h>
@@ -38,6 +39,7 @@ Diorama::Diorama(const std::string& appPath) :
  **/
 std::expected<void, v3d::type::Failure> Diorama::start() {
     window()->caption("Diorama");
+    v3d::asset::media::registerLoaders(*assets(), logger());
 
     // a player that did not open stays silent, and the diorama runs without sound
     sound_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());

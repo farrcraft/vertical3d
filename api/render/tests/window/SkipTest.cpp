@@ -36,7 +36,7 @@ namespace {
 BOOST_AUTO_TEST_CASE(window_renderer_draws_another_window_while_its_own_is_minimised_test) {
     const v3d::test::Windowed windowed;
     const boost::shared_ptr<v3d::window::Window> second = boost::make_shared<v3d::window::Window>(windowed.logger);
-    BOOST_REQUIRE(second->create(glm::ivec2(160, 120)));
+    BOOST_REQUIRE(second->create(glm::ivec2(160, 120), v3d::render::realtime::WindowRenderer::WINDOW_FLAGS));
     {
         const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = windowed.renderer->open(second).value();
         BOOST_REQUIRE(output);

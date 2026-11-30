@@ -9,6 +9,7 @@
 #include <api/image/Reader.h>
 #include <api/type/Failure.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -260,6 +261,26 @@ BOOST_AUTO_TEST_CASE(imagereader_format_is_the_whole_extension) {
     BOOST_CHECK(!factory.read(""));
     // and a name with no extension at all
     BOOST_CHECK(!factory.read("data/2x2x24_red"));
+}
+
+/**
+ * The factory lists the formats it reads, by the key kind() gives a file name, and reads each
+ * one it lists.
+ **/
+BOOST_AUTO_TEST_CASE(imagereader_lists_the_formats_it_reads) {
+    const v3d::image::Factory factory;
+
+    const std::vector<std::string> kinds = factory.readable();
+    BOOST_CHECK_EQUAL(kinds.size(), 5U);
+    for (const std::string& kind : { "bmp", "jpeg", "jpg", "png", "tga" }) {
+        BOOST_TEST_CONTEXT(kind) {
+            BOOST_CHECK(std::ranges::find(kinds, kind) != kinds.end());
+            BOOST_CHECK(factory.reads(kind));
+        }
+    }
+    BOOST_CHECK(!factory.reads("qwe"));
+    BOOST_CHECK(!factory.reads(""));
+    BOOST_CHECK(factory.reads(v3d::image::Factory::kind("data/2x2x24_red.BMP")));
 }
 
 /**

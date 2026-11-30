@@ -45,7 +45,9 @@ bool AppEngine::release() {
 
 - **The constructor declares the commands.** `Options::menu` declares the game menu's commands,
   and `Options::statistics` names the command that shows and hides the statistics overlay. A
-  part not asked for declares nothing.
+  part not asked for declares nothing. It also names `WindowRenderer::WINDOW_FLAGS` to the
+  engine, so the app's windows are made for the renderer the shell draws through. See
+  [Window.md](Window.md#who-makes-it).
 - **`start(suspend)` builds the ui** and loads the `ui` config document into it, with the
   themes of `Options::theme` beneath its own. With `Options::menu` it builds a `GameMenu` on the
   document's `game-menu` container. The menu pauses the engine as it opens and resumes it as it

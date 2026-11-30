@@ -37,7 +37,8 @@ namespace v3d::asset {
  *
  * It loads the kinds a loader has been registered for. A manager starts with the document
  * loaders, Json and Text. The loaders for pictures and models are in api/asset/media, and the
- * loader for sound is in api/audio. Each library registers its own.
+ * loader for sound is in api/audio. An app calls the registerLoaders() of each kind it reads,
+ * and nothing registers them for it.
  *
  * A file's extension picks its loader. A caller that names a kind is refused when that loader
  * produces another kind, and a file whose extension no loader reads is loaded by the loader
@@ -45,7 +46,8 @@ namespace v3d::asset {
  *
  * **Every way of loading reports a failure the same way: it returns the reason.** That covers a
  * missing file, a file that does not decode, a kind with no registered loader, an unregistered
- * extension and an asset of another kind. An asset returned is never null.
+ * extension and an asset of another kind. The reason for an unregistered extension names the
+ * extension. An asset returned is never null.
  **/
 class Manager final {
  public:
