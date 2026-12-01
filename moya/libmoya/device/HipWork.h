@@ -24,8 +24,9 @@ namespace v3d::moya::device {
 class HipDevice;
 
 /**
- * The HIP device's work. The hit view and traced rays run the device's kernels over the
- * brute-force traversal. The HIP device counts nothing, so counts() gives nothing.
+ * The HIP device's work. The hit view and traced rays run the device's kernels over whichever
+ * traversal they are given, HIP RT's or the brute-force one. The HIP device does not run the
+ * integrator, and counts nothing, so counts() gives nothing.
  **/
 class HipWork final : public Work {
  public:
@@ -34,7 +35,7 @@ class HipWork final : public Work {
     /** A HIP device is opened on a GPU that runs its kernels, so its work is always ready. **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> ready() override;
 
-    /** @throws std::logic_error always, since the integrator runs through a hierarchy **/
+    /** @throws std::logic_error always, since the HIP device does not run the integrator **/
     bool paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
         const std::function<bool()> & stop) override;
 

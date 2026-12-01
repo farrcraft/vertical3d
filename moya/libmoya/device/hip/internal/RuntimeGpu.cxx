@@ -7,12 +7,17 @@
 
 #include <hip/hip_runtime_api.h>
 #include <hiprt/hiprt.h>
+#include <hiprt/hiprt_types.h>
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/hip/Code.h>
 #include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/hip/Hierarchies.h>
+#include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Region.h>
+#include <moya/libmoya/device/hip/internal/Pointed.h>
 #include <moya/libmoya/device/hip/internal/Runtime.h>
+#include <moya/libmoya/device/hip/internal/RuntimeHierarchies.h>
 
 #include <cstddef>
 #include <expected>
@@ -80,6 +85,7 @@ std::expected<hiprtContext, v3d::type::Failure> RuntimeGpu::trace(const Runtime 
     }
     const hiprtContextCreationInput input { .ctxt = context, .device = device, .deviceType = hiprtDeviceAMD };
     hiprtContext out = nullptr;
+    const Pointed pointed(runtime.file);
     if (const hiprtError result = hiprtCreateContext(HIPRT_API_VERSION, input, out); result != hiprtSuccess) {
         static_cast<void>(runtime.unretain(device));
         return v3d::type::fail("HIP RT's context was not made, with HIP RT's error " + std::to_string(static_cast<int>(result)));
@@ -179,6 +185,10 @@ std::expected<void, v3d::type::Failure> RuntimeGpu::launch(const Code & code, co
         return runtime_.failed(std::string("running ") + kernel, result);
     }
     return {};
+}
+
+std::expected<Hierarchies *, v3d::type::Failure> RuntimeGpu::build(const HierarchiesInput & input) {
+    return RuntimeHierarchies::build(runtime_, tracing_, input);
 }
 
 std::expected<Code *, v3d::type::Failure> RuntimeGpu::loadFirst(const Runtime & runtime, const std::vector<std::string> & paths) {

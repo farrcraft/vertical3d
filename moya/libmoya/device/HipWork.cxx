@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/hip/Traversal.h>
 #include <moya/libmoya/device/HipTraversal.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
@@ -42,26 +43,47 @@ std::expected<void, v3d::type::Failure> HipWork::ready() {
 
 bool HipWork::paths(glm::uvec2 /*size*/, const kernel::integrate::PathInputs & /*inputs*/, const Traversal & /*traversal*/,
     const texture::Textures & /*textures*/, const std::function<bool()> & /*stop*/) {
-    throw std::logic_error("the integrator runs through the hierarchy, not the brute-force traversal");
+    throw std::logic_error("the HIP device does not run the integrator");
 }
 
 void HipWork::hits(glm::uvec2 size, const HitInputs & inputs, const Traversal & traversal) {
+    const HipTraversal & own = ownOf(traversal);
+    if (own.hierarchy()) {
+        const kernel::view::HitView<hip::Traversal> params { .pixels = inputs.pixels,
+            .channels = inputs.channels,
+            .camera = inputs.camera,
+            .traversal = *own.hierarchy(),
+            .surfaces = inputs.surfaces,
+            .time = inputs.time };
+        device_.launch(device_.kernels(), "moya_hits", size, params);
+        return;
+    }
     const kernel::view::HitView<kernel::geometry::BruteForce> params { .pixels = inputs.pixels,
         .channels = inputs.channels,
         .camera = inputs.camera,
-        .traversal = ownOf(traversal).bruteForce(),
+        .traversal = *own.bruteForce(),
         .surfaces = inputs.surfaces,
         .time = inputs.time };
-    device_.launch(device_.kernels(), "moya_hits", size, params);
+    device_.launch(device_.kernels(), "moya_hits_brute", size, params);
 }
 
 void HipWork::trace(glm::uvec2 size, const RayInputs & inputs, const Traversal & traversal) {
-    const kernel::geometry::TraceRays<kernel::geometry::BruteForce> params { .traversal = ownOf(traversal).bruteForce(),
+    const HipTraversal & own = ownOf(traversal);
+    if (own.hierarchy()) {
+        const kernel::geometry::TraceRays<hip::Traversal> params { .traversal = *own.hierarchy(),
+            .rays = inputs.rays,
+            .nearest = inputs.nearest,
+            .any = inputs.any,
+            .width = inputs.width };
+        device_.launch(device_.kernels(), "moya_trace", size, params);
+        return;
+    }
+    const kernel::geometry::TraceRays<kernel::geometry::BruteForce> params { .traversal = *own.bruteForce(),
         .rays = inputs.rays,
         .nearest = inputs.nearest,
         .any = inputs.any,
         .width = inputs.width };
-    device_.launch(device_.kernels(), "moya_trace", size, params);
+    device_.launch(device_.kernels(), "moya_trace_brute", size, params);
 }
 
 void HipWork::count(glm::uvec2 /*size*/) {

@@ -9,6 +9,8 @@
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/hip/Hierarchies.h>
+#include <moya/libmoya/device/hip/HierarchiesInput.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -66,7 +68,12 @@ class HipDevice final : public Device {
 
     CpuDevice & host() override;
 
-    /** @throws std::logic_error always, since the HIP device traces only by brute force **/
+    /**
+     * HIP RT's hierarchies of the prototypes, built on the GPU. The assembly is the CPU's, which
+     * HIP RT has no use for.
+     *
+     * @throws std::runtime_error when HIP RT does not build them
+     **/
     boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) override;
 
     /** The brute-force traversal of triangles placed in the GPU's memory. **/
@@ -80,6 +87,13 @@ class HipDevice final : public Device {
      * @return the code, or why the GPU runs none of them, with each file's reason
      **/
     [[nodiscard]] std::expected<boost::shared_ptr<const hip::Code>, v3d::type::Failure> load(const std::vector<std::string> & paths);
+
+    /**
+     * HIP RT's hierarchies built on the GPU, for as long as they live.
+     *
+     * @throws std::runtime_error when HIP RT does not build them
+     **/
+    boost::shared_ptr<const hip::Hierarchies> build(const hip::HierarchiesInput & input);
 
     /** The device's own kernels. **/
     const hip::Code & kernels() const;

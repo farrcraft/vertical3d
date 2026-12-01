@@ -10,6 +10,10 @@ vcpkg_from_github(
     REF 0629d08568fff39f9a36bf9ee800fc7bac5bb096
     SHA512 6bdb2e1d2f91dad8f9b16c59a91b5571536100a61ad3c0ec88f624820f3123db13e0ea06ee6a41b709d28bf483fa83e921e02f6ece921b374f5ad54e9d69c63e
     HEAD_REF main
+    PATCHES
+        # HIP RT moves a ray into a moving instance's space by the world's z where the instance's
+        # own is meant, wherever a frame holds shear in its last column
+        srt-inverse-shear.patch
 )
 
 # BITCODE has the library load its builders' kernels from code objects beside it, rather than

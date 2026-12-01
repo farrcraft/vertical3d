@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/cpu/Traversal.h>
+#include <moya/libmoya/device/HeldPrimitives.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
 
@@ -56,13 +57,7 @@ class CpuTraversal final : public Traversal {
     boost::shared_ptr<Buffer> nodes_;
     boost::shared_ptr<Buffer> motionNodes_;
     boost::shared_ptr<Buffer> references_;
-    boost::shared_ptr<Buffer> points_;
-    boost::shared_ptr<Buffer> times_;
-    boost::shared_ptr<Buffer> widths_;
-    boost::shared_ptr<Buffer> quadrics_;
-    boost::shared_ptr<Buffer> controls_;
-    boost::shared_ptr<Buffer> ends_;
-    boost::shared_ptr<Buffer> geometries_;
+    std::optional<HeldPrimitives> primitives_;
     boost::shared_ptr<Buffer> keys_;
     boost::shared_ptr<Buffer> instances_;
 };

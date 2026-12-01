@@ -14,7 +14,7 @@
 namespace v3d::moya::device::hip {
 
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 1;
+inline constexpr std::uint32_t kModuleVersion = 2;
 
 /** The name of the function the HIP library exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_hip_module";

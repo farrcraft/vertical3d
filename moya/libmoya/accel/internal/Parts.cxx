@@ -22,7 +22,6 @@
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
-#include <moya/libmoya/kernel/geometry/primitive/Curves.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
 #include <moya/libmoya/kernel/surface/Material.h>
@@ -77,28 +76,6 @@ LinearBox restrict(const LinearBox & bounds, const geometry::Prototypes & protot
         return bounds;
     }
     return LinearBox { .start = bounds.at((begin - prototypes.open) / span), .end = bounds.at((end - prototypes.open) / span) };
-}
-
-/** The bounds over a time range of each of a geometry's primitives, by its form. **/
-Sweep sweepOf(const geometry::Prototypes & prototypes, const geometry::Geometry & geometry) {
-    switch (geometry.form) {
-        case kernel::geometry::primitive::Form::Triangles:
-            return triangleSweep(geometry.points, prototypes.points, prototypes.times);
-        case kernel::geometry::primitive::Form::RoundPoints:
-        case kernel::geometry::primitive::Form::FlatPoints:
-            return pointSweep(geometry.points, geometry.widths, prototypes.points, prototypes.widths, prototypes.times);
-        case kernel::geometry::primitive::Form::RoundLinearCurves:
-        case kernel::geometry::primitive::Form::FlatLinearCurves:
-        case kernel::geometry::primitive::Form::RoundCubicCurves:
-        case kernel::geometry::primitive::Form::FlatCubicCurves:
-            return curveSweep(geometry.controls, kernel::geometry::primitive::controlsOf(geometry.form), prototypes.controls, prototypes.times);
-        case kernel::geometry::primitive::Form::Quadric:
-            break;
-    }
-    const kernel::geometry::Sampled held = geometry.quadric;
-    return [held, &prototypes](std::uint32_t, float begin, float end) {
-        return quadricSweep(held, prototypes.quadrics, prototypes.times, begin, end);
-    };
 }
 
 /** A part of a still hierarchy. **/

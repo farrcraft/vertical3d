@@ -13,6 +13,8 @@
 #include <expected>
 #include <string>
 
+#include <boost/filesystem/path.hpp>
+
 namespace v3d::moya::device::hip::internal {
 
 /**
@@ -40,6 +42,9 @@ class Runtime {
     decltype(&::hipMemcpyDtoH) toHost { nullptr };
     decltype(&::hipDevicePrimaryCtxRetain) retain { nullptr };
     decltype(&::hipDevicePrimaryCtxRelease) unretain { nullptr };
+
+    /** The file the runtime was loaded from. **/
+    boost::filesystem::path file;
 
     /**
      * The runtime, loaded and started once, at the first call, and kept for the life of the

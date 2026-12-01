@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <moya/libmoya/device/cpu/Geometry.h>
 #include <moya/libmoya/device/cpu/Instance.h>
 #include <moya/libmoya/device/cpu/MotionNode.h>
 #include <moya/libmoya/device/cpu/Node.h>
@@ -13,14 +12,10 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
-#include <moya/libmoya/kernel/geometry/primitive/Quadric.h>
-#include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
+#include <moya/libmoya/kernel/geometry/Primitives.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 
 #include <cstdint>
-
-#include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 
 namespace v3d::moya::device::cpu {
 
@@ -49,25 +44,8 @@ struct Traversal {
      **/
     kernel::Array<std::uint32_t> references;
 
-    /** Three points per triangle, or a point's centre, at each sample, in their own space. **/
-    kernel::Array<glm::vec3> points;
-
-    /** Every point's width, at each sample. **/
-    kernel::Array<float> widths;
-
-    /** Every quadric's dimensions, at each sample. **/
-    kernel::Array<kernel::geometry::primitive::Quadric> quadrics;
-
-    /** Every segment's control points, two or four to a segment, at each sample. **/
-    kernel::Array<glm::vec4> controls;
-
-    /** One for each segment that closes its curve, and zero for one the next carries on from. **/
-    kernel::Array<std::uint32_t> ends;
-
-    /** The times of the samples of everything that moves. **/
-    kernel::Array<float> times;
-
-    kernel::Array<Geometry> geometries;
+    /** Every geometry's primitives, which a geometry's leaves name. **/
+    kernel::geometry::Primitives primitives;
 
     /** The keys of every moving instance. **/
     kernel::Array<kernel::geometry::Key> keys;

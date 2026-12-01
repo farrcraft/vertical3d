@@ -20,6 +20,11 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+namespace v3d::moya::geometry {
+struct Geometry;
+struct Prototypes;
+};  // namespace v3d::moya::geometry
+
 namespace v3d::moya::accel {
 
 /**
@@ -136,5 +141,11 @@ Box moveBox(const Box & box, const glm::mat4 & transform);
  * minimum of lines and its greatest a maximum of them.
  **/
 LinearBox moveBox(const LinearBox & box, const glm::mat4 & transform);
+
+/**
+ * The bounds over a time range of each of a geometry's primitives, by its form, from the
+ * prototypes' values. The prototypes outlive the sweep.
+ **/
+Sweep sweepOf(const geometry::Prototypes & prototypes, const geometry::Geometry & geometry);
 
 };  // namespace v3d::moya::accel

@@ -7,10 +7,13 @@
 
 #include <hip/hip_runtime_api.h>
 #include <hiprt/hiprt.h>
+#include <hiprt/hiprt_types.h>
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/hip/Code.h>
 #include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/hip/Hierarchies.h>
+#include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Region.h>
 #include <moya/libmoya/device/hip/internal/Runtime.h>
 
@@ -57,6 +60,7 @@ class RuntimeGpu final : public Gpu {
     void unload(Code * code) noexcept override;
     const Code & kernels() const override;
     [[nodiscard]] std::expected<void, v3d::type::Failure> launch(const Code & code, const char * kernel, const void * params, Region region) override;
+    [[nodiscard]] std::expected<Hierarchies *, v3d::type::Failure> build(const HierarchiesInput & input) override;
 
  private:
     /**

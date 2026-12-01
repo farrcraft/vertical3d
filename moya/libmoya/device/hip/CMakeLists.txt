@@ -1,10 +1,10 @@
 # What the HIP library shares with libmoya: the GPU it gives, its table, and the region a kernel
 # runs over. Headers alone, built whether or not the back end is, since libmoya's HIP device is.
-add_library("v3dlib_moya_hip" INTERFACE "Gpu.h" "Module.h" "Region.h")
+add_library("v3dlib_moya_hip" INTERFACE "Asking.h" "Chain.h" "Gpu.h" "Hierarchies.h" "HierarchiesInput.h" "Module.h" "Region.h" "Slot.h" "Tracing.h" "Traversal.h")
 target_include_directories("v3dlib_moya_hip" INTERFACE "${V3D_ROOT}")
 
-# INTERFACE: the GPU's calls return a Failure.
-target_link_libraries("v3dlib_moya_hip" INTERFACE v3dlib_type)
+# INTERFACE: the GPU's calls return a Failure, and the traversal holds kernel types.
+target_link_libraries("v3dlib_moya_hip" INTERFACE v3dlib_moya_kernel v3dlib_type)
 
 if(NOT V3D_MOYA_HIP)
 	return()
@@ -59,6 +59,9 @@ endif()
 # code. ROCm's clang compiles that code here, as it compiles moya's kernels, since HIP RT's bitcode
 # links only with code from the same compiler.
 find_package(hiprt CONFIG REQUIRED)
+# each install of the port writes its configuration again, so a compile of HIP RT's sources depends
+# on it rather than on headers the compiler is told are the system's
+set(V3D_MOYA_HIPRT_INSTALLED "${hiprt_CONFIG}" CACHE INTERNAL "The configuration of the HIP RT the HIP back end compiles against")
 # an executable in another directory copies the library beside itself
 set_target_properties(hiprt::hiprt PROPERTIES IMPORTED_GLOBAL TRUE)
 
@@ -96,6 +99,7 @@ set(builders "${CMAKE_CURRENT_BINARY_DIR}/hiprt${hiprt_version}_${hip_version}_a
 add_custom_command(OUTPUT "${builders}"
 	COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} ${offloads} -mllvm -amdgpu-early-inline-all=false -mllvm -amdgpu-function-calls=true
 		-o "${builders}" "${hiprt_DEVICE_SOURCES}/hiprt/impl/hiprt_kernels.h"
+	DEPENDS "${V3D_MOYA_HIPRT_INSTALLED}"
 	COMMENT "Compiling HIP RT's builders for the HIP targets"
 	COMMAND_EXPAND_LISTS
 	VERBATIM)
@@ -103,6 +107,7 @@ set(sorts "${CMAKE_CURRENT_BINARY_DIR}/oro_compiled_kernels.hipfb")
 add_custom_command(OUTPUT "${sorts}"
 	COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} ${offloads} -include hip/hip_runtime.h
 		-o "${sorts}" "${hiprt_DEVICE_SOURCES}/contrib/Orochi/ParallelPrimitives/RadixSortKernels.h"
+	DEPENDS "${V3D_MOYA_HIPRT_INSTALLED}"
 	COMMENT "Compiling Orochi's sort for the HIP targets"
 	COMMAND_EXPAND_LISTS
 	VERBATIM)
@@ -115,6 +120,7 @@ foreach(target IN LISTS V3D_MOYA_HIP_TARGETS)
 	add_custom_command(OUTPUT "${library}"
 		COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} "--offload-arch=${target}" -fgpu-rdc -c --gpu-bundle-output -emit-llvm
 			-o "${library}" "${hiprt_DEVICE_SOURCES}/hiprt/impl/hiprt_kernels_bitcode.h"
+		DEPENDS "${V3D_MOYA_HIPRT_INSTALLED}"
 		COMMENT "Compiling HIP RT's device code for ${target}"
 		COMMAND_EXPAND_LISTS
 		VERBATIM)
@@ -161,7 +167,7 @@ function(v3d_moya_hip_kernels name source variable)
 			COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIP_FLAGS} "--offload-arch=${target}" "${includes}" "-isystem${hiprt_DEVICE_SOURCES}"
 				-DHIPRT_BITCODE_LINKING -fgpu-rdc -c --gpu-bundle-output -emit-llvm
 				-Xclang -dependency-file -Xclang "${bitcode}.d" -Xclang -MT -Xclang "${bitcode}" -o "${bitcode}" "${source}"
-			DEPENDS "${source}"
+			DEPENDS "${source}" "${V3D_MOYA_HIPRT_INSTALLED}"
 			DEPFILE "${bitcode}.d"
 			COMMENT "Compiling ${name}'s HIP kernels for ${target}"
 			COMMAND_EXPAND_LISTS
@@ -200,8 +206,10 @@ string(REPLACE ";" "|" names "${names}")
 add_library(moya_hip SHARED
 	"Library.cxx"
 	"Code.h"
+	"internal/Pointed.h" "internal/Pointed.cxx"
 	"internal/Runtime.h" "internal/Runtime.cxx"
-	"internal/RuntimeGpu.h" "internal/RuntimeGpu.cxx")
+	"internal/RuntimeGpu.h" "internal/RuntimeGpu.cxx"
+	"internal/RuntimeHierarchies.h" "internal/RuntimeHierarchies.cxx")
 set_target_properties(moya_hip PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 target_compile_definitions(moya_hip PRIVATE __HIP_PLATFORM_AMD__ V3D_MOYA_HIP_RUNTIME="${V3D_HIP_RUNTIME}" V3D_MOYA_HIP_CODE_OBJECTS="${names}")
 target_include_directories(moya_hip SYSTEM PRIVATE "${V3D_HIP_PATH}/include")

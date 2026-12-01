@@ -701,6 +701,30 @@ ROCm and no Python, and install its device sources.
   starts. HIP RT finds the HIP runtime moya loaded, by its name.
 * **All 13 of the suite's cases pass** through the linked code objects on the RX 6600.
 
+**The traversal landed on 2026-11-30.** `HipDevice::traversal()` builds HIP RT's hierarchies, as
+Traversal.md now says. What is left of this step is rebuilding only what an edit touched: a
+traversal is built whole.
+
+* **The CPU's primitive test is shared.** `cpu::Geometry` became `kernel::geometry::Held`, and the
+  test the CPU's library held became `kernel::geometry::Primitives::meets()`, which HIP RT's
+  custom function runs. The arithmetic is the CPU's, and moya's suite passes as before.
+* **A group is one HIP RT scene for each depth a chain places it at.** A chain too deep is left
+  out of that scene alone, as the CPU leaves it out.
+* **HIP RT loaded a second HIP runtime.** It looks under `HIP_PATH` first, which named the 7.2
+  SDK, and every allocation it made crashed in that runtime. The library points `HIP_PATH` at its
+  own runtime's ROCm while HIP RT's context is made.
+* **HIP RT 3.2 inverts a moving frame's shear wrongly.** `SRTFrame::invTransform` reads the
+  world's z where the instance's own is meant, so every ray through a moving instance whose frame
+  holds shear in its last column missed or hit it askew. The port patches it. The fix should go
+  upstream.
+* **The suite traces about 27,000 random rays three ways.** HIP RT, brute force on the GPU and
+  the CPU's hierarchy give every ray one answer. The scenes hold triangles in nested and mirrored
+  groups, moving quadrics and points, curves, deforming meshes and moving and sheared instances.
+  The hit view agrees with the CPU's in every pixel. A kernel of the suite's own checks the
+  filter through hardware triangles and moya's own test alike.
+* **Not done here:** `tests/Tracing.h`'s cases stay in moya's own suite, which never opens a GPU.
+  The HIP suite covers the same kinds of scene in its own cases.
+
 ### Step 12 — Textures on the device
 
 * **The HIP device's texture access gives a texel**, as `kernel::texture::Texels` names, from

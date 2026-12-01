@@ -60,6 +60,7 @@
 #include <moya/libmoya/kernel/geometry/primitive/Shear.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/primitive/Triangle.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/primitive/TriangleHit.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/geometry/Primitives.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Ray.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Sampled.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Trace.h>  // IWYU pragma: keep

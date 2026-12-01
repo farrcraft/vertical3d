@@ -165,6 +165,9 @@ commit of its release tag.
   `v3d_moya_hip_libraries` copies all three beside an executable. The builders' file name holds a
   HIP version, which a port built without ROCm gives as `HIP_SDK_NOT_FOUND`. moya's build reads
   the name from the installed `hiprt.h`.
+- **The port patches HIP RT's inverse of a moving frame.** HIP RT 3.2 moves a ray into a moving
+  instance's space with the world's z where the instance's own is meant, wherever a frame's
+  shear has a last column. The patch uses the instance's own z.
 - **The package is in the manifest's `hip` feature**, which the top-level CMakeLists.txt asks
   for when `V3D_MOYA_HIP` is on. A build that borrows another's install with
   `VCPKG_MANIFEST_INSTALL` off installs the port into a root of its own and names it with

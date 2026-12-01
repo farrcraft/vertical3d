@@ -162,7 +162,11 @@ without the option, and a machine without HIP, render on the CPU as before.
   `MOYA_KERNEL` fails the compile.
 - **The device's kernels are `moya/libmoya/device/hip/Kernels.cxx`**, built by
   `moya_hip_kernels`. Its entries run the path tracer, the hit view and a list of traced rays.
-  They trace through `BruteForce` and read textures through `Untextured`.
+  They trace through HIP RT, and the hit view and traced rays also through `BruteForce`, in
+  entries whose names end in `_brute`. They read textures through `Untextured`.
+- **A source that traces through HIP RT names `HIPRT`** to `v3d_moya_hip_kernels`. It is
+  compiled to bitcode and linked with HIP RT's bitcode for each target, and includes
+  `device/hip/Tracing.h`, which defines HIP RT's custom functions.
 - **Every entry takes the device's address of its parameters and a `hip::Region`**, the part of
   the image it runs, and runs one thread for each pixel. `device/hip/Entry.h` gives the thread
   its `kernel::Item`. A source of kernels includes it, and no C++ target does.
@@ -171,10 +175,14 @@ without the option, and a machine without HIP, render on the CPU as before.
 - **The HIP device's library is loaded at run time**, as the CPU's instruction sets are, and
   loads the code object for the GPU present. A GPU outside the target list has no code object and
   renders on the CPU. [The HIP device](#the-hip-device) says how.
-- **HIP RT is built from source** by an overlay port in `ports/`, against the same ROCm that
-  compiles the kernels. HIP RT's bitcode links only with code from its own ROCm's compiler.
+- **HIP RT's host library comes from an overlay port** in `ports/`, which builds it with no ROCm.
+  The HIP build compiles HIP RT's device code, its builders' kernels and Orochi's sort with the
+  ROCm that compiles moya's kernels. HIP RT's bitcode links only with code from its own ROCm's
+  compiler. [Dependencies.md](../contributing/Dependencies.md#the-hip-rt-overlay-port) has the
+  port.
 
-Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md)
+Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md),
+[ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md)
 
 ## The HIP device
 
@@ -208,13 +216,22 @@ without the back end has no library, and a HIP device never opens there.
   whether every pixel ran. An image with no pixels runs nothing.
 - **`load(paths)` loads other code objects**, such as a suite's own kernels, and `kernels()`
   gives the device's own.
-- **The HIP device traces by brute force alone.** `bruteForce()` traces the triangles a
-  `geometry::World` placed in the GPU's memory. `traversal()` throws `std::logic_error`, and so
-  does its work's `paths()`, since the integrator runs through a hierarchy. Its work runs the
-  hit view and traced rays, and is always ready, since the device opened on a GPU that runs its
-  kernels.
+- **The HIP device traces through HIP RT.** `traversal()` builds HIP RT's hierarchies of the
+  prototypes, as [Traversal.md](Traversal.md#hip-rts-traversal) says, and ignores the CPU's
+  assembly. `bruteForce()` traces the triangles a `geometry::World` placed in the GPU's memory.
+  Its work runs the hit view and traced rays through either. Its `paths()` throws
+  `std::logic_error`, since the HIP device does not run the integrator. Its work is always ready,
+  since the device opened on a GPU that runs its kernels.
+- **The library builds HIP RT's hierarchies**, through `hip::Gpu::build()`, from a
+  `hip::HierarchiesInput` libmoya fills: geometries, scenes of instances and their frames. The
+  `hip::Hierarchies` it gives hold the library, and are deleted before it.
+- **HIP RT's context is made on the GPU's primary context** when the library starts. HIP RT loads
+  HIP's runtime itself, looking under `HIP_PATH` and `ROCM_PATH` before it looks by name. While
+  the context is made, `HIP_PATH` names the ROCm of the runtime the library loaded and
+  `ROCM_PATH` is cleared, so that HIP RT loads that runtime and no other.
 - **The HIP device counts nothing.** `count()` does nothing, and `counts()` gives nothing.
-- **Each executable that opens a HIP device has the library and code objects beside it.**
+- **Each executable that opens a HIP device has the library and code objects beside it**, with
+  HIP RT's library and the code objects HIP RT loads from beside itself.
   `v3d_moya_hip_libraries(target)` copies them there on every build.
 
 Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md),

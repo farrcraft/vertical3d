@@ -508,6 +508,8 @@ children at once: as one AVX register for AVX2 and AVX-512, and as two SSE regis
   costs no more than before.
 - **A leaf of a geometry's hierarchy tests each primitive by the geometry's form**: a triangle,
   a round or flat point, the quadric, or a segment of curves, as it stands at the ray's time.
+  The test is `kernel::geometry::Primitives::meets()`, over every primitive's values at each
+  sample, which HIP RT's custom functions run too.
 - **A leaf of a group's hierarchy enters each of its instances.** The ray is moved into the
   instance's prototype's space by the inverse of its transformation at the ray's time, and
   traverses the prototype's hierarchy there. A distance along the
@@ -536,31 +538,40 @@ apart, and their distances agree within a tolerance rather than exactly.
 ## HIP RT's traversal
 
 On an AMD GPU, HIP RT traverses the scene, and its hardware tests boxes and triangles. Every other
-primitive is tested by moya's own code, in a custom function.
+primitive is tested by moya's own code, in a custom function. `device::hip::Traversal` is the
+traversal kernel code takes, and `HipDevice::traversal()` builds it from the prototypes alone. HIP
+RT has no use for the CPU's assembly.
 
-- **A still mesh is a HIP RT triangle mesh.** Its triangles are tested in hardware, and agree with
-  the CPU's within the hardware's rounding.
-- **Points, quadrics and the segments of curves are lists of boxes**, one box to a primitive, each
-  tested by its test in `kernel/geometry/primitive/`.
+- **A still mesh is a HIP RT triangle mesh**, over its points in the GPU's memory. Its triangles
+  are tested in hardware, and agree with the CPU's within the hardware's rounding.
+- **Points, quadrics and the segments of curves are lists of boxes**, each bounded by the sweep
+  the CPU's builder bounds it by. A custom function tests each through
+  `kernel::geometry::Primitives::meets()`, the test the CPU's traversal runs, so the two agree
+  exactly.
 - **A primitive that deforms is one box for each segment between its geometry's samples.** Each
-  box bounds the primitive over its segment alone. The custom function refuses a ray whose time is
-  outside the segment, and tests the primitive at the ray's time. A mesh whose points move is
-  tested by moya's triangle test, not in hardware.
-- **Instances are HIP RT instances**, in scenes within scenes, at most `kInstanceDepth` deep. A
-  moving instance holds its keys as HIP RT's frames, at their own times, each the translation,
-  rotation and scale its key holds.
-- **A ray's kind is a bit of HIP RT's mask.** An instance's mask holds the kinds of ray it is
-  visible to.
-- **A cut-out surface is a filter function** that runs the material's opacity program, as the
-  CPU's filter does. A geometry that some chain places with a cut-out material has a geometry type
-  of its own, so a geometry that is never cut out has no filter. The filter counts a hit at once
-  when the hit's chain is solid.
-- **An update builds again what the assembler names**: each geometry in `builtGeometries()`, and
-  the scene of each group in `builtGroups()`. Nothing is refitted.
-- **A hit is filled from HIP RT's**: its distance, primitive and uv as HIP RT gives them, and the
-  ray's time. Each level's instance ID is mapped to the instance's index in the scene through a
-  table for each HIP RT scene, and the depth counts the levels a hit holds. A miss is told by its
-  primitive alone.
+  box bounds the primitive over its segment alone. The first segment reaches back to the
+  shutter's opening, and the last on to its close. The custom function refuses a ray whose time
+  falls in another segment, and tests the primitive at the ray's time. A mesh whose points move
+  is tested by moya's triangle test, not in hardware.
+- **Instances are HIP RT instances**, in scenes within scenes. A group is one HIP RT scene for
+  each depth a chain places it at, so an instance a chain would hold deeper than `kInstanceDepth`
+  is left out of that scene alone. A scene is built only when it places something.
+- **A moving instance holds its keys as HIP RT's frames**, at their own times. A frame is the
+  key's translation, its rotation as an axis and an angle, and its upper triangular scale. A
+  still instance has one frame, its transformation decomposed. HIP RT interpolates frames as
+  `transformAt()` interpolates keys.
+- **A ray's kind is HIP RT's mask.** An instance's mask holds the kinds of ray it is visible to,
+  and an instance visible to none is left out.
+- **A cut-out surface asks the filter.** A mesh some cut-out chain reaches has a geometry type of
+  its own, whose filter function asks moya's filter. A mesh no cut-out chain reaches is solid, and
+  has none. A custom function asks the filter itself, through `nearestAccepted()`, so the far side
+  of a cut-out sphere is met. Either asks only when the hit's chain is cut out, and asks about
+  each place once.
+- **A hit is filled from HIP RT's**: its distance, primitive and uv, and the ray's own time. Each
+  level's instance ID is its index among its HIP RT scene's instances. A table of slots for each
+  scene maps it to the instance's index in the scene, and the depth counts the levels a hit
+  holds.
+- **A traversal is built whole.** A new set of prototypes builds every geometry and scene again.
 
 Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md),
 [ADR-0269](../adr/offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md)

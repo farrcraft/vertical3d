@@ -3,7 +3,6 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
@@ -212,7 +211,11 @@ BOOST_AUTO_TEST_CASE(moya_hip_host_work_runs_on_the_given_cpu_test) {
     const auto gpu = opened(host);
     device::Device & any = *gpu;
     BOOST_TEST(&any.host() == &host);
-    BOOST_TEST(any.work()->ready().has_value());
+    const auto work = any.work();
+    BOOST_TEST(work->ready().has_value());
+    // the HIP device counts nothing
+    work->count(glm::uvec2 { 4, 3 });
+    BOOST_TEST(!work->counts().has_value());
 }
 
 // rays traced on the GPU through the brute-force traversal meet the triangle as on the CPU
@@ -243,16 +246,6 @@ BOOST_AUTO_TEST_CASE(moya_hip_a_work_traces_by_brute_force_test) {
     BOOST_TEST(!hits[1].found());
     BOOST_TEST(flags[0] == 1U);
     BOOST_TEST(flags[1] == 0U);
-}
-
-// the HIP device builds no hierarchy, and counts nothing
-BOOST_AUTO_TEST_CASE(moya_hip_the_gpu_traces_only_by_brute_force_test) {
-    CpuDevice host(1);
-    const auto gpu = opened(host);
-    BOOST_CHECK_THROW(view::Tracing(*gpu, triangle(), accel::Assembly {}), std::logic_error);
-    const auto work = gpu->work();
-    work->count(glm::uvec2 { 4, 3 });
-    BOOST_TEST(!work->counts().has_value());
 }
 
 };  // namespace

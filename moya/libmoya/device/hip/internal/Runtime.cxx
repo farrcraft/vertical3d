@@ -106,6 +106,23 @@ std::expected<Runtime, v3d::type::Failure> Runtime::load() {
     if (!found) {
         return std::unexpected(found.error());
     }
+#ifdef _WIN32
+    std::wstring file(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD length = GetModuleFileNameW(static_cast<HMODULE>(from), file.data(), static_cast<DWORD>(file.size()));
+        if (length < file.size()) {
+            file.resize(length);
+            break;
+        }
+        file.resize(file.size() * 2);
+    }
+    out.file = file;
+#else
+    Dl_info info {};
+    if (dladdr(reinterpret_cast<void *>(out.init), &info) != 0 && info.dli_fname != nullptr) {  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+        out.file = info.dli_fname;
+    }
+#endif
     if (const hipError_t started = out.init(0); started != hipSuccess) {
         return out.failed("the HIP runtime does not start", started);
     }

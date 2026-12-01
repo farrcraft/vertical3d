@@ -6,6 +6,8 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/hip/Hierarchies.h>
+#include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Region.h>
 
 #include <cstddef>
@@ -73,6 +75,12 @@ class Gpu {
      * device's address of its parameters and the region, and runs one thread for each pixel.
      **/
     [[nodiscard]] virtual std::expected<void, v3d::type::Failure> launch(const Code & code, const char * kernel, const void * params, Region region) = 0;
+
+    /**
+     * Builds HIP RT's hierarchies of a scene. The caller owns them, and deletes them before the
+     * GPU. The points of the input's meshes are read only while the hierarchies are built.
+     **/
+    [[nodiscard]] virtual std::expected<Hierarchies *, v3d::type::Failure> build(const HierarchiesInput & input) = 0;
 };
 
 };  // namespace v3d::moya::device::hip

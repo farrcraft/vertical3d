@@ -15,6 +15,8 @@
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/hip/Hierarchies.h>
+#include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Region.h>
 #include <moya/libmoya/device/internal/HipBuffer.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -106,8 +108,8 @@ CpuDevice & HipDevice::host() {
     return host_;
 }
 
-boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & /*prototypes*/, const accel::Assembly & /*assembly*/) {
-    throw std::logic_error("the HIP device traces only by brute force");
+boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & /*assembly*/) {
+    return boost::make_shared<HipTraversal>(*this, prototypes);
 }
 
 boost::shared_ptr<Traversal> HipDevice::bruteForce(const geometry::World & world) {
@@ -127,6 +129,15 @@ std::expected<boost::shared_ptr<const hip::Code>, v3d::type::Failure> HipDevice:
     const boost::shared_ptr<HipLibrary> library = library_;
     return boost::shared_ptr<const hip::Code>(*loaded, [library](const hip::Code * code) {
         library->gpu().unload(const_cast<hip::Code *>(code));  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    });
+}
+
+boost::shared_ptr<const hip::Hierarchies> HipDevice::build(const hip::HierarchiesInput & input) {
+    hip::Hierarchies * built = needed(library_->gpu().build(input));
+    // the hierarchies hold the library, so they are deleted before the library is
+    const boost::shared_ptr<HipLibrary> library = library_;
+    return boost::shared_ptr<const hip::Hierarchies>(built, [library](const hip::Hierarchies * hierarchies) {
+        delete hierarchies;  // NOLINT(cppcoreguidelines-owning-memory)
     });
 }
 

@@ -7,7 +7,6 @@
 // MOYA_CPU_SSE42, MOYA_CPU_AVX2 or MOYA_CPU_AVX512 defined. It defines the traversal and exports
 // the table of entry points, which instantiate the kernel functions for this instruction set.
 
-#include <moya/libmoya/device/cpu/Geometry.h>
 #include <moya/libmoya/device/cpu/Instance.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/cpu/Module.h>
@@ -23,12 +22,9 @@
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
-#include <moya/libmoya/kernel/geometry/primitive/Curves.h>
 #include <moya/libmoya/kernel/geometry/primitive/ShapeHit.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shear.h>
-#include <moya/libmoya/kernel/geometry/primitive/Triangle.h>
-#include <moya/libmoya/kernel/geometry/primitive/TriangleHit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
@@ -139,55 +135,6 @@ kernel::geometry::Ray into(const Traversal & traversal, const Instance & instanc
 }
 
 /**
- * Whether a ray meets a primitive of a geometry within [start, end), as the geometry stands at the
- * ray's time, and where. A primitive is a triangle, a round or a flat point, a quadric, or a
- * segment of curves.
- **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the geometry, then the primitive
-bool meets(const Traversal & traversal, const kernel::geometry::primitive::Shear & shear, std::uint32_t geometry, std::uint32_t primitive,
-    const kernel::geometry::Ray & ray, float start, float end, kernel::geometry::primitive::ShapeHit & hit) {
-    const Geometry & held = traversal.geometries[geometry];
-    const glm::vec3 * points = traversal.points.data;
-    const float * times = traversal.times.data;
-    switch (held.form) {
-        case kernel::geometry::primitive::Form::Triangles: {
-            kernel::geometry::primitive::TriangleHit triangle;
-            if (!kernel::geometry::primitive::intersectTriangle(shear, kernel::geometry::sampleAt(held.points, points, times, primitive * 3U, ray.time),
-                    kernel::geometry::sampleAt(held.points, points, times, (primitive * 3U) + 1U, ray.time),
-                    kernel::geometry::sampleAt(held.points, points, times, (primitive * 3U) + 2U, ray.time), start, end, triangle)) {
-                return false;
-            }
-            hit.distance = triangle.distance;
-            hit.uv = triangle.uv;
-            return true;
-        }
-        case kernel::geometry::primitive::Form::RoundPoints:
-        case kernel::geometry::primitive::Form::FlatPoints: {
-            const glm::vec3 centre = kernel::geometry::sampleAt(held.points, points, times, primitive, ray.time);
-            const float radius = 0.5F * kernel::geometry::sampleAt(held.widths, traversal.widths.data, times, primitive, ray.time);
-            return held.form == kernel::geometry::primitive::Form::RoundPoints ? kernel::geometry::primitive::intersectSphere(centre, radius, ray, start, end, hit) :
-                                                                      kernel::geometry::primitive::intersectFacing(centre, radius, ray, start, end, hit);
-        }
-        case kernel::geometry::primitive::Form::Quadric:
-            return kernel::geometry::primitive::intersectQuadric(kernel::geometry::primitive::sampledQuadric(held.quadric, traversal.quadrics.data, times, ray.time), ray,
-                start, end, hit);
-        case kernel::geometry::primitive::Form::RoundLinearCurves:
-        case kernel::geometry::primitive::Form::FlatLinearCurves:
-        case kernel::geometry::primitive::Form::RoundCubicCurves:
-        case kernel::geometry::primitive::Form::FlatCubicCurves: {
-            const std::uint32_t count = kernel::geometry::primitive::controlsOf(held.form);
-            glm::vec4 controls[4];
-            for (std::uint32_t control = 0; control < count; ++control) {
-                controls[control] = kernel::geometry::sampleAt(held.controls, traversal.controls.data, times, (primitive * count) + control, ray.time);
-            }
-            const bool closes = traversal.ends[held.ends + primitive] != 0U;
-            return kernel::geometry::primitive::intersectCurve(held.form, controls, closes, ray, start, end, hit);
-        }
-    }
-    return false;
-}
-
-/**
  * Whether a ray meets a primitive of a geometry within [ray.start, end) at a place the search
  * counts, and the nearest such place. A place the search refuses is passed, and the primitive's
  * places beyond it are asked about, as nearestAccepted() says.
@@ -197,13 +144,13 @@ template <typename F>
 bool meetsCounted(internal::Search<F> & search, const kernel::geometry::primitive::Shear & shear, std::uint32_t geometry, std::uint32_t primitive,
     const kernel::geometry::Ray & ray, float end, kernel::geometry::primitive::ShapeHit & hit, kernel::geometry::Hit & counted) {
     const auto meetsFrom = [&](float from, float to, kernel::geometry::primitive::ShapeHit & out) {
-        return meets(search.traversal, shear, geometry, primitive, ray, from, to, out);
+        return search.traversal.primitives.meets(shear, geometry, primitive, ray, from, to, out);
     };
     const auto accepts = [&](const kernel::geometry::primitive::ShapeHit & found) {
         counted = search.hitOn(primitive, found.distance, found.uv);
         return search.counts(counted);
     };
-    return kernel::geometry::primitive::nearestAccepted(search.traversal.geometries[geometry].form, ray.start, end, meetsFrom, accepts, hit);
+    return kernel::geometry::primitive::nearestAccepted(search.traversal.primitives.geometries[geometry].form, ray.start, end, meetsFrom, accepts, hit);
 }
 
 /** A node as it stands at a time: a still one as it is, and a moving one interpolated. **/

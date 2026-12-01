@@ -90,6 +90,15 @@ threads do not meet.
   - **The device cases** check what the CPU's device cases check. A launch runs every pixel once,
     and a stop is asked between blocks. Buffers are copied, sized and aligned. Every run gives the
     same bytes, and rays traced by brute force meet what they meet on the CPU.
+  - **The tracing cases** trace random rays through HIP RT, by brute force on the GPU, and through
+    the CPU's hierarchy, and hold every ray to one answer. Their scenes hold triangles in nested
+    and mirrored groups, moving quadrics and points, curves, and meshes and instances that move.
+    A chain too deep, an instance hidden from a kind of ray, and an empty scene are checked
+    alone. The hit view on the GPU holds the CPU's in every pixel.
+  - **The filter cases** run a kernel of the suite's own through HIP RT, with a filter that
+    refuses hits. A cut-out stack of triangles, tested in hardware or by moya's own test, is
+    passed through where refused, and each of its triangles is asked about once. A solid stack
+    is never asked about.
   - **The values case** runs BSDF evaluation and sampling, light sampling and the ZSobol sequence
     on the GPU for fixed inputs, and holds them to the CPU's. A BSDF's value and density and the
     sequence agree exactly. A draw agrees within the rounding of the device's sines and
