@@ -1,0 +1,215 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <moya/libmoya/device/hip/internal/RuntimeGpu.h>
+
+#include <hip/hip_runtime_api.h>
+
+#include <api/type/Failure.h>
+#include <moya/libmoya/device/hip/Code.h>
+#include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/hip/Region.h>
+#include <moya/libmoya/device/hip/internal/Runtime.h>
+
+#include <cstddef>
+#include <expected>
+#include <ios>
+#include <iterator>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <boost/filesystem/fstream.hpp>
+#include <boost/filesystem/path.hpp>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+namespace v3d::moya::device::hip::internal {
+
+std::expected<Gpu *, v3d::type::Failure> RuntimeGpu::start() {
+    const std::expected<Runtime, v3d::type::Failure> & loaded = Runtime::loaded();
+    if (!loaded) {
+        return std::unexpected(loaded.error());
+    }
+    const Runtime & runtime = *loaded;
+    hipDevice_t device = 0;
+    if (const hipError_t result = runtime.device(&device, 0); result != hipSuccess) {
+        return runtime.failed("finding the first GPU", result);
+    }
+    std::string name(kName, '\0');
+    if (const hipError_t result = runtime.deviceName(name.data(), kName, device); result != hipSuccess) {
+        return runtime.failed("naming the first GPU", result);
+    }
+    name.resize(name.find('\0') == std::string::npos ? name.size() : name.find('\0'));
+
+    const boost::filesystem::path directory = self().parent_path();
+    std::vector<std::string> paths;
+    for (const std::string & file : split(V3D_MOYA_HIP_CODE_OBJECTS)) {
+        paths.push_back((directory / file).string());
+    }
+    const std::expected<Code *, v3d::type::Failure> kernels = loadFirst(runtime, paths);
+    if (!kernels) {
+        return v3d::type::fail(name + " runs none of the HIP device's kernels: " + kernels.error().reason);
+    }
+    return new RuntimeGpu(runtime, name, *kernels);  // NOLINT(cppcoreguidelines-owning-memory)
+}
+
+RuntimeGpu::RuntimeGpu(const Runtime & runtime, std::string name, Code * kernels) : runtime_(runtime), name_(std::move(name)), kernels_(kernels) {
+}
+
+RuntimeGpu::~RuntimeGpu() {
+    unload(kernels_);
+}
+
+std::string RuntimeGpu::name() const {
+    // a code object is named after its source, then its target
+    const std::string stem = kernels_->path.stem().string();
+    const std::size_t bar = stem.rfind('_');
+    return name_ + ", " + (bar == std::string::npos ? stem : stem.substr(bar + 1));
+}
+
+std::expected<void *, v3d::type::Failure> RuntimeGpu::allocate(std::size_t bytes) {
+    void * address = nullptr;
+    if (bytes == 0) {
+        return address;
+    }
+    if (const hipError_t result = runtime_.allocate(&address, bytes); result != hipSuccess) {
+        return runtime_.failed("allocating " + std::to_string(bytes) + " bytes on the GPU", result);
+    }
+    return address;
+}
+
+void RuntimeGpu::release(void * address) noexcept {
+    if (address != nullptr) {
+        // nothing can be done about memory the runtime will not take back
+        static_cast<void>(runtime_.free(address));
+    }
+}
+
+std::expected<void, v3d::type::Failure> RuntimeGpu::upload(void * to, const void * from, std::size_t bytes) {
+    if (bytes == 0) {
+        return {};
+    }
+    // the runtime's copy takes its source as writable, though it only reads it
+    if (const hipError_t result = runtime_.toDevice(to, const_cast<void *>(from), bytes); result != hipSuccess) {  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+        return runtime_.failed("copying " + std::to_string(bytes) + " bytes to the GPU", result);
+    }
+    return {};
+}
+
+std::expected<void, v3d::type::Failure> RuntimeGpu::download(void * to, const void * from, std::size_t bytes) {
+    if (bytes == 0) {
+        return {};
+    }
+    // the runtime takes a device address as writable, though this copy only reads it
+    if (const hipError_t result = runtime_.toHost(to, const_cast<void *>(from), bytes); result != hipSuccess) {  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+        return runtime_.failed("copying " + std::to_string(bytes) + " bytes from the GPU", result);
+    }
+    return {};
+}
+
+std::expected<Code *, v3d::type::Failure> RuntimeGpu::load(const std::vector<std::string> & paths) {
+    return loadFirst(runtime_, paths);
+}
+
+void RuntimeGpu::unload(Code * code) noexcept {
+    if (code != nullptr) {
+        // nothing can be done about a code object the runtime will not unload
+        static_cast<void>(runtime_.unload(static_cast<hipModule_t>(code->module)));
+        delete code;  // NOLINT(cppcoreguidelines-owning-memory)
+    }
+}
+
+const Code & RuntimeGpu::kernels() const {
+    return *kernels_;
+}
+
+std::expected<void, v3d::type::Failure> RuntimeGpu::launch(const Code & code, const char * kernel, const void * params, Region region) {
+    if (region.width == 0 || region.height == 0) {
+        return {};
+    }
+    hipFunction_t function = nullptr;
+    if (const hipError_t result = runtime_.function(&function, static_cast<hipModule_t>(code.module), kernel); result != hipSuccess) {
+        return runtime_.failed(std::string("finding the kernel ") + kernel + " in " + code.path.filename().string(), result);
+    }
+    const unsigned int across = (region.width + kSide - 1) / kSide;
+    const unsigned int down = (region.height + kSide - 1) / kSide;
+    void * arguments[] = { static_cast<void *>(&params), static_cast<void *>(&region) };
+    if (const hipError_t result = runtime_.launch(function, across, down, 1, kSide, kSide, 1, 0, nullptr, arguments, nullptr); result != hipSuccess) {
+        return runtime_.failed(std::string("launching ") + kernel, result);
+    }
+    if (const hipError_t result = runtime_.synchronize(); result != hipSuccess) {
+        return runtime_.failed(std::string("running ") + kernel, result);
+    }
+    return {};
+}
+
+std::expected<Code *, v3d::type::Failure> RuntimeGpu::loadFirst(const Runtime & runtime, const std::vector<std::string> & paths) {
+    std::string reasons;
+    for (const std::string & candidate : paths) {
+        boost::filesystem::ifstream file(boost::filesystem::path(candidate), std::ios::binary);
+        const std::vector<char> image { std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+        if (image.empty()) {
+            reasons += "; " + candidate + " is not read";
+            continue;
+        }
+        hipModule_t module = nullptr;
+        const hipError_t result = runtime.loadData(&module, image.data());
+        if (result == hipSuccess) {
+            return new Code { .module = module, .path = candidate };  // NOLINT(cppcoreguidelines-owning-memory)
+        }
+        reasons += "; " + candidate + ": " + runtime.errorString(result);
+    }
+    return v3d::type::fail("the GPU runs none of the code objects" + reasons);
+}
+
+boost::filesystem::path RuntimeGpu::self() {
+#ifdef _WIN32
+    HMODULE module = nullptr;
+    // the address of a function of this library names the library
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        reinterpret_cast<LPCWSTR>(&RuntimeGpu::self),  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+        &module);
+    std::wstring path(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+        if (length < path.size()) {
+            path.resize(length);
+            return path;
+        }
+        path.resize(path.size() * 2);
+    }
+#else
+    Dl_info info {};
+    dladdr(reinterpret_cast<void *>(&RuntimeGpu::self), &info);  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+    return info.dli_fname == nullptr ? boost::filesystem::path() : boost::filesystem::path(info.dli_fname);
+#endif
+}
+
+std::vector<std::string> RuntimeGpu::split(const std::string & joined) {
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    while (start <= joined.size()) {
+        const std::size_t bar = joined.find('|', start);
+        const std::size_t end = bar == std::string::npos ? joined.size() : bar;
+        if (end > start) {
+            out.push_back(joined.substr(start, end - start));
+        }
+        start = end + 1;
+    }
+    return out;
+}
+
+};  // namespace v3d::moya::device::hip::internal

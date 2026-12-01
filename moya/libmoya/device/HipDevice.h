@@ -1,0 +1,125 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/type/Failure.h>
+#include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/hip/Gpu.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+#include <boost/filesystem/path.hpp>
+#include <boost/shared_ptr.hpp>
+#include <glm/vec2.hpp>
+
+namespace v3d::moya::device {
+
+class CpuDevice;
+class HipLibrary;
+
+/**
+ * An AMD GPU as a device, through HIP. Its memory is the GPU's, which the host cannot read
+ * through, and a launch runs a kernel of a code object over an image in blocks.
+ *
+ * A launch splits the image into blocks of kBlock by kBlock pixels, smaller at the right and bottom
+ * edges. It runs each block on the GPU in turn, row by row, and waits for each to end. Within a
+ * block pixels run in any order, so a kernel writes only its own pixel's results.
+ *
+ * Host work runs on the CPU device given when it is opened.
+ **/
+class HipDevice final : public Device {
+ public:
+    /** The side of a block of a launch, in pixels. **/
+    static constexpr std::uint32_t kBlock = 256;
+
+    /**
+     * The device on the first GPU, through the HIP library beside the running executable.
+     *
+     * @param host the CPU that runs host work, which outlives the device
+     * @return the device, or why there is none, as HipLibrary::open() says
+     **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> open(CpuDevice & host);
+
+    /** The device through the HIP library at the given file, failing as open() does. **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> open(CpuDevice & host, const boost::filesystem::path & library);
+
+    /** @throws std::runtime_error when the GPU cannot allocate the memory **/
+    boost::shared_ptr<Buffer> allocate(std::size_t bytes) override;
+
+    /** @throws std::runtime_error when the copy fails on the GPU **/
+    void upload(Buffer & to, const void * from, std::size_t bytes) override;
+
+    /** @throws std::runtime_error when the copy fails on the GPU **/
+    void download(const Buffer & from, void * to, std::size_t bytes) override;
+
+    std::string name() const override;
+
+    CpuDevice & host() override;
+
+    /** @throws std::logic_error always, since the HIP device traces only by brute force **/
+    boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) override;
+
+    /** The brute-force traversal of triangles placed in the GPU's memory. **/
+    boost::shared_ptr<Traversal> bruteForce(const geometry::World & world) override;
+
+    boost::shared_ptr<Work> work() override;
+
+    /**
+     * Loads the first of a list of code objects that the GPU runs, for as long as the code lives.
+     *
+     * @return the code, or why the GPU runs none of them, with each file's reason
+     **/
+    [[nodiscard]] std::expected<boost::shared_ptr<const hip::Code>, v3d::type::Failure> load(const std::vector<std::string> & paths);
+
+    /** The device's own kernels. **/
+    const hip::Code & kernels() const;
+
+    /**
+     * Runs a kernel of the code once for each pixel of an image of the given size, and returns when
+     * every pixel has run. The kernel takes the device's address of a copy of the parameters, and
+     * the region of a block. An image with no pixels runs nothing.
+     *
+     * @throws std::runtime_error when the kernel is not found or fails on the GPU
+     **/
+    template <typename Params>
+    void launch(const hip::Code & code, const char * kernel, glm::uvec2 size, const Params & params) {
+        static_assert(std::is_trivially_copyable_v<Params>, "the GPU reads a copy of the parameters' bytes");
+        run(code, kernel, size, &params, sizeof(Params), nullptr);
+    }
+
+    /**
+     * Runs a kernel as launch() does, but asks stop before each block starts. Once stop has
+     * answered true, no block starts.
+     *
+     * @return whether every pixel ran
+     **/
+    template <typename Params>
+    bool launch(const hip::Code & code, const char * kernel, glm::uvec2 size, const Params & params, const std::function<bool()> & stop) {
+        static_assert(std::is_trivially_copyable_v<Params>, "the GPU reads a copy of the parameters' bytes");
+        return run(code, kernel, size, &params, sizeof(Params), stop ? &stop : nullptr);
+    }
+
+ private:
+    HipDevice(CpuDevice & host, boost::shared_ptr<HipLibrary> library);
+
+    /** @throws std::out_of_range when a copy of bytes is larger than the buffer **/
+    static void check(const Buffer & buffer, std::size_t bytes);
+
+    /** Copies the parameters to the GPU and runs the kernel over each block in turn. **/
+    bool run(const hip::Code & code, const char * kernel, glm::uvec2 size, const void * params, std::size_t bytes, const std::function<bool()> * stop);
+
+    CpuDevice & host_;
+    boost::shared_ptr<HipLibrary> library_;
+};
+
+};  // namespace v3d::moya::device

@@ -167,7 +167,7 @@ listed as a number with no record, as the ADR index requires.
 | [7](#step-7--the-device-seam) | The device seam | `moya/libmoya/device`, `integrate`, `view` | 0266 | done |
 | [8](#step-8--the-hierarchy-and-textures-behind-the-seam) | The hierarchy and textures behind the seam | `moya/libmoya/accel`, `texture`, `light` | 0266 | done |
 | [9](#step-9--the-kernel-compiles-for-hip) | The kernel compiles for HIP | `moya/libmoya/kernel`, `cmake` | 0191, 0265 | done |
-| [10](#step-10--the-hip-device) | The HIP device: memory and launches | `moya/libmoya/device/hip` | 0265, 0266 | open |
+| [10](#step-10--the-hip-device) | The HIP device: memory and launches | `moya/libmoya/device/hip` | 0265, 0266 | done |
 | [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | open |
 | [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | open |
 | [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | open |
@@ -420,7 +420,9 @@ moya loads the result, so that a build and a machine without HIP lose nothing.
   the device's traversal from an `accel::Assembly`, and makes its texture access. It makes the
   work that runs a pass, the hit view and traced rays. Each runs once per pass or per build.
 * **The table of entry points stays inside the CPU device.** `cpu::Module` and its loader keep
-  their behaviour, and the HIP library exports one function that makes its `Device`.
+  their behaviour, and the HIP library exports one function that starts its GPU. Step 10 put
+  `HipDevice` in libmoya, because a library that made the `Device` itself would link a second
+  copy of libmoya to read `geometry::World` and the texture cache.
 * **Host work runs on the CPU's threads** whichever device renders. A GPU render has a
   `CpuDevice` beside it, and host work that runs kernel code reads textures through the CPU's
   cache.
@@ -648,6 +650,24 @@ sampling and the ZSobol sampler for a fixed set of inputs on the GPU gives the C
 
 **Tests:** `DeviceTest.cxx`'s cases run on the HIP device: a launch runs every pixel once, a stop
 between blocks, buffers copied and sized, and one picture on every run.
+
+**Done, on 2026-11-30.** The owner chose where the device lies: in libmoya, with every call into
+HIP in the library.
+
+* **`HipDevice`, `HipWork` and `HipTraversal` are libmoya's**, built whether or not the back end
+  is, and hold no HIP type. `HipDevice::open(host)` gives the device or why there is none.
+* **`moya_hip` is built by MSVC** from `device/hip/Library.cxx`. It exports `moya_hip_module`,
+  whose `start` gives a `hip::Gpu`: allocation, copies, code objects and launches. It loads
+  ROCm's runtime by name, as the suite's own loader did, and that loader is gone.
+* **A launch runs in blocks of 256 by 256 pixels**, each one launch of the kernel, and asks a stop
+  before each. Every entry takes its parameters' address and a `hip::Region`.
+* **The HIP device traces by brute force alone** until step 11, so its `traversal()` and its
+  work's `paths()` throw. It counts nothing.
+* **The suite runs on the device.** Its device cases mirror the CPU's: every pixel once, a stop
+  between blocks, buffers copied, sized and aligned, the same bytes twice and the host's hash, and
+  a triangle traced by brute force. The values case loads its kernel through the device. All 13
+  cases pass on the RX 6600, through the `gfx10-3-generic` code object. The main suite checks
+  that a missing library is named in the failure.
 
 ### Step 11 — Traversal on HIP RT
 

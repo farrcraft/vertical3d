@@ -1,7 +1,7 @@
 # Devices
 
 This page is for anyone changing how moya holds memory or runs kernel code. A device
-is a processor moya renders on: the CPU now, and one kind of GPU for each back end added later.
+is a processor moya renders on: the CPU, or an AMD GPU through HIP.
 The device layer is host code, in `moya/libmoya/device/` and the namespace `v3d::moya::device`.
 [Kernel.md](Kernel.md) covers the kernel code a device runs.
 
@@ -161,15 +161,61 @@ without the option, and a machine without HIP, render on the CPU as before.
   always optimised, in a debug build too. A function a kernel reaches that is not marked
   `MOYA_KERNEL` fails the compile.
 - **The device's kernels are `moya/libmoya/device/hip/Kernels.cxx`**, built by
-  `moya_hip_kernels`. Its entries run the path tracer, the hit view and a list of traced rays,
-  each for the item its thread is given. They trace through `BruteForce` and read textures
-  through `Untextured`.
+  `moya_hip_kernels`. Its entries run the path tracer, the hit view and a list of traced rays.
+  They trace through `BruteForce` and read textures through `Untextured`.
+- **Every entry takes the device's address of its parameters and a `hip::Region`**, the part of
+  the image it runs, and runs one thread for each pixel. `device/hip/Entry.h` gives the thread
+  its `kernel::Item`. A source of kernels includes it, and no C++ target does.
 - **The host side is built by MSVC**, as the rest of the tree is. Only the kernels go through
   ROCm's clang.
-- **The HIP device is a library loaded at run time**, as the CPU's instruction sets are. It loads
-  the code object for the GPU present. A GPU outside the target list has no code object and
-  renders on the CPU.
+- **The HIP device's library is loaded at run time**, as the CPU's instruction sets are, and
+  loads the code object for the GPU present. A GPU outside the target list has no code object and
+  renders on the CPU. [The HIP device](#the-hip-device) says how.
 - **HIP RT is built from source** by an overlay port in `ports/`, against the same ROCm that
   compiles the kernels. HIP RT's bitcode links only with code from its own ROCm's compiler.
 
 Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md)
+
+## The HIP device
+
+`HipDevice` is libmoya's, and is built whether or not the back end is. It holds no HIP type. Every
+call into HIP is made by the HIP library, `moya_hip`, which libmoya loads at run time. A build
+without the back end has no library, and a HIP device never opens there.
+
+- **`HipDevice::open(host)` opens the device on the first GPU**, or gives why it cannot. The
+  library may not load from the running executable's directory, or its table may be missing or
+  of another version. HIP's runtime may not load or may find no GPU, or the GPU may run none of
+  the device's code objects. A caller renders on the CPU then, and logs the reason. `host` is the
+  CPU device that runs host work, and outlives the HIP device.
+- **The library exports one function, `moya_hip_module`**, which gives a `hip::Module`: a version
+  and a function that starts the GPU. The GPU it starts is a `hip::Gpu`, which allocates,
+  copies, loads code objects and launches. libmoya and the library are built by the same
+  compiler, so libmoya uses and deletes the `Gpu` the library made. The table's version is
+  `hip::kModuleVersion`, and a library of another version is refused.
+- **The library loads HIP's runtime by name**, so it links nothing from HIP. It tries the runtime
+  the build was compiled against first, and then the runtime of that name the platform finds,
+  such as one a driver installs.
+- **The device's code objects lie beside the library.** It loads the first of them, in
+  `V3D_MOYA_HIP_TARGETS` order, that the GPU runs. `name()` gives the GPU's name and the target
+  loaded, such as `HIP on AMD Radeon RX 6600, gfx10-3-generic`.
+- **Memory is the GPU's.** A buffer holds the library, so the library is unloaded only after the
+  last buffer and code object are given back. The runtime aligns memory to 256 bytes. A copy
+  that fails on the GPU throws `std::runtime_error` with HIP's reason.
+- **A launch runs in blocks** of 256 by 256 pixels, smaller at the right and bottom edges, one
+  after another, row by row. Each block is one launch of the kernel, which the host waits for.
+  `HipDevice::launch(code, kernel, size, params)` copies the parameters to the GPU once, and
+  runs the kernel over every block. With a stop, it asks before each block starts, and gives
+  whether every pixel ran. An image with no pixels runs nothing.
+- **`load(paths)` loads other code objects**, such as a suite's own kernels, and `kernels()`
+  gives the device's own.
+- **The HIP device traces by brute force alone.** `bruteForce()` traces the triangles a
+  `geometry::World` placed in the GPU's memory. `traversal()` throws `std::logic_error`, and so
+  does its work's `paths()`, since the integrator runs through a hierarchy. Its work runs the
+  hit view and traced rays, and is always ready, since the device opened on a GPU that runs its
+  kernels.
+- **The HIP device counts nothing.** `count()` does nothing, and `counts()` gives nothing.
+- **Each executable that opens a HIP device has the library and code objects beside it.**
+  `v3d_moya_hip_libraries(target)` copies them there on every build.
+
+Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md),
+[ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)

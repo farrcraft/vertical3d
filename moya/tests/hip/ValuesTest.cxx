@@ -3,6 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/hip/Gpu.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
@@ -13,6 +18,7 @@
 #include <random>
 #include <vector>
 
+#include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <glm/geometric.hpp>
@@ -107,19 +113,17 @@ std::vector<Inputs> cases() {
 // the CPU's values. The sequence is integer arithmetic and agrees exactly.
 BOOST_AUTO_TEST_CASE(moya_hip_values_agree_with_the_cpu) {
     const std::vector<Inputs> inputs = cases();
-    const Module module(codeObjects(V3D_MOYA_HIP_VALUES));
-    BOOST_TEST_MESSAGE("code object " << module.path());
+    device::CpuDevice host(1);
+    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    BOOST_TEST_MESSAGE(gpu->name());
+    const boost::shared_ptr<const device::hip::Code> code = gpu->load(codeObjects(V3D_MOYA_HIP_VALUES)).value();
 
-    const Buffer sent(inputs.size() * sizeof(Inputs));
-    const Buffer received(inputs.size() * sizeof(Values));
-    sent.upload(inputs.data());
-    const void * from = sent.address();
-    const void * to = received.address();
-    auto count = static_cast<std::uint32_t>(inputs.size());
-    void * arguments[] = { static_cast<void *>(&from), static_cast<void *>(&to), static_cast<void *>(&count) };
-    module.launch("moya_values", count, arguments);
-    std::vector<Values> gpu(inputs.size());
-    received.download(gpu.data());
+    const boost::shared_ptr<device::Buffer> sent = device::uploaded(*gpu, inputs);
+    const boost::shared_ptr<device::Buffer> received = gpu->allocate(inputs.size() * sizeof(Values));
+    const ValuesParams params { .inputs = device::view<Inputs>(*sent), .values = device::view<Values>(*received) };
+    gpu->launch(*code, "moya_values", glm::uvec2 { static_cast<std::uint32_t>(inputs.size()), 1 }, params);
+    std::vector<Values> computed(inputs.size());
+    gpu->download(*received, computed.data(), computed.size() * sizeof(Values));
 
     std::size_t sampled = 0;
     std::size_t lit = 0;
@@ -127,18 +131,18 @@ BOOST_AUTO_TEST_CASE(moya_hip_values_agree_with_the_cpu) {
         const Values cpu = valuesOf(inputs[i]);
         BOOST_TEST_CONTEXT("case " << i) {
             for (int k = 0; k < kernel::spectrum::kSamples; ++k) {
-                BOOST_TEST(cpu.evaluated[k] == gpu[i].evaluated[k]);
-                BOOST_TEST(close(cpu.drawnValue[k], gpu[i].drawnValue[k]), cpu.drawnValue[k] << " against " << gpu[i].drawnValue[k]);
+                BOOST_TEST(cpu.evaluated[k] == computed[i].evaluated[k]);
+                BOOST_TEST(close(cpu.drawnValue[k], computed[i].drawnValue[k]), cpu.drawnValue[k] << " against " << computed[i].drawnValue[k]);
             }
-            BOOST_TEST(cpu.density == gpu[i].density);
-            BOOST_TEST(close(cpu.drawnDensity, gpu[i].drawnDensity), cpu.drawnDensity << " against " << gpu[i].drawnDensity);
-            BOOST_TEST(close(cpu.drawn, gpu[i].drawn));
-            BOOST_TEST(close(cpu.lit, gpu[i].lit));
-            BOOST_TEST(close(cpu.towards, gpu[i].towards));
-            BOOST_TEST(close(cpu.litDensity, gpu[i].litDensity), cpu.litDensity << " against " << gpu[i].litDensity);
-            BOOST_TEST(close(cpu.pointDensity, gpu[i].pointDensity), cpu.pointDensity << " against " << gpu[i].pointDensity);
-            BOOST_TEST(cpu.sobol.x == gpu[i].sobol.x);
-            BOOST_TEST(cpu.sobol.y == gpu[i].sobol.y);
+            BOOST_TEST(cpu.density == computed[i].density);
+            BOOST_TEST(close(cpu.drawnDensity, computed[i].drawnDensity), cpu.drawnDensity << " against " << computed[i].drawnDensity);
+            BOOST_TEST(close(cpu.drawn, computed[i].drawn));
+            BOOST_TEST(close(cpu.lit, computed[i].lit));
+            BOOST_TEST(close(cpu.towards, computed[i].towards));
+            BOOST_TEST(close(cpu.litDensity, computed[i].litDensity), cpu.litDensity << " against " << computed[i].litDensity);
+            BOOST_TEST(close(cpu.pointDensity, computed[i].pointDensity), cpu.pointDensity << " against " << computed[i].pointDensity);
+            BOOST_TEST(cpu.sobol.x == computed[i].sobol.x);
+            BOOST_TEST(cpu.sobol.y == computed[i].sobol.y);
         }
         sampled += cpu.drawnDensity > 0.0F ? 1 : 0;
         lit += cpu.litDensity > 0.0F ? 1 : 0;

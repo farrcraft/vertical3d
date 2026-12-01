@@ -8,6 +8,7 @@
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/HipDevice.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/geometry/Geometry.h>
@@ -28,9 +29,11 @@
 #include <functional>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
@@ -342,6 +345,16 @@ BOOST_AUTO_TEST_CASE(moya_device_the_cpu_integrates_only_through_the_hierarchy_t
         boost::make_shared<v3d::log::Logger>());
     BOOST_CHECK_THROW(device.work()->paths(glm::uvec2 { 1, 1 }, v3d::moya::kernel::integrate::PathInputs {}, bruteForce.traversal(), textures, {}),
         std::logic_error);
+}
+
+// a HIP device whose library is missing is not opened, and the failure names the file, so the CPU
+// renders and the log says why
+BOOST_AUTO_TEST_CASE(moya_device_a_hip_device_without_its_library_says_why_test) {
+    CpuDevice cpu;
+    const boost::filesystem::path missing = boost::filesystem::path("no such directory") / "moya_hip.dll";
+    const auto device = v3d::moya::device::HipDevice::open(cpu, missing);
+    BOOST_REQUIRE(!device.has_value());
+    BOOST_TEST(device.error().reason.find(missing.string()) != std::string::npos, device.error().reason);
 }
 
 };  // namespace

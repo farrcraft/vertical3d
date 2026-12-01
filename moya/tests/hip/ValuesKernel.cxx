@@ -4,18 +4,20 @@
  */
 
 // The kernel the values case launches, compiled by ROCm's clang as HIP and never by the host's
-// compiler. Each thread computes the values of one case.
+// compiler. Each item computes the values of the case its x names.
 
 #include <hip/hip_runtime.h>
 
-#include <cstdint>
+#include <moya/libmoya/device/hip/Entry.h>
+#include <moya/libmoya/device/hip/Region.h>
+#include <moya/libmoya/kernel/Launch.h>
 
 #include "Values.h"
 
-/** The values of each of count cases. **/
-extern "C" __global__ void moya_values(const v3d::moya::tracing::hip::Inputs * inputs, v3d::moya::tracing::hip::Values * values, std::uint32_t count) {
-    const std::uint32_t at = (blockIdx.x * blockDim.x) + threadIdx.x;
-    if (at < count) {
-        values[at] = v3d::moya::tracing::hip::valuesOf(inputs[at]);
+/** The values of each case. **/
+extern "C" __global__ void moya_values(const v3d::moya::tracing::hip::ValuesParams * params, v3d::moya::device::hip::Region region) {
+    v3d::moya::kernel::Item at;
+    if (v3d::moya::device::hip::item(region, at)) {
+        params->values[at.x] = v3d::moya::tracing::hip::valuesOf(params->inputs[at.x]);
     }
 }

@@ -1,0 +1,70 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/type/Failure.h>
+#include <moya/libmoya/device/hip/Code.h>
+#include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/hip/Region.h>
+#include <moya/libmoya/device/hip/internal/Runtime.h>
+
+#include <cstddef>
+#include <expected>
+#include <string>
+#include <vector>
+
+#include <boost/filesystem/path.hpp>
+
+namespace v3d::moya::device::hip::internal {
+
+/** The first GPU, through a runtime that loaded and found it. **/
+class RuntimeGpu final : public Gpu {
+ public:
+    /** The side of a block of threads a launch runs, which makes a block of 64 threads. **/
+    static constexpr unsigned int kSide = 8;
+
+    /** The longest name of a GPU read from the runtime. **/
+    static constexpr int kName = 256;
+
+    /**
+     * Starts HIP on the first GPU, and loads the device's kernels from the code objects beside this
+     * library, as Module::start says.
+     **/
+    static std::expected<Gpu *, v3d::type::Failure> start();
+
+    RuntimeGpu(const Runtime & runtime, std::string name, Code * kernels);
+    RuntimeGpu(const RuntimeGpu &) = delete;
+    RuntimeGpu & operator=(const RuntimeGpu &) = delete;
+    RuntimeGpu(RuntimeGpu &&) = delete;
+    RuntimeGpu & operator=(RuntimeGpu &&) = delete;
+    ~RuntimeGpu() override;
+
+    std::string name() const override;
+    [[nodiscard]] std::expected<void *, v3d::type::Failure> allocate(std::size_t bytes) override;
+    void release(void * address) noexcept override;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> upload(void * to, const void * from, std::size_t bytes) override;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> download(void * to, const void * from, std::size_t bytes) override;
+    [[nodiscard]] std::expected<Code *, v3d::type::Failure> load(const std::vector<std::string> & paths) override;
+    void unload(Code * code) noexcept override;
+    const Code & kernels() const override;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> launch(const Code & code, const char * kernel, const void * params, Region region) override;
+
+ private:
+    /** Loads the first code object of a list that the GPU runs. **/
+    static std::expected<Code *, v3d::type::Failure> loadFirst(const Runtime & runtime, const std::vector<std::string> & paths);
+
+    /** This library's file. **/
+    static boost::filesystem::path self();
+
+    /** The entries of a list joined by bars. **/
+    static std::vector<std::string> split(const std::string & joined);
+
+    const Runtime & runtime_;
+    std::string name_;
+    Code * kernels_;
+};
+
+};  // namespace v3d::moya::device::hip::internal

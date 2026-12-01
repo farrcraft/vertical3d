@@ -81,15 +81,19 @@ threads do not meet.
 - **The build mirrors `moya/tests/data/` beside the suite.** An edited, added or deleted
   `.rib`, `.mtlx` or `.exr` is copied or removed at the next build of `v3dtest_moya`. The cases
   that read every scene in the directory then see the tree's scenes and no others.
-- **The `moya_hip` suite runs kernel code on an AMD GPU**, and is built only with
-  `V3D_MOYA_HIP` on. It loads ROCm's HIP runtime from `V3D_HIP_PATH` at run time and links
-  nothing from HIP. Its `main` checks for a device before any case runs. Where the runtime does
-  not load or finds no device, it prints why and exits with 77, which ctest reports as skipped.
-  Each kernel it launches is compiled for every GPU target, and a case runs the first code object
-  the device accepts. Its values case runs BSDF evaluation and sampling, light sampling and the
-  ZSobol sequence on the GPU for fixed inputs, and holds them to the CPU's. A BSDF's value and
-  density and the sequence agree exactly. A draw agrees within the rounding of the device's sines
-  and logarithms.
+- **The `moya_hip` suite runs kernel code on an AMD GPU** through the HIP device, and is built
+  only with `V3D_MOYA_HIP` on. The HIP library and the device's code objects are copied beside
+  it. Its `main` opens a HIP device before any case runs. Where none opens, because the runtime
+  does not load, finds no GPU or the GPU runs none of the code objects, it prints why and exits
+  with 77, which ctest reports as skipped. Each kernel a case launches is compiled for every GPU
+  target, and the device loads the first code object the GPU runs.
+  - **The device cases** check what the CPU's device cases check. A launch runs every pixel once,
+    and a stop is asked between blocks. Buffers are copied, sized and aligned. Every run gives the
+    same bytes, and rays traced by brute force meet what they meet on the CPU.
+  - **The values case** runs BSDF evaluation and sampling, light sampling and the ZSobol sequence
+    on the GPU for fixed inputs, and holds them to the CPU's. A BSDF's value and density and the
+    sequence agree exactly. A draw agrees within the rounding of the device's sines and
+    logarithms.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

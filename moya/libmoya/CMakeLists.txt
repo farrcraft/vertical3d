@@ -4,10 +4,9 @@ add_subdirectory("kernel")
 # What the CPU's libraries share with libmoya, and the libraries themselves, a target each.
 add_subdirectory("device/cpu")
 
-# The HIP device's kernels, compiled for each GPU target, when the HIP back end is on.
-if(V3D_MOYA_HIP)
-	add_subdirectory("device/hip")
-endif()
+# What the HIP library shares with libmoya, a target of headers alone. With the HIP back end on, the
+# library itself and the device's kernels, compiled for each GPU target.
+add_subdirectory("device/hip")
 
 # The RGB-to-spectrum table, which moya_rgbtable fits when the tool or the kernel's colour code
 # changes. The output is generated, so it is not linted: clang-tidy and /analyze would spend
@@ -95,7 +94,12 @@ add_library("v3dlib_moya"
 	"device/CpuTraversal.h" "device/CpuTraversal.cxx"
 	"device/CpuWork.h" "device/CpuWork.cxx"
 	"device/Device.h"
+	"device/HipDevice.h" "device/HipDevice.cxx"
+	"device/HipLibrary.h" "device/HipLibrary.cxx"
+	"device/HipTraversal.h"
+	"device/HipWork.h" "device/HipWork.cxx"
 	"device/internal/Arena.h"
+	"device/internal/HipBuffer.h"
 	"device/internal/HostBuffer.h"
 	"device/Traversal.h"
 	"device/Work.h"
@@ -315,7 +319,7 @@ endif()
 # OpenVDB, and converts its grids through NanoVDB's tools, which build from OpenVDB's grids only
 # when they are told to.
 # OpenSubdiv is linked static on every platform, as vcpkg builds it on Windows.
-target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
+target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
 target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image Imath::Imath OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 set_source_files_properties("volume/Grid.cxx" PROPERTIES COMPILE_DEFINITIONS NANOVDB_USE_OPENVDB)
 

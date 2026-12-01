@@ -1,6 +1,18 @@
-# The HIP back end's kernels, compiled ahead of time by ROCm's clang into one code object for each
-# GPU target. The rest of the tree is built by MSVC, and nothing here is a C++ target: each code
-# object is the output of a custom command.
+# What the HIP library shares with libmoya: the GPU it gives, its table, and the region a kernel
+# runs over. Headers alone, built whether or not the back end is, since libmoya's HIP device is.
+add_library("v3dlib_moya_hip" INTERFACE "Gpu.h" "Module.h" "Region.h")
+target_include_directories("v3dlib_moya_hip" INTERFACE "${V3D_ROOT}")
+
+# INTERFACE: the GPU's calls return a Failure.
+target_link_libraries("v3dlib_moya_hip" INTERFACE v3dlib_type)
+
+if(NOT V3D_MOYA_HIP)
+	return()
+endif()
+
+# The HIP back end. ROCm's clang compiles its kernels ahead of time, into one code object for each
+# GPU target, each the output of a custom command. MSVC builds the library that runs them, as it
+# builds the rest of the tree.
 
 set(V3D_HIP_PATH "$ENV{HIP_PATH}" CACHE PATH "The ROCm whose clang compiles moya's HIP kernels")
 set(V3D_MOYA_HIP_TARGETS "gfx10-3-generic;gfx11-generic;gfx12-generic" CACHE STRING "The GPU targets moya's HIP kernels are compiled for")
@@ -13,7 +25,7 @@ if(NOT V3D_HIP_CLANG OR NOT V3D_HIP_DEVICE_LIBRARIES)
 	message(FATAL_ERROR "V3D_MOYA_HIP needs ROCm's clang and device libraries, which are not under V3D_HIP_PATH (${V3D_HIP_PATH})")
 endif()
 
-# ROCm's HIP runtime, which the GPU suite loads to run kernels with.
+# ROCm's HIP runtime, which the HIP library loads to run kernels with.
 find_file(V3D_HIP_RUNTIME NAMES amdhip64_7.dll libamdhip64.so PATHS "${V3D_HIP_PATH}/bin" "${V3D_HIP_PATH}/lib" NO_DEFAULT_PATH)
 
 # A kernel's rules on the device are the kernel target's on the CPU: its standard, no exceptions,
@@ -76,3 +88,43 @@ endfunction()
 # The HIP device's kernels: every kernel function a device launches.
 v3d_moya_hip_kernels(moya_hip "${CMAKE_CURRENT_SOURCE_DIR}/Kernels.cxx" kernels)
 add_custom_target(moya_hip_kernels ALL DEPENDS ${kernels})
+set(V3D_MOYA_HIP_CODE_OBJECTS "${kernels}" CACHE INTERNAL "The HIP device's code objects, one for each GPU target")
+
+# The HIP library, which libmoya loads at run time from the running executable's directory. It is
+# built by the host's compiler, reads HIP's headers alone, and loads ROCm's runtime by name, so it
+# links nothing from HIP. It loads the first of the device's code objects beside it that the GPU
+# runs. Its symbols are hidden but for the table it exports.
+if(NOT V3D_HIP_RUNTIME)
+	message(FATAL_ERROR "V3D_MOYA_HIP needs ROCm's HIP runtime, which is not under V3D_HIP_PATH (${V3D_HIP_PATH})")
+endif()
+set(names "")
+foreach(kernel IN LISTS kernels)
+	get_filename_component(name "${kernel}" NAME)
+	list(APPEND names "${name}")
+endforeach()
+string(REPLACE ";" "|" names "${names}")
+add_library(moya_hip SHARED
+	"Library.cxx"
+	"Code.h"
+	"internal/Runtime.h" "internal/Runtime.cxx"
+	"internal/RuntimeGpu.h" "internal/RuntimeGpu.cxx")
+set_target_properties(moya_hip PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+target_compile_definitions(moya_hip PRIVATE __HIP_PLATFORM_AMD__ V3D_MOYA_HIP_RUNTIME="${V3D_HIP_RUNTIME}" V3D_MOYA_HIP_CODE_OBJECTS="${names}")
+target_include_directories(moya_hip SYSTEM PRIVATE "${V3D_HIP_PATH}/include")
+target_link_libraries(moya_hip PRIVATE v3dlib_moya_hip v3dlib_type Boost::filesystem ${CMAKE_DL_LIBS})
+add_dependencies(moya_hip moya_hip_kernels)
+
+# Builds the HIP library and the device's code objects before an executable that loads them, and
+# copies them beside it. The copy is a target of its own that runs on every build, so a library or
+# code object that changed is copied even when the executable is not linked again.
+#
+# @param target the executable
+function(v3d_moya_hip_libraries target)
+	set(copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_hip>" "$<TARGET_FILE_DIR:${target}>")
+	foreach(kernel IN LISTS V3D_MOYA_HIP_CODE_OBJECTS)
+		list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "${kernel}" "$<TARGET_FILE_DIR:${target}>")
+	endforeach()
+	add_custom_target("${target}_hip_libraries" ${copies} VERBATIM)
+	add_dependencies("${target}_hip_libraries" moya_hip moya_hip_kernels)
+	add_dependencies(${target} "${target}_hip_libraries")
+endfunction()

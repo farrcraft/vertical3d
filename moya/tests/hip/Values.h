@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
@@ -61,6 +62,12 @@ struct Values {
     float litDensity { 0.0F };
     float pointDensity { 0.0F };
     glm::vec2 sobol { 0.0F };
+};
+
+/** What the values kernel reads and writes: the cases, and the values of each, one per item. **/
+struct ValuesParams {
+    kernel::Array<Inputs> inputs;
+    kernel::Array<Values> values;
 };
 
 /** A BSDF of a diffuse, a rough conductor and a rough dielectric closure, about a normal. **/
