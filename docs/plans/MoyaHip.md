@@ -684,6 +684,10 @@ agrees with `BruteForce`. The hit view of each test scene is compared with the C
 `decompose()`'s cases hold a sheared key to its matrix and its parts to upper triangular form.
 Every committed reference render gives the same bytes, unless its motion holds shear.
 
+**The decomposition landed on 2026-11-30.** `geometry::decompose()` is Gram-Schmidt on the linear
+part's columns, with the third axis completing a rotation, so a mirror is the scale's last diagonal
+element. No committed reference render holds sheared motion, and each gave the same bytes.
+
 ### Step 12 — Textures on the device
 
 * **The HIP device's texture access gives a texel**, as `kernel::texture::Texels` names, from

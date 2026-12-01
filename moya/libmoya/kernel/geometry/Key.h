@@ -12,9 +12,9 @@
 namespace v3d::moya::kernel::geometry {
 
 /**
- * One sample of a transformation, decomposed into a translation, a rotation and a symmetric
- * scale, which holds any shear. The transformation is the translation, then the rotation, then the
- * scale, applied to a point from the right.
+ * One sample of a transformation, decomposed into a translation, a rotation and an upper
+ * triangular scale, which holds any shear. The transformation is the translation, then the
+ * rotation, then the scale, applied to a point from the right.
  **/
 struct Key {
     float time { 0.0F };

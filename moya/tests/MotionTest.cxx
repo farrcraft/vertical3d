@@ -36,6 +36,8 @@
 
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
@@ -119,6 +121,51 @@ BOOST_AUTO_TEST_CASE(moya_motion_a_decomposed_transformation_composes_back_test)
             error = std::max(error, glm::length(back[column] - transform[column]));
         }
         BOOST_TEST(error < 1.0e-4F, "trial " << trial);
+        const kernel::geometry::Key key = geometry::decompose(transform, 0.0F);
+        BOOST_TEST(key.scale[0][1] == 0.0F, "trial " << trial);
+        BOOST_TEST(key.scale[0][2] == 0.0F, "trial " << trial);
+        BOOST_TEST(key.scale[1][2] == 0.0F, "trial " << trial);
+        BOOST_TEST((key.scale[2][2] < 0.0F) == (trial % 5 == 0), "trial " << trial);
+    }
+}
+
+// a rotation applied after an upper triangular scale and shear decomposes back into that rotation
+// and that scale, so a sheared key keeps the parts a GPU's frame holds
+BOOST_AUTO_TEST_CASE(moya_motion_a_sheared_transformation_keeps_its_rotation_and_triangular_scale_test) {
+    std::uint32_t seed = 5;
+    for (int trial = 0; trial < 50; ++trial) {
+        const glm::quat rotation = glm::angleAxis(next(seed) * 6.0F, glm::normalize(glm::vec3 { next(seed), next(seed), next(seed) } + 0.1F));
+        glm::mat3 scale { 0.5F + next(seed), 0.0F, 0.0F, next(seed) - 0.5F, 0.5F + next(seed), 0.0F, next(seed) - 0.5F, next(seed) - 0.5F,
+            0.5F + next(seed) };
+        if (trial % 4 == 0) {
+            scale[2][2] = -scale[2][2];
+        }
+        glm::mat4 transform(glm::mat3_cast(rotation) * scale);
+        transform[3] = glm::vec4 { next(seed), next(seed), next(seed), 1.0F };
+        const kernel::geometry::Key key = geometry::decompose(transform, 0.0F);
+        BOOST_TEST(std::fabs(std::fabs(glm::dot(key.rotation, rotation)) - 1.0F) < 1.0e-5F, "trial " << trial);
+        float error = 0.0F;
+        for (int column = 0; column < 3; ++column) {
+            error = std::max(error, glm::length(key.scale[column] - scale[column]));
+        }
+        BOOST_TEST(error < 1.0e-5F, "trial " << trial);
+    }
+}
+
+// a transformation that flattens space, whose first or second column has no length, still composes
+// back, through a rotation that is a rotation
+BOOST_AUTO_TEST_CASE(moya_motion_a_flattening_transformation_composes_back_test) {
+    for (int zeroed = 0; zeroed < 3; ++zeroed) {
+        glm::mat4 transform = moved(1.0F, 2.0F, 3.0F) * turned(30.0F) * glm::scale(glm::mat4(1.0F), glm::vec3 { 2.0F, 3.0F, 4.0F });
+        transform[zeroed] = glm::vec4 { 0.0F };
+        const kernel::geometry::Key key = geometry::decompose(transform, 0.0F);
+        BOOST_TEST(std::fabs(glm::length(key.rotation) - 1.0F) < 1.0e-6F, "column " << zeroed);
+        const glm::mat4 back = kernel::geometry::compose(key);
+        float error = 0.0F;
+        for (int column = 0; column < 4; ++column) {
+            error = std::max(error, glm::length(back[column] - transform[column]));
+        }
+        BOOST_TEST(error < 1.0e-5F, "column " << zeroed);
     }
 }
 
