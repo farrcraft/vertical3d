@@ -44,6 +44,7 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | freetype | |
 | glm | |
 | harfbuzz | `v3dlib_font` shapes text through it, over the faces FreeType holds open. **It must have its `freetype` feature**, which builds the integration with FreeType. It is the `harfbuzz::harfbuzz` target of the `harfbuzz` config package, linked PRIVATE because no public header includes it |
+| hiprt | AMD's HIP RT, in the `hip` feature, which `V3D_MOYA_HIP` asks for. moya's HIP device traverses scenes through it. It comes from the tree's [overlay port](#the-hip-rt-overlay-port), which builds the host library alone. It is the `hiprt::hiprt` target of the `hiprt` config package, linked PRIVATE by the HIP library |
 | imath | Imath, in the `moya` feature. OpenEXR's `half` type and its vectors come from it, and OpenEXR and OpenColorIO both depend on it. It is the `Imath::Imath` target |
 | icu | `v3dlib_font` finds grapheme clusters, words and line breaks through it. It comes from the tree's [overlay port](#the-icu-overlay-port), not vcpkg's own. It is the `ICU::uc` and `ICU::data` targets of `find_package(ICU COMPONENTS uc data)`, linked PRIVATE because no public header includes it |
 | libjpeg-turbo | |
@@ -144,6 +145,35 @@ need none. moya reads grids through NanoVDB's headers on every device, and build
   over `ports/openvdb/`, and set the new version and hash in the portfile. Keep the edit for a
   static library. Change the Flatpak's
   module to the same archive. Drop the port once vcpkg's builds NanoVDB without CUDA.
+
+### The HIP RT overlay port
+
+vcpkg's registry holds no port for HIP RT. [ports/hiprt/](../../ports/hiprt/) builds it from the
+commit of its release tag.
+
+- **The port builds the host library alone.** It reaches the GPU through Orochi, which loads HIP's
+  runtime while running, so it needs no ROCm to build. It is built to load its kernels from
+  code objects beside it, never to compile them while running.
+- **moya's HIP build compiles HIP RT's device code**, from the sources the port installs, with the
+  ROCm that compiles moya's kernels. HIP RT's bitcode links only with code from the same
+  compiler, so one ROCm for both is a property of the build. It compiles three things, as HIP
+  RT's own scripts do, with fast math as they have it:
+  - HIP RT's device code, as bitcode for each target, which moya's kernels link with.
+  - The kernels that build HIP RT's hierarchies, as one code object for every target.
+  - Orochi's sort, which those builders use, as one code object for every target.
+- **The builders and the sort are loaded by name, from beside HIP RT's library**, and
+  `v3d_moya_hip_libraries` copies all three beside an executable. The builders' file name holds a
+  HIP version, which a port built without ROCm gives as `HIP_SDK_NOT_FOUND`. moya's build reads
+  the name from the installed `hiprt.h`.
+- **The package is in the manifest's `hip` feature**, which the top-level CMakeLists.txt asks
+  for when `V3D_MOYA_HIP` is on. A build that borrows another's install with
+  `VCPKG_MANIFEST_INSTALL` off installs the port into a root of its own and names it with
+  `-Dhiprt_DIR=<root>/x64-windows/share/hiprt`.
+- To update it, change the port's `version`, the commit and the archive's hash. Compare HIP RT's
+  `scripts/bitcodes/compile.py` with the commands in `moya/libmoya/device/hip/CMakeLists.txt`,
+  which repeat it.
+
+Background: [ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md)
 
 ### The OIDN and ISPC overlay ports
 

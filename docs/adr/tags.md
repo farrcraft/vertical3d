@@ -134,6 +134,7 @@ reported, so the table lists only tags in use.
 | [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
 | [0265](offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md) | Offline: HIP kernels are compiled ahead of time |
 | [0266](offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md) | Offline: each device brings its traversal, textures and schedule |
+| [0271](offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md) | Offline: moya's build compiles HIP RT's device code |
 
 ### camera
 
@@ -472,6 +473,7 @@ reported, so the table lists only tags in use.
 | [0268](offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md) | Offline: a GPU runs a sample again when a tile is missing |
 | [0269](offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md) | Offline: HIP RT bounds a deforming primitive per time segment |
 | [0270](offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md) | Offline: a transformation decomposes into rotation and triangular scale |
+| [0271](offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md) | Offline: moya's build compiles HIP RT's device code |
 
 ### particles
 

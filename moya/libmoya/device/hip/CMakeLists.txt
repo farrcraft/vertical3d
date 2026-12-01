@@ -55,9 +55,79 @@ if(NOT probed EQUAL 0)
 		"A ROCm whose clang is as new as the standard library asks is needed.\n${said}")
 endif()
 
+# HIP RT, from its port: the host library the HIP library links, and the sources of its device
+# code. ROCm's clang compiles that code here, as it compiles moya's kernels, since HIP RT's bitcode
+# links only with code from the same compiler.
+find_package(hiprt CONFIG REQUIRED)
+# an executable in another directory copies the library beside itself
+set_target_properties(hiprt::hiprt PROPERTIES IMPORTED_GLOBAL TRUE)
+
+# HIP RT's own code is compiled with fast math, as its project compiles it. Its builders' kernels
+# and Orochi's sort are each one code object for every target. HIP RT's library loads them from
+# beside itself, by the names hiprt.h gives.
+set(V3D_MOYA_HIPRT_FLAGS -x hip --cuda-device-only -std=c++17 -O3 -ffast-math -fno-exceptions -fno-rtti -D_HAS_STATIC_RTTI=0
+	-D_HAS_EXCEPTIONS=0 -DHIPRT_BITCODE_LINKING "--rocm-path=${V3D_HIP_PATH}" "--rocm-device-lib-path=${V3D_HIP_DEVICE_LIBRARIES}"
+	"-I${hiprt_DEVICE_SOURCES}" "-I${hiprt_DEVICE_SOURCES}/contrib/Orochi")
+if(WIN32)
+	list(APPEND V3D_MOYA_HIPRT_FLAGS -DHIPCC_OS_WINDOWS)
+else()
+	list(APPEND V3D_MOYA_HIPRT_FLAGS -DHIPCC_OS_LINUX)
+endif()
+set(V3D_MOYA_HIPRT_FLAGS "${V3D_MOYA_HIPRT_FLAGS}" CACHE INTERNAL "What ROCm's clang compiles HIP RT's device code with")
+
+file(STRINGS "${hiprt_DEVICE_SOURCES}/hiprt/hiprt.h" versions REGEX "^#define (HIPRT|HIP)_VERSION_STR ")
+set(hiprt_version "")
+set(hip_version "")
+foreach(line IN LISTS versions)
+	if(line MATCHES "^#define HIPRT_VERSION_STR \"([^\"]*)\"")
+		set(hiprt_version "${CMAKE_MATCH_1}")
+	elseif(line MATCHES "^#define HIP_VERSION_STR \"([^\"]*)\"")
+		set(hip_version "${CMAKE_MATCH_1}")
+	endif()
+endforeach()
+if(hiprt_version STREQUAL "" OR hip_version STREQUAL "")
+	message(FATAL_ERROR "HIP RT's header at ${hiprt_DEVICE_SOURCES}/hiprt/hiprt.h does not name its kernels' files")
+endif()
+set(offloads "")
+foreach(target IN LISTS V3D_MOYA_HIP_TARGETS)
+	list(APPEND offloads "--offload-arch=${target}")
+endforeach()
+set(builders "${CMAKE_CURRENT_BINARY_DIR}/hiprt${hiprt_version}_${hip_version}_amd.hipfb")
+add_custom_command(OUTPUT "${builders}"
+	COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} ${offloads} -mllvm -amdgpu-early-inline-all=false -mllvm -amdgpu-function-calls=true
+		-o "${builders}" "${hiprt_DEVICE_SOURCES}/hiprt/impl/hiprt_kernels.h"
+	COMMENT "Compiling HIP RT's builders for the HIP targets"
+	COMMAND_EXPAND_LISTS
+	VERBATIM)
+set(sorts "${CMAKE_CURRENT_BINARY_DIR}/oro_compiled_kernels.hipfb")
+add_custom_command(OUTPUT "${sorts}"
+	COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} ${offloads} -include hip/hip_runtime.h
+		-o "${sorts}" "${hiprt_DEVICE_SOURCES}/contrib/Orochi/ParallelPrimitives/RadixSortKernels.h"
+	COMMENT "Compiling Orochi's sort for the HIP targets"
+	COMMAND_EXPAND_LISTS
+	VERBATIM)
+add_custom_target(moya_hiprt_kernels ALL DEPENDS "${builders}" "${sorts}")
+set(V3D_MOYA_HIPRT_KERNELS "${builders};${sorts}" CACHE INTERNAL "HIP RT's builders and Orochi's sort, which HIP RT loads from beside itself")
+
+# HIP RT's device code for each target, as bitcode a source that traces through it links with.
+foreach(target IN LISTS V3D_MOYA_HIP_TARGETS)
+	set(library "${CMAKE_CURRENT_BINARY_DIR}/hiprt_${target}.bc")
+	add_custom_command(OUTPUT "${library}"
+		COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} "--offload-arch=${target}" -fgpu-rdc -c --gpu-bundle-output -emit-llvm
+			-o "${library}" "${hiprt_DEVICE_SOURCES}/hiprt/impl/hiprt_kernels_bitcode.h"
+		COMMENT "Compiling HIP RT's device code for ${target}"
+		COMMAND_EXPAND_LISTS
+		VERBATIM)
+	set("V3D_MOYA_HIPRT_${target}" "${library}" CACHE INTERNAL "HIP RT's device code for ${target}, as bitcode")
+endforeach()
+
 # Compiles a source of HIP kernels into one code object for each target in V3D_MOYA_HIP_TARGETS,
 # named <name>_<target>.hsaco in the current binary directory. A function a kernel reaches that is
 # not marked MOYA_KERNEL fails the compile.
+#
+# A source that traces through HIP RT names HIPRT. It is compiled to bitcode and linked with HIP
+# RT's bitcode for the same target, and defines HIP RT's custom functions. Each side's bitcode
+# carries its own rule on contraction, so moya's kernels keep theirs and HIP RT keeps its fast math.
 #
 # glm and NanoVDB are system headers, read from their targets when the build is generated, since
 # glm's target is an alias. A compile for the device alone makes no dependency file from -MD, so
@@ -66,19 +136,42 @@ endif()
 # @param name the code objects' name
 # @param source the source, compiled as HIP
 # @param variable the variable set to the code objects' paths
+# @param HIPRT the source traces through HIP RT
 function(v3d_moya_hip_kernels name source variable)
+	cmake_parse_arguments(PARSE_ARGV 3 arg "HIPRT" "" "")
 	set(includes "$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:glm::glm,INTERFACE_INCLUDE_DIRECTORIES>;$<TARGET_PROPERTY:OpenVDB::nanovdb,INTERFACE_INCLUDE_DIRECTORIES>>")
 	set(includes "-isystem$<JOIN:${includes},;-isystem>")
 	set(outputs "")
 	foreach(target IN LISTS V3D_MOYA_HIP_TARGETS)
 		set(output "${CMAKE_CURRENT_BINARY_DIR}/${name}_${target}.hsaco")
-		add_custom_command(OUTPUT "${output}"
-			COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIP_FLAGS} "--offload-arch=${target}" "${includes}"
-				-Xclang -dependency-file -Xclang "${output}.d" -Xclang -MT -Xclang "${output}" -o "${output}" "${source}"
+		if(NOT arg_HIPRT)
+			add_custom_command(OUTPUT "${output}"
+				COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIP_FLAGS} "--offload-arch=${target}" "${includes}"
+					-Xclang -dependency-file -Xclang "${output}.d" -Xclang -MT -Xclang "${output}" -o "${output}" "${source}"
+				DEPENDS "${source}"
+				DEPFILE "${output}.d"
+				COMMENT "Compiling ${name}'s HIP kernels for ${target}"
+				COMMAND_EXPAND_LISTS
+				VERBATIM)
+			list(APPEND outputs "${output}")
+			continue()
+		endif()
+		set(bitcode "${CMAKE_CURRENT_BINARY_DIR}/${name}_${target}.bc")
+		add_custom_command(OUTPUT "${bitcode}"
+			COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIP_FLAGS} "--offload-arch=${target}" "${includes}" "-isystem${hiprt_DEVICE_SOURCES}"
+				-DHIPRT_BITCODE_LINKING -fgpu-rdc -c --gpu-bundle-output -emit-llvm
+				-Xclang -dependency-file -Xclang "${bitcode}.d" -Xclang -MT -Xclang "${bitcode}" -o "${bitcode}" "${source}"
 			DEPENDS "${source}"
-			DEPFILE "${output}.d"
+			DEPFILE "${bitcode}.d"
 			COMMENT "Compiling ${name}'s HIP kernels for ${target}"
 			COMMAND_EXPAND_LISTS
+			VERBATIM)
+		add_custom_command(OUTPUT "${output}"
+			COMMAND "${V3D_HIP_CLANG}" -fgpu-rdc --hip-link --cuda-device-only -O3 "--offload-arch=${target}"
+				"--rocm-path=${V3D_HIP_PATH}" "--rocm-device-lib-path=${V3D_HIP_DEVICE_LIBRARIES}" -o "${output}" "${bitcode}"
+				"${V3D_MOYA_HIPRT_${target}}"
+			DEPENDS "${bitcode}" "${V3D_MOYA_HIPRT_${target}}"
+			COMMENT "Linking ${name}'s HIP kernels with HIP RT for ${target}"
 			VERBATIM)
 		list(APPEND outputs "${output}")
 	endforeach()
@@ -86,14 +179,15 @@ function(v3d_moya_hip_kernels name source variable)
 endfunction()
 
 # The HIP device's kernels: every kernel function a device launches.
-v3d_moya_hip_kernels(moya_hip "${CMAKE_CURRENT_SOURCE_DIR}/Kernels.cxx" kernels)
+v3d_moya_hip_kernels(moya_hip "${CMAKE_CURRENT_SOURCE_DIR}/Kernels.cxx" kernels HIPRT)
 add_custom_target(moya_hip_kernels ALL DEPENDS ${kernels})
 set(V3D_MOYA_HIP_CODE_OBJECTS "${kernels}" CACHE INTERNAL "The HIP device's code objects, one for each GPU target")
 
 # The HIP library, which libmoya loads at run time from the running executable's directory. It is
 # built by the host's compiler, reads HIP's headers alone, and loads ROCm's runtime by name, so it
-# links nothing from HIP. It loads the first of the device's code objects beside it that the GPU
-# runs. Its symbols are hidden but for the table it exports.
+# links nothing from HIP. It links HIP RT's library, which loads HIP's runtime itself. It loads the
+# first of the device's code objects beside it that the GPU runs. Its symbols are hidden but for
+# the table it exports.
 if(NOT V3D_HIP_RUNTIME)
 	message(FATAL_ERROR "V3D_MOYA_HIP needs ROCm's HIP runtime, which is not under V3D_HIP_PATH (${V3D_HIP_PATH})")
 endif()
@@ -111,20 +205,21 @@ add_library(moya_hip SHARED
 set_target_properties(moya_hip PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 target_compile_definitions(moya_hip PRIVATE __HIP_PLATFORM_AMD__ V3D_MOYA_HIP_RUNTIME="${V3D_HIP_RUNTIME}" V3D_MOYA_HIP_CODE_OBJECTS="${names}")
 target_include_directories(moya_hip SYSTEM PRIVATE "${V3D_HIP_PATH}/include")
-target_link_libraries(moya_hip PRIVATE v3dlib_moya_hip v3dlib_type Boost::filesystem ${CMAKE_DL_LIBS})
-add_dependencies(moya_hip moya_hip_kernels)
+target_link_libraries(moya_hip PRIVATE v3dlib_moya_hip v3dlib_type Boost::filesystem hiprt::hiprt ${CMAKE_DL_LIBS})
+add_dependencies(moya_hip moya_hip_kernels moya_hiprt_kernels)
 
 # Builds the HIP library and the device's code objects before an executable that loads them, and
-# copies them beside it. The copy is a target of its own that runs on every build, so a library or
-# code object that changed is copied even when the executable is not linked again.
+# copies them beside it, with HIP RT's library and the code objects it loads from beside itself.
+# The copy is a target of its own that runs on every build, so a library or code object that
+# changed is copied even when the executable is not linked again.
 #
 # @param target the executable
 function(v3d_moya_hip_libraries target)
-	set(copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_hip>" "$<TARGET_FILE_DIR:${target}>")
-	foreach(kernel IN LISTS V3D_MOYA_HIP_CODE_OBJECTS)
+	set(copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_hip>" "$<TARGET_FILE:hiprt::hiprt>" "$<TARGET_FILE_DIR:${target}>")
+	foreach(kernel IN LISTS V3D_MOYA_HIP_CODE_OBJECTS V3D_MOYA_HIPRT_KERNELS)
 		list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "${kernel}" "$<TARGET_FILE_DIR:${target}>")
 	endforeach()
 	add_custom_target("${target}_hip_libraries" ${copies} VERBATIM)
-	add_dependencies("${target}_hip_libraries" moya_hip moya_hip_kernels)
+	add_dependencies("${target}_hip_libraries" moya_hip moya_hip_kernels moya_hiprt_kernels)
 	add_dependencies(${target} "${target}_hip_libraries")
 endfunction()

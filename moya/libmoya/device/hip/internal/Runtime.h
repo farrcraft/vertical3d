@@ -38,6 +38,8 @@ class Runtime {
     decltype(&::hipFree) free { nullptr };
     decltype(&::hipMemcpyHtoD) toDevice { nullptr };
     decltype(&::hipMemcpyDtoH) toHost { nullptr };
+    decltype(&::hipDevicePrimaryCtxRetain) retain { nullptr };
+    decltype(&::hipDevicePrimaryCtxRelease) unretain { nullptr };
 
     /**
      * The runtime, loaded and started once, at the first call, and kept for the life of the

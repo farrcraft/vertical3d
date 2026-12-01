@@ -5,6 +5,12 @@ set(CMAKE_VERBOSE_MAKEFILE ON)
 cmake_minimum_required (VERSION 3.21)
 cmake_policy(SET CMP0079 NEW)
 
+# vcpkg installs the manifest's features when the project is declared, before the options below
+# are, so a feature an option needs is asked for here from the option's cached value.
+if(V3D_MOYA_HIP)
+	list(APPEND VCPKG_MANIFEST_FEATURES "hip")
+endif()
+
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
 project ("vertical3d" VERSION 0.1.0)

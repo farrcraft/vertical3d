@@ -1,8 +1,9 @@
 # ADR-0265: Offline: HIP kernels are compiled ahead of time
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-11-30
 **Tags**: offline, build
+**Amended by**: ADR-0271
 **Documented in**: [offline/Devices.md](../../offline/Devices.md)
 
 ## Context

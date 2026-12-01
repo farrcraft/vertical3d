@@ -37,6 +37,12 @@
     "usd"
   ],
   "features": {
+    "hip": {
+      "description": "What moya's HIP back end alone uses: HIP RT, which traverses its scenes on AMD GPUs. V3D_MOYA_HIP asks for it",
+      "dependencies": [
+        "hiprt"
+      ]
+    },
     "moya": {
       "description": "What moya alone uses: oneTBB, which its CPU device schedules its work on, OpenEXR and Imath, which it writes pictures through, OpenColorIO, which manages its colour, OpenSubdiv, which evaluates its subdivision surfaces, MaterialX, which reads its materials, OIDN, which denoises its pictures, and OpenVDB, which reads its grids, with NanoVDB, which holds them where kernel code reads them",
       "dependencies": [

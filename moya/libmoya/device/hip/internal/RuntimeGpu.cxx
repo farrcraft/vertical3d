@@ -6,6 +6,7 @@
 #include <moya/libmoya/device/hip/internal/RuntimeGpu.h>
 
 #include <hip/hip_runtime_api.h>
+#include <hiprt/hiprt.h>
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/hip/Code.h>
@@ -63,14 +64,38 @@ std::expected<Gpu *, v3d::type::Failure> RuntimeGpu::start() {
     if (!kernels) {
         return v3d::type::fail(name + " runs none of the HIP device's kernels: " + kernels.error().reason);
     }
-    return new RuntimeGpu(runtime, name, *kernels);  // NOLINT(cppcoreguidelines-owning-memory)
+    const std::expected<hiprtContext, v3d::type::Failure> tracing = trace(runtime, device);
+    if (!tracing) {
+        static_cast<void>(runtime.unload(static_cast<hipModule_t>((*kernels)->module)));
+        delete *kernels;  // NOLINT(cppcoreguidelines-owning-memory)
+        return v3d::type::fail(name + " does not trace through HIP RT: " + tracing.error().reason);
+    }
+    return new RuntimeGpu(runtime, name, device, *tracing, *kernels);  // NOLINT(cppcoreguidelines-owning-memory)
 }
 
-RuntimeGpu::RuntimeGpu(const Runtime & runtime, std::string name, Code * kernels) : runtime_(runtime), name_(std::move(name)), kernels_(kernels) {
+std::expected<hiprtContext, v3d::type::Failure> RuntimeGpu::trace(const Runtime & runtime, hipDevice_t device) {
+    hipCtx_t context = nullptr;
+    if (const hipError_t result = runtime.retain(&context, device); result != hipSuccess) {
+        return runtime.failed("taking the GPU's primary context", result);
+    }
+    const hiprtContextCreationInput input { .ctxt = context, .device = device, .deviceType = hiprtDeviceAMD };
+    hiprtContext out = nullptr;
+    if (const hiprtError result = hiprtCreateContext(HIPRT_API_VERSION, input, out); result != hiprtSuccess) {
+        static_cast<void>(runtime.unretain(device));
+        return v3d::type::fail("HIP RT's context was not made, with HIP RT's error " + std::to_string(static_cast<int>(result)));
+    }
+    return out;
+}
+
+RuntimeGpu::RuntimeGpu(const Runtime & runtime, std::string name, hipDevice_t device, hiprtContext tracing, Code * kernels) :
+    runtime_(runtime), name_(std::move(name)), device_(device), tracing_(tracing), kernels_(kernels) {
 }
 
 RuntimeGpu::~RuntimeGpu() {
     unload(kernels_);
+    // nothing can be done about a context HIP RT or the runtime will not give back
+    static_cast<void>(hiprtDestroyContext(tracing_));
+    static_cast<void>(runtime_.unretain(device_));
 }
 
 std::string RuntimeGpu::name() const {

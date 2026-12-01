@@ -688,6 +688,19 @@ Every committed reference render gives the same bytes, unless its motion holds s
 part's columns, with the third axis completing a rotation, so a mirror is the scale's last diagonal
 element. No committed reference render holds sheared motion, and each gave the same bytes.
 
+**HIP RT joined the build on 2026-11-30**, as
+[ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md), which amends
+ADR-0265. vcpkg's triplet passes no `HIP_PATH` to a port, and naming it there changes every
+package's ABI. The owner chose that `ports/hiprt` build HIP RT's host library alone, which needs no
+ROCm and no Python, and install its device sources.
+
+* **moya's HIP build compiles HIP RT's device code**, its builders and Orochi's sort with
+  `V3D_HIP_CLANG`. moya's kernels compile to bundled bitcode and link with HIP RT's through
+  `--hip-link`, which reads bundled bitcode where step 9 found it ignores plain bitcode.
+* **The HIP library links HIP RT and opens its context** on the GPU's primary context when it
+  starts. HIP RT finds the HIP runtime moya loaded, by its name.
+* **All 13 of the suite's cases pass** through the linked code objects on the RX 6600.
+
 ### Step 12 — Textures on the device
 
 * **The HIP device's texture access gives a texel**, as `kernel::texture::Texels` names, from

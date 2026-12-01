@@ -5,6 +5,9 @@
 
 #pragma once
 
+#include <hip/hip_runtime_api.h>
+#include <hiprt/hiprt.h>
+
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/hip/Code.h>
 #include <moya/libmoya/device/hip/Gpu.h>
@@ -20,7 +23,10 @@
 
 namespace v3d::moya::device::hip::internal {
 
-/** The first GPU, through a runtime that loaded and found it. **/
+/**
+ * The first GPU, through a runtime that loaded and found it, with HIP RT's context on the GPU's
+ * primary context.
+ **/
 class RuntimeGpu final : public Gpu {
  public:
     /** The side of a block of threads a launch runs, which makes a block of 64 threads. **/
@@ -35,7 +41,7 @@ class RuntimeGpu final : public Gpu {
      **/
     static std::expected<Gpu *, v3d::type::Failure> start();
 
-    RuntimeGpu(const Runtime & runtime, std::string name, Code * kernels);
+    RuntimeGpu(const Runtime & runtime, std::string name, hipDevice_t device, hiprtContext tracing, Code * kernels);
     RuntimeGpu(const RuntimeGpu &) = delete;
     RuntimeGpu & operator=(const RuntimeGpu &) = delete;
     RuntimeGpu(RuntimeGpu &&) = delete;
@@ -53,6 +59,12 @@ class RuntimeGpu final : public Gpu {
     [[nodiscard]] std::expected<void, v3d::type::Failure> launch(const Code & code, const char * kernel, const void * params, Region region) override;
 
  private:
+    /**
+     * HIP RT's context on a GPU's primary context, which it keeps until destroyed. HIP RT loads
+     * HIP's runtime by its name, and finds the one already loaded.
+     **/
+    static std::expected<hiprtContext, v3d::type::Failure> trace(const Runtime & runtime, hipDevice_t device);
+
     /** Loads the first code object of a list that the GPU runs. **/
     static std::expected<Code *, v3d::type::Failure> loadFirst(const Runtime & runtime, const std::vector<std::string> & paths);
 
@@ -64,6 +76,8 @@ class RuntimeGpu final : public Gpu {
 
     const Runtime & runtime_;
     std::string name_;
+    hipDevice_t device_;
+    hiprtContext tracing_;
     Code * kernels_;
 };
 
