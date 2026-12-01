@@ -40,6 +40,7 @@ class Runtime {
     decltype(&::hipFree) free { nullptr };
     decltype(&::hipMemcpyHtoD) toDevice { nullptr };
     decltype(&::hipMemcpyDtoH) toHost { nullptr };
+    decltype(&::hipMemGetInfo) memory { nullptr };
     decltype(&::hipDevicePrimaryCtxRetain) retain { nullptr };
     decltype(&::hipDevicePrimaryCtxRelease) unretain { nullptr };
 

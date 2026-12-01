@@ -169,7 +169,7 @@ listed as a number with no record, as the ADR index requires.
 | [9](#step-9--the-kernel-compiles-for-hip) | The kernel compiles for HIP | `moya/libmoya/kernel`, `cmake` | 0191, 0265 | done |
 | [10](#step-10--the-hip-device) | The HIP device: memory and launches | `moya/libmoya/device/hip` | 0265, 0266 | done |
 | [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | done |
-| [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | open |
+| [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | done |
 | [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | open |
 | [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | open |
 | [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | open |
@@ -750,6 +750,25 @@ A render session passes it at each version after the first.
 **Tests:** every lookup case checked against `Resident` on the CPU runs on the HIP access and
 agrees exactly. A scene whose textures exceed the limit renders as the record says.
 
+**Done, on 2026-12-01.** `device::hip::Textures` is the HIP device's access, and
+`device::HipTextures` holds its pool, as Textures.md now says.
+
+* **The pool holds pages of 64 texels square**, not the files' tiles, so every texture is paged
+  alike whatever its file's tiling. The host fills a page through `texture::Cache::fetch()`.
+* **A miss reads zero**, sets its page's request bit and the item's missed flag. `load()` reads
+  the requested pages into free slots, then into the slots read longest ago, and counts the
+  requests it has no room for.
+* **The pool is `textureMemory`**, capped at what `hip::Gpu::available()` says is free when the
+  pool is made, and never larger than the textures.
+* **The HIP suite makes 801 lookups over two textures**, whose levels end part way through a
+  page, and 2,000 over a texture of 125 pages through a pool of 24. A suite kernel makes them,
+  making the lookups that missed again after each load, in smaller groups when a run reads none.
+  Every lookup reads exactly what the CPU's access reads. Leaving a replaced page in the table,
+  losing the missed flag, or misplacing a page each fail the cases.
+* **Moved to step 13:** a scene whose textures exceed the limit renders only once the stages run
+  as kernels, so that case is step 13's. The device's own kernels read through `Untextured` until
+  then.
+
 ### Step 13 — The stages as kernels
 
 * **`trace()` is split into stage functions** in kernel code, each a step the CPU's fused loop calls
@@ -761,9 +780,14 @@ agrees exactly. A scene whose textures exceed the limit renders as the record sa
 * **Media and subsurface walks** are split as ADR-0267 says.
 * **A pass adds its samples in index order**, as the record says.
 
+* **The stages read textures through `hip::Textures`**, each sample with its own missed flag,
+  and a wave runs its marked samples again after `HipTextures::load()`, as ADR-0268 says. The
+  pool is made after the path state.
+
 **Tests:** the CPU's committed reference renders give the same bytes after the split. A GPU render
 of the path tracer's reference scenes is within tolerance of the CPU's, and gives the same bytes
-twice.
+twice. A scene whose textures exceed the pool renders the picture a pool that holds them all
+gives.
 
 ### Step 14 — Records and adaptive sampling on the GPU
 

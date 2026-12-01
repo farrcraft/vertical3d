@@ -187,23 +187,31 @@ Background: [ADR-0225](../adr/offline/0225-offline-textures-are-tiled-exr-cached
 
 ## Textures on a GPU
 
-A GPU holds the tiles its lookups read in a pool in device memory, and filters them with moya's
-own code, so its texels are the CPU's.
+A GPU holds the pages its lookups read in a pool in device memory, and filters them with moya's
+own code, so its texels are the CPU's. `device::HipTextures` holds the HIP device's pool, and
+`device::hip::Textures` is the access its kernels read through.
 
-- **A page table names the tile each slot of the pool holds.** A lookup reads the page table to
-  find its tile.
-- **A lookup whose tile is not in the pool misses.** It sets the tile's bit in a map of requests,
-  and its sample ends, marked to run again. A miss in the opacity filter, inside the traversal,
-  ends its sample the same way.
-- **The host loads the requested tiles between kernels**, through `texture::Cache`, and copies
-  them into the pool. The wave then runs its marked samples again from generate. A wave is added
-  to the film once none of its samples missed, and its picture is the one a pool that held every
-  tile gives.
-- **Tiles leave the pool only between waves**, the one used longest ago first, so the pool does not
-  change under a wave.
-- **The pool takes `textureMemory`**, capped at what the device holds after the path state. When
-  a wave requests more tiles than the pool holds, its marked samples run again in smaller groups.
-  The pool always holds the tiles one path reads.
+- **The pool holds pages, not the files' tiles.** A page is 64 texels square, counted from its
+  level's top left, and cut short at the level's right and bottom edges. Every texture is paged
+  alike, whatever its file's tiling. Each slot of the pool holds one page, as four floats for each
+  texel.
+- **A page table names the slot each page is in.** A texture's levels follow one another, and a
+  level's pages run row after row from its top. A lookup finds its page from the texture, the
+  level and the texel.
+- **A lookup whose page is not in the pool misses.** It reads zero, sets the page's bit in a map
+  of requests, and sets its item's missed flag, so that its sample ends, marked to run again. A
+  miss in the opacity filter, inside the traversal, ends its sample the same way.
+- **The host loads the requested pages between kernels.** `HipTextures::load()` reads each one
+  through `texture::Cache` and copies it into the pool. The wave then runs its marked samples
+  again from generate. A wave is added to the film once none of its samples missed, and its
+  picture is the one a pool that held every page gives.
+- **Pages leave the pool only between waves**, the page read longest ago first, so the pool does
+  not change under a wave. Each run marks the slots it reads with its number. A page loaded by a
+  call to `load()` is never replaced by the same call.
+- **The pool takes `textureMemory`**, capped at the GPU's free memory when the pool is made. It
+  holds no more pages than the textures have, and at least one. `load()` counts the requests it
+  has no room for. When a wave's requests do not fit, its marked samples run again in smaller
+  groups.
 - **Each image's grid of textures**, a UDIM image's among them, is in device memory as the CPU's
   access holds it.
 

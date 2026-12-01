@@ -24,10 +24,13 @@
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 
+namespace v3d::moya::device::internal {
+class HipLibrary;
+};  // namespace v3d::moya::device::internal
+
 namespace v3d::moya::device {
 
 class CpuDevice;
-class HipLibrary;
 
 /**
  * An AMD GPU as a device, through HIP. Its memory is the GPU's, which the host cannot read
@@ -48,7 +51,7 @@ class HipDevice final : public Device {
      * The device on the first GPU, through the HIP library beside the running executable.
      *
      * @param host the CPU that runs host work, which outlives the device
-     * @return the device, or why there is none, as HipLibrary::open() says
+     * @return the device, or why there is none, as internal::HipLibrary::open() says
      **/
     [[nodiscard]] static std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> open(CpuDevice & host);
 
@@ -63,6 +66,22 @@ class HipDevice final : public Device {
 
     /** @throws std::runtime_error when the copy fails on the GPU **/
     void download(const Buffer & from, void * to, std::size_t bytes) override;
+
+    /**
+     * Copies bytes from host memory into a buffer this device allocated, starting a number of bytes
+     * into it.
+     *
+     * @throws std::out_of_range when the buffer holds fewer bytes past the start
+     * @throws std::runtime_error when the copy fails on the GPU
+     **/
+    void upload(Buffer & to, std::size_t at, const void * from, std::size_t bytes);
+
+    /**
+     * How many bytes of the GPU's memory are free to allocate.
+     *
+     * @throws std::runtime_error when the GPU cannot say
+     **/
+    std::size_t available();
 
     std::string name() const override;
 
@@ -133,7 +152,7 @@ class HipDevice final : public Device {
     }
 
  private:
-    HipDevice(CpuDevice & host, boost::shared_ptr<HipLibrary> library);
+    HipDevice(CpuDevice & host, boost::shared_ptr<internal::HipLibrary> library);
 
     /** @throws std::out_of_range when a copy of bytes is larger than the buffer **/
     static void check(const Buffer & buffer, std::size_t bytes);
@@ -142,7 +161,7 @@ class HipDevice final : public Device {
     bool run(const hip::Code & code, const char * kernel, glm::uvec2 size, const void * params, std::size_t bytes, const std::function<bool()> * stop);
 
     CpuDevice & host_;
-    boost::shared_ptr<HipLibrary> library_;
+    boost::shared_ptr<internal::HipLibrary> library_;
 };
 
 };  // namespace v3d::moya::device

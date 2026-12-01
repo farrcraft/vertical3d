@@ -10,7 +10,6 @@
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/HipLibrary.h>
 #include <moya/libmoya/device/HipTraversal.h>
 #include <moya/libmoya/device/HipWork.h>
 #include <moya/libmoya/device/Traversal.h>
@@ -20,6 +19,7 @@
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Region.h>
 #include <moya/libmoya/device/internal/HipBuffer.h>
+#include <moya/libmoya/device/internal/HipLibrary.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/World.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
@@ -57,11 +57,11 @@ T needed(std::expected<T, v3d::type::Failure> result) {
 
 };  // namespace
 
-HipDevice::HipDevice(CpuDevice & host, boost::shared_ptr<HipLibrary> library) : host_(host), library_(std::move(library)) {
+HipDevice::HipDevice(CpuDevice & host, boost::shared_ptr<internal::HipLibrary> library) : host_(host), library_(std::move(library)) {
 }
 
 std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> HipDevice::open(CpuDevice & host) {
-    std::expected<boost::shared_ptr<HipLibrary>, v3d::type::Failure> library = HipLibrary::open();
+    std::expected<boost::shared_ptr<internal::HipLibrary>, v3d::type::Failure> library = internal::HipLibrary::open();
     if (!library) {
         return std::unexpected(library.error());
     }
@@ -69,7 +69,7 @@ std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> HipDevice::open(
 }
 
 std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> HipDevice::open(CpuDevice & host, const boost::filesystem::path & library) {
-    std::expected<boost::shared_ptr<HipLibrary>, v3d::type::Failure> opened = HipLibrary::open(library);
+    std::expected<boost::shared_ptr<internal::HipLibrary>, v3d::type::Failure> opened = internal::HipLibrary::open(library);
     if (!opened) {
         return std::unexpected(opened.error());
     }
@@ -105,6 +105,17 @@ void HipDevice::download(const Buffer & from, void * to, std::size_t bytes) {
     needed(library_->gpu().download(to, from.address(), bytes));
 }
 
+void HipDevice::upload(Buffer & to, std::size_t at, const void * from, std::size_t bytes) {
+    if (at > to.bytes() || bytes > to.bytes() - at) {
+        throw std::out_of_range("a copy past the end of its buffer");
+    }
+    needed(library_->gpu().upload(static_cast<std::byte *>(to.address()) + at, from, bytes));
+}
+
+std::size_t HipDevice::available() {
+    return needed(library_->gpu().available());
+}
+
 CpuDevice & HipDevice::host() {
     return host_;
 }
@@ -131,7 +142,7 @@ std::expected<boost::shared_ptr<const hip::Code>, v3d::type::Failure> HipDevice:
         return std::unexpected(loaded.error());
     }
     // the code holds the library, so it is unloaded before the library is
-    const boost::shared_ptr<HipLibrary> library = library_;
+    const boost::shared_ptr<internal::HipLibrary> library = library_;
     return boost::shared_ptr<const hip::Code>(*loaded, [library](const hip::Code * code) {
         library->gpu().unload(const_cast<hip::Code *>(code));  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     });
@@ -140,7 +151,7 @@ std::expected<boost::shared_ptr<const hip::Code>, v3d::type::Failure> HipDevice:
 boost::shared_ptr<const hip::Hierarchies> HipDevice::build(const hip::HierarchiesInput & input, const hip::Hierarchies * earlier) {
     hip::Hierarchies * built = needed(library_->gpu().build(input, earlier));
     // the hierarchies hold the library, so they are deleted before the library is
-    const boost::shared_ptr<HipLibrary> library = library_;
+    const boost::shared_ptr<internal::HipLibrary> library = library_;
     return boost::shared_ptr<const hip::Hierarchies>(built, [library](const hip::Hierarchies * hierarchies) {
         delete hierarchies;  // NOLINT(cppcoreguidelines-owning-memory)
     });

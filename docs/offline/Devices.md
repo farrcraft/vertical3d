@@ -234,6 +234,10 @@ without the back end has no library, and a HIP device never opens there.
   HIP's runtime itself, looking under `HIP_PATH` and `ROCM_PATH` before it looks by name. While
   the context is made, `HIP_PATH` names the ROCm of the runtime the library loaded and
   `ROCM_PATH` is cleared, so that HIP RT loads that runtime and no other.
+- **The HIP device's textures are a `HipTextures`**: a pool of pages in the GPU's memory, filled
+  from the host's tile cache between runs, as [Textures.md](Textures.md#textures-on-a-gpu) says.
+  `available()` gives the GPU's free memory, which caps the pool, and `upload(to, at, from,
+  bytes)` copies into a buffer from a place part way into it.
 - **The HIP device counts nothing.** `count()` does nothing, and `counts()` gives nothing.
 - **Each executable that opens a HIP device has the library and code objects beside it**, with
   HIP RT's library and the code objects HIP RT loads from beside itself.

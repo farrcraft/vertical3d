@@ -6,7 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/HipLibrary.h>
+#include <moya/libmoya/device/internal/HipLibrary.h>
 
 #include <cstddef>
 #include <utility>

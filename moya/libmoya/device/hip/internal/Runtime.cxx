@@ -101,6 +101,7 @@ std::expected<Runtime, v3d::type::Failure> Runtime::load() {
         .and_then([&] { return resolve(from, "hipFree", out.free); })
         .and_then([&] { return resolve(from, "hipMemcpyHtoD", out.toDevice); })
         .and_then([&] { return resolve(from, "hipMemcpyDtoH", out.toHost); })
+        .and_then([&] { return resolve(from, "hipMemGetInfo", out.memory); })
         .and_then([&] { return resolve(from, "hipDevicePrimaryCtxRetain", out.retain); })
         .and_then([&] { return resolve(from, "hipDevicePrimaryCtxRelease", out.unretain); });
     if (!found) {

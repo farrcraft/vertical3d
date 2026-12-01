@@ -53,6 +53,7 @@ class RuntimeGpu final : public Gpu {
 
     std::string name() const override;
     [[nodiscard]] std::expected<void *, v3d::type::Failure> allocate(std::size_t bytes) override;
+    [[nodiscard]] std::expected<std::size_t, v3d::type::Failure> available() override;
     void release(void * address) noexcept override;
     [[nodiscard]] std::expected<void, v3d::type::Failure> upload(void * to, const void * from, std::size_t bytes) override;
     [[nodiscard]] std::expected<void, v3d::type::Failure> download(void * to, const void * from, std::size_t bytes) override;

@@ -47,6 +47,9 @@ class Gpu {
      **/
     [[nodiscard]] virtual std::expected<void *, v3d::type::Failure> allocate(std::size_t bytes) = 0;
 
+    /** How many bytes of the GPU's memory are free to allocate. **/
+    [[nodiscard]] virtual std::expected<std::size_t, v3d::type::Failure> available() = 0;
+
     /** Gives back memory allocate() gave. A null address is ignored. **/
     virtual void release(void * address) noexcept = 0;
 

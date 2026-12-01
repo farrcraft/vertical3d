@@ -122,6 +122,15 @@ std::expected<void *, v3d::type::Failure> RuntimeGpu::allocate(std::size_t bytes
     return address;
 }
 
+std::expected<std::size_t, v3d::type::Failure> RuntimeGpu::available() {
+    std::size_t free = 0;
+    std::size_t total = 0;
+    if (const hipError_t result = runtime_.memory(&free, &total); result != hipSuccess) {
+        return runtime_.failed("asking how much of the GPU's memory is free", result);
+    }
+    return free;
+}
+
 void RuntimeGpu::release(void * address) noexcept {
     if (address != nullptr) {
         // nothing can be done about memory the runtime will not take back
