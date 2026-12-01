@@ -61,8 +61,8 @@ threads do not meet.
   library.
 - **`v3dlib_rib` links `v3dlib_log`, `v3dlib_type` and glm**, and never Vulkan or SDL. A realtime
   dependency arriving through one of those libraries breaks its build, and its CI suites, first.
-- **Two suites cover the offline code**: `rib` tests the RIB library alone, and `moya` tests the
-  renderer. `v3dfuzz_rib` fuzzes the reader, with the `rib` suite's fixtures in
+- **Two suites cover the offline code on every build**: `rib` tests the RIB library alone, and
+  `moya` tests the renderer. `v3dfuzz_rib` fuzzes the reader, with the `rib` suite's fixtures in
   `api/rib/tests/data/` as its corpus.
 - **moya's suite runs as parts**, one ctest test each, since in Debug it takes most of an hour
   whole. `moya/tests/CMakeLists.txt` groups the cases into parts by their names' prefixes:
@@ -81,6 +81,15 @@ threads do not meet.
 - **The build mirrors `moya/tests/data/` beside the suite.** An edited, added or deleted
   `.rib`, `.mtlx` or `.exr` is copied or removed at the next build of `v3dtest_moya`. The cases
   that read every scene in the directory then see the tree's scenes and no others.
+- **The `moya_hip` suite runs kernel code on an AMD GPU**, and is built only with
+  `V3D_MOYA_HIP` on. It loads ROCm's HIP runtime from `V3D_HIP_PATH` at run time and links
+  nothing from HIP. Its `main` checks for a device before any case runs. Where the runtime does
+  not load or finds no device, it prints why and exits with 77, which ctest reports as skipped.
+  Each kernel it launches is compiled for every GPU target, and a case runs the first code object
+  the device accepts. Its values case runs BSDF evaluation and sampling, light sampling and the
+  ZSobol sequence on the GPU for fixed inputs, and holds them to the CPU's. A BSDF's value and
+  density and the sequence agree exactly. A draw agrees within the rounding of the device's sines
+  and logarithms.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

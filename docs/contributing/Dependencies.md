@@ -7,6 +7,7 @@ packages, as described in [UsingTheApi.md](../api/UsingTheApi.md#2-the-vcpkg-man
 
 - [Packages from vcpkg](#packages-from-vcpkg)
 - [The Vulkan SDK](#the-vulkan-sdk)
+- [ROCm](#rocm)
 - [TypeScript tooling from npm](#typescript-tooling-from-npm)
 - [Setting up vcpkg](#setting-up-vcpkg)
 - [Third-party notices](#third-party-notices)
@@ -186,6 +187,26 @@ A project in another repository needs the SDK only if the api libraries it selec
 
 The SDK also provides the Khronos validation layer, which the renderer turns on when it is
 installed. [Testing.md](Testing.md#verifying-a-rendering-change) explains how to use it.
+
+## ROCm
+
+ROCm compiles moya's HIP kernels, and its HIP runtime runs them. It is needed only with
+`V3D_MOYA_HIP` on, and is installed separately, not through vcpkg.
+
+**The ROCm is 10.2, from AMD's Python wheels.** The HIP SDK's installer ships an older clang,
+which MSVC's standard library refuses. Install it into a virtual environment, with no admin
+rights:
+
+```
+python -m venv rocm
+rocm\Scripts\pip install --index-url https://stable.repo.amd.com/rocm/whl-next/ "rocm[devel]==10.2.0"
+```
+
+The ROCm is the directory `rocm\Lib\site-packages\_rocm_sdk_devel`. It may be copied out of the
+environment and used without Python. Its clang is under `lib\llvm\bin`, and its HIP runtime,
+`amdhip64_7.dll`, under `bin`. Configure with `-DV3D_HIP_PATH=<that directory>`, or set
+`HIP_PATH` to it. The HIP SDK's installer sets `HIP_PATH` to its own directory, which the
+configure refuses.
 
 ## FMOD Studio
 

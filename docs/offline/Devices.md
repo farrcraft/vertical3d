@@ -142,13 +142,28 @@ Background: [ADR-0206](../adr/offline/0206-offline-the-cpu-path-is-built-per-ins
 ## The HIP back end
 
 The HIP back end renders on AMD GPUs, and is built only when the CMake option `V3D_MOYA_HIP` is
-on. The build finds ROCm through `HIP_PATH`. A build without it, and a machine without HIP, render
-on the CPU as before.
+on. The build finds ROCm at `V3D_HIP_PATH`, which is `HIP_PATH` unless it is set.
+[Dependencies.md](../contributing/Dependencies.md#rocm) says which ROCm to install. A build
+without the option, and a machine without HIP, render on the CPU as before.
 
-- **The kernels are compiled ahead of time**, by ROCm's clang, for a list of GPU targets. By
-  default the list is the generic targets of RDNA 2, 3 and 4, `gfx10-3-generic`, `gfx11-generic`
-  and `gfx12-generic`. Each target's kernels are linked with HIP RT's bitcode into one code
-  object. Nothing compiles kernel code at run time.
+- **The kernels are compiled ahead of time**, by ROCm's clang, for the GPU targets
+  `V3D_MOYA_HIP_TARGETS` lists. By default the list is the generic targets of RDNA 2, 3 and 4,
+  `gfx10-3-generic`, `gfx11-generic` and `gfx12-generic`. Each target's kernels are linked with
+  HIP RT's bitcode into one code object. Nothing compiles kernel code at run time.
+- **The configure stops when ROCm's clang cannot compile HIP against the host's standard
+  library.** It compiles a source that includes `<cmath>` for the first target, and gives the
+  compiler's reason. MSVC's standard library refuses a clang older than the one it expects.
+- **`v3d_moya_hip_kernels(name source variable)` compiles a source as HIP**, into
+  `<name>_<target>.hsaco` for each target, and sets the variable to their paths. The source is a
+  `.cxx` file that no C++ target lists, so MSVC never compiles it. Its flags are the kernel
+  target's rules on the device: C++20, no exceptions, no RTTI and no fused multiply and add. They
+  also have `-Wall` and `-Wextra`, and `-Werror` with `V3D_WARNINGS_AS_ERRORS`. Device code is
+  always optimised, in a debug build too. A function a kernel reaches that is not marked
+  `MOYA_KERNEL` fails the compile.
+- **The device's kernels are `moya/libmoya/device/hip/Kernels.cxx`**, built by
+  `moya_hip_kernels`. Its entries run the path tracer, the hit view and a list of traced rays,
+  each for the item its thread is given. They trace through `BruteForce` and read textures
+  through `Untextured`.
 - **The host side is built by MSVC**, as the rest of the tree is. Only the kernels go through
   ROCm's clang.
 - **The HIP device is a library loaded at run time**, as the CPU's instruction sets are. It loads

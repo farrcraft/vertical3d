@@ -23,6 +23,9 @@ option(V3D_BUILD_MOYA "Build moya and its suite, also when the other apps are of
 # moya carries light as four sampled wavelengths. An RGB build carries three ACEScg channels
 # instead, so that a picture can be compared with the spectral one.
 option(V3D_MOYA_RGB "Build moya's colour as three ACEScg channels rather than four wavelengths" OFF)
+# moya renders on AMD GPUs through HIP when this is on. The build then needs ROCm, whose clang
+# compiles the GPU's kernels, at V3D_HIP_PATH, which is HIP_PATH unless it is set.
+option(V3D_MOYA_HIP "Build moya's HIP back end, which renders on AMD GPUs" OFF)
 
 # A release build shows the bare version. Any other build adds the commit it was built from, so
 # a bug report names it.

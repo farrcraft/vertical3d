@@ -131,3 +131,23 @@ v3d_moya_cpu_libraries(v3dtest_moya)
 
 # The suite reads MaterialX's standard libraries from beside the executable, as moya does.
 v3d_moya_materialx_libraries(v3dtest_moya)
+
+# Cases that run kernel code on an AMD GPU, built when the HIP back end is on. Where ROCm's
+# runtime does not load or finds no device, the binary exits with 77, which ctest reports as
+# skipped. It loads the runtime by its path in ROCm, and links nothing from HIP. Each kernel it
+# launches is compiled by ROCm's clang for every GPU target, and it runs the first code object the
+# device accepts.
+if(V3D_MOYA_HIP)
+	v3d_add_test(moya_hip
+		"hip/TestMain.cxx"
+		"hip/Hip.cxx"
+		"hip/ValuesTest.cxx")
+	v3d_moya_hip_kernels(moya_hip_values "${CMAKE_CURRENT_SOURCE_DIR}/hip/ValuesKernel.cxx" values)
+	add_custom_target(v3dtest_moya_hip_kernels DEPENDS ${values})
+	add_dependencies(v3dtest_moya_hip v3dtest_moya_hip_kernels)
+	string(REPLACE ";" "|" joined "${values}")
+	target_compile_definitions(v3dtest_moya_hip PRIVATE __HIP_PLATFORM_AMD__ V3D_MOYA_HIP_RUNTIME="${V3D_HIP_RUNTIME}" V3D_MOYA_HIP_VALUES="${joined}")
+	target_include_directories(v3dtest_moya_hip SYSTEM PRIVATE "${V3D_HIP_PATH}/include")
+	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya_kernel)
+	set_tests_properties(moya_hip PROPERTIES SKIP_RETURN_CODE 77)
+endif()

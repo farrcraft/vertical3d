@@ -166,7 +166,7 @@ listed as a number with no record, as the ADR index requires.
 | [6](#step-6--the-record-the-scene-in-hip-rt) | The record: the scene in HIP RT | `docs/adr` | **0269**, **0270** | done |
 | [7](#step-7--the-device-seam) | The device seam | `moya/libmoya/device`, `integrate`, `view` | 0266 | done |
 | [8](#step-8--the-hierarchy-and-textures-behind-the-seam) | The hierarchy and textures behind the seam | `moya/libmoya/accel`, `texture`, `light` | 0266 | done |
-| [9](#step-9--the-kernel-compiles-for-hip) | The kernel compiles for HIP | `moya/libmoya/kernel`, `cmake` | 0191, 0265 | open |
+| [9](#step-9--the-kernel-compiles-for-hip) | The kernel compiles for HIP | `moya/libmoya/kernel`, `cmake` | 0191, 0265 | done |
 | [10](#step-10--the-hip-device) | The HIP device: memory and launches | `moya/libmoya/device/hip` | 0265, 0266 | open |
 | [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | open |
 | [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | open |
@@ -607,6 +607,36 @@ agree with assemblies built from nothing.
 
 **Tests:** the target builds with the option on. A kernel that runs the BSDF library, the light
 sampling and the ZSobol sampler for a fixed set of inputs on the GPU gives the CPU's values.
+
+**Done, on 2026-11-30**, with ROCm 10.2 from its wheels.
+
+* **`V3D_MOYA_HIP` builds `moya_hip_kernels`**, from `device/hip/Kernels.cxx`, for each target in
+  `V3D_MOYA_HIP_TARGETS`. Its entries run `paths`, `hits` and `traceRays` over `BruteForce` and
+  `Untextured`, and reach every kernel function a CPU launch reaches. The kernel needed no change:
+  each target compiles with no error and no warning at `-Wall -Wextra`, in about a minute.
+* **An unmarked function fails the compile.** With `MOYA_KERNEL` taken off `areaDensity`, the
+  compile stops at both of its callers with "reference to `__host__` function".
+* **The CPU-only pieces needed nothing.** The profiler's hooks in `Texels.h` are found by a
+  `requires` on the texture access, so an access without them compiles none. The CPU's texture
+  access is never reached from a HIP entry.
+* **The configure probes ROCm's clang** with a source that includes `<cmath>`, and stops with the
+  compiler's reason when MSVC's standard library refuses it.
+* **A dependency file comes from the device's compiler.** `-MD` is unused in a compile for the
+  device alone, so the build passes `-dependency-file` and `-MT` through `-Xclang`.
+* **The suite `moya_hip` runs kernel code on the GPU.** It loads ROCm's runtime at run time and
+  exits with 77 without a device. Its values case passes on the RX 6600 through the
+  `gfx10-3-generic` code object, over 1024 cases. A BSDF's value and density agree exactly, as
+  does ZSobol. A draw differs by at most 6e-5 relative for a BSDF, 1.3e-4 for a light's density
+  and 3.5e-4 for a light's point, seen almost edge on. The case allows 1e-3.
+* **HIP RT's bitcode links ahead of time for a generic target.** ROCm 10.2's clang compiled HIP
+  RT 3.2's device library for `gfx10-3-generic`, as its `precompile_bitcode.py` does. It was
+  linked with step 1's tracing kernel and a table of custom functions written by hand, as
+  `hiprtBuildTraceKernelsFromBitcode` would generate it. The code object traced every case step 1
+  lists right on the RX 6600, with HIP RT 3.2's hierarchies. clang 24's `--hip-link` no longer
+  links plain device bitcode: it writes nothing and exits with 0. The link is `llvm-link`'s,
+  and the linked module is then compiled for the target.
+* **Checked**: the suite under clang-tidy and `/analyze`, a build with the option off, cpplint and
+  the gates. The verify build has the option off, so it never compiles the suite.
 
 ### Step 10 — The HIP device
 

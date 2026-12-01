@@ -4,6 +4,11 @@ add_subdirectory("kernel")
 # What the CPU's libraries share with libmoya, and the libraries themselves, a target each.
 add_subdirectory("device/cpu")
 
+# The HIP device's kernels, compiled for each GPU target, when the HIP back end is on.
+if(V3D_MOYA_HIP)
+	add_subdirectory("device/hip")
+endif()
+
 # The RGB-to-spectrum table, which moya_rgbtable fits when the tool or the kernel's colour code
 # changes. The output is generated, so it is not linted: clang-tidy and /analyze would spend
 # minutes on its millions of literals, which hold no code.

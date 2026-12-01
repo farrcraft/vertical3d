@@ -8,8 +8,10 @@ directory is host code, which calls kernel code and is never called by it.
 ## The rules
 
 Kernel code compiles under the rules a GPU compiler imposes. On the CPU, the kernel target and
-[`kernel.ts`](../contributing/Gates.md) enforce them between them, so a breach fails before any
-GPU build exists.
+[`kernel.ts`](../contributing/Gates.md) enforce them between them, so a breach fails in a build
+without a GPU back end. A build with the HIP back end also compiles every kernel function a
+device launches for the GPU, as [Devices.md](Devices.md#the-hip-back-end) describes, and that
+compile fails on a function a kernel reaches that is not marked.
 
 | Rule | Why | Enforced by |
 |---|---|---|
@@ -20,7 +22,7 @@ GPU build exists.
 | Includes only kernel headers, glm, NanoVDB's `nanovdb/NanoVDB.h`, and `cfloat`, `climits`, `cmath`, `cstddef`, `cstdint`, `limits` and `type_traits` | These are what every device compiler provides, with the two libraries whose code runs on every device | The gate |
 | C++20 | The newest standard both HIP and nvcc accept. The rest of the tree is C++23 | The target |
 | No multiply and add fused into one rounding | MSVC, Clang and GCC then round kernel code alike | The target, for itself and for every source that links it |
-| Every function carries `MOYA_KERNEL` | A GPU compiler builds a function for the device only when it is marked | Review |
+| Every function carries `MOYA_KERNEL` | A GPU compiler builds a function for the device only when it is marked | The HIP build, for a function a kernel reaches, and review |
 | Every table at namespace scope carries `MOYA_KERNEL_DATA` | A GPU compiler places a copy in device memory only when it is marked | Review |
 | Every header is included by `Kernel.cxx` | A header is compiled under the kernel's rules only through a source of the kernel target | The gate |
 
