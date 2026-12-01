@@ -9,6 +9,7 @@
 #include <moya/libmoya/device/hip/Slot.h>
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace v3d::moya::device::internal {
@@ -26,6 +27,10 @@ namespace v3d::moya::device::internal {
  *   be deeper in a chain than kernel::geometry::kInstanceDepth is left out. An instance visible
  *   to no kind of ray, an instance of a volume, and an instance of what places nothing are too.
  * - **An instance's frames are its keys**, or its transformation decomposed when it holds still.
+ * - **What an earlier layout built is kept** when nothing touched it. A geometry is kept when the
+ *   shutter is the same, its hierarchy was not built again, and its type is the same. A scene is
+ *   kept when its group's scene at the same depth placed the same instances: each kept at the
+ *   index the earlier scene placed, with the same mask and the same frames.
  **/
 struct HipLayout {
     hip::HierarchiesInput input;
@@ -36,6 +41,19 @@ struct HipLayout {
 
     /** Whether there is a scene a ray starts from, which is the last. **/
     bool placed { false };
+
+    /** The scene's index of each geometry of the input, in order. **/
+    std::vector<std::uint32_t> geometries;
+
+    /**
+     * The group of each scene of the input, by the scene's index or geometry::Group::kWorld, and
+     * how many more instances its chain had room for.
+     **/
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> groups;
+
+    /** The shutter the boxes of moving geometry reach. **/
+    float open { 0.0F };
+    float close { 0.0F };
 };
 
 };  // namespace v3d::moya::device::internal

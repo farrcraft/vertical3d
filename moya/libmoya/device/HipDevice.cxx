@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/device/HipDevice.h>
 
 #include <api/type/Failure.h>
@@ -112,6 +113,10 @@ boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & p
     return boost::make_shared<HipTraversal>(*this, prototypes);
 }
 
+boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & /*assembly*/, const Earlier & earlier) {
+    return boost::make_shared<HipTraversal>(*this, prototypes, dynamic_cast<const HipTraversal *>(earlier.traversal), earlier.rebuilt);
+}
+
 boost::shared_ptr<Traversal> HipDevice::bruteForce(const geometry::World & world) {
     return boost::make_shared<HipTraversal>(kernel::geometry::BruteForce { .placed = world.view() });
 }
@@ -132,8 +137,8 @@ std::expected<boost::shared_ptr<const hip::Code>, v3d::type::Failure> HipDevice:
     });
 }
 
-boost::shared_ptr<const hip::Hierarchies> HipDevice::build(const hip::HierarchiesInput & input) {
-    hip::Hierarchies * built = needed(library_->gpu().build(input));
+boost::shared_ptr<const hip::Hierarchies> HipDevice::build(const hip::HierarchiesInput & input, const hip::Hierarchies * earlier) {
+    hip::Hierarchies * built = needed(library_->gpu().build(input, earlier));
     // the hierarchies hold the library, so they are deleted before the library is
     const boost::shared_ptr<HipLibrary> library = library_;
     return boost::shared_ptr<const hip::Hierarchies>(built, [library](const hip::Hierarchies * hierarchies) {

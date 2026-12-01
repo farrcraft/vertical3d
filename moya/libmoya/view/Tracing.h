@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/World.h>
@@ -44,6 +45,12 @@ class Tracing final {
 
     /** The prototypes traced through an assembly built from them, with no placed triangles. **/
     Tracing(device::Device & device, const geometry::Prototypes & prototypes, const accel::Assembly & assembly);
+
+    /**
+     * The prototypes traced through an assembly built from them, keeping what the device may of
+     * an earlier traversal of the same scene, as Device::traversal() says.
+     **/
+    Tracing(device::Device & device, const geometry::Prototypes & prototypes, const accel::Assembly & assembly, const device::Earlier & earlier);
 
     Tracer tracer() const;
     /**

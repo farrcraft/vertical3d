@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuLibrary.h>
 #include <moya/libmoya/device/CpuTraversal.h>
@@ -95,6 +96,10 @@ CpuDevice & CpuDevice::host() {
 
 boost::shared_ptr<Traversal> CpuDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) {
     return boost::make_shared<CpuTraversal>(*this, prototypes, assembly);
+}
+
+boost::shared_ptr<Traversal> CpuDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly, const Earlier & /*earlier*/) {
+    return traversal(prototypes, assembly);
 }
 
 boost::shared_ptr<Traversal> CpuDevice::bruteForce(const geometry::World & world) {

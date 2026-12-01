@@ -60,7 +60,7 @@ class RuntimeGpu final : public Gpu {
     void unload(Code * code) noexcept override;
     const Code & kernels() const override;
     [[nodiscard]] std::expected<void, v3d::type::Failure> launch(const Code & code, const char * kernel, const void * params, Region region) override;
-    [[nodiscard]] std::expected<Hierarchies *, v3d::type::Failure> build(const HierarchiesInput & input) override;
+    [[nodiscard]] std::expected<Hierarchies *, v3d::type::Failure> build(const HierarchiesInput & input, const Hierarchies * earlier) override;
 
  private:
     /**

@@ -12,6 +12,9 @@
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/scene/Scene.h>
 
+#include <cstdint>
+#include <span>
+
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::integrate::internal::structures {
@@ -30,6 +33,10 @@ const geometry::Prototypes & Gathered::prototypes() const {
 
 const accel::Assembly & Gathered::assembly() const {
     return assembler_.assembly();
+}
+
+std::span<const std::uint32_t> Gathered::rebuiltGeometries() const {
+    return assembler_.builtGeometries();
 }
 
 bool Gathered::keepsSurfaces(bool onlyCameras) const {

@@ -13,6 +13,9 @@
 #include <moya/libmoya/integrate/internal/structures/Source.h>
 #include <moya/libmoya/scene/Scene.h>
 
+#include <cstdint>
+#include <span>
+
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::log {
@@ -36,6 +39,7 @@ class Gathered final : public Source {
     void update(const scene::Scene & scene) override;
     const geometry::Prototypes & prototypes() const override;
     const accel::Assembly & assembly() const override;
+    std::span<const std::uint32_t> rebuiltGeometries() const override;
     bool keepsSurfaces(bool onlyCameras) const override;
     void into(Built & record) const override;
 

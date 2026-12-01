@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <map>
 #include <set>
+#include <span>
 #include <tuple>
 #include <utility>
 
@@ -37,11 +38,15 @@ namespace v3d::moya::device::internal {
 class HipLayouts final {
  public:
     /**
-     * The layout of a scene's prototypes, whose points the device holds from an address.
+     * The layout of a scene's prototypes, whose points the device holds from an address, keeping
+     * what it may of an earlier layout of the same scene.
      *
      * @param points the device's address of the prototypes' points
+     * @param earlier the layout built before, or null
+     * @param rebuilt the scene's index of each geometry whose hierarchy was built again since the
+     *                earlier layout
      **/
-    static HipLayout layout(const geometry::Prototypes & prototypes, const glm::vec3 * points);
+    static HipLayout layout(const geometry::Prototypes & prototypes, const glm::vec3 * points, const HipLayout * earlier, std::span<const std::uint32_t> rebuilt);
 
  private:
     /** The world, as a group no other group holds. **/
@@ -50,10 +55,13 @@ class HipLayouts final {
     /** A scene, or a geometry, that was not built because it places nothing. **/
     static constexpr std::uint32_t kNothing = 0xffffffffU;
 
-    HipLayouts(const geometry::Prototypes & prototypes, const glm::vec3 * points);
+    HipLayouts(const geometry::Prototypes & prototypes, const glm::vec3 * points, const HipLayout * earlier, std::span<const std::uint32_t> rebuilt);
 
     /** A frame of HIP RT's from one of moya's keys. **/
     static hip::HierarchiesInput::Frame frameOf(const kernel::geometry::Key & key);
+
+    /** Whether two frames hold the same values. **/
+    static bool same(const hip::HierarchiesInput::Frame & one, const hip::HierarchiesInput::Frame & other);
 
     /** A box as HIP RT reads it. **/
     static hip::HierarchiesInput::Box boxOf(const accel::Box & box);
@@ -73,8 +81,21 @@ class HipLayouts final {
     /** The input of a geometry, built at its first instance, or kNothing when it holds nothing. **/
     std::uint32_t geometryOf(std::uint32_t index);
 
+    /** A geometry's type: kSolid or kFiltered for a still mesh, and kCustom otherwise. **/
+    std::uint32_t typeOf(std::uint32_t index, const geometry::Geometry & held) const;
+
     /** A geometry's input: a triangle mesh when it is a still mesh, and boxes otherwise. **/
     hip::HierarchiesInput::Geometry inputOf(std::uint32_t index, const geometry::Geometry & held) const;
+
+    /** The index of the earlier layout's geometry a geometry keeps, or hip::kNew. **/
+    std::uint32_t keptGeometry(std::uint32_t index, const geometry::Geometry & held) const;
+
+    /**
+     * The index of the earlier layout's scene a scene keeps, or hip::kNew.
+     *
+     * @param key the scene's group, by its index in the scene, and the room its chain had
+     **/
+    std::uint32_t keptScene(std::pair<std::uint32_t, std::uint32_t> key, const hip::HierarchiesInput::Scene & placing) const;
 
     /**
      * The input of the scene of a group whose instances a chain still has room for so many of,
@@ -84,6 +105,13 @@ class HipLayouts final {
 
     const geometry::Prototypes & prototypes_;
     const glm::vec3 * points_;
+    const HipLayout * earlier_;
+    std::set<std::uint32_t> rebuilt_;
+
+    /** The earlier layout's index of each geometry, and each scene, by its key. **/
+    std::map<std::uint32_t, std::uint32_t> earlierGeometries_;
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> earlierScenes_;
+
     HipLayout out_;
     std::set<std::tuple<std::uint32_t, std::uint32_t, bool>> reached_;
     std::set<std::uint32_t> filtered_;

@@ -20,6 +20,9 @@
 #include <string>
 #include <vector>
 
+#include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
+
 namespace v3d::moya::device::hip::internal {
 
 namespace {
@@ -44,7 +47,8 @@ hiprtFrameSRT frameOf(const HierarchiesInput::Frame & frame) {
 
 };  // namespace
 
-std::expected<Hierarchies *, v3d::type::Failure> RuntimeHierarchies::build(const Runtime & runtime, hiprtContext context, const HierarchiesInput & input) {
+std::expected<Hierarchies *, v3d::type::Failure> RuntimeHierarchies::build(const Runtime & runtime, hiprtContext context, const HierarchiesInput & input,
+    const RuntimeHierarchies * earlier) {
     auto * out = new RuntimeHierarchies(runtime, context);  // NOLINT(cppcoreguidelines-owning-memory)
     std::expected<void, v3d::type::Failure> built {};
     if (const hiprtError error = hiprtCreateFuncTable(context, kTypes, 1, out->table_); error != hiprtSuccess) {
@@ -55,17 +59,33 @@ std::expected<Hierarchies *, v3d::type::Failure> RuntimeHierarchies::build(const
             built = failed("filling the table of custom functions", error);
         }
     }
+    // a kept index names a part of the earlier hierarchies, which has to exist
+    const auto keeps = [&](std::uint32_t kept, const std::vector<boost::shared_ptr<const Part>> & parts) {
+        return earlier != nullptr && kept < parts.size();
+    };
     for (const HierarchiesInput::Geometry & geometry : input.geometries) {
         if (!built) {
             break;
         }
-        built = out->geometry(geometry);
+        if (geometry.kept == kNew) {
+            built = out->geometry(geometry);
+        } else if (keeps(geometry.kept, earlier->geometries_)) {
+            out->geometries_.push_back(earlier->geometries_[geometry.kept]);
+        } else {
+            built = v3d::type::fail("a geometry kept from hierarchies that do not hold it");
+        }
     }
     for (const HierarchiesInput::Scene & scene : input.scenes) {
         if (!built) {
             break;
         }
-        built = out->scene(scene, input.frames);
+        if (scene.kept == kNew) {
+            built = out->scene(scene, input.frames);
+        } else if (keeps(scene.kept, earlier->scenes_)) {
+            out->scenes_.push_back(earlier->scenes_[scene.kept]);
+        } else {
+            built = v3d::type::fail("a scene kept from hierarchies that do not hold it");
+        }
     }
     if (built) {
         if (const hipError_t result = runtime.synchronize(); result != hipSuccess) {
@@ -76,6 +96,7 @@ std::expected<Hierarchies *, v3d::type::Failure> RuntimeHierarchies::build(const
         delete out;  // NOLINT(cppcoreguidelines-owning-memory)
         return std::unexpected(built.error());
     }
+    out->releaseTemporary();
     return out;
 }
 
@@ -85,29 +106,45 @@ RuntimeHierarchies::RuntimeHierarchies(const Runtime & runtime, hiprtContext con
 RuntimeHierarchies::~RuntimeHierarchies() {
     // nothing can be done about memory HIP RT or the runtime will not give back
     static_cast<void>(runtime_.synchronize());
-    for (auto scene = scenes_.rbegin(); scene != scenes_.rend(); ++scene) {
-        static_cast<void>(hiprtDestroyScene(context_, *scene));
-    }
-    for (hiprtGeometry geometry : geometries_) {
-        static_cast<void>(hiprtDestroyGeometry(context_, geometry));
-    }
+    // a scene holds what it places, so each part outlives every scene that places it
+    scenes_.clear();
+    geometries_.clear();
     if (table_ != nullptr) {
         static_cast<void>(hiprtDestroyFuncTable(context_, table_));
     }
-    for (void * address : memory_) {
-        static_cast<void>(runtime_.free(address));
+    releaseTemporary();
+}
+
+RuntimeHierarchies::Part::~Part() {
+    // nothing can be done about memory HIP RT or the runtime will not give back
+    if (scene != nullptr) {
+        static_cast<void>(hiprtDestroyScene(context, scene));
+    }
+    if (geometry != nullptr) {
+        static_cast<void>(hiprtDestroyGeometry(context, geometry));
+    }
+    for (void * address : memory) {
+        static_cast<void>(runtime->free(address));
     }
 }
 
 void * RuntimeHierarchies::scene() const {
-    return scenes_.empty() ? nullptr : scenes_.back();
+    return scenes_.empty() ? nullptr : scenes_.back()->scene;
 }
 
 void * RuntimeHierarchies::functions() const {
     return table_;
 }
 
-std::expected<void *, v3d::type::Failure> RuntimeHierarchies::keep(const void * from, std::size_t bytes) {
+std::uint32_t RuntimeHierarchies::builtGeometries() const {
+    return builtGeometries_;
+}
+
+std::uint32_t RuntimeHierarchies::builtScenes() const {
+    return builtScenes_;
+}
+
+std::expected<void *, v3d::type::Failure> RuntimeHierarchies::keep(Part & part, const void * from, std::size_t bytes) {
     void * address = nullptr;
     if (bytes == 0) {
         return address;
@@ -115,17 +152,35 @@ std::expected<void *, v3d::type::Failure> RuntimeHierarchies::keep(const void * 
     if (const hipError_t result = runtime_.allocate(&address, bytes); result != hipSuccess) {
         return runtime_.failed("allocating " + std::to_string(bytes) + " bytes for HIP RT", result);
     }
-    memory_.push_back(address);
-    if (from != nullptr) {
-        // the runtime's copy takes its source as writable, though it only reads it
-        if (const hipError_t result = runtime_.toDevice(address, const_cast<void *>(from), bytes); result != hipSuccess) {  // NOLINT(cppcoreguidelines-pro-type-const-cast)
-            return runtime_.failed("copying " + std::to_string(bytes) + " bytes for HIP RT", result);
-        }
+    part.memory.push_back(address);
+    // the runtime's copy takes its source as writable, though it only reads it
+    if (const hipError_t result = runtime_.toDevice(address, const_cast<void *>(from), bytes); result != hipSuccess) {  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+        return runtime_.failed("copying " + std::to_string(bytes) + " bytes for HIP RT", result);
     }
     return address;
 }
 
+std::expected<void *, v3d::type::Failure> RuntimeHierarchies::temporary(std::size_t bytes) {
+    void * address = nullptr;
+    if (bytes == 0) {
+        return address;
+    }
+    if (const hipError_t result = runtime_.allocate(&address, bytes); result != hipSuccess) {
+        return runtime_.failed("allocating " + std::to_string(bytes) + " bytes for HIP RT's build", result);
+    }
+    temporary_.push_back(address);
+    return address;
+}
+
+void RuntimeHierarchies::releaseTemporary() {
+    for (void * address : temporary_) {
+        static_cast<void>(runtime_.free(address));
+    }
+    temporary_.clear();
+}
+
 std::expected<void, v3d::type::Failure> RuntimeHierarchies::geometry(const HierarchiesInput::Geometry & input) {
+    const boost::shared_ptr<Part> part = boost::make_shared<Part>(runtime_, context_);
     hiprtGeometryBuildInput build {};
     build.geomType = input.type == kSolid ? hiprtInvalidValue : input.type;
     if (input.points != nullptr) {
@@ -135,7 +190,7 @@ std::expected<void, v3d::type::Failure> RuntimeHierarchies::geometry(const Hiera
         build.primitive.triangleMesh.vertexStride = 3U * sizeof(float);
         build.primitive.triangleMesh.triangleCount = input.triangles;
     } else {
-        const std::expected<void *, v3d::type::Failure> boxes = keep(input.boxes.data(), input.boxes.size() * sizeof(HierarchiesInput::Box));
+        const std::expected<void *, v3d::type::Failure> boxes = keep(*part, input.boxes.data(), input.boxes.size() * sizeof(HierarchiesInput::Box));
         if (!boxes) {
             return std::unexpected(boxes.error());
         }
@@ -148,22 +203,24 @@ std::expected<void, v3d::type::Failure> RuntimeHierarchies::geometry(const Hiera
     if (const hiprtError error = hiprtGetGeometryBuildTemporaryBufferSize(context_, build, options(), bytes); error != hiprtSuccess) {
         return failed("sizing a geometry's build", error);
     }
-    const std::expected<void *, v3d::type::Failure> temporary = keep(nullptr, bytes);
-    if (!temporary) {
-        return std::unexpected(temporary.error());
+    const std::expected<void *, v3d::type::Failure> working = temporary(bytes);
+    if (!working) {
+        return std::unexpected(working.error());
     }
-    hiprtGeometry out = nullptr;
-    if (const hiprtError error = hiprtCreateGeometry(context_, build, options(), out); error != hiprtSuccess) {
+    if (const hiprtError error = hiprtCreateGeometry(context_, build, options(), part->geometry); error != hiprtSuccess) {
         return failed("making a geometry", error);
     }
-    geometries_.push_back(out);
-    if (const hiprtError error = hiprtBuildGeometry(context_, hiprtBuildOperationBuild, build, options(), *temporary, nullptr, out); error != hiprtSuccess) {
+    // a part is held once made, so a build that fails waits for the GPU before destroying it
+    geometries_.push_back(part);
+    ++builtGeometries_;
+    if (const hiprtError error = hiprtBuildGeometry(context_, hiprtBuildOperationBuild, build, options(), *working, nullptr, part->geometry); error != hiprtSuccess) {
         return failed("building a geometry", error);
     }
     return {};
 }
 
 std::expected<void, v3d::type::Failure> RuntimeHierarchies::scene(const HierarchiesInput::Scene & input, const std::vector<HierarchiesInput::Frame> & frames) {
+    const boost::shared_ptr<Part> part = boost::make_shared<Part>(runtime_, context_);
     std::vector<hiprtInstance> instances;
     std::vector<hiprtTransformHeader> headers;
     std::vector<std::uint32_t> masks;
@@ -172,10 +229,12 @@ std::expected<void, v3d::type::Failure> RuntimeHierarchies::scene(const Hierarch
         hiprtInstance held {};
         if (instance.scene) {
             held.type = hiprtInstanceTypeScene;
-            held.scene = scenes_.at(instance.prototype);
+            part->placed.push_back(scenes_.at(instance.prototype));
+            held.scene = part->placed.back()->scene;
         } else {
             held.type = hiprtInstanceTypeGeometry;
-            held.geometry = geometries_.at(instance.prototype);
+            part->placed.push_back(geometries_.at(instance.prototype));
+            held.geometry = part->placed.back()->geometry;
         }
         instances.push_back(held);
         headers.push_back(hiprtTransformHeader { .frameIndex = static_cast<std::uint32_t>(placed.size()), .frameCount = instance.frames });
@@ -184,10 +243,10 @@ std::expected<void, v3d::type::Failure> RuntimeHierarchies::scene(const Hierarch
             placed.push_back(frameOf(frames.at(instance.frame + frame)));
         }
     }
-    const auto instanceMemory = keep(instances.data(), instances.size() * sizeof(hiprtInstance));
-    const auto headerMemory = keep(headers.data(), headers.size() * sizeof(hiprtTransformHeader));
-    const auto maskMemory = keep(masks.data(), masks.size() * sizeof(std::uint32_t));
-    const auto frameMemory = keep(placed.data(), placed.size() * sizeof(hiprtFrameSRT));
+    const auto instanceMemory = keep(*part, instances.data(), instances.size() * sizeof(hiprtInstance));
+    const auto headerMemory = keep(*part, headers.data(), headers.size() * sizeof(hiprtTransformHeader));
+    const auto maskMemory = keep(*part, masks.data(), masks.size() * sizeof(std::uint32_t));
+    const auto frameMemory = keep(*part, placed.data(), placed.size() * sizeof(hiprtFrameSRT));
     for (const auto * kept : { &instanceMemory, &headerMemory, &maskMemory, &frameMemory }) {
         if (!*kept) {
             return std::unexpected(kept->error());
@@ -205,16 +264,17 @@ std::expected<void, v3d::type::Failure> RuntimeHierarchies::scene(const Hierarch
     if (const hiprtError error = hiprtGetSceneBuildTemporaryBufferSize(context_, build, options(), bytes); error != hiprtSuccess) {
         return failed("sizing a scene's build", error);
     }
-    const std::expected<void *, v3d::type::Failure> temporary = keep(nullptr, bytes);
-    if (!temporary) {
-        return std::unexpected(temporary.error());
+    const std::expected<void *, v3d::type::Failure> working = temporary(bytes);
+    if (!working) {
+        return std::unexpected(working.error());
     }
-    hiprtScene out = nullptr;
-    if (const hiprtError error = hiprtCreateScene(context_, build, options(), out); error != hiprtSuccess) {
+    if (const hiprtError error = hiprtCreateScene(context_, build, options(), part->scene); error != hiprtSuccess) {
         return failed("making a scene", error);
     }
-    scenes_.push_back(out);
-    if (const hiprtError error = hiprtBuildScene(context_, hiprtBuildOperationBuild, build, options(), *temporary, nullptr, out); error != hiprtSuccess) {
+    // a part is held once made, so a build that fails waits for the GPU before destroying it
+    scenes_.push_back(part);
+    ++builtScenes_;
+    if (const hiprtError error = hiprtBuildScene(context_, hiprtBuildOperationBuild, build, options(), *working, nullptr, part->scene); error != hiprtSuccess) {
         return failed("building a scene", error);
     }
     return {};

@@ -168,7 +168,7 @@ listed as a number with no record, as the ADR index requires.
 | [8](#step-8--the-hierarchy-and-textures-behind-the-seam) | The hierarchy and textures behind the seam | `moya/libmoya/accel`, `texture`, `light` | 0266 | done |
 | [9](#step-9--the-kernel-compiles-for-hip) | The kernel compiles for HIP | `moya/libmoya/kernel`, `cmake` | 0191, 0265 | done |
 | [10](#step-10--the-hip-device) | The HIP device: memory and launches | `moya/libmoya/device/hip` | 0265, 0266 | done |
-| [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | open |
+| [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | done |
 | [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | open |
 | [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | open |
 | [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | open |
@@ -702,8 +702,7 @@ ROCm and no Python, and install its device sources.
 * **All 13 of the suite's cases pass** through the linked code objects on the RX 6600.
 
 **The traversal landed on 2026-11-30.** `HipDevice::traversal()` builds HIP RT's hierarchies, as
-Traversal.md now says. What is left of this step is rebuilding only what an edit touched: a
-traversal is built whole.
+Traversal.md now says.
 
 * **The CPU's primitive test is shared.** `cpu::Geometry` became `kernel::geometry::Held`, and the
   test the CPU's library held became `kernel::geometry::Primitives::meets()`, which HIP RT's
@@ -724,6 +723,22 @@ traversal is built whole.
   filter through hardware triangles and moya's own test alike.
 * **Not done here:** `tests/Tracing.h`'s cases stay in moya's own suite, which never opens a GPU.
   The HIP suite covers the same kinds of scene in its own cases.
+
+**Rebuilding what changed landed on 2026-11-30**, which closes the step. `Device::traversal()`
+takes a `device::Earlier`: the traversal before, and the geometries the assembler built again.
+A render session passes it at each version after the first.
+
+* **HIP RT's geometries and scenes are shared.** Each is held with the memory it was built from,
+  and hierarchies built after keep the ones the input marks kept. The last to hold one destroys
+  it. A build's scratch memory is given back when the build ends.
+* **A geometry is kept** when the shutter is the same, the assembler did not build it again and
+  its type is the same. **A scene is kept** when its group at the same depth places the same kept
+  geometries and scenes, with the same masks and frames. Nothing is refit.
+* **The suite edits a scene five ways.** An edit to nothing builds nothing. A moved instance
+  builds only the scenes that place it. A changed mesh, still or moving, builds its own geometry
+  and the scenes above it. After each edit the kept traversal agrees with the CPU's hierarchy of
+  the edited scene on 4,000 rays. Keeping a changed mesh, or a scene whose instance moved, makes
+  about 100 to 370 of those rays disagree.
 
 ### Step 12 — Textures on the device
 

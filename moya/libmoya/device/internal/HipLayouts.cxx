@@ -28,7 +28,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <iterator>
 #include <set>
+#include <span>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -39,14 +41,29 @@
 
 namespace v3d::moya::device::internal {
 
-HipLayout HipLayouts::layout(const geometry::Prototypes & prototypes, const glm::vec3 * points) {
-    HipLayouts layouts(prototypes, points);
+HipLayout HipLayouts::layout(const geometry::Prototypes & prototypes, const glm::vec3 * points, const HipLayout * earlier, std::span<const std::uint32_t> rebuilt) {
+    HipLayouts layouts(prototypes, points, earlier, rebuilt);
     layouts.reach(kWorld, kernel::geometry::kInstanceDepth, false);
     layouts.out_.placed = layouts.scene(kWorld, kernel::geometry::kInstanceDepth) != kNothing;
     return std::move(layouts.out_);
 }
 
-HipLayouts::HipLayouts(const geometry::Prototypes & prototypes, const glm::vec3 * points) : prototypes_(prototypes), points_(points) {
+HipLayouts::HipLayouts(const geometry::Prototypes & prototypes, const glm::vec3 * points, const HipLayout * earlier, std::span<const std::uint32_t> rebuilt) :
+    prototypes_(prototypes), points_(points), earlier_(earlier), rebuilt_(rebuilt.begin(), rebuilt.end()) {
+    out_.open = prototypes.open;
+    out_.close = prototypes.close;
+    // boxes reach the shutter, so a layout of another shutter keeps nothing
+    if (earlier_ != nullptr && (earlier_->open != prototypes.open || earlier_->close != prototypes.close)) {
+        earlier_ = nullptr;
+    }
+    if (earlier_ != nullptr) {
+        for (std::uint32_t i = 0; i < earlier_->geometries.size(); ++i) {
+            earlierGeometries_.emplace(earlier_->geometries[i], i);
+        }
+        for (std::uint32_t i = 0; i < earlier_->groups.size(); ++i) {
+            earlierScenes_.emplace(earlier_->groups[i], i);
+        }
+    }
 }
 
 hip::HierarchiesInput::Frame HipLayouts::frameOf(const kernel::geometry::Key & key) {
@@ -125,21 +142,43 @@ std::uint32_t HipLayouts::geometryOf(std::uint32_t index) {
     std::uint32_t out = kNothing;
     if (held.count > 0U) {
         out = static_cast<std::uint32_t>(out_.input.geometries.size());
-        out_.input.geometries.push_back(inputOf(index, held));
+        out_.geometries.push_back(held.id);
+        if (const std::uint32_t kept = keptGeometry(index, held); kept != hip::kNew) {
+            out_.input.geometries.push_back(hip::HierarchiesInput::Geometry { .type = typeOf(index, held), .kept = kept });
+        } else {
+            out_.input.geometries.push_back(inputOf(index, held));
+        }
     }
     geometries_.emplace(index, out);
     return out;
 }
 
+std::uint32_t HipLayouts::typeOf(std::uint32_t index, const geometry::Geometry & held) const {
+    if (held.form == kernel::geometry::primitive::Form::Triangles && !held.moves()) {
+        return filtered_.contains(index) ? hip::kFiltered : hip::kSolid;
+    }
+    return hip::kCustom;
+}
+
+std::uint32_t HipLayouts::keptGeometry(std::uint32_t index, const geometry::Geometry & held) const {
+    if (earlier_ == nullptr || rebuilt_.contains(held.id)) {
+        return hip::kNew;
+    }
+    const auto found = earlierGeometries_.find(held.id);
+    if (found == earlierGeometries_.end() || earlier_->input.geometries[found->second].type != typeOf(index, held)) {
+        return hip::kNew;
+    }
+    return found->second;
+}
+
 hip::HierarchiesInput::Geometry HipLayouts::inputOf(std::uint32_t index, const geometry::Geometry & held) const {
     hip::HierarchiesInput::Geometry out;
-    if (held.form == kernel::geometry::primitive::Form::Triangles && !held.moves()) {
-        out.type = filtered_.contains(index) ? hip::kFiltered : hip::kSolid;
+    out.type = typeOf(index, held);
+    if (out.type != hip::kCustom) {
         out.points = points_ + held.points.first;
         out.triangles = held.count;
         return out;
     }
-    out.type = hip::kCustom;
     const kernel::geometry::Primitives::Held layout { .form = held.form,
         .points = held.points,
         .widths = held.widths,
@@ -207,6 +246,9 @@ std::uint32_t HipLayouts::scene(std::uint32_t from, std::uint32_t room) {
     }
     std::uint32_t out = kNothing;
     if (!placing.instances.empty()) {
+        const std::pair<std::uint32_t, std::uint32_t> key { group(from).id, room };
+        placing.kept = keptScene(key, placing);
+        out_.groups.push_back(key);
         out = static_cast<std::uint32_t>(out_.input.scenes.size());
         out_.scenes.push_back(static_cast<std::uint32_t>(out_.slots.size()));
         out_.slots.insert(out_.slots.end(), slots.begin(), slots.end());
@@ -214,6 +256,40 @@ std::uint32_t HipLayouts::scene(std::uint32_t from, std::uint32_t room) {
     }
     scenes_.emplace(std::make_pair(from, room), out);
     return out;
+}
+
+bool HipLayouts::same(const hip::HierarchiesInput::Frame & one, const hip::HierarchiesInput::Frame & other) {
+    const auto equal = [](const float (&left)[3], const float (&right)[3]) {  // NOLINT(cppcoreguidelines-avoid-c-arrays) - HIP RT's frames hold arrays
+        return std::equal(std::begin(left), std::end(left), std::begin(right));
+    };
+    return equal(one.axis, other.axis) && one.angle == other.angle && equal(one.scale, other.scale) && equal(one.shear, other.shear) &&
+        equal(one.translation, other.translation) && one.time == other.time;
+}
+
+std::uint32_t HipLayouts::keptScene(std::pair<std::uint32_t, std::uint32_t> key, const hip::HierarchiesInput::Scene & placing) const {
+    const auto found = earlierScenes_.find(key);
+    if (found == earlierScenes_.end()) {
+        return hip::kNew;
+    }
+    const hip::HierarchiesInput & was = earlier_->input;
+    const std::vector<hip::HierarchiesInput::Instance> & before = was.scenes[found->second].instances;
+    if (before.size() != placing.instances.size()) {
+        return hip::kNew;
+    }
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        const hip::HierarchiesInput::Instance & now = placing.instances[i];
+        const hip::HierarchiesInput::Instance & then = before[i];
+        const std::uint32_t kept = now.scene ? out_.input.scenes[now.prototype].kept : out_.input.geometries[now.prototype].kept;
+        if (now.scene != then.scene || kept != then.prototype || now.mask != then.mask || now.frames != then.frames) {
+            return hip::kNew;
+        }
+        for (std::uint32_t frame = 0; frame < now.frames; ++frame) {
+            if (!same(out_.input.frames[now.frame + frame], was.frames[then.frame + frame])) {
+                return hip::kNew;
+            }
+        }
+    }
+    return found->second;
 }
 
 };  // namespace v3d::moya::device::internal

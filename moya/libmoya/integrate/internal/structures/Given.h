@@ -12,7 +12,9 @@
 #include <moya/libmoya/integrate/internal/structures/Source.h>
 #include <moya/libmoya/scene/Scene.h>
 
+#include <cstdint>
 #include <optional>
+#include <span>
 
 namespace v3d::moya::integrate::internal::structures {
 
@@ -29,6 +31,9 @@ class Given final : public Source {
 
     /** @throws std::logic_error before the first update **/
     const accel::Assembly & assembly() const override;
+
+    /** Nothing: the prototypes never change. **/
+    std::span<const std::uint32_t> rebuiltGeometries() const override;
 
     bool keepsSurfaces(bool onlyCameras) const override;
     void into(Built & record) const override;

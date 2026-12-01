@@ -32,6 +32,7 @@ namespace v3d::moya::device {
 class CpuDevice;
 class Traversal;
 class Work;
+struct Earlier;
 
 /**
  * A processor moya renders on: the CPU, or one kind of GPU. What differs between devices is here:
@@ -73,6 +74,13 @@ class Device {
      * built from them. The traversal holds copies, so neither need outlive it.
      **/
     virtual boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) = 0;
+
+    /**
+     * This device's traversal of the prototypes, as the other overload builds it, keeping what it
+     * may of an earlier traversal of the same scene. It traces as one built from nothing does. The
+     * earlier traversal may be deleted once this returns.
+     **/
+    virtual boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly, const Earlier & earlier) = 0;
 
     /**
      * This device's brute-force traversal of triangles placed in its memory, which every other

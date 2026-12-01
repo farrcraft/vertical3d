@@ -3,11 +3,14 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/accel/Assembler.h>
+#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/HipDevice.h>
 #include <moya/libmoya/device/HipTraversal.h>
+#include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Instance.h>
@@ -27,7 +30,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -46,6 +51,8 @@
 namespace v3d::moya::tracing::hip {
 namespace {
 
+namespace accel = v3d::moya::accel;
+namespace device = v3d::moya::device;
 namespace film = v3d::moya::film;
 namespace geometry = v3d::moya::geometry;
 namespace kernel = v3d::moya::kernel;
@@ -71,6 +78,65 @@ struct Refused {
     std::vector<std::uint32_t> any;
     std::vector<std::uint32_t> nearestAsked;
     std::vector<std::uint32_t> anyAsked;
+};
+
+/**
+ * A scene the assembler gathers on the CPU, and HIP RT's traversal of it, built at each update
+ * from the one before, as a render session builds it.
+ **/
+class Kept {
+ public:
+    /** What HIP RT built at an update, rather than kept. **/
+    struct Built {
+        std::uint32_t geometries { 0 };
+        std::uint32_t scenes { 0 };
+
+        bool operator==(const Built &) const = default;
+    };
+
+    Kept() : gpu_(opened(host_)), assembler_(host_, config_, {}) {
+    }
+
+    /** Brings the traversal up to the scene, keeping what it may of the one before. **/
+    Built update(const scene::Scene & scene) {
+        assembler_.update(scene);
+        std::optional<view::Tracing> earlier = std::exchange(tracing_, std::nullopt);
+        if (earlier) {
+            const device::Earlier kept { .traversal = &earlier->traversal(), .rebuilt = assembler_.builtGeometries() };
+            tracing_.emplace(*gpu_, assembler_.prototypes(), assembler_.assembly(), kept);
+        } else {
+            tracing_.emplace(*gpu_, assembler_.prototypes(), assembler_.assembly());
+        }
+        const auto & traversal = dynamic_cast<const device::HipTraversal &>(tracing_->traversal());
+        return Built { .geometries = traversal.builtGeometries(), .scenes = traversal.builtScenes() };
+    }
+
+    /**
+     * Traces rays through the kept traversal and through the CPU's hierarchy of the scene gathered
+     * afresh, and counts the rays they answer otherwise.
+     *
+     * @param hits given the rays the CPU's hierarchy finds a hit on
+     **/
+    std::size_t apart(const scene::Scene & scene, const std::vector<kernel::geometry::Ray> & rays, std::size_t & hits) {
+        const view::Traced want = view::trace(host_, geometry::gather(scene, {}), rays, view::Tracer::Hierarchy).value();
+        const view::Traced got = view::trace(*gpu_, *tracing_, rays).value();
+        std::size_t out = 0;
+        hits = 0;
+        for (std::size_t i = 0; i < rays.size(); ++i) {
+            hits += want.nearest[i].found() ? 1U : 0U;
+            if (!agrees(want.nearest[i], got.nearest[i]) || want.any[i] != got.any[i]) {
+                ++out;
+            }
+        }
+        return out;
+    }
+
+ private:
+    CpuDevice host_ { 0 };
+    boost::shared_ptr<device::HipDevice> gpu_;
+    const v3d::moya::colour::Config config_;
+    accel::Assembler assembler_;
+    std::optional<view::Tracing> tracing_;
 };
 
 /**
@@ -484,6 +550,72 @@ BOOST_AUTO_TEST_CASE(moya_hip_a_cut_out_surface_refused_everywhere_is_passed_thr
     BOOST_TEST(out.any[2] == 0U);
     BOOST_TEST(out.nearestAsked[2] == 6U);
     BOOST_TEST(out.anyAsked[2] == 6U);
+}
+
+/** Commits and applies the edits made to a scene. **/
+void applied(scene::Scene & scene) {
+    scene.commit();
+    scene.apply();
+}
+
+// each edit builds again the HIP RT geometry it changed, and the scenes that place what changed.
+// It keeps the rest, and the kept traversal meets every ray as the CPU's hierarchy of the edited
+// scene does
+BOOST_AUTO_TEST_CASE(moya_hip_an_edit_rebuilds_only_what_it_touched_test) {
+    std::uint32_t seed = 23;
+    scene::Scene scene(scene::kinds());
+    shutter(scene);
+    const std::vector<glm::vec3> flat = scattered(200, 10.0F, 0.8F, seed);
+    std::vector<glm::vec3> raised = flat;
+    for (glm::vec3 & point : raised) {
+        point.z += 2.0F;
+    }
+    const scene::Handle cloud = mesh(scene, "cloud", scattered(200, 10.0F, 0.8F, seed));
+    const scene::Handle other = mesh(scene, "other", scattered(200, 10.0F, 0.8F, seed));
+    const scene::Handle bending = mesh(scene, "bending", { 0.0F, 1.0F }, { flat, raised });
+    const scene::Handle inner = scene.create("group", "inner");
+    const scene::Handle held = instanced(scene, "cloud in inner", cloud, inner, randomly(3.0F, seed));
+    instanced(scene, "bending in inner", bending, inner, randomly(3.0F, seed));
+    instanced(scene, "inner once", inner, {}, randomly(10.0F, seed));
+    instanced(scene, "inner twice", inner, {}, randomly(10.0F, seed));
+    const scene::Handle alone = instanced(scene, "alone", other, {}, randomly(10.0F, seed));
+    applied(scene);
+    const std::vector<kernel::geometry::Ray> rays = randomRays(4000, -10.0F, 20.0F, seed);
+
+    Kept kept;
+    std::size_t hits = 0;
+    BOOST_TEST((kept.update(scene) == Kept::Built { .geometries = 3, .scenes = 2 }));
+    BOOST_TEST(kept.apart(scene, rays, hits) == 0U);
+    BOOST_TEST(hits > 200U);
+
+    // nothing changed, so everything is kept
+    BOOST_TEST((kept.update(scene) == Kept::Built { .geometries = 0, .scenes = 0 }));
+    BOOST_TEST(kept.apart(scene, rays, hits) == 0U);
+
+    // an instance the world places moves: the world's scene alone
+    scene.set(alone, "transform", scene::Value::matrix(randomly(10.0F, seed)));
+    applied(scene);
+    BOOST_TEST((kept.update(scene) == Kept::Built { .geometries = 0, .scenes = 1 }));
+    BOOST_TEST(kept.apart(scene, rays, hits) == 0U);
+
+    // an instance within the group moves: the group's scene, and the world's that places it
+    scene.set(held, "transform", scene::Value::matrix(randomly(3.0F, seed)));
+    applied(scene);
+    BOOST_TEST((kept.update(scene) == Kept::Built { .geometries = 0, .scenes = 2 }));
+    BOOST_TEST(kept.apart(scene, rays, hits) == 0U);
+
+    // a mesh the world places changes: its triangles, and the world's scene
+    scene.set(other, "P", scene::Value::points(scattered(200, 10.0F, 0.8F, seed)));
+    applied(scene);
+    BOOST_TEST((kept.update(scene) == Kept::Built { .geometries = 1, .scenes = 1 }));
+    BOOST_TEST(kept.apart(scene, rays, hits) == 0U);
+
+    // a moving mesh within the group changes: its boxes, and both scenes
+    scene.set(bending, "P", { 0.0F, 1.0F }, { scene::Value::points(raised), scene::Value::points(flat) });
+    applied(scene);
+    BOOST_TEST((kept.update(scene) == Kept::Built { .geometries = 1, .scenes = 2 }));
+    BOOST_TEST(kept.apart(scene, rays, hits) == 0U);
+    BOOST_TEST(hits > 200U);
 }
 
 // a scene that places nothing is traced on the GPU, and every ray misses

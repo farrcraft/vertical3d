@@ -187,8 +187,8 @@ std::expected<void, v3d::type::Failure> RuntimeGpu::launch(const Code & code, co
     return {};
 }
 
-std::expected<Hierarchies *, v3d::type::Failure> RuntimeGpu::build(const HierarchiesInput & input) {
-    return RuntimeHierarchies::build(runtime_, tracing_, input);
+std::expected<Hierarchies *, v3d::type::Failure> RuntimeGpu::build(const HierarchiesInput & input, const Hierarchies * earlier) {
+    return RuntimeHierarchies::build(runtime_, tracing_, input, dynamic_cast<const RuntimeHierarchies *>(earlier));
 }
 
 std::expected<Code *, v3d::type::Failure> RuntimeGpu::loadFirst(const Runtime & runtime, const std::vector<std::string> & paths) {

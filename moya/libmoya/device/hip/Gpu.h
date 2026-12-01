@@ -77,10 +77,14 @@ class Gpu {
     [[nodiscard]] virtual std::expected<void, v3d::type::Failure> launch(const Code & code, const char * kernel, const void * params, Region region) = 0;
 
     /**
-     * Builds HIP RT's hierarchies of a scene. The caller owns them, and deletes them before the
-     * GPU. The points of the input's meshes are read only while the hierarchies are built.
+     * Builds HIP RT's hierarchies of a scene, keeping what the input says of the hierarchies built
+     * before it. The caller owns them, and deletes them before the GPU. The points of the input's
+     * meshes are read only while the hierarchies are built.
+     *
+     * @param earlier the hierarchies the input's kept indices name, built on this GPU, or null
+     *                when the input keeps nothing
      **/
-    [[nodiscard]] virtual std::expected<Hierarchies *, v3d::type::Failure> build(const HierarchiesInput & input) = 0;
+    [[nodiscard]] virtual std::expected<Hierarchies *, v3d::type::Failure> build(const HierarchiesInput & input, const Hierarchies * earlier) = 0;
 };
 
 };  // namespace v3d::moya::device::hip

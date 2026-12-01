@@ -9,6 +9,7 @@
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/World.h>
@@ -78,6 +79,10 @@ Tracing::Tracing(device::Device & device, const geometry::Prototypes & prototype
 
 Tracing::Tracing(device::Device & device, const geometry::Prototypes & prototypes, const accel::Assembly & assembly) :
     tracer_(Tracer::Hierarchy), traversal_(device.traversal(prototypes, assembly)) {
+}
+
+Tracing::Tracing(device::Device & device, const geometry::Prototypes & prototypes, const accel::Assembly & assembly, const device::Earlier & earlier) :
+    tracer_(Tracer::Hierarchy), traversal_(device.traversal(prototypes, assembly, earlier)) {
 }
 
 Tracer Tracing::tracer() const {

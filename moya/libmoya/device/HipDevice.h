@@ -76,6 +76,14 @@ class HipDevice final : public Device {
      **/
     boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) override;
 
+    /**
+     * HIP RT's hierarchies of the prototypes, keeping each geometry and scene of an earlier HIP
+     * traversal that nothing rebuilt touched, as HipTraversal says.
+     *
+     * @throws std::runtime_error when HIP RT does not build them
+     **/
+    boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly, const Earlier & earlier) override;
+
     /** The brute-force traversal of triangles placed in the GPU's memory. **/
     boost::shared_ptr<Traversal> bruteForce(const geometry::World & world) override;
 
@@ -89,11 +97,12 @@ class HipDevice final : public Device {
     [[nodiscard]] std::expected<boost::shared_ptr<const hip::Code>, v3d::type::Failure> load(const std::vector<std::string> & paths);
 
     /**
-     * HIP RT's hierarchies built on the GPU, for as long as they live.
+     * HIP RT's hierarchies built on the GPU, for as long as they live, keeping what the input says
+     * of the earlier hierarchies, which may be null when it keeps nothing.
      *
      * @throws std::runtime_error when HIP RT does not build them
      **/
-    boost::shared_ptr<const hip::Hierarchies> build(const hip::HierarchiesInput & input);
+    boost::shared_ptr<const hip::Hierarchies> build(const hip::HierarchiesInput & input, const hip::Hierarchies * earlier);
 
     /** The device's own kernels. **/
     const hip::Code & kernels() const;

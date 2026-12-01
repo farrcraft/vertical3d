@@ -30,7 +30,9 @@ inside each one, behind three calls beside memory.
   and `bruteForce(world)` its brute-force traversal of triangles placed in its memory. Each gives
   a `device::Traversal`, which host code holds and never looks inside. The CPU's is moya's
   hierarchy in its eight-wide layout, and a GPU's is the one its ray tracing library builds. A
-  device's work takes only a traversal that device built.
+  device's work takes only a traversal that device built. `traversal(prototypes, assembly,
+  earlier)` builds the same traversal, keeping what it may of the one built before an edit. A
+  render session passes it at each version after the first.
 - **`work()` makes the work that runs kernel code**, a `device::Work`. `paths()` runs a pass of
   the integrator, `hits()` the hit view and `trace()` a list of rays, each once for a whole
   image, never per pixel. The CPU runs a pass as one launch of the fused path, and a GPU as a loop
@@ -218,13 +220,16 @@ without the back end has no library, and a HIP device never opens there.
   gives the device's own.
 - **The HIP device traces through HIP RT.** `traversal()` builds HIP RT's hierarchies of the
   prototypes, as [Traversal.md](Traversal.md#hip-rts-traversal) says, and ignores the CPU's
-  assembly. `bruteForce()` traces the triangles a `geometry::World` placed in the GPU's memory.
-  Its work runs the hit view and traced rays through either. Its `paths()` throws
+  assembly. Given an earlier HIP traversal, it keeps each of its geometries and scenes that the
+  edit did not touch. `bruteForce()` traces the triangles a `geometry::World` placed in the
+  GPU's memory. Its work runs the hit view and traced rays through either. Its `paths()` throws
   `std::logic_error`, since the HIP device does not run the integrator. Its work is always ready,
   since the device opened on a GPU that runs its kernels.
 - **The library builds HIP RT's hierarchies**, through `hip::Gpu::build()`, from a
-  `hip::HierarchiesInput` libmoya fills: geometries, scenes of instances and their frames. The
-  `hip::Hierarchies` it gives hold the library, and are deleted before it.
+  `hip::HierarchiesInput` libmoya fills: geometries, scenes of instances and their frames. A
+  geometry or scene the input marks kept is taken from the earlier `hip::Hierarchies` passed
+  with it, and shared: the last hierarchies to hold one destroys it. The `hip::Hierarchies` it
+  gives hold the library, and are deleted before it.
 - **HIP RT's context is made on the GPU's primary context** when the library starts. HIP RT loads
   HIP's runtime itself, looking under `HIP_PATH` and `ROCM_PATH` before it looks by name. While
   the context is made, `HIP_PATH` names the ROCm of the runtime the library loaded and

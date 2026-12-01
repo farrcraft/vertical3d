@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/integrate/internal/structures/Builder.h>
 
 #include <api/log/Logger.h>
@@ -85,8 +86,14 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
     source_->update(scene);
     const geometry::Prototypes & made = source_->prototypes();
     const accel::Assembly & assembly = source_->assembly();
-    tracing_.reset();
-    tracing_.emplace(device_, made, assembly);
+    // the traversal before is kept until the next is built, which may keep parts of it
+    std::optional<view::Tracing> earlier = std::exchange(tracing_, std::nullopt);
+    if (earlier) {
+        tracing_.emplace(device_, made, assembly, device::Earlier { .traversal = &earlier->traversal(), .rebuilt = source_->rebuiltGeometries() });
+    } else {
+        tracing_.emplace(device_, made, assembly);
+    }
+    earlier.reset();
     record.geometry = lap();
     // the surfaces are made from the prototypes alone, so a version whose edits touched only
     // cameras, and gathered no geometry, group or material anew, keeps them

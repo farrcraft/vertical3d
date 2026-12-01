@@ -5,11 +5,14 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace v3d::moya::device::hip {
 
 /**
- * HIP RT's hierarchies, built on a GPU, which only the HIP library looks inside. Deleting them
- * gives back their memory, before the GPU that built them is deleted.
+ * HIP RT's hierarchies, built on a GPU, which only the HIP library looks inside. Hierarchies built
+ * after them may keep some of their geometries and scenes. Deleting them gives back the memory no
+ * later hierarchies kept, and every hierarchies is deleted before the GPU that built it.
  **/
 class Hierarchies {
  public:
@@ -25,6 +28,12 @@ class Hierarchies {
 
     /** The table of custom functions, as kernel code passes it to HIP RT. **/
     virtual void * functions() const = 0;
+
+    /** How many geometries were built anew, not kept from the hierarchies before. **/
+    virtual std::uint32_t builtGeometries() const = 0;
+
+    /** How many scenes were built anew, not kept from the hierarchies before. **/
+    virtual std::uint32_t builtScenes() const = 0;
 };
 
 };  // namespace v3d::moya::device::hip

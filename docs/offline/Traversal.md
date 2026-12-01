@@ -571,7 +571,13 @@ RT has no use for the CPU's assembly.
   level's instance ID is its index among its HIP RT scene's instances. A table of slots for each
   scene maps it to the instance's index in the scene, and the depth counts the levels a hit
   holds.
-- **A traversal is built whole.** A new set of prototypes builds every geometry and scene again.
+- **A traversal built after another keeps what nothing touched.** `Device::traversal()` takes an
+  `Earlier`: the traversal before, and the geometries the assembler built again since. A
+  geometry is kept when the shutter is the same, its hierarchy was not built again, and its type
+  is the same. A scene is kept when its group, at the same depth, places the same instances as
+  before: each a kept geometry or scene, with the same mask and frames. Everything else is built
+  again, and nothing is refit. The prototypes and the slots are copied whole each time. The CPU
+  keeps nothing through `Earlier`, since its assembly is already the assembler's.
 
 Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md),
 [ADR-0269](../adr/offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md)

@@ -60,6 +60,9 @@ class CpuDevice final : public Device {
 
     boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) override;
 
+    /** Builds from nothing: a hierarchy the CPU traverses is the assembly's own copy. **/
+    boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly, const Earlier & earlier) override;
+
     boost::shared_ptr<Traversal> bruteForce(const geometry::World & world) override;
 
     boost::shared_ptr<Work> work() override;

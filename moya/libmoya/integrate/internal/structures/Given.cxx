@@ -11,6 +11,8 @@
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/scene/Scene.h>
 
+#include <cstdint>
+#include <span>
 #include <stdexcept>
 
 namespace v3d::moya::integrate::internal::structures {
@@ -33,6 +35,10 @@ const accel::Assembly & Given::assembly() const {
         throw std::logic_error("a render session read its hierarchies before it built them");
     }
     return *assembly_;
+}
+
+std::span<const std::uint32_t> Given::rebuiltGeometries() const {
+    return {};
 }
 
 bool Given::keepsSurfaces(bool /* onlyCameras */) const {

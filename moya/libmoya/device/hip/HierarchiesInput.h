@@ -22,9 +22,16 @@ inline constexpr std::uint32_t kFiltered = 1;
 /** How many of the types above a custom function tells apart. **/
 inline constexpr std::uint32_t kTypes = 2;
 
+/** A geometry or a scene built anew, not kept from the hierarchies built before. **/
+inline constexpr std::uint32_t kNew = 0xffffffffU;
+
 /**
  * What the HIP library builds HIP RT's hierarchies from: every geometry, then every scene, each
  * scene after every scene its instances place. The last scene is the one a ray starts from.
+ *
+ * A geometry or a scene may be kept from the hierarchies built before, by its index among theirs.
+ * A kept one is not built again, and the rest of its input is not read. A scene is kept only when
+ * every geometry and scene it places is kept too, at the index the earlier scene placed.
  **/
 struct HierarchiesInput {
     /**
@@ -63,6 +70,9 @@ struct HierarchiesInput {
         std::uint32_t triangles { 0 };
 
         std::vector<Box> boxes;
+
+        /** The index of the earlier hierarchies' geometry this is, or kNew. **/
+        std::uint32_t kept { kNew };
     };
 
     /** An instance a scene places: a geometry, or a scene built before it. **/
@@ -82,6 +92,9 @@ struct HierarchiesInput {
     /** A scene of instances. Its index among the scenes names it. **/
     struct Scene {
         std::vector<Instance> instances;
+
+        /** The index of the earlier hierarchies' scene this is, or kNew. **/
+        std::uint32_t kept { kNew };
     };
 
     std::vector<Geometry> geometries;

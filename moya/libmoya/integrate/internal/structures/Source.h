@@ -10,6 +10,9 @@
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/scene/Scene.h>
 
+#include <cstdint>
+#include <span>
+
 namespace v3d::moya::integrate::internal::structures {
 
 /**
@@ -32,6 +35,12 @@ class Source {
 
     /** The hierarchies of the last update. **/
     virtual const accel::Assembly & assembly() const = 0;
+
+    /**
+     * The scene's index of each geometry whose hierarchy the last update built again, as
+     * accel::Assembler names them. Every other geometry is as the update before left it.
+     **/
+    virtual std::span<const std::uint32_t> rebuiltGeometries() const = 0;
 
     /**
      * Whether the surfaces made from the prototypes of the update before still serve. They do for
