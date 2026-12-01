@@ -153,13 +153,16 @@ BOOST_AUTO_TEST_CASE(moya_motion_a_sheared_transformation_keeps_its_rotation_and
 }
 
 // a transformation that flattens space, whose first or second column has no length, still composes
-// back, through a rotation that is a rotation
+// back, through a rotation and an upper triangular scale
 BOOST_AUTO_TEST_CASE(moya_motion_a_flattening_transformation_composes_back_test) {
     for (int zeroed = 0; zeroed < 3; ++zeroed) {
         glm::mat4 transform = moved(1.0F, 2.0F, 3.0F) * turned(30.0F) * glm::scale(glm::mat4(1.0F), glm::vec3 { 2.0F, 3.0F, 4.0F });
         transform[zeroed] = glm::vec4 { 0.0F };
         const kernel::geometry::Key key = geometry::decompose(transform, 0.0F);
         BOOST_TEST(std::fabs(glm::length(key.rotation) - 1.0F) < 1.0e-6F, "column " << zeroed);
+        BOOST_TEST(key.scale[0][1] == 0.0F, "column " << zeroed);
+        BOOST_TEST(key.scale[0][2] == 0.0F, "column " << zeroed);
+        BOOST_TEST(key.scale[1][2] == 0.0F, "column " << zeroed);
         const glm::mat4 back = kernel::geometry::compose(key);
         float error = 0.0F;
         for (int column = 0; column < 4; ++column) {
