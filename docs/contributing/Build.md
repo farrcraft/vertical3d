@@ -132,12 +132,17 @@ project nests this repository with `add_subdirectory`, `CMAKE_SOURCE_DIR` is tha
 - **A Debug build is optimised under MSVC.** It compiles with `/O2 /Ob2` in place of CMake's
   `/Od /Ob0`. MSVC does not accept `/RTC1` beside `/O2`, so the run-time checks are off. The
   Debug runtime, the iterator checks and the asserts stay on.
+- **A Debug link is not incremental under MSVC**, in any build directory. An incremental link
+  against a static library the same build has just rebuilt can fail with LNK1235 or LNK1163
+  although the library is sound. A consumer it does link can keep running the library's old
+  code, and one can be written with part of its import table zeroed, so that it crashes before
+  `main`. A full link of moya and its suite takes about two seconds longer.
 - **`V3D_DYNAMIC_DEBUGGING` lets the debugger step through optimised code.** It gives
   `/dynamicdeopt` to the compiler, the librarian and the linker, and `x64-Debug` turns it on.
   Each source then has a second, unoptimised object beside its own, named `.alt.obj`. Each
   program has a second executable, named `.alt.exe`. Visual Studio's debugger runs the
   unoptimised copy of each function it steps into. Another debugger sees the optimised code.
-  Incremental linking is off in a tree with the option on. Only cl.exe has the flag, so the
+  Only cl.exe has the flag, so the
   configure stops if another compiler is asked for it.
 
 Background: [ADR-0272](../adr/project/0272-build-debug-builds-compile-optimised.md)
@@ -535,15 +540,10 @@ to a temporary.
   excluded from both static analysers.
 - **A test fixture or reference image is copied only when its suite relinks.** See
   [Testing.md](Testing.md#traps).
-- **LNK1235 naming a static library the build has just written** is not a corrupt library.
-  The library on disk is sound, and building again links it, so build again before deleting
-  anything. It comes after a build that recompiles much of a large library.
-- **LNK1163 names a corrupt object file**, not a code problem. Delete the `.obj` it names and
-  build again. If the same object fails again at the same section number, the corrupt object is
-  another one that defines the same symbol. Run `dumpbin /headers` on the named object and read
-  the `sym=` line of the section the error names. Then search the build tree's `.obj` files for
-  that symbol's name, and delete every object that defines it. Two builds running in one build
-  directory at once can cause this.
+- **LNK1235 or LNK1163 naming a static library the build has just written** does not mean the
+  library is corrupt. Both came from incremental links, which a Debug build no longer makes. If
+  one appears, the library on disk is still sound: build again before deleting anything, and keep
+  the library and the consumer's files from the failed run, because the cause is then a new one.
 - **`git status` can report files that `git diff` shows as unchanged.** After an edit to many
   files, git's cached file times can go stale, and refreshing the index does not clear them.
   Delete `.git/index` and run `git reset`. The working tree is not changed.
@@ -554,10 +554,3 @@ to a temporary.
   directory under `out/build/` holds its own `vcpkg_installed/`, so most of the tree is not
   source. Name the source directories to the search, or exclude `out/`, `vcpkg_installed/` and
   `vendor/`.
-- **An executable that crashes before `main` can be a corrupt incremental link.** A Debug link
-  outside `x64-Debug` is incremental, and it can write an executable whose kernel32 import
-  table is partly zeroed. The loader then binds none of kernel32's imports. The program faults
-  in the C runtime's startup, before even `--help` prints anything, and the faulting module is
-  "unknown". Deleting the
-  `.obj` files does not help, because the relink reuses the `.ilk`. Delete the target's `.exe`,
-  `.ilk` and `.pdb`, and build again.

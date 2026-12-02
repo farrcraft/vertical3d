@@ -150,19 +150,26 @@ endif()
 # Under MSVC a Debug build is optimised. moya's suite renders pictures, and unoptimised code
 # runs it about ten times slower than Release. The Debug runtime, the iterator checks and the
 # asserts stay. /RTC1 comes out, because the compiler refuses it beside /O2.
+#
+# A Debug link is not incremental. An incremental link against a static library that was just
+# rebuilt can fail with LNK1235 or LNK1163 although the library is sound, and a consumer it does
+# link can keep running the library's old code.
 if(MSVC)
 	foreach(lang C CXX)
 		string(REGEX REPLACE "/Od( |$)" "/O2\\1" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
 		string(REGEX REPLACE "/Ob0( |$)" "/Ob2\\1" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
 		string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
 	endforeach()
+	foreach(kind EXE SHARED MODULE)
+		string(REGEX REPLACE "/INCREMENTAL( |$)" "/INCREMENTAL:NO\\1" CMAKE_${kind}_LINKER_FLAGS_DEBUG "${CMAKE_${kind}_LINKER_FLAGS_DEBUG}")
+	endforeach()
 endif()
 
 # MSVC's dynamic debugging compiles an unoptimised copy of each function beside the optimised
 # one. Visual Studio's debugger runs the copy of a function it steps into, so optimised code
-# steps like unoptimised code. The compiler, the librarian and the linker each take the flag,
-# and it turns incremental linking off. Only cl.exe has it, so clang-cl and the analysis builds
-# leave it off.
+# steps like unoptimised code. The compiler, the librarian and the linker each take the flag.
+# It needs incremental linking off, as every Debug link already is. Only cl.exe has it, so
+# clang-cl and the analysis builds leave it off.
 option(V3D_DYNAMIC_DEBUGGING "Build with MSVC's dynamic debugging, so the debugger steps through optimised code as unoptimised" OFF)
 
 if(V3D_DYNAMIC_DEBUGGING)
@@ -171,7 +178,6 @@ if(V3D_DYNAMIC_DEBUGGING)
 	endif()
 	add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:/dynamicdeopt>")
 	foreach(kind EXE SHARED MODULE)
-		string(REGEX REPLACE "/INCREMENTAL( |$)" "/INCREMENTAL:NO\\1" CMAKE_${kind}_LINKER_FLAGS_DEBUG "${CMAKE_${kind}_LINKER_FLAGS_DEBUG}")
 		string(APPEND CMAKE_${kind}_LINKER_FLAGS_DEBUG " /DYNAMICDEOPT")
 	endforeach()
 	string(APPEND CMAKE_STATIC_LINKER_FLAGS_DEBUG " /DYNAMICDEOPT")
@@ -183,7 +189,7 @@ endif()
 # not the vcpkg packages.
 #
 # MSVC has AddressSanitizer alone. It does not work with the run-time checks or incremental
-# linking, which CMake's Debug flags turn on, so both come out of them.
+# linking, and the Debug flags above already leave both out.
 option(V3D_SANITIZE "Build with AddressSanitizer, and the undefined behaviour sanitizer where the compiler has one" OFF)
 # libFuzzer drives each fuzz target with generated input, guided by the coverage this
 # instrumentation records. It needs Clang. Without it a fuzz target still builds, and runs the
@@ -192,11 +198,6 @@ option(V3D_FUZZ "Build the fuzz targets with libFuzzer, and instrument the tree 
 
 if(V3D_SANITIZE)
 	if(MSVC)
-		string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-		string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
-		foreach(kind EXE SHARED MODULE)
-			string(REPLACE "/INCREMENTAL" "/INCREMENTAL:NO" CMAKE_${kind}_LINKER_FLAGS_DEBUG "${CMAKE_${kind}_LINKER_FLAGS_DEBUG}")
-		endforeach()
 		add_compile_options("/fsanitize=address")
 		# The standard library marks the unused capacity of a string or a vector so that a read
 		# of it is reported. The vcpkg packages are not instrumented, so a string that one of

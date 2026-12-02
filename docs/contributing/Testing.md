@@ -269,14 +269,9 @@ fail. A commit the base does not contain, including one the change made, does no
 case is a weak test. A reviewer reads how the code was broken. Breaking it has to fail the case
 for the reason the case is about, not by a crash.
 
-Two things make a build of hand-broken code test the old code:
-
-- **An incremental link can keep the old library code in the suite.** Every Debug build but
-  `x64-Debug` links incrementally. In one of those, delete the suite's `.exe`,
-  `.ilk` and `.pdb` before building the broken code, and again after restoring it.
-- **A file restored by copying keeps the copy's older timestamp.** ninja then sees the source as
-  older than its object and does not rebuild it. Restore the file by writing its text, or set
-  its modification time to now.
+**A file restored by copying keeps the copy's older timestamp**, so a build of hand-broken code
+can test the old code. ninja sees the source as older than its object and does not rebuild it.
+Restore the file by writing its text, or set its modification time to now.
 
 The worktree build is separate from `out/build/x64-Debug`, or the build `--build` names, and
 installs no packages. It reuses the packages that build installed, and its link job pool if it

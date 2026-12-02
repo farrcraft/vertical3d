@@ -67,7 +67,7 @@ An edit through the Edit tool took 3.2 s at the median, over 2,724 edits.
 | [3](#step-3--builds-of-the-targets-a-change-touches) | Builds of the targets a change touches | `scripts`, `CLAUDE.md` | done |
 | [4](#step-4--the-gates-once-per-change) | The gates once per change | `.pre-commit-config.yaml`, `scripts` | done |
 | [5](#step-5--analysis-builds-of-the-touched-targets) | Analysis builds of the touched targets | `docs/contributing/Linting.md`, `scripts` | done |
-| [6](#step-6--the-cause-of-lnk1235-and-lnk1163) | The cause of LNK1235 and LNK1163 | `CMakePresets.json`, `cmake` | open |
+| [6](#step-6--the-cause-of-lnk1235-and-lnk1163) | The cause of LNK1235 and LNK1163 | `CMakePresets.json`, `cmake` | done |
 | [7](#step-7--the-agents-working-habits) | The agent's working habits | `CLAUDE.md`, the agent's settings | open |
 
 ## What blocks what
@@ -278,6 +278,27 @@ link job pool, and incremental linking.
 
 **Done when** the cause is shown, fixed, and a build that reproduced it no longer does. If no
 reproduction is found, the step records what was ruled out.
+
+**Done, without a reproduction.** Every MSVC Debug link is now full, not incremental, as
+[Build.md](../contributing/Build.md#compiler-settings) states. The evidence, from every session
+up to 2026-12-02:
+
+* All 35 failures came from trees that linked incrementally: `x64-Debug` before step 1,
+  `verify` and `hip`.
+* None of the 31 failures that could be tied to their build overlapped another build of the same
+  tree. Of the 166 `x64-Debug` builds that did overlap one, none failed. Two builds at once is
+  ruled out.
+* `failsfirst.ts` made 624 builds, each in a tree with no incremental state, and none failed.
+  At `x64-Debug`'s rate of 29 in 2,058, about nine were expected. `x64-Release` made 23 and
+  none failed.
+* A failure always cleared on the next build. Consumers that did link kept running the
+  library's old code until their `.ilk` was deleted.
+
+The failure did not reproduce in the `rgb` tree, which linked incrementally. Twelve rounds
+changed a value in a header most of `v3dlib_moya` includes. Ten rounds moved a function between
+inline in that header and out of line in a library source. Every round rebuilt the library and
+linked its five consumers in one run. A full link costs little: `moya.exe` and `v3dtest_moya`
+link in 5.9 s after one source changes, against 3.7 s incrementally.
 
 ### Step 7 — The agent's working habits
 
