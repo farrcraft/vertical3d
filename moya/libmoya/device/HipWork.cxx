@@ -16,6 +16,7 @@
 #include <moya/libmoya/device/HipTraversal.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
+#include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
@@ -49,18 +50,18 @@ constexpr std::uint32_t kMostPaths = 1U << 18U;
 constexpr std::size_t kMemoryShare = 4;
 
 /**
- * The stages a step runs after intersect, in order, each with the count of the list it runs: the
- * medium, surface and leave stages, then the shadow rays.
+ * The stages a step runs after the surface stage, in order, each with the count of the list it
+ * runs: the leave stage, then the shadow rays.
  **/
-constexpr std::array<std::pair<const char *, std::uint32_t>, 4> kAfterIntersect { { { "moya_shade_medium", hip::stages::kMediumList },
-{ "moya_shade_surface", hip::stages::kSurfaceList }, { "moya_leave_scene", hip::stages::kLeaveList }, { "moya_shadow", hip::stages::kShadowCount } } };
+constexpr std::array<std::pair<const char *, std::uint32_t>, 2> kAfterSurface { { { "moya_leave_scene", hip::stages::kLeaveList },
+{ "moya_shadow", hip::stages::kShadowCount } } };
 
 /**
- * The bytes one path of a wave takes: its state, a shadow ray, its place in each list and in the
- * list to generate again, its missed flag, and a slot of so many floats.
+ * The bytes one path of a wave takes. They are its state and a shadow ray, its place in each list
+ * and in the list to generate again, its missed flag, its bucket, and a slot of so many floats.
  **/
 std::size_t perPath(std::uint32_t floats) {
-    return hip::stages::PathArrays::bytes(1) + sizeof(kernel::integrate::shadow::State) + ((hip::stages::kLists + 2U) * sizeof(std::uint32_t)) +
+    return hip::stages::PathArrays::bytes(1) + sizeof(kernel::integrate::shadow::State) + ((hip::stages::kLists + 3U) * sizeof(std::uint32_t)) +
         (std::size_t { floats } * sizeof(float));
 }
 
@@ -104,6 +105,7 @@ void HipWork::made(std::uint32_t samples, std::uint32_t floats) {
     counts_ = device_.allocate(hip::stages::kCounts * sizeof(std::uint32_t));
     missed_ = device_.allocate(capacity * sizeof(std::uint32_t));
     again_ = device_.allocate(capacity * sizeof(std::uint32_t));
+    keys_ = device_.allocate(capacity * sizeof(std::uint32_t));
     wave_ = hip::stages::Wave { .live = wave_.live,
         .states = hip::stages::PathArrays::laidOut(states_->address(), capacity),
         .shadows = view<kernel::integrate::shadow::State>(*shadows_),
@@ -111,7 +113,32 @@ void HipWork::made(std::uint32_t samples, std::uint32_t floats) {
         .counts = view<std::uint32_t>(*counts_),
         .missed = view<std::uint32_t>(*missed_),
         .again = view<std::uint32_t>(*again_),
+        .keys = view<std::uint32_t>(*keys_),
         .capacity = capacity };
+}
+
+void HipWork::sorts(hip::stages::Wave & wave, std::uint32_t materials) {
+    wave.buckets = {};
+    wave.offsets = {};
+    wave.materials = materials;
+    wave.shading = hip::stages::kSurfaceList;
+    if (!device_.sorting() || materials < HipDevice::kLeastSorted) {
+        return;
+    }
+    const std::uint32_t buckets = materials + 1U;
+    const std::size_t bytes = std::size_t { buckets } * sizeof(std::uint32_t);
+    if (!buckets_ || buckets_->bytes() < bytes) {
+        buckets_.reset();
+        offsets_.reset();
+        buckets_ = device_.allocate(bytes);
+        offsets_ = device_.allocate(bytes);
+    }
+    // the counts start cleared, and the sum clears them again each time it reads them
+    const std::vector<std::uint32_t> none(buckets, 0U);
+    device_.upload(*buckets_, none.data(), bytes);
+    wave.buckets = kernel::Array<std::uint32_t> { .data = view<std::uint32_t>(*buckets_).data, .size = buckets };
+    wave.offsets = kernel::Array<std::uint32_t> { .data = view<std::uint32_t>(*offsets_).data, .size = buckets };
+    wave.shading = hip::stages::kSortedList;
 }
 
 template <typename Params>
@@ -142,6 +169,7 @@ bool HipWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & input
     }
     run("moya_uncover", inputs.covered.size, stages);
     hip::stages::Wave & wave = stages.wave;
+    sorts(wave, stages.paths.surfaces.materials.size);
     const std::uint32_t perWave = wave.capacity / inputs.count;
     for (std::uint32_t first = 0; first < pixels; first += perWave) {
         if (stop && stop()) {
@@ -205,7 +233,16 @@ std::uint32_t HipWork::steps(Staged & stages) {
     for (; counts[wave.intersecting] != 0U; counts = counted()) {
         run("moya_intersect", counts[wave.intersecting], stages);
         empty(wave.intersecting);
-        for (const auto & [kernel, list] : kAfterIntersect) {
+        run("moya_shade_medium", counted()[hip::stages::kMediumList], stages);
+        empty(hip::stages::kMediumList);
+        const std::uint32_t shaded = counted()[hip::stages::kSurfaceList];
+        if (wave.shading == hip::stages::kSortedList && shaded != 0U) {
+            run("moya_sort_sum", 1U, stages);
+            run("moya_sort", shaded, stages);
+        }
+        run("moya_shade_surface", shaded, stages);
+        empty(hip::stages::kSurfaceList);
+        for (const auto & [kernel, list] : kAfterSurface) {
             run(kernel, counted()[list], stages);
             empty(list);
         }

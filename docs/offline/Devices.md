@@ -233,6 +233,10 @@ without the back end has no library, and a HIP device never opens there.
   of the film's layout, which the sizing counts when the pass records into the channels. The host
   lists the pixels still sampling from the film's flags before each pass. Its `paths()` throws
   `std::runtime_error` when one sample reads more pages of texture than the pool holds.
+- **The HIP device sorts the paths it shades by material**, as
+  [Integrator.md](Integrator.md#the-stages-on-a-gpu) says, in a scene of at least
+  `HipDevice::kLeastSorted` materials. `sorting(false)` turns the sort off, for a test or a
+  measurement. The picture is the same either way.
 - **Each of the GPU's threads has 16 KiB of stack.** HIP RT calls moya's intersection and filter
   through a table of functions, so the compiler cannot bound a kernel's stack, and HIP gives each
   thread the limit the library sets when it starts. Too small a limit stops a launch with a stack

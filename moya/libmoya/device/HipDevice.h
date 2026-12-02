@@ -49,6 +49,12 @@ class HipDevice final : public Device {
     static constexpr std::uint32_t kBlock = 256;
 
     /**
+     * The fewest materials a scene holds for the integrator's surface stage to sort the paths it
+     * shades. A sort costs two launches a step, which a scene of one material never gains back.
+     **/
+    static constexpr std::uint32_t kLeastSorted = 2;
+
+    /**
      * The device on the first GPU, through the HIP library beside the running executable.
      *
      * @param host the CPU that runs host work, which outlives the device
@@ -120,6 +126,17 @@ class HipDevice final : public Device {
     boost::shared_ptr<Work> work() override;
 
     /**
+     * Sets whether the integrator's passes from now on sort the paths waiting to be shaded by
+     * their hits' materials, so that neighbouring threads shade the same material. Only a scene
+     * of at least kLeastSorted materials is sorted. The order never reaches the picture. A device
+     * sorts from when it opens.
+     **/
+    void sorting(bool sorts);
+
+    /** Whether the integrator's passes sort the paths they shade by material. **/
+    bool sorting() const;
+
+    /**
      * Loads the first of a list of code objects that the GPU runs, for as long as the code lives.
      *
      * @return the code, or why the GPU runs none of them, with each file's reason
@@ -176,6 +193,7 @@ class HipDevice final : public Device {
 
     CpuDevice & host_;
     boost::shared_ptr<internal::HipLibrary> library_;
+    bool sorting_ { true };
 };
 
 };  // namespace v3d::moya::device

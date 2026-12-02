@@ -590,6 +590,7 @@ Markdown table. Its numbers mean something only in a Release build:
 ```
 out/build/x64-Release/moya/bench/moya_bench.exe            # every instruction set the processor runs
 out/build/x64-Release/moya/bench/moya_bench.exe --isa avx2 # one
+out/build/hip/moya/bench/moya_bench.exe --gpu             # the GPU's table alone, with the HIP back end
 ```
 
 - **There are five scenes**, each the same on every run:

@@ -172,7 +172,7 @@ listed as a number with no record, as the ADR index requires.
 | [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | done |
 | [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | done |
 | [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | done |
-| [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | open |
+| [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | done |
 | [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/libmoya/integrate` | 0253, 0266 | open |
 | [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265 | open |
 | [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | open |
@@ -907,6 +907,36 @@ now say.
 
 **Tests:** a scene of many materials gives the same bytes sorted and unsorted. `moya_bench`'s
 painted room is faster sorted than unsorted on this machine, and the figures go in the baseline.
+
+**Done, on 2026-12-02.** `HipWork::paths()` sorts the paths each step shades, as Integrator.md
+and Devices.md now say. Sorting gained nothing measurable on the RX 6600, and the owner chose to
+keep it on, as ADR-0267 decided.
+
+* **A path counts itself into its bucket as it joins the surface list.** The bucket is its hit's
+  material's, from `Surfaces::materialOf()`, which reads the hit's instances alone. A hit of none
+  has a bucket of its own. One thread sums the counts into where each bucket starts and clears
+  them, and `moya_sort` places each path in a sorted list, which the surface stage runs. Each
+  path's key is kept beside its state.
+* **Only a scene of at least two materials is sorted.** The painted room has one: sorted, it ran
+  two to four hundredths slower in a Debug build, for the sort's two launches each step.
+  `HipDevice::sorting(false)` turns the sort off, for a test or a measurement.
+* **A wave is sorted as one run.** Cycles' partitions by runs of neighbouring paths, of 16384 and
+  of 65536 paths, were slower than one run in both scenes timed, by up to four hundredths, so
+  none was kept.
+* **The painted room is not faster sorted, as this step expected.** It is not sorted at all, and
+  its rate is unchanged. `moya_bench --gpu` times it and a mixed room, of 64 balls on the floor
+  each of its own OpenPBR material. The materials are of seven kinds of lobe, five of them driving
+  an input by a noise pattern of their own, so their programs differ. In a Release build of the
+  HIP back end, the mixed room sorted ran at 100.0, 97.8 and 101.0 hundredths of its unsorted rate
+  in three runs, within the runs' noise. The figures are in `moya/bench/Baseline.md`.
+* **The HIP suite's sorting case** renders materials-lobes, materials-surfaces and volumes-glass
+  sorted and unsorted, and each gives the same bytes. A sum that starts every bucket at zero fails
+  all four of its checks. moya's suite holds a hit's material from its chain to its shading
+  point's, through a group whose instance names another and with none. The HIP suite's 33 cases
+  and moya's 802 pass, and the verify build and the HIP build with the analysers on are clean.
+* **`moya_bench` builds with the GPU's table** when the HIP back end is on, and `--gpu` runs that
+  table alone. The short pass's case on edits counts only the interactive table's rows of the
+  painted room.
 
 ### Step 16 — The session on the GPU
 

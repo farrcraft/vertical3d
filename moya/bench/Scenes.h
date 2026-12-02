@@ -59,6 +59,16 @@ boost::shared_ptr<scene::Scene> litRoom(float scale, std::uint32_t side, std::ui
 boost::shared_ptr<scene::Scene> paintedRoom(float scale, std::uint32_t side, std::uint32_t samples);
 
 /**
+ * The painted room with 64 balls on its floor, eight to a side, each of a material of its own. The
+ * materials are OpenPBR's of seven kinds: a plain base, a rough metal, glass, a coat, fuzz,
+ * subsurface and a thin film. Each row starts three kinds on from the row above, so that
+ * neighbouring balls differ in kind. Five kinds drive an input by a pattern of their own, of
+ * fractal, Perlin, cell or Worley noise, so the kinds' programs differ too. The scene is committed
+ * and applied.
+ **/
+boost::shared_ptr<scene::Scene> mixedRoom(float scale, std::uint32_t side, std::uint32_t samples);
+
+/**
  * The lit room with a material of textures on every surface: OpenPBR's base under a coat, whose
  * base colour is an image and whose specular roughness is the image's red. The floor's st runs
  * over it four times along each axis, and the walls have none. The image is written to the path

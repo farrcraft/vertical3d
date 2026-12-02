@@ -96,12 +96,28 @@ extern "C" __global__ void moya_shade_medium(const v3d::moya::device::hip::Stage
     }
 }
 
-/** The surface stage of each path of a wave's list. **/
+/** The surface stage of each path of a wave's list: the surface list, or the sorted one. **/
 extern "C" __global__ void moya_shade_surface(const v3d::moya::device::hip::Staged * stages, v3d::moya::device::hip::Region region) {
     std::uint32_t at = 0;
     if (v3d::moya::device::hip::stages::listed(region, stages->count, at)) {
-        v3d::moya::device::hip::stages::staged(*stages, v3d::moya::device::hip::stages::kSurfaceList, at,
+        v3d::moya::device::hip::stages::staged(*stages, stages->wave.shading, at,
             [](const auto & paths, auto & state) { return v3d::moya::kernel::integrate::shadeSurface(paths, state); });
+    }
+}
+
+/** Where each of a wave's buckets starts in the sorted list, summed by one thread. **/
+extern "C" __global__ void moya_sort_sum(const v3d::moya::device::hip::Staged * stages, v3d::moya::device::hip::Region region) {
+    std::uint32_t at = 0;
+    if (v3d::moya::device::hip::stages::listed(region, stages->count, at)) {
+        v3d::moya::device::hip::stages::summed(*stages);
+    }
+}
+
+/** Each path of a wave's surface list, placed in the sorted list by its bucket. **/
+extern "C" __global__ void moya_sort(const v3d::moya::device::hip::Staged * stages, v3d::moya::device::hip::Region region) {
+    std::uint32_t at = 0;
+    if (v3d::moya::device::hip::stages::listed(region, stages->count, at)) {
+        v3d::moya::device::hip::stages::sorted(*stages, at);
     }
 }
 

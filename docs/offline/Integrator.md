@@ -144,8 +144,16 @@ A GPU runs the same stages, each as a kernel of its own over a queue of paths.
   sample zero records a trail.
 - **A queue is a count and a list of paths**, which a stage appends to by an atomic. The order of a
   queue never reaches the picture, since each path writes only its own slot.
-- **Paths waiting to be shaded are sorted by material**, by counting them into a bucket for each
-  material and taking a prefix sum of the counts.
+- **Paths waiting to be shaded are sorted by material**, so that neighbouring threads shade the
+  same material. A path that joins the surface list counts itself into the bucket of its hit's
+  material, read from the hit's instances alone, and a hit of no material has a bucket of its
+  own. One thread then sums the counts into where each bucket starts, and a kernel places each
+  path at its bucket's next place in a sorted list, which the surface stage runs. A thread's place
+  never reaches the picture, so the bytes are those of an unsorted render.
+- **Only a scene of at least two materials is sorted.** The sort adds two launches to every step,
+  which a scene of one material never gains back. A wave is sorted as one run. Cycles also groups
+  the buckets by runs of neighbouring paths, so that a sorted path's state lies near its
+  neighbours'. On an RX 6600 that was slower than one run, at runs of 16384 and of 65536 paths.
 - **Tracking through a medium and a walk below a surface** each run as a loop within their own
   kernel. A path goes back to the queues between bounces.
 - **A stop is asked between waves.** A pass that stops is dropped whole, as on the CPU.
@@ -514,4 +522,6 @@ and over scenes of fog, subsurface and hair, as [Traversal.md](Traversal.md#spee
 also times a session over a painted room, the lit room with a material on its walls. It gives each
 build's `lastBuild()` from nothing and after a camera move, an instance move, a material change and
 a light change, and the time from each edit to its first picture. A camera move that makes
-anything again but the film's sampling fails the run.
+anything again but the film's sampling fails the run. Built with the HIP back end, it times the
+painted room and a mixed room on the GPU, sorted by material and unsorted. The mixed room has 64
+balls on its floor, each of a material of its own, of seven kinds of OpenPBR's lobes.

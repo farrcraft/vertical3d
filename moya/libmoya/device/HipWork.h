@@ -46,9 +46,10 @@ class HipDevice;
  * left to intersect. A step runs intersect, shade a medium, shade a surface, leave the scene and
  * shadow, each over the list of paths that stage holds, each launch over the whole list before the
  * next. A shadow ray is traced in the step that made it, so its light is added to its path before
- * the path runs another stage, in the order the CPU adds it. Accumulate then adds each pixel's
- * paths in index order. The paths a wave holds are sized from the GPU's free memory when the first
- * pass runs, and capped.
+ * the path runs another stage, in the order the CPU adds it. In a scene of enough materials, the
+ * paths to shade a surface are sorted by material first, unless the device's sorting is off.
+ * Accumulate then adds each pixel's paths in index order. The paths a wave holds are sized from
+ * the GPU's free memory when the first pass runs, and capped.
  *
  * A path keeps what it records in the film's channels in a slot of its own, laid out as a pixel of
  * the film. Those are the channels of its first hit, of a denoiser's features and of its light
@@ -106,6 +107,13 @@ class HipWork final : public Work {
      **/
     std::uint32_t live(std::uint32_t pixels, const kernel::film::Pixels & film);
 
+    /**
+     * Sets whether a pass's waves sort the paths the surface stage shades, as the device's sorting
+     * says, for a scene of a number of materials. Sorted, a wave counts its paths into buckets that
+     * start cleared, and the surface stage reads the sorted list.
+     **/
+    void sorts(hip::stages::Wave & wave, std::uint32_t materials);
+
     /** Runs a stage kernel over a number of items, or nothing for none. **/
     template <typename Params>
     void run(const char * kernel, std::uint32_t items, Params & params);
@@ -151,6 +159,9 @@ class HipWork final : public Work {
     boost::shared_ptr<Buffer> counts_;
     boost::shared_ptr<Buffer> missed_;
     boost::shared_ptr<Buffer> again_;
+    boost::shared_ptr<Buffer> keys_;
+    boost::shared_ptr<Buffer> buckets_;
+    boost::shared_ptr<Buffer> offsets_;
     boost::shared_ptr<Buffer> slots_;
     boost::shared_ptr<Buffer> live_;
 

@@ -140,6 +140,14 @@ boost::shared_ptr<Work> HipDevice::work() {
     return boost::make_shared<HipWork>(*this);
 }
 
+void HipDevice::sorting(bool sorts) {
+    sorting_ = sorts;
+}
+
+bool HipDevice::sorting() const {
+    return sorting_;
+}
+
 std::expected<boost::shared_ptr<const hip::Code>, v3d::type::Failure> HipDevice::load(const std::vector<std::string> & paths) {
     std::expected<hip::Code *, v3d::type::Failure> loaded = library_->gpu().load(paths);
     if (!loaded) {

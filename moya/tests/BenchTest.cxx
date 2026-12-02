@@ -195,7 +195,9 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_media_subsurface_and_hair_tes
 BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_each_edit_test) {
     const Run & run = shortPass();
     BOOST_TEST_REQUIRE(run.succeeded, run.printed);
-    const std::vector<std::vector<std::string>> rows = rowsOf(run.printed, "painted room");
+    std::vector<std::vector<std::string>> rows = rowsOf(run.printed, "painted room");
+    // a build with the HIP back end names the painted room in the GPU's table too, in shorter rows
+    std::erase_if(rows, [](const std::vector<std::string> & cells) { return cells.size() < 13U; });
     BOOST_TEST_REQUIRE(rows.size() == 5U, run.printed);
     // the cells after the leading bar: scene, isa, edit, the milliseconds of the geometry,
     // surfaces, volumes, textures, lights, filter and film, what was rebuilt, and the first

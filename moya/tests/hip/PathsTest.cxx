@@ -125,6 +125,24 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_a_picture_is_the_same_on_every_run_test) {
     }
 }
 
+// the paths the surface stage shades are sorted by material, and the order never reaches the
+// picture: a scene of many materials gives the same bytes sorted and unsorted. materials-surfaces
+// generates paths again after they miss a page
+BOOST_AUTO_TEST_CASE(moya_hip_paths_sorting_by_material_leaves_the_picture_test) {
+    device::CpuDevice host;
+    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    for (const char * name : { "materials-lobes", "materials-surfaces", "volumes-glass" }) {
+        BOOST_TEST_CONTEXT(name) {
+            gpu->sorting(false);
+            const film::Snapshot unsorted = rendered(*gpu, name);
+            gpu->sorting(true);
+            const film::Snapshot sorted = rendered(*gpu, name);
+            BOOST_TEST(sorted.values == unsorted.values);
+            BOOST_TEST(sorted.errors == unsorted.errors);
+        }
+    }
+}
+
 // a scene whose textures exceed the GPU's pool of pages renders the bytes a pool that holds them
 // all gives. Paths that miss a page are generated again once it is loaded
 BOOST_AUTO_TEST_CASE(moya_hip_paths_a_small_pool_renders_as_one_that_holds_every_page_test) {

@@ -97,3 +97,19 @@ A camera move builds no hierarchy, surfaces, lights, filter or film. Its time is
 lap: the gather places every geometry in new prototypes, and the assembly is laid out again,
 though every hierarchy is kept. That is most of the time to a first picture after any edit but a
 material change, whose lap also compiles the material.
+
+## Sorting on the GPU
+
+The painted room and the mixed room on the GPU, shaded unsorted and sorted by material. They
+ran with step 15 of the moya HIP plan, in a Release build with the HIP back end. The
+machine is the same, with an AMD Radeon RX 6600 and ROCm 10.2. Each rate is of the fastest of
+three renders, over the passes alone. The rates are of one run, and the last column gives the
+sorted rate as a share of the unsorted in each of three runs. The painted room has one material,
+so the device does not sort it, and both of its rates are of the same work. Two runs differ by up
+to three hundredths in the share, so sorting neither gains nor costs anything measurable on this
+GPU in either room.
+
+| sorted scene | gpu | unsorted Msamples/s | sorted Msamples/s | sorted rate of unsorted %, three runs |
+|---|---|---:|---:|---:|
+| painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 2.214 | 2.200 | 99.4, 99.9, 98.6 |
+| mixed room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 0.640 | 0.640 | 100.0, 97.8, 101.0 |

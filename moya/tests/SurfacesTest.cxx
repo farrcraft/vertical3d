@@ -14,6 +14,7 @@
 #include <moya/libmoya/kernel/geometry/Placed.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
+#include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/Primvar.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
@@ -465,6 +466,56 @@ BOOST_AUTO_TEST_CASE(moya_surfaces_a_cached_geometry_keeps_its_primvars_test) {
             BOOST_TEST(glm::distance(value, held.id == first.index ? glm::vec3 { 0.2F, 0.4F, 0.6F } : glm::vec3 { 0.9F, 0.1F, 0.5F }) == 0.0F);
         }
     }
+}
+
+// a hit's material read from its chain alone is its shading point's: that of the innermost
+// instance that names one, through a group the outer instance names another for, or none
+BOOST_AUTO_TEST_CASE(moya_surfaces_a_hits_material_is_its_shading_points_test) {
+    scene::Scene scene(scene::kinds());
+    const auto matte = [&scene](const std::string & name) {
+        const scene::Handle node = scene.create("shader", name);
+        scene.set(node, "shader", scene::Value::string("matte"));
+        scene.set(node, "language", scene::Value::string("ri"));
+        const scene::Handle out = scene.create("material", name);
+        scene.set(out, "surface", scene::Value::handle(node));
+        return out;
+    };
+    const scene::Handle red = matte("red");
+    const scene::Handle blue = matte("blue");
+    const scene::Handle tile = square(scene, "tile");
+    const scene::Handle group = scene.create("group", "group");
+    const scene::Handle named = instanced(scene, "named in group", tile, group, moved(0.0F, 0.0F, 0.0F));
+    scene.set(named, "material", scene::Value::handle(red));
+    instanced(scene, "plain in group", tile, group, moved(3.0F, 0.0F, 0.0F));
+    const scene::Handle outer = instanced(scene, "group", group, {}, glm::mat4(1.0F));
+    scene.set(outer, "material", scene::Value::handle(blue));
+    instanced(scene, "bare", tile, {}, moved(6.0F, 0.0F, 0.0F));
+    scene.commit();
+    scene.apply();
+
+    const geometry::Prototypes prototypes = geometry::gather(scene, {});
+    std::vector<kernel::geometry::Ray> rays;
+    for (const float x : { 0.0F, 3.0F, 6.0F, 9.0F }) {
+        rays.push_back(towards({ x, 0.0F, 3.0F }, { x, 0.0F, 0.0F }));
+    }
+    CpuDevice device;
+    const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy).value();
+    const geometry::Surfaces surfaces(device, prototypes, colour::Config());
+    const kernel::surface::Surfaces held = surfaces.view();
+    std::vector<std::uint32_t> materials;
+    for (std::size_t i = 0; i < rays.size(); ++i) {
+        BOOST_TEST_CONTEXT("ray " << i) {
+            const std::uint32_t material = held.materialOf(traced.nearest[i]);
+            BOOST_TEST(material == held.at(traced.nearest[i], rays[i]).material);
+            materials.push_back(material);
+        }
+    }
+    // the named tile takes red, the plain one the group's blue, and the bare one and a miss none
+    BOOST_TEST(materials[0] != kernel::surface::kNoMaterial);
+    BOOST_TEST(materials[1] != kernel::surface::kNoMaterial);
+    BOOST_TEST(materials[0] != materials[1]);
+    BOOST_TEST(materials[2] == kernel::surface::kNoMaterial);
+    BOOST_TEST(materials[3] == kernel::surface::kNoMaterial);
 }
 
 // a hit that met nothing, or names an instance the surfaces do not hold, is no shading point

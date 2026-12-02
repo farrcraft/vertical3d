@@ -16,7 +16,9 @@
  * lookups and in the hair model. A fifth times a render session over the painted room. It times the
  * build of each structure from nothing, and after a camera move, an instance move, a material
  * change and a light change. It gives what each build rebuilt and the time from the edit to its
- * first picture. A camera move that rebuilds anything but the film fails the run.
+ * first picture. A camera move that rebuilds anything but the film fails the run. Built with the
+ * HIP back end, a sixth times the painted room and a room of many materials on the GPU, their
+ * paths shaded unsorted and sorted by material.
  */
 
 #include <api/log/Logger.h>
@@ -32,6 +34,9 @@
 #include <moya/libmoya/device/cpu/Node.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuLibrary.h>
+#ifdef V3D_MOYA_BENCH_HIP
+#include <moya/libmoya/device/HipDevice.h>
+#endif
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -447,11 +452,67 @@ void interactive(const std::function<boost::shared_ptr<scene::Scene>()> & make, 
     }
 }
 
+#ifdef V3D_MOYA_BENCH_HIP
+/**
+ * Times the integrator on the GPU over a scene, its paths unsorted and then sorted by material, the
+ * fastest of some renders of each, and prints a row of the sixth table. It gives the samples a
+ * second of each, and the sorted rate as a share of the unsorted. A scene of fewer materials than
+ * the device sorts runs unsorted both times. Where no HIP device opens, it prints why instead.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the samples per pixel
+void sorting(const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples, std::uint32_t repeats) {
+    const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
+    device::CpuDevice host;
+    const std::expected<boost::shared_ptr<device::HipDevice>, v3d::type::Failure> opened = device::HipDevice::open(host);
+    if (!opened) {
+        std::cout << "No GPU is timed: " << opened.error().describe() << "\n";
+        return;
+    }
+    device::HipDevice & gpu = **opened;
+    const double taken = static_cast<double>(side) * side * samples;
+    const auto fastest = [&](bool sorted) {
+        gpu.sorting(sorted);
+        double out = std::numeric_limits<double>::infinity();
+        for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
+            integrate::Profile once;
+            pictureOf(integrate::render(gpu, scene, logger, colour::Config(), {}, &once));
+            out = std::min(out, once.seconds);
+        }
+        return out;
+    };
+    const double unsorted = fastest(false);
+    const double sorted = fastest(true);
+    std::cout << "| " << name << " | " << gpu.name() << " | " << fixed(taken / unsorted / kMillion, 3) << " | " << fixed(taken / sorted / kMillion, 3)
+              << " | " << fixed(100.0 * unsorted / sorted, 1) << " |\n";
+}
+#endif
+
+/**
+ * Prints the sixth table, of the GPU's sorting, in a build with the HIP back end. A build without
+ * it says that it times no GPU.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the samples per pixel
+void gpu(float scale, std::uint32_t side, std::uint32_t samples, std::uint32_t repeats) {
+#ifdef V3D_MOYA_BENCH_HIP
+    std::cout << "\n| sorted scene | gpu | unsorted Msamples/s | sorted Msamples/s | sorted rate of unsorted % |\n";
+    std::cout << "|---|---|---:|---:|---:|\n";
+    sorting("painted room", *paintedRoom(scale, side, samples), side, samples, repeats);
+    sorting("mixed room", *mixedRoom(scale, side, samples), side, samples, repeats);
+#else
+    static_cast<void>(scale);
+    static_cast<void>(side);
+    static_cast<void>(samples);
+    static_cast<void>(repeats);
+    std::cout << "\nThis build has no HIP back end, so no GPU is timed.\n";
+#endif
+}
+
 int run(int argc, char * argv[]) {
     boost::program_options::options_description described("Allowed options");
     described.add_options()("help", "produce help message")(
         "quick", "a short pass: the scenes 256 times smaller, 1024 rays of each kind, each traced once")(
-        "isa", boost::program_options::value<std::string>(), "time one instruction set only, by the name the table gives it");
+        "isa", boost::program_options::value<std::string>(), "time one instruction set only, by the name the table gives it")(
+        "gpu", "time the GPU's table alone, in a build with the HIP back end");
     boost::program_options::variables_map options;
     boost::program_options::store(boost::program_options::parse_command_line(argc, argv, described), options);
     boost::program_options::notify(options);
@@ -465,6 +526,12 @@ int run(int argc, char * argv[]) {
     const std::uint32_t side = quick ? kQuickSide : kSide;
     const std::uint32_t repeats = quick ? 1U : kRepeats;
     const std::vector<cpu::Isa> isas = isasOf(options.count("isa") != 0 ? options["isa"].as<std::string>() : std::string());
+    const std::uint32_t pixels = quick ? kQuickPixels : kPixels;
+    const std::uint32_t samples = quick ? kQuickSamples : kSamples;
+    if (options.count("gpu") != 0) {
+        gpu(scale, pixels, samples, repeats);
+        return EXIT_SUCCESS;
+    }
 
     std::cout << "moya_bench on " << processor() << ", " << std::thread::hardware_concurrency() << " threads, at a scale of "
               << scale << ", " << (side * side) << " rays of each kind, the fastest of " << repeats << ".\n\n";
@@ -493,8 +560,6 @@ int run(int argc, char * argv[]) {
                       << " |\n";
         }
     }
-    const std::uint32_t pixels = quick ? kQuickPixels : kPixels;
-    const std::uint32_t samples = quick ? kQuickSamples : kSamples;
     std::cout << "\n| lit scene | isa | primitives | pixels | samples per pixel | Msamples/s | Mrays/s | rays per sample | traversal % | program % | "
                  "texture % |\n";
     std::cout << "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
@@ -517,6 +582,7 @@ int run(int argc, char * argv[]) {
                  "first picture ms |\n";
     std::cout << "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|\n";
     interactive([scale, pixels, samples] { return paintedRoom(scale, pixels, samples); }, isas);
+    gpu(scale, pixels, samples, repeats);
     return EXIT_SUCCESS;
 }
 

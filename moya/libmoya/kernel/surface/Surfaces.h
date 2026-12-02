@@ -159,6 +159,29 @@ struct Surfaces {
     }
 
     /**
+     * The material a hit's shading point takes, as at() gives it, read from the hit's chain alone:
+     * that of the innermost instance that names one, or kNoMaterial. A hit that found nothing, or
+     * whose chain or geometry the surfaces do not hold, gives kNoMaterial.
+     **/
+    MOYA_KERNEL std::uint32_t materialOf(const geometry::Hit & hit) const {
+        if (!hit.found() || hit.depth == 0U || hit.depth > geometry::kInstanceDepth) {
+            return kNoMaterial;
+        }
+        std::uint32_t out = kNoMaterial;
+        std::uint32_t placed = kGroup;
+        for (std::uint32_t level = 0; level < hit.depth; ++level) {
+            const std::uint32_t id = hit.instances[level];
+            if (id >= byId.size || byId[id] == geometry::kNoPrimitive) {
+                return kNoMaterial;
+            }
+            const Instance & instance = instances[byId[id]];
+            placed = instance.geometry;
+            out = instance.material != kNoMaterial ? instance.material : out;
+        }
+        return placed != kGroup && placed < geometries.size && out < materials.size ? out : kNoMaterial;
+    }
+
+    /**
      * A hit as a shading point, as its surface stood at the hit's time held to the shutter. A hit
      * that found nothing, or names an instance or a geometry the surfaces do not hold, gives a
      * point that found nothing. A curve's point holds the direction its centre line runs at the

@@ -32,6 +32,7 @@
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Colorimetry.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
+#include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 
 #include <cstdint>
@@ -58,8 +59,29 @@ MOYA_KERNEL inline void push(const Wave & wave, std::uint32_t list, std::uint32_
     wave.lists[(list * wave.capacity) + at] = index;
 }
 
-/** Appends a path to the list of the stage it runs next. A path that has ended joins none. **/
-MOYA_KERNEL inline void next(const Wave & wave, std::uint32_t index, kernel::integrate::Stage stage) {
+/**
+ * Counts a path that joins the surface list into its bucket, when the wave sorts: that of its
+ * hit's material.
+ **/
+template <kernel::geometry::Traversal T>
+MOYA_KERNEL void keyed(const Params<T> & stages, std::uint32_t index) {
+    const Wave & wave = stages.wave;
+    if (wave.buckets.size == 0U) {
+        return;
+    }
+    const std::uint32_t material = stages.paths.surfaces.materialOf(wave.states.hit[index]);
+    const std::uint32_t key = material == kernel::surface::kNoMaterial ? wave.materials : material;
+    wave.keys[index] = key;
+    atomicAdd(&wave.buckets[key], 1U);
+}
+
+/**
+ * Appends a path to the list of the stage it runs next, and counts one that joins the surface list
+ * into its bucket. A path that has ended joins none.
+ **/
+template <kernel::geometry::Traversal T>
+MOYA_KERNEL void next(const Params<T> & stages, std::uint32_t index, kernel::integrate::Stage stage) {
+    const Wave & wave = stages.wave;
     switch (stage) {
         case kernel::integrate::Stage::Intersect:
             push(wave, kIntersectLists - 1U - wave.intersecting, index);
@@ -68,6 +90,7 @@ MOYA_KERNEL inline void next(const Wave & wave, std::uint32_t index, kernel::int
             push(wave, kMediumList, index);
             return;
         case kernel::integrate::Stage::Surface:
+            keyed(stages, index);
             push(wave, kSurfaceList, index);
             return;
         case kernel::integrate::Stage::Leave:
@@ -219,7 +242,35 @@ __device__ void staged(const Params<T> & stages, std::uint32_t list, std::uint32
         miss(wave, index);
         return;
     }
-    next(wave, index, after);
+    next(stages, index, after);
+}
+
+/**
+ * Where each of a wave's buckets starts in the sorted list: the sum of the counts of the buckets
+ * before it. Each count is then cleared for the next step. One thread sums them all.
+ **/
+template <kernel::geometry::Traversal T>
+__device__ void summed(const Params<T> & stages) {
+    const Wave & wave = stages.wave;
+    std::uint32_t total = 0;
+    for (std::uint32_t bucket = 0; bucket < wave.buckets.size; ++bucket) {
+        wave.offsets[bucket] = total;
+        total += wave.buckets[bucket];
+        wave.buckets[bucket] = 0U;
+    }
+}
+
+/**
+ * Places the path at a place in a wave's surface list in the sorted list, at its bucket's next
+ * offset. The order of a bucket's paths depends on the order the threads run in, and never
+ * reaches the picture, since each path shades alone.
+ **/
+template <kernel::geometry::Traversal T>
+__device__ void sorted(const Params<T> & stages, std::uint32_t at) {
+    const Wave & wave = stages.wave;
+    const std::uint32_t index = wave.lists[(kSurfaceList * wave.capacity) + at];
+    const std::uint32_t to = atomicAdd(&wave.offsets[wave.keys[index]], 1U);
+    wave.lists[(kSortedList * wave.capacity) + to] = index;
 }
 
 /**

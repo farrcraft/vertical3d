@@ -151,6 +151,19 @@ constexpr glm::vec3 kStatueColour { 0.9F, 0.85F, 0.8F };
 constexpr float kStatueRadius = 0.1F;
 
 /**
+ * The mixed room's balls: how many to a side of their square, their radius and the distance
+ * between their centres. Each kind of material OpenPBR makes is a set of inputs, and the balls
+ * take them in turn along a row and three further along each row down, so that neighbouring balls
+ * differ in kind.
+ **/
+constexpr std::int32_t kMixedSide = 8;
+constexpr float kMixedRadius = 0.1F;
+constexpr float kMixedSpacing = 0.22F;
+constexpr std::int32_t kMixedStride = 3;
+constexpr float kMixedRough = 0.3F;
+constexpr float kMixedFilm = 0.5F;
+
+/**
  * The hair lock: how many strands at a scale of 1 and at least, the vertices of each, the band
  * they hang from, how far they fall and sway, and their width. The camera's field of view, how
  * far it stands from the lock and its height. The key light's and the dome's intensity, and the
@@ -541,6 +554,54 @@ boost::shared_ptr<scene::Scene> paintedRoom(float scale, std::uint32_t side, std
     const scene::Handle material = made.create("material", "paint");
     made.set(material, "surface", scene::Value::handle(surface));
     made.set(*made.find("instance", "walls"), "material", scene::Value::handle(material));
+    made.commit();
+    made.apply();
+    return out;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, then the side and samples
+boost::shared_ptr<scene::Scene> mixedRoom(float scale, std::uint32_t side, std::uint32_t samples) {
+    const boost::shared_ptr<scene::Scene> out = paintedRoom(scale, side, samples);
+    scene::Scene & made = *out;
+    // a kind of material: OpenPBR's constant inputs, and a pattern's node definition and the input
+    // it drives, or none
+    struct Kind {
+        std::vector<std::pair<std::string, scene::Value>> inputs;
+        std::string pattern;
+        std::string driven;
+    };
+    const std::vector<Kind> kinds {
+        { {}, "", "" },
+        { { { "base_metalness", scene::Value::number(1.0F) }, { "specular_roughness", scene::Value::number(kMixedRough) } }, "ND_fractal3d_float",
+            "specular_roughness" },
+        { { { "transmission_weight", scene::Value::number(1.0F) } }, "ND_noise3d_float", "specular_roughness" },
+        { { { "coat_weight", scene::Value::number(1.0F) } }, "ND_cellnoise3d_float", "coat_roughness" },
+        { { { "fuzz_weight", scene::Value::number(1.0F) } }, "ND_worleynoise3d_float", "base_weight" },
+        { { { "subsurface_weight", scene::Value::number(1.0F) }, { "subsurface_radius", scene::Value::number(kStatueRadius) } }, "", "" },
+        { { { "thin_film_weight", scene::Value::number(1.0F) }, { "thin_film_thickness", scene::Value::number(kMixedFilm) } }, "ND_fractal3d_float",
+            "thin_film_weight" },
+    };
+    const float first = -0.5F * kMixedSpacing * static_cast<float>(kMixedSide - 1);
+    for (std::int32_t row = 0; row < kMixedSide; ++row) {
+        for (std::int32_t column = 0; column < kMixedSide; ++column) {
+            const std::int32_t at = (row * kMixedSide) + column;
+            const std::string name = "mixed " + std::to_string(at);
+            const Kind & kind = kinds[static_cast<std::size_t>((column + (row * kMixedStride)) % std::ssize(kinds))];
+            std::vector<std::pair<std::string, scene::Value>> inputs = kind.inputs;
+            // each ball's colour is its own, so no two balls share a material
+            const float shade = static_cast<float>(at + 1) / static_cast<float>(kMixedSide * kMixedSide);
+            inputs.emplace_back("base_color", scene::Value::colour(glm::vec3 { shade, 1.0F - shade, 0.5F }));
+            const scene::Handle surface = node(made, name, "ND_open_pbr_surface_surfaceshader", inputs);
+            if (!kind.pattern.empty()) {
+                connect(made, name + " pattern", node(made, name + " pattern", kind.pattern, {}), surface, kind.driven);
+            }
+            const scene::Handle material = made.create("material", name);
+            made.set(material, "surface", scene::Value::handle(surface));
+            const glm::vec3 centre { first + (kMixedSpacing * static_cast<float>(column)), first + (kMixedSpacing * static_cast<float>(row)),
+                kGroundRipple + kMixedRadius };
+            ball(made, name, kMixedRadius, centre, material);
+        }
+    }
     made.commit();
     made.apply();
     return out;

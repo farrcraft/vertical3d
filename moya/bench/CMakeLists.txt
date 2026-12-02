@@ -14,3 +14,9 @@ v3d_moya_cpu_libraries(moya_bench)
 # The textured room reads its material against MaterialX's standard libraries, from beside the
 # executable, as moya does.
 v3d_moya_materialx_libraries(moya_bench)
+
+# Built with the HIP back end, it times the painted room on the GPU too, sorted and unsorted.
+if(V3D_MOYA_HIP)
+	target_compile_definitions(moya_bench PRIVATE V3D_MOYA_BENCH_HIP)
+	v3d_moya_hip_libraries(moya_bench)
+endif()

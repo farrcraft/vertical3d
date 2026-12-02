@@ -25,8 +25,11 @@ inline constexpr std::uint32_t kSurfaceList = 3;
 /** The list of paths the leave stage runs. **/
 inline constexpr std::uint32_t kLeaveList = 4;
 
+/** The list of paths the surface stage runs when they are sorted: the surface list, by bucket. **/
+inline constexpr std::uint32_t kSortedList = 5;
+
 /** The lists a wave holds. **/
-inline constexpr std::uint32_t kLists = 5;
+inline constexpr std::uint32_t kLists = 6;
 
 /** The count of a wave's shadow rays, after the lengths of its lists. **/
 inline constexpr std::uint32_t kShadowCount = kLists;
@@ -59,6 +62,17 @@ inline constexpr std::uint32_t kListRow = 256;
  * - again lists the paths to generate again once their pages are loaded.
  * - intersecting names the list of paths to intersect that the step reads. A path to intersect
  *   is appended to the other one.
+ *
+ * A wave whose buckets are not empty sorts the paths the surface stage runs by material, so that
+ * neighbouring threads shade the same material.
+ *
+ * - keys holds each path's bucket, set as it joins the surface list: its hit's material, or
+ *   materials for a hit of none.
+ * - buckets counts the paths in each bucket, by an atomic as each joins the surface list.
+ * - offsets holds where each bucket starts in the sorted list. Before the surface stage, they are
+ *   summed from the counts, which are then cleared, and each path is placed at its bucket's next
+ *   offset.
+ * - shading names the list the surface stage reads: the surface list, or the sorted one.
  **/
 struct Wave {
     kernel::Array<std::uint32_t> live;
@@ -68,6 +82,11 @@ struct Wave {
     kernel::Array<std::uint32_t> counts;
     kernel::Array<std::uint32_t> missed;
     kernel::Array<std::uint32_t> again;
+    kernel::Array<std::uint32_t> keys;
+    kernel::Array<std::uint32_t> buckets;
+    kernel::Array<std::uint32_t> offsets;
+    std::uint32_t materials { 0 };
+    std::uint32_t shading { kSurfaceList };
     std::uint32_t capacity { 0 };
     std::uint32_t first { 0 };
     std::uint32_t pixels { 0 };
