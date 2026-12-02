@@ -75,6 +75,18 @@ scripts\test.cmd -R input                 # ctest, with any arguments passed thr
 
 Every target in the tree compiles and links.
 
+### What to build while working
+
+While a change is in progress, build the targets it is tested through by name: the suite of the
+library being changed, `v3dtest_<suite>`, and the app being changed, if any. Run that suite with
+`scripts\test.cmd -R <suite>`. Build the whole tree before a commit, so that every app and suite
+that depends on the change compiles too.
+
+A build of the whole tree rebuilds everything that depends on a changed file. After a change to
+a header in `api/`, that is most of the apps and suites. Building only the suite skips them until
+the commit. A change inside moya gains little from this, because moya's suite is most of what
+depends on it.
+
 Background: [ADR-0172](../adr/project/0172-build-each-build-directory-is-a-cmake-preset.md)
 
 ## The CMake layout

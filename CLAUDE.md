@@ -78,7 +78,10 @@ node scripts/prose.ts                              # one review gate; Gates.md l
 Neither `ninja` nor `ctest` is on a plain shell's PATH: those two lines need a developer
 environment, and `scripts\build.cmd` and `scripts\test.cmd` are the same commands with one
 entered. [docs/contributing/Build.md](docs/contributing/Build.md) covers configuring from a cold
-tree, the options, and what has to be installed first. The C++ is clean at cpplint, at `/W4`
+tree, the options, and what has to be installed first. While a change is in progress, build
+the suite and app it is tested through by name, such as `v3dtest_image`, and build the whole
+tree before a commit ([what to build](docs/contributing/Build.md#what-to-build-while-working)).
+The C++ is clean at cpplint, at `/W4`
 with `/WX`, at `/analyze` and at the clang-tidy checks `.clang-tidy` enables. The TypeScript is
 clean at oxlint and oxfmt, and the tree at every review gate in `scripts/`. **Every finding is
 therefore a new one**.

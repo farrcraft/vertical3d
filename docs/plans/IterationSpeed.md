@@ -64,7 +64,7 @@ An edit through the Edit tool took 3.2 s at the median, over 2,724 edits.
 |---|---|---|---|
 | [1](#step-1--moyas-suite-in-the-local-loop) | moya's suite in the local loop | `CMakeLists.txt`, `CMakePresets.json`, `scripts/test.cmd` | done, ADR-0272 |
 | [2](#step-2--failsfirst-keeps-its-build) | failsfirst keeps its build | `scripts/failsfirst.ts` | done |
-| [3](#step-3--builds-of-the-targets-a-change-touches) | Builds of the targets a change touches | `scripts`, `CLAUDE.md` | open |
+| [3](#step-3--builds-of-the-targets-a-change-touches) | Builds of the targets a change touches | `scripts`, `CLAUDE.md` | done |
 | [4](#step-4--the-gates-once-per-change) | The gates once per change | `.pre-commit-config.yaml`, `scripts` | open |
 | [5](#step-5--analysis-builds-of-the-touched-targets) | Analysis builds of the touched targets | `docs/contributing/Linting.md`, `scripts` | open |
 | [6](#step-6--the-cause-of-lnk1235-and-lnk1163) | The cause of LNK1235 and LNK1163 | `CMakePresets.json`, `cmake` | open |
@@ -190,6 +190,21 @@ A build of the whole tree still runs before a commit.
 
 **Done when** a typical edit to one moya source is built both ways and timed.
 
+**Done.** The rule is in `CLAUDE.md` and in [Build.md](../contributing/Build.md#what-to-build-while-working):
+build the suite and the app a change is tested through by name, and the whole tree before a
+commit. A script was not written. Building every target a change affects builds the same edges
+as a build of the whole tree, because ninja already rebuilds only what depends on a change. The
+saving comes from leaving out the dependents a change is not yet tested through. On 2026-12-02,
+with one header touched:
+
+| Header | The suite alone | The whole tree |
+|---|---|---|
+| `moya/libmoya/kernel/surface/Surfaces.h` | 143 s, 116 edges | 151 s, 130 edges |
+| `api/image/Image.h` | 13 s, 29 edges | 129 s, 234 edges |
+
+A build of the whole tree with nothing changed takes 4 s. The first one after a commit takes
+22 s, because the version changes and everything that links it is linked again.
+
 ### Step 4 — The gates once per change
 
 **The question.** How do the gates run once for each change, quickly enough that nobody runs them
@@ -212,8 +227,9 @@ gate's tests pass, and a seeded finding still fails the commit for each gate.
 **The question.** Can the `verify`, `tidy` and `analyze` builds in the inner loop build only the
 targets a change touches?
 
-Step 3's list of targets serves here too. The rule to build `verify` after each step stays, over
-fewer targets. The whole tree is still built at those presets at the point the decision names.
+Step 3's rule names the targets here too: the suite and the app a change is tested through. The
+rule to build `verify` after each step stays, over fewer targets. The whole tree is still built
+at those presets at the point the decision names.
 
 **Done when** the `verify` build of one moya source change is timed both ways. A seeded `/analyze`
 finding and a seeded clang-tidy finding in a touched target are still reported.
