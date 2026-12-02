@@ -103,6 +103,15 @@ threads do not meet.
     on the GPU for fixed inputs, and holds them to the CPU's. A BSDF's value and density and the
     sequence agree exactly. A draw agrees within the rounding of the device's sines and
     logarithms.
+  - **The path cases** render the path tracer's reference scenes on both devices, and hold each
+    GPU picture within five of the CPU's standard errors in every pixel and in its mean. A GPU
+    render gives the same bytes twice, and a pool of texture pages too small for the scene gives
+    the bytes a pool that holds every page gives.
+  - **The record cases** render the compositing scenes on both devices. Every channel lies within
+    five of the CPU's beauty errors, each Cryptomatte ID and manifest matches exactly, and each
+    pixel's deep samples flatten to its own beauty. A GPU render gives the same bytes twice, each
+    pixel's trail holds the CPU's events in order, and an adaptive render stops the same pixels
+    on every run.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

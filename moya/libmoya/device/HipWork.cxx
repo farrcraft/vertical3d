@@ -17,6 +17,7 @@
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
+#include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/integrate/shadow/State.h>
@@ -56,10 +57,16 @@ constexpr std::array<std::pair<const char *, std::uint32_t>, 4> kAfterIntersect 
 
 /**
  * The bytes one path of a wave takes: its state, a shadow ray, its place in each list and in the
- * list to generate again, and its missed flag.
+ * list to generate again, its missed flag, and a slot of so many floats.
  **/
-std::size_t perPath() {
-    return hip::stages::PathArrays::bytes(1) + sizeof(kernel::integrate::shadow::State) + ((hip::stages::kLists + 2U) * sizeof(std::uint32_t));
+std::size_t perPath(std::uint32_t floats) {
+    return hip::stages::PathArrays::bytes(1) + sizeof(kernel::integrate::shadow::State) + ((hip::stages::kLists + 2U) * sizeof(std::uint32_t)) +
+        (std::size_t { floats } * sizeof(float));
+}
+
+/** Whether a pass's paths record anything in the film's channels, which they keep in slots. **/
+bool keeps(const kernel::integrate::PathInputs & inputs) {
+    return inputs.firstHits.size != 0U || inputs.features.size != 0U || !inputs.expressions.none();
 }
 
 /** The HIP device's own traversal, which is the only kind its work is given. **/
@@ -76,11 +83,20 @@ std::expected<void, v3d::type::Failure> HipWork::ready() {
     return {};
 }
 
-void HipWork::reserve(std::uint32_t samples) {
-    if (wave_.capacity >= samples) {
-        return;
+void HipWork::reserve(std::uint32_t samples, std::uint32_t floats) {
+    if (wave_.capacity < samples) {
+        made(samples, floats);
     }
-    const std::size_t fits = device_.available() / kMemoryShare / perPath();
+    const std::size_t bytes = std::size_t { wave_.capacity } * floats * sizeof(float);
+    if (bytes != 0U && (!slots_ || slots_->bytes() < bytes)) {
+        slots_.reset();
+        slots_ = device_.allocate(bytes);
+    }
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the samples, then the floats of a slot
+void HipWork::made(std::uint32_t samples, std::uint32_t floats) {
+    const std::size_t fits = device_.available() / kMemoryShare / perPath(floats);
     const auto capacity = static_cast<std::uint32_t>(std::max<std::size_t>(samples, std::min<std::size_t>(kMostPaths, fits)));
     states_ = device_.allocate(hip::stages::PathArrays::bytes(capacity));
     shadows_ = device_.allocate(sizeof(kernel::integrate::shadow::State) * capacity);
@@ -88,7 +104,8 @@ void HipWork::reserve(std::uint32_t samples) {
     counts_ = device_.allocate(hip::stages::kCounts * sizeof(std::uint32_t));
     missed_ = device_.allocate(capacity * sizeof(std::uint32_t));
     again_ = device_.allocate(capacity * sizeof(std::uint32_t));
-    wave_ = hip::stages::Wave { .states = hip::stages::PathArrays::laidOut(states_->address(), capacity),
+    wave_ = hip::stages::Wave { .live = wave_.live,
+        .states = hip::stages::PathArrays::laidOut(states_->address(), capacity),
         .shadows = view<kernel::integrate::shadow::State>(*shadows_),
         .lists = view<std::uint32_t>(*lists_),
         .counts = view<std::uint32_t>(*counts_),
@@ -113,15 +130,17 @@ bool HipWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & input
     if (!own.hierarchy()) {
         throw std::logic_error("the HIP device integrates only through HIP RT's hierarchies");
     }
-    if (inputs.firstHits.size != 0U || inputs.features.size != 0U || inputs.trail.size != 0U || inputs.covered.size != 0U || !inputs.expressions.none()) {
-        throw std::logic_error("the HIP device's integrator writes no records");
-    }
-    const std::uint32_t pixels = size.x * size.y;
-    if (pixels == 0U || inputs.count == 0U) {
+    if (size.x * size.y == 0U || inputs.count == 0U) {
         return true;
     }
-    reserve(inputs.count);
+    const std::uint32_t floats = keeps(inputs) ? inputs.pixels.stride : 0U;
+    reserve(inputs.count, floats);
+    const std::uint32_t pixels = live(size.x * size.y, inputs.pixels);
     Staged stages { .paths = { inputs, *own.hierarchy(), held(textures) }, .wave = wave_ };
+    if (floats != 0U) {
+        stages.paths.slots = kernel::film::Pixels { .values = view<float>(*slots_), .width = wave_.capacity, .stride = floats };
+    }
+    run("moya_uncover", inputs.covered.size, stages);
     hip::stages::Wave & wave = stages.wave;
     const std::uint32_t perWave = wave.capacity / inputs.count;
     for (std::uint32_t first = 0; first < pixels; first += perWave) {
@@ -138,6 +157,30 @@ bool HipWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & input
         run("moya_accumulate", wave.pixels, stages);
     }
     return true;
+}
+
+std::uint32_t HipWork::live(std::uint32_t pixels, const kernel::film::Pixels & film) {
+    std::vector<std::uint32_t> stopped(pixels);
+    device_.download(film.stopped, stopped.data());
+    std::vector<std::uint32_t> listed;
+    listed.reserve(pixels);
+    for (std::uint32_t pixel = 0; pixel < pixels; ++pixel) {
+        if (stopped[pixel] == 0U) {
+            listed.push_back(pixel);
+        }
+    }
+    const std::size_t bytes = std::max<std::size_t>(pixels, 1U) * sizeof(std::uint32_t);
+    if (!live_ || live_->bytes() < bytes) {
+        live_.reset();
+        live_ = device_.allocate(bytes);
+        listed_.clear();
+        device_.upload(*live_, listed.data(), listed.size() * sizeof(std::uint32_t));
+    } else if (listed != listed_) {
+        device_.upload(*live_, listed.data(), listed.size() * sizeof(std::uint32_t));
+    }
+    listed_ = std::move(listed);
+    wave_.live = view<std::uint32_t>(*live_);
+    return static_cast<std::uint32_t>(listed_.size());
 }
 
 std::array<std::uint32_t, hip::stages::kCounts> HipWork::counted() const {

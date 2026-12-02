@@ -14,6 +14,7 @@
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 
+#include <cmath>
 #include <cstdint>
 
 #include <glm/vec3.hpp>
@@ -170,6 +171,44 @@ struct Pixels {
         case Combine::Most:
             for (std::uint32_t i = 0; i < components; ++i) {
                 out[i] = value[i] > out[i] ? value[i] : out[i];
+            }
+            return;
+        }
+    }
+
+    /**
+     * Adds to a channel what one sample kept in a pixel of its own, which started blank() and took
+     * only that sample's keep() calls. A mean or a sum adds the sample's sums. A closest takes the
+     * sample's value when the sample reached the channel and its key is less than the one held. A
+     * least or a most takes each component that is less or greater than its own. A pixel's samples
+     * merged in index order give the pixel the CPU gives it, but that a mean or a sum a sample kept
+     * more than once adds the sample's sum.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the offset, then the components
+    MOYA_KERNEL void merge(Item pixel, std::uint32_t offset, Combine combine, const float * kept, std::uint32_t components) const {
+        float * const out = at(pixel) + offset;
+        switch (combine) {
+        case Combine::Mean:
+        case Combine::Sum:
+            for (std::uint32_t i = 0; i < components; ++i) {
+                out[i] += kept[i];
+            }
+            return;
+        case Combine::Closest:
+            if (!std::isnan(kept[components]) && !(kept[components] >= out[components])) {
+                for (std::uint32_t i = 0; i <= components; ++i) {
+                    out[i] = kept[i];
+                }
+            }
+            return;
+        case Combine::Least:
+            for (std::uint32_t i = 0; i < components; ++i) {
+                out[i] = kept[i] < out[i] ? kept[i] : out[i];
+            }
+            return;
+        case Combine::Most:
+            for (std::uint32_t i = 0; i < components; ++i) {
+                out[i] = kept[i] > out[i] ? kept[i] : out[i];
             }
             return;
         }

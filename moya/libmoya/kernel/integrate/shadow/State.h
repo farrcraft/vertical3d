@@ -27,7 +27,7 @@
  * - density is the chance of picking the light times the density of the point drawn on it, and
  *   weighed is one when that density is weighed against each scatterer's by the power heuristic.
  * - sent is what each scatterer sends towards the light.
- * - path is the slot of the path that made it, on a device that queues shadow rays.
+ * - slot is the slot of the path that made it, where the light it gathers is recorded.
  **/
 #define MOYA_SHADOW_FIELDS(FIELD)                                      \
     FIELD(glm::uvec2, pixel)                                           \
@@ -45,7 +45,7 @@
     FIELD(float, density)                                              \
     FIELD(std::uint32_t, weighed)                                      \
     FIELD(::v3d::moya::kernel::integrate::shadow::Sent, sent)                  \
-    FIELD(std::uint32_t, path)
+    FIELD(std::uint32_t, slot)
 
 namespace v3d::moya::kernel::integrate::shadow {
 

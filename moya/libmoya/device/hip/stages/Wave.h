@@ -41,9 +41,12 @@ inline constexpr std::uint32_t kCounts = kLists + 2U;
 inline constexpr std::uint32_t kListRow = 256;
 
 /**
- * A wave of the HIP device's paths: a run of the film's pixels, row by row from first, times the
- * pass's samples. Path i is the pixel first + i / count's sample number i % count of the pass, so a
- * pixel's samples are neighbours, in index order.
+ * A wave of the HIP device's paths: a run of the pass's live pixels, from first, times the pass's
+ * samples. Path i is the pixel live[first + i / count]'s sample number i % count of the pass, so a
+ * pixel's samples are neighbours, in index order. Path i's slot is i.
+ *
+ * - live lists the film's pixels that take more samples, row by row, each by its index in the
+ *   film. A pixel that takes no more has no path in any wave.
  *
  * - states holds each path's state, and shadows the shadow rays the paths' light samples made.
  * - lists holds kLists lists of path indices, each capacity long: the two lists of paths to
@@ -58,6 +61,7 @@ inline constexpr std::uint32_t kListRow = 256;
  *   is appended to the other one.
  **/
 struct Wave {
+    kernel::Array<std::uint32_t> live;
     PathArrays states;
     kernel::Array<kernel::integrate::shadow::State> shadows;
     kernel::Array<std::uint32_t> lists;

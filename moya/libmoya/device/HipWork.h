@@ -40,14 +40,20 @@ class HipDevice;
  * stage kernels over waves of paths, through HIP RT's hierarchies. The HIP device counts nothing,
  * so counts() gives nothing.
  *
- * A pass runs the film's pixels in waves, each as many pixels as the wave's paths hold of the
- * pass's samples, row by row. A wave generates its paths, then runs steps until no path is left to
- * intersect. A step runs intersect, shade a medium, shade a surface, leave the scene and shadow,
- * each over the list of paths that stage holds, each launch over the whole list before the next.
- * A shadow ray is traced in the step that made it, so its light is added to its path before the
- * path runs another stage, in the order the CPU adds it. Accumulate then adds each pixel's paths in
- * index order. The paths a wave holds are sized from the GPU's free memory when the first pass
- * runs, and capped.
+ * A pass runs the film's live pixels in waves, each as many pixels as the wave's paths hold of the
+ * pass's samples, row by row. A pixel that takes no more samples has no path, and its records of
+ * what its samples cover are emptied. A wave generates its paths, then runs steps until no path is
+ * left to intersect. A step runs intersect, shade a medium, shade a surface, leave the scene and
+ * shadow, each over the list of paths that stage holds, each launch over the whole list before the
+ * next. A shadow ray is traced in the step that made it, so its light is added to its path before
+ * the path runs another stage, in the order the CPU adds it. Accumulate then adds each pixel's
+ * paths in index order. The paths a wave holds are sized from the GPU's free memory when the first
+ * pass runs, and capped.
+ *
+ * A path keeps what it records in the film's channels in a slot of its own, laid out as a pixel of
+ * the film. Those are the channels of its first hit, of a denoiser's features and of its light
+ * path expressions. Accumulate merges each pixel's slots into the film in index order. A path
+ * writes what its camera sample covers, and its pixel's trail, where the CPU's path writes them.
  *
  * The stages read textures through a pool of pages, made after the paths, and kept from pass to
  * pass while the textures are the same. A path whose lookup misses a page runs no further. Once
@@ -67,8 +73,7 @@ class HipWork final : public Work {
      * Runs a pass of the integrator in waves, as the class says, and asks stop before each wave. A
      * pass that stops returns false part way, and its caller drops it.
      *
-     * @throws std::logic_error   when the traversal is not HIP RT's, or when the inputs ask for
-     *                            records, which it does not write
+     * @throws std::logic_error   when the traversal is not HIP RT's
      * @throws std::runtime_error when one sample reads more pages of texture than the pool holds
      **/
     bool paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
@@ -86,8 +91,20 @@ class HipWork final : public Work {
     /** The stage kernels' parameters. **/
     using Staged = hip::stages::Params<hip::Traversal>;
 
-    /** Makes the wave's memory, the first time a pass of a number of samples runs. **/
-    void reserve(std::uint32_t samples);
+    /**
+     * Makes the wave's memory, the first time a pass of a number of samples runs, and the slots
+     * of so many floats for each path, when none as large are made.
+     **/
+    void reserve(std::uint32_t samples, std::uint32_t floats);
+
+    /** Makes the wave's memory for a number of samples, its size made room for slots of floats. **/
+    void made(std::uint32_t samples, std::uint32_t floats);
+
+    /**
+     * Lists the film's pixels that take more samples for the waves, from the film's flags of
+     * those that stopped, and gives how many there are.
+     **/
+    std::uint32_t live(std::uint32_t pixels, const kernel::film::Pixels & film);
 
     /** Runs a stage kernel over a number of items, or nothing for none. **/
     template <typename Params>
@@ -134,6 +151,11 @@ class HipWork final : public Work {
     boost::shared_ptr<Buffer> counts_;
     boost::shared_ptr<Buffer> missed_;
     boost::shared_ptr<Buffer> again_;
+    boost::shared_ptr<Buffer> slots_;
+    boost::shared_ptr<Buffer> live_;
+
+    /** The live pixels live_ holds. **/
+    std::vector<std::uint32_t> listed_;
     hip::stages::Wave wave_;
     std::optional<HipTextures> textures_;
 

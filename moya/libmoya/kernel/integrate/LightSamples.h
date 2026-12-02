@@ -525,6 +525,7 @@ MOYA_KERNEL bool lightSample(const Paths<T, X> & paths, const surface::ShadingPo
     MOYA_PATH(out, wavelengths) = MOYA_PATH(state, wavelengths);
     MOYA_PATH(out, weight) = MOYA_PATH(state, weight);
     MOYA_PATH(out, expression) = MOYA_PATH(state, expression);
+    MOYA_PATH(out, slot) = MOYA_PATH(state, slot);
     MOYA_PATH(out, throughput) = MOYA_PATH(state, throughput);
     MOYA_PATH(out, chances) = MOYA_PATH(state, chances);
     aim(chosen, drawn, MOYA_PATH(out, ray), MOYA_PATH(out, media));

@@ -11,6 +11,7 @@
 #include <moya/libmoya/device/hip/Gpu.h>
 #include <moya/libmoya/device/hip/Hierarchies.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
+#include <moya/libmoya/kernel/Array.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -75,6 +76,16 @@ class HipDevice final : public Device {
      * @throws std::runtime_error when the copy fails on the GPU
      **/
     void upload(Buffer & to, std::size_t at, const void * from, std::size_t bytes);
+
+    /**
+     * Copies an array kernel code reads, which lies in this device's memory, into host memory.
+     *
+     * @throws std::runtime_error when the copy fails on the GPU
+     **/
+    template <typename T>
+    void download(const kernel::Array<T> & from, T * to) {
+        copyOut(from.data, to, std::size_t { from.size } * sizeof(T));
+    }
 
     /**
      * How many bytes of the GPU's memory are free to allocate.
@@ -152,6 +163,9 @@ class HipDevice final : public Device {
     }
 
  private:
+    /** Copies bytes from an address within one of this device's buffers to host memory. **/
+    void copyOut(const void * from, void * to, std::size_t bytes);
+
     HipDevice(CpuDevice & host, boost::shared_ptr<internal::HipLibrary> library);
 
     /** @throws std::out_of_range when a copy of bytes is larger than the buffer **/

@@ -112,6 +112,10 @@ void HipDevice::upload(Buffer & to, std::size_t at, const void * from, std::size
     needed(library_->gpu().upload(static_cast<std::byte *>(to.address()) + at, from, bytes));
 }
 
+void HipDevice::copyOut(const void * from, void * to, std::size_t bytes) {
+    needed(library_->gpu().download(to, from, bytes));
+}
+
 std::size_t HipDevice::available() {
     return needed(library_->gpu().available());
 }

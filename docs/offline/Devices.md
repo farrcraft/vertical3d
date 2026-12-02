@@ -229,9 +229,10 @@ without the back end has no library, and a HIP device never opens there.
 - **The HIP device runs a pass as stage kernels over waves of paths**, as
   [Integrator.md](Integrator.md#the-stages-on-a-gpu) says. A wave's paths are sized from the GPU's
   free memory when the first pass runs: at most a quarter of it, and at most 2^18 paths. A launch
-  over a list runs it as rows of 256 items. Its `paths()` throws `std::logic_error` for inputs that
-  ask for records, which it does not write, and `std::runtime_error` when one sample reads more
-  pages of texture than the pool holds.
+  over a list runs it as rows of 256 items. A path's slot of the film's channels is one more pixel
+  of the film's layout, which the sizing counts when the pass records into the channels. The host
+  lists the pixels still sampling from the film's flags before each pass. Its `paths()` throws
+  `std::runtime_error` when one sample reads more pages of texture than the pool holds.
 - **Each of the GPU's threads has 16 KiB of stack.** HIP RT calls moya's intersection and filter
   through a table of functions, so the compiler cannot bound a kernel's stack, and HIP gives each
   thread the limit the library sets when it starts. Too small a limit stops a launch with a stack

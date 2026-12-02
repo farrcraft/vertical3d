@@ -84,6 +84,46 @@ MOYA_KERNEL std::uint32_t coveredFrom(const Paths<T, X> & paths, std::uint32_t x
 }
 
 /**
+ * The pixels a path records the film's channels in: the slots, on a device that keeps a path's
+ * records until its pixel's samples are added, and the film otherwise.
+ **/
+template <geometry::Traversal T, texture::Texels X>
+MOYA_KERNEL const film::Pixels & keptIn(const Paths<T, X> & paths) {
+    return paths.slots.values.size != 0U ? paths.slots : paths.pixels;
+}
+
+/**
+ * The pixel of keptIn() a path records in: its slot, or its own pixel of the film. state is the
+ * path's, or that of a shadow ray it made, which holds the path's pixel and slot.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL Item keptAt(const Paths<T, X> & paths, const S & state) {
+    if (paths.slots.values.size != 0U) {
+        return Item { .x = MOYA_PATH(state, slot), .y = 0U };
+    }
+    const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
+    return Item { .x = pixel.x, .y = pixel.y };
+}
+
+/**
+ * Calls visit(offset, combine, components) for each channel a path records in through keptAt():
+ * those of its camera ray's first hit, those a denoiser reads, and those of the light path
+ * expressions.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename V>
+MOYA_KERNEL void eachKept(const Paths<T, X> & paths, const V & visit) {
+    for (std::uint32_t i = 0; i < paths.firstHits.size; ++i) {
+        visit(paths.firstHits[i].offset, paths.firstHits[i].combine, paths.firstHits[i].components);
+    }
+    for (std::uint32_t i = 0; i < paths.features.size; ++i) {
+        visit(paths.features[i].offset, paths.features[i].combine, 3U);
+    }
+    for (std::uint32_t i = 0; i < paths.expressions.channels.size; ++i) {
+        visit(paths.expressions.channels[i].offset, paths.expressions.channels[i].combine, 3U);
+    }
+}
+
+/**
  * Records what a camera ray covers where it first meets the scene: how far along it met anything,
  * and the instances of a surface it met and the surface's material. A ray that met no surface, or
  * met a light's shape, covers nothing. A collision in a medium is recorded as collided, its hit
@@ -150,11 +190,11 @@ MOYA_KERNEL void accepted(const Paths<T, X> & paths, const S & state, std::uint3
         return;
     }
     const glm::vec3 rgb = spectrum::toAcescg(value, MOYA_PATH(state, wavelengths));
-    const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
+    const Item kept = keptAt(paths, state);
     for (std::uint32_t i = 0; i < paths.expressions.channels.size; ++i) {
         if ((flags & (1U << i)) != 0U) {
             const Expressions::Channel & channel = paths.expressions.channels[i];
-            paths.pixels.keep(Item { .x = pixel.x, .y = pixel.y }, channel.offset, channel.combine, MOYA_PATH(state, weight), 0.0F, &rgb.x, 3U);
+            keptIn(paths).keep(kept, channel.offset, channel.combine, MOYA_PATH(state, weight), 0.0F, &rgb.x, 3U);
         }
     }
 }
@@ -205,8 +245,7 @@ MOYA_KERNEL void features(const Paths<T, X> & paths, S & state, const bsdf::Bsdf
     const spectrum::SampledWavelengths & wavelengths = MOYA_PATH(state, wavelengths);
     const spectrum::SampledSpectrum albedo = MOYA_PATH(state, throughput) * scattering.spreadAlbedo() * spectrum::acesWhite(wavelengths);
     const glm::vec3 rgb = spectrum::toAcescg(albedo, wavelengths);
-    const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
-    readFeatures(paths.pixels, Item { .x = pixel.x, .y = pixel.y }, MOYA_PATH(state, weight), paths.features, depth, rgb, point.shading);
+    readFeatures(keptIn(paths), keptAt(paths, state), MOYA_PATH(state, weight), paths.features, depth, rgb, point.shading);
 }
 
 /** Adds a camera ray's first hit to the channels that read it, and nothing for a later ray. **/
@@ -216,8 +255,7 @@ MOYA_KERNEL void firstHit(const Paths<T, X> & paths, const S & state, const geom
     if (MOYA_PATH(state, bounces) != 0U || paths.firstHits.size == 0U) {
         return;
     }
-    const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
-    readFirstHit(paths.pixels, Item { .x = pixel.x, .y = pixel.y }, MOYA_PATH(state, weight), paths.firstHits, paths.camera, paths.surfaces, hit, ray, point);
+    readFirstHit(keptIn(paths), keptAt(paths, state), MOYA_PATH(state, weight), paths.firstHits, paths.camera, paths.surfaces, hit, ray, point);
 }
 
 /**

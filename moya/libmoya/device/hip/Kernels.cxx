@@ -129,3 +129,11 @@ extern "C" __global__ void moya_accumulate(const v3d::moya::device::hip::Staged 
         v3d::moya::device::hip::stages::accumulated(*stages, at);
     }
 }
+
+/** Each record of what a camera sample covers, emptied before a pass's waves. **/
+extern "C" __global__ void moya_uncover(const v3d::moya::device::hip::Staged * stages, v3d::moya::device::hip::Region region) {
+    std::uint32_t at = 0;
+    if (v3d::moya::device::hip::stages::listed(region, stages->count, at)) {
+        v3d::moya::device::hip::stages::uncovered(*stages, at);
+    }
+}

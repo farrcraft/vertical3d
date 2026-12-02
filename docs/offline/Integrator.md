@@ -110,13 +110,22 @@ refuses a sample, when a medium absorbs it, or by Russian roulette.
 
 A GPU runs the same stages, each as a kernel of its own over a queue of paths.
 
-- **A pass runs in waves.** A wave is a block of pixels, in the order the film's pixels run, times
-  the pass's samples. The number of paths in flight is sized from the device's free memory, and
-  capped.
+- **A pass runs in waves.** A wave is a block of the pixels still sampling, in the order the film's
+  pixels run, times the pass's samples. A pixel adaptive sampling has stopped has no path in any
+  wave. The number of paths in flight is sized from the device's free memory, and capped.
 - **Each path writes what it adds into a slot of its own**, with its records. Accumulate is a
   final kernel that adds each pixel's slots to the film in index order. The film's sums are then
   taken in the CPU's order, and the picture is the same on every run. A path's state is its
   slot: accumulate reads its light, weight, wavelengths and coverage.
+- **What a path records in the film's channels is kept in its slot**: its first hit, a denoiser's
+  features and the light its light path expressions match. The slot is laid out as a pixel of the
+  film, and starts as the film's pixels start. Accumulate merges each pixel's slots into the film
+  in index order, by each channel's combine, so a closest, least or most channel holds the CPU's
+  value. A mean or a sum adds a path's sum, so a channel a path adds to more than once, as an
+  expression may, differs from the CPU's by rounding.
+- **A path writes what its camera sample covers in its own record**, as on the CPU, and accumulate
+  adds the light it gathered. A pass empties every record before its waves, so a pixel that has
+  stopped records nothing.
 - **The kernels** are generate, intersect, shadow, shade a surface, shade a medium, leave the scene
   and accumulate. A shadow ray is traced by the traversal's `any`.
 - **A wave runs in steps.** Generate puts each path of a pixel still sampling on the list to
@@ -130,8 +139,9 @@ A GPU runs the same stages, each as a kernel of its own over a queue of paths.
   host loads the pages its paths requested, and the wave generates the paths that missed again
   and runs steps again, as [Textures.md](Textures.md#textures-on-a-gpu) says. Accumulate runs once
   no path of the wave has missed.
-- **The HIP device writes no record.** A render whose outputs ask for first hits, features,
-  trails, coverage or light path expressions is refused with the reason.
+- **A path that records its pixel's trail traces its shadow rays at once**, as the CPU does, so the
+  light a light sample gathers is recorded before the bounce the path goes on by. Only a pixel's
+  sample zero records a trail.
 - **A queue is a count and a list of paths**, which a stage appends to by an atomic. The order of a
   queue never reaches the picture, since each path writes only its own slot.
 - **Paths waiting to be shaded are sorted by material**, by counting them into a bucket for each

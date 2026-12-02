@@ -19,20 +19,26 @@
 #include <moya/libmoya/device/hip/stages/Wave.h>
 #include <moya/libmoya/device/hip/Textures.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>
+#include <moya/libmoya/kernel/film/Combine.h>
+#include <moya/libmoya/kernel/integrate/Covered.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/LightSamples.h>
 #include <moya/libmoya/kernel/integrate/Paths.h>
 #include <moya/libmoya/kernel/integrate/PathState.h>
 #include <moya/libmoya/kernel/integrate/shadow/State.h>
 #include <moya/libmoya/kernel/integrate/Stage.h>
+#include <moya/libmoya/kernel/integrate/Trail.h>
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/spectrum/Colorimetry.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 
 #include <cstdint>
+#include <limits>
 
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::moya::device::hip::stages {
 
@@ -74,15 +80,22 @@ MOYA_KERNEL inline void next(const Wave & wave, std::uint32_t index, kernel::int
 
 /**
  * What the HIP device does with a light sample's shadow ray: appends its state to the wave's
- * shadow rays, with the index of the path that made it. The shadow stage traces it once the
- * stage that made it has run over its whole list, before the path runs another stage.
+ * shadow rays. The shadow stage traces it once the stage that made it has run over its whole list,
+ * before the path runs another stage.
+ *
+ * A path that records its pixel's trail traces the ray at once instead, as the CPU does. The
+ * events of the light it gathers then come before those of the bounce it goes on by.
  **/
 template <kernel::geometry::Traversal T, kernel::texture::Texels X>
-MOYA_KERNEL void cast(const kernel::integrate::Paths<T, X> & /*paths*/, Path & state, const kernel::integrate::shadow::State & shadow, bool /*timed*/) {
+MOYA_KERNEL void cast(const kernel::integrate::Paths<T, X> & paths, Path & state, const kernel::integrate::shadow::State & shadow, bool /*timed*/) {
+    if (paths.trail.size != 0U && MOYA_PATH(state, sample) == 0U) {
+        const kernel::integrate::Passed passed = kernel::integrate::passingOf(paths, shadow);
+        MOYA_PATH(state, radiance) += MOYA_PATH(shadow, throughput) * kernel::integrate::lit(paths, shadow, passed);
+        return;
+    }
     const Wave & wave = *state.wave;
     const std::uint32_t at = atomicAdd(&wave.counts[kShadowCount], 1U);
     wave.shadows[at] = shadow;
-    wave.shadows[at].path = state.index;
 }
 
 /**
@@ -113,18 +126,57 @@ __device__ inline bool listed(const Region & region, std::uint32_t count, std::u
     return out < count;
 }
 
-/** The pixel of the film a wave's path or pixel is for. **/
+/** The pixel of the film a wave's pixel is. **/
 template <kernel::geometry::Traversal T>
 MOYA_KERNEL kernel::Item pixelOf(const Params<T> & stages, std::uint32_t pixel) {
-    const std::uint32_t at = stages.wave.first + pixel;
+    const std::uint32_t at = stages.wave.live[stages.wave.first + pixel];
     return kernel::Item { .x = at % stages.paths.pixels.width, .y = at / stages.paths.pixels.width };
 }
 
+/** A path's slot, in the pixels that hold what each of a wave's paths records. **/
+MOYA_KERNEL inline kernel::Item slotOf(std::uint32_t index) {
+    return kernel::Item { .x = index, .y = 0U };
+}
+
 /**
- * The generate stage of a wave's path: every field of its state as the CPU's starts and its missed
- * flag cleared, then its camera sample, and the path joins the list to intersect. A path of a pixel
- * that takes no more samples is generated no further, and adds nothing. A path generated again
- * after it missed draws the same samples, so it gives what it would have given had it not missed.
+ * Starts a path's records before it is generated: its slot's channels blank and, for its pixel's
+ * sample zero, its pixel's trail empty. A path generated again after it missed a page starts its
+ * records again.
+ **/
+template <kernel::geometry::Traversal T>
+MOYA_KERNEL void started(const kernel::integrate::Paths<T, Textures> & paths, std::uint32_t slot, kernel::Item pixel, std::uint32_t sample) {
+    if (paths.slots.values.size != 0U) {
+        float * const kept = paths.slots.at(slotOf(slot));
+        kernel::integrate::eachKept(paths, [&](std::uint32_t offset, kernel::film::Combine combine, std::uint32_t components) {
+            kernel::film::blank(combine, components, kept + offset);
+        });
+    }
+    if (paths.trail.size != 0U && sample == 0U) {
+        const std::uint32_t first = ((pixel.y * paths.pixels.width) + pixel.x) * kernel::integrate::kTrailSteps;
+        for (std::uint32_t i = first; i < first + kernel::integrate::kTrailSteps; ++i) {
+            paths.trail[i] = kernel::integrate::Step {};
+        }
+    }
+}
+
+/**
+ * Starts a generated path's record of what its camera sample covers as that of a sample that met
+ * nothing, of its weight, as the CPU's paths() starts it.
+ **/
+template <kernel::geometry::Traversal T, typename S>
+MOYA_KERNEL void uncovering(const kernel::integrate::Paths<T, Textures> & paths, const S & state) {
+    if (paths.covered.size != 0U) {
+        const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
+        paths.covered[kernel::integrate::coveredFrom(paths, pixel.x, pixel.y) + (MOYA_PATH(state, sample) - paths.first)] =
+            kernel::integrate::Covered { .weight = MOYA_PATH(state, weight), .depth = std::numeric_limits<float>::infinity() };
+    }
+}
+
+/**
+ * The generate stage of a wave's path. Every field of its state starts as the CPU's does, its slot
+ * is its index, and its missed flag is cleared. Then its records start, its camera sample is
+ * drawn, and the path joins the list to intersect. A path generated again after it missed draws
+ * the same samples, so it gives what it would have given had it not missed.
  **/
 template <kernel::geometry::Traversal T>
 __device__ void generated(const Params<T> & stages, std::uint32_t index) {
@@ -133,14 +185,15 @@ __device__ void generated(const Params<T> & stages, std::uint32_t index) {
 #define MOYA_HIP_PATH_CLEAR(type, name) state.name = type {};
     MOYA_PATH_FIELDS(MOYA_HIP_PATH_CLEAR)
 #undef MOYA_HIP_PATH_CLEAR
+    MOYA_PATH(state, slot) = index;
     wave.missed[index] = 0U;
     const kernel::Item pixel = pixelOf(stages, index / stages.paths.count);
-    if (stages.paths.pixels.done(pixel)) {
-        return;
-    }
     std::uint32_t missed = 0;
     const kernel::integrate::Paths<T, Textures> paths = flagged(stages, missed);
-    kernel::integrate::generate(paths, glm::uvec2 { pixel.x, pixel.y }, paths.first + (index % paths.count), state);
+    const std::uint32_t sample = paths.first + (index % paths.count);
+    started(paths, index, pixel, sample);
+    kernel::integrate::generate(paths, glm::uvec2 { pixel.x, pixel.y }, sample, state);
+    uncovering(paths, state);
     if (missed != 0U) {
         miss(wave, index);
         return;
@@ -178,7 +231,7 @@ template <kernel::geometry::Traversal T>
 __device__ void shadowed(const Params<T> & stages, std::uint32_t at) {
     const Wave & wave = stages.wave;
     const kernel::integrate::shadow::State & shadow = wave.shadows[at];
-    const std::uint32_t index = MOYA_PATH(shadow, path);
+    const std::uint32_t index = MOYA_PATH(shadow, slot);
     if (wave.missed[index] != 0U) {
         return;
     }
@@ -196,21 +249,42 @@ __device__ void shadowed(const Params<T> & stages, std::uint32_t at) {
 
 /**
  * The accumulate stage of a wave's pixel: each of its paths added to the pixel in index order, as
- * the CPU's paths() adds its samples. A pixel that takes no more samples takes none.
+ * the CPU's paths() adds its samples. What each path kept in its slot is merged into the film's
+ * channels first, and its record of what its camera sample covers takes the light it gathered.
  **/
 template <kernel::geometry::Traversal T>
 __device__ void accumulated(const Params<T> & stages, std::uint32_t pixel) {
     const kernel::integrate::Paths<T, Textures> & paths = stages.paths;
     const kernel::Item item = pixelOf(stages, pixel);
-    if (paths.pixels.done(item)) {
-        return;
-    }
     for (std::uint32_t i = 0; i < paths.count; ++i) {
-        const Path state = pathAt(stages.wave, (pixel * paths.count) + i);
+        const std::uint32_t index = (pixel * paths.count) + i;
+        const Path state = pathAt(stages.wave, index);
+        if (paths.slots.values.size != 0U) {
+            const float * const kept = paths.slots.at(slotOf(index));
+            kernel::integrate::eachKept(paths, [&](std::uint32_t offset, kernel::film::Combine combine, std::uint32_t components) {
+                paths.pixels.merge(item, offset, combine, kept + offset, components);
+            });
+        }
+        if (paths.covered.size != 0U) {
+            const glm::vec3 rgb = kernel::spectrum::toAcescg(MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths));
+            kernel::integrate::Covered & covered = paths.covered[kernel::integrate::coveredFrom(paths, item.x, item.y) + i];
+            covered.red = rgb.x;
+            covered.green = rgb.y;
+            covered.blue = rgb.z;
+        }
         const std::uint32_t sample = paths.first + i;
         const bool half = (sample % paths.run) < (paths.run / 2U);
         paths.pixels.add(item, MOYA_PATH(state, weight), MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths), half, MOYA_PATH(state, coverage));
     }
+}
+
+/**
+ * Empties a record of what a camera sample covers, as a pixel that takes no more samples leaves
+ * each of its records. A pass empties them all before its waves, which fill those of live pixels.
+ **/
+template <kernel::geometry::Traversal T>
+__device__ void uncovered(const Params<T> & stages, std::uint32_t at) {
+    stages.paths.covered[at] = kernel::integrate::Covered {};
 }
 
 };  // namespace v3d::moya::device::hip::stages

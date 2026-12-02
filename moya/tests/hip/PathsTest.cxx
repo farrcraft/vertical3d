@@ -4,29 +4,20 @@
  */
 
 #include <moya/tests/hip/Hip.h>
+#include <moya/tests/hip/Rendered.h>
 
-#include <api/log/Logger.h>
-#include <api/rib/Reader.h>
-#include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/HipDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/integrate/Render.h>
-#include <moya/libmoya/ri/SceneClient.h>
-#include <moya/libmoya/scene/Kinds.h>
-#include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Value.h>
 
 #include <cmath>
 #include <cstdint>
-#include <expected>
 #include <stdexcept>
 #include <string>
 #include <tuple>
 
-#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
@@ -94,30 +85,6 @@ constexpr float kAllowed = 5.0F;
 constexpr std::int32_t kSmallPool = 192;
 
 /**
- * A RIB file of data/ read through the scene client and rendered on a device. A texture memory,
- * when one is given, is set in kilobytes before it renders.
- **/
-film::Snapshot rendered(device::Device & on, const std::string & name, std::int32_t textureMemory = 0) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    scene::Scene scene(scene::kinds());
-    v3d::moya::ri::SceneClient client(scene, logger);
-    film::Snapshot out;
-    client.frame([&]() {
-        scene.apply();
-        if (textureMemory != 0) {
-            scene.set(scene.objects("options").front(), "textureMemory", scene::Value::integer(textureMemory));
-            scene.commit();
-            scene.apply();
-        }
-        out = v3d::moya::integrate::render(on, scene, logger, v3d::moya::colour::Config()).value();
-    });
-    v3d::rib::Reader reader(logger);
-    const std::expected<void, v3d::type::Failure> read = reader.read("data/" + name + ".rib", &client);
-    BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
-    return out;
-}
-
-/**
  * How many standard errors the GPU's picture lies from the CPU's: the further of its furthest pixel
  * and of its mean luminance over the whole picture.
  **/
@@ -164,7 +131,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_a_small_pool_renders_as_one_that_holds_every
     device::CpuDevice host;
     const boost::shared_ptr<device::HipDevice> gpu = opened(host);
     const film::Snapshot held = rendered(*gpu, "textured-floor");
-    const film::Snapshot small = rendered(*gpu, "textured-floor", kSmallPool);
+    const film::Snapshot small = rendered(*gpu, "textured-floor", option("textureMemory", scene::Value::integer(kSmallPool)));
     BOOST_TEST(small.values == held.values);
     BOOST_TEST(small.errors == held.errors);
 }
@@ -174,7 +141,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_a_small_pool_renders_as_one_that_holds_every
 BOOST_AUTO_TEST_CASE(moya_hip_paths_a_sample_whose_pages_do_not_fit_is_refused_test) {
     device::CpuDevice host;
     const boost::shared_ptr<device::HipDevice> gpu = opened(host);
-    BOOST_CHECK_EXCEPTION(std::ignore = rendered(*gpu, "materials-surfaces", kSmallPool), std::runtime_error,
+    BOOST_CHECK_EXCEPTION(std::ignore = rendered(*gpu, "materials-surfaces", option("textureMemory", scene::Value::integer(kSmallPool))), std::runtime_error,
         [](const std::runtime_error & refused) { return std::string(refused.what()).find("pages of texture") != std::string::npos; });
 }
 

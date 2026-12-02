@@ -234,21 +234,7 @@ std::vector<float> Film::emptyPixel() const {
     std::vector<float> out(stored(), 0.0F);
     for (std::size_t i = 0; i < channels_.size(); ++i) {
         const Channel & channel = channels_[i];
-        float * const first = &out[offsets_[i]];
-        switch (channel.combine) {
-        case kernel::film::Combine::Mean:
-        case kernel::film::Combine::Sum:
-            break;
-        case kernel::film::Combine::Closest:
-            first[channel.components] = std::numeric_limits<float>::quiet_NaN();
-            break;
-        case kernel::film::Combine::Least:
-            std::fill(first, first + channel.components, std::numeric_limits<float>::infinity());
-            break;
-        case kernel::film::Combine::Most:
-            std::fill(first, first + channel.components, -std::numeric_limits<float>::infinity());
-            break;
-        }
+        kernel::film::blank(channel.combine, channel.components, &out[offsets_[i]]);
     }
     return out;
 }

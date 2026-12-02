@@ -171,7 +171,7 @@ listed as a number with no record, as the ADR index requires.
 | [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | done |
 | [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | done |
 | [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | done |
-| [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | open |
+| [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | done |
 | [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | open |
 | [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/libmoya/integrate` | 0253, 0266 | open |
 | [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265 | open |
@@ -829,8 +829,6 @@ Integrator.md now says.
   its cut-out quad in another order. Four render the same bytes twice, and the textured scene is
   refused with its reason. Dropping the shadow stage fails 51 of the comparison's checks.
 * **Every committed reference render gives the same bytes on the CPU** after the templating.
-* **`failsfirst.ts` was not run**: it reads commits, and the change is not committed. On the base,
-  `HipWork::paths()` throws for every pass, so each new case fails there.
 
 **The stages read textures on the GPU on 2026-12-01, closing the step.** The stage kernels read
 through `hip::Textures`, and a wave generates the paths that missed a page again, as
@@ -852,8 +850,10 @@ Textures.md, Integrator.md and Devices.md now say.
   twice. textured-floor, a new fixture, reads six of its chart's ten pages through a pool of three
   and gives the bytes the full pool gives. materials-surfaces through that pool is refused with its
   reason. The suite's 28 cases pass.
-* **`failsfirst.ts` was not run**: it reads commits, and the change is not committed. On the base,
-  a scene with textures is refused on the GPU, so the new cases fail there.
+* **Each of PathsTest's four cases fails on the base**, run by hand as `failsfirst.ts` runs them,
+  since the script configures no HIP build: the step's tests on 60bc232a's library, built with the
+  HIP build's options. Each render reads violated memory, where the host's lights read surfaces
+  the base built only on the GPU.
 
 ### Step 14 — Records and adaptive sampling on the GPU
 
@@ -865,6 +865,38 @@ Textures.md, Integrator.md and Devices.md now say.
 
 **Tests:** compositing's reference renders on the GPU are within tolerance of the CPU's in every
 channel. An adaptive render stops the same pixels on every run.
+
+**Done, on 2026-12-01.** `HipWork::paths()` takes every record, as Integrator.md and Devices.md
+now say.
+
+* **A path keeps what it records in the film's channels in a slot**, a pixel of the film's layout,
+  through `PathInputs::slots`. `keptIn()` and `keptAt()` name the slot on the GPU and the film's
+  pixel on the CPU, and `firstHit()`, `features()` and `accepted()` write through them. A path's
+  state holds its `slot`, and a shadow ray carries it.
+* **Accumulate merges each pixel's slots in index order**, by `Pixels::merge()`. A closest, least
+  or most channel then holds the CPU's value, and a first hit's mean the CPU's bytes. A light path
+  expression a path matches more than once adds the path's sum, so it differs by rounding.
+  `film::blank()` gives a slot's start, the one the film's pixels start from.
+* **What a camera sample covers is written where the CPU writes it**, and accumulate adds its
+  light. Deep output and Cryptomatte read those records as they read the CPU's.
+* **A path that records its pixel's trail traces its shadow rays at once**, as the CPU does, so
+  its events fall in the CPU's order. Queued, the bounce it goes on by would come first.
+* **A pass's waves hold only the pixels still sampling.** The host lists them from the film's
+  flags before each pass, so a stopped pixel has no path, and the GPU stays full at the end of an
+  adaptive render. A pass empties every record of what a sample covers first.
+* **The HIP suite's record cases** render the six compositing scenes on both devices.
+  compositing-hits, a new fixture, holds a channel of the first hit by every combine. Every channel
+  lies within five of the CPU's beauty errors, and each Cryptomatte ID and manifest matches
+  exactly. Each pixel's deep samples flatten to the GPU's own beauty and alpha by rounding alone,
+  as the CPU's do. They are not held to the CPU's: compositing-deep's quarter-opaque card is
+  passed in other samples, where HIP RT asks about it in another order. Every scene renders the
+  same bytes twice. Each pixel's trail of compositing-lpe holds the CPU's events in order. An
+  adaptive render of compositing-crypto stops the same pixels twice, and lies within tolerance of
+  the CPU's. The suite's 32 cases pass.
+* **Each of the four record cases fails on the base**, run by hand as `failsfirst.ts` runs them:
+  HEAD's library refuses every render that asks for a record.
+* **Every committed reference render gives the same bytes on the CPU**: the 44 EXRs moya.exe
+  writes from `moya/tests/data/*.rib`, against a render of each on the base.
 
 ### Step 15 — Sorted by material
 

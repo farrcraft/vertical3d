@@ -146,6 +146,8 @@ if(V3D_MOYA_HIP)
 		"hip/Values.h"
 		"hip/DeviceTest.cxx"
 		"hip/PathsTest.cxx"
+		"hip/RecordsTest.cxx"
+		"hip/Rendered.h" "hip/Rendered.cxx"
 		"hip/TexturesTest.cxx"
 		"hip/TracingTest.cxx"
 		"hip/ValuesTest.cxx")

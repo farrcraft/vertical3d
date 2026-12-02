@@ -55,6 +55,9 @@
  * - media are the closed surfaces the path is inside.
  * - passes counts the surfaces the path has passed by, and collisions the draws tracking through
  *   media has made.
+ * - slot is the path's place among the paths a device holds at once, where a device that adds a
+ *   pass's samples once their paths end keeps what the path records until then. The CPU adds each
+ *   sample as its path ends, and leaves it zero.
  **/
 #define MOYA_PATH_FIELDS(FIELD)                                \
     FIELD(glm::uvec2, pixel)                                   \
@@ -85,7 +88,7 @@
     FIELD(std::uint32_t, expression)                           \
     FIELD(::v3d::moya::kernel::integrate::media::Media, media) \
     FIELD(std::uint32_t, passes)                               \
-    FIELD(std::uint32_t, collisions)
+    FIELD(std::uint32_t, collisions)                               FIELD(std::uint32_t, slot)
 
 namespace v3d::moya::kernel::integrate {
 

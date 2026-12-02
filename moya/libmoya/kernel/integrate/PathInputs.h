@@ -37,6 +37,11 @@ namespace v3d::moya::kernel::integrate {
  * or is empty to record none. expressions are the render's light path expressions. covered holds
  * count records for each pixel, row by row, where each camera sample of the pass records what it
  * covers, or is empty to record none.
+ *
+ * slots holds what each path records in the film's channels, on a device that adds a pass's
+ * samples to their pixels once their paths end. It is one row, a pixel of the film's layout for
+ * each path's slot. It is empty on a device that adds each sample as its path ends, whose paths
+ * record into the film itself.
  **/
 struct PathInputs {
     film::Pixels pixels;
@@ -57,6 +62,7 @@ struct PathInputs {
     Array<Step> trail;
     Expressions expressions;
     Array<Covered> covered;
+    film::Pixels slots;
 };
 
 };  // namespace v3d::moya::kernel::integrate
