@@ -84,18 +84,23 @@ pre-commit sets unstaged changes aside while the hooks run, and puts them back a
 check reads what is being committed. Untracked files stay on disk, and the gates that read added
 lines count them. A failing hook stops the commit, and its findings print under its name.
 
-A gate whose rule covers only some files runs when one of them is staged, or anything under
-`scripts/`: the C++ checks on a C++ file, `npm.ts` on a change to `package.json`, and so on.
-`prose.ts` and `readmes.ts` run on every commit, because a rename anywhere can break what they
-check. cpplint reads only the staged C++ files, with the version and the options CI uses.
+The gates run from one hook, [scripts/precommit.ts](../../scripts/precommit.ts), which starts
+them all at once and waits for the last. A commit takes as long as its slowest gate, a few
+seconds, so every gate runs on every commit. The hook prints each gate's name, whether it passed
+and how long it took, then the findings of any that failed. A gate added to `scripts/` is listed
+in `precommit.ts`, either among the gates a commit runs or among those it does not. cpplint reads
+only the staged C++ files, with the version and the options CI uses.
+
+The hooks are the way to run the gates on a change. Commit, and fix what the hooks report. Run
+a gate by hand only to check that a finding is fixed, or to run one the hooks leave out.
 
 The type check, the lint, the format check, the gates' own tests, `failsfirst.ts` and the
 documentation build stay in CI. They need `npm ci`, a build or a download. CI runs every check
 again whatever ran locally.
 
-`pre-commit run --all-files` runs every hook on the whole tree. `SKIP=prose git commit` skips
-one hook, for a commit that has to land in a state a gate rejects, such as one step of a
-refactor.
+`pre-commit run --all-files` runs every hook on the whole tree, and `node scripts/precommit.ts`
+runs only the gates. `SKIP=prose git commit` leaves out one gate or hook, for a commit that has
+to land in a state a gate rejects, such as one step of a refactor.
 
 **Agents sharing one working tree:** while the hooks run, every unstaged edit is off the disk. An
 agent that builds or edits in that time sees files without them, and an edit it makes is lost
@@ -188,7 +193,7 @@ they use only Node's own modules when they run.
    does not. Break each rule by hand and check that a test fails. `gates.test.ts` starts every
    gate as a process without being told about a new one.
 5. **Add a step** to [review-gates.yml](../../.github/workflows/review-gates.yml), with
-   `if: ${{ !cancelled() }}`, a hook to
-   [.pre-commit-config.yaml](../../.pre-commit-config.yaml), and a row to the table above.
+   `if: ${{ !cancelled() }}`, its file to the list of gates a commit runs in
+   [precommit.ts](../../scripts/precommit.ts), and a row to the table above.
 6. **Run it on the tree.** The tree is clean at every gate, so a new gate starts clean too: fix
    what it finds in the same change, or list an exception in the gate with its reason.

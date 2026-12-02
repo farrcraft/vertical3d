@@ -28,98 +28,14 @@ repos:
   rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # v1.7.12
   hooks:
   - id: actionlint
-# Each gate reads the tree itself, so none is passed file names. A gate whose rule covers only
-# some files runs when one of them, or anything under scripts/, is staged. The rest always run,
-# because a rename anywhere can break what they check.
+# The review gates run together, from one hook, and take as long as the slowest. Each reads
+# the tree itself, so the hook is passed no file names and runs on every commit. SKIP leaves out
+# a gate named by its file name without .ts, such as SKIP=prose.
 - repo: local
   hooks:
-  - id: linkrule
-    name: linkrule.ts
-    entry: node scripts/linkrule.ts
-    language: system
-    pass_filenames: false
-    files: (^|/)CMakeLists\.txt$|\.cmake$|\.(h|cpp|cxx)$|^scripts/
-  - id: librarytable
-    name: librarytable.ts
-    entry: node scripts/librarytable.ts
-    language: system
-    pass_filenames: false
-    files: ^(docs/api/README\.md|cmake/v3dApiLibraries\.cmake)$|^scripts/
-  - id: readmes
-    name: readmes.ts
-    entry: node scripts/readmes.ts
+  - id: gates
+    name: review gates
+    entry: node scripts/precommit.ts
     language: system
     pass_filenames: false
     always_run: true
-  - id: summary
-    name: summary.ts
-    entry: node scripts/summary.ts
-    language: system
-    pass_filenames: false
-    files: ^docs/|^scripts/
-  - id: adr
-    name: adr.ts
-    entry: node scripts/adr.ts
-    language: system
-    pass_filenames: false
-    files: ^docs/adr/|^docs/SUMMARY\.md$|^scripts/
-  - id: filelocal
-    name: filelocal.ts
-    entry: node scripts/filelocal.ts
-    language: system
-    pass_filenames: false
-    files: \.(h|cpp|cxx)$|^scripts/
-  - id: filelength
-    name: filelength.ts
-    entry: node scripts/filelength.ts
-    language: system
-    pass_filenames: false
-    files: \.(h|cpp|cxx|ts)$
-  - id: dirsize
-    name: dirsize.ts
-    entry: node scripts/dirsize.ts
-    language: system
-    pass_filenames: false
-    files: \.h$|^scripts/
-  - id: namespaces
-    name: namespaces.ts
-    entry: node scripts/namespaces.ts
-    language: system
-    pass_filenames: false
-    files: \.(h|cpp|cxx)$|^scripts/
-  - id: kernel
-    name: kernel.ts
-    entry: node scripts/kernel.ts
-    language: system
-    pass_filenames: false
-    files: ^moya/libmoya/kernel/|^scripts/
-  - id: npm
-    name: npm.ts
-    entry: node scripts/npm.ts
-    language: system
-    pass_filenames: false
-    files: ^(package\.json|package-lock\.json|\.npmrc)$|\.ts$
-  - id: prose
-    name: prose.ts
-    entry: node scripts/prose.ts
-    language: system
-    pass_filenames: false
-    always_run: true
-  - id: boundary
-    name: boundary.ts
-    entry: node scripts/boundary.ts
-    language: system
-    pass_filenames: false
-    files: \.(h|cpp|cxx)$|^scripts/
-  - id: failures
-    name: failures.ts
-    entry: node scripts/failures.ts
-    language: system
-    pass_filenames: false
-    files: \.(h|cpp|cxx)$|^scripts/
-  - id: changelog
-    name: changelog.ts
-    entry: node scripts/changelog.ts
-    language: system
-    pass_filenames: false
-    files: ^(api|vertical3d|moya|imagetool|demos|data)/|^CHANGELOG\.md$|^scripts/

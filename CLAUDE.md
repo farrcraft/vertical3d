@@ -72,7 +72,7 @@ ctest --test-dir out/build/x64-Debug --output-on-failure
 cpplint --linelength=180 --exclude=out --exclude=vendor --exclude=vcpkg_installed --recursive .
 npm ci && npm run typecheck                        # type-check every TypeScript file
 npm run lint && npm run format:check               # oxlint and oxfmt over the same files
-node scripts/prose.ts                              # one review gate; Gates.md lists them all
+node scripts/precommit.ts                          # every gate a commit runs, at once
 ```
 
 Neither `ninja` nor `ctest` is on a plain shell's PATH: those two lines need a developer
@@ -81,6 +81,9 @@ entered. [docs/contributing/Build.md](docs/contributing/Build.md) covers configu
 tree, the options, and what has to be installed first. While a change is in progress, build
 the suite and app it is tested through by name, such as `v3dtest_image`, and build the whole
 tree before a commit ([what to build](docs/contributing/Build.md#what-to-build-while-working)).
+A commit runs the review gates and cpplint through pre-commit in a few seconds. Commit and fix
+what the hooks report. Run a gate by hand only to check that a finding is fixed
+([before a commit](docs/contributing/Gates.md#before-a-commit)).
 The C++ is clean at cpplint, at `/W4`
 with `/WX`, at `/analyze` and at the clang-tidy checks `.clang-tidy` enables. The TypeScript is
 clean at oxlint and oxfmt, and the tree at every review gate in `scripts/`. **Every finding is

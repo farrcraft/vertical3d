@@ -65,7 +65,7 @@ An edit through the Edit tool took 3.2 s at the median, over 2,724 edits.
 | [1](#step-1--moyas-suite-in-the-local-loop) | moya's suite in the local loop | `CMakeLists.txt`, `CMakePresets.json`, `scripts/test.cmd` | done, ADR-0272 |
 | [2](#step-2--failsfirst-keeps-its-build) | failsfirst keeps its build | `scripts/failsfirst.ts` | done |
 | [3](#step-3--builds-of-the-targets-a-change-touches) | Builds of the targets a change touches | `scripts`, `CLAUDE.md` | done |
-| [4](#step-4--the-gates-once-per-change) | The gates once per change | `.pre-commit-config.yaml`, `scripts` | open |
+| [4](#step-4--the-gates-once-per-change) | The gates once per change | `.pre-commit-config.yaml`, `scripts` | done |
 | [5](#step-5--analysis-builds-of-the-touched-targets) | Analysis builds of the touched targets | `docs/contributing/Linting.md`, `scripts` | open |
 | [6](#step-6--the-cause-of-lnk1235-and-lnk1163) | The cause of LNK1235 and LNK1163 | `CMakePresets.json`, `cmake` | open |
 | [7](#step-7--the-agents-working-habits) | The agent's working habits | `CLAUDE.md`, the agent's settings | open |
@@ -221,6 +221,22 @@ by hand first?
 
 **Done when** a commit through the hooks is timed before and after, on the same change. Every
 gate's tests pass, and a seeded finding still fails the commit for each gate.
+
+**Done.** All three were taken. [scripts/precommit.ts](../../scripts/precommit.ts) starts every
+gate a commit runs at once, from one hook, and `SKIP` still leaves out a gate by name. Every
+gate now runs on every commit, since the commit waits only for the slowest. `linkrule.ts` keeps
+the answer for each path it looks for, and `prose.ts` checks a file once. `CLAUDE.md` and
+[Gates.md](../contributing/Gates.md#before-a-commit) say to commit and fix what the hooks report,
+and to run a gate by hand only to check a finding is fixed. On 2026-12-02, on a change that
+touches C++, CMake, a document, a script and a workflow:
+
+| | Before | After |
+|---|---|---|
+| Every hook | 27.1 s | 6.9 s |
+| `linkrule.ts` alone | 7.7 s | 2.6 s |
+
+Each gate was made to fail in turn, and each failed the runner and was named. A seeded long
+line in a document failed the hook through pre-commit.
 
 ### Step 5 — Analysis builds of the touched targets
 

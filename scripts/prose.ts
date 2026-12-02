@@ -39,7 +39,7 @@
  * which strips the types, and needs only Node's own modules and the gates' modules in scripts/lib.
  */
 
-import { existsSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import process from 'node:process';
 
 import { UsageError, options, report, runGate } from './lib/cli.ts';
@@ -68,7 +68,7 @@ function inLinkTarget(line: string, column: number): boolean {
 }
 
 function checkFile(path: string, added: Added, newFiles: Set<string>): Finding[] {
-    if (fileKind(path) === null || excluded(path, newFiles) || !existsSync(path) || !statSync(path).isFile()) {
+    if (fileKind(path) === null || excluded(path, newFiles) || statSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
         return [];
     }
     return checkLines(path, readLines(path), added);
