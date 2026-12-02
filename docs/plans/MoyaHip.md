@@ -173,7 +173,7 @@ listed as a number with no record, as the ADR index requires.
 | [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | done |
 | [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | done |
 | [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | done |
-| [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/libmoya/integrate` | 0253, 0266 | open |
+| [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/tests` | 0253, 0266 | done |
 | [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265 | open |
 | [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | open |
 | [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
@@ -948,6 +948,27 @@ keep it on, as ADR-0267 decided.
 
 **Tests:** the session's cases on edits run on the GPU. An edited render ends on the bytes of a
 fresh GPU render of the edited scene, for each kind of edit the session's cases name.
+
+**Done, on 2026-12-02.** The session needed no change: it already reached the GPU through the
+device seam, and every one of its cases passed there on the first run. This step is the cases.
+
+* **The session's cases run on each device.** `moya/tests/Sessions.h` holds them, each taking the
+  device it runs on. moya's suite runs them on the CPU and the HIP suite on the GPU, each session
+  compared with renders on the same device. They cover every kind of edit, coarse pictures and
+  growing passes, denoised pictures and guides, a stop before a pass and during one, and resuming.
+* **Two cases are new.** A render stopped before or during its third pass writes a checkpoint, and
+  resumed from it ends on the bytes of one that never stopped. An adaptive session edited after
+  some pixels stopped samples every pixel of the new version, and ends where a fresh render does.
+  The GPU's pass stops before each wave, so a stop waits for one wave.
+* **Each was broken by hand.** A GPU that keeps every geometry across an edit fails the geometry
+  edit. A pass that never asks its stop fails six stop cases on the GPU, and four on the CPU. A
+  GPU that uploads its list of live pixels only when the list shrinks, and a film that keeps its
+  stopped flags when an edit empties it, each fail the adaptive edit case alone. A GPU that never
+  uploads the list again passes every session case, since a session is compared with the same
+  device's renders: that is left to step 19, which holds the GPU to the CPU.
+* **Interactive.md and Devices.md** say that a session renders on the device it is given, and
+  stops before a tile on the CPU and before a wave on a GPU. **RunningAndTesting.md** lists the
+  HIP suite's session cases. The HIP suite's 56 cases and moya's 23 session cases pass.
 
 ### Step 17 — Denoising on the device
 

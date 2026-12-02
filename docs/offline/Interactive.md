@@ -24,10 +24,13 @@ from one version of the scene to the next, and rebuilds only what the edits touc
   `render()` does, in place of a pass.
 - **A pass never sees half a batch.** A batch committed during a pass is applied after it, so
   its samples are not in the pass. `edited()` says that a batch was committed. A pass in progress
-  then stops before its next tile and is dropped, so the film holds the passes before it, and the
-  next `advance()` applies the batch.
+  then stops before the device's next block of work and is dropped, so the film holds the passes
+  before it, and the next `advance()` applies the batch.
 - **An edited session ends where a fresh render does.** A session that took edits, and sampled to
   its end, gives the bytes in every channel that `render()` gives for the edited scene.
+- **A session renders on the device it is given**, and every rule here holds on each device. The
+  structures it keeps from one version to the next are kept on that device. A GPU keeps the
+  hierarchies an edit left alone, and its passes list the pixels of the new version.
 - **Every new version starts the film again**, even one whose edits change nothing a picture
   shows.
 - **A session forgets the scene's removals** up to each version it builds, so the scene's record
@@ -117,8 +120,10 @@ Background: [ADR-0255](../adr/offline/0255-offline-each-picture-is-denoised-once
 
 ## Stopping and resuming
 
-A session stops between tiles, through the checkpoints' `stop` or an edit, as
-[Devices.md](Devices.md#a-launch-that-stops) and [Film.md](Film.md#passes-and-snapshots) describe.
+A session stops between a device's blocks of work, through the checkpoints' `stop` or an edit:
+before each tile on the CPU, and before each wave on a GPU. A stop waits for the block in
+progress, as [Devices.md](Devices.md#a-launch-that-stops) and
+[Film.md](Film.md#passes-and-snapshots) describe.
 
 - **`again()` makes the latest picture again** as `show()` now asks for, without a pass, so that
   a caller that changes what its pictures show once sampling has ended has a picture of it. The

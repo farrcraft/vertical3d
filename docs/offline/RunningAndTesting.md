@@ -112,6 +112,10 @@ threads do not meet.
     pixel's deep samples flatten to its own beauty. A GPU render gives the same bytes twice, each
     pixel's trail holds the CPU's events in order, and an adaptive render stops the same pixels
     on every run.
+  - **The session cases** are moya's own session cases, from `moya/tests/Sessions.h`, run on the
+    GPU. Each session is compared with renders on the same device. After each kind of edit, an
+    edited session ends on the bytes of a fresh render of the edited scene. Coarse pictures,
+    growing passes, stops, resumes and checkpoints behave as on the CPU.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

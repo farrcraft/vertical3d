@@ -231,7 +231,8 @@ without the back end has no library, and a HIP device never opens there.
   free memory when the first pass runs: at most a quarter of it, and at most 2^18 paths. A launch
   over a list runs it as rows of 256 items. A path's slot of the film's channels is one more pixel
   of the film's layout, which the sizing counts when the pass records into the channels. The host
-  lists the pixels still sampling from the film's flags before each pass. Its `paths()` throws
+  lists the pixels still sampling from the film's flags before each pass. It asks the pass's stop
+  before each wave, so a stop waits for the wave in progress. Its `paths()` throws
   `std::runtime_error` when one sample reads more pages of texture than the pool holds.
 - **The HIP device sorts the paths it shades by material**, as
   [Integrator.md](Integrator.md#the-stages-on-a-gpu) says, in a scene of at least
