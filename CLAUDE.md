@@ -84,6 +84,9 @@ tree before a commit ([what to build](docs/contributing/Build.md#what-to-build-w
 A commit runs the review gates and cpplint through pre-commit in a few seconds. Commit and fix
 what the hooks report. Run a gate by hand only to check that a finding is fixed
 ([before a commit](docs/contributing/Gates.md#before-a-commit)).
+A command stops after 10 minutes. Run in the background anything that can take longer: a whole
+`verify`, `tidy` or `analyze` tree, a cold build, `failsfirst.ts --fresh` and the `asan` suites.
+Wait for its notification, and never poll it with `sleep`.
 The C++ is clean at cpplint, at `/W4`
 with `/WX`, at `/analyze` and at the clang-tidy checks `.clang-tidy` enables. The TypeScript is
 clean at oxlint and oxfmt, and the tree at every review gate in `scripts/`. **Every finding is
@@ -133,3 +136,6 @@ Per [docs/sdlc.md](docs/sdlc.md): update the open plan or `docs/TODO.md`, and se
 status if one was decided. Re-read the comments the change added. Update the reference document
 for whatever the change moved, so it states the new rule. Update this file only if the change moved
 the routing, one of the rules above, or the shape of the tree.
+
+When a step of a plan is committed, say that it is a good point to start a new session. The
+plan holds the step's state, and a model works more slowly as its context grows.

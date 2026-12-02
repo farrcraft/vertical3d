@@ -405,7 +405,6 @@
 - [Plans](plans/README.md)
   - [CI Workflows](plans/CiWorkflows.md)
   - [Editor Scripting](plans/EditorScripting.md)
-  - [Iteration Speed](plans/IterationSpeed.md)
   - [Moya HIP](plans/MoyaHip.md)
 - [Roadmaps](roadmap/README.md)
   - [Editor Scripting](roadmap/EditorScripting.md)

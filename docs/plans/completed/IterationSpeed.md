@@ -30,7 +30,7 @@ The agent worked about 295 hours. Builds, tests and renders took more than half 
 
 **moya's suite in Debug is the largest cost.** The parts took these times on average in the
 ctest output of the sessions: `moya_lights` 16 minutes, `moya_paths` 16, `moya_scattering` 7,
-`moya_volumes` 7 and `moya_scene` 4. Step 5 of [CiWorkflows](CiWorkflows.md) measured the
+`moya_volumes` 7 and `moya_scene` 4. Step 5 of [CiWorkflows](../CiWorkflows.md) measured the
 whole suite at 2975 s in Debug and 233 s in Release. Four at a time, all 44 suites took 1424 s
 locally, and `moya_lights` alone took 1423 s. A command the agent runs stops at 10 minutes. 86
 commands reached that limit, which cost 14.4 hours.
@@ -68,7 +68,7 @@ An edit through the Edit tool took 3.2 s at the median, over 2,724 edits.
 | [4](#step-4--the-gates-once-per-change) | The gates once per change | `.pre-commit-config.yaml`, `scripts` | done |
 | [5](#step-5--analysis-builds-of-the-touched-targets) | Analysis builds of the touched targets | `docs/contributing/Linting.md`, `scripts` | done |
 | [6](#step-6--the-cause-of-lnk1235-and-lnk1163) | The cause of LNK1235 and LNK1163 | `CMakePresets.json`, `cmake` | done |
-| [7](#step-7--the-agents-working-habits) | The agent's working habits | `CLAUDE.md`, the agent's settings | open |
+| [7](#step-7--the-agents-working-habits) | The agent's working habits | `CLAUDE.md`, the agent's settings | done |
 
 ## What blocks what
 
@@ -120,7 +120,7 @@ Mitsuba and OSPRay.
 timed before and after. The decision also records what it checks that the Debug run did not,
 and what it no longer checks.
 
-**Decided.** [ADR-0272](../adr/project/0272-build-debug-builds-compile-optimised.md): an MSVC
+**Decided.** [ADR-0272](../../adr/project/0272-build-debug-builds-compile-optimised.md): an MSVC
 Debug build compiles with `/O2 /Ob2` and keeps the Debug runtime, the iterator checks and the
 asserts. The everyday tree adds `/dynamicdeopt` for the debugger. `scripts\test.cmd` also runs
 the suites at once. Three trees built from one vcpkg install were timed on 2026-12-02. One was
@@ -190,7 +190,7 @@ A build of the whole tree still runs before a commit.
 
 **Done when** a typical edit to one moya source is built both ways and timed.
 
-**Done.** The rule is in `CLAUDE.md` and in [Build.md](../contributing/Build.md#what-to-build-while-working):
+**Done.** The rule is in `CLAUDE.md` and in [Build.md](../../contributing/Build.md#what-to-build-while-working):
 build the suite and the app a change is tested through by name, and the whole tree before a
 commit. A script was not written. Building every target a change affects builds the same edges
 as a build of the whole tree, because ninja already rebuilds only what depends on a change. The
@@ -222,11 +222,11 @@ by hand first?
 **Done when** a commit through the hooks is timed before and after, on the same change. Every
 gate's tests pass, and a seeded finding still fails the commit for each gate.
 
-**Done.** All three were taken. [scripts/precommit.ts](../../scripts/precommit.ts) starts every
+**Done.** All three were taken. [scripts/precommit.ts](../../../scripts/precommit.ts) starts every
 gate a commit runs at once, from one hook, and `SKIP` still leaves out a gate by name. Every
 gate now runs on every commit, since the commit waits only for the slowest. `linkrule.ts` keeps
 the answer for each path it looks for, and `prose.ts` checks a file once. `CLAUDE.md` and
-[Gates.md](../contributing/Gates.md#before-a-commit) say to commit and fix what the hooks report,
+[Gates.md](../../contributing/Gates.md#before-a-commit) say to commit and fix what the hooks report,
 and to run a gate by hand only to check a finding is fixed. On 2026-12-02, on a change that
 touches C++, CMake, a document, a script and a workflow:
 
@@ -250,7 +250,7 @@ at those presets at the point the decision names.
 **Done when** the `verify` build of one moya source change is timed both ways. A seeded `/analyze`
 finding and a seeded clang-tidy finding in a touched target are still reported.
 
-**Done.** [Linting.md](../contributing/Linting.md#analysing-a-change) states the rule. While a
+**Done.** [Linting.md](../../contributing/Linting.md#analysing-a-change) states the rule. While a
 change is in progress, build the suite and the app it is tested through at the `verify` preset.
 To check the fix for one finding, build only the object of the file it is in, with ninja's
 `<source>^`. Build the whole `verify` tree before a commit. A script was not written. The
@@ -280,7 +280,7 @@ link job pool, and incremental linking.
 reproduction is found, the step records what was ruled out.
 
 **Done, without a reproduction.** Every MSVC Debug link is now full, not incremental, as
-[Build.md](../contributing/Build.md#compiler-settings) states. The evidence, from every session
+[Build.md](../../contributing/Build.md#compiler-settings) states. The evidence, from every session
 up to 2026-12-02:
 
 * All 35 failures came from trees that linked incrementally: `x64-Debug` before step 1,
@@ -312,3 +312,17 @@ link in 5.9 s after one source changes, against 3.7 s incrementally.
 
 **Done when** each habit that is kept is written in `CLAUDE.md` or in the agent's settings. A
 habit that changes nothing measurable is dropped and the state note says so.
+
+**Done.** Measured over every session up to 2026-12-02:
+
+* **Session length is kept.** The model's median step took 3.0 s below 100,000 tokens of
+  context, 3.9 s at 300,000 to 400,000 and 4.1 s past 400,000. Steps above 100,000 cost about
+  5.5 hours more than at the smaller size. `CLAUDE.md` says to offer a new session when a step
+  of a plan is committed.
+* **Long runs in the background is kept.** Since step 1 the whole suite takes 200 s. The
+  commands that still reached the 10-minute limit were whole analysis trees, cold builds, and
+  loops that polled another process with `sleep`. `CLAUDE.md` names what runs in the
+  background and says to wait for its notification.
+* **Edit latency is dropped.** An edit took 3.5 s at the median with an editor attached and 1.9 s
+  without, so the diff view causes the difference. Over 2,208 edits that is about an hour, and the
+  diff view is where the person sees each edit.

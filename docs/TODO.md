@@ -27,6 +27,11 @@ this file, and the section the entry left names the plan or roadmap that now hol
 `audio::Player` is audible. SDL's dummy audio driver tests what the mixer is told, not what is
 heard. A software Vulkan driver does not help with either.
 
+[] **Dynamic debugging has not been stepped through.** `x64-Debug` builds with
+`V3D_DYNAMIC_DEBUGGING`, so Visual Studio's debugger should run the unoptimised copy of each
+function it steps into. Nobody has yet stepped into an optimised function there and seen its
+locals and lines as in an unoptimised build. Only a person at Visual Studio can check it.
+
 [] **Some rendering cannot be checked against a reference picture.** A reference image may hold
 only what the Vulkan specification determines exactly. Blending, filtered sampling, multisampling
 and text are therefore checked only by a silent validation log and by spot checks. Checking them
