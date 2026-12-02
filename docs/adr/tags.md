@@ -135,6 +135,7 @@ reported, so the table lists only tags in use.
 | [0265](offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md) | Offline: HIP kernels are compiled ahead of time |
 | [0266](offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md) | Offline: each device brings its traversal, textures and schedule |
 | [0271](offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md) | Offline: moya's build compiles HIP RT's device code |
+| [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 
 ### camera
 
@@ -474,6 +475,7 @@ reported, so the table lists only tags in use.
 | [0269](offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md) | Offline: HIP RT bounds a deforming primitive per time segment |
 | [0270](offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md) | Offline: a transformation decomposes into rotation and triangular scale |
 | [0271](offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md) | Offline: moya's build compiles HIP RT's device code |
+| [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 
 ### particles
 
@@ -588,6 +590,7 @@ reported, so the table lists only tags in use.
 | [0194](offline/0194-offline-stateless-samples-one-picture-per-device.md) | Offline: stateless samples, one picture per device |
 | [0234](offline/0234-offline-denoised-channels-sit-beside-noisy-ones.md) | Offline: denoised channels sit beside noisy ones |
 | [0257](project/0257-ci-every-check-runs-on-every-pull-request.md) | CI: every check runs on every pull request |
+| [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 
 ### text
 

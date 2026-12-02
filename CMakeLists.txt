@@ -147,6 +147,36 @@ if(V3D_CLANG_TIDY)
 endif()
 
 # The sanitizers check what the code does when it runs, where the analysers above read it.
+# Under MSVC a Debug build is optimised. moya's suite renders pictures, and unoptimised code
+# runs it about ten times slower than Release. The Debug runtime, the iterator checks and the
+# asserts stay. /RTC1 comes out, because the compiler refuses it beside /O2.
+if(MSVC)
+	foreach(lang C CXX)
+		string(REGEX REPLACE "/Od( |$)" "/O2\\1" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
+		string(REGEX REPLACE "/Ob0( |$)" "/Ob2\\1" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
+		string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
+	endforeach()
+endif()
+
+# MSVC's dynamic debugging compiles an unoptimised copy of each function beside the optimised
+# one. Visual Studio's debugger runs the copy of a function it steps into, so optimised code
+# steps like unoptimised code. The compiler, the librarian and the linker each take the flag,
+# and it turns incremental linking off. Only cl.exe has it, so clang-cl and the analysis builds
+# leave it off.
+option(V3D_DYNAMIC_DEBUGGING "Build with MSVC's dynamic debugging, so the debugger steps through optimised code as unoptimised" OFF)
+
+if(V3D_DYNAMIC_DEBUGGING)
+	if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+		message(FATAL_ERROR "V3D_DYNAMIC_DEBUGGING is MSVC's /dynamicdeopt, which only cl.exe has. Leave it off.")
+	endif()
+	add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:/dynamicdeopt>")
+	foreach(kind EXE SHARED MODULE)
+		string(REGEX REPLACE "/INCREMENTAL( |$)" "/INCREMENTAL:NO\\1" CMAKE_${kind}_LINKER_FLAGS_DEBUG "${CMAKE_${kind}_LINKER_FLAGS_DEBUG}")
+		string(APPEND CMAKE_${kind}_LINKER_FLAGS_DEBUG " /DYNAMICDEOPT")
+	endforeach()
+	string(APPEND CMAKE_STATIC_LINKER_FLAGS_DEBUG " /DYNAMICDEOPT")
+endif()
+
 # AddressSanitizer reports an out of bounds access, a use after free and a leak, and on Clang
 # and GCC the undefined behaviour sanitizer reports overflow, misalignment and bad shifts. A
 # report fails the program, so a test that triggers one fails. Only the tree is instrumented,

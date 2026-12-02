@@ -24,7 +24,7 @@ configured with. Each preset builds into `out/build/<preset name>`:
 
 | Preset | Configured with | For |
 |---|---|---|
-| `x64-Debug` | the defaults | everyday work, and the build every script and document uses |
+| `x64-Debug` | `V3D_DYNAMIC_DEBUGGING=ON` | everyday work, and the build every script and document uses |
 | `x64-Release` | Release, with `x64-Debug`'s vcpkg install | the build a release ships |
 | `analyze` | `V3D_ANALYZE=ON` | MSVC's `/analyze` ([Linting.md](Linting.md#msvc-analyze)) |
 | `tidy` | `V3D_CLANG_TIDY=ON` | clang-tidy ([Linting.md](Linting.md#clang-tidy)) |
@@ -117,6 +117,18 @@ project nests this repository with `add_subdirectory`, `CMAKE_SOURCE_DIR` is tha
   without it.
 - `V3D_ANALYZE` is MSVC's `/analyze`, and the configure stops if another compiler is asked for
   it. `V3D_CLANG_TIDY` works with any compiler.
+- **A Debug build is optimised under MSVC.** It compiles with `/O2 /Ob2` in place of CMake's
+  `/Od /Ob0`. MSVC does not accept `/RTC1` beside `/O2`, so the run-time checks are off. The
+  Debug runtime, the iterator checks and the asserts stay on.
+- **`V3D_DYNAMIC_DEBUGGING` lets the debugger step through optimised code.** It gives
+  `/dynamicdeopt` to the compiler, the librarian and the linker, and `x64-Debug` turns it on.
+  Each source then has a second, unoptimised object beside its own, named `.alt.obj`. Each
+  program has a second executable, named `.alt.exe`. Visual Studio's debugger runs the
+  unoptimised copy of each function it steps into. Another debugger sees the optimised code.
+  Incremental linking is off in a tree with the option on. Only cl.exe has the flag, so the
+  configure stops if another compiler is asked for it.
+
+Background: [ADR-0272](../adr/project/0272-build-debug-builds-compile-optimised.md)
 
 ### Building off MSVC
 
@@ -214,6 +226,7 @@ than an imported target, so it never appears in a link line.
 | `V3D_MOYA_HIP` | `OFF` | moya's HIP back end, which needs ROCm at `V3D_HIP_PATH`. See [Devices.md](../offline/Devices.md#the-hip-back-end) |
 | `V3D_RELEASE` | `OFF` | A release build, whose version is the bare number. See [api/engine/README.md](../api/engine/README.md#the-version) |
 | `V3D_WARNINGS_AS_ERRORS` | top level | `/WX`, and whether an analyser finding stops the build |
+| `V3D_DYNAMIC_DEBUGGING` | `OFF` | MSVC's dynamic debugging, which `x64-Debug` turns on. See [Compiler settings](#compiler-settings) |
 | `V3D_ANALYZE` | `OFF` | MSVC `/analyze`. See [Linting.md](Linting.md) |
 | `V3D_CLANG_TIDY` | `OFF` | clang-tidy. See [Linting.md](Linting.md) |
 | `V3D_SANITIZE` | `OFF` | AddressSanitizer, and the undefined behaviour sanitizer off MSVC. See [Testing.md](Testing.md#sanitizers) |
@@ -529,9 +542,10 @@ to a temporary.
   directory under `out/build/` holds its own `vcpkg_installed/`, so most of the tree is not
   source. Name the source directories to the search, or exclude `out/`, `vcpkg_installed/` and
   `vendor/`.
-- **An executable that crashes before `main` can be a corrupt incremental link.** A Debug link is
-  incremental, and it can write an executable whose kernel32 import table is partly zeroed. The
-  loader then binds none of kernel32's imports. The program faults in the C runtime's startup,
-  before even `--help` prints anything, and the faulting module is "unknown". Deleting the
+- **An executable that crashes before `main` can be a corrupt incremental link.** A Debug link
+  outside `x64-Debug` is incremental, and it can write an executable whose kernel32 import
+  table is partly zeroed. The loader then binds none of kernel32's imports. The program faults
+  in the C runtime's startup, before even `--help` prints anything, and the faulting module is
+  "unknown". Deleting the
   `.obj` files does not help, because the relink reuses the `.ilk`. Delete the target's `.exe`,
   `.ilk` and `.pdb`, and build again.

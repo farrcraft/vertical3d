@@ -30,6 +30,8 @@ ctest --test-dir out/build/x64-Debug -N            # list the suites
 
 `ctest` needs a developer environment. From a plain shell, `scripts\test.cmd` runs the same
 `ctest` command and passes any arguments through, so `scripts\test.cmd -R image` runs one suite.
+It runs as many suites at once as the machine has cores, unless `CTEST_PARALLEL_LEVEL` is set or
+a `-j` argument names another number.
 
 To run one test case, run the suite's executable directly with Boost.Test's `--run_test`:
 
@@ -261,7 +263,8 @@ for the reason the case is about, not by a crash.
 
 Two things make a build of hand-broken code test the old code:
 
-- **An incremental link can keep the old library code in the suite.** Delete the suite's `.exe`,
+- **An incremental link can keep the old library code in the suite.** Every Debug build but
+  `x64-Debug` links incrementally. In one of those, delete the suite's `.exe`,
   `.ilk` and `.pdb` before building the broken code, and again after restoring it.
 - **A file restored by copying keeps the copy's older timestamp.** ninja then sees the source as
   older than its object and does not rebuild it. Restore the file by writing its text, or set
@@ -308,9 +311,8 @@ tree is instrumented, not the vcpkg packages, so a fault inside a package goes u
 
   The build defines `_DISABLE_STRING_ANNOTATION` and `_DISABLE_VECTOR_ANNOTATION`. The vcpkg
   DLLs are not instrumented, and a string one of them grows would otherwise be reported as a
-  container overflow. The build also drops `/RTC`, which fills the stack with a pattern in
-  every other Debug build. A suite that reads an uninitialised value can pass in those builds
-  and fail in this one.
+  container overflow. Its stack is laid out differently from the other builds. A suite that
+  reads an uninitialised value can pass in those builds and fail in this one.
 
 Background: [ADR-0173](../adr/project/0173-testing-the-suites-also-run-under-the-sanitizers.md)
 

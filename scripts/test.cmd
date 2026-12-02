@@ -14,4 +14,8 @@ if not exist "%V3D_BUILD%\build.ninja" (
     exit /b 1
 )
 
+rem ctest runs as many suites at once as the machine has cores, unless CTEST_PARALLEL_LEVEL is
+rem set or a -j argument names another number
+if not defined CTEST_PARALLEL_LEVEL set "CTEST_PARALLEL_LEVEL=%NUMBER_OF_PROCESSORS%"
+
 ctest --test-dir "%V3D_BUILD%" --output-on-failure %*

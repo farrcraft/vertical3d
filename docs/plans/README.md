@@ -23,6 +23,7 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 | Plan | Area | What it delivers |
 |---|---|---|
 | [CiWorkflows](CiWorkflows.md) | CI, testing, security | Workflows that fit their time limits and tell a pull request of a failure within an hour: the cache within its size, moya's suite made cheaper and split, jobs split across runners, checks chosen by event, required checks, and the workflows audited by a security linter |
+| [IterationSpeed](IterationSpeed.md) | Build, tests, gates, process | A shorter loop from an edit to a checked change: moya's suite fast in the local loop, a fails-first build that persists, builds and analysis of the targets a change touches, gates run once, the cause of the failed links, and the agent's working habits |
 | [MoyaHip](MoyaHip.md) | Offline rendering, build | moya on AMD GPUs: HIP RT's traversal with moya's own primitives, the stages queued and sorted by material, textures on the device, one picture on every run, and the GPU held to the CPU statistically |
 | [EditorScripting](EditorScripting.md) | Editor, script, moya | Scenes a script can finish: a rotation order for each item, shared geometry in the document and in renders, commands to place an item and set a key's interpolation, a headless run, and batches in parallel |
 

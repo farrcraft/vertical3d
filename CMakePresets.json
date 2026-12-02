@@ -22,7 +22,10 @@
       "name": "x64-Debug",
       "displayName": "Debug",
       "description": "The everyday build: every library, app and test suite",
-      "inherits": "windows"
+      "inherits": "windows",
+      "cacheVariables": {
+        "V3D_DYNAMIC_DEBUGGING": "ON"
+      }
     },
     {
       "name": "x64-Release",
