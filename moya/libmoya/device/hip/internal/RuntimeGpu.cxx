@@ -60,6 +60,11 @@ std::expected<Gpu *, v3d::type::Failure> RuntimeGpu::start() {
     }
     name.resize(name.find('\0') == std::string::npos ? name.size() : name.find('\0'));
 
+    // the stages call moya's code through HIP RT's indirect calls, so the compiler cannot bound
+    // a thread's stack, and the runtime gives each thread the limit set here
+    if (const hipError_t result = runtime.limit(hipLimitStackSize, kStack); result != hipSuccess) {
+        return runtime.failed("setting the GPU's stack", result);
+    }
     const boost::filesystem::path directory = self().parent_path();
     std::vector<std::string> paths;
     for (const std::string & file : split(V3D_MOYA_HIP_CODE_OBJECTS)) {

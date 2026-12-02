@@ -10,7 +10,6 @@
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/HipDevice.h>
 #include <moya/libmoya/device/HipTraversal.h>
-#include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Instance.h>

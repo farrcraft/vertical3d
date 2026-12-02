@@ -23,6 +23,8 @@
 #include <moya/libmoya/kernel/integrate/opacity/Passing.h>
 #include <moya/libmoya/kernel/integrate/PathState.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
+#include <moya/libmoya/kernel/integrate/shadow/Sent.h>
+#include <moya/libmoya/kernel/integrate/shadow/State.h>
 #include <moya/libmoya/kernel/light/Dome.h>
 #include <moya/libmoya/kernel/light/Emission.h>
 #include <moya/libmoya/kernel/light/Light.h>
@@ -115,8 +117,9 @@ MOYA_KERNEL inline bool inParts(const light::Light & light) {
  * to its emission. Its chance holds the triangle's or the brick's. A light drawn by power that
  * does not light the set draws nothing.
  **/
-MOYA_KERNEL inline light::Picked pickLight(const light::Lights & lights, const surface::Surfaces & surfaces, const Settings & settings, const sample::ZSobol & sampler,
-    const surface::ShadingPoint & point, float time, const PathState & state) {
+template <typename S>
+MOYA_KERNEL light::Picked pickLight(const light::Lights & lights, const surface::Surfaces & surfaces, const Settings & settings, const sample::ZSobol & sampler,
+    const surface::ShadingPoint & point, float time, const S & state) {
     const glm::uvec2 pixel = MOYA_PATH(state, pixel);
     const std::uint32_t sample = MOYA_PATH(state, sample);
     const std::uint32_t bounce = MOYA_PATH(state, bounces);
@@ -305,7 +308,7 @@ MOYA_KERNEL inline void attenuate(const surface::Surfaces & surfaces, const spec
  **/
 template <texture::Texels X>
 MOYA_KERNEL bool passVolumes(const surface::Surfaces & surfaces, const X & textures, const volume::Volumes & volumes, const spectrum::RgbTable & table,
-    const sample::ZSobol & sampler, const PathState & state, const geometry::Ray & shadow, float to, Passed & out,
+    const sample::ZSobol & sampler, const shadow::State & state, const geometry::Ray & shadow, float to, Passed & out,
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path's chances, then the shadow's
     spectrum::SampledSpectrum & tracked, spectrum::SampledSpectrum & shadowed, std::uint32_t & collisions, spectrum::SampledSpectrum & ending) {
     ending = spectrum::SampledSpectrum(0.0F);
@@ -377,7 +380,7 @@ MOYA_KERNEL inline void endIn(const surface::Surfaces & surfaces, const spectrum
  **/
 template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the state, then the media it starts in
-MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light, geometry::Ray shadow, const PathState & state, const media::Media & from) {
+MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light, geometry::Ray shadow, const shadow::State & state, const media::Media & from) {
     Passed out;
     if (paths.surfaces.media == 0U && !paths.volumes.any() && !light.shadowLinked) {
         opacity::Passing<X> filter { .surfaces = paths.surfaces, .textures = paths.textures, .ray = shadow };
@@ -427,7 +430,8 @@ MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light
  * The two numbers a light sample draws a point in a volume light by, beside its point's, from the
  * hash collisionDraw() gives at kGlowDraws.
  **/
-MOYA_KERNEL inline glm::vec2 glowDraw(const sample::ZSobol & sampler, const PathState & state) {
+template <typename S>
+MOYA_KERNEL glm::vec2 glowDraw(const sample::ZSobol & sampler, const S & state) {
     return media::collisionDraw(MOYA_PATH(state, pixel) + sampler.origin, MOYA_PATH(state, sample), MOYA_PATH(state, bounces), media::kGlowDraws);
 }
 
@@ -459,41 +463,88 @@ MOYA_KERNEL inline media::Media shadowMedia(const surface::Surfaces & surfaces, 
 }
 
 /**
- * What passes between a shading point and the point a light sample drew on a light, as passing()
- * gives it. A shadow ray towards a distant or a dome light runs on past everything in the scene.
- * A shadow ray through media is tracking, and is timed as tracking. One from a point in a medium
- * is timed with the tracking that reached that point, so only a surface's is timed here.
+ * Makes the state of a light sample's shadow ray: next event estimation at a point, up to the
+ * shadow ray. A light is drawn by pickLight(), then a point on it. toward(incoming, parts) fills
+ * parts with what each of the point's scatterers sends towards the point drawn, its projected
+ * value and its density, and gives how many it filled, at most N. A part whose value is black
+ * sends nothing, and is left out of the state. aim(chosen, drawn, ray, media) sets the shadow ray
+ * between the point and the point drawn, and the media it starts in. eventOf(part) is the event a
+ * part's light is gathered after.
+ *
+ * False when the sample gathers nothing whatever passes along the ray: no light is picked, no
+ * point is drawn, no scatterer sends anything, or the light sends nothing towards the point. A
+ * light that only a light sample finds is sampled whatever the strategy. It lies at one point or
+ * along one direction, or its shadow link leaves an instance out. While the BSDF alone finds the
+ * lights, a light sample of any other light gathers nothing.
  **/
+template <std::uint32_t N, geometry::Traversal T, texture::Texels X, typename V, typename A, typename E, typename S>
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scatterers, the ray, then the events
+MOYA_KERNEL bool lightSample(const Paths<T, X> & paths, const surface::ShadingPoint & point, const S & state, const V & toward, const A & aim,
+    const E & eventOf, shadow::State & out) {
+    const glm::uvec2 pixel = MOYA_PATH(state, pixel);
+    const std::uint32_t sample = MOYA_PATH(state, sample);
+    const std::uint32_t bounce = MOYA_PATH(state, bounces);
+    const float held = paths.surfaces.held(MOYA_PATH(state, ray).time);
+    const light::Picked picked = pickLight(paths.lights, paths.surfaces, paths.settings, paths.sampler, point, held, state);
+    const float chance = picked.chance;
+    if (!(chance > 0.0F)) {
+        return false;
+    }
+    const std::uint32_t place = picked.place;
+    const light::Light & chosen = paths.lights.lights[place];
+    const bool alone = light::sampledAlone(chosen);
+    if (paths.settings.strategy == Strategy::Bsdf && !alone) {
+        return false;
+    }
+    const light::LightSample drawn = drawLight(paths.lights, paths.surfaces, paths.settings, place, picked.primitive, point.position, held,
+        paths.sampler.get2D(pixel, sample, bounceDimension(bounce, kLightPoint)), glowDraw(paths.sampler, state));
+    if (!drawn.found()) {
+        return false;
+    }
+    bsdf::Bsdf::Part parts[N];
+    const std::uint32_t count = toward(drawn.incoming, parts);
+    shadow::Sent & sent = MOYA_PATH(out, sent);
+    sent.count = 0;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        if (!parts[i].projected.black()) {
+            sent.parts[sent.count] = shadow::Sent::Part { .projected = parts[i].projected, .density = parts[i].density, .event = eventOf(parts[i]) };
+            ++sent.count;
+        }
+    }
+    if (sent.count == 0U) {
+        return false;
+    }
+    const spectrum::SampledSpectrum emitted =
+        arrivingFrom(paths.lights, paths.surfaces, paths.textures, paths.volumes, paths.table, place, held, point.position, drawn, MOYA_PATH(state, wavelengths));
+    if (emitted.black()) {
+        return false;
+    }
+    MOYA_PATH(out, pixel) = pixel;
+    MOYA_PATH(out, sample) = sample;
+    MOYA_PATH(out, bounces) = bounce;
+    MOYA_PATH(out, wavelengths) = MOYA_PATH(state, wavelengths);
+    MOYA_PATH(out, weight) = MOYA_PATH(state, weight);
+    MOYA_PATH(out, expression) = MOYA_PATH(state, expression);
+    MOYA_PATH(out, throughput) = MOYA_PATH(state, throughput);
+    MOYA_PATH(out, chances) = MOYA_PATH(state, chances);
+    aim(chosen, drawn, MOYA_PATH(out, ray), MOYA_PATH(out, media));
+    MOYA_PATH(out, light) = place;
+    MOYA_PATH(out, emitted) = emitted;
+    MOYA_PATH(out, density) = chance * drawn.density;
+    MOYA_PATH(out, weighed) = paths.settings.strategy == Strategy::Mis && !alone ? 1U : 0U;
+    return true;
+}
+
+/** What passes along a shadow ray, as passing() gives it. **/
 template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL Passed shadowed(const Paths<T, X> & paths, const geometry::Hit & hit, const surface::ShadingPoint & point, const light::Light & chosen,
-    const light::LightSample & drawn, float time, const PathState & state) {
-    geometry::Ray shadow = leavingRay(point, drawn.incoming, time, geometry::kShadowRay);
-    if (chosen.shape != light::Shape::Distant && chosen.shape != light::Shape::Dome) {
-        shadow.direction = drawn.point - shadow.origin;
-        shadow.end = 1.0F - kShadowShort;
-    }
-    const bool tracks = paths.surfaces.media != 0U || paths.volumes.any();
-    const std::uint64_t shadowing = texture::started(paths.textures);
-    const Passed passed = paths.surfaces.media != 0U ? passing(paths, chosen, shadow, state, shadowMedia(paths.surfaces, hit, point, shadow, MOYA_PATH(state, media)))
-                                                     : passing(paths, chosen, shadow, state, MOYA_PATH(state, media));
-    if (tracks) {
-        texture::finished(paths.textures, texture::Work::Tracking, shadowing);
-    }
-    return passed;
+MOYA_KERNEL Passed passingOf(const Paths<T, X> & paths, const shadow::State & shadow) {
+    return passing(paths, paths.lights.lights[MOYA_PATH(shadow, light)], MOYA_PATH(shadow, ray), shadow, MOYA_PATH(shadow, media));
 }
 
 /**
- * Next event estimation at a point: the light a light sample brings in, weighed against the
- * scatterer's own sample by the power heuristic. A light is drawn by pickLight(), then a point on
- * it. toward(incoming, parts) fills parts with what each of the point's scatterers sends towards
- * the point drawn, its projected value and its density, and gives how many it filled, at most N.
- * A part whose value is black sends nothing. shadow(chosen, drawn) gives what passes between the
- * point and the point drawn, as passing() gives it. eventOf(part) is the event a part's light is
- * gathered after.
- *
- * A light that only a light sample finds takes the whole weight, and is sampled whatever the
- * strategy. It lies at one point or along one direction, or its shadow link leaves an instance
- * out. While the BSDF alone finds the lights, a light sample of any other light gathers nothing.
+ * The light a light sample brings in, given what passed along its shadow ray, weighed against
+ * each scatterer's own sample by the power heuristic. Nothing comes in when nothing passed, or
+ * when the ray did not end where the light's point emits.
  *
  * The light is gathered part by part: each part's value towards the light, weighed against that
  * part's own density. Each part's light is gathered after its event, so expressions split it by
@@ -502,80 +553,59 @@ MOYA_KERNEL Passed shadowed(const Paths<T, X> & paths, const geometry::Hit & hit
  * light's point by colliding there, so the part's density is multiplied by passing()'s chance of
  * that instead.
  **/
-template <std::uint32_t N, geometry::Traversal T, texture::Texels X, typename V, typename S, typename E>
-MOYA_KERNEL spectrum::SampledSpectrum sampledLight(const Paths<T, X> & paths, const surface::ShadingPoint & point, const PathState & state, const V & toward,
-    const S & shadow, const E & eventOf) {
-    const spectrum::SampledSpectrum none(0.0F);
-    const glm::uvec2 pixel = MOYA_PATH(state, pixel);
-    const std::uint32_t sample = MOYA_PATH(state, sample);
-    const std::uint32_t bounce = MOYA_PATH(state, bounces);
-    const float held = paths.surfaces.held(MOYA_PATH(state, ray).time);
-    const light::Picked picked = pickLight(paths.lights, paths.surfaces, paths.settings, paths.sampler, point, held, state);
-    const float chance = picked.chance;
-    if (!(chance > 0.0F)) {
-        return none;
-    }
-    const std::uint32_t place = picked.place;
-    const light::Light & chosen = paths.lights.lights[place];
-    const bool alone = light::sampledAlone(chosen);
-    if (paths.settings.strategy == Strategy::Bsdf && !alone) {
-        return none;
-    }
-    const light::LightSample drawn = drawLight(paths.lights, paths.surfaces, paths.settings, place, picked.primitive, point.position, held,
-        paths.sampler.get2D(pixel, sample, bounceDimension(bounce, kLightPoint)), glowDraw(paths.sampler, state));
-    if (!drawn.found()) {
-        return none;
-    }
-    bsdf::Bsdf::Part parts[N];
-    const std::uint32_t count = toward(drawn.incoming, parts);
-    bool any = false;
-    for (std::uint32_t i = 0; i < count; ++i) {
-        any = any || !parts[i].projected.black();
-    }
-    if (!any) {
-        return none;
-    }
-    const spectrum::SampledSpectrum emitted =
-        arrivingFrom(paths.lights, paths.surfaces, paths.textures, paths.volumes, paths.table, place, held, point.position, drawn, MOYA_PATH(state, wavelengths));
-    if (emitted.black()) {
-        return none;
-    }
-    const Passed passed = shadow(chosen, drawn);
-    if (!(passed.share > 0.0F) || !inGlow(chosen, passed)) {
-        return none;
-    }
-    const float density = chance * drawn.density;
-    const bool weighed = paths.settings.strategy == Strategy::Mis && !alone;
-    const float found = chosen.shape == light::Shape::Volume ? passed.colliding : passed.chance;
+template <geometry::Traversal T, texture::Texels X>
+MOYA_KERNEL spectrum::SampledSpectrum lit(const Paths<T, X> & paths, const shadow::State & shadow, const Passed & passed) {
     spectrum::SampledSpectrum out(0.0F);
-    for (std::uint32_t i = 0; i < count; ++i) {
-        const bsdf::Bsdf::Part & part = parts[i];
-        if (part.projected.black()) {
-            continue;
-        }
+    const light::Light & chosen = paths.lights.lights[MOYA_PATH(shadow, light)];
+    if (!(passed.share > 0.0F) || !inGlow(chosen, passed)) {
+        return out;
+    }
+    const float density = MOYA_PATH(shadow, density);
+    const bool weighed = MOYA_PATH(shadow, weighed) != 0U;
+    const float found = chosen.shape == light::Shape::Volume ? passed.colliding : passed.chance;
+    const shadow::Sent & sent = MOYA_PATH(shadow, sent);
+    for (std::uint32_t i = 0; i < sent.count; ++i) {
+        const shadow::Sent::Part & part = sent.parts[i];
         const float weight = weighed ? powerHeuristic(density, part.density * found) : 1.0F;
-        const spectrum::SampledSpectrum piece = part.projected * emitted * (passed.share * weight / density) * passed.through;
+        const spectrum::SampledSpectrum piece = part.projected * MOYA_PATH(shadow, emitted) * (passed.share * weight / density) * passed.through;
         out += piece;
-        gathered(paths, state, eventOf(part), litBy(chosen), MOYA_PATH(state, throughput) * piece);
+        gathered(paths, shadow, part.event, litBy(chosen), MOYA_PATH(shadow, throughput) * piece);
     }
     return out;
 }
 
 /**
- * Next event estimation at a shading point, as sampledLight() takes it, closure by closure. A
- * closure whose bounce towards the light its kind's depth limit refuses sends nothing, since a
- * BSDF sample of that bounce ends the path. Past the depth limit of every bounce, no light is
- * sampled at all.
- *
- * A shadow ray that crosses the surface it leaves enters or leaves the medium the surface
- * encloses, as a path that scatters across it does. The point of a closed surface's light emits
- * only where the shadow ray ends in its medium.
+ * What the CPU does with a light sample's shadow ray: traces it at once, and adds what lit()
+ * gives of what passes to the path's light, times the path's throughput. timed says the ray is
+ * timed as tracking. A device that queues shadow rays brings a cast() of its own for its own state.
  **/
 template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL spectrum::SampledSpectrum direct(const Paths<T, X> & paths, const geometry::Hit & hit, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering,
-    const glm::vec3 & outgoing, const PathState & state) {
+MOYA_KERNEL void cast(const Paths<T, X> & paths, PathState & state, const shadow::State & shadow, bool timed) {
+    const std::uint64_t mark = texture::started(paths.textures);
+    const Passed passed = passingOf(paths, shadow);
+    if (timed) {
+        texture::finished(paths.textures, texture::Work::Tracking, mark);
+    }
+    MOYA_PATH(state, radiance) += MOYA_PATH(shadow, throughput) * lit(paths, shadow, passed);
+}
+
+/**
+ * Next event estimation at a shading point, closure by closure: the shadow ray's state
+ * lightSample() makes, handed to cast(), which adds the light that passes to the path. A closure
+ * whose bounce towards the light its kind's depth limit refuses sends nothing, since a BSDF sample
+ * of that bounce ends the path. Past the depth limit of every bounce, no light is sampled at all.
+ *
+ * The shadow ray leaves the shading point as a path's ray leaves it. One towards a distant or a
+ * dome light runs on past everything in the scene. A shadow ray that crosses the surface it leaves
+ * enters or leaves the medium the surface encloses, as a path that scatters across it does. The
+ * point of a closed surface's light emits only where the shadow ray ends in its medium. A shadow
+ * ray through media is tracking, and is timed as tracking.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void direct(const Paths<T, X> & paths, const geometry::Hit & hit, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering,
+    const glm::vec3 & outgoing, S & state) {
     if (depthOf(state) >= paths.settings.maxDepth) {
-        return spectrum::SampledSpectrum(0.0F);
+        return;
     }
     const auto toward = [&](const glm::vec3 & incoming, bsdf::Bsdf::Part * parts) {
         const std::uint64_t evaluating = texture::started(paths.textures);
@@ -591,25 +621,34 @@ MOYA_KERNEL spectrum::SampledSpectrum direct(const Paths<T, X> & paths, const ge
         }
         return count;
     };
-    const auto shadow = [&](const light::Light & chosen, const light::LightSample & drawn) {
-        return shadowed(paths, hit, point, chosen, drawn, MOYA_PATH(state, ray).time, state);
+    const auto aim = [&](const light::Light & chosen, const light::LightSample & drawn, geometry::Ray & ray, media::Media & media) {
+        ray = leavingRay(point, drawn.incoming, MOYA_PATH(state, ray).time, geometry::kShadowRay);
+        if (chosen.shape != light::Shape::Distant && chosen.shape != light::Shape::Dome) {
+            ray.direction = drawn.point - ray.origin;
+            ray.end = 1.0F - kShadowShort;
+        }
+        media = paths.surfaces.media != 0U ? shadowMedia(paths.surfaces, hit, point, ray, MOYA_PATH(state, media)) : MOYA_PATH(state, media);
     };
     const auto eventOf = [](const bsdf::Bsdf::Part & part) {
         return scatteredBy(part.lobe, false, part.diffuse);
     };
-    return sampledLight<bsdf::kMostClosures>(paths, point, state, toward, shadow, eventOf);
+    shadow::State shadow;
+    if (lightSample<bsdf::kMostClosures>(paths, point, state, toward, aim, eventOf, shadow)) {
+        cast(paths, state, shadow, paths.surfaces.media != 0U || paths.volumes.any());
+    }
 }
 
 /**
- * Next event estimation at a point in a medium, as sampledLight() takes it, of the medium's phase
+ * Next event estimation at a point in a medium, as direct() takes it, of the medium's phase
  * function towards where the path came from. A point in a medium has no normal, so a light is
- * picked as for a point that faces every way. The shadow ray starts at the point itself. The light
- * is gathered after the event in the medium.
+ * picked as for a point that faces every way. The shadow ray starts at the point itself, in the
+ * path's media. The light is gathered after the event in the medium. The shadow ray is timed with
+ * the tracking that reached the point.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point, then the direction
-MOYA_KERNEL spectrum::SampledSpectrum directInMedium(const Paths<T, X> & paths, const volume::Coefficients & coefficients, const glm::vec3 & at,
-    const glm::vec3 & forward, const PathState & state) {
+MOYA_KERNEL void directInMedium(const Paths<T, X> & paths, const volume::Coefficients & coefficients, const glm::vec3 & at,
+    const glm::vec3 & forward, S & state) {
     surface::ShadingPoint point;
     point.position = at;
     point.shading = glm::vec3 { 0.0F };
@@ -619,8 +658,7 @@ MOYA_KERNEL spectrum::SampledSpectrum directInMedium(const Paths<T, X> & paths, 
         parts[0].density = volume::phaseDensity(coefficients, cosine);
         return 1U;
     };
-    const auto shadow = [&](const light::Light & chosen, const light::LightSample & drawn) {
-        geometry::Ray ray;
+    const auto aim = [&](const light::Light & chosen, const light::LightSample & drawn, geometry::Ray & ray, media::Media & media) {
         ray.origin = at;
         ray.direction = drawn.incoming;
         ray.start = 0.0F;
@@ -631,12 +669,15 @@ MOYA_KERNEL spectrum::SampledSpectrum directInMedium(const Paths<T, X> & paths, 
             ray.direction = drawn.point - at;
             ray.end = 1.0F - kShadowShort;
         }
-        return passing(paths, chosen, ray, state, MOYA_PATH(state, media));
+        media = MOYA_PATH(state, media);
     };
     const auto eventOf = [](const bsdf::Bsdf::Part & /*part*/) {
         return scatteredInMedium();
     };
-    return sampledLight<1>(paths, point, state, toward, shadow, eventOf);
+    shadow::State shadow;
+    if (lightSample<1>(paths, point, state, toward, aim, eventOf, shadow)) {
+        cast(paths, state, shadow, false);
+    }
 }
 
 };  // namespace v3d::moya::kernel::integrate

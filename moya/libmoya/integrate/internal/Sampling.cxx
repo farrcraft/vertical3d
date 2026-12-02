@@ -8,7 +8,6 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/camera/Camera.h>
-#include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/film/Channel.h>
@@ -31,7 +30,6 @@
 #include <moya/libmoya/integrate/internal/TrailSteps.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
-#include <moya/libmoya/material/Albedos.h>
 #include <moya/libmoya/output/Checkpoint.h>
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Outputs.h>
@@ -158,8 +156,8 @@ kernel::integrate::PathInputs Sampling::paths(const structures::Builder & struct
         .surfaces = structures.surfaces().view(),
         .volumes = structures.volumes().view(),
         .lights = structures.lights().view(),
-        .table = colour::acescgTable(),
-        .albedos = material::ggxAlbedos(),
+        .table = structures.tables().table(),
+        .albedos = structures.tables().albedos(),
         .settings = settings_,
         .first = first,
         .count = count,

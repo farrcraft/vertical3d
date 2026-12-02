@@ -6,26 +6,61 @@
 #include <moya/libmoya/device/HipWork.h>
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/hip/stages/PathArrays.h>
+#include <moya/libmoya/device/hip/stages/Wave.h>
+#include <moya/libmoya/device/hip/Textures.h>
 #include <moya/libmoya/device/hip/Traversal.h>
+#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/HipTextures.h>
 #include <moya/libmoya/device/HipTraversal.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
+#include <moya/libmoya/kernel/integrate/shadow/State.h>
+#include <moya/libmoya/kernel/texture/Catalog.h>
 #include <moya/libmoya/kernel/view/HitView.h>
+#include <moya/libmoya/texture/Textures.h>
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 #include <glm/vec2.hpp>
 
 namespace v3d::moya::device {
 
 namespace {
+
+/** The most paths a wave holds. **/
+constexpr std::uint32_t kMostPaths = 1U << 18U;
+
+/** The share of the GPU's free memory a wave's paths may take, as a divisor. **/
+constexpr std::size_t kMemoryShare = 4;
+
+/**
+ * The stages a step runs after intersect, in order, each with the count of the list it runs: the
+ * medium, surface and leave stages, then the shadow rays.
+ **/
+constexpr std::array<std::pair<const char *, std::uint32_t>, 4> kAfterIntersect { { { "moya_shade_medium", hip::stages::kMediumList },
+{ "moya_shade_surface", hip::stages::kSurfaceList }, { "moya_leave_scene", hip::stages::kLeaveList }, { "moya_shadow", hip::stages::kShadowCount } } };
+
+/**
+ * The bytes one path of a wave takes: its state, a shadow ray, its place in each list and in the
+ * list to generate again, and its missed flag.
+ **/
+std::size_t perPath() {
+    return hip::stages::PathArrays::bytes(1) + sizeof(kernel::integrate::shadow::State) + ((hip::stages::kLists + 2U) * sizeof(std::uint32_t));
+}
 
 /** The HIP device's own traversal, which is the only kind its work is given. **/
 const HipTraversal & ownOf(const Traversal & traversal) {
@@ -41,9 +76,157 @@ std::expected<void, v3d::type::Failure> HipWork::ready() {
     return {};
 }
 
-bool HipWork::paths(glm::uvec2 /*size*/, const kernel::integrate::PathInputs & /*inputs*/, const Traversal & /*traversal*/,
-    const texture::Textures & /*textures*/, const std::function<bool()> & /*stop*/) {
-    throw std::logic_error("the HIP device does not run the integrator");
+void HipWork::reserve(std::uint32_t samples) {
+    if (wave_.capacity >= samples) {
+        return;
+    }
+    const std::size_t fits = device_.available() / kMemoryShare / perPath();
+    const auto capacity = static_cast<std::uint32_t>(std::max<std::size_t>(samples, std::min<std::size_t>(kMostPaths, fits)));
+    states_ = device_.allocate(hip::stages::PathArrays::bytes(capacity));
+    shadows_ = device_.allocate(sizeof(kernel::integrate::shadow::State) * capacity);
+    lists_ = device_.allocate(std::size_t { hip::stages::kLists } * capacity * sizeof(std::uint32_t));
+    counts_ = device_.allocate(hip::stages::kCounts * sizeof(std::uint32_t));
+    missed_ = device_.allocate(capacity * sizeof(std::uint32_t));
+    again_ = device_.allocate(capacity * sizeof(std::uint32_t));
+    wave_ = hip::stages::Wave { .states = hip::stages::PathArrays::laidOut(states_->address(), capacity),
+        .shadows = view<kernel::integrate::shadow::State>(*shadows_),
+        .lists = view<std::uint32_t>(*lists_),
+        .counts = view<std::uint32_t>(*counts_),
+        .missed = view<std::uint32_t>(*missed_),
+        .again = view<std::uint32_t>(*again_),
+        .capacity = capacity };
+}
+
+template <typename Params>
+void HipWork::run(const char * kernel, std::uint32_t items, Params & params) {
+    if (items == 0U) {
+        return;
+    }
+    params.count = items;
+    const glm::uvec2 grid { std::min(items, hip::stages::kListRow), (items + hip::stages::kListRow - 1U) / hip::stages::kListRow };
+    device_.launch(device_.kernels(), kernel, grid, params);
+}
+
+bool HipWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
+    const std::function<bool()> & stop) {
+    const HipTraversal & own = ownOf(traversal);
+    if (!own.hierarchy()) {
+        throw std::logic_error("the HIP device integrates only through HIP RT's hierarchies");
+    }
+    if (inputs.firstHits.size != 0U || inputs.features.size != 0U || inputs.trail.size != 0U || inputs.covered.size != 0U || !inputs.expressions.none()) {
+        throw std::logic_error("the HIP device's integrator writes no records");
+    }
+    const std::uint32_t pixels = size.x * size.y;
+    if (pixels == 0U || inputs.count == 0U) {
+        return true;
+    }
+    reserve(inputs.count);
+    Staged stages { .paths = { inputs, *own.hierarchy(), held(textures) }, .wave = wave_ };
+    hip::stages::Wave & wave = stages.wave;
+    const std::uint32_t perWave = wave.capacity / inputs.count;
+    for (std::uint32_t first = 0; first < pixels; first += perWave) {
+        if (stop && stop()) {
+            return false;
+        }
+        wave.first = first;
+        wave.pixels = std::min(perWave, pixels - first);
+        wave.intersecting = 0U;
+        const std::uint32_t paths = wave.pixels * inputs.count;
+        clear();
+        run("moya_generate", paths, stages);
+        finish(stages, paths);
+        run("moya_accumulate", wave.pixels, stages);
+    }
+    return true;
+}
+
+std::array<std::uint32_t, hip::stages::kCounts> HipWork::counted() const {
+    std::array<std::uint32_t, hip::stages::kCounts> out {};
+    device_.download(*counts_, out.data(), sizeof(out));
+    return out;
+}
+
+void HipWork::clear() {
+    const std::array<std::uint32_t, hip::stages::kCounts> none {};
+    device_.upload(*counts_, none.data(), sizeof(none));
+}
+
+void HipWork::empty(std::uint32_t list) {
+    const std::uint32_t none = 0U;
+    device_.upload(*counts_, list * sizeof(std::uint32_t), &none, sizeof(none));
+}
+
+std::uint32_t HipWork::steps(Staged & stages) {
+    hip::stages::Wave & wave = stages.wave;
+    std::array<std::uint32_t, hip::stages::kCounts> counts = counted();
+    for (; counts[wave.intersecting] != 0U; counts = counted()) {
+        run("moya_intersect", counts[wave.intersecting], stages);
+        empty(wave.intersecting);
+        for (const auto & [kernel, list] : kAfterIntersect) {
+            run(kernel, counted()[list], stages);
+            empty(list);
+        }
+        wave.intersecting = hip::stages::kIntersectLists - 1U - wave.intersecting;
+    }
+    return counts[hip::stages::kMissedCount];
+}
+
+std::vector<std::uint32_t> HipWork::marked(std::uint32_t paths) const {
+    std::vector<std::uint32_t> flags(paths);
+    device_.download(*missed_, flags.data(), flags.size() * sizeof(std::uint32_t));
+    std::vector<std::uint32_t> out;
+    for (std::uint32_t index = 0; index < paths; ++index) {
+        if (flags[index] != 0U) {
+            out.push_back(index);
+        }
+    }
+    return out;
+}
+
+void HipWork::finish(Staged & stages, std::uint32_t paths) {
+    std::uint32_t missed = steps(stages);
+    std::uint32_t ran = paths;
+    std::uint32_t waiting = 0;
+    std::uint32_t group = paths;
+    std::uint32_t stuck = 0;
+    while (missed + waiting != 0U) {
+        if (!textures_) {
+            throw std::logic_error("a path missed a page of texture where no texture is held");
+        }
+        // one path alone finishes within as many runs as the pool holds pages, when its pages fit
+        // in the pool at once
+        stuck = missed == ran ? stuck + 1U : 0U;
+        if (stuck > 1U && ran > 1U) {
+            group = ran / 2U;
+            stuck = 0;
+        }
+        if (ran == 1U && stuck > textures_->slots() + 1U) {
+            throw std::runtime_error("a sample reads more pages of texture than the GPU's pool holds, so the texture memory has to be raised");
+        }
+        textures_->load();
+        stages.paths.textures = textures_->view();
+        const std::vector<std::uint32_t> again = marked(paths);
+        ran = std::min(group, static_cast<std::uint32_t>(again.size()));
+        waiting = static_cast<std::uint32_t>(again.size()) - ran;
+        device_.upload(*again_, again.data(), ran * sizeof(std::uint32_t));
+        clear();
+        run("moya_generate_again", ran, stages);
+        missed = steps(stages);
+    }
+}
+
+hip::Textures HipWork::held(const texture::Textures & textures) {
+    const kernel::texture::Catalog catalog = textures.catalog();
+    if (catalog.textures.size == 0U) {
+        textures_.reset();
+        return hip::Textures { .catalog = catalog };
+    }
+    if (!textures_ || stamp_ != textures.stamp()) {
+        textures_.reset();
+        textures_.emplace(device_, textures);
+        stamp_ = textures.stamp();
+    }
+    return textures_->view();
 }
 
 void HipWork::hits(glm::uvec2 size, const HitInputs & inputs, const Traversal & traversal) {

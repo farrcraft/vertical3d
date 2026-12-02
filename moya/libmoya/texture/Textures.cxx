@@ -27,6 +27,7 @@
 #include <OpenEXR/ImfTileDescription.h>
 #include <OpenEXR/ImfTiledInputFile.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -132,6 +133,12 @@ bool ready(const std::string & path, const Request & request) {
     }
 }
 
+/** A number no set of textures has been stamped with before. **/
+std::uint64_t nextStamp() {
+    static std::atomic<std::uint64_t> last { 0 };  // process-wide: a stamp differs from every other in the run
+    return ++last;
+}
+
 };  // namespace
 
 Textures::Textures(device::Device & device, const std::vector<Request> & images, const Options & options, const colour::Config & config,
@@ -189,6 +196,7 @@ void Textures::update(device::Device & device, const std::vector<Request> & imag
     imageBuffer_ = device::uploaded(device, images_);
     tileBuffer_ = device::uploaded(device, tiles_);
     textureBuffer_ = device::uploaded(device, cache_->textures());
+    stamp_ = nextStamp();
 }
 
 kernel::texture::Catalog Textures::catalog() const {

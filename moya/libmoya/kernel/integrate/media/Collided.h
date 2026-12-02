@@ -76,9 +76,9 @@ MOYA_KERNEL inline geometry::Hit collisionHit(float distance, const volume::Volu
  * scattering over its extinction, times the path's throughput, under ACES white. The normal points
  * back along the ray. The path gives nothing past it.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the direction, then the distance
-MOYA_KERNEL void featuresInMedium(const Paths<T, X> & paths, PathState & state, const volume::Coefficients & here, const glm::vec3 & forward, float along) {
+MOYA_KERNEL void featuresInMedium(const Paths<T, X> & paths, S & state, const volume::Coefficients & here, const glm::vec3 & forward, float along) {
     if (MOYA_PATH(state, featured) != 0U || paths.features.size == 0U) {
         return;
     }
@@ -97,9 +97,9 @@ MOYA_KERNEL void featuresInMedium(const Paths<T, X> & paths, PathState & state, 
  * its record holds the medium's instances and material at the collision's depth. Any path that has
  * given a denoiser nothing gives it the medium's albedo there, as featuresInMedium() says.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the material, the direction, the distance
-MOYA_KERNEL void collided(const Paths<T, X> & paths, PathState & state, const geometry::Hit & hit, std::uint32_t material, const volume::Coefficients & here,
+MOYA_KERNEL void collided(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, std::uint32_t material, const volume::Coefficients & here,
     const glm::vec3 & forward, float along) {
     if (MOYA_PATH(state, bounces) == 0U) {
         MOYA_PATH(state, coverage) = 1.0F;
@@ -116,8 +116,8 @@ MOYA_KERNEL void collided(const Paths<T, X> & paths, PathState & state, const ge
  * extinction, as much as its own. Each volume holds a share as large as its own after it. A medium
  * is then named with the chance its extinction is of the whole.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void collidedAmong(const Paths<T, X> & paths, PathState & state, const Crossings & crossings, const spectrum::SampledSpectrum * extinctions,
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void collidedAmong(const Paths<T, X> & paths, S & state, const Crossings & crossings, const spectrum::SampledSpectrum * extinctions,
     const Pick & pick, float t, const volume::Coefficients & here, const glm::vec3 & forward, float along) {
     const Enclosure * inside = MOYA_PATH(state, media).current();
     if (inside != nullptr && pick.chosen < pick.aroundShare) {

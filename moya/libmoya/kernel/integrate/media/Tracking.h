@@ -70,8 +70,9 @@ struct Glow {
  * collision against a light sample of the light, drawn from where the path last scattered, of the
  * set of linked lights there. A point in no brick of the light is one no light sample draws.
  **/
+template <typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the light, the point, then the time
-MOYA_KERNEL inline float glowShare(const light::Lights & lights, const surface::Surfaces & surfaces, const Settings & settings, const PathState & state,
+MOYA_KERNEL float glowShare(const light::Lights & lights, const surface::Surfaces & surfaces, const Settings & settings, const S & state,
     std::uint32_t place, const glm::vec3 & point, float time, float own) {  // NOLINT(bugprone-easily-swappable-parameters)
     if (place == geometry::kNoPrimitive || MOYA_PATH(state, bounces) == 0U) {
         return 1.0F;
@@ -101,9 +102,9 @@ MOYA_KERNEL inline float glowShare(const light::Lights & lights, const surface::
  * of the emission, times what it carries there. It records the event of the source's light, or of
  * an emitting object where no light draws the source.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the light, the emission, then the point
-MOYA_KERNEL void gatherGlow(const Paths<T, X> & paths, PathState & state, std::uint32_t place, const glm::vec3 & emission, const glm::vec3 & point,
+MOYA_KERNEL void gatherGlow(const Paths<T, X> & paths, S & state, std::uint32_t place, const glm::vec3 & emission, const glm::vec3 & point,
     const spectrum::SampledSpectrum & carried, float own) {
     const spectrum::SampledSpectrum glowing = glowOf(paths.table, emission, MOYA_PATH(state, wavelengths));
     if (glowing.black()) {
@@ -130,8 +131,8 @@ MOYA_KERNEL void gatherGlow(const Paths<T, X> & paths, PathState & state, std::u
  * is gathered apart: the homogeneous medium the path is in, and each volume crossings holds, whose
  * emission glows holds. Crossings may be none.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void glowAt(const Paths<T, X> & paths, PathState & state, const Glow & around, const Crossings * crossings, const glm::vec3 * glows,
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const Glow & around, const Crossings * crossings, const glm::vec3 * glows,
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point, then the spectra
     const glm::vec3 & point, const spectrum::SampledSpectrum & passed, const spectrum::SampledSpectrum & collided, const spectrum::SampledSpectrum & lightened) {
     bool any = around.emission.x > 0.0F || around.emission.y > 0.0F || around.emission.z > 0.0F;
@@ -158,7 +159,8 @@ MOYA_KERNEL void glowAt(const Paths<T, X> & paths, PathState & state, const Glow
  * Whether a path may scatter in a medium once more, within its depth limits. A walk below a
  * surface is held to the walk's limit alone.
  **/
-MOYA_KERNEL inline bool mayScatter(const Settings & settings, const PathState & state) {
+template <typename S>
+MOYA_KERNEL bool mayScatter(const Settings & settings, const S & state) {
     if (MOYA_PATH(state, media).walking()) {
         return MOYA_PATH(state, subsurfaceBounces) < settings.subsurfaceDepth;
     }
@@ -178,9 +180,9 @@ MOYA_KERNEL inline bool mayScatter(const Settings & settings, const PathState & 
  * the event as one of its walk's. Since no light sample was drawn, the direction counts as
  * specular for the light the path meets next.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point, the direction, the distance
-MOYA_KERNEL Tracked scatterAt(const Paths<T, X> & paths, PathState & state, const volume::Coefficients & coefficients, const glm::vec3 & point,
+MOYA_KERNEL Tracked scatterAt(const Paths<T, X> & paths, S & state, const volume::Coefficients & coefficients, const glm::vec3 & point,
     const glm::vec3 & forward, float along) {
     const glm::uvec2 pixel = MOYA_PATH(state, pixel);
     const std::uint32_t sample = MOYA_PATH(state, sample);
@@ -189,7 +191,7 @@ MOYA_KERNEL Tracked scatterAt(const Paths<T, X> & paths, PathState & state, cons
     spectrum::SampledSpectrum & throughput = MOYA_PATH(state, throughput);
     MOYA_PATH(state, linked) = 0U;
     if (!walking) {
-        MOYA_PATH(state, radiance) += throughput * directInMedium(paths, coefficients, point, forward, state);
+        directInMedium(paths, coefficients, point, forward, state);
     }
     const volume::PhaseSample drawn = volume::phaseSample(coefficients, forward, paths.sampler.get2D(pixel, sample, bounceDimension(bounce, kScatter)),
         paths.sampler.get1D(pixel, sample, bounceDimension(bounce, kScatterChoice)));
@@ -243,9 +245,9 @@ MOYA_KERNEL Tracked scatterAt(const Paths<T, X> & paths, PathState & state, cons
  * collision, before any of these, the path gathers what the medium emits, of a glow, as glowAt()
  * says, and the collision is recorded in the closed surface's medium, as collided() says.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the distance, then the count of draws
-MOYA_KERNEL Tracked trackHomogeneous(const Paths<T, X> & paths, PathState & state, const volume::Coefficients & coefficients, const Glow & glow, float end,
+MOYA_KERNEL Tracked trackHomogeneous(const Paths<T, X> & paths, S & state, const volume::Coefficients & coefficients, const Glow & glow, float end,
     std::uint32_t & collisions) {
     const spectrum::SampledSpectrum extinction = coefficients.extinction();
     const geometry::Ray ray = MOYA_PATH(state, ray);
@@ -291,8 +293,9 @@ MOYA_KERNEL Tracked trackHomogeneous(const Paths<T, X> & paths, PathState & stat
  * would have through lighten(). The density grows by the first's growth over the second's.
  * False when the path carries nothing after it, or no shadow ray could have made it.
  **/
+template <typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path's factor, then a shadow ray's
-MOYA_KERNEL inline bool weighPassing(PathState & state, const spectrum::SampledSpectrum & tracked, const spectrum::SampledSpectrum & shadowed) {
+MOYA_KERNEL bool weighPassing(S & state, const spectrum::SampledSpectrum & tracked, const spectrum::SampledSpectrum & shadowed) {
     const float grown = rescale(MOYA_PATH(state, throughput), MOYA_PATH(state, chances), tracked);
     const float lightened = lighten(MOYA_PATH(state, lightChances), shadowed);
     if (MOYA_PATH(state, throughput).black() || !(lightened > 0.0F)) {
@@ -326,9 +329,9 @@ MOYA_KERNEL inline bool weighPassing(PathState & state, const spectrum::SampledS
  * gathers what the homogeneous medium of a glow and each volume emit there, as glowAt() says. A
  * collision that is not null is then recorded in one of the media there, as collidedAmong() says.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the distance, then the count of draws
-MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, PathState & state, const volume::Coefficients & around, const Glow & glow, Crossings & crossings,
+MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, S & state, const volume::Coefficients & around, const Glow & glow, Crossings & crossings,
     float end, std::uint32_t & collisions) {
     const spectrum::SampledWavelengths & wavelengths = MOYA_PATH(state, wavelengths);
     const spectrum::SampledSpectrum aroundExtinction = around.extinction();
@@ -392,9 +395,9 @@ MOYA_KERNEL Tracked trackCrossed(const Paths<T, X> & paths, PathState & state, c
  * in a homogeneous medium alone as trackHomogeneous() says. A path that crosses no volume reaches
  * the end unchanged when it is in no medium, or in one of no coefficients.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the distance, then the count of draws
-MOYA_KERNEL Tracked track(const Paths<T, X> & paths, PathState & state, float end, std::uint32_t & collisions) {
+MOYA_KERNEL Tracked track(const Paths<T, X> & paths, S & state, float end, std::uint32_t & collisions) {
     const volume::Medium * medium = mediumOf(paths.surfaces, MOYA_PATH(state, media));
     const bool inside = medium != nullptr && !volume::empty(*medium);
     volume::Coefficients around {};

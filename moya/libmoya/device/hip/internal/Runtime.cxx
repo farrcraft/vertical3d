@@ -97,6 +97,7 @@ std::expected<Runtime, v3d::type::Failure> Runtime::load() {
         .and_then([&] { return resolve(from, "hipModuleGetFunction", out.function); })
         .and_then([&] { return resolve(from, "hipModuleLaunchKernel", out.launch); })
         .and_then([&] { return resolve(from, "hipDeviceSynchronize", out.synchronize); })
+        .and_then([&] { return resolve(from, "hipDeviceSetLimit", out.limit); })
         .and_then([&] { return resolve(from, "hipMalloc", out.allocate); })
         .and_then([&] { return resolve(from, "hipFree", out.free); })
         .and_then([&] { return resolve(from, "hipMemcpyHtoD", out.toDevice); })

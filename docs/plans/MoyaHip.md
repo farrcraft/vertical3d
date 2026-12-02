@@ -170,7 +170,7 @@ listed as a number with no record, as the ADR index requires.
 | [10](#step-10--the-hip-device) | The HIP device: memory and launches | `moya/libmoya/device/hip` | 0265, 0266 | done |
 | [11](#step-11--traversal-on-hip-rt) | Traversal on HIP RT | `moya/libmoya/device/hip` | 0193, 0269 | done |
 | [12](#step-12--textures-on-the-device) | Textures on the device | `moya/libmoya/device/hip`, `texture` | 0268 | done |
-| [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | open |
+| [13](#step-13--the-stages-as-kernels) | The stages as kernels | `moya/libmoya/kernel/integrate`, `device/hip` | 0192, 0212, 0267 | done |
 | [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | open |
 | [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | open |
 | [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/libmoya/integrate` | 0253, 0266 | open |
@@ -788,6 +788,72 @@ agrees exactly. A scene whose textures exceed the limit renders as the record sa
 of the path tracer's reference scenes is within tolerance of the CPU's, and gives the same bytes
 twice. A scene whose textures exceed the pool renders the picture a pool that holds them all
 gives.
+
+**The stages split on the CPU on 2026-12-01.** `trace()` runs `intersect()`, `shadeMedium()`,
+`shadeSurface()` and `leaveScene()` back to back, each giving the `Stage` that runs next, as
+Integrator.md now says.
+
+* **The path state holds what the loop held**: the hit the surface and medium stages read, the
+  count of surfaces passed by, and tracking's count of collisions.
+* **A shadow ray is a state of its own**, `MOYA_SHADOW_FIELDS`. `lightSample()` makes it,
+  `passingOf()` traces it and `lit()` weighs what passed and gathers it. The CPU traces it as soon
+  as it is made. `record()` and `gathered()` take either state.
+* **Every committed reference render gives the same bytes**: the 42 EXRs moya.exe writes from
+  `moya/tests/data/*.rib`, compared with a render of each before the change. The HIP build
+  compiles, and its 24 cases pass.
+* **No case was added.** The split changes no picture, so the bytes are its test.
+
+**The stages run on the GPU on 2026-12-01**, with textures and records still to come.
+`HipWork::paths()` runs a pass in waves of stage kernels, as Integrator.md and Devices.md now say.
+
+* **Every stage takes its state's type as a template parameter.** `hip::PathArrays` lays a wave's
+  states out as one array per field, and `hip::Path` holds a reference to a path's element of each,
+  so `MOYA_PATH` reads it as it reads a `PathState`. ADR-0212 describes a `MOYA_PATH` defined once
+  per layout. A template lets both layouts build in one compile, and the record's Gains hold.
+* **A light sample hands its shadow state to `cast()`.** The CPU's traces it at once. The HIP
+  device's appends it to the wave's shadow rays, which the shadow stage traces before the path runs
+  another stage, so a path gathers its light in the CPU's order. Shadow rays are an array of
+  `ShadowState`.
+* **A render on a GPU builds what host work reads on the host too.** The lights read the surfaces
+  and volumes as they are made, so the builder builds both on the host as well when the device is
+  not its own host.
+* **The RGB-to-spectrum and albedo tables were host memory.** Both are compiled into the library,
+  and a GPU read garbage through them, so every BSDF came out wrong. `structures::Tables` gives a
+  GPU a copy of each.
+* **Each of the GPU's threads has 16 KiB of stack.** Every stage kernel calls through HIP RT's
+  table of functions, so its stack is dynamic, and the runtime's default limit overflowed in the
+  first intersect.
+* **The HIP suite renders 30 reference scenes on both devices**: every one that reads no texture.
+  Each lies within five standard errors of the CPU's in every pixel and in its mean, and most of
+  their pixels are the CPU's bit for bit. reference-glass differs most, where HIP RT asks about
+  its cut-out quad in another order. Four render the same bytes twice, and the textured scene is
+  refused with its reason. Dropping the shadow stage fails 51 of the comparison's checks.
+* **Every committed reference render gives the same bytes on the CPU** after the templating.
+* **`failsfirst.ts` was not run**: it reads commits, and the change is not committed. On the base,
+  `HipWork::paths()` throws for every pass, so each new case fails there.
+
+**The stages read textures on the GPU on 2026-12-01, closing the step.** The stage kernels read
+through `hip::Textures`, and a wave generates the paths that missed a page again, as
+Textures.md, Integrator.md and Devices.md now say.
+
+* **Each thread reads a copy of the integrator's inputs**, with its texture access pointed at the
+  thread's own missed flag. The inputs a launch reads are shared, and the flag is the access's.
+  Step 21 measures what the copy costs.
+* **A path that missed runs no further, and is marked in the wave.** A shadow ray that missed
+  marks its path. Once the wave's steps end, the host loads the requested pages and generates the
+  marked paths again, until none is marked. Accumulate then runs.
+* **A group whose paths do not fit runs in halves.** When no path of a run finished twice running,
+  the next run takes half. A path whose own pages exceed the pool never finishes, so the render
+  throws `std::runtime_error`. A path of materials-surfaces reads all four of blocks.png's pages.
+* **The pool lives as long as its textures.** `texture::Textures::stamp()` names a set of
+  textures as an update left them, and the HIP device makes its pool again when it changes.
+* **The HIP suite renders all 33 reference scenes on both devices**, the three textured ones
+  added, each within five standard errors of the CPU's. materials-surfaces renders the same bytes
+  twice. textured-floor, a new fixture, reads six of its chart's ten pages through a pool of three
+  and gives the bytes the full pool gives. materials-surfaces through that pool is refused with its
+  reason. The suite's 28 cases pass.
+* **`failsfirst.ts` was not run**: it reads commits, and the change is not committed. On the base,
+  a scene with textures is refused on the GPU, so the new cases fail there.
 
 ### Step 14 — Records and adaptive sampling on the GPU
 

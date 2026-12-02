@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/geometry/Cone.h>
+#include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
@@ -26,7 +27,7 @@
  *
  * - pixel and sample name the camera sample the path is for.
  * - ray is the ray the path traces next, and cone how wide the area its camera sample covers is
- *   along that ray.
+ *   along that ray. hit is where that ray met the scene, which the stage after intersect reads.
  * - throughput is what the path carries back to the camera from where it is.
  * - radiance is the light it has gathered so far.
  * - wavelengths are the four it carries, and weight is its pixel filter's weight.
@@ -52,12 +53,15 @@
  * - expression is the state of the render's light path expressions' automaton after the path's
  *   events so far.
  * - media are the closed surfaces the path is inside.
+ * - passes counts the surfaces the path has passed by, and collisions the draws tracking through
+ *   media has made.
  **/
 #define MOYA_PATH_FIELDS(FIELD)                                \
     FIELD(glm::uvec2, pixel)                                   \
     FIELD(std::uint32_t, sample)                               \
     FIELD(::v3d::moya::kernel::geometry::Ray, ray)             \
     FIELD(::v3d::moya::kernel::geometry::Cone, cone)           \
+    FIELD(::v3d::moya::kernel::geometry::Hit, hit)             \
     FIELD(::v3d::moya::kernel::spectrum::SampledSpectrum, throughput) \
     FIELD(::v3d::moya::kernel::spectrum::SampledSpectrum, radiance)   \
     FIELD(::v3d::moya::kernel::spectrum::SampledWavelengths, wavelengths) \
@@ -67,7 +71,8 @@
     FIELD(std::uint32_t, glossyBounces)                        \
     FIELD(std::uint32_t, specularBounces)                      \
     FIELD(std::uint32_t, transmissionBounces)                  \
-    FIELD(std::uint32_t, volumeBounces)                            FIELD(std::uint32_t, subsurfaceBounces)                    \
+    FIELD(std::uint32_t, volumeBounces)                        \
+    FIELD(std::uint32_t, subsurfaceBounces)                    \
     FIELD(::v3d::moya::kernel::spectrum::SampledSpectrum, chances)    \
     FIELD(::v3d::moya::kernel::spectrum::SampledSpectrum, lightChances) \
     FIELD(float, density)                                      \
@@ -78,7 +83,9 @@
     FIELD(float, coverage)                                     \
     FIELD(std::uint32_t, featured)                             \
     FIELD(std::uint32_t, expression)                           \
-    FIELD(::v3d::moya::kernel::integrate::media::Media, media)
+    FIELD(::v3d::moya::kernel::integrate::media::Media, media) \
+    FIELD(std::uint32_t, passes)                               \
+    FIELD(std::uint32_t, collisions)
 
 namespace v3d::moya::kernel::integrate {
 
@@ -97,7 +104,8 @@ struct PathState {
 namespace v3d::moya::kernel::integrate {
 
 /** The bounces a path's depth limits count: all of them but its walks' events. **/
-MOYA_KERNEL inline std::uint32_t depthOf(const PathState & state) {
+template <typename S>
+MOYA_KERNEL std::uint32_t depthOf(const S & state) {
     return MOYA_PATH(state, bounces) - MOYA_PATH(state, subsurfaceBounces);
 }
 
@@ -133,12 +141,14 @@ MOYA_KERNEL auto & bouncesOf(S & state, bsdf::Lobe lobe) {
 }
 
 /** Whether a bounce of a kind stays within that kind's depth limit. **/
-MOYA_KERNEL inline bool within(const Settings & settings, bsdf::Lobe lobe, const PathState & state) {
+template <typename S>
+MOYA_KERNEL bool within(const Settings & settings, bsdf::Lobe lobe, const S & state) {
     return bouncesOf(state, lobe) < limitOf(settings, lobe);
 }
 
 /** Whether a bounce of a kind stays within that kind's depth limit, and counts it. **/
-MOYA_KERNEL inline bool counted(const Settings & settings, bsdf::Lobe lobe, PathState & state) {
+template <typename S>
+MOYA_KERNEL bool counted(const Settings & settings, bsdf::Lobe lobe, S & state) {
     if (!within(settings, lobe, state)) {
         return false;
     }

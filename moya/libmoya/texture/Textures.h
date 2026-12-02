@@ -94,6 +94,15 @@ class Textures final {
         return *cache_;
     }
 
+    /**
+     * A number that names the textures as they are now. No other set of textures and no other
+     * update of these has had it, so a device that holds what it read of them can tell they
+     * changed.
+     **/
+    std::uint64_t stamp() const {
+        return stamp_;
+    }
+
  private:
     /** The texture of one file, found, made and opened, or kNoTexture. **/
     std::uint32_t textureOf(const std::string & file, const Request & request);
@@ -120,6 +129,7 @@ class Textures final {
     boost::shared_ptr<device::Buffer> imageBuffer_;
     boost::shared_ptr<device::Buffer> tileBuffer_;
     boost::shared_ptr<device::Buffer> textureBuffer_;
+    std::uint64_t stamp_ { 0 };
 };
 
 };  // namespace v3d::moya::texture

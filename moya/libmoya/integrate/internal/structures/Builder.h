@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/integrate/internal/structures/Tables.h>
 #include <moya/libmoya/film/Filter.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/Surfaces.h>
@@ -39,6 +40,10 @@ namespace v3d::moya::integrate::internal::structures {
  * What a render traces and shades: the hierarchies, the surfaces, the volumes, the textures, the
  * lights and the pixel filter, each kept where a version's edits leave it as it was. The device,
  * the configuration and the source's own surroundings outlive it.
+ *
+ * Each structure is built on the device that renders, for its kernels to read. Host work runs on
+ * the CPU, and the lights read the surfaces and volumes as they are made. On a device that is not
+ * its own host, those two are built on the host as well.
  **/
 class Builder final {
  public:
@@ -72,15 +77,29 @@ class Builder final {
     const light::Lights & lights() const;
     const film::Filter & filter() const;
 
+    /** The tables kernel code reads, which no build changes. **/
+    const Tables & tables() const {
+        return tables_;
+    }
+
  private:
+    /**
+     * Brings the host's own surfaces and volumes up to the prototypes, on a device that is not its
+     * own host, and holds none on one that is. The surfaces are made again when the device's were.
+     **/
+    void hostCopies(const geometry::Prototypes & made, bool madeSurfaces);
+
     device::Device & device_;
     const colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     std::unique_ptr<Source> source_;
+    Tables tables_;
 
     std::optional<view::Tracing> tracing_;
     std::optional<geometry::Surfaces> surfaces_;
     std::optional<volume::Volumes> volumes_;
+    std::optional<geometry::Surfaces> hostSurfaces_;
+    std::optional<volume::Volumes> hostVolumes_;
     std::optional<texture::Textures> textures_;
     std::optional<light::Lights> lights_;
     std::optional<film::Filter> filter_;

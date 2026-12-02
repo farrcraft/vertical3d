@@ -36,6 +36,7 @@ class Runtime {
     decltype(&::hipModuleGetFunction) function { nullptr };
     decltype(&::hipModuleLaunchKernel) launch { nullptr };
     decltype(&::hipDeviceSynchronize) synchronize { nullptr };
+    decltype(&::hipDeviceSetLimit) limit { nullptr };
     Allocate allocate { nullptr };
     decltype(&::hipFree) free { nullptr };
     decltype(&::hipMemcpyHtoD) toDevice { nullptr };

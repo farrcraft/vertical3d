@@ -6,12 +6,23 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/hip/stages/Params.h>
+#include <moya/libmoya/device/hip/stages/Wave.h>
+#include <moya/libmoya/device/hip/Textures.h>
+#include <moya/libmoya/device/hip/Traversal.h>
+#include <moya/libmoya/device/HipTextures.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
 
+#include <array>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
+#include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 #include <glm/vec2.hpp>
 
@@ -25,8 +36,25 @@ class HipDevice;
 
 /**
  * The HIP device's work. The hit view and traced rays run the device's kernels over whichever
- * traversal they are given, HIP RT's or the brute-force one. The HIP device does not run the
- * integrator, and counts nothing, so counts() gives nothing.
+ * traversal they are given, HIP RT's or the brute-force one. A pass of the integrator runs as
+ * stage kernels over waves of paths, through HIP RT's hierarchies. The HIP device counts nothing,
+ * so counts() gives nothing.
+ *
+ * A pass runs the film's pixels in waves, each as many pixels as the wave's paths hold of the
+ * pass's samples, row by row. A wave generates its paths, then runs steps until no path is left to
+ * intersect. A step runs intersect, shade a medium, shade a surface, leave the scene and shadow,
+ * each over the list of paths that stage holds, each launch over the whole list before the next.
+ * A shadow ray is traced in the step that made it, so its light is added to its path before the
+ * path runs another stage, in the order the CPU adds it. Accumulate then adds each pixel's paths in
+ * index order. The paths a wave holds are sized from the GPU's free memory when the first pass
+ * runs, and capped.
+ *
+ * The stages read textures through a pool of pages, made after the paths, and kept from pass to
+ * pass while the textures are the same. A path whose lookup misses a page runs no further. Once
+ * a wave's steps end, the host loads the pages its paths requested and generates the paths that
+ * missed again, and runs steps again, until no path of the wave has missed. Only then is the wave
+ * accumulated. A group of paths of which none finished twice running is halved, so that the pages
+ * the paths run at once fit in the pool.
  **/
 class HipWork final : public Work {
  public:
@@ -35,7 +63,14 @@ class HipWork final : public Work {
     /** A HIP device is opened on a GPU that runs its kernels, so its work is always ready. **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> ready() override;
 
-    /** @throws std::logic_error always, since the HIP device does not run the integrator **/
+    /**
+     * Runs a pass of the integrator in waves, as the class says, and asks stop before each wave. A
+     * pass that stops returns false part way, and its caller drops it.
+     *
+     * @throws std::logic_error   when the traversal is not HIP RT's, or when the inputs ask for
+     *                            records, which it does not write
+     * @throws std::runtime_error when one sample reads more pages of texture than the pool holds
+     **/
     bool paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
         const std::function<bool()> & stop) override;
 
@@ -48,7 +83,62 @@ class HipWork final : public Work {
     std::optional<Counts> counts() const override;
 
  private:
+    /** The stage kernels' parameters. **/
+    using Staged = hip::stages::Params<hip::Traversal>;
+
+    /** Makes the wave's memory, the first time a pass of a number of samples runs. **/
+    void reserve(std::uint32_t samples);
+
+    /** Runs a stage kernel over a number of items, or nothing for none. **/
+    template <typename Params>
+    void run(const char * kernel, std::uint32_t items, Params & params);
+
+    /**
+     * The texture access the stages read through. The pool is made again when the textures are
+     * not those it was made for, and none is made for textures that hold no texture.
+     **/
+    hip::Textures held(const texture::Textures & textures);
+
+    /** The wave's counts, as the GPU holds them now. **/
+    std::array<std::uint32_t, hip::stages::kCounts> counted() const;
+
+    /** Sets every one of the wave's counts to zero. **/
+    void clear();
+
+    /** Sets the length of one of the wave's lists to zero. **/
+    void empty(std::uint32_t list);
+
+    /**
+     * Runs steps until no path of the wave is left to intersect, and gives how many paths missed
+     * a page of texture in them.
+     **/
+    std::uint32_t steps(Staged & stages);
+
+    /** The index of each of the wave's first paths that is marked missed, in order. **/
+    std::vector<std::uint32_t> marked(std::uint32_t paths) const;
+
+    /**
+     * Runs steps over a wave's first paths, once they are generated. Then, while any of them is
+     * marked missed, loads the pages they requested, generates the paths that missed again and
+     * runs steps over them. A group of which no path finished twice running is halved.
+     *
+     * @throws std::runtime_error when one path alone never finishes, since its pages do not fit in
+     *                            the pool at once
+     **/
+    void finish(Staged & stages, std::uint32_t paths);
+
     HipDevice & device_;
+    boost::shared_ptr<Buffer> states_;
+    boost::shared_ptr<Buffer> shadows_;
+    boost::shared_ptr<Buffer> lists_;
+    boost::shared_ptr<Buffer> counts_;
+    boost::shared_ptr<Buffer> missed_;
+    boost::shared_ptr<Buffer> again_;
+    hip::stages::Wave wave_;
+    std::optional<HipTextures> textures_;
+
+    /** The stamp of the textures the pool was made for. **/
+    std::uint64_t stamp_ { 0 };
 };
 
 };  // namespace v3d::moya::device

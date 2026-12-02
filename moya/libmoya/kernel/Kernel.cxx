@@ -89,6 +89,9 @@
 #include <moya/libmoya/kernel/integrate/PathState.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Readings.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Settings.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/shadow/Sent.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/shadow/State.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/Stage.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Trail.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/Launch.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/light/Bounds.h>  // IWYU pragma: keep

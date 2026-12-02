@@ -12,6 +12,8 @@
 #include <moya/libmoya/device/HipDevice.h>
 #include <moya/libmoya/device/HipTextures.h>
 #include <moya/libmoya/device/cpu/Textures.h>
+#include <moya/libmoya/device/hip/Code.h>
+#include <moya/libmoya/device/hip/Textures.h>
 #include <moya/libmoya/kernel/surface/TextureFootprint.h>
 #include <moya/libmoya/kernel/texture/Address.h>
 #include <moya/libmoya/kernel/texture/Filtering.h>
@@ -78,6 +80,7 @@ class Made {
         boost::filesystem::remove_all(directory_, ignored);
         boost::filesystem::create_directories(directory_);
         std::vector<texture::Request> requests;
+        requests.reserve(sizes.size());
         for (std::size_t i = 0; i < sizes.size(); ++i) {
             requests.push_back(picture(directory_, "picture" + std::to_string(i), sizes[i].first, sizes[i].second));
         }
@@ -146,6 +149,7 @@ class Made {
  * Lookups of an image at places drawn over and past it, each footprint width in turn, a tenth
  * of them closest and the rest linear, under the address modes given.
  **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the image, then how many lookups
 std::vector<Lookup> drawn(std::uint32_t image, std::uint32_t count, const std::vector<float> & widths, kt::Address s, kt::Address t, std::uint32_t seed) {
     // NOLINTNEXTLINE(bugprone-random-generator-seed) - every run checks the same lookups
     std::mt19937 random(seed);

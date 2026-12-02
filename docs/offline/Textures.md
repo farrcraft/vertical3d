@@ -199,19 +199,26 @@ own code, so its texels are the CPU's. `device::HipTextures` holds the HIP devic
   level's pages run row after row from its top. A lookup finds its page from the texture, the
   level and the texel.
 - **A lookup whose page is not in the pool misses.** It reads zero, sets the page's bit in a map
-  of requests, and sets its item's missed flag, so that its sample ends, marked to run again. A
-  miss in the opacity filter, inside the traversal, ends its sample the same way.
-- **The host loads the requested pages between kernels.** `HipTextures::load()` reads each one
-  through `texture::Cache` and copies it into the pool. The wave then runs its marked samples
-  again from generate. A wave is added to the film once none of its samples missed, and its
-  picture is the one a pool that held every page gives.
-- **Pages leave the pool only between waves**, the page read longest ago first, so the pool does
-  not change under a wave. Each run marks the slots it reads with its number. A page loaded by a
-  call to `load()` is never replaced by the same call.
+  of requests, and sets its item's missed flag. Each thread of a stage kernel points the flag at
+  its own, and a path whose flag was set is marked missed in the wave and runs no further stage. A
+  miss in the opacity filter, inside the traversal, or in a shadow ray, marks its path the same way.
+- **The host loads the requested pages once a wave's steps end.** `HipTextures::load()` reads each
+  one through `texture::Cache` and copies it into the pool. The wave then generates its marked
+  paths again, and runs steps again. A path generated again draws the samples it drew before. A
+  wave is added to the film once none of its paths missed, and its picture is the one a pool that
+  held every page gives.
+- **Pages leave the pool only once a wave's steps end**, the page read longest ago first, so the
+  pool does not change while a path runs. Each run marks the slots it reads with its number. A
+  page loaded by a call to `load()` is never replaced by the same call.
 - **The pool takes `textureMemory`**, capped at the GPU's free memory when the pool is made. It
   holds no more pages than the textures have, and at least one. `load()` counts the requests it
-  has no room for. When a wave's requests do not fit, its marked samples run again in smaller
-  groups.
+  has no room for. The HIP device keeps its pool from pass to pass while `Textures::stamp()` is
+  unchanged.
+- **A group of paths that does not fit runs in halves.** When none of the marked paths run again
+  finished, twice running, the next run takes half of them. A path run alone finishes within as
+  many runs as the pool holds pages, when the pages it reads fit in the pool at once. A path whose
+  pages do not fit never finishes, so its render throws `std::runtime_error`, and the texture
+  memory has to be raised.
 - **Each image's grid of textures**, a UDIM image's among them, is in device memory as the CPU's
   access holds it.
 

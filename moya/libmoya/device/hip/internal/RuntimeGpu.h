@@ -35,6 +35,9 @@ class RuntimeGpu final : public Gpu {
     /** The side of a block of threads a launch runs, which makes a block of 64 threads. **/
     static constexpr unsigned int kSide = 8;
 
+    /** The bytes of stack each of the GPU's threads has. **/
+    static constexpr std::size_t kStack = 16384;
+
     /** The longest name of a GPU read from the runtime. **/
     static constexpr int kName = 256;
 

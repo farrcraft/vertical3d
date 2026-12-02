@@ -145,6 +145,7 @@ if(V3D_MOYA_HIP)
 		"hip/Lookups.h"
 		"hip/Values.h"
 		"hip/DeviceTest.cxx"
+		"hip/PathsTest.cxx"
 		"hip/TexturesTest.cxx"
 		"hip/TracingTest.cxx"
 		"hip/ValuesTest.cxx")
@@ -162,7 +163,7 @@ if(V3D_MOYA_HIP)
 	string(REPLACE ";" "|" lookups "${lookups}")
 	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_HIP_VALUES="${values}" V3D_MOYA_HIP_LAUNCHES="${launches}" V3D_MOYA_HIP_FILTERED="${filtered}"
 		V3D_MOYA_HIP_LOOKUPS="${lookups}")
-	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_type
+	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
 		Boost::filesystem OpenEXR::OpenEXR)
 	v3d_moya_hip_libraries(v3dtest_moya_hip)
 	# the cases that compare the GPU's traversal with the CPU's trace on the CPU too

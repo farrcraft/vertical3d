@@ -12,6 +12,7 @@
 #include <moya/libmoya/accel/Box.h>
 #include <moya/libmoya/accel/Sweep.h>
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Filter.h>
@@ -79,7 +80,7 @@ const T & built(const std::optional<T> & structure) {
 };  // namespace
 
 Builder::Builder(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source) :
-    device_(device), config_(config), logger_(logger), source_(std::move(source)) {
+    device_(device), config_(config), logger_(logger), source_(std::move(source)), tables_(device) {
 }
 
 void Builder::build(const scene::Scene & scene, bool built, std::uint64_t version, Built & record, const std::function<double()> & lap) {
@@ -118,6 +119,7 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
     } else {
         volumes_.emplace(device_, made);
     }
+    hostCopies(made, record.madeSurfaces);
     record.volumes = lap();
     const texture::Options options = texture::optionsOf(scene);
     if (textures_ && textures_->options() == options) {
@@ -127,7 +129,9 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
         textures_.emplace(device_, made.images, options, config_, logger_);
     }
     record.textures = lap();
-    const light::Shading shading { .surfaces = surfaces_->view(), .textures = device::cpuTextures(*textures_), .volumes = volumes_->view() };
+    const light::Shading shading { .surfaces = (hostSurfaces_ ? *hostSurfaces_ : *surfaces_).view(),
+        .textures = device::cpuTextures(*textures_),
+        .volumes = (hostVolumes_ ? *hostVolumes_ : *volumes_).view() };
     if (!lights_) {
         lights_.emplace(device_, config_, logger_);
     }
@@ -141,6 +145,25 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
         filterInto(filter_, device_, scene);
     }
     record.filter = lap();
+}
+
+void Builder::hostCopies(const geometry::Prototypes & made, bool madeSurfaces) {
+    device::CpuDevice & host = device_.host();
+    // a device that is its own host reads the structures it rendered with
+    if (static_cast<device::Device *>(&host) == &device_) {
+        hostSurfaces_.reset();
+        hostVolumes_.reset();
+        return;
+    }
+    if (madeSurfaces || !hostSurfaces_) {
+        hostSurfaces_.reset();
+        hostSurfaces_.emplace(host, made, config_);
+    }
+    if (hostVolumes_) {
+        hostVolumes_->update(host, made);
+    } else {
+        hostVolumes_.emplace(host, made);
+    }
 }
 
 void Builder::counted(Built & record) const {

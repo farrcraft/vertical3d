@@ -13,9 +13,17 @@ A path's state is what one stage hands the next. Its fields are declared once, i
 
 - **Each device lays the state out from the list.** The CPU makes it one structure per path,
   `PathState`, on the thread that runs the path. A GPU makes it one array per field.
-- **Stage code reaches a field through `MOYA_PATH(state, field)`**, which each layout defines, so
-  the same stage reads either.
+- **Stage code reaches a field through `MOYA_PATH(state, field)`**, which reads a member of
+  whatever state it is given. Every stage takes the state's type as a template parameter. The
+  HIP device's `hip::Path` holds a reference to a path's element of each array, so the same
+  stage reads either layout.
 - **A field is added to the list**, and every layout gains it.
+- **A shadow ray has a state of its own**, declared the same way as `MOYA_SHADOW_FIELDS` in
+  `kernel/integrate/ShadowState.h`, and reached through the same `MOYA_PATH`. A light sample makes
+  it, as [Lights](#lights) says. It holds the shadow ray and the media it starts in. It holds
+  the light, what the light sends, and what each scatterer sends towards it. It also holds the
+  fields of the path that the light is gathered with: the pixel, the sample, the bounce, the
+  wavelengths, the weight, the expressions' state, the throughput and the chances.
 
 The state holds the pixel and the sample, the ray traced next and its cone, the throughput and
 the light gathered so far. It also holds the wavelengths, the pixel filter's weight, and the
@@ -60,24 +68,30 @@ Each draw takes its dimension of the sampler from a fixed place, in `kernel/inte
 ## The stages
 
 `kernel::integrate::paths` is the kernel function a launch runs for each pixel. For each sample of
-the pass, from `first`, it runs the stages back to back on one thread, and adds the sample to the
-pixel in index order.
+the pass, from `first`, it runs `generate()` and then `trace()`, and adds the sample to the pixel
+in index order. Each stage after generate is a function that takes the path's state and gives the
+stage that runs next, as `Stage` in `kernel/integrate/Stage.h` names it. `trace()` runs them back
+to back on one thread, from intersect, until a stage gives `Stage::Ended`.
 
 - **Generate** draws the sample's place in the pixel from the pixel filter, with the filter's
   weight, and its point on the lens, its time and its wavelengths. Its ray and its cone are the
   camera's.
-- **Intersect** traces the ray through the traversal the launch was built with, passing through
-  what is cut out as [Surfaces that are cut out](#surfaces-that-are-cut-out) says. A path in a
-  medium is then tracked through it up to the hit, as
-  [tracking through a medium](Volumes.md#tracking-through-a-medium) says, and may scatter or end
-  before it.
-- **Shade** turns the hit into a shading point, with the footprint the path's cone makes there.
-  A path whose ray leaves the scene gathers its share of the dome lights and the distant lights
-  it meets, as [Lights](#lights) says, times its throughput. A path whose ray meets a light's
-  shape gathers its share of the radiance the light sends back along it, times its throughput,
-  and ends there. A path whose ray meets a geometry a mesh light makes emit gathers its share of
-  what the light emits, and goes on to scatter there. At a shading point, a path gathers a light
-  sample, as [Lights](#lights) says.
+- **Intersect**, `intersect()`, traces the ray through the traversal the launch was built with,
+  passing through what is cut out as [Surfaces that are cut out](#surfaces-that-are-cut-out) says,
+  and keeps the hit in the path's state. In a scene with a medium or a volume, the medium stage
+  runs next. Otherwise the surface stage does, or the leave stage when the ray met nothing.
+- **Shade a medium**, `shadeMedium()`, tracks the path through the medium it is in, up to the hit,
+  as [tracking through a medium](Volumes.md#tracking-through-a-medium) says. A path that scatters
+  there traces its new ray next, and one the medium absorbs ends. One that reaches the hit goes on
+  to the surface stage, or the leave stage.
+- **Leave the scene**, `leaveScene()`, gathers the path's share of the dome lights and the distant
+  lights its ray meets, as [Lights](#lights) says, times its throughput, and ends the path.
+- **Shade a surface**, `shadeSurface()`, turns the hit into a shading point, with the footprint the
+  path's cone makes there. A path whose ray meets a light's shape gathers its share of the
+  radiance the light sends back along it, times its throughput, and ends there. A path whose ray
+  meets a geometry a mesh light makes emit gathers its share of what the light emits, and goes on
+  to scatter there. At a shading point, a path gathers a light sample, as [Lights](#lights) says,
+  and then scatters, and traces the ray it leaves by next.
 - **Scatter** draws a direction from the BSDF at the shading point. The throughput is multiplied by
   the sample's projected value over its density, both of the closure that drew it alone, as
   [Materials.md](Materials.md) says. A specular sample's holds no cosine, and the
@@ -101,9 +115,23 @@ A GPU runs the same stages, each as a kernel of its own over a queue of paths.
   capped.
 - **Each path writes what it adds into a slot of its own**, with its records. Accumulate is a
   final kernel that adds each pixel's slots to the film in index order. The film's sums are then
-  taken in the CPU's order, and the picture is the same on every run.
+  taken in the CPU's order, and the picture is the same on every run. A path's state is its
+  slot: accumulate reads its light, weight, wavelengths and coverage.
 - **The kernels** are generate, intersect, shadow, shade a surface, shade a medium, leave the scene
   and accumulate. A shadow ray is traced by the traversal's `any`.
+- **A wave runs in steps.** Generate puts each path of a pixel still sampling on the list to
+  intersect. Each step then runs intersect, shade a medium, shade a surface, leave the scene and
+  shadow, each over the whole of its list. A stage appends each path to the list of the stage it
+  gives next. A wave ends when no path is left to intersect.
+- **A light sample's shadow ray is appended to the wave's shadow rays**, by the HIP device's
+  `cast()`. The shadow stage traces each in the step that made it, and adds its light to its path
+  before the path runs another stage, so a path gathers its light in the CPU's order.
+- **A path whose texture lookup missed a page runs no further.** Once a wave's steps end, the
+  host loads the pages its paths requested, and the wave generates the paths that missed again
+  and runs steps again, as [Textures.md](Textures.md#textures-on-a-gpu) says. Accumulate runs once
+  no path of the wave has missed.
+- **The HIP device writes no record.** A render whose outputs ask for first hits, features,
+  trails, coverage or light path expressions is refused with the reason.
 - **A queue is a count and a list of paths**, which a stage appends to by an atomic. The order of a
   queue never reaches the picture, since each path writes only its own slot.
 - **Paths waiting to be shaded are sorted by material**, by counting them into a bucket for each
@@ -192,9 +220,12 @@ met where a ray that leaves the scene lies inside its cone. The options'
   bounces draws none. Below it, each closure gathers the light sample only while its own kind of
   bounce towards the light is within that kind's limit, since the BSDF's sample of that bounce
   would end the path. A glossy lobe past the diffuse limit is still lit.
-- **A light sample is drawn one way at a surface and in a medium.** `sampledLight()` picks the
-  light, draws its point, weighs it and gathers it. A surface gives it the value of each closure
-  and its shadow ray, and a medium its phase function and its own.
+- **A light sample is drawn one way at a surface and in a medium.** `lightSample()` picks the
+  light and draws its point, and makes the shadow ray's state from what each scatterer sends
+  towards the point and what the light sends. A surface gives it the value of each closure and
+  its shadow ray, and a medium its phase function and its own. A sample that can gather nothing,
+  whatever passes, makes no state. `lit()` then weighs what passed along the ray and gathers it.
+  The CPU traces the shadow ray as soon as its state is made.
 - **A dome light is met by every ray that leaves the scene**, and camera rays see it. Its light
   sample is drawn by its image's compensated way under `mis`, and by its other way under
   `light`, as [Lights.md](Lights.md#dome-lights) says, so each strategy draws by the density it

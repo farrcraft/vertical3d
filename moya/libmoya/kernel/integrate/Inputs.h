@@ -89,9 +89,9 @@ MOYA_KERNEL std::uint32_t coveredFrom(const Paths<T, X> & paths, std::uint32_t x
  * met a light's shape, covers nothing. A collision in a medium is recorded as collided, its hit
  * naming the medium's instances. A later ray records nothing.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the material, then the distance
-MOYA_KERNEL void cover(const Paths<T, X> & paths, const PathState & state, const geometry::Hit & hit, std::uint32_t material, float distance,
+MOYA_KERNEL void cover(const Paths<T, X> & paths, const S & state, const geometry::Hit & hit, std::uint32_t material, float distance,
     bool collided = false) {
     if (paths.covered.size == 0U || MOYA_PATH(state, bounces) != 0U) {
         return;
@@ -112,10 +112,11 @@ MOYA_KERNEL void cover(const Paths<T, X> & paths, const PathState & state, const
 /**
  * Records an event of a path in its pixel's trail, after the events before it, when the path is
  * its pixel's sample zero and the trail has room. gathered is whether the path gathers the
- * light of the event's light there, rather than going on from it.
+ * light of the event's light there, rather than going on from it. state is the path's, or that of a
+ * shadow ray it made, which holds the path's pixel and sample.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void record(const Paths<T, X> & paths, const PathState & state, const Event & event, bool gathered) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void record(const Paths<T, X> & paths, const S & state, const Event & event, bool gathered) {
     if (paths.trail.size == 0U || MOYA_PATH(state, sample) != 0U) {
         return;
     }
@@ -130,8 +131,8 @@ MOYA_KERNEL void record(const Paths<T, X> & paths, const PathState & state, cons
 }
 
 /** Records an event the path goes on from, and steps its expressions' state by it. **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void advance(const Paths<T, X> & paths, PathState & state, const Event & event) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void advance(const Paths<T, X> & paths, S & state, const Event & event) {
     record(paths, state, event, false);
     if (!paths.expressions.none()) {
         MOYA_PATH(state, expression) = paths.expressions.step(MOYA_PATH(state, expression), event);
@@ -142,8 +143,8 @@ MOYA_KERNEL void advance(const Paths<T, X> & paths, PathState & state, const Eve
  * Adds light a path gathers, already times its throughput, to the channel of each expression a
  * state of the expressions' automaton accepts, in ACEScg, with the sample's filter weight.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void accepted(const Paths<T, X> & paths, const PathState & state, std::uint32_t at, const spectrum::SampledSpectrum & value) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void accepted(const Paths<T, X> & paths, const S & state, std::uint32_t at, const spectrum::SampledSpectrum & value) {
     const std::uint32_t flags = paths.expressions.accepts[at];
     if (flags == 0U) {
         return;
@@ -163,8 +164,8 @@ MOYA_KERNEL void accepted(const Paths<T, X> & paths, const PathState & state, st
  * light's event and added to each expression that matches the path's events with it. The path's
  * own state is left as it is.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void gathered(const Paths<T, X> & paths, const PathState & state, const Event & light, const spectrum::SampledSpectrum & value) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void gathered(const Paths<T, X> & paths, const S & state, const Event & light, const spectrum::SampledSpectrum & value) {
     record(paths, state, light, true);
     if (!paths.expressions.none()) {
         accepted(paths, state, paths.expressions.step(MOYA_PATH(state, expression), light), value);
@@ -174,11 +175,12 @@ MOYA_KERNEL void gathered(const Paths<T, X> & paths, const PathState & state, co
 /**
  * Light a light sample gathers through one closure, already times its throughput: recorded by
  * the closure's bounce and then the light's event, and added to each expression that matches the
- * path's events with both.
+ * path's events with both. state is the state of the light sample's shadow ray, which holds the
+ * path's pixel, sample, weight and expressions' state.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the closure's bounce, then the light
-MOYA_KERNEL void gathered(const Paths<T, X> & paths, const PathState & state, const Event & bounce, const Event & light, const spectrum::SampledSpectrum & value) {
+MOYA_KERNEL void gathered(const Paths<T, X> & paths, const S & state, const Event & bounce, const Event & light, const spectrum::SampledSpectrum & value) {
     record(paths, state, bounce, true);
     record(paths, state, light, true);
     if (!paths.expressions.none()) {
@@ -193,8 +195,8 @@ MOYA_KERNEL void gathered(const Paths<T, X> & paths, const PathState & state, co
  * path's throughput. The albedo is the surface's closures that are not singular, under ACES
  * white, so a white surface's is one.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void features(const Paths<T, X> & paths, PathState & state, const bsdf::Bsdf & scattering, const surface::ShadingPoint & point,
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void features(const Paths<T, X> & paths, S & state, const bsdf::Bsdf & scattering, const surface::ShadingPoint & point,
     float depth) {
     if (MOYA_PATH(state, featured) != 0U || paths.features.size == 0U || scattering.singularShare() >= kFeaturedShare) {
         return;
@@ -208,8 +210,8 @@ MOYA_KERNEL void features(const Paths<T, X> & paths, PathState & state, const bs
 }
 
 /** Adds a camera ray's first hit to the channels that read it, and nothing for a later ray. **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void firstHit(const Paths<T, X> & paths, const PathState & state, const geometry::Hit & hit, const geometry::Ray & ray,
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void firstHit(const Paths<T, X> & paths, const S & state, const geometry::Hit & hit, const geometry::Ray & ray,
     const surface::ShadingPoint & point) {
     if (MOYA_PATH(state, bounces) != 0U || paths.firstHits.size == 0U) {
         return;

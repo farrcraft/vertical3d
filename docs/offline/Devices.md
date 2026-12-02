@@ -165,7 +165,8 @@ without the option, and a machine without HIP, render on the CPU as before.
 - **The device's kernels are `moya/libmoya/device/hip/Kernels.cxx`**, built by
   `moya_hip_kernels`. Its entries run the path tracer, the hit view and a list of traced rays.
   They trace through HIP RT, and the hit view and traced rays also through `BruteForce`, in
-  entries whose names end in `_brute`. They read textures through `Untextured`.
+  entries whose names end in `_brute`. The path tracer's stages read textures through
+  `hip::Textures`.
 - **A source that traces through HIP RT names `HIPRT`** to `v3d_moya_hip_kernels`. It is
   compiled to bitcode and linked with HIP RT's bitcode for each target, and includes
   `device/hip/Tracing.h`, which defines HIP RT's custom functions.
@@ -222,9 +223,22 @@ without the back end has no library, and a HIP device never opens there.
   prototypes, as [Traversal.md](Traversal.md#hip-rts-traversal) says, and ignores the CPU's
   assembly. Given an earlier HIP traversal, it keeps each of its geometries and scenes that the
   edit did not touch. `bruteForce()` traces the triangles a `geometry::World` placed in the
-  GPU's memory. Its work runs the hit view and traced rays through either. Its `paths()` throws
-  `std::logic_error`, since the HIP device does not run the integrator. Its work is always ready,
-  since the device opened on a GPU that runs its kernels.
+  GPU's memory. Its work runs the hit view and traced rays through either, and the integrator
+  through HIP RT's hierarchies alone. Its work is always ready, since the device opened on a GPU
+  that runs its kernels.
+- **The HIP device runs a pass as stage kernels over waves of paths**, as
+  [Integrator.md](Integrator.md#the-stages-on-a-gpu) says. A wave's paths are sized from the GPU's
+  free memory when the first pass runs: at most a quarter of it, and at most 2^18 paths. A launch
+  over a list runs it as rows of 256 items. Its `paths()` throws `std::logic_error` for inputs that
+  ask for records, which it does not write, and `std::runtime_error` when one sample reads more
+  pages of texture than the pool holds.
+- **Each of the GPU's threads has 16 KiB of stack.** HIP RT calls moya's intersection and filter
+  through a table of functions, so the compiler cannot bound a kernel's stack, and HIP gives each
+  thread the limit the library sets when it starts. Too small a limit stops a launch with a stack
+  overflow.
+- **What kernel code reads is in the GPU's memory.** A render builds the surfaces and volumes on the
+  GPU for its kernels, and on the host as well for the lights' host work. The RGB-to-spectrum
+  table and the albedo table are compiled into the library, so a GPU reads a copy of each.
 - **The library builds HIP RT's hierarchies**, through `hip::Gpu::build()`, from a
   `hip::HierarchiesInput` libmoya fills: geometries, scenes of instances and their frames. A
   geometry or scene the input marks kept is taken from the earlier `hip::Hierarchies` passed
@@ -236,6 +250,7 @@ without the back end has no library, and a HIP device never opens there.
   `ROCM_PATH` is cleared, so that HIP RT loads that runtime and no other.
 - **The HIP device's textures are a `HipTextures`**: a pool of pages in the GPU's memory, filled
   from the host's tile cache between runs, as [Textures.md](Textures.md#textures-on-a-gpu) says.
+  Its work makes the pool after a wave's paths, so the paths take their share of free memory first.
   `available()` gives the GPU's free memory, which caps the pool, and `upload(to, at, from,
   bytes)` copies into a buffer from a place part way into it.
 - **The HIP device counts nothing.** `count()` does nothing, and `counts()` gives nothing.

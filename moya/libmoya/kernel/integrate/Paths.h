@@ -23,6 +23,7 @@
 #include <moya/libmoya/kernel/integrate/opacity/Keeping.h>
 #include <moya/libmoya/kernel/integrate/PathState.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
+#include <moya/libmoya/kernel/integrate/Stage.h>
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/libmoya/kernel/light/Dome.h>
 #include <moya/libmoya/kernel/light/Emission.h>
@@ -55,8 +56,8 @@ namespace v3d::moya::kernel::integrate {
  * and its cone is the camera's for its ray. It starts inside the closed surfaces around() finds,
  * when any material encloses a medium. Its first event is the camera.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, std::uint32_t sample, PathState & state) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, std::uint32_t sample, S & state) {
     const film::FilterSample placed = paths.filter.sample(paths.sampler.get2D(pixel, sample, kFilter));
     // a pixel is the film's own, and the camera sees it at its place in the image
     const glm::uvec2 imaged = pixel + paths.sampler.origin;
@@ -94,9 +95,9 @@ MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, s
  * walks says whether the sample was drawn from a closure that enters the medium a subsurface
  * gives.
  **/
-template <geometry::Traversal T, texture::Texels X>
+template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL bool scatter(const Paths<T, X> & paths, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering, const glm::vec3 & outgoing,
-    PathState & state, bool & walks) {
+    S & state, bool & walks) {
     const std::uint32_t bounce = MOYA_PATH(state, bounces);
     if (depthOf(state) >= paths.settings.maxDepth) {
         return false;
@@ -148,9 +149,10 @@ MOYA_KERNEL bool scatter(const Paths<T, X> & paths, const surface::ShadingPoint 
  * it carries the power heuristic's weight of the BSDF's sample against the light's: all of it
  * when the BSDF alone finds lights, and none when light samples alone do.
  **/
+template <typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the light, the triangle, then the time
-MOYA_KERNEL inline float metShare(const light::Lights & lights, const surface::Surfaces & surfaces, const Settings & settings, std::uint32_t place,
-    std::uint32_t primitive, float time, const glm::vec3 & met, const PathState & state) {  // NOLINT(bugprone-easily-swappable-parameters)
+MOYA_KERNEL float metShare(const light::Lights & lights, const surface::Surfaces & surfaces, const Settings & settings, std::uint32_t place,
+    std::uint32_t primitive, float time, const glm::vec3 & met, const S & state) {  // NOLINT(bugprone-easily-swappable-parameters)
     if (MOYA_PATH(state, bounces) == 0U) {
         const light::Light & light = lights.lights[place];
         // a light with a shape is hidden from the camera by its instance, and a mesh light and a
@@ -179,8 +181,8 @@ MOYA_KERNEL inline float metShare(const light::Lights & lights, const surface::S
  * each distant light with an angle whose cone holds the ray. A camera ray sees the dome lights
  * and no distant light. Each light it gathers records its event.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const geometry::Ray & ray, const PathState & state) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const geometry::Ray & ray, const S & state) {
     const spectrum::SampledWavelengths & wavelengths = MOYA_PATH(state, wavelengths);
     spectrum::SampledSpectrum out(0.0F);
     const float time = paths.surfaces.held(ray.time);
@@ -218,7 +220,8 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
  * Whether a path passes by the surface a hit met, as no bounce, as passesBy() says. It goes on
  * from just past the hit.
  **/
-MOYA_KERNEL inline bool passedBy(const surface::Surfaces & surfaces, PathState & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
+template <typename S>
+MOYA_KERNEL bool passedBy(const surface::Surfaces & surfaces, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
     if (!passesBy(surfaces, MOYA_PATH(state, media), hit, point)) {
         return false;
     }
@@ -231,7 +234,8 @@ MOYA_KERNEL inline bool passedBy(const surface::Surfaces & surfaces, PathState &
  * Enters or leaves the medium a surface encloses, when the ray a path leaves a shading point by
  * crosses the surface. A path that enters by a closure that walks walks the subsurface's medium.
  **/
-MOYA_KERNEL inline void crossing(const surface::Surfaces & surfaces, PathState & state, const geometry::Hit & hit, const surface::ShadingPoint & point, bool walks) {
+template <typename S>
+MOYA_KERNEL void crossing(const surface::Surfaces & surfaces, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, bool walks) {
     if (point.material == surface::kNoMaterial || !surfaces.materials[point.material].encloses()) {
         return;
     }
@@ -247,14 +251,16 @@ MOYA_KERNEL inline void crossing(const surface::Surfaces & surfaces, PathState &
  * throughput by what each wavelength passed, so its expected alpha is one less the mean
  * transmittance along the ray. A later ray leaves it.
  **/
-MOYA_KERNEL inline void leavesCovering(PathState & state) {
+template <typename S>
+MOYA_KERNEL void leavesCovering(S & state) {
     if (MOYA_PATH(state, bounces) == 0U) {
         MOYA_PATH(state, coverage) = 1.0F - MOYA_PATH(state, throughput).average();
     }
 }
 
 /** Marks a camera ray's sample as covered once it meets anything. Later rays leave it. **/
-MOYA_KERNEL inline void covers(PathState & state) {
+template <typename S>
+MOYA_KERNEL void covers(S & state) {
     if (MOYA_PATH(state, bounces) == 0U) {
         MOYA_PATH(state, coverage) = 1.0F;
     }
@@ -265,8 +271,8 @@ MOYA_KERNEL inline void covers(PathState & state) {
  * radiance the light sends back along the ray, times its throughput. The ray's first hit and what
  * it covers are those of a light, which no surface's channels read.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void meetLight(const Paths<T, X> & paths, PathState & state, const geometry::Hit & hit, std::uint32_t met) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void meetLight(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, std::uint32_t met) {
     const geometry::Ray & ray = MOYA_PATH(state, ray);
     firstHit(paths, state, hit, ray, surface::ShadingPoint {});
     cover(paths, state, geometry::Hit {}, surface::kNoMaterial, hit.distance);
@@ -285,8 +291,8 @@ MOYA_KERNEL void meetLight(const Paths<T, X> & paths, PathState & state, const g
  * share of what the light emits there, a mesh light's and its material's both, times its
  * throughput. A light seen from behind its triangles emits only when it is two-sided.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void glowAt(const Paths<T, X> & paths, PathState & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
     for (std::uint32_t glowing = paths.lights.emitting(hit); glowing != geometry::kNoPrimitive; glowing = paths.lights.emitting(hit, glowing)) {
         const light::Light & shining = paths.lights.lights[glowing];
         const bool faces = point.front || shining.twoSided;
@@ -308,8 +314,8 @@ MOYA_KERNEL void glowAt(const Paths<T, X> & paths, PathState & state, const geom
  * that walks the subsurface of the surface it met meets it from inside, as a Lambertian lobe
  * that leaves through the surface.
  **/
-template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL bool bounce(const Paths<T, X> & paths, PathState & state, const geometry::Hit & hit, surface::ShadingPoint & point) {
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, surface::ShadingPoint & point) {
     const geometry::Ray & ray = MOYA_PATH(state, ray);
     // a hit's distance is in the ray's lengths, and the cone's in world units
     const float length = glm::length(ray.direction);
@@ -323,7 +329,7 @@ MOYA_KERNEL bool bounce(const Paths<T, X> & paths, PathState & state, const geom
     const bsdf::Bsdf scattering =
         bsdf::atSurface(paths.surfaces, paths.textures, point, paths.table, paths.albedos, MOYA_PATH(state, wavelengths), outgoing, outside, walking);
     features(paths, state, scattering, point, hit.distance * length);
-    MOYA_PATH(state, radiance) += MOYA_PATH(state, throughput) * direct(paths, hit, point, scattering, outgoing, state);
+    direct(paths, hit, point, scattering, outgoing, state);
     bool walks = false;
     if (!scatter(paths, point, scattering, outgoing, state, walks)) {
         return false;
@@ -335,82 +341,137 @@ MOYA_KERNEL bool bounce(const Paths<T, X> & paths, PathState & state, const geom
     return true;
 }
 
-/**
- * One path, from the camera until it leaves the scene or ends. The intersect, shade, scatter and
- * accumulate stages run back to back. Each shading point holds the footprint the path's cone
- * makes there. At each shading point a path gathers its share of what
- * each mesh light emits there, a mesh light's and its material's both. It then takes a light
- * sample of its set of linked lights, before it scatters. A path that leaves the scene gathers
- * the dome and distant lights it meets. One that meets a light's shape gathers its share of what
- * the light emits towards it, and ends there. A ray passes through a surface that is cut out
- * with a chance of one minus its opacity, drawn from the bounce's own draw. A camera ray that
- * meets anything covers its sample, and one that leaves the scene covers it by what the media it
- * passed held back. A camera ray's collision in a medium is its first hit, as tracking records it.
- * Each light the path gathers records its event, after the event of the bounce it arrived by.
- *
- * A path passes by the surfaces passedBy() names, at most kMostPassed of them, and enters or
- * leaves their media. A dielectric bends light by its own index over that of the medium beyond
- * it, which is the medium the path is in leaving the surface out. A path that crosses a surface
- * as it scatters enters or leaves the medium it encloses. Along each ray, before the surface it
- * meets, track() tracks the path through the medium it is in, where it may scatter or end.
- **/
+/** Whether a scene holds anything a path is tracked through: a medium or a volume. **/
 template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL void trace(const Paths<T, X> & paths, PathState & state) {
-    std::uint32_t passes = 0;
-    std::uint32_t collisions = 0;
-    for (;;) {
-        const geometry::Ray & ray = MOYA_PATH(state, ray);
-        const opacity::Keeping<X> filter { .surfaces = paths.surfaces,
-            .textures = paths.textures,
-            .ray = ray,
-            .sampler = paths.sampler,
-            .pixel = MOYA_PATH(state, pixel),
-            .sample = MOYA_PATH(state, sample),
-            .dimension = bounceDimension(MOYA_PATH(state, bounces), kOpacity) };
-        const geometry::Hit hit = paths.traversal.nearest(ray, filter);
-        const bool tracks = paths.surfaces.media != 0U || paths.volumes.any();
-        media::Tracked tracked = media::Tracked::Reached;
-        if (tracks) {
-            const std::uint64_t mark = texture::started(paths.textures);
-            tracked = media::track(paths, state, hit.found() ? hit.distance : ray.end, collisions);
-            texture::finished(paths.textures, texture::Work::Tracking, mark);
+MOYA_KERNEL bool tracks(const Paths<T, X> & paths) {
+    return paths.surfaces.media != 0U || paths.volumes.any();
+}
+
+/** The stage after a path's ray reaches its hit: the surface stage, or leave when it met none. **/
+template <typename S>
+MOYA_KERNEL Stage reached(const S & state) {
+    return MOYA_PATH(state, hit).found() ? Stage::Surface : Stage::Leave;
+}
+
+/**
+ * The intersect stage: the path's ray traced to its nearest hit. A ray passes through a surface
+ * that is cut out with a chance of one minus its opacity, drawn from the bounce's own draw. In a
+ * scene a path is tracked through, the path goes to the medium stage next.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL Stage intersect(const Paths<T, X> & paths, S & state) {
+    const geometry::Ray & ray = MOYA_PATH(state, ray);
+    const opacity::Keeping<X> filter { .surfaces = paths.surfaces,
+        .textures = paths.textures,
+        .ray = ray,
+        .sampler = paths.sampler,
+        .pixel = MOYA_PATH(state, pixel),
+        .sample = MOYA_PATH(state, sample),
+        .dimension = bounceDimension(MOYA_PATH(state, bounces), kOpacity) };
+    MOYA_PATH(state, hit) = paths.traversal.nearest(ray, filter);
+    return tracks(paths) ? Stage::Medium : reached(state);
+}
+
+/**
+ * The medium stage: track() tracks the path through the medium it is in, along its ray up to the
+ * hit, or to the ray's end when it met nothing. A path that scatters in the medium traces its new
+ * ray next, and one the medium absorbs ends. A camera ray's collision in a medium is its first
+ * hit, as tracking records it.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL Stage shadeMedium(const Paths<T, X> & paths, S & state) {
+    const geometry::Hit & hit = MOYA_PATH(state, hit);
+    const std::uint64_t mark = texture::started(paths.textures);
+    const media::Tracked tracked = media::track(paths, state, hit.found() ? hit.distance : MOYA_PATH(state, ray).end, MOYA_PATH(state, collisions));
+    texture::finished(paths.textures, texture::Work::Tracking, mark);
+    switch (tracked) {
+        case media::Tracked::Ended:
+            return Stage::Ended;
+        case media::Tracked::Scattered:
+            return Stage::Intersect;
+        case media::Tracked::Reached:
+            break;
+    }
+    return reached(state);
+}
+
+/**
+ * The leave stage: a ray that met nothing gathers the dome and distant lights it meets, times the
+ * path's throughput, and the path ends. A camera ray covers its sample by what the media it
+ * passed held back.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL Stage leaveScene(const Paths<T, X> & paths, S & state) {
+    const geometry::Ray & ray = MOYA_PATH(state, ray);
+    const geometry::Hit & hit = MOYA_PATH(state, hit);
+    leavesCovering(state);
+    firstHit(paths, state, hit, ray, surface::ShadingPoint {});
+    cover(paths, state, hit, surface::kNoMaterial, std::numeric_limits<float>::infinity());
+    MOYA_PATH(state, radiance) += MOYA_PATH(state, throughput) * leaving(paths, ray, state);
+    return Stage::Ended;
+}
+
+/**
+ * The surface stage, at the hit a ray met. A path that meets a light's shape gathers its share of
+ * what the light emits towards it, and ends there. A path passes by the surfaces passedBy() names,
+ * at most kMostPassed of them in all, and enters or leaves their media, tracing on from just past
+ * the hit. Otherwise the path bounces at the shading point, as bounce() says, and traces the ray it
+ * leaves by next. A camera ray that meets anything but a surface it passes by covers its sample.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL Stage shadeSurface(const Paths<T, X> & paths, S & state) {
+    const geometry::Hit hit = MOYA_PATH(state, hit);
+    const geometry::Ray & ray = MOYA_PATH(state, ray);
+    const std::uint32_t met = paths.lights.at(hit);
+    surface::ShadingPoint point;
+    if (met == geometry::kNoPrimitive) {
+        point = paths.surfaces.at(hit, ray);
+        if (passedBy(paths.surfaces, state, hit, point)) {
+            ++MOYA_PATH(state, passes);
+            return MOYA_PATH(state, passes) >= kMostPassed ? Stage::Ended : Stage::Intersect;
         }
-        switch (tracked) {
-            case media::Tracked::Ended:
-                return;
-            case media::Tracked::Scattered:
-                continue;
-            case media::Tracked::Reached:
+    }
+    covers(state);
+    if (met != geometry::kNoPrimitive) {
+        meetLight(paths, state, hit, met);
+        return Stage::Ended;
+    }
+    firstHit(paths, state, hit, ray, point);
+    cover(paths, state, hit, point.material, hit.distance);
+    if (!point.found() || !bounce(paths, state, hit, point)) {
+        return Stage::Ended;
+    }
+    return Stage::Intersect;
+}
+
+/**
+ * One path, from the camera until it leaves the scene or ends: each stage run back to back, from
+ * intersect, in the order each gives the next. Each light the path gathers records its event,
+ * after the event of the bounce it arrived by.
+ *
+ * A dielectric bends light by its own index over that of the medium beyond it, which is the
+ * medium the path is in leaving the surface out. A path that crosses a surface as it scatters
+ * enters or leaves the medium it encloses.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL void trace(const Paths<T, X> & paths, S & state) {
+    Stage stage = Stage::Intersect;
+    while (stage != Stage::Ended) {
+        switch (stage) {
+            case Stage::Intersect:
+                stage = intersect(paths, state);
                 break;
-        }
-        if (!hit.found()) {
-            leavesCovering(state);
-            firstHit(paths, state, hit, ray, surface::ShadingPoint {});
-            cover(paths, state, hit, surface::kNoMaterial, std::numeric_limits<float>::infinity());
-            MOYA_PATH(state, radiance) += MOYA_PATH(state, throughput) * leaving(paths, ray, state);
-            return;
-        }
-        const std::uint32_t met = paths.lights.at(hit);
-        surface::ShadingPoint point;
-        if (met == geometry::kNoPrimitive) {
-            point = paths.surfaces.at(hit, ray);
-            if (passedBy(paths.surfaces, state, hit, point)) {
-                ++passes;
-                if (passes >= kMostPassed) {
-                    return;
-                }
-                continue;
-            }
-        }
-        covers(state);
-        if (met != geometry::kNoPrimitive) {
-            meetLight(paths, state, hit, met);
-            return;
-        }
-        firstHit(paths, state, hit, ray, point);
-        cover(paths, state, hit, point.material, hit.distance);
-        if (!point.found() || !bounce(paths, state, hit, point)) {
-            return;
+            case Stage::Medium:
+                stage = shadeMedium(paths, state);
+                break;
+            case Stage::Surface:
+                stage = shadeSurface(paths, state);
+                break;
+            case Stage::Leave:
+                stage = leaveScene(paths, state);
+                break;
+            case Stage::Ended:
+                break;
         }
     }
 }
