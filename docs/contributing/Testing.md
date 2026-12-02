@@ -214,7 +214,15 @@ node scripts/failsfirst.ts                  # the branch, from its merge base wi
 node scripts/failsfirst.ts --commit <sha>   # one commit
 node scripts/failsfirst.ts --list           # list the new cases, build nothing
 node scripts/failsfirst.ts --build <dir>    # reuse a build other than out/build/x64-Debug
+node scripts/failsfirst.ts --fresh          # start again from no worktree and no build
 ```
+
+The worktree and its build stay between runs, in `v3d-failsfirst\<build name>` under the system
+temporary directory, or in the directory `--scratch` names. A run resets the worktree to its head
+and configures the build again from no cache. A file whose bytes are the same as on the last run
+keeps its time, so the build compiles only what differs. A second run on the same commit
+compiles nothing. One run at a time uses a directory: a second run stops and says which process
+holds it. `--fresh` removes the directory first, and deleting it by hand does the same.
 
 The script finds the Boost.Test cases the changeset adds and the suite each one belongs to. It
 builds those suites in a separate git worktree, with every file outside a `tests/` directory at

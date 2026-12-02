@@ -10,10 +10,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import process from 'node:process';
 import { test } from 'node:test';
 
 import { parseOptions } from '../failsfirst.ts';
-import { dropNote, failedSources } from '../failsfirst/build.ts';
+import { dropNote, failedSources, queriedExecutable } from '../failsfirst/build.ts';
 import { casesIn, inBase, namedCommit } from '../failsfirst/cases.ts';
 import {
     dropArgument,
@@ -29,6 +30,8 @@ import {
     unknownCommands,
 } from '../failsfirst/cmake.ts';
 import { classify, describeExit, type Outcome } from '../failsfirst/run.ts';
+import { lockScratch } from '../failsfirst/scratch.ts';
+import { zPaths } from '../failsfirst/worktree.ts';
 import { type Case, FAILS, NOT_RUN, PASSES, PASSES_COVERS, PASSES_STATED, SKIPPED } from '../failsfirst/types.ts';
 import { ROOT } from '../lib/tree.ts';
 
@@ -441,7 +444,7 @@ test('failsfirst reads its options, and refuses a timeout that is not a whole nu
         base: null,
         commit: null,
         list: false,
-        keep: false,
+        fresh: false,
         scratch: null,
         timeout: 900,
         build: join(ROOT, 'out', 'build', 'x64-Debug'),
@@ -452,7 +455,7 @@ test('failsfirst reads its options, and refuses a timeout that is not a whole nu
         base: 'main',
         commit: null,
         list: true,
-        keep: false,
+        fresh: false,
         scratch: null,
         timeout: 60,
         build: join(ROOT, 'out', 'build', 'ci'),
@@ -463,4 +466,52 @@ test('failsfirst reads its options, and refuses a timeout that is not a whole nu
     // a negative number reads as an option, which the harness does not take
     assert.throws(() => parseOptions(['--timeout', '-5']), /usage/);
     assert.throws(() => parseOptions(['--base', 'main', '--commit', 'abc', '--nope']), /usage/);
+});
+
+test("failsfirst reads a suite's executable from ninja's query of its target", () => {
+    const query = ['v3dtest_image:', '  input: phony', '    api/image/tests/v3dtest_image.exe', '  outputs:', '    all', ''].join('\r\n');
+    assert.equal(queriedExecutable(query, 'v3dtest_image'), 'api/image/tests/v3dtest_image.exe');
+    // ninja writes a path with the separator the generator used
+    assert.equal(
+        queriedExecutable(query.replace('api/image/tests/', 'api\\image\\tests\\'), 'v3dtest_image'),
+        'api/image/tests/v3dtest_image.exe',
+    );
+    // an input of another name, or a target that is not phony, names no executable
+    assert.equal(queriedExecutable(query, 'v3dtest_ui'), null);
+    assert.equal(
+        queriedExecutable(['v3dtest_image:', '  input: CXX_EXECUTABLE_LINKER', '    a.obj', ''].join('\n'), 'v3dtest_image'),
+        null,
+    );
+    // an output listed after the inputs is not taken for one
+    assert.equal(queriedExecutable(['t:', '  input: phony', '  outputs:', '    t.exe', ''].join('\n'), 't'), null);
+});
+
+test('failsfirst keeps a second run out of a scratch directory, and takes over a lock left by an ended run', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'failsfirst-lock-'));
+    try {
+        const scratch = join(dir, 'kept');
+        const unlock = lockScratch(scratch);
+        assert.equal(readFileSync(scratch + '.lock', 'utf8'), String(process.pid));
+        assert.throws(() => lockScratch(scratch), /another run/);
+        unlock();
+        lockScratch(scratch)();
+        // no process has this id, so the run that wrote the lock has ended
+        writeFileSync(scratch + '.lock', '2147483646');
+        const again = lockScratch(scratch);
+        assert.equal(readFileSync(scratch + '.lock', 'utf8'), String(process.pid));
+        again();
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('failsfirst reads --fresh', () => {
+    assert.equal(parseOptions(['--fresh'])?.fresh, true);
+});
+
+test("failsfirst reads the paths in git's -z output, and skips a rename's old path in a status", () => {
+    const status = [' M api/a.h', 'R  api/new.h', 'api/old.h', '?? moya/tests/x y.cxx', ''].join('\0');
+    assert.deepEqual(zPaths(status, true), ['api/a.h', 'api/new.h', 'moya/tests/x y.cxx']);
+    assert.deepEqual(zPaths(['api/a.h', 'api/b.h', ''].join('\0'), false), ['api/a.h', 'api/b.h']);
+    assert.deepEqual(zPaths('', true), []);
 });

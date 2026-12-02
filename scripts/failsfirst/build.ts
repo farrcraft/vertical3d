@@ -72,6 +72,10 @@ export function configure(
             command.push(`-D${name}=${value}`);
         }
     }
+    // a build kept from an earlier run is configured as if new, so no value cached for another
+    // head survives. Its objects and ninja's log stay, and an edge whose command is unchanged
+    // and whose inputs are older than its outputs does not run again
+    fs.rmSync(path.join(build, 'CMakeCache.txt'), { force: true });
     const listed = listedSources(head);
     for (let attempt = 1; ; attempt++) {
         console.log(`configuring ${build}`);
@@ -246,6 +250,32 @@ export function buildAll(suites: string[], build: string, env: Env, scratch: str
     runLogged(['ninja', '-k', '0', '-C', build, ...targets], path.join(scratch, 'build-all.log'), env);
 }
 
+// The executable the configured build makes for v3dtest_<suite>, as a path under the build, or
+// null when the build has no such target. The answer comes from ninja, so an executable left
+// in the build by an earlier run is never taken for this one's.
+export function suiteExecutable(suite: string, build: string, env: Env, scratch: string): string | null {
+    const target = 'v3dtest_' + suite;
+    const { code, output } = runLogged(['ninja', '-C', build, '-t', 'query', target], path.join(scratch, `query-${suite}.log`), env);
+    return code === 0 ? queriedExecutable(output, target) : null;
+}
+
+// Reads the executable from ninja's query of a target: the input of the phony edge that names
+// the target, which ninja prints indented under "input: phony".
+export function queriedExecutable(output: string, target: string): string | null {
+    const lines = output.split(/\r?\n/);
+    const at = lines.findIndex((line) => line.trim() === 'input: phony');
+    for (const line of at < 0 ? [] : lines.slice(at + 1)) {
+        const entry = line.trim();
+        if (!line.startsWith('    ') || entry.length === 0) {
+            break;
+        }
+        if (path.basename(entry.replaceAll('\\', '/')) === target + '.exe') {
+            return entry.replaceAll('\\', '/');
+        }
+    }
+    return null;
+}
+
 // Builds v3dtest_<suite>. Marks the cases that cannot be built or run, and returns the
 // executable, or null when there is none to run.
 export function buildSuite(
@@ -298,14 +328,9 @@ export function buildSuite(
             return null;
         }
     }
-    const executable = path.join(build, ...directory.split('/'), target + '.exe');
-    if (fs.existsSync(executable)) {
-        return executable;
-    }
-    for (const entry of fs.readdirSync(build, { recursive: true, encoding: 'utf8' })) {
-        if (path.basename(entry) === target + '.exe') {
-            return path.join(build, entry);
-        }
+    const built = suiteExecutable(suite, build, env, scratch);
+    if (built !== null && fs.existsSync(path.join(build, ...built.split('/')))) {
+        return path.join(build, ...built.split('/'));
     }
     for (const c of cases) {
         if (c.result === null) {

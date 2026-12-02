@@ -63,7 +63,7 @@ An edit through the Edit tool took 3.2 s at the median, over 2,724 edits.
 | | What | Where | State |
 |---|---|---|---|
 | [1](#step-1--moyas-suite-in-the-local-loop) | moya's suite in the local loop | `CMakeLists.txt`, `CMakePresets.json`, `scripts/test.cmd` | done, ADR-0272 |
-| [2](#step-2--failsfirst-keeps-its-build) | failsfirst keeps its build | `scripts/failsfirst.ts` | open |
+| [2](#step-2--failsfirst-keeps-its-build) | failsfirst keeps its build | `scripts/failsfirst.ts` | done |
 | [3](#step-3--builds-of-the-targets-a-change-touches) | Builds of the targets a change touches | `scripts`, `CLAUDE.md` | open |
 | [4](#step-4--the-gates-once-per-change) | The gates once per change | `.pre-commit-config.yaml`, `scripts` | open |
 | [5](#step-5--analysis-builds-of-the-touched-targets) | Analysis builds of the touched targets | `docs/contributing/Linting.md`, `scripts` | open |
@@ -158,6 +158,22 @@ or a changed toolchain must reconfigure it.
 incremental build. The harness's own tests pass. A run after a change to a CMakeLists.txt still
 finds every case that a cold run finds.
 
+**Done.** The worktree and its build stay in a scratch directory for each main build, under a
+lock that keeps a second run out. A run resets the worktree to its head and removes
+`CMakeCache.txt` before it configures. A file whose bytes match the last run keeps its time. The
+executable of a suite is the one ninja's query names, so one left by an earlier run is never
+run. `--fresh` replaces `--keep`. On 2026-12-02, `c522b925` adds two cases to moya's suite:
+
+| Run of `failsfirst.ts` | Time | Edges built |
+|---|---|---|
+| `c522b925`, the harness before this step | 282 s | all |
+| `c522b925`, cold | 256 s | all |
+| `c522b925` again | 37 s | none compiled |
+| `66640f64` after `c522b925` | 109 s | 103 |
+| `66640f64`, cold | 249 s | 322 |
+
+Each warm run reported the same results as the cold run of its commit. `66640f64` changes
+`moya/libmoya/CMakeLists.txt`, and its warm run found the five cases its cold run found.
 ### Step 3 — Builds of the targets a change touches
 
 **The question.** How does a build in the inner loop name the targets a change touches, instead

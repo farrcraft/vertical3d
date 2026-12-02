@@ -121,7 +121,8 @@ A gate that reads the whole tree takes no options. One that reads added lines co
 working tree, staged or not, with the merge base of `HEAD` and `origin/main`, or `main` when
 there is no `origin/main`. `--base REF` names another branch or commit. Untracked files count as
 added. [Testing.md](Testing.md#checking-that-a-new-test-fails-first) covers the options of
-`failsfirst.ts`, which builds the affected suites and takes several minutes.
+`failsfirst.ts`, which builds the affected suites. Its first run takes several minutes, and a
+later one compiles only what differs from the run before.
 
 Running a gate needs only Node. `npm ci` is needed only for the type check, the lint and
 the formatter.
