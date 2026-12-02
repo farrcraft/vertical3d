@@ -162,6 +162,27 @@ Two traps, both silent:
   and subtracts checks by name, so a subtracted name that stops matching a check turns that check
   back on.
 
+### Analysing a change
+
+The `verify` preset runs both analysers. While a change is in progress, build the suite and the
+app it is tested through by name at that preset, as [Build.md](Build.md#what-to-build-while-working)
+describes for the everyday build. Build the whole `verify` tree before a commit, because a change
+to a header can bring a finding into any file that includes it.
+
+To check the fix for one finding, build only the object of the file it is in:
+
+```
+ninja -C out/build/verify C:/code/vertical3d/moya/libmoya/geometry/Motion.cxx^
+```
+
+The `^` names the object built from that source. The path is absolute, because the build names
+its sources that way. For a fix in a header, name a source that includes it. One object takes
+seconds, where the target that holds it can take minutes.
+
+In the `verify` build, clang-tidy runs before the compiler in the same command, and a clang-tidy
+finding stops that command. A file's `/analyze` findings are therefore reported only once its
+clang-tidy findings are fixed.
+
 ### Fixing one check across the tree
 
 With warnings as errors, a finding stops its target, and every target that depends on it is

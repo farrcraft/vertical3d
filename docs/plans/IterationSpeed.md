@@ -66,7 +66,7 @@ An edit through the Edit tool took 3.2 s at the median, over 2,724 edits.
 | [2](#step-2--failsfirst-keeps-its-build) | failsfirst keeps its build | `scripts/failsfirst.ts` | done |
 | [3](#step-3--builds-of-the-targets-a-change-touches) | Builds of the targets a change touches | `scripts`, `CLAUDE.md` | done |
 | [4](#step-4--the-gates-once-per-change) | The gates once per change | `.pre-commit-config.yaml`, `scripts` | done |
-| [5](#step-5--analysis-builds-of-the-touched-targets) | Analysis builds of the touched targets | `docs/contributing/Linting.md`, `scripts` | open |
+| [5](#step-5--analysis-builds-of-the-touched-targets) | Analysis builds of the touched targets | `docs/contributing/Linting.md`, `scripts` | done |
 | [6](#step-6--the-cause-of-lnk1235-and-lnk1163) | The cause of LNK1235 and LNK1163 | `CMakePresets.json`, `cmake` | open |
 | [7](#step-7--the-agents-working-habits) | The agent's working habits | `CLAUDE.md`, the agent's settings | open |
 
@@ -249,6 +249,24 @@ at those presets at the point the decision names.
 
 **Done when** the `verify` build of one moya source change is timed both ways. A seeded `/analyze`
 finding and a seeded clang-tidy finding in a touched target are still reported.
+
+**Done.** [Linting.md](../contributing/Linting.md#analysing-a-change) states the rule. While a
+change is in progress, build the suite and the app it is tested through at the `verify` preset.
+To check the fix for one finding, build only the object of the file it is in, with ninja's
+`<source>^`. Build the whole `verify` tree before a commit. A script was not written. The
+analysers run as part of compiling each object, so ninja already analyses only what a change
+compiles again. On 2026-12-02, in an up-to-date `verify` tree:
+
+| Touched | The suite | The whole tree |
+|---|---|---|
+| `moya/libmoya/geometry/Motion.cxx` | 12 s | 12 s |
+| `moya/libmoya/kernel/surface/Surfaces.h` | 537 s | 558 s |
+| `api/image/Image.h` | 71 s | 440 s |
+
+A null dereference and a comparison of a value with itself, planted in `Motion.cxx`, were
+reported by building only its object. In `verify`, clang-tidy reported both in 6 s. In `analyze`,
+`/analyze` reported the null dereference as C6011. The `verify` tree took 858 s to catch up
+after step 1 changed the Debug flags.
 
 ### Step 6 — The cause of LNK1235 and LNK1163
 
