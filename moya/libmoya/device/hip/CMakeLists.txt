@@ -1,6 +1,6 @@
 # What the HIP library shares with libmoya: the GPU it gives, its table, and the region a kernel
 # runs over. Headers alone, built whether or not the back end is, since libmoya's HIP device is.
-add_library("v3dlib_moya_hip" INTERFACE "Asking.h" "Chain.h" "Gpu.h" "Hierarchies.h" "HierarchiesInput.h" "Module.h" "Pages.h" "Region.h" "Slot.h" "Textures.h" "Tracing.h" "Traversal.h"
+add_library("v3dlib_moya_hip" INTERFACE "Asking.h" "Chain.h" "Counted.h" "Gpu.h" "Hierarchies.h" "HierarchiesInput.h" "Module.h" "Pages.h" "Region.h" "Slot.h" "Textures.h" "Tracing.h" "Traversal.h"
 	"stages/Params.h" "stages/Path.h" "stages/PathArrays.h" "stages/Staging.h" "stages/Wave.h")
 target_include_directories("v3dlib_moya_hip" INTERFACE "${V3D_ROOT}")
 

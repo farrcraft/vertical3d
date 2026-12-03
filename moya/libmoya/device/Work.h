@@ -20,6 +20,9 @@
 #include <expected>
 #include <functional>
 #include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <glm/vec2.hpp>
 
@@ -74,7 +77,9 @@ class Work {
      * meet anything. It holds the shares of the passes' time on every thread, from 0 to 1, that
      * traversal, programs, texture lookups, tracking through media, grid lookups and the hair
      * model took. A program's share holds the lookups it makes, and tracking's the traversal,
-     * lookups and programs it makes.
+     * lookups and programs it makes. A device that runs a pass as kernels in turn gives the share
+     * of the passes' time each of its kernels took, by the kernel's name. One that runs a pass as
+     * one kernel gives none.
      **/
     struct Counts {
         std::uint64_t nearest { 0 };
@@ -85,6 +90,7 @@ class Work {
         double tracking { 0.0 };
         double grids { 0.0 };
         double hair { 0.0 };
+        std::vector<std::pair<std::string, double>> kernels;
     };
 
     /**

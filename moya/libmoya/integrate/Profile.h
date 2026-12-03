@@ -6,6 +6,9 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace v3d::moya::integrate {
 
@@ -55,6 +58,13 @@ struct Profile {
      **/
     double coverage { 0.0 };
     double deep { 0.0 };
+
+    /**
+     * The shares of the passes' time that each of the device's kernels took, by the kernel's name,
+     * from 0 to 1, counted. A device that runs a pass as one kernel, as the CPU does, gives none.
+     * Only such a device gives the shares of traversal and the rest, of the time on every thread.
+     **/
+    std::vector<std::pair<std::string, double>> kernels;
 };
 
 };  // namespace v3d::moya::integrate

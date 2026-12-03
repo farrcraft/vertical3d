@@ -98,6 +98,60 @@ lap: the gather places every geometry in new prototypes, and the assembly is lai
 though every hierarchy is kept. That is most of the time to a first picture after any edit but a
 material change, whose lap also compiles the material.
 
+## The GPU
+
+Each of the tables above on the GPU, run with step 21 of the moya HIP plan in a Release build
+with the HIP back end. The machine is the same, with an AMD Radeon RX 6600 and ROCm 10.2. The CPU's
+tables were run again in the same build just before, and the rates that ran there are given
+against the GPU's below. The rays are in the device's memory before their traces are timed, on
+both devices.
+
+| gpu scene | gpu | primitives | gather ms | build ms | coherent Mrays/s | hit % | incoherent Mrays/s | hit % |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| small triangles | HIP on AMD Radeon RX 6600, gfx10-3-generic | 1048352 | 182.9 | 1986.7 | 45.41 | 99.9 | 11.49 | 45.9 |
+| large triangles | HIP on AMD Radeon RX 6600, gfx10-3-generic | 32 | 10.1 | 9.8 | 28.54 | 71.9 | 12.55 | 48.6 |
+| curves | HIP on AMD Radeon RX 6600, gfx10-3-generic | 98304 | 31.1 | 203.8 | 3.19 | 46.1 | 2.06 | 59.2 |
+| instances | HIP on AMD Radeon RX 6600, gfx10-3-generic | 20000 | 9.6 | 222.8 | 27.20 | 99.8 | 6.40 | 47.3 |
+| motion | HIP on AMD Radeon RX 6600, gfx10-3-generic | 133120 | 43.4 | 604.9 | 26.49 | 100.0 | 0.22 | 58.1 |
+
+At AVX2 in the same run, the CPU traced these coherent and incoherent Mrays/s: 17.81 and 14.97
+through the small triangles, 12.13 and 7.83 through the large, and 4.71 and 4.37 through the
+curves. It traced 12.95 and 12.70 through the instances, and 7.90 and 8.49 through the motion. It
+met every coherent ray of the small triangles and the instances.
+
+| gpu scene | gpu | primitives | pixels | samples per pixel | Msamples/s | Mrays/s | rays per sample | intersect % | medium % | surface % | shadow % | other stages % |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| lit room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 1048364 | 65536 | 16 | 2.349 | 9.356 | 3.98 | 33.8 | 0.0 | 38.3 | 16.1 | 7.8 |
+| textured room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 1048364 | 65536 | 16 | 1.829 | 7.694 | 4.21 | 26.5 | 0.0 | 45.1 | 12.9 | 8.0 |
+| fog room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 1048364 | 65536 | 16 | 0.438 | 3.371 | 7.70 | 8.7 | 37.5 | 5.4 | 43.2 | 2.8 |
+| subsurface room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 1048367 | 65536 | 16 | 0.472 | 3.705 | 7.86 | 19.5 | 10.9 | 19.2 | 12.5 | 6.4 |
+| hair lock | HIP on AMD Radeon RX 6600, gfx10-3-generic | 81920 | 65536 | 16 | 2.115 | 3.032 | 1.43 | 66.6 | 0.0 | 5.0 | 17.4 | 7.1 |
+
+At AVX2 in the same run, the CPU rendered the lit room at 1.557 Msamples/s and the textured room
+at 0.300. It rendered the fog room at 0.288, the subsurface room at 0.801 and the hair lock at
+0.910. The
+stages' shares are of a counted render's passes, each stage timed from its launch to its end.
+What they leave of the whole is the host's work between launches. The textured room traces 4.21
+rays a sample on the GPU and 3.66 on the CPU, since a path that misses a page of texture is
+generated again and traces its rays again.
+
+| outputs | gpu | Msamples/s | rate of the lit room % | coverage % | deep % |
+|---|---|---:|---:|---:|---:|
+| lit room with outputs | HIP on AMD Radeon RX 6600, gfx10-3-generic | 2.109 | 88.8 | 1.3 | 2.5 |
+
+| interactive | gpu | edit | geometry ms | surfaces ms | volumes ms | textures ms | lights ms | filter ms | film ms | rebuilt | first picture ms |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | from nothing | 2147.1 | 27.0 | 30.5 | 0.0 | 12.3 | 0.3 | 1.6 | 5 geometries, 1 groups, 1 materials, 4 lights, light tree, volumes, surfaces, filter, film | 2233.9 |
+| painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | camera move | 178.8 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 1.6 | nothing | 192.3 |
+| painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | instance move | 143.5 | 23.4 | 36.2 | 0.0 | 1.1 | 0.0 | 1.5 | 1 groups, light tree, surfaces | 219.1 |
+| painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | material change | 180.7 | 18.1 | 31.5 | 0.0 | 0.0 | 0.0 | 2.0 | 1 materials, surfaces | 246.8 |
+| painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | light change | 169.4 | 25.8 | 31.3 | 0.0 | 9.4 | 0.0 | 1.6 | 1 geometries, 1 groups, 1 lights, light tree, surfaces | 250.3 |
+
+At AVX2 in the same run, the CPU's first picture came 1966.6 ms after nothing. It came 235.5,
+235.8, 257.6 and 224.0 ms after a camera move, an instance move, a material change and a light
+change. Its volumes took no time. The GPU's take about 31 ms after each edit that makes the
+surfaces again, in a room with no volume.
+
 ## Sorting on the GPU
 
 The painted room and the mixed room on the GPU, shaded unsorted and sorted by material. They

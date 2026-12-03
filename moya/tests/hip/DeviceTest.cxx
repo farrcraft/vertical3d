@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -213,9 +214,14 @@ BOOST_AUTO_TEST_CASE(moya_hip_host_work_runs_on_the_given_cpu_test) {
     BOOST_TEST(&any.host() == &host);
     const auto work = any.work();
     BOOST_TEST(work->ready().has_value());
-    // the HIP device counts nothing
-    work->count(glm::uvec2 { 4, 3 });
+    // a work counts nothing until it is asked to, and then starts from no ray and no stage
     BOOST_TEST(!work->counts().has_value());
+    work->count(glm::uvec2 { 4, 3 });
+    const std::optional<device::Work::Counts> counts = work->counts();
+    BOOST_TEST_REQUIRE(counts.has_value());
+    BOOST_TEST(counts->nearest == 0U);
+    BOOST_TEST(counts->any == 0U);
+    BOOST_TEST(counts->kernels.empty());
 }
 
 // rays traced on the GPU through the brute-force traversal meet the triangle as on the CPU

@@ -590,7 +590,7 @@ Markdown table. Its numbers mean something only in a Release build:
 ```
 out/build/x64-Release/moya/bench/moya_bench.exe            # every instruction set the processor runs
 out/build/x64-Release/moya/bench/moya_bench.exe --isa avx2 # one
-out/build/hip/moya/bench/moya_bench.exe --gpu             # the GPU's table alone, with the HIP back end
+out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPU's tables alone, with the HIP back end
 ```
 
 - **There are five scenes**, each the same on every run:
@@ -607,8 +607,8 @@ out/build/hip/moya/bench/moya_bench.exe --gpu             # the GPU's table alon
   gives the fastest of three traces, in millions a second. The coherent rays come straight down
   over the scene, as a camera's do. The incoherent ones start at random inside the scene's box,
   in random directions at random times. A ray is traced for its nearest hit and for whether it
-  meets anything, so each is two traversals, and the time takes in copying the rays to the device
-  and the hits back.
+  meets anything, so each is two traversals. The rays are in the device's memory before the
+  traces are timed, and their hits are read after, so the time is the traversal's alone.
 - **A second table times the integrator over a lit room.** Its floor is the million small
   triangles, with four walls and no ceiling. A white dome lights it, and a rect, a disk and a
   sphere light hang inside. Every surface is diffuse. It renders 256 by 256 pixels at 16 samples,
@@ -642,10 +642,22 @@ out/build/hip/moya/bench/moya_bench.exe --gpu             # the GPU's table alon
     OpenPBR surface walks a subsurface below it.
   - The hair lock is 16384 round cubic b-spline strands hanging from a band, under a distant key
     light from above and a dim dome, seen from the side.
+- **Built with the HIP back end, it times the GPU too**, in tables of its own after the CPU's,
+  each row naming the GPU. `--gpu` prints them alone.
+  - The first traces the same rays through HIP RT. Its build is the host's assembly and HIP RT's
+    build from it, and it has no column of bytes.
+  - The second times the integrator over the lit, textured, fog and subsurface rooms and the hair
+    lock. In place of the shares of every thread's time in traversal and the rest, it gives each
+    stage's share of the passes' time. The stages are intersect, a medium, a surface and the
+    shadow rays, and every other stage summed. The rest is the host's work between launches.
+  - The third and fourth time the room with outputs and the painted room's edits, as the CPU's
+    do.
+  - The last times the painted room and the mixed room with their paths shaded unsorted and
+    sorted by material.
 - **`--quick` is a short pass**, the scenes 256 times smaller and 1024 rays of each kind traced
   once, and the rooms at 16 by 16 pixels and 4 samples. The textured room's image is then 64
   texels to a side, and the fog's grid 8 voxels. moya's suite runs it in every build so
-  the benchmark does not rot.
+  the benchmark does not rot, and the HIP suite runs it where a GPU is present.
 - **`moya/bench/Baseline.md` holds a run** on one machine, so a later change is measured against
   it on the same machine. Two runs differ by up to a tenth in their rates.
 

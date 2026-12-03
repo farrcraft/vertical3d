@@ -17,8 +17,9 @@
  * build of each structure from nothing, and after a camera move, an instance move, a material
  * change and a light change. It gives what each build rebuilt and the time from the edit to its
  * first picture. A camera move that rebuilds anything but the film fails the run. Built with the
- * HIP back end, a sixth times the painted room and a room of many materials on the GPU, their
- * paths shaded unsorted and sorted by material.
+ * HIP back end, it times the GPU over the same scenes in tables of its own. The GPU's table of the
+ * integrator gives the shares of the time in each of its stages. A last table times the painted
+ * room and a room of many materials, their paths shaded unsorted and then sorted by material.
  */
 
 #include <api/log/Logger.h>
@@ -32,11 +33,14 @@
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/cpu/MotionNode.h>
 #include <moya/libmoya/device/cpu/Node.h>
+#include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuLibrary.h>
+#include <moya/libmoya/device/Device.h>
 #ifdef V3D_MOYA_BENCH_HIP
 #include <moya/libmoya/device/gpu/HipDevice.h>
 #endif
+#include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -51,7 +55,6 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
-#include <moya/libmoya/view/Traced.h>
 #include <moya/libmoya/view/Tracing.h>
 
 #include <algorithm>
@@ -71,6 +74,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -82,6 +86,7 @@
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 #ifdef _MSC_VER
@@ -122,6 +127,9 @@ constexpr float kEditStep = 0.05F;
 constexpr glm::vec3 kRepaint { 0.2F, 0.5F, 0.7F };
 constexpr float kBrighter = 4.0F;
 
+/** The width of the image a list of rays is laid over, so a launch reaches each. **/
+constexpr std::uint32_t kRow = 256;
+
 /** A million, the rays a rate is given in, and the milliseconds in a second. **/
 constexpr double kMillion = 1.0e6;
 constexpr double kMilliseconds = 1000.0;
@@ -133,6 +141,14 @@ constexpr double kMilliseconds = 1000.0;
 constexpr unsigned int kExtended = 0x80000000U;
 constexpr unsigned int kBrand = 0x80000002U;
 constexpr unsigned int kBrandLeaves = 3;
+
+#ifdef V3D_MOYA_BENCH_HIP
+/**
+ * The stages of a pass on the GPU that the GPU's table of the integrator gives a column each, by
+ * the names the device counts them by. A last column sums every other stage.
+ **/
+constexpr std::array<std::string_view, 4> kStageColumns { "intersect", "shade_medium", "shade_surface", "shadow" };
+#endif
 
 /** The processor's name, as it gives it, or "an unnamed processor" where it gives none. **/
 std::string processor() {
@@ -183,24 +199,36 @@ std::size_t primitivesOf(const geometry::Prototypes & prototypes) {
 }
 
 /**
- * The fastest of some traces of a list, in millions of rays a second, and the share that met.
+ * The fastest of some traces of a list, in millions of rays a second, and the share that met. The
+ * rays are in the device's memory before the traces are timed, and their hits are read after, so
+ * a rate is of the traversal alone on every device.
  *
- * @throws std::runtime_error when the CPU device's library cannot be used
+ * @throws std::runtime_error when the device cannot run kernel code
  **/
-std::pair<double, double> rate(device::CpuDevice & device, const view::Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays,
+std::pair<double, double> rate(device::Device & device, const view::Tracing & tracing, const std::vector<kernel::geometry::Ray> & rays,
     std::uint32_t repeats) {
-    double fastest = std::numeric_limits<double>::infinity();
-    std::size_t met = 0;
-    for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
-        std::expected<view::Traced, v3d::type::Failure> traced;
-        fastest = std::min(fastest, seconds([&]() {
-            traced = view::trace(device, tracing, rays);
-        }));
-        if (!traced) {
-            throw std::runtime_error(traced.error().describe());
-        }
-        met = static_cast<std::size_t>(std::ranges::count_if(traced->nearest, [](const kernel::geometry::Hit & hit) { return hit.found(); }));
+    const boost::shared_ptr<device::Work> work = device.work();
+    if (const std::expected<void, v3d::type::Failure> ready = work->ready(); !ready) {
+        throw std::runtime_error(ready.error().describe());
     }
+    const boost::shared_ptr<device::Buffer> input = device::uploaded(device, rays);
+    const boost::shared_ptr<device::Buffer> nearest = device.allocate(rays.size() * sizeof(kernel::geometry::Hit));
+    const boost::shared_ptr<device::Buffer> any = device.allocate(rays.size() * sizeof(std::uint32_t));
+    const auto width = static_cast<std::uint32_t>(std::min<std::size_t>(rays.size(), kRow));
+    const glm::uvec2 size { width, static_cast<std::uint32_t>((rays.size() + width - 1) / width) };
+    const device::Work::RayInputs inputs { .rays = device::view<kernel::geometry::Ray>(*input),
+        .nearest = device::view<kernel::geometry::Hit>(*nearest),
+        .any = device::view<std::uint32_t>(*any),
+        .width = width };
+    double fastest = std::numeric_limits<double>::infinity();
+    for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
+        fastest = std::min(fastest, seconds([&]() {
+            work->trace(size, inputs, tracing.traversal());
+        }));
+    }
+    std::vector<kernel::geometry::Hit> hits(rays.size());
+    device.download(*nearest, hits.data(), hits.size() * sizeof(kernel::geometry::Hit));
+    const auto met = static_cast<std::size_t>(std::ranges::count_if(hits, [](const kernel::geometry::Hit & hit) { return hit.found(); }));
     return { static_cast<double>(rays.size()) / fastest / kMillion, 100.0 * static_cast<double>(met) / static_cast<double>(rays.size()) };
 }
 
@@ -250,14 +278,13 @@ std::vector<cpu::Isa> isasOf(const std::string & named) {
 }
 
 /**
- * Times the integrator over a scene at an instruction set. The scene is rendered some times,
+ * Times the integrator over a scene on a device. The scene is rendered some times,
  * timed, and the fastest gives the samples a second. It is rendered once more, counted, for its
  * rays and the shares of its time. The counted render times every ray and every piece of work it
  * tallies, so its own time is not used. The rays a second are the counted render's rays over the
  * fastest timed render's time.
  **/
-Measured measured(const scene::Scene & scene, cpu::Isa isa, std::uint32_t repeats, const boost::shared_ptr<log::Logger> & logger) {
-    device::CpuDevice device(0, isa);
+Measured measured(device::Device & device, const scene::Scene & scene, std::uint32_t repeats, const boost::shared_ptr<log::Logger> & logger) {
     integrate::Profile timed { .seconds = std::numeric_limits<double>::infinity() };
     film::Snapshot picture;
     for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
@@ -291,7 +318,8 @@ void lit(const std::string & name, const scene::Scene & room, const std::vector<
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const std::size_t primitives = primitivesOf(geometry::gather(room, logger));
     for (const cpu::Isa isa : isas) {
-        const Measured got = measured(room, isa, repeats, logger);
+        device::CpuDevice device(0, isa);
+        const Measured got = measured(device, room, repeats, logger);
         std::cout << "| " << name << " | " << device::isaName(isa) << " | " << primitives << " | " << (side * side) << " | " << samples << " | "
                   << fixed(got.samples, 3) << " | " << fixed(got.rays, 3) << " | " << fixed(got.perSample, 2) << " | "
                   << fixed(100.0 * got.counted.traversal, 1) << " | " << fixed(100.0 * got.counted.programs, 1) << " | "
@@ -312,7 +340,8 @@ void media(const std::string & name, const scene::Scene & scene, const std::vect
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const std::size_t primitives = primitivesOf(geometry::gather(scene, logger));
     for (const cpu::Isa isa : isas) {
-        const Measured got = measured(scene, isa, repeats, logger);
+        device::CpuDevice device(0, isa);
+        const Measured got = measured(device, scene, repeats, logger);
         std::cout << "| " << name << " | " << device::isaName(isa) << " | " << primitives << " | " << (side * side) << " | " << samples << " | "
                   << fixed(got.samples, 3) << " | " << fixed(got.rays, 3) << " | " << fixed(got.perSample, 2) << " | "
                   << fixed(100.0 * got.counted.traversal, 1) << " | " << fixed(100.0 * got.counted.tracking, 1) << " | "
@@ -322,32 +351,29 @@ void media(const std::string & name, const scene::Scene & scene, const std::vect
 }
 
 /**
- * Times the integrator over the lit room and over the room with its outputs at each instruction
- * set, the fastest of some renders of each, and prints a row of the third table for each. The row
- * gives the room with outputs' samples a second and that rate as a share of the plain room's. It
- * also gives the shares of its time the host took after each pass to add Cryptomatte coverage and
- * to join deep lists.
+ * Times the integrator over the lit room and over the room with its outputs on a device, and
+ * keeps the fastest of some renders of each. It prints a row of the third table, named by the
+ * label. The
+ * row gives the room with outputs' samples a second and that rate as a share of the plain room's.
+ * It also gives the shares of its time the host took after each pass, to add Cryptomatte coverage
+ * and to join deep lists. Taken is the samples each render takes.
  **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the samples per pixel
-void outputs(const scene::Scene & plain, const scene::Scene & covered, const std::vector<cpu::Isa> & isas, std::uint32_t side, std::uint32_t samples,
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the samples taken, then the repeats
+void outputs(device::Device & device, const std::string & label, const scene::Scene & plain, const scene::Scene & covered, double taken,
     std::uint32_t repeats) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
-    const double taken = static_cast<double>(side) * side * samples;
-    for (const cpu::Isa isa : isas) {
-        device::CpuDevice device(0, isa);
-        integrate::Profile fastest { .seconds = std::numeric_limits<double>::infinity() };
-        integrate::Profile fastestPlain { .seconds = std::numeric_limits<double>::infinity() };
-        for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
-            integrate::Profile once;
-            pictureOf(integrate::render(device, plain, logger, colour::Config(), {}, &once));
-            fastestPlain = once.seconds < fastestPlain.seconds ? once : fastestPlain;
-            pictureOf(integrate::render(device, covered, logger, colour::Config(), {}, &once));
-            fastest = once.seconds < fastest.seconds ? once : fastest;
-        }
-        std::cout << "| lit room with outputs | " << device::isaName(isa) << " | " << fixed(taken / fastest.seconds / kMillion, 3) << " | "
-                  << fixed(100.0 * fastestPlain.seconds / fastest.seconds, 1) << " | " << fixed(100.0 * fastest.coverage / fastest.seconds, 1) << " | "
-                  << fixed(100.0 * fastest.deep / fastest.seconds, 1) << " |\n";
+    integrate::Profile fastest { .seconds = std::numeric_limits<double>::infinity() };
+    integrate::Profile fastestPlain { .seconds = std::numeric_limits<double>::infinity() };
+    for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
+        integrate::Profile once;
+        pictureOf(integrate::render(device, plain, logger, colour::Config(), {}, &once));
+        fastestPlain = once.seconds < fastestPlain.seconds ? once : fastestPlain;
+        pictureOf(integrate::render(device, covered, logger, colour::Config(), {}, &once));
+        fastest = once.seconds < fastest.seconds ? once : fastest;
     }
+    std::cout << "| lit room with outputs | " << label << " | " << fixed(taken / fastest.seconds / kMillion, 3) << " | "
+              << fixed(100.0 * fastestPlain.seconds / fastest.seconds, 1) << " | " << fixed(100.0 * fastest.coverage / fastest.seconds, 1) << " | "
+              << fixed(100.0 * fastest.deep / fastest.seconds, 1) << " |\n";
 }
 
 /** The painted room's edits, each of one kind: its name in the table, and what it changes. **/
@@ -400,75 +426,122 @@ std::string rebuiltOf(const integrate::Built & built) {
 }
 
 /**
- * Times a render session over a room at each instruction set, and prints a row of the fifth table
- * for each build: from nothing, then after each edit. A row gives the milliseconds of each
- * structure's build, what it rebuilt, and the milliseconds from the edit to the session's first
- * picture, which is coarse. The session samples each version to its end before the next edit.
+ * Times a render session over a room on a device, and prints a row of the fifth table, named by
+ * the label, for each build: from nothing, then after each edit. A row gives the milliseconds of
+ * each structure's build, what it rebuilt, and the milliseconds from the edit to the session's
+ * first picture, which is coarse. The session samples each version to its end before the next
+ * edit.
  *
  * @throws std::runtime_error when a camera move rebuilds anything but the film, the built-in
  *         configuration cannot show its default display, or the session cannot go on
  **/
-void interactive(const std::function<boost::shared_ptr<scene::Scene>()> & make, const std::vector<cpu::Isa> & isas) {
+void interactive(device::Device & device, const std::string & label, const std::function<boost::shared_ptr<scene::Scene>()> & make) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
-    for (const cpu::Isa isa : isas) {
-        const boost::shared_ptr<scene::Scene> room = make();
-        device::CpuDevice device(0, isa);
-        const colour::Config config;
-        integrate::Session session(device, *room, logger, config);
-        auto began = std::chrono::steady_clock::now();
-        double first = -1.0;
-        const std::expected<void, v3d::type::Failure> shown = session.show({ .shown = [&](const integrate::Picture &) {
-            if (first < 0.0) {
-                first = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-            }
-        } });
-        if (!shown) {
-            throw std::runtime_error(shown.error().describe());
+    const boost::shared_ptr<scene::Scene> room = make();
+    const colour::Config config;
+    integrate::Session session(device, *room, logger, config);
+    auto began = std::chrono::steady_clock::now();
+    double first = -1.0;
+    const std::expected<void, v3d::type::Failure> shown = session.show({ .shown = [&](const integrate::Picture &) {
+        if (first < 0.0) {
+            first = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
         }
-        const auto timed = [&](const std::string & name) {
-            began = std::chrono::steady_clock::now();
-            first = -1.0;
-            ranOf(session.advance());
-            const integrate::Built & built = session.lastBuild();
-            std::cout << "| painted room | " << device::isaName(isa) << " | " << name << " | " << fixed(built.geometry * kMilliseconds, 1) << " | "
-                      << fixed(built.surfaces * kMilliseconds, 1) << " | " << fixed(built.volumes * kMilliseconds, 1) << " | "
-                      << fixed(built.textures * kMilliseconds, 1) << " | " << fixed(built.lights * kMilliseconds, 1) << " | "
-                      << fixed(built.filter * kMilliseconds, 1) << " | " << fixed(built.film * kMilliseconds, 1) << " | " << rebuiltOf(built) << " | "
-                      << fixed(first * kMilliseconds, 1) << " |\n";
-            while (ranOf(session.advance())) {
-            }
-            return built;
-        };
-        timed("from nothing");
-        for (const auto & [name, change] : edits()) {
-            change(*room);
-            room->commit();
-            session.edited();
-            const integrate::Built built = timed(name);
-            if (std::string(name) == "camera move" && rebuiltOf(built) != "nothing") {
-                throw std::runtime_error("a camera move rebuilt " + rebuiltOf(built));
-            }
+    } });
+    if (!shown) {
+        throw std::runtime_error(shown.error().describe());
+    }
+    const auto timed = [&](const std::string & name) {
+        began = std::chrono::steady_clock::now();
+        first = -1.0;
+        ranOf(session.advance());
+        const integrate::Built & built = session.lastBuild();
+        std::cout << "| painted room | " << label << " | " << name << " | " << fixed(built.geometry * kMilliseconds, 1) << " | "
+                  << fixed(built.surfaces * kMilliseconds, 1) << " | " << fixed(built.volumes * kMilliseconds, 1) << " | "
+                  << fixed(built.textures * kMilliseconds, 1) << " | " << fixed(built.lights * kMilliseconds, 1) << " | "
+                  << fixed(built.filter * kMilliseconds, 1) << " | " << fixed(built.film * kMilliseconds, 1) << " | " << rebuiltOf(built) << " | "
+                  << fixed(first * kMilliseconds, 1) << " |\n";
+        while (ranOf(session.advance())) {
+        }
+        return built;
+    };
+    timed("from nothing");
+    for (const auto & [name, change] : edits()) {
+        change(*room);
+        room->commit();
+        session.edited();
+        const integrate::Built built = timed(name);
+        if (std::string(name) == "camera move" && rebuiltOf(built) != "nothing") {
+            throw std::runtime_error("a camera move rebuilt " + rebuiltOf(built));
         }
     }
 }
 
 #ifdef V3D_MOYA_BENCH_HIP
+/** Each column's share of a counted render's time on the GPU, in percent. **/
+std::array<double, kStageColumns.size() + 1U> stagesOf(const integrate::Profile & counted) {
+    std::array<double, kStageColumns.size() + 1U> out {};
+    for (const auto & [name, share] : counted.kernels) {
+        const auto column = static_cast<std::size_t>(std::ranges::find(kStageColumns, name) - kStageColumns.begin());
+        out[column] += 100.0 * share;
+    }
+    return out;
+}
+
 /**
- * Times the integrator on the GPU over a scene, its paths unsorted and then sorted by material, the
- * fastest of some renders of each, and prints a row of the sixth table. It gives the samples a
- * second of each, and the sorted rate as a share of the unsorted. A scene of fewer materials than
- * the device sorts runs unsorted both times. Where no HIP device opens, it prints why instead.
+ * Times the GPU's traversal over each fixed scene, and prints a row of the GPU's first table for
+ * each. It gives the milliseconds to gather the scene and to build its hierarchies, those the host
+ * assembles and HIP RT's from them, and the rates of coherent and incoherent rays.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the repeats
+void traced(device::gpu::HipDevice & gpu, float scale, std::uint32_t side, std::uint32_t repeats) {
+    for (const Fixed & scene : scenes(scale)) {
+        geometry::Prototypes prototypes;
+        const double gathered = seconds([&]() {
+            prototypes = geometry::gather(*scene.scene, {});
+        });
+        const std::vector<kernel::geometry::Ray> straight = coherent(scene.low, scene.high, side);
+        const std::vector<kernel::geometry::Ray> scattered = incoherent(scene.low, scene.high, side * side, kRaySeed);
+        const auto start = std::chrono::steady_clock::now();
+        const accel::Assembly assembly = accel::assemble(gpu.host(), prototypes);
+        const view::Tracing tracing(gpu, prototypes, assembly);
+        const double built = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        const auto [straightRate, straightMet] = rate(gpu, tracing, straight, repeats);
+        const auto [scatteredRate, scatteredMet] = rate(gpu, tracing, scattered, repeats);
+        std::cout << "| " << scene.name << " | " << gpu.name() << " | " << primitivesOf(prototypes) << " | " << fixed(gathered * kMilliseconds, 1) << " | "
+                  << fixed(built * kMilliseconds, 1) << " | " << fixed(straightRate, 2) << " | " << fixed(straightMet, 1) << " | " << fixed(scatteredRate, 2)
+                  << " | " << fixed(scatteredMet, 1) << " |\n";
+    }
+}
+
+/**
+ * Times the integrator on the GPU over a scene, as measured() does, and prints a row of the GPU's
+ * table of the integrator. It gives the shares of the counted render's time in the stages that
+ * intersect, shade a medium, shade a surface and trace shadow rays, and in every other stage.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the samples per pixel
-void sorting(const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples, std::uint32_t repeats) {
+void integrated(device::gpu::HipDevice & gpu, const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples,
+    std::uint32_t repeats) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
-    device::CpuDevice host;
-    const std::expected<boost::shared_ptr<device::gpu::HipDevice>, v3d::type::Failure> opened = device::gpu::HipDevice::open(host);
-    if (!opened) {
-        std::cout << "No GPU is timed: " << opened.error().describe() << "\n";
-        return;
+    const std::size_t primitives = primitivesOf(geometry::gather(scene, logger));
+    const Measured got = measured(gpu, scene, repeats, logger);
+    std::cout << "| " << name << " | " << gpu.name() << " | " << primitives << " | " << (side * side) << " | " << samples << " | " << fixed(got.samples, 3)
+              << " | " << fixed(got.rays, 3) << " | " << fixed(got.perSample, 2);
+    for (const double share : stagesOf(got.counted)) {
+        std::cout << " | " << fixed(share, 1);
     }
-    device::gpu::HipDevice & gpu = **opened;
+    std::cout << " |\n";
+}
+
+/**
+ * Times the integrator on the GPU over a scene, its paths unsorted and then sorted by material, the
+ * fastest of some renders of each, and prints a row of the GPU's table of sorting. It gives the
+ * samples a second of each, and the sorted rate as a share of the unsorted. A scene of fewer
+ * materials than the device sorts runs unsorted both times.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the samples per pixel
+void sorting(device::gpu::HipDevice & gpu, const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples,
+    std::uint32_t repeats) {
+    const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const double taken = static_cast<double>(side) * side * samples;
     const auto fastest = [&](bool sorted) {
         gpu.sorting(sorted);
@@ -482,25 +555,59 @@ void sorting(const std::string & name, const scene::Scene & scene, std::uint32_t
     };
     const double unsorted = fastest(false);
     const double sorted = fastest(true);
+    gpu.sorting(true);
     std::cout << "| " << name << " | " << gpu.name() << " | " << fixed(taken / unsorted / kMillion, 3) << " | " << fixed(taken / sorted / kMillion, 3)
               << " | " << fixed(100.0 * unsorted / sorted, 1) << " |\n";
 }
 #endif
 
 /**
- * Prints the sixth table, of the GPU's sorting, in a build with the HIP back end. A build without
- * it says that it times no GPU.
+ * Prints the GPU's tables, in a build with the HIP back end: each of the CPU's tables over the
+ * same scenes, then the painted room and a room of many materials shaded unsorted and sorted. The
+ * GPU's table of the integrator gives the shares of the time in its stages where the CPU's gives
+ * them in traversal and the rest, and its first table has no column of bytes. A build without the
+ * back end, or a machine where no HIP device opens, says that it times no GPU, and why.
  **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the samples per pixel
-void gpu(float scale, std::uint32_t side, std::uint32_t samples, std::uint32_t repeats) {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the sides, the samples, then the repeats
+void gpu(float scale, std::uint32_t side, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
 #ifdef V3D_MOYA_BENCH_HIP
+    device::CpuDevice host;
+    const std::expected<boost::shared_ptr<device::gpu::HipDevice>, v3d::type::Failure> opened = device::gpu::HipDevice::open(host);
+    if (!opened) {
+        std::cout << "\nNo GPU is timed: " << opened.error().describe() << "\n";
+        return;
+    }
+    device::gpu::HipDevice & on = **opened;
+    std::cout << "\nmoya_bench on " << on.name() << ", at a scale of " << scale << ", " << (side * side) << " rays of each kind, the fastest of "
+              << repeats << ".\n\n";
+    std::cout << "| gpu scene | gpu | primitives | gather ms | build ms | coherent Mrays/s | hit % | incoherent Mrays/s | hit % |\n";
+    std::cout << "|---|---|---:|---:|---:|---:|---:|---:|---:|\n";
+    traced(on, scale, side, repeats);
+    std::cout << "\n| gpu scene | gpu | primitives | pixels | samples per pixel | Msamples/s | Mrays/s | rays per sample | intersect % | medium % | "
+                 "surface % | shadow % | other stages % |\n";
+    std::cout << "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
+    integrated(on, "lit room", *litRoom(scale, pixels, samples), pixels, samples, repeats);
+    const std::string image = (boost::filesystem::temp_directory_path() / "moya_bench_image.exr").string();
+    integrated(on, "textured room", *texturedRoom(scale, pixels, samples, image), pixels, samples, repeats);
+    const std::string grid = (boost::filesystem::temp_directory_path() / "moya_bench_fog.vdb").string();
+    integrated(on, "fog room", *fogRoom(scale, pixels, samples, grid), pixels, samples, repeats);
+    integrated(on, "subsurface room", *subsurfaceRoom(scale, pixels, samples), pixels, samples, repeats);
+    integrated(on, "hair lock", *hairLock(scale, pixels, samples), pixels, samples, repeats);
+    std::cout << "\n| outputs | gpu | Msamples/s | rate of the lit room % | coverage % | deep % |\n";
+    std::cout << "|---|---|---:|---:|---:|---:|\n";
+    outputs(on, on.name(), *litRoom(scale, pixels, samples), *outputRoom(scale, pixels, samples), static_cast<double>(pixels) * pixels * samples, repeats);
+    std::cout << "\n| interactive | gpu | edit | geometry ms | surfaces ms | volumes ms | textures ms | lights ms | filter ms | film ms | rebuilt | "
+                 "first picture ms |\n";
+    std::cout << "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|\n";
+    interactive(on, on.name(), [scale, pixels, samples] { return paintedRoom(scale, pixels, samples); });
     std::cout << "\n| sorted scene | gpu | unsorted Msamples/s | sorted Msamples/s | sorted rate of unsorted % |\n";
     std::cout << "|---|---|---:|---:|---:|\n";
-    sorting("painted room", *paintedRoom(scale, side, samples), side, samples, repeats);
-    sorting("mixed room", *mixedRoom(scale, side, samples), side, samples, repeats);
+    sorting(on, "painted room", *paintedRoom(scale, pixels, samples), pixels, samples, repeats);
+    sorting(on, "mixed room", *mixedRoom(scale, pixels, samples), pixels, samples, repeats);
 #else
     static_cast<void>(scale);
     static_cast<void>(side);
+    static_cast<void>(pixels);
     static_cast<void>(samples);
     static_cast<void>(repeats);
     std::cout << "\nThis build has no HIP back end, so no GPU is timed.\n";
@@ -512,7 +619,7 @@ int run(int argc, char * argv[]) {
     described.add_options()("help", "produce help message")(
         "quick", "a short pass: the scenes 256 times smaller, 1024 rays of each kind, each traced once")(
         "isa", boost::program_options::value<std::string>(), "time one instruction set only, by the name the table gives it")(
-        "gpu", "time the GPU's table alone, in a build with the HIP back end");
+        "gpu", "time the GPU's tables alone, in a build with the HIP back end");
     boost::program_options::variables_map options;
     boost::program_options::store(boost::program_options::parse_command_line(argc, argv, described), options);
     boost::program_options::notify(options);
@@ -529,7 +636,7 @@ int run(int argc, char * argv[]) {
     const std::uint32_t pixels = quick ? kQuickPixels : kPixels;
     const std::uint32_t samples = quick ? kQuickSamples : kSamples;
     if (options.count("gpu") != 0) {
-        gpu(scale, pixels, samples, repeats);
+        gpu(scale, side, pixels, samples, repeats);
         return EXIT_SUCCESS;
     }
 
@@ -569,7 +676,11 @@ int run(int argc, char * argv[]) {
     lit("textured room", *texturedRoom(scale, pixels, samples, image), isas, pixels, samples, repeats);
     std::cout << "\n| outputs | isa | Msamples/s | rate of the lit room % | coverage % | deep % |\n";
     std::cout << "|---|---|---:|---:|---:|---:|\n";
-    outputs(*litRoom(scale, pixels, samples), *outputRoom(scale, pixels, samples), isas, pixels, samples, repeats);
+    for (const cpu::Isa isa : isas) {
+        device::CpuDevice device(0, isa);
+        outputs(device, device::isaName(isa), *litRoom(scale, pixels, samples), *outputRoom(scale, pixels, samples),
+            static_cast<double>(pixels) * pixels * samples, repeats);
+    }
     std::cout << "\n| media scene | isa | primitives | pixels | samples per pixel | Msamples/s | Mrays/s | rays per sample | traversal % | tracking % | "
                  "grid % | program % | hair % |\n";
     std::cout << "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
@@ -581,8 +692,11 @@ int run(int argc, char * argv[]) {
     std::cout << "\n| interactive | isa | edit | geometry ms | surfaces ms | volumes ms | textures ms | lights ms | filter ms | film ms | rebuilt | "
                  "first picture ms |\n";
     std::cout << "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|\n";
-    interactive([scale, pixels, samples] { return paintedRoom(scale, pixels, samples); }, isas);
-    gpu(scale, pixels, samples, repeats);
+    for (const cpu::Isa isa : isas) {
+        device::CpuDevice device(0, isa);
+        interactive(device, device::isaName(isa), [scale, pixels, samples] { return paintedRoom(scale, pixels, samples); });
+    }
+    gpu(scale, side, pixels, samples, repeats);
     return EXIT_SUCCESS;
 }
 

@@ -12,6 +12,7 @@
 
 #include <moya/libmoya/device/hip/Asking.h>
 #include <moya/libmoya/device/hip/Chain.h>
+#include <moya/libmoya/device/hip/Counted.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Traversal.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
@@ -175,6 +176,26 @@ MOYA_KERNEL bool Traversal::any(const kernel::geometry::Ray & ray, F & filter) c
     hiprtSceneTraversalAnyHit traced(static_cast<hiprtScene>(scene), rayOf(ray), ray.kind, hiprtTraversalHintDefault, &asking,
         static_cast<hiprtFuncTable>(functions), 0, asking.held);
     return traced.getNextHit().hasHit();
+}
+
+/** Adds one to a count for each thread of the wavefront that runs this now, in one atomic add. **/
+__device__ inline void tallied(std::uint32_t * count) {
+    const auto active = __activemask();
+    if (__lane_id() == static_cast<unsigned int>(__ffsll(active) - 1)) {
+        atomicAdd(count, static_cast<std::uint32_t>(__popcll(active)));
+    }
+}
+
+template <typename F>
+MOYA_KERNEL kernel::geometry::Hit Counted::nearest(const kernel::geometry::Ray & ray, F & filter) const {
+    tallied(&rays[0]);
+    return traversal.nearest(ray, filter);
+}
+
+template <typename F>
+MOYA_KERNEL bool Counted::any(const kernel::geometry::Ray & ray, F & filter) const {
+    tallied(&rays[1]);
+    return traversal.any(ray, filter);
 }
 
 };  // namespace v3d::moya::device::hip

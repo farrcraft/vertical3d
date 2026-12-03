@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/hip/Counted.h>
 #include <moya/libmoya/device/hip/stages/PathArrays.h>
 #include <moya/libmoya/device/hip/stages/Wave.h>
 #include <moya/libmoya/device/hip/Textures.h>
@@ -29,12 +30,16 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <map>
 #include <optional>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -56,6 +61,10 @@ constexpr std::size_t kMemoryShare = 4;
  **/
 constexpr std::array<std::pair<const char *, std::uint32_t>, 2> kAfterSurface { { { "moya_leave_scene", hip::stages::kLeaveList },
 { "moya_shadow", hip::stages::kShadowCount } } };
+
+/** The prefix of every stage kernel's name, and the suffix of each one's counted twin. **/
+constexpr std::string_view kPrefix = "moya_";
+constexpr std::string_view kCounted = "_counted";
 
 /**
  * The bytes one path of a wave takes. They are its state and a shadow ray, its place in each list
@@ -149,7 +158,14 @@ void HipWork::run(const char * kernel, std::uint32_t items, Params & params) {
     }
     params.count = items;
     const glm::uvec2 grid { std::min(items, hip::stages::kListRow), (items + hip::stages::kListRow - 1U) / hip::stages::kListRow };
-    device_.launch(device_.kernels(), kernel, grid, params);
+    if (!counting_) {
+        device_.launch(device_.kernels(), kernel, grid, params);
+        return;
+    }
+    const std::string name(kernel);
+    const auto start = std::chrono::steady_clock::now();
+    device_.launch(device_.kernels(), (name + std::string(kCounted)).c_str(), grid, params);
+    stages_[name.substr(kPrefix.size())] += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
 bool HipWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
@@ -164,14 +180,39 @@ bool HipWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & input
     const std::uint32_t floats = keeps(inputs) ? inputs.pixels.stride : 0U;
     reserve(inputs.count, floats);
     const std::uint32_t pixels = live(size.x * size.y, inputs.pixels);
-    Staged stages { .paths = { inputs, *own.hierarchy(), held(textures) }, .wave = wave_ };
-    if (floats != 0U) {
-        stages.paths.slots = kernel::film::Pixels { .values = view<float>(*slots_), .width = wave_.capacity, .stride = floats };
+    const std::optional<kernel::film::Pixels> slots =
+        floats != 0U ? std::optional(kernel::film::Pixels { .values = view<float>(*slots_), .width = wave_.capacity, .stride = floats }) : std::nullopt;
+    if (!counting_) {
+        Staged stages { .paths = { inputs, *own.hierarchy(), held(textures) }, .wave = wave_ };
+        if (slots) {
+            stages.paths.slots = *slots;
+        }
+        return waves(stages, pixels, stop);
     }
-    run("moya_uncover", inputs.covered.size, stages);
+    const std::array<std::uint32_t, 2> none {};
+    device_.upload(*rays_, none.data(), sizeof(none));
+    Counting stages { .paths = { inputs, hip::Counted { .traversal = *own.hierarchy(), .rays = view<std::uint32_t>(*rays_).data }, held(textures) },
+        .wave = wave_ };
+    if (slots) {
+        stages.paths.slots = *slots;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const bool ran = waves(stages, pixels, stop);
+    passes_ += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::array<std::uint32_t, 2> rays {};
+    device_.download(*rays_, rays.data(), sizeof(rays));
+    nearest_ += rays[0];
+    any_ += rays[1];
+    return ran;
+}
+
+template <typename Params>
+bool HipWork::waves(Params & stages, std::uint32_t pixels, const std::function<bool()> & stop) {
+    const std::uint32_t samples = stages.paths.count;
+    run("moya_uncover", stages.paths.covered.size, stages);
     hip::stages::Wave & wave = stages.wave;
     sorts(wave, stages.paths.surfaces.materials.size);
-    const std::uint32_t perWave = wave.capacity / inputs.count;
+    const std::uint32_t perWave = wave.capacity / samples;
     for (std::uint32_t first = 0; first < pixels; first += perWave) {
         if (stop && stop()) {
             return false;
@@ -179,7 +220,7 @@ bool HipWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & input
         wave.first = first;
         wave.pixels = std::min(perWave, pixels - first);
         wave.intersecting = 0U;
-        const std::uint32_t paths = wave.pixels * inputs.count;
+        const std::uint32_t paths = wave.pixels * samples;
         clear();
         run("moya_generate", paths, stages);
         finish(stages, paths);
@@ -228,7 +269,8 @@ void HipWork::empty(std::uint32_t list) {
     device_.upload(*counts_, list * sizeof(std::uint32_t), &none, sizeof(none));
 }
 
-std::uint32_t HipWork::steps(Staged & stages) {
+template <typename Params>
+std::uint32_t HipWork::steps(Params & stages) {
     hip::stages::Wave & wave = stages.wave;
     std::array<std::uint32_t, hip::stages::kCounts> counts = counted();
     for (; counts[wave.intersecting] != 0U; counts = counted()) {
@@ -264,7 +306,8 @@ std::vector<std::uint32_t> HipWork::marked(std::uint32_t paths) const {
     return out;
 }
 
-void HipWork::finish(Staged & stages, std::uint32_t paths) {
+template <typename Params>
+void HipWork::finish(Params & stages, std::uint32_t paths) {
     std::uint32_t missed = steps(stages);
     std::uint32_t ran = paths;
     std::uint32_t waiting = 0;
@@ -355,10 +398,25 @@ void HipWork::resolve(glm::uvec2 size, const kernel::film::Resolving & inputs) {
 }
 
 void HipWork::count(glm::uvec2 /*size*/) {
+    counting_ = true;
+    if (!rays_) {
+        rays_ = device_.allocate(2U * sizeof(std::uint32_t));
+    }
+    nearest_ = 0;
+    any_ = 0;
+    stages_.clear();
+    passes_ = 0.0;
 }
 
 std::optional<Work::Counts> HipWork::counts() const {
-    return std::nullopt;
+    if (!counting_) {
+        return std::nullopt;
+    }
+    Counts out { .nearest = nearest_, .any = any_ };
+    for (const auto & [name, seconds] : stages_) {
+        out.kernels.emplace_back(name, passes_ > 0.0 ? seconds / passes_ : 0.0);
+    }
+    return out;
 }
 
 };  // namespace v3d::moya::device::gpu

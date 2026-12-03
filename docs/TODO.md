@@ -90,6 +90,35 @@ triangles, traversal takes 31 to 33 percent of the time, so a traversal twice as
 render about a fifth faster. [Traversal.md](offline/Traversal.md#speed) has the
 figures, and `moya/bench/Baseline.md` the run to measure a change against.
 
+[] **The GPU misses coherent rays the CPU meets.** `moya_bench`'s coherent rays come straight
+down onto the million small triangles and onto the instanced patches, and the CPU meets every
+one. HIP RT meets 99.9 and 99.8 percent of them on the RX 6600, so one to two thousand rays of a
+million pass through a surface with no hole. A ray that falls through a shared edge or vertex is
+the likely cause, if HIP RT's hardware test is not watertight where moya's is. Find which rays
+miss, from `view::trace()` on both devices, and where on their triangles they cross.
+[Traversal.md](offline/Traversal.md#speed) describes the rays.
+
+[] **Moya's own primitives trace slower on the GPU than on the CPU.** A primitive HIP RT does not
+test in hardware is a box whose custom function runs moya's test. In `moya_bench` on the RX 6600,
+the curves trace at 3.19 and 2.06 million rays a second, coherent and incoherent, against 4.71 and
+4.37 at AVX2. The moving grid's incoherent rays trace at 0.22 million, against 8.49 on the CPU,
+though its coherent rays run at 26.49. An incoherent ray at a random time meets the boxes of
+every time segment it crosses, and each box tests its primitive. Profile the custom function and
+count the boxes a ray tests. `moya/bench/Baseline.md` has the figures.
+
+[] **The subsurface room renders slower on the GPU than on the CPU.** `moya_bench`'s subsurface
+room renders at 0.472 million samples a second on the RX 6600, against 0.801 at AVX2, where every
+other room is faster on the GPU. The walk below the statue's surface runs in the surface stage,
+so the stage may wait on its longest walks while most of its threads have finished. Measure the
+stage's time for the paths that walk and for those that do not, and consider a stage of its own
+for the walk.
+
+[] **A session on the GPU builds volumes for a scene with none.** `moya_bench`'s painted room has
+no medium, and on the CPU its volumes take no time. On the GPU they take about 31 milliseconds
+from nothing and after each edit that makes the surfaces again, an eighth of the time to a first
+picture after an instance move. Find what the build makes on the GPU for no volume, and make
+nothing.
+
 [] **A shader input keeps six significant digits.** `material::compile()` writes each input of a
 node to MaterialX through `mx::toValueString()`, whose default precision is six digits, and the
 program reads the value back from that text. An edit in a later digit changes nothing a render

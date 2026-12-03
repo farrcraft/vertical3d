@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/hip/Counted.h>
 #include <moya/libmoya/device/hip/stages/Params.h>
 #include <moya/libmoya/device/hip/stages/Wave.h>
 #include <moya/libmoya/device/hip/Textures.h>
@@ -19,7 +20,9 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -37,8 +40,7 @@ class HipDevice;
 /**
  * The HIP device's work. The hit view and traced rays run the device's kernels over whichever
  * traversal they are given, HIP RT's or the brute-force one. A pass of the integrator runs as
- * stage kernels over waves of paths, through HIP RT's hierarchies. The HIP device counts nothing,
- * so counts() gives nothing.
+ * stage kernels over waves of paths, through HIP RT's hierarchies.
  *
  * A pass runs the film's live pixels in waves, each as many pixels as the wave's paths hold of the
  * pass's samples, row by row. A pixel that takes no more samples has no path, and its records of
@@ -62,6 +64,11 @@ class HipDevice;
  * missed again, and runs steps again, until no path of the wave has missed. Only then is the wave
  * accumulated. A group of paths of which none finished twice running is halved, so that the pages
  * the paths run at once fit in the pool.
+ *
+ * Once counted, each pass runs every stage's twin over the counted traversal, which counts the rays
+ * the stages trace. Each launch is timed, and counts() gives each stage's share of the passes' time
+ * by its name, such as intersect or shade_surface. The shares of traversal and the rest are none,
+ * since a stage's threads are not timed apart.
  **/
 class HipWork final : public Work {
  public:
@@ -91,8 +98,9 @@ class HipWork final : public Work {
     std::optional<Counts> counts() const override;
 
  private:
-    /** The stage kernels' parameters. **/
+    /** The stage kernels' parameters, and their counted twins'. **/
     using Staged = hip::stages::Params<hip::Traversal>;
+    using Counting = hip::stages::Params<hip::Counted>;
 
     /**
      * Makes the wave's memory, the first time a pass of a number of samples runs, and the slots
@@ -116,7 +124,10 @@ class HipWork final : public Work {
      **/
     void sorts(hip::stages::Wave & wave, std::uint32_t materials);
 
-    /** Runs a stage kernel over a number of items, or nothing for none. **/
+    /**
+     * Runs a stage kernel over a number of items, or nothing for none. A counted pass runs its
+     * counted twin, and times it.
+     **/
     template <typename Params>
     void run(const char * kernel, std::uint32_t items, Params & params);
 
@@ -139,7 +150,8 @@ class HipWork final : public Work {
      * Runs steps until no path of the wave is left to intersect, and gives how many paths missed
      * a page of texture in them.
      **/
-    std::uint32_t steps(Staged & stages);
+    template <typename Params>
+    std::uint32_t steps(Params & stages);
 
     /** The index of each of the wave's first paths that is marked missed, in order. **/
     std::vector<std::uint32_t> marked(std::uint32_t paths) const;
@@ -152,7 +164,17 @@ class HipWork final : public Work {
      * @throws std::runtime_error when one path alone never finishes, since its pages do not fit in
      *                            the pool at once
      **/
-    void finish(Staged & stages, std::uint32_t paths);
+    template <typename Params>
+    void finish(Params & stages, std::uint32_t paths);
+
+    /**
+     * Runs a pass in waves over a number of live pixels, with the stages' parameters given, as the
+     * class says.
+     *
+     * @return whether every wave ran
+     **/
+    template <typename Params>
+    bool waves(Params & stages, std::uint32_t pixels, const std::function<bool()> & stop);
 
     HipDevice & device_;
     boost::shared_ptr<Buffer> states_;
@@ -174,6 +196,18 @@ class HipWork final : public Work {
 
     /** The stamp of the textures the pool was made for. **/
     std::uint64_t stamp_ { 0 };
+
+    /**
+     * Whether the passes are counted, the two counts of rays the counted traversal adds to in a
+     * pass, and the rays and seconds counted since count(): each stage's, by its name, and every
+     * pass's.
+     **/
+    bool counting_ { false };
+    boost::shared_ptr<Buffer> rays_;
+    std::uint64_t nearest_ { 0 };
+    std::uint64_t any_ { 0 };
+    std::map<std::string, double> stages_;
+    double passes_ { 0.0 };
 };
 
 };  // namespace v3d::moya::device::gpu

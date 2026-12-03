@@ -179,7 +179,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | done |
 | [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | done |
 | [20](#step-20--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0265 | open |
-| [21](#step-21--speed) | Speed | `moya/bench` | — | open |
+| [21](#step-21--speed) | Speed | `moya/bench` | — | done |
 | [22](#step-22--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -1136,6 +1136,40 @@ CI.md's table of jobs, which shows a dash until then.
   on the CPU.
 
 **Tests:** `BenchTest.cxx`'s short pass runs on the GPU when one is present.
+
+**Done, on 2026-12-03.** The owner chose that a counted render on the GPU counts its rays and
+times each stage, over the GPU's rows giving only their rates.
+
+* **A counted pass on the GPU runs each stage's counted twin.** `Kernels.cxx` defines each stage
+  once, as a template over the traversal, and gives it two entries: the stage, and one ending in
+  `_counted` whose parameters hold `hip::Counted`. That traversal traces through HIP RT as the
+  device's own does, and adds each ray to a count of nearest or of any rays. The threads of a
+  wavefront that trace at once take one atomic add. `HipWork` times each launch of a counted
+  pass, and `counts()` gives the rays and each stage's share of the passes' time, which
+  `integrate::Profile::kernels` carries.
+* **`moya_bench` times the GPU over every scene it times on the CPU**, in tables of its own after
+  the CPU's. They hold the five traversal scenes, the lit, textured, fog and subsurface rooms and
+  the hair lock, the room with outputs, the painted room's edits, and step 15's sorting. A
+  ray rate is of the traces alone on both devices now, with the rays already in the device's
+  memory. The GPU's integrator table gives the shares of intersect, a medium, a surface, the
+  shadow rays and the other stages where the CPU's gives the shares of traversal and the rest.
+* **The figures are in `moya/bench/Baseline.md`**, from a Release build with the HIP back end. The
+  RX 6600 renders the lit room 1.5 times as fast as the CPU's best, the textured room 6 times, the
+  hair lock 2.2 times and the fog room 1.5 times. The subsurface room renders at 0.6 times. It
+  traces coherent triangles 2.5 times as fast, but incoherent triangles, curves and above all
+  moving geometry more slowly, the last at a fortieth of the CPU's rate. An edit gives its first
+  picture in about the time it does on the CPU, since the host's gather holds most of it.
+* **Four findings went to `docs/TODO.md`.** HIP RT misses one or two coherent rays in a thousand
+  that the CPU meets. Moya's own primitives trace slowly through HIP RT's boxes. The subsurface
+  room is slower than on the CPU. The GPU's session builds volumes for a scene with none.
+* **The textured room traces more rays on the GPU**, 4.21 a sample against the CPU's 3.66, since a
+  path that misses a page of texture is generated again and traces its rays again.
+* **The HIP suite runs the short pass** in `hip/BenchTest.cxx`, since that suite is skipped where
+  no GPU opens and moya's suite is not. It holds each scene's GPU rows, and the GPU's rays a sample
+  to the CPU's within a hundredth, but for the textured room's, which must be more. With the tally
+  of any rays dropped from `hip::Counted`, the lit room and the hair lock fell outside it.
+  `Benched.h` runs moya_bench and reads its rows for both suites, and moya's own cases read the
+  CPU's rows by their instruction set.
 
 ### Step 22 — The documents
 

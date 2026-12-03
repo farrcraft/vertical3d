@@ -47,7 +47,9 @@ inside each one, behind four calls beside memory.
 - **The work makes the device's texture access** from a `texture::Textures`: its catalog, in the
   device's memory, and the cache it reads tiles through.
 - **A counted render** asks the work to `count()` the image's pixels, and `counts()` gives the
-  rays traced and the shares of time a device measured.
+  rays traced and the shares of time a device measured. A device that runs a pass as one kernel
+  gives the shares of traversal and the rest on every thread. One that runs a pass as kernels in
+  turn gives each kernel's share.
 - **Each device's parameter types and entry points are its own.** Host code never builds them.
 - **Host work runs on the CPU**, whichever device renders: gathering geometry, building the
   hierarchies and the light tree, and displacing geometry. `host()` gives the `CpuDevice` that
@@ -291,7 +293,14 @@ time. A build without the back end has no library, and a HIP device never opens 
   Its work makes the pool after a wave's paths, so the paths take their share of free memory first.
   `available()` gives the GPU's free memory, which caps the pool, and `upload(to, at, from,
   bytes)` copies into a buffer from a place part way into it.
-- **The HIP device counts nothing.** `count()` does nothing, and `counts()` gives nothing.
+- **A counted pass on the HIP device runs each stage's counted twin**, the kernel whose name ends
+  in `_counted`. Its parameters hold `hip::Counted` in place of `hip::Traversal`, which traces
+  through the same hierarchies and adds each ray to one of two counts in the GPU's memory, one for
+  nearest hits and one for any. The threads of a wavefront that trace at once add their rays in
+  one atomic add. The host times each launch, which returns when the GPU has finished, and
+  `counts()` gives each stage's seconds as a share of the passes' by the stage's name, such as
+  `intersect` or `shade_surface`, in `Counts::kernels`. The shares of traversal, programs and the
+  rest are zero, since a stage's threads are not timed apart.
 - **Each executable that opens a HIP device has the library and code objects beside it**, with
   HIP RT's library and the code objects HIP RT loads from beside itself.
   `v3d_moya_hip_libraries(target)` copies them there on every build.

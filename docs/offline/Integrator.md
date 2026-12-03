@@ -515,6 +515,11 @@ fallback, a render keeps no checkpoint.
   traversal, grid lookups and programs it makes, and the light samples taken in a medium.
   `grids` is reading a volume's grids at a point and bounding them over a cell. `hair` is the
   time a hair's BSDF is made, sampled and evaluated.
+- **On a GPU, a counted render counts the rays and times each stage.** The HIP device runs each
+  stage's counted twin, as [Devices.md](Devices.md#the-hip-device) says. It gives `nearest`
+  and `any`, and `kernels`: each stage's share of the passes' time, by the stage's name. A stage
+  is timed from its launch to its end, and the host's work between launches is in no stage's
+  share, so the shares sum to less than one. The shares of traversal and the rest are zero.
 - **A counted render gives the same picture** as one that is not counted. Reading the counter
   around every ray makes it slower, so its `seconds` is not the render's speed. A benchmark times
   one render and counts another.
@@ -524,6 +529,7 @@ and over scenes of fog, subsurface and hair, as [Traversal.md](Traversal.md#spee
 also times a session over a painted room, the lit room with a material on its walls. It gives each
 build's `lastBuild()` from nothing and after a camera move, an instance move, a material change and
 a light change, and the time from each edit to its first picture. A camera move that makes
-anything again but the film's sampling fails the run. Built with the HIP back end, it times the
-painted room and a mixed room on the GPU, sorted by material and unsorted. The mixed room has 64
-balls on its floor, each of a material of its own, of seven kinds of OpenPBR's lobes.
+anything again but the film's sampling fails the run. Built with the HIP back end, it times each
+of those on the GPU too, and the painted room and a mixed room sorted by material and unsorted.
+The mixed room has 64 balls on its floor, each of a material of its own, of seven kinds of
+OpenPBR's lobes.

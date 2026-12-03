@@ -263,6 +263,7 @@ void Sampling::finish(const std::vector<std::string> & labels) const {
             profile_->tracking = counts->tracking;
             profile_->grids = counts->grids;
             profile_->hair = counts->hair;
+            profile_->kernels = counts->kernels;
         }
     }
     if (trails_ != nullptr) {
