@@ -1102,9 +1102,9 @@ ray met it, over the GPU testing the triangle again with moya's code or listing 
 **Tests:** the jobs build on a pull request. A kernel header that drops `MOYA_KERNEL` from a
 function the device calls fails the job.
 
-**Built, on 2026-12-02, and waiting on its first run in CI.** Each job was run here as the
-workflow runs it. What remains is a run on the pull request, and the times it gives for
-CI.md's table of jobs, which shows a dash until then.
+**Built, on 2026-12-02, and passed on the pull request on 2026-12-03.** Each job was run here as
+the workflow runs it before it ran in CI. What remains is a run with the hip caches warm, whose
+times go in CI.md's table of jobs, which shows a dash until then.
 
 * **hip.yml holds both jobs.** `windows` configures the `ci-hip` preset, which is `ci` with moya
   alone and the back end on, and builds it. `linux` runs `scripts/portable/build.sh`'s new `hip`
@@ -1121,6 +1121,11 @@ CI.md's table of jobs, which shows a dash until then.
   always asked `rocm-sdk` for the root, but the Windows step took `_rocm_sdk_devel` by name from
   pip's install, which the copy here had unpacked long before. The Windows step now asks
   `rocm-sdk` too, and Dependencies.md says to run it.
+* **Both jobs passed on the pull request, with their caches cold.** Each suite skipped with "no
+  ROCm-capable device is detected", and moya rendered on the CPU. Windows restored 112 of its 114
+  packages from ctest's entry and built HIP RT and OIDN's HIP device, in 48 of its 71 minutes.
+  Linux found no entry from the clang job, built every package, and took 75 minutes. Each saved
+  its own entry, so the next run is the first with them warm.
 * **The manifest's `hip` feature installs through vcpkg** for the first time. Every build before
   borrowed another's packages and installed HIP RT and OIDN into a root of their own.
 * **Linux found two faults that MSVC does not show.** ROCm 10.2's headers deprecate
