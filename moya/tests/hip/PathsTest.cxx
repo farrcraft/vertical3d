@@ -7,7 +7,7 @@
 #include <moya/tests/hip/Rendered.h>
 
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/scene/Value.h>
@@ -97,7 +97,7 @@ float apart(const film::Snapshot & picture, const film::Snapshot & reference) {
 // mean within kAllowed standard errors
 BOOST_AUTO_TEST_CASE(moya_hip_paths_every_scene_renders_as_on_the_cpu_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     for (const char * name : kScenes) {
         BOOST_TEST_CONTEXT(name) {
             const film::Snapshot picture = rendered(*gpu, name);
@@ -114,7 +114,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_every_scene_renders_as_on_the_cpu_test) {
 // a render on the GPU gives the same bytes on every run, though its paths finish in any order
 BOOST_AUTO_TEST_CASE(moya_hip_paths_a_picture_is_the_same_on_every_run_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     for (const char * name : { "paths-room", "reference-glass", "volumes-smoke", "volumes-skin", "materials-surfaces" }) {
         BOOST_TEST_CONTEXT(name) {
             const film::Snapshot first = rendered(*gpu, name);
@@ -130,7 +130,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_a_picture_is_the_same_on_every_run_test) {
 // generates paths again after they miss a page
 BOOST_AUTO_TEST_CASE(moya_hip_paths_sorting_by_material_leaves_the_picture_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     for (const char * name : { "materials-lobes", "materials-surfaces", "volumes-glass" }) {
         BOOST_TEST_CONTEXT(name) {
             gpu->sorting(false);
@@ -147,7 +147,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_sorting_by_material_leaves_the_picture_test)
 // all gives. Paths that miss a page are generated again once it is loaded
 BOOST_AUTO_TEST_CASE(moya_hip_paths_a_small_pool_renders_as_one_that_holds_every_page_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     const film::Snapshot held = rendered(*gpu, "textured-floor");
     const film::Snapshot small = rendered(*gpu, "textured-floor", option("textureMemory", scene::Value::integer(kSmallPool)));
     BOOST_TEST(small.values == held.values);
@@ -158,7 +158,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_a_small_pool_renders_as_one_that_holds_every
 // with that reason. A path of materials-surfaces reads all four of blocks.png's pages
 BOOST_AUTO_TEST_CASE(moya_hip_paths_a_sample_whose_pages_do_not_fit_is_refused_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     BOOST_CHECK_EXCEPTION(std::ignore = rendered(*gpu, "materials-surfaces", option("textureMemory", scene::Value::integer(kSmallPool))), std::runtime_error,
         [](const std::runtime_error & refused) { return std::string(refused.what()).find("pages of texture") != std::string::npos; });
 }

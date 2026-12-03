@@ -7,7 +7,7 @@
 #include <moya/tests/hip/Rendered.h>
 
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/DeepSample.h>
@@ -167,7 +167,7 @@ void adaptive(scene::Scene & scene) {
 // samples flatten to its beauty, as the CPU's do
 BOOST_AUTO_TEST_CASE(moya_hip_records_every_compositing_scene_renders_as_on_the_cpu_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     for (const char * name : kScenes) {
         BOOST_TEST_CONTEXT(name) {
             const film::Snapshot picture = rendered(*gpu, name);
@@ -189,7 +189,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_records_every_compositing_scene_renders_as_on_the_
 // sample and manifest, though its paths finish in any order
 BOOST_AUTO_TEST_CASE(moya_hip_records_a_picture_is_the_same_on_every_run_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     for (const char * name : kScenes) {
         BOOST_TEST_CONTEXT(name) {
             const film::Snapshot first = rendered(*gpu, name);
@@ -206,7 +206,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_records_a_picture_is_the_same_on_every_run_test) {
 // sample gathers before the bounce the path goes on by
 BOOST_AUTO_TEST_CASE(moya_hip_records_a_trail_holds_the_cpus_events_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     integrate::Trails got;
     integrate::Trails want;
     std::ignore = rendered(*gpu, "compositing-lpe", {}, &got);
@@ -222,7 +222,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_records_a_trail_holds_the_cpus_events_test) {
 // from the pass they stop, so its layers match the CPU's
 BOOST_AUTO_TEST_CASE(moya_hip_records_an_adaptive_render_stops_the_same_pixels_on_every_run_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     const film::Snapshot first = rendered(*gpu, "compositing-crypto", adaptive);
     const film::Snapshot second = rendered(*gpu, "compositing-crypto", adaptive);
     const film::Snapshot reference = rendered(host, "compositing-crypto", adaptive);

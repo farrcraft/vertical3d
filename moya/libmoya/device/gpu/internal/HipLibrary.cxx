@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/device/internal/HipLibrary.h>
+#include <moya/libmoya/device/gpu/internal/HipLibrary.h>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -29,7 +29,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::moya::device::internal {
+namespace v3d::moya::device::gpu::internal {
 
 namespace {
 
@@ -107,4 +107,4 @@ std::string HipLibrary::path() {
     return file().string();
 }
 
-};  // namespace v3d::moya::device::internal
+};  // namespace v3d::moya::device::gpu::internal

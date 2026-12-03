@@ -188,7 +188,7 @@ Background: [ADR-0225](../adr/offline/0225-offline-textures-are-tiled-exr-cached
 ## Textures on a GPU
 
 A GPU holds the pages its lookups read in a pool in device memory, and filters them with moya's
-own code, so its texels are the CPU's. `device::HipTextures` holds the HIP device's pool, and
+own code, so its texels are the CPU's. `device::gpu::HipTextures` holds the HIP device's pool, and
 `device::hip::Textures` is the access its kernels read through.
 
 - **The pool holds pages, not the files' tiles.** A page is 64 texels square, counted from its

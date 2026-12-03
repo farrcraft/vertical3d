@@ -6,14 +6,14 @@
 #pragma once
 
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/internal/HipLibrary.h>
+#include <moya/libmoya/device/gpu/internal/HipLibrary.h>
 
 #include <cstddef>
 #include <utility>
 
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::moya::device::internal {
+namespace v3d::moya::device::gpu::internal {
 
 /**
  * Memory on a GPU, as the HIP device's buffer. It holds the HIP library, which gives the memory
@@ -47,4 +47,4 @@ class HipBuffer final : public Buffer {
     std::size_t bytes_;
 };
 
-};  // namespace v3d::moya::device::internal
+};  // namespace v3d::moya::device::gpu::internal

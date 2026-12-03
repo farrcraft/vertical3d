@@ -4,7 +4,7 @@
  */
 
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 
 #include <boost/test/unit_test.hpp>
 

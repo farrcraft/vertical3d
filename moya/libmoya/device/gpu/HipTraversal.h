@@ -23,11 +23,11 @@ namespace v3d::moya::geometry {
 struct Prototypes;
 };  // namespace v3d::moya::geometry
 
-namespace v3d::moya::device::internal {
+namespace v3d::moya::device::gpu::internal {
 struct HipLayout;
-};  // namespace v3d::moya::device::internal
+};  // namespace v3d::moya::device::gpu::internal
 
-namespace v3d::moya::device {
+namespace v3d::moya::device::gpu {
 
 class HipDevice;
 
@@ -91,4 +91,4 @@ class HipTraversal final : public Traversal {
     boost::shared_ptr<Buffer> slots_;
 };
 
-};  // namespace v3d::moya::device
+};  // namespace v3d::moya::device::gpu

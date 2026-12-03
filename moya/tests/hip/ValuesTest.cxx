@@ -6,7 +6,7 @@
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/device/hip/Gpu.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
@@ -114,7 +114,7 @@ std::vector<Inputs> cases() {
 BOOST_AUTO_TEST_CASE(moya_hip_values_agree_with_the_cpu) {
     const std::vector<Inputs> inputs = cases();
     device::CpuDevice host(1);
-    const boost::shared_ptr<device::HipDevice> gpu = opened(host);
+    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     BOOST_TEST_MESSAGE(gpu->name());
     const boost::shared_ptr<const device::hip::Code> code = gpu->load(codeObjects(V3D_MOYA_HIP_VALUES)).value();
 

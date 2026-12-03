@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/device/HipWork.h>
+#include <moya/libmoya/device/gpu/HipWork.h>
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
@@ -11,9 +11,9 @@
 #include <moya/libmoya/device/hip/stages/Wave.h>
 #include <moya/libmoya/device/hip/Textures.h>
 #include <moya/libmoya/device/hip/Traversal.h>
-#include <moya/libmoya/device/HipDevice.h>
-#include <moya/libmoya/device/HipTextures.h>
-#include <moya/libmoya/device/HipTraversal.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipTextures.h>
+#include <moya/libmoya/device/gpu/HipTraversal.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/kernel/Array.h>
@@ -40,7 +40,7 @@
 
 #include <glm/vec2.hpp>
 
-namespace v3d::moya::device {
+namespace v3d::moya::device::gpu {
 
 namespace {
 
@@ -361,4 +361,4 @@ std::optional<Work::Counts> HipWork::counts() const {
     return std::nullopt;
 }
 
-};  // namespace v3d::moya::device
+};  // namespace v3d::moya::device::gpu

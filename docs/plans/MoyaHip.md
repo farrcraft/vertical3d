@@ -752,7 +752,7 @@ A render session passes it at each version after the first.
 agrees exactly. A scene whose textures exceed the limit renders as the record says.
 
 **Done, on 2026-12-01.** `device::hip::Textures` is the HIP device's access, and
-`device::HipTextures` holds its pool, as Textures.md now says.
+`device::gpu::HipTextures` holds its pool, as Textures.md now says.
 
 * **The pool holds pages of 64 texels square**, not the files' tiles, so every texture is paged
   alike whatever its file's tiling. The host fills a page through `texture::Cache::fetch()`.

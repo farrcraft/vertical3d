@@ -3,14 +3,14 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/device/internal/HipLayouts.h>
+#include <moya/libmoya/device/gpu/internal/HipLayouts.h>
 
 #include <moya/libmoya/accel/Box.h>
 #include <moya/libmoya/accel/Sweep.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Slot.h>
 #include <moya/libmoya/device/hip/Traversal.h>
-#include <moya/libmoya/device/internal/HipLayout.h>
+#include <moya/libmoya/device/gpu/internal/HipLayout.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
@@ -39,7 +39,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::device::internal {
+namespace v3d::moya::device::gpu::internal {
 
 HipLayout HipLayouts::layout(const geometry::Prototypes & prototypes, const glm::vec3 * points, const HipLayout * earlier, std::span<const std::uint32_t> rebuilt) {
     HipLayouts layouts(prototypes, points, earlier, rebuilt);
@@ -292,4 +292,4 @@ std::uint32_t HipLayouts::keptScene(std::pair<std::uint32_t, std::uint32_t> key,
     return found->second;
 }
 
-};  // namespace v3d::moya::device::internal
+};  // namespace v3d::moya::device::gpu::internal

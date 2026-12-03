@@ -19,7 +19,7 @@ namespace v3d::moya::texture {
 class Textures;
 };  // namespace v3d::moya::texture
 
-namespace v3d::moya::device {
+namespace v3d::moya::device::gpu {
 
 class HipDevice;
 
@@ -103,4 +103,4 @@ class HipTextures final {
     boost::shared_ptr<Buffer> readBuffer_;
 };
 
-};  // namespace v3d::moya::device
+};  // namespace v3d::moya::device::gpu

@@ -6,7 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
-#include <moya/libmoya/device/internal/HipLayout.h>
+#include <moya/libmoya/device/gpu/internal/HipLayout.h>
 
 #include <cstdint>
 #include <map>
@@ -32,7 +32,7 @@ namespace v3d::moya::kernel::geometry {
 struct Key;
 };  // namespace v3d::moya::kernel::geometry
 
-namespace v3d::moya::device::internal {
+namespace v3d::moya::device::gpu::internal {
 
 /** Builds the HipLayout of one scene's prototypes, as HipLayout says. **/
 class HipLayouts final {
@@ -119,4 +119,4 @@ class HipLayouts final {
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> scenes_;
 };
 
-};  // namespace v3d::moya::device::internal
+};  // namespace v3d::moya::device::gpu::internal

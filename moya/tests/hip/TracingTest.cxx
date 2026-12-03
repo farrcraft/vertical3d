@@ -8,8 +8,8 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/HipDevice.h>
-#include <moya/libmoya/device/HipTraversal.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipTraversal.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Instance.h>
@@ -106,7 +106,7 @@ class Kept {
         } else {
             tracing_.emplace(*gpu_, assembler_.prototypes(), assembler_.assembly());
         }
-        const auto & traversal = dynamic_cast<const device::HipTraversal &>(tracing_->traversal());
+        const auto & traversal = dynamic_cast<const device::gpu::HipTraversal &>(tracing_->traversal());
         return Built { .geometries = traversal.builtGeometries(), .scenes = traversal.builtScenes() };
     }
 
@@ -132,7 +132,7 @@ class Kept {
 
  private:
     CpuDevice host_ { 0 };
-    boost::shared_ptr<device::HipDevice> gpu_;
+    boost::shared_ptr<device::gpu::HipDevice> gpu_;
     const v3d::moya::colour::Config config_;
     accel::Assembler assembler_;
     std::optional<view::Tracing> tracing_;
@@ -488,7 +488,7 @@ geometry::Prototypes stacked() {
 Refused refused(const geometry::Prototypes & prototypes, const std::vector<kernel::geometry::Ray> & rays, bool all) {
     CpuDevice host(1);
     const auto gpu = opened(host);
-    const device::HipTraversal traversal(*gpu, prototypes);
+    const device::gpu::HipTraversal traversal(*gpu, prototypes);
     const auto code = gpu->load(codeObjects(V3D_MOYA_HIP_FILTERED)).value();
     const std::vector<std::uint32_t> zeros(rays.size(), 0U);
     const auto input = device::uploaded(*gpu, rays);

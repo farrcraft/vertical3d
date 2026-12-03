@@ -8,7 +8,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 
 #include <expected>
 #include <optional>
@@ -43,7 +43,7 @@ Device & Devices::chosen(Kind kind) {
         return cpu_;
     }
     if (!gpu_) {
-        gpu_ = library_ ? HipDevice::open(cpu_, *library_) : HipDevice::open(cpu_);
+        gpu_ = library_ ? gpu::HipDevice::open(cpu_, *library_) : gpu::HipDevice::open(cpu_);
     }
     if (*gpu_) {
         return ***gpu_;

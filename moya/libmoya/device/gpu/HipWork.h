@@ -11,7 +11,7 @@
 #include <moya/libmoya/device/hip/stages/Wave.h>
 #include <moya/libmoya/device/hip/Textures.h>
 #include <moya/libmoya/device/hip/Traversal.h>
-#include <moya/libmoya/device/HipTextures.h>
+#include <moya/libmoya/device/gpu/HipTextures.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
 
@@ -30,7 +30,7 @@ namespace v3d::moya::texture {
 class Textures;
 };  // namespace v3d::moya::texture
 
-namespace v3d::moya::device {
+namespace v3d::moya::device::gpu {
 
 class HipDevice;
 
@@ -176,4 +176,4 @@ class HipWork final : public Work {
     std::uint64_t stamp_ { 0 };
 };
 
-};  // namespace v3d::moya::device
+};  // namespace v3d::moya::device::gpu

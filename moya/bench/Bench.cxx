@@ -35,7 +35,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuLibrary.h>
 #ifdef V3D_MOYA_BENCH_HIP
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 #endif
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Geometry.h>
@@ -463,12 +463,12 @@ void interactive(const std::function<boost::shared_ptr<scene::Scene>()> & make, 
 void sorting(const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples, std::uint32_t repeats) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     device::CpuDevice host;
-    const std::expected<boost::shared_ptr<device::HipDevice>, v3d::type::Failure> opened = device::HipDevice::open(host);
+    const std::expected<boost::shared_ptr<device::gpu::HipDevice>, v3d::type::Failure> opened = device::gpu::HipDevice::open(host);
     if (!opened) {
         std::cout << "No GPU is timed: " << opened.error().describe() << "\n";
         return;
     }
-    device::HipDevice & gpu = **opened;
+    device::gpu::HipDevice & gpu = **opened;
     const double taken = static_cast<double>(side) * side * samples;
     const auto fastest = [&](bool sorted) {
         gpu.sorting(sorted);

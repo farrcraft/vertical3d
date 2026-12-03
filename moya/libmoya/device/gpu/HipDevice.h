@@ -25,13 +25,15 @@
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 
-namespace v3d::moya::device::internal {
-class HipLibrary;
-};  // namespace v3d::moya::device::internal
-
 namespace v3d::moya::device {
-
 class CpuDevice;
+};  // namespace v3d::moya::device
+
+namespace v3d::moya::device::gpu::internal {
+class HipLibrary;
+};  // namespace v3d::moya::device::gpu::internal
+
+namespace v3d::moya::device::gpu {
 
 /**
  * An AMD GPU as a device, through HIP. Its memory is the GPU's, which the host cannot read
@@ -199,4 +201,4 @@ class HipDevice final : public Device {
     bool sorting_ { true };
 };
 
-};  // namespace v3d::moya::device
+};  // namespace v3d::moya::device::gpu

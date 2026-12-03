@@ -4,23 +4,23 @@
  */
 
 #include <moya/libmoya/device/Earlier.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/HipTraversal.h>
-#include <moya/libmoya/device/HipWork.h>
+#include <moya/libmoya/device/gpu/HipTraversal.h>
+#include <moya/libmoya/device/gpu/HipWork.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/device/hip/Gpu.h>
 #include <moya/libmoya/device/hip/Hierarchies.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Region.h>
-#include <moya/libmoya/device/internal/HipBuffer.h>
-#include <moya/libmoya/device/internal/HipLibrary.h>
+#include <moya/libmoya/device/gpu/internal/HipBuffer.h>
+#include <moya/libmoya/device/gpu/internal/HipLibrary.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/World.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
@@ -41,7 +41,7 @@
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 
-namespace v3d::moya::device {
+namespace v3d::moya::device::gpu {
 
 namespace {
 
@@ -196,4 +196,4 @@ bool HipDevice::run(const hip::Code & code, const char * kernel, glm::uvec2 size
     return true;
 }
 
-};  // namespace v3d::moya::device
+};  // namespace v3d::moya::device::gpu

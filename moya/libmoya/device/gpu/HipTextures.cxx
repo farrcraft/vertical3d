@@ -3,11 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/device/HipTextures.h>
+#include <moya/libmoya/device/gpu/HipTextures.h>
 
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/device/hip/Textures.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/texture/Cache.h>
@@ -22,7 +22,7 @@
 
 #include <glm/vec4.hpp>
 
-namespace v3d::moya::device {
+namespace v3d::moya::device::gpu {
 
 namespace {
 
@@ -146,4 +146,4 @@ void HipTextures::fill(const Place & place, std::uint32_t slot) {
     device_.upload(*poolBuffer_, slot * kPageBytes, texels.data(), kPageBytes);
 }
 
-};  // namespace v3d::moya::device
+};  // namespace v3d::moya::device::gpu

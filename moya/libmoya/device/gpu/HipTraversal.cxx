@@ -3,16 +3,16 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/device/HipTraversal.h>
+#include <moya/libmoya/device/gpu/HipTraversal.h>
 
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Slot.h>
 #include <moya/libmoya/device/hip/Traversal.h>
-#include <moya/libmoya/device/HipDevice.h>
-#include <moya/libmoya/device/internal/HipLayout.h>
-#include <moya/libmoya/device/internal/HipLayouts.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
+#include <moya/libmoya/device/gpu/internal/HipLayout.h>
+#include <moya/libmoya/device/gpu/internal/HipLayouts.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
 
@@ -20,7 +20,7 @@
 #include <memory>
 #include <span>
 
-namespace v3d::moya::device {
+namespace v3d::moya::device::gpu {
 
 HipTraversal::HipTraversal(HipDevice & device, const geometry::Prototypes & prototypes) : HipTraversal(device, prototypes, nullptr, {}) {
 }
@@ -66,4 +66,4 @@ std::uint32_t HipTraversal::builtScenes() const {
     return hierarchies_ ? hierarchies_->builtScenes() : 0U;
 }
 
-};  // namespace v3d::moya::device
+};  // namespace v3d::moya::device::gpu

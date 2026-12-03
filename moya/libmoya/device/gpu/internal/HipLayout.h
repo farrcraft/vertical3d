@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace v3d::moya::device::internal {
+namespace v3d::moya::device::gpu::internal {
 
 /**
  * What HIP RT's hierarchies of a scene's prototypes are built from, and the slots a hit's chain is
@@ -56,4 +56,4 @@ struct HipLayout {
     float close { 0.0F };
 };
 
-};  // namespace v3d::moya::device::internal
+};  // namespace v3d::moya::device::gpu::internal

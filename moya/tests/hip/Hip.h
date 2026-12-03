@@ -6,7 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 
 #include <string>
 #include <vector>
@@ -26,7 +26,7 @@ inline constexpr int kSkipped = 77;
 std::string unavailable();
 
 /** A HIP device, with host work on the given CPU. Throws with the reason when none opens. **/
-boost::shared_ptr<v3d::moya::device::HipDevice> opened(v3d::moya::device::CpuDevice & host);
+boost::shared_ptr<v3d::moya::device::gpu::HipDevice> opened(v3d::moya::device::CpuDevice & host);
 
 /** The code objects a build compiled from one source, one for each GPU target, by their paths. **/
 std::vector<std::string> codeObjects(const std::string & joined);

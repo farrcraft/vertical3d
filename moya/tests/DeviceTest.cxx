@@ -10,7 +10,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/geometry/Geometry.h>
@@ -354,7 +354,7 @@ BOOST_AUTO_TEST_CASE(moya_device_the_cpu_integrates_only_through_the_hierarchy_t
 BOOST_AUTO_TEST_CASE(moya_device_a_hip_device_without_its_library_says_why_test) {
     CpuDevice cpu;
     const boost::filesystem::path missing = boost::filesystem::path("no such directory") / "moya_hip.dll";
-    const auto device = v3d::moya::device::HipDevice::open(cpu, missing);
+    const auto device = v3d::moya::device::gpu::HipDevice::open(cpu, missing);
     BOOST_REQUIRE(!device.has_value());
     BOOST_TEST(device.error().reason.find(missing.string()) != std::string::npos, device.error().reason);
 }

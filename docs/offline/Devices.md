@@ -3,6 +3,7 @@
 This page is for anyone changing how moya holds memory or runs kernel code. A device
 is a processor moya renders on: the CPU, or an AMD GPU through HIP.
 The device layer is host code, in `moya/libmoya/device/` and the namespace `v3d::moya::device`.
+The GPU's host classes are in `device/gpu/` and `v3d::moya::device::gpu`.
 [Kernel.md](Kernel.md) covers the kernel code a device runs.
 
 ## Memory
@@ -220,9 +221,9 @@ Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahea
 
 ## The HIP device
 
-`HipDevice` is libmoya's, and is built whether or not the back end is. It holds no HIP type. Every
-call into HIP is made by the HIP library, `moya_hip`, which libmoya loads at run time. A build
-without the back end has no library, and a HIP device never opens there.
+`gpu::HipDevice` is libmoya's, and is built whether or not the back end is. It holds no HIP
+type. Every call into HIP is made by the HIP library, `moya_hip`, which libmoya loads at run
+time. A build without the back end has no library, and a HIP device never opens there.
 
 - **`HipDevice::open(host)` opens the device on the first GPU**, or gives why it cannot. The
   library may not load from the running executable's directory, or its table may be missing or

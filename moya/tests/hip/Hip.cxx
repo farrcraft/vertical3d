@@ -7,7 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 
 #include <cstddef>
 #include <expected>
@@ -21,12 +21,12 @@ namespace v3d::moya::tracing::hip {
 
 std::string unavailable() {
     v3d::moya::device::CpuDevice host(1);
-    const auto device = v3d::moya::device::HipDevice::open(host);
+    const auto device = v3d::moya::device::gpu::HipDevice::open(host);
     return device ? std::string() : device.error().reason;
 }
 
-boost::shared_ptr<v3d::moya::device::HipDevice> opened(v3d::moya::device::CpuDevice & host) {
-    auto device = v3d::moya::device::HipDevice::open(host);
+boost::shared_ptr<v3d::moya::device::gpu::HipDevice> opened(v3d::moya::device::CpuDevice & host) {
+    auto device = v3d::moya::device::gpu::HipDevice::open(host);
     if (!device) {
         throw std::runtime_error(device.error().reason);
     }

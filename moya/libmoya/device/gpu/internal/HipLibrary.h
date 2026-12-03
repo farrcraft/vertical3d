@@ -15,7 +15,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::moya::device::internal {
+namespace v3d::moya::device::gpu::internal {
 
 /**
  * The HIP library, loaded with the GPU it started for as long as this object lives. Memory and
@@ -56,4 +56,4 @@ class HipLibrary final {
     std::unique_ptr<hip::Gpu> gpu_;
 };
 
-};  // namespace v3d::moya::device::internal
+};  // namespace v3d::moya::device::gpu::internal

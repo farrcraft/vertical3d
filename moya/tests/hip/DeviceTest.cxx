@@ -6,7 +6,7 @@
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/device/hip/Gpu.h>
 #include <moya/libmoya/geometry/Geometry.h>
@@ -37,7 +37,7 @@ namespace v3d::moya::tracing::hip {
 namespace {
 
 using device::CpuDevice;
-using device::HipDevice;
+using device::gpu::HipDevice;
 
 /** The kernels these cases launch, loaded onto the device. **/
 boost::shared_ptr<const device::hip::Code> launches(HipDevice & gpu) {

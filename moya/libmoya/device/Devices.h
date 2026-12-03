@@ -8,7 +8,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
-#include <moya/libmoya/device/HipDevice.h>
+#include <moya/libmoya/device/gpu/HipDevice.h>
 
 #include <cstdint>
 #include <expected>
@@ -67,7 +67,7 @@ class Devices final {
     // the CPU outlives the GPU, which runs its host work through it
     CpuDevice cpu_;
     std::optional<boost::filesystem::path> library_;
-    std::optional<std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure>> gpu_;
+    std::optional<std::expected<boost::shared_ptr<gpu::HipDevice>, v3d::type::Failure>> gpu_;
 };
 
 };  // namespace v3d::moya::device
