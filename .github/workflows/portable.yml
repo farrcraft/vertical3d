@@ -43,7 +43,7 @@ jobs:
   # path, since an entry restores only to the path it was saved from.
   packages:
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     # actions: write lets a save delete the cache entries it replaced
     permissions:
