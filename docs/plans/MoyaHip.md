@@ -1116,6 +1116,11 @@ CI.md's table of jobs, which shows a dash until then.
   10. Each job's vcpkg packages are cached under the prefix `vcpkg-hip-`. A job with no entry of
   its own starts from ctest's or the clang job's, so its first run builds only HIP RT and OIDN's
   HIP device.
+* **The first run's Windows job found no clang in a fresh install.** The devel wheel holds its
+  files packed, and `rocm-sdk path --root` unpacks them the first time it runs. The Linux stage
+  always asked `rocm-sdk` for the root, but the Windows step took `_rocm_sdk_devel` by name from
+  pip's install, which the copy here had unpacked long before. The Windows step now asks
+  `rocm-sdk` too, and Dependencies.md says to run it.
 * **The manifest's `hip` feature installs through vcpkg** for the first time. Every build before
   borrowed another's packages and installed HIP RT and OIDN into a root of their own.
 * **Linux found two faults that MSVC does not show.** ROCm 10.2's headers deprecate

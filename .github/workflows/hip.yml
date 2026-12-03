@@ -81,7 +81,9 @@ jobs:
           "toolset=$toolset" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       # The wheels install into a virtual environment, and the ROCm is a directory within it. The
-      # build finds it through HIP_PATH.
+      # devel wheel holds its files packed, and rocm-sdk unpacks them the first time it is asked
+      # for the root, so the root comes from rocm-sdk and never from the directory's name alone.
+      # The build finds it through HIP_PATH.
       - name: Install ROCm
         shell: pwsh
         run: |
@@ -90,7 +92,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "python could not make a virtual environment" }
           & "$venv\Scripts\pip.exe" install --no-cache-dir --disable-pip-version-check --index-url $env:ROCM_INDEX "rocm[devel]==$env:ROCM_VERSION"
           if ($LASTEXITCODE -ne 0) { throw "pip could not install ROCm $env:ROCM_VERSION" }
-          $rocm = "$venv\Lib\site-packages\_rocm_sdk_devel"
+          $rocm = (& "$venv\Scripts\rocm-sdk.exe" path --root | Select-Object -Last 1).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $rocm) { throw "rocm-sdk could not name the ROCm's root" }
           if (-not (Test-Path "$rocm\lib\llvm\bin\clang++.exe")) { throw "ROCm's clang is not under $rocm - the wheels' layout has changed" }
           "HIP_PATH=$rocm" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 

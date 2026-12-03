@@ -252,15 +252,19 @@ rights:
 ```
 python -m venv rocm
 rocm\Scripts\pip install --index-url https://stable.repo.amd.com/rocm/whl-next/ "rocm[devel]==10.2.0"
+rocm\Scripts\rocm-sdk path --root
 ```
 
-The ROCm is the directory `rocm\Lib\site-packages\_rocm_sdk_devel`. It may be copied out of the
-environment and used without Python. Its clang is under `lib\llvm\bin`, and its HIP runtime,
+The last command names the ROCm, the directory `rocm\Lib\site-packages\_rocm_sdk_devel`. The
+devel wheel holds its files packed, and that command unpacks them the first time it runs, so the
+directory is empty of the compiler until it has. It may then be copied out of the environment and
+used without Python. Its clang is under `lib\llvm\bin`, and its HIP runtime,
 `amdhip64_7.dll`, under `bin`. Configure with `-DV3D_HIP_PATH=<that directory>`, or set
 `HIP_PATH` to it. The HIP SDK's installer sets `HIP_PATH` to its own directory, which the
 configure refuses.
 
-On Linux the same wheels install with `pip`, and `rocm-sdk path --root` names the ROCm.
+On Linux the same wheels install with `pip`, and `rocm-sdk path --root` names and unpacks the
+ROCm in the same way.
 [hip.yml](../../.github/workflows/hip.yml) installs them on each run, at the version its
 `ROCM_VERSION` names, which is moved with the version above.
 
