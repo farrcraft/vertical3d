@@ -156,9 +156,10 @@ CUDA through the driver API by default.
 | ADR | Decides | Step |
 |---|---|---|
 | 0274 | How the CUDA back end is built, found and loaded, and where OptiX's headers come from | [2](#step-2--the-record-the-build-and-the-library) |
-| 0275 | What the two GPU back ends share, and which GPU a render asking for one opens | [3](#step-3--the-record-what-the-gpu-back-ends-share) |
-| 0276 | How moya's scene becomes OptiX's acceleration structures, with motion and cut-out surfaces | [4](#step-4--the-record-the-scene-in-optix) |
-| 0277 | How the stages run in an OptiX pipeline, and how paths are sorted there | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) |
+| 0275 | What the two GPU back ends share | [3](#step-3--the-record-what-the-gpu-back-ends-share) |
+| 0276 | Which GPU a render asking for one opens | [3](#step-3--the-record-what-the-gpu-back-ends-share) |
+| 0277 | How moya's scene becomes OptiX's acceleration structures, with motion and cut-out surfaces | [4](#step-4--the-record-the-scene-in-optix) |
+| 0278 | How the stages run in an OptiX pipeline, and how paths are sorted there | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) |
 
 Each record step researches how production renderers make the choice, and the owner chooses
 among the options before the record is drafted. A record that a later step shows is not needed is
@@ -172,17 +173,17 @@ listed as a number with no record, as the ADR index requires.
 |---|---|---|---|---|
 | [1](#step-1--the-toolchain-and-a-gpu-to-run-on) | The toolchain, and a GPU to run on | this plan | — | compiles here; no GPU chosen |
 | [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0274** | done |
-| [3](#step-3--the-record-what-the-gpu-back-ends-share) | The record: what the GPU back ends share | `docs/adr` | **0275** | open |
-| [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0276** | open |
-| [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0277** | open |
+| [3](#step-3--the-record-what-the-gpu-back-ends-share) | The record: what the GPU back ends share | `docs/adr` | **0275**, **0276** | done |
+| [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0277** | open |
+| [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0278** | open |
 | [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | open |
 | [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | open |
 | [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | open |
-| [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0276 | open |
+| [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277 | open |
 | [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | open |
-| [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0277 | open |
-| [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0277 | open |
-| [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0275 | open |
+| [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0278 | open |
+| [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0278 | open |
+| [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | open |
 | [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | open |
 | [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
 | [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | open |
@@ -444,6 +445,26 @@ back end supplies what differs, and which GPU opens when a render asks for one.
 * What `Denoising::Kind` gains for OIDN's CUDA device.
 * How the `_counted` twin of each stage is kept for a second back end.
 
+**Decided, on 2026-12-03**, as
+[ADR-0275](../adr/offline/0275-offline-gpu-back-ends-share-one-layer.md) and
+[ADR-0276](../adr/offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md), two
+records because they are two decisions:
+
+* **One GPU layer, with each back end beneath it.** The schedule, the wave's arrays, the slots,
+  the pool of pages and the loop of waves are named for a GPU. A back end gives a table of memory,
+  copies, code, launches and its traversal's builds, and kernel code a small header for its
+  atomics and entry qualifiers. Cycles derives its OptiX device from its CUDA device, but within
+  one vendor's API. Deriving across vendors would put HIP's types in CUDA's classes, and copies
+  would drift apart.
+* **The entries come from one list of stages**, each with its `_counted` twin, that each back
+  end instantiates over its own traversal.
+* **`Denoising::Kind` gains `Cuda`.**
+* **A scene, `--device` and the editor keep `cpu` and `gpu`.** The back end and GPU are chosen
+  on the machine, by moya.exe's `--gpu` or the environment variable `MOYA_GPU`, as
+  `cuda`, `hip` or either with `:index`. With no choice made, CUDA and then HIP are tried, and
+  a chosen GPU that does not open renders on the CPU with the reason. Cycles, Arnold, RenderMan
+  XPU and Karma XPU each keep the scene to CPU or GPU and choose the GPU on the machine.
+
 ### Step 4 — The record: the scene in OptiX
 
 **The question.** How moya's prototypes, instances and motion become OptiX's acceleration
@@ -570,8 +591,9 @@ the same with and without the sort.
 ### Step 13 — The session, and choosing the GPU
 
 * **A render session runs on the CUDA device**, taking edits between passes.
-* **moya.exe, RIB's options and the editor's render settings** name the GPU as step 3 chooses.
-  A GPU that does not open renders on the CPU, and the log and the editor's status say why.
+* **moya.exe's `--gpu` and `MOYA_GPU` choose the GPU**, as ADR-0276 says, while RIB's options
+  and the editor's render settings keep `cpu` and `gpu`. A GPU that does not open renders on the
+  CPU, and the log and the editor's status say why.
 * **A build with both back ends** copies both libraries beside each executable that renders.
 
 **Tests:** the HIP suite's session and choosing cases, run on the CUDA device, and a choice that

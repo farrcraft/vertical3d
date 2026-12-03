@@ -170,6 +170,7 @@ reported, so the table lists only tags in use.
 | [0229](offline/0229-offline-stages-take-their-texture-access-as-a-type.md) | Offline: stages take their texture access as a type |
 | [0260](project/0260-code-a-public-header-never-includes-an-internal-one.md) | Code: a public header never includes an internal one |
 | [0261](project/0261-code-expected-failures-are-values-bugs-throw.md) | Code: expected failures are values, bugs throw |
+| [0275](offline/0275-offline-gpu-back-ends-share-one-layer.md) | Offline: GPU back ends share one layer |
 
 ### colour
 
@@ -270,6 +271,7 @@ reported, so the table lists only tags in use.
 | [0216](offline/0216-offline-a-checkpoint-is-an-exr-of-the-films-sums.md) | Offline: a checkpoint is an EXR of the film's sums |
 | [0218](editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md) | Editor: shared geometry is a record mesh items refer to |
 | [0225](offline/0225-offline-textures-are-tiled-exr-cached-by-tile.md) | Offline: textures are tiled EXR, cached by tile |
+| [0276](offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md) | Offline: a scene asks for a GPU, the machine picks which |
 
 ### frames
 
@@ -480,6 +482,8 @@ reported, so the table lists only tags in use.
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 | [0273](offline/0273-offline-oidns-hip-device-is-built-by-its-port.md) | Offline: OIDN's HIP device is built by its port |
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
+| [0275](offline/0275-offline-gpu-back-ends-share-one-layer.md) | Offline: GPU back ends share one layer |
+| [0276](offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md) | Offline: a scene asks for a GPU, the machine picks which |
 
 ### particles
 

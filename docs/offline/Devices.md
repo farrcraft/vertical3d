@@ -78,6 +78,20 @@ options' `device` holds, and `nameOf()` gives them back.
 - **A build without the HIP back end has no HIP library**, so a render asked of the GPU renders
   on the CPU there. A build with it copies the library beside moya.exe, the editor and the suites
   that render, with what the library loads.
+- **A scene names only `cpu` or `gpu`, never a GPU back end.** Which back end, and which of its
+  GPUs, opens for `gpu` is chosen on the machine, so a scene renders on any machine's GPU without
+  an edit.
+- **moya.exe's `--gpu` chooses the GPU**, as a back end, `cuda` or `hip`, with an optional index
+  among that back end's GPUs after a colon, such as `cuda:1`. The environment variable
+  `MOYA_GPU` takes the same form, and is read by every host, the editor and a Hydra host
+  included. `--gpu` wins over `MOYA_GPU`.
+- **With no choice made, the first GPU of the first back end that opens renders**, trying CUDA
+  and then HIP, and only those the build has. A chosen GPU that does not open renders on the CPU,
+  and `unopened()` says why. No other GPU is tried in its place.
+- **The log names the back end and the GPU** of each frame rendered on a GPU, since the scene
+  does not say which rendered it.
+
+Background: [ADR-0276](../adr/offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md)
 
 ## Launching kernel code
 
@@ -168,6 +182,30 @@ A processor older than SSE4.2 does not run moya.
 
 Background: [ADR-0206](../adr/offline/0206-offline-the-cpu-path-is-built-per-instruction-set.md),
 [ADR-0210](../adr/offline/0210-offline-each-cpu-instruction-set-is-a-library.md)
+
+## The GPU layer
+
+Every GPU back end runs the same schedule. The layer above the back ends holds the waves, the
+arrays of paths, the slots each sample adds from and the pool of texture pages. It sorts by
+material, runs a sample again when a page is missing, and runs the loop of waves. It is
+named for a GPU, and names no vendor.
+
+- **A back end gives the layer a table**: allocating and freeing memory, copies, loading its
+  code, launching an entry over a region, and building its traversal. The layer reaches a GPU
+  only through that table.
+- **A back end's traversal is its own.** HIP RT's is a function any kernel calls. OptiX's is
+  called only from programs its pipeline launches, so a stage that traces is launched in the
+  back end's own way.
+- **Kernel code reaches a back end through one small header** that names its atomics and its
+  entry qualifiers. The stages, the arrays of paths and the pages are written once, against that
+  header.
+- **The entry points come from one list of stages**, each with its counted twin, whose name ends
+  in `_counted`. Each back end instantiates the list over its own traversal, so a stage added to
+  the list reaches every GPU.
+- **A change to the layer is tested on every GPU back end**, not only on the one at hand.
+- **`Device::Denoising::Kind` names OIDN's device for each back end**: `Cpu`, `Hip` and `Cuda`.
+
+Background: [ADR-0275](../adr/offline/0275-offline-gpu-back-ends-share-one-layer.md)
 
 ## The HIP back end
 
