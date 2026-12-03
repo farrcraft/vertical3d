@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuLibrary.h>
@@ -92,6 +93,10 @@ void CpuDevice::download(const Buffer & from, void * to, std::size_t bytes) {
 
 CpuDevice & CpuDevice::host() {
     return *this;
+}
+
+Device::Denoising CpuDevice::denoising() const {
+    return Denoising { .kind = Denoising::Kind::Cpu, .ordinal = 0 };
 }
 
 boost::shared_ptr<Traversal> CpuDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) {

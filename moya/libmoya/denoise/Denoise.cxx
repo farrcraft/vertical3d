@@ -5,18 +5,11 @@
 
 #include <moya/libmoya/denoise/Denoise.h>
 
-#include <api/log/Logger.h>
-#include <moya/libmoya/denoise/Denoiser.h>
-#include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/kernel/spectrum/Acescg.h>
-#include <moya/libmoya/channel/Channel.h>
 
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <vector>
-
-#include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::denoise {
 
@@ -44,10 +37,6 @@ float scaleOf(const std::vector<float> & values, std::size_t stride, std::size_t
         }
     }
     return lit == 0 ? 1.0F : static_cast<float>(kKey / std::exp(logs / static_cast<double>(lit)));
-}
-
-void denoise(film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool beauty, const boost::shared_ptr<log::Logger> & logger) {
-    Denoiser(logger).into(snapshot, channels, beauty);
 }
 
 };  // namespace v3d::moya::denoise

@@ -104,6 +104,9 @@ class HipDevice final : public Device {
 
     CpuDevice & host() override;
 
+    /** OIDN's HIP device, on the first GPU, which the HIP library opens. **/
+    Denoising denoising() const override;
+
     /**
      * HIP RT's hierarchies of the prototypes, built on the GPU. The assembly is the CPU's, which
      * HIP RT has no use for.

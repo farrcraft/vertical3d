@@ -115,6 +115,25 @@ add_custom_command(OUTPUT "${sorts}"
 add_custom_target(moya_hiprt_kernels ALL DEPENDS "${builders}" "${sorts}")
 set(V3D_MOYA_HIPRT_KERNELS "${builders};${sorts}" CACHE INTERNAL "HIP RT's builders and Orochi's sort, which HIP RT loads from beside itself")
 
+# OIDN's HIP device, which oidn[hip] builds: a module OIDN's core loads from beside itself, which
+# denoises pictures in the GPU's memory. It reaches HIP's runtime by the runtime's name, which holds
+# HIP's major version, and finds the one the HIP library loaded. vcpkg does not track the ROCm the
+# port compiled it with, so the configure stops when the two majors differ.
+include("${OpenImageDenoise_DIR}/OpenImageDenoiseHip.cmake" OPTIONAL RESULT_VARIABLE oidn_hip)
+if(NOT oidn_hip)
+	message(FATAL_ERROR "V3D_MOYA_HIP needs OIDN built with its HIP device, oidn[hip], which the OIDN at ${OpenImageDenoise_DIR} is not")
+endif()
+file(STRINGS "${V3D_HIP_PATH}/include/hip/hip_version.h" hip_major REGEX "^#define HIP_VERSION_MAJOR ")
+if(NOT hip_major MATCHES "^#define HIP_VERSION_MAJOR ([0-9]+)")
+	message(FATAL_ERROR "V3D_MOYA_HIP finds no HIP_VERSION_MAJOR in ${V3D_HIP_PATH}/include/hip/hip_version.h")
+endif()
+if(NOT CMAKE_MATCH_1 EQUAL OpenImageDenoise_HIP_VERSION_MAJOR)
+	message(FATAL_ERROR "OIDN's HIP device was compiled against HIP ${OpenImageDenoise_HIP_VERSION_MAJOR}, and the ROCm at ${V3D_HIP_PATH} holds HIP ${CMAKE_MATCH_1}. "
+		"vcpkg does not rebuild oidn[hip] when ROCm changes, so remove oidn and install it again.")
+endif()
+set(V3D_MOYA_OIDN_HIP "$<IF:$<CONFIG:Debug>,${OpenImageDenoise_HIP_MODULE_DEBUG},${OpenImageDenoise_HIP_MODULE_RELEASE}>" CACHE INTERNAL
+	"OIDN's HIP device, which OIDN's core loads from beside itself")
+
 # HIP RT's device code for each target, as bitcode a source that traces through it links with.
 foreach(target IN LISTS V3D_MOYA_HIP_TARGETS)
 	set(library "${CMAKE_CURRENT_BINARY_DIR}/hiprt_${target}.bc")
@@ -218,13 +237,15 @@ target_link_libraries(moya_hip PRIVATE v3dlib_moya_hip v3dlib_type Boost::filesy
 add_dependencies(moya_hip moya_hip_kernels moya_hiprt_kernels)
 
 # Builds the HIP library and the device's code objects before an executable that loads them, and
-# copies them beside it, with HIP RT's library and the code objects it loads from beside itself.
+# copies them beside it. HIP RT's library and the code objects it loads are copied with them, and so
+# is OIDN's HIP device, which OIDN's core loads from beside itself.
 # The copy is a target of its own that runs on every build, so a library or code object that
 # changed is copied even when the executable is not linked again.
 #
 # @param target the executable
 function(v3d_moya_hip_libraries target)
-	set(copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_hip>" "$<TARGET_FILE:hiprt::hiprt>" "$<TARGET_FILE_DIR:${target}>")
+	set(copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_hip>" "$<TARGET_FILE:hiprt::hiprt>" "${V3D_MOYA_OIDN_HIP}"
+		"$<TARGET_FILE_DIR:${target}>")
 	foreach(kernel IN LISTS V3D_MOYA_HIP_CODE_OBJECTS V3D_MOYA_HIPRT_KERNELS)
 		list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "${kernel}" "$<TARGET_FILE_DIR:${target}>")
 	endforeach()

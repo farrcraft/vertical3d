@@ -272,6 +272,7 @@
     - [ADR-0269: Offline: HIP RT bounds a deforming primitive per time segment](adr/offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md)
     - [ADR-0270: Offline: a transformation decomposes into rotation and triangular scale](adr/offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md)
     - [ADR-0271: Offline: moya's build compiles HIP RT's device code](adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md)
+    - [ADR-0273: Offline: OIDN's HIP device is built by its port](adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)

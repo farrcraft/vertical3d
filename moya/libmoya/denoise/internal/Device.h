@@ -9,9 +9,15 @@
 
 namespace v3d::moya::denoise::internal {
 
-/** OIDN's CPU device, behind denoise::Denoiser. **/
+/** OIDN's device, behind denoise::Denoiser. **/
 struct Device {
     oidn::DeviceRef device;
+
+    /**
+     * Whether OIDN reads host copies of pictures that the film's device holds in memory OIDN's
+     * device cannot read: OIDN's CPU device standing in for a GPU's.
+     **/
+    bool copied { false };
 };
 
 };  // namespace v3d::moya::denoise::internal

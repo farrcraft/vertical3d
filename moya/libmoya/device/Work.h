@@ -9,6 +9,7 @@
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
+#include <moya/libmoya/kernel/film/Resolve.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Placed.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
@@ -31,7 +32,8 @@ namespace v3d::moya::device {
 class Traversal;
 
 /**
- * What runs kernel code on a device: a pass of the integrator, the hit view, and lists of rays.
+ * What runs kernel code on a device: a pass of the integrator, the hit view, lists of rays, and
+ * pictures resolved from a film.
  * Each device brings its own, with its own entry points, parameter types and schedule, so host
  * code calls each once for a whole image and never names the device. A work may keep what it
  * needs from one call to the next, and its device outlives it.
@@ -117,6 +119,12 @@ class Work {
      * @throws std::logic_error when the device is not ready
      **/
     virtual void trace(glm::uvec2 size, const RayInputs & inputs, const Traversal & traversal) = 0;
+
+    /**
+     * Resolves a picture of a film into memory of this device, once for each pixel of an image of
+     * the given size, the film's. It needs no traversal, so it runs on a device that is not ready.
+     **/
+    virtual void resolve(glm::uvec2 size, const kernel::film::Resolving & inputs) = 0;
 
     /**
      * Counts the rays and times of each pass from now on, over an image of the given size, which

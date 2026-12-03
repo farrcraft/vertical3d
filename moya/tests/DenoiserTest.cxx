@@ -3,6 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/device/CpuDevice.h>
+
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +14,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include <OpenImageDenoise/oidn.hpp>
+
+#include "Denoising.h"
 
 namespace {
 
@@ -115,6 +119,18 @@ BOOST_AUTO_TEST_CASE(moya_denoiser_the_filter_gives_one_picture_on_any_count_of_
     const std::vector<float> again = denoised(colour, kNoisy, 0);
     BOOST_TEST(std::memcmp(one.data(), every.data(), one.size() * sizeof(float)) == 0);
     BOOST_TEST(std::memcmp(every.data(), again.data(), every.size() * sizeof(float)) == 0);
+}
+
+// the denoiser's cases, run on the CPU
+
+BOOST_AUTO_TEST_CASE(moya_denoiser_resolves_pictures_as_a_snapshot_reads_them_test) {
+    v3d::moya::device::CpuDevice device;
+    v3d::moya::tracing::denoising::resolvedAsASnapshotReads(device);
+}
+
+BOOST_AUTO_TEST_CASE(moya_denoiser_denoised_twice_is_the_same_test) {
+    v3d::moya::device::CpuDevice device;
+    v3d::moya::tracing::denoising::denoisedTwiceIsTheSame(device);
 }
 
 };  // namespace

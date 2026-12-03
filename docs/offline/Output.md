@@ -87,9 +87,18 @@ Every part's header holds:
 ## Denoised channels
 
 A render denoises its beauty, and each channel the scene marks, after its last pass, through
-OIDN's `RT` filter on its CPU device. A `denoise::Denoiser` makes that device when it first
-denoises, and keeps it for every picture after. A render session holds one denoiser for its
-pictures and for each `picture()` it gives. `denoise::denoise()` is a new denoiser's `into()`.
+OIDN's `RT` filter. The filter runs on the OIDN device that reads the memory of the device that
+rendered: OIDN's CPU device for the CPU, and its HIP device for an AMD GPU. A
+`denoise::Denoiser` makes that device when it first denoises, and keeps it for every picture
+after. A render session holds
+one denoiser for its pictures and for each `picture()` it gives.
+
+- **The pictures are denoised where the film is.** The device's work resolves each picture OIDN
+  reads, the noisy one and each guide, from the film's sums into the device's own memory, by the
+  same kernel code a snapshot reads them with. OIDN filters them there, and only the denoised
+  picture is copied to the host.
+- **A GPU whose OIDN device cannot be made is denoised on the CPU.** The denoiser logs the
+  reason, and OIDN's CPU device filters host copies of the resolved pictures.
 
 - **What is denoised.** The beauty is denoised while the options' `denoise` is 1, or under
   `moya --denoise`. A channel is denoised while its own `denoise` is 1, which suits a
@@ -104,8 +113,9 @@ pictures and for each `picture()` it gives. `denoise::denoise()` is a new denois
   with `cleanAux` set. The normal is in world space.
 - **moya gives each picture's input scale**: 0.18 over the exponent of the mean log luminance of
   the pixels that hold light, summed in pixel order. OIDN's own estimate is not used.
-- **A denoised copy is the same on every run.** OIDN's `RT` filter gives the same floats on one
-  thread and on every thread, so it runs on its own count of threads.
+- **A denoised copy is the same on every run of a device.** OIDN's `RT` filter gives the same
+  floats on one thread and on every thread, so it runs on its own count of threads, and the same
+  floats on every run of a GPU. A GPU's copy lies near the CPU's, not on it.
 - **A filter that fails is reported**, and its copy holds the noisy picture.
 - **`Denoiser::beauty()` denoises the beauty alone**, for a render session's pictures. A preview
   is filtered at OIDN's fast quality from the guides as they are, without `cleanAux`. Any other

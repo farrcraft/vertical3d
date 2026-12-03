@@ -17,6 +17,7 @@
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
+#include <moya/libmoya/kernel/film/Resolve.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
@@ -112,6 +113,10 @@ void CpuWork::trace(glm::uvec2 size, const RayInputs & inputs, const Traversal &
         .any = inputs.any,
         .width = inputs.width };
     device_.launch(size.x, size.y, params, &kernel::geometry::traceRays<kernel::geometry::BruteForce>);
+}
+
+void CpuWork::resolve(glm::uvec2 size, const kernel::film::Resolving & inputs) {
+    device_.launch(size.x, size.y, inputs, &kernel::film::resolve);
 }
 
 void CpuWork::count(glm::uvec2 size) {

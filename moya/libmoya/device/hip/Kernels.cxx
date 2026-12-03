@@ -16,6 +16,7 @@
 #include <moya/libmoya/device/hip/stages/Staging.h>
 #include <moya/libmoya/device/hip/Tracing.h>
 #include <moya/libmoya/device/hip/Traversal.h>
+#include <moya/libmoya/kernel/film/Resolve.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
@@ -43,6 +44,14 @@ extern "C" __global__ void moya_hits_brute(const v3d::moya::kernel::view::HitVie
     v3d::moya::kernel::Item at;
     if (v3d::moya::device::hip::item(region, at)) {
         v3d::moya::kernel::view::hits(*view, at);
+    }
+}
+
+/** A picture of a film, resolved for each pixel. **/
+extern "C" __global__ void moya_resolve(const v3d::moya::kernel::film::Resolving * params, v3d::moya::device::hip::Region region) {
+    v3d::moya::kernel::Item at;
+    if (v3d::moya::device::hip::item(region, at)) {
+        v3d::moya::kernel::film::resolve(*params, at);
     }
 }
 

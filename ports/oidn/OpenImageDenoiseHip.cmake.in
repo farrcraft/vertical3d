@@ -1,0 +1,17 @@
+# OIDN's HIP device, which oidn[hip] builds: the major version of HIP's runtime the module was
+# compiled against, as OpenImageDenoise_HIP_VERSION_MAJOR, and the module for each configuration,
+# as OpenImageDenoise_HIP_MODULE_RELEASE and OpenImageDenoise_HIP_MODULE_DEBUG. OIDN's core loads
+# the module from beside itself, so an executable carries a copy beside it.
+get_filename_component(_oidn_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
+set(OpenImageDenoise_HIP_VERSION_MAJOR @hip_major@)
+
+if(WIN32)
+	set(OpenImageDenoise_HIP_MODULE_RELEASE "${_oidn_root}/bin/OpenImageDenoise_device_hip.dll")
+	set(OpenImageDenoise_HIP_MODULE_DEBUG "${_oidn_root}/debug/bin/OpenImageDenoise_device_hip.dll")
+else()
+	file(GLOB OpenImageDenoise_HIP_MODULE_RELEASE "${_oidn_root}/lib/libOpenImageDenoise_device_hip.so.*.*.*")
+	file(GLOB OpenImageDenoise_HIP_MODULE_DEBUG "${_oidn_root}/debug/lib/libOpenImageDenoise_device_hip.so.*.*.*")
+endif()
+
+unset(_oidn_root)

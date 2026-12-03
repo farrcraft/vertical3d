@@ -48,6 +48,8 @@ class CpuWork final : public Work {
 
     void trace(glm::uvec2 size, const RayInputs & inputs, const Traversal & traversal) override;
 
+    void resolve(glm::uvec2 size, const kernel::film::Resolving & inputs) override;
+
     void count(glm::uvec2 size) override;
 
     std::optional<Counts> counts() const override;

@@ -136,6 +136,7 @@ reported, so the table lists only tags in use.
 | [0266](offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md) | Offline: each device brings its traversal, textures and schedule |
 | [0271](offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md) | Offline: moya's build compiles HIP RT's device code |
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
+| [0273](offline/0273-offline-oidns-hip-device-is-built-by-its-port.md) | Offline: OIDN's HIP device is built by its port |
 
 ### camera
 
@@ -476,6 +477,7 @@ reported, so the table lists only tags in use.
 | [0270](offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md) | Offline: a transformation decomposes into rotation and triangular scale |
 | [0271](offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md) | Offline: moya's build compiles HIP RT's device code |
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
+| [0273](offline/0273-offline-oidns-hip-device-is-built-by-its-port.md) | Offline: OIDN's HIP device is built by its port |
 
 ### particles
 

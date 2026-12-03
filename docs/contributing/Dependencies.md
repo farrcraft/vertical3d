@@ -51,7 +51,7 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | libpng | |
 | materialx | MaterialX, in the `moya` feature, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
 | nanosvg | `v3dlib_image` rasterises SVG through it, as the `NanoSVG::nanosvg` and `NanoSVG::nanosvgrast` targets of the `NanoSVG` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
-| oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device alone. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it static. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
+| oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, and in the `hip` feature with its HIP device as well. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it static. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
 | opencolorio | OpenColorIO, in the `moya` feature. moya converts between colour spaces through it. It is the `OpenColorIO::OpenColorIO` target. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
 | opensubdiv | OpenSubdiv, in the `moya` feature, with none of its features, so it has no OpenGL or GPU backend. moya evaluates subdivision surfaces through it. vcpkg builds it static on Windows, and it is linked as the `OpenSubdiv::osdCPU_static` target on every platform, PRIVATE because only the subdivision surface's source includes it. Its scheme headers use `M_PI`, so that source is compiled with `_USE_MATH_DEFINES` on MSVC. The Flatpak builds it as a module |
 | openexr | OpenEXR, in the `moya` feature. moya writes its pictures through it. It is the `OpenEXR::OpenEXR` target. It brings libdeflate and OpenJPH, which the Flatpak builds as modules, and zstd, which it takes from the runtime |
@@ -194,10 +194,29 @@ for.
 - **OIDN is built static.** A shared OIDN loads its CPU device from a module beside its own
   library while running, a file an executable's imports do not name, so vcpkg would not copy it
   beside moya. A static OIDN links the device in.
+- **The port's `hip` feature adds OIDN's HIP device**, which the manifest's `hip` feature asks
+  for when `V3D_MOYA_HIP` is on. The device is a module that OIDN's core loads from beside
+  itself, so with the feature on the core is a shared library, while the CPU device stays linked
+  in. `v3d_moya_hip_libraries` copies the module beside an executable.
+- **The port compiles the HIP device with the ROCm the build names.** The top-level
+  CMakeLists.txt sets the environment variable `V3D_HIP_PATH` from the cache's `V3D_HIP_PATH`,
+  or from `HIP_PATH`, and adds it to `VCPKG_KEEP_ENV_VARS`. vcpkg passes it to the port without
+  tracking it, so a change of ROCm does not rebuild OIDN.
+- **The port patches OIDN's HIP device to be optimised in every configuration.** Its debug build
+  compiles the device's kernels without optimisation, and they then fail on the GPU.
+- **The device reaches the HIP runtime moya's HIP library loaded**, by the runtime's file name,
+  which holds HIP's major version. The port installs `OpenImageDenoiseHip.cmake` beside OIDN's
+  config, which gives the major version it was built against. moya's configure stops when the
+  ROCm at `V3D_HIP_PATH` holds another. Remove `oidn` and install it again after such a change
+  of ROCm.
+- **A build that borrows another's install** installs `oidn[hip]` into a root of its own, as it
+  does HIP RT, with `V3D_HIP_PATH` and `VCPKG_KEEP_ENV_VARS` set in the environment of the
+  install, and names it with `-DOpenImageDenoise_DIR=<root>/x64-windows/share/OpenImageDenoise`.
 - To update either, change the port's `version` and the hashes of its archives. vcpkg prints the
   hash it found when one does not match. Change the Flatpak's two modules to the same archives.
 
-Background: [ADR-0021](../adr/engine/0021-audio-use-sdl3-mixer.md),
+Background: [ADR-0273](../adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md),
+[ADR-0021](../adr/engine/0021-audio-use-sdl3-mixer.md),
 [ADR-0091](../adr/engine/0091-platform-sdl3-replaces-sdl2.md),
 [ADR-0053](../adr/rendering/0053-memory-optional-vma-suballocation.md)
 

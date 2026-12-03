@@ -58,6 +58,9 @@ class CpuDevice final : public Device {
     /** The CPU runs its own host work. **/
     CpuDevice & host() override;
 
+    /** OIDN's CPU device. **/
+    Denoising denoising() const override;
+
     boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly) override;
 
     /** Builds from nothing: a hierarchy the CPU traverses is the assembly's own copy. **/

@@ -5,13 +5,8 @@
 
 #pragma once
 
-#include <api/log/Logger.h>
-#include <moya/libmoya/film/Snapshot.h>
-#include <moya/libmoya/channel/Channel.h>
-
+#include <cstddef>
 #include <vector>
-
-#include <boost/shared_ptr.hpp>
 
 /** Denoising a finished picture through OIDN. Host code. **/
 namespace v3d::moya::denoise {
@@ -28,17 +23,5 @@ inline constexpr float kKey = 0.18F;
  * pixel order, and one for a picture of no light.
  **/
 float scaleOf(const std::vector<float> & values, std::size_t stride, std::size_t first, std::size_t pixels);
-
-/**
- * Denoises a snapshot through OIDN's RT filter on its CPU device, into the denoised copies its
- * film holds: the beauty's when denoising it, and each denoised channel's. The albedo and the
- * normal that guide every copy are filtered first, and every copy is then filtered with cleanAux
- * set, of the input scale scaleOf() gives its own picture.
- *
- * A filter that fails is reported, and its copy holds the noisy picture.
- *
- * @param channels the channels the snapshot's film was made from, the guides among them
- **/
-void denoise(film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool beauty, const boost::shared_ptr<log::Logger> & logger);
 
 };  // namespace v3d::moya::denoise

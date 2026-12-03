@@ -19,6 +19,7 @@
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
+#include <moya/libmoya/kernel/film/Resolve.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/integrate/shadow/State.h>
@@ -347,6 +348,10 @@ void HipWork::trace(glm::uvec2 size, const RayInputs & inputs, const Traversal &
         .any = inputs.any,
         .width = inputs.width };
     device_.launch(device_.kernels(), "moya_trace_brute", size, params);
+}
+
+void HipWork::resolve(glm::uvec2 size, const kernel::film::Resolving & inputs) {
+    device_.launch(device_.kernels(), "moya_resolve", size, inputs);
 }
 
 void HipWork::count(glm::uvec2 /*size*/) {

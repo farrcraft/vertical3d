@@ -54,7 +54,7 @@ constexpr const char * kUnshown = "a render session made a picture before it was
 };  // namespace
 
 Picturing::Picturing(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
-    device_(device), work_(device.work()), config_(config), logger_(logger), denoiser_(logger) {
+    device_(device), work_(device.work()), config_(config), logger_(logger), denoiser_(device, work_, logger) {
 }
 
 std::expected<void, v3d::type::Failure> Picturing::show(const Pictures & pictures) {
@@ -159,7 +159,7 @@ void Picturing::picture(const Sampling & sampling, std::uint64_t version, bool f
         .origin = sampling.window().origin,
         .rgb = output::displayed(snapshot, *display_) };
     if (pictures_->denoised && (last || sampling.first() >= pictures_->denoiseFrom)) {
-        const film::Snapshot denoised { .resolution = snapshot.resolution, .stride = 3, .values = denoiser_.beauty(snapshot, outputs, !last) };
+        const film::Snapshot denoised { .resolution = snapshot.resolution, .stride = 3, .values = denoiser_.beauty(snapshot, sampling.film(), outputs, !last) };
         out.denoised = output::displayed(denoised, *display_);
     }
     if (pictures_->guides) {

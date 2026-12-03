@@ -24,7 +24,7 @@ The device layer is host code, in `moya/libmoya/device/` and the namespace `v3d:
 ## How host code reaches a device
 
 Host code holds a `Device` and names no device of its own. What differs between devices stays
-inside each one, behind three calls beside memory.
+inside each one, behind four calls beside memory.
 
 - **`traversal(prototypes, assembly)` builds the device's traversal** of an `accel::Assembly`,
   and `bruteForce(world)` its brute-force traversal of triangles placed in its memory. Each gives
@@ -34,9 +34,13 @@ inside each one, behind three calls beside memory.
   earlier)` builds the same traversal, keeping what it may of the one built before an edit. A
   render session passes it at each version after the first.
 - **`work()` makes the work that runs kernel code**, a `device::Work`. `paths()` runs a pass of
-  the integrator, `hits()` the hit view and `trace()` a list of rays, each once for a whole
-  image, never per pixel. The CPU runs a pass as one launch of the fused path, and a GPU as a loop
-  of kernels over queues of paths.
+  the integrator, `hits()` the hit view and `trace()` a list of rays. `resolve()` writes a
+  picture of a film into the device's memory. Each runs once for a whole image, never per pixel.
+  The CPU runs a pass as one launch of the fused path, and a GPU as a loop of kernels over queues
+  of paths.
+- **`denoising()` names the OIDN device that reads the device's memory**: OIDN's CPU device for
+  the CPU, and its HIP device, on the same GPU, for the HIP device. The denoiser filters the
+  pictures `resolve()` wrote there, as [Output.md](Output.md#denoised-channels) says.
 - **`ready()` says whether the device can run kernel code**, or why not. Host code asks before a
   call, so a device that cannot run is found before anything is written to the film.
 - **The work makes the device's texture access** from a `texture::Textures`: its catalog, in the
@@ -183,9 +187,15 @@ without the option, and a machine without HIP, render on the CPU as before.
   ROCm that compiles moya's kernels. HIP RT's bitcode links only with code from its own ROCm's
   compiler. [Dependencies.md](../contributing/Dependencies.md#the-hip-rt-overlay-port) has the
   port.
+- **OIDN's HIP device comes from OIDN's overlay port**, which compiles it with the same ROCm.
+  It reaches HIP's runtime by name, and finds the one the HIP library loaded, so OIDN reads the
+  GPU's memory moya allocated. The configure stops when the port was built against another major
+  version of HIP. [Dependencies.md](../contributing/Dependencies.md#the-oidn-and-ispc-overlay-ports)
+  has the port.
 
 Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md),
-[ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md)
+[ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md),
+[ADR-0273](../adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md)
 
 ## The HIP device
 

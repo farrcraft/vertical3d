@@ -40,6 +40,7 @@
 #include <moya/libmoya/kernel/film/FilterSample.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/film/PixelFilter.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/film/Pixels.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/film/Resolve.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Between.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/BruteForce.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Cone.h>  // IWYU pragma: keep

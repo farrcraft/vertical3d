@@ -9,6 +9,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/HipTraversal.h>
 #include <moya/libmoya/device/HipWork.h>
@@ -122,6 +123,10 @@ std::size_t HipDevice::available() {
 
 CpuDevice & HipDevice::host() {
     return host_;
+}
+
+Device::Denoising HipDevice::denoising() const {
+    return Denoising { .kind = Denoising::Kind::Hip, .ordinal = 0 };
 }
 
 boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & /*assembly*/) {

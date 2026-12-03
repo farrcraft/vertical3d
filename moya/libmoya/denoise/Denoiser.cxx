@@ -8,10 +8,18 @@
 #include <api/log/Logger.h>
 #include <moya/libmoya/denoise/Denoise.h>
 #include <moya/libmoya/denoise/internal/Device.h>
+#include <moya/libmoya/denoise/internal/Filtering.h>
 #include <moya/libmoya/denoise/internal/Guides.h>
+#include <moya/libmoya/denoise/internal/Picture.h>
+#include <moya/libmoya/denoise/internal/Pictures.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Work.h>
+#include <moya/libmoya/film/Film.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/channel/Channel.h>
 #include <moya/libmoya/channel/Channels.h>
+#include <moya/libmoya/kernel/film/Combine.h>
+#include <moya/libmoya/kernel/film/Resolve.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -30,12 +38,15 @@ namespace v3d::moya::denoise {
 
 namespace {
 
+using internal::Filtering;
 using internal::Guides;
+using internal::Picture;
+using internal::Pictures;
 
 /** The floats of a colour. **/
-constexpr std::size_t kComponents = 3;
+constexpr std::size_t kComponents = kernel::film::kResolvedFloats;
 
-/** A picture's three floats from an offset of each pixel, packed. **/
+/** A snapshot's three floats from an offset of each pixel, packed. **/
 std::vector<float> pictureAt(const film::Snapshot & snapshot, std::uint32_t offset) {
     const std::size_t pixels = static_cast<std::size_t>(snapshot.resolution.x) * snapshot.resolution.y;
     std::vector<float> out(pixels * kComponents);
@@ -57,6 +68,16 @@ void putAt(film::Snapshot & snapshot, std::uint32_t offset, const std::vector<fl
     }
 }
 
+/** Whether a snapshot's floats at an offset are weighted means, as the beauty's are. **/
+bool meanAt(const film::Snapshot & snapshot, std::uint32_t offset) {
+    for (std::size_t i = 0; i < snapshot.channels.size(); ++i) {
+        if (snapshot.offsets[i] == offset) {
+            return snapshot.channels[i].combine == kernel::film::Combine::Mean;
+        }
+    }
+    return true;
+}
+
 /** Whether the device has failed, which is then reported. **/
 bool failed(oidn::DeviceRef & device, const std::string & what, const boost::shared_ptr<log::Logger> & logger) {
     const char * message = nullptr;
@@ -70,7 +91,7 @@ bool failed(oidn::DeviceRef & device, const std::string & what, const boost::sha
 }
 
 /** A guide filtered by the RT filter alone, in place, as OIDN's guides are cleaned. **/
-void cleaned(oidn::DeviceRef & device, const char * name, std::vector<float> & guide, const glm::uvec2 & resolution) {
+void cleaned(oidn::DeviceRef & device, const char * name, Picture & guide, const glm::uvec2 & resolution) {
     oidn::FilterRef filter = device.newFilter("RT");
     filter.setImage(name, guide.data(), oidn::Format::Float3, resolution.x, resolution.y);
     filter.setImage("output", guide.data(), oidn::Format::Float3, resolution.x, resolution.y);
@@ -78,24 +99,24 @@ void cleaned(oidn::DeviceRef & device, const char * name, std::vector<float> & g
     filter.execute();
 }
 
-/** The guides of a snapshot, cleaned when asked. **/
-Guides guidesOf(oidn::DeviceRef & device, const film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool clean,
+/** The guides of a film, cleaned when asked. **/
+Guides guidesOf(oidn::DeviceRef & device, Pictures & pictures, const film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool clean,
     const boost::shared_ptr<log::Logger> & logger) {
     Guides out;
     const std::optional<std::uint32_t> albedoAt = channel::guideOf(snapshot, channels, "albedo");
     const std::optional<std::uint32_t> normalAt = channel::guideOf(snapshot, channels, "denoisingNormal");
     if (albedoAt) {
-        out.albedo = pictureAt(snapshot, *albedoAt);
+        out.albedo = pictures.resolved(*albedoAt, meanAt(snapshot, *albedoAt));
     }
     if (normalAt) {
-        out.normal = pictureAt(snapshot, *normalAt);
+        out.normal = pictures.resolved(*normalAt, meanAt(snapshot, *normalAt));
     }
     if (clean) {
-        if (!out.albedo.empty()) {
-            cleaned(device, "albedo", out.albedo, snapshot.resolution);
+        if (out.albedo) {
+            cleaned(device, "albedo", *out.albedo, snapshot.resolution);
         }
-        if (!out.normal.empty()) {
-            cleaned(device, "normal", out.normal, snapshot.resolution);
+        if (out.normal) {
+            cleaned(device, "normal", *out.normal, snapshot.resolution);
         }
         out.usable = !failed(device, "its guides", logger);
         out.clean = true;
@@ -103,44 +124,62 @@ Guides guidesOf(oidn::DeviceRef & device, const film::Snapshot & snapshot, const
     return out;
 }
 
-/** One picture denoised, at OIDN's fast quality when fast, or the noisy one when it fails. **/
-std::vector<float> filtered(oidn::DeviceRef & device, const std::vector<float> & noisy, const Guides & guides, bool fast, const glm::uvec2 & resolution,
-    const std::string & what, const boost::shared_ptr<log::Logger> & logger) {
-    std::vector<float> output(noisy.size(), 0.0F);
+/** One picture denoised, or the noisy one when the filter fails. **/
+std::vector<float> filtered(oidn::DeviceRef & device, Pictures & pictures, Guides & guides, const film::Snapshot & snapshot, const Filtering & filtering,
+    const boost::shared_ptr<log::Logger> & logger) {
+    const glm::uvec2 & resolution = snapshot.resolution;
+    Picture noisy = pictures.resolved(filtering.offset, meanAt(snapshot, filtering.offset));
+    Picture output = pictures.blank();
     oidn::FilterRef filter = device.newFilter("RT");
-    filter.setImage("color", const_cast<float *>(noisy.data()), oidn::Format::Float3, resolution.x, resolution.y);
-    if (guides.usable && !guides.albedo.empty()) {
-        filter.setImage("albedo", const_cast<float *>(guides.albedo.data()), oidn::Format::Float3, resolution.x, resolution.y);
-        if (!guides.normal.empty()) {
-            filter.setImage("normal", const_cast<float *>(guides.normal.data()), oidn::Format::Float3, resolution.x, resolution.y);
+    filter.setImage("color", noisy.data(), oidn::Format::Float3, resolution.x, resolution.y);
+    if (guides.usable && guides.albedo) {
+        filter.setImage("albedo", guides.albedo->data(), oidn::Format::Float3, resolution.x, resolution.y);
+        if (guides.normal) {
+            filter.setImage("normal", guides.normal->data(), oidn::Format::Float3, resolution.x, resolution.y);
         }
         filter.set("cleanAux", guides.clean);
     }
     filter.setImage("output", output.data(), oidn::Format::Float3, resolution.x, resolution.y);
     filter.set("hdr", true);
-    filter.set("inputScale", scaleOf(noisy, kComponents, 0, noisy.size() / kComponents));
-    if (fast) {
+    filter.set("inputScale", scaleOf(snapshot.values, snapshot.stride, filtering.offset, static_cast<std::size_t>(resolution.x) * resolution.y));
+    if (filtering.fast) {
         filter.set("quality", oidn::Quality::Fast);
     }
     filter.commit();
     filter.execute();
-    return failed(device, what, logger) ? noisy : output;
+    return failed(device, filtering.what, logger) ? pictureAt(snapshot, filtering.offset) : pictures.taken(output);
 }
 
 };  // namespace
 
-Denoiser::Denoiser(const boost::shared_ptr<log::Logger> & logger) : device_(boost::make_shared<internal::Device>()), logger_(logger) {
+Denoiser::Denoiser(device::Device & device, const boost::shared_ptr<device::Work> & work, const boost::shared_ptr<log::Logger> & logger) :
+    device_(device), work_(work), made_(boost::make_shared<internal::Device>()), logger_(logger) {
 }
 
-internal::Device & Denoiser::device() {
-    if (!device_->device) {
-        device_->device = oidn::newDevice(oidn::DeviceType::CPU);
-        device_->device.commit();
+internal::Device & Denoiser::made() {
+    if (made_->device) {
+        return *made_;
     }
-    return *device_;
+    const device::Device::Denoising denoising = device_.denoising();
+    if (denoising.kind == device::Device::Denoising::Kind::Hip) {
+        made_->device = oidn::newHIPDevice(denoising.ordinal, nullptr);
+        made_->device.commit();
+        const char * message = nullptr;
+        if (made_->device.getError(message) == oidn::Error::None) {
+            return *made_;
+        }
+        if (logger_) {
+            logger_->get()->warn("OIDN cannot denoise on {}: {}, so it denoises copies of its pictures on the CPU", device_.name(),
+                message == nullptr ? "no reason given" : message);
+        }
+        made_->copied = true;
+    }
+    made_->device = oidn::newDevice(oidn::DeviceType::CPU);
+    made_->device.commit();
+    return *made_;
 }
 
-void Denoiser::into(film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool beauty) {
+void Denoiser::into(film::Snapshot & snapshot, const film::Film & film, const std::vector<channel::Channel> & channels, bool beauty) {
     struct Target {
         std::string name;
         std::uint32_t from { 0 };
@@ -158,17 +197,19 @@ void Denoiser::into(film::Snapshot & snapshot, const std::vector<channel::Channe
     if (targets.empty()) {
         return;
     }
-    oidn::DeviceRef & made = device().device;
-    const Guides guides = guidesOf(made, snapshot, channels, true, logger_);
+    internal::Device & oidn = made();
+    Pictures pictures(device_, *work_, film, oidn.copied);
+    Guides guides = guidesOf(oidn.device, pictures, snapshot, channels, true, logger_);
     for (const Target & target : targets) {
-        putAt(snapshot, target.to, filtered(made, pictureAt(snapshot, target.from), guides, false, snapshot.resolution, target.name, logger_));
+        putAt(snapshot, target.to, filtered(oidn.device, pictures, guides, snapshot, Filtering { .offset = target.from, .fast = false, .what = target.name }, logger_));
     }
 }
 
-std::vector<float> Denoiser::beauty(const film::Snapshot & snapshot, const std::vector<channel::Channel> & channels, bool preview) {
-    oidn::DeviceRef & made = device().device;
-    const Guides guides = guidesOf(made, snapshot, channels, !preview, logger_);
-    return filtered(made, pictureAt(snapshot, 0), guides, preview, snapshot.resolution, "the beauty", logger_);
+std::vector<float> Denoiser::beauty(const film::Snapshot & snapshot, const film::Film & film, const std::vector<channel::Channel> & channels, bool preview) {
+    internal::Device & oidn = made();
+    Pictures pictures(device_, *work_, film, oidn.copied);
+    Guides guides = guidesOf(oidn.device, pictures, snapshot, channels, !preview, logger_);
+    return filtered(oidn.device, pictures, guides, snapshot, Filtering { .offset = 0, .fast = preview, .what = "the beauty" }, logger_);
 }
 
 };  // namespace v3d::moya::denoise

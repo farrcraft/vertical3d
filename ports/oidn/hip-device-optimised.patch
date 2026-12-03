@@ -1,0 +1,13 @@
+diff --git a/devices/hip/CMakeLists.txt b/devices/hip/CMakeLists.txt
+index b9928b3..7ae985d 100644
+--- a/devices/hip/CMakeLists.txt
++++ b/devices/hip/CMakeLists.txt
+@@ -97,6 +97,8 @@ set_source_files_properties(
+ target_compile_options(OpenImageDenoise_device_hip PRIVATE -Wno-invalid-constexpr)
+ # Fix warning: ignoring return value of function declared with 'nodiscard' attribute (HIP API)
+ target_compile_options(OpenImageDenoise_device_hip PRIVATE -Wno-unused-result)
++# Device code compiled without optimisation fails on the GPU, so it is optimised in every configuration
++target_compile_options(OpenImageDenoise_device_hip PRIVATE -O3)
+ if(WIN32)
+   # Fix warning: __declspec attribute 'dllexport' is not supported
+   target_compile_options(OpenImageDenoise_device_hip PRIVATE -Wno-ignored-attributes)

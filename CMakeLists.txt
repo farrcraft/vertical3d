@@ -9,6 +9,14 @@ cmake_policy(SET CMP0079 NEW)
 # are, so a feature an option needs is asked for here from the option's cached value.
 if(V3D_MOYA_HIP)
 	list(APPEND VCPKG_MANIFEST_FEATURES "hip")
+	# OIDN's port compiles its HIP device with the ROCm that compiles moya's kernels. vcpkg gives a
+	# port only the environment variables it is told to keep, and keeps this one untracked.
+	if(V3D_HIP_PATH)
+		set(ENV{V3D_HIP_PATH} "${V3D_HIP_PATH}")
+	else()
+		set(ENV{V3D_HIP_PATH} "$ENV{HIP_PATH}")
+	endif()
+	set(ENV{VCPKG_KEEP_ENV_VARS} "V3D_HIP_PATH;$ENV{VCPKG_KEEP_ENV_VARS}")
 endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while

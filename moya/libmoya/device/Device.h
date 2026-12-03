@@ -8,6 +8,7 @@
 #include <moya/libmoya/device/Buffer.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -44,6 +45,21 @@ struct Earlier;
  **/
 class Device {
  public:
+    /** Which of OIDN's devices denoises pictures where a device holds them, in its own memory. **/
+    struct Denoising {
+        enum class Kind : std::uint8_t {
+            /** OIDN's CPU device, which reads host memory. **/
+            Cpu,
+            /** OIDN's HIP device, which reads an AMD GPU's memory through the same HIP runtime. **/
+            Hip
+        };
+
+        Kind kind { Kind::Cpu };
+
+        /** The GPU's index among the runtime's devices, for a GPU. **/
+        int ordinal { 0 };
+    };
+
     virtual ~Device() = default;
 
     /** A name for the device, for the log. **/
@@ -90,6 +106,9 @@ class Device {
 
     /** The work that runs kernel code on this device, which the device outlives. **/
     virtual boost::shared_ptr<Work> work() = 0;
+
+    /** Which of OIDN's devices denoises pictures in this device's memory. **/
+    virtual Denoising denoising() const = 0;
 };
 
 /** A buffer of a device's that holds a copy of the values. **/

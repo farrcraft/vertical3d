@@ -45,7 +45,9 @@ endif()
 
 # Builds the CPU's libraries before an executable that loads them, and copies them beside it. The
 # copy is a target of its own that runs on every build, so a library that changed is copied even
-# when the executable is not linked again.
+# when the executable is not linked again. OIDN's core is copied too when it is a shared library,
+# as the HIP back end makes it. vcpkg copies it only from the install the build names, and a build
+# may borrow another's install with OIDN installed apart.
 #
 # @param target the executable
 function(v3d_moya_cpu_libraries target)
@@ -53,6 +55,10 @@ function(v3d_moya_cpu_libraries target)
 	foreach(isa "sse42" "avx2" "avx512")
 		list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_cpu_${isa}>" "$<TARGET_FILE_DIR:${target}>")
 	endforeach()
+	get_target_property(denoiser OpenImageDenoise_core TYPE)
+	if(denoiser STREQUAL "SHARED_LIBRARY")
+		list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:OpenImageDenoise_core>" "$<TARGET_FILE_DIR:${target}>")
+	endif()
 	add_custom_target("${target}_cpu_libraries" ${copies} VERBATIM)
 	foreach(isa "sse42" "avx2" "avx512")
 		add_dependencies("${target}_cpu_libraries" "moya_cpu_${isa}")

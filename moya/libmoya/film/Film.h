@@ -67,6 +67,12 @@ class Film final {
     void pass(const std::function<void(const kernel::film::Pixels &)> & launch);
 
     /**
+     * Runs kernel code that reads the film's pixels and writes none of them, such as resolving a
+     * picture into memory of the film's device. No pass adds to the film meanwhile.
+     **/
+    void read(const std::function<void(const kernel::film::Pixels &)> & launch) const;
+
+    /**
      * Runs one pass that may stop part way. The function launches kernel code as pass() takes it,
      * and returns whether every pixel ran. A pass that stopped leaves every pixel's floats as they
      * stood before it, and is not counted, so a snapshot shows the passes before it alone.
@@ -125,11 +131,8 @@ class Film final {
      **/
     std::vector<float> emptyPixel() const;
 
-    /**
-     * A pixel's channels resolved from its sums: a mean's divided by the pixel's weight, and any
-     * other kept as it is. Every float of a pixel no sample reached is zero.
-     **/
-    void resolveChannels(const float * from, float * to, float weight, bool reached) const;
+    /** A pixel's channels resolved from its sums, as kernel::film::resolved() reads each float. **/
+    void resolveChannels(const float * from, float * to) const;
 
     /** The floats each pixel holds on the device: the snapshot's, the moments and the weight. **/
     std::uint32_t stored() const;

@@ -12,6 +12,7 @@
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/kernel/film/Combine.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
+#include <moya/libmoya/kernel/film/Resolve.h>
 #include <moya/libmoya/kernel/spectrum/Acescg.h>
 
 #include <algorithm>
@@ -99,6 +100,11 @@ void Film::pass(const std::function<void(const kernel::film::Pixels &)> & launch
     ++passes_;
 }
 
+void Film::read(const std::function<void(const kernel::film::Pixels &)> & launch) const {
+    const std::scoped_lock lock(mutex_);
+    launch(pixels());
+}
+
 bool Film::attempt(const std::function<bool(const kernel::film::Pixels &)> & launch) {
     const std::scoped_lock lock(mutex_);
     before_.resize(static_cast<std::size_t>(resolution_.x) * resolution_.y * stored());
@@ -177,9 +183,9 @@ Snapshot Film::snapshot() const {
         float * const to = &out.values[pixel * stride_];
         out.samples[pixel] = static_cast<std::uint32_t>(from[stride_ + kernel::film::kHalfFloats]);
         for (std::uint32_t i = 0; i < kernel::film::kBeautyFloats; ++i) {
-            to[i] = weight != 0.0F ? from[i] / weight : 0.0F;
+            to[i] = kernel::film::resolved(from, stored, i, true);
         }
-        resolveChannels(from, to, weight, out.samples[pixel] != 0U);
+        resolveChannels(from, to);
         const float * const moments = from + (stored - 1U - kernel::film::kMomentFloats);
         out.errors[pixel] = standardError(weight, moments, kernel::spectrum::acescgToXyz(glm::vec3(to[0], to[1], to[2])).y);
     }
@@ -216,16 +222,12 @@ void Film::restore(const State & state) {
     passes_ = state.passes;
 }
 
-void Film::resolveChannels(const float * from, float * to, float weight, bool reached) const {
+void Film::resolveChannels(const float * from, float * to) const {
     for (std::size_t i = 0; i < channels_.size(); ++i) {
         const Channel & channel = channels_[i];
         const bool mean = channel.combine == kernel::film::Combine::Mean;
         for (std::uint32_t j = offsets_[i]; j < offsets_[i] + kernel::film::floatsOf(channel.combine, channel.components); ++j) {
-            if (mean) {
-                to[j] = weight != 0.0F ? from[j] / weight : 0.0F;
-            } else {
-                to[j] = reached ? from[j] : 0.0F;
-            }
+            to[j] = kernel::film::resolved(from, stored(), j, mean);
         }
     }
 }

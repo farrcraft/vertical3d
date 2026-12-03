@@ -147,6 +147,7 @@ any thread count on the CPU. `moya_bench` has no GPU.
 | 0268 | Where a GPU's textures live, and what it does when they do not fit | [5](#step-5--the-record-textures-on-the-device) |
 | 0269 | How moya's scene becomes HIP RT's geometry and scenes, with motion and cut-out surfaces | [6](#step-6--the-record-the-scene-in-hip-rt) |
 | 0270 | How a transformation is decomposed, so that every device moves an instance the same way | [6](#step-6--the-record-the-scene-in-hip-rt) |
+| 0273 | Where OIDN's HIP device is built, and how it shares moya's HIP runtime | [17](#step-17--denoising-on-the-device) |
 
 Each record step researches how production renderers make the choice, and the owner chooses
 among the options before the record is drafted. A record that a later step shows is not needed is
@@ -174,7 +175,7 @@ listed as a number with no record, as the ADR index requires.
 | [14](#step-14--records-and-adaptive-sampling-on-the-gpu) | Records and adaptive sampling on the GPU | `moya/libmoya/device/hip`, `integrate` | 0267 | done |
 | [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | done |
 | [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/tests` | 0253, 0266 | done |
-| [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265 | open |
+| [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265, **0273** | done |
 | [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | open |
 | [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
 | [20](#step-20--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0265 | open |
@@ -977,6 +978,36 @@ device seam, and every one of its cases passed there on the first run. This step
   copy to the host before it.
 
 **Tests:** a denoised GPU picture is within tolerance of the same picture denoised on the CPU.
+
+**Done, on 2026-12-02**, with
+[ADR-0273](../adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md).
+
+* **Measured first.** OIDN 2.5.1's HIP device builds against ROCm 10.2 with MSVC 14.52 once its
+  build is given the wheels' clang, which it does not find under `lib/llvm/bin` itself. Its own
+  suite passes on the RX 6600, all 20 cases, and it lists gfx1032 among the RDNA 2 GPUs it runs.
+  A 1920 by 1080 picture with both guides takes 130 ms. Its debug build fails 13 of the 20 cases,
+  because its device code is compiled without optimisation, and passes them once optimised.
+* **The port builds the device.** `oidn[hip]`, which the manifest's `hip` feature asks for,
+  compiles it with the ROCm the build names, passed in `V3D_HIP_PATH` through
+  `VCPKG_KEEP_ENV_VARS`, and patches it to be optimised in every configuration. OIDN's core is
+  then a shared library. The port records HIP's major version, and the configure stops when the
+  build's ROCm holds another, since the device finds moya's runtime by its name. The owner chose
+  this over compiling the device in moya's build, as HIP RT's device code is.
+* **A picture is denoised where its film is.** `Work::resolve()` resolves a picture of a film into
+  the device's memory, through `kernel::film::resolved()`, which the film's snapshot now reads
+  through too. `Device::denoising()` names the OIDN device that reads the device's memory. The
+  denoiser filters the beauty, the guides and each denoised channel there, and copies only the
+  result to the host. A GPU whose OIDN device cannot be made is reported, and denoised on the CPU
+  from host copies. `denoise::denoise()`, which had no caller and took a snapshot alone, is gone.
+* **The denoiser's cases run on each device**, from `moya/tests/Denoising.h`: a film's pictures
+  resolve as its snapshot reads them, and its beauty denoises twice to the same bytes with no
+  fall back to the CPU. The HIP suite adds that the GPU's denoised beauty lies within a root mean
+  square of a hundredth of the mean from the CPU's. It lies 0.14% from it. Each case was broken by
+  hand, and each break fails one. A HIP work resolved every channel as a mean, a denoiser fell
+  back to the CPU, and another dropped the guides on the GPU.
+* **No CPU picture changed.** The compositing reference renders, the denoised one among them,
+  give the same bytes as before the change, and moya's suite and the whole HIP suite pass.
+* **Output.md, Devices.md, Dependencies.md and RunningAndTesting.md** state the rules.
 
 ### Step 18 — Choosing the device
 

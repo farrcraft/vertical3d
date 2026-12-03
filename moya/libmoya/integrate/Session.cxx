@@ -248,7 +248,7 @@ film::Snapshot Session::picture() const {
         throw std::logic_error("a render session's picture before its first advance");
     }
     film::Snapshot out = state_->sampling.snapshot();
-    state_->picturing.denoiser().into(out, state_->sampling.outputs(), channel::denoisesBeauty(scene_));
+    state_->picturing.denoiser().into(out, state_->sampling.film(), state_->sampling.outputs(), channel::denoisesBeauty(scene_));
     return out;
 }
 

@@ -38,9 +38,15 @@
   ],
   "features": {
     "hip": {
-      "description": "What moya's HIP back end alone uses: HIP RT, which traverses its scenes on AMD GPUs. V3D_MOYA_HIP asks for it",
+      "description": "What moya's HIP back end alone uses: HIP RT, which traverses its scenes on AMD GPUs, and OIDN's HIP device, which denoises its pictures there. V3D_MOYA_HIP asks for it",
       "dependencies": [
-        "hiprt"
+        "hiprt",
+        {
+          "name": "oidn",
+          "features": [
+            "hip"
+          ]
+        }
       ]
     },
     "moya": {

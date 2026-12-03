@@ -116,6 +116,11 @@ threads do not meet.
     GPU. Each session is compared with renders on the same device. After each kind of edit, an
     edited session ends on the bytes of a fresh render of the edited scene. Coarse pictures,
     growing passes, stops, resumes and checkpoints behave as on the CPU.
+  - **The denoiser cases** are moya's own denoiser cases, from `moya/tests/Denoising.h`, run on
+    the GPU. The GPU resolves every kind of channel of a film into the floats a snapshot reads,
+    and OIDN's HIP device denoises the same beauty twice to the same bytes, without falling back
+    to the CPU. The GPU's denoised beauty lies within a root mean square of a hundredth of the
+    picture's mean from the CPU's.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.
