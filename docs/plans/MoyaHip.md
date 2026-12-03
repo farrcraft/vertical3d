@@ -1114,8 +1114,8 @@ CI.md's table of jobs, which shows a dash until then.
 * **ROCm is installed from AMD's wheels on every run**, at the version hip.yml's `ROCM_VERSION`
   names. It is 4.4 GB unpacked on Windows and 4.8 GB on Linux, and the cache held 6.7 GB of its
   10. Each job's vcpkg packages are cached under the prefix `vcpkg-hip-`. A job with no entry of
-  its own starts from ctest's or the clang job's, so its first run builds only HIP RT and OIDN's
-  HIP device.
+  its own starts from ctest's or from Clang's in portable.yml, so its first run builds only HIP RT
+  and OIDN's HIP device.
 * **The first run's Windows job found no clang in a fresh install.** The devel wheel holds its
   files packed, and `rocm-sdk path --root` unpacks them the first time it runs. The Linux stage
   always asked `rocm-sdk` for the root, but the Windows step took `_rocm_sdk_devel` by name from

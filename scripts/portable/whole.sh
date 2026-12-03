@@ -4,8 +4,13 @@
 # suites that open a window open it on a virtual X display. It runs inside the image the
 # Dockerfile in this directory defines, in CI and locally.
 #
-# One argument names the stage to run, build or test, so CI reports the time of each. With no
-# argument both run.
+# One argument names the stage to run, so CI reports the time of each:
+#
+#   packages    the manifest's vcpkg packages, installed by configuring, with nothing built
+#   build       the tree, configured and built
+#   test        every suite, run
+#
+# With no argument the tree is built and every suite run.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work, in a build
 # directory named for the compiler, so a Clang build and a GCC build sit side by side.
@@ -20,13 +25,24 @@ source /usr/local/bin/v3d-vcpkg
 # match the install path as a regular expression.
 build="/work/whole-$(basename "$CC")"
 
-stage_build() {
+# Configures the build directory. vcpkg installs the manifest's default features first, and every
+# build in this image uses a part of those packages, so this install also gives build.sh's stages
+# theirs when the same compiler builds them.
+configure() {
     "$CXX" --version
     cmake -S /src -B "$build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Debug \
         -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
         -DV3D_BUILD_APPS=ON \
         -DV3D_BUILD_TESTS=ON
+}
+
+stage_packages() {
+    configure
+}
+
+stage_build() {
+    configure
     cmake --build "$build"
 }
 
@@ -44,13 +60,13 @@ stage_test() {
 }
 
 case "$stage" in
-    build | test) "stage_$stage" ;;
+    packages | build | test) "stage_$stage" ;;
     all)
         stage_build
         stage_test
         ;;
     *)
-        echo "Unknown stage $stage: give build, test or nothing" >&2
+        echo "Unknown stage $stage: give packages, build, test or nothing" >&2
         exit 2
         ;;
 esac

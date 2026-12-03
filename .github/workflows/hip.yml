@@ -246,8 +246,8 @@ jobs:
       - name: Build the image
         run: docker build -t v3d-portable scripts/portable
 
-      # The packages of portable.yml's clang job, built in the same image, are the rung below
-      # this job's own.
+      # Clang's packages, which portable.yml's packages job builds in the same image, are the rung
+      # below this job's own.
       - name: Restore the vcpkg binaries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

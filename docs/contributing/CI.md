@@ -45,13 +45,17 @@ moved off pull requests, so a pull request that passes has passed everything CI 
 ## The jobs
 
 The times are from a pull request's run with the caches warm. A run that builds its packages
-from source takes longer, and each limit leaves room for one.
+from source takes longer, and each limit leaves room for one. A job that runs out of time is
+cancelled and saves nothing, so a limit with no room for that build would fail every run after a
+change to the cache's key. portable's packages job builds the packages for the rest of that
+workflow, which wait for it, so only its limit needs that room.
 
 | Job | Runner | What it does | Time | Limit |
 |---|---|---|---|---|
 | ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
 | ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
 | ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 45 |
+| portable `packages (clang)`, `packages (gcc)` | Ubuntu | vcpkg's packages for each compiler, built from source when the cache lacks them | — | 60 |
 | portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 9 min | 45 |
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
@@ -83,8 +87,7 @@ read only by runs on its own branch and on `main`.
 | What | Saved by | Key |
 |---|---|---|
 | vcpkg's packages for Windows | each `build` part of ctest's job, when its configure built a package | toolset, manifest, ports, run, build type |
-| vcpkg's packages for the clang job | the `libraries` stage, when it built a package | manifest, ports, image, run |
-| vcpkg's packages for the whole job | each compiler's job, when it built a package | compiler, manifest, ports, image, run |
+| vcpkg's packages for portable's jobs | the packages job, for each compiler, when it built a package | compiler, manifest, ports, image, run |
 | vcpkg's packages for the hip jobs | each, when it built a package or pruned one | toolset or image, manifest, ports, run |
 | The Vulkan SDK, lavapipe and NSIS | ctest's job, after the first run that installs each | the version of each |
 | The Flatpak's modules | flatpak-builder | the manifest and the ports it builds |
@@ -100,9 +103,10 @@ read only by runs on its own branch and on `main`.
 - **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
   only what that build needs.
 - **A hip job with no entry of its own restores the packages of the job beside it**: the Windows
-  job ctest's, and the Linux job the clang job's. They hold all of moya's packages but HIP RT and
-  OIDN's HIP device, so a first run builds only those two. The Windows job deletes the packages
-  it did not use, and saves under its own key, whose prefix `vcpkg-hip-` no other job prunes.
+  job ctest's, and the Linux job Clang's from portable's packages job. They hold all of moya's
+  packages but HIP RT and OIDN's HIP device, so a first run builds only those two. The Windows
+  job deletes the packages it did not use, and saves under its own key, whose prefix `vcpkg-hip-`
+  no other job prunes.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
 - **A release restores nothing and saves nothing**, and neither does the scheduled run's build.
