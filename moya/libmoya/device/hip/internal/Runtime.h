@@ -25,6 +25,10 @@ class Runtime {
  public:
     // hipMalloc is overloaded for typed pointers, so its plain form is named
     using Allocate = hipError_t (*)(void **, std::size_t);
+    // HIP deprecates its calls on contexts, and HIP RT still takes the GPU's primary context.
+    // Naming a deprecated call draws a warning, so these two types are spelled out.
+    using Retain = hipError_t (*)(hipCtx_t *, hipDevice_t);
+    using Release = hipError_t (*)(hipDevice_t);
 
     decltype(&::hipInit) init { nullptr };
     decltype(&::hipGetDeviceCount) deviceCount { nullptr };
@@ -42,8 +46,8 @@ class Runtime {
     decltype(&::hipMemcpyHtoD) toDevice { nullptr };
     decltype(&::hipMemcpyDtoH) toHost { nullptr };
     decltype(&::hipMemGetInfo) memory { nullptr };
-    decltype(&::hipDevicePrimaryCtxRetain) retain { nullptr };
-    decltype(&::hipDevicePrimaryCtxRelease) unretain { nullptr };
+    Retain retain { nullptr };
+    Release unretain { nullptr };
 
     /** The file the runtime was loaded from. **/
     boost::filesystem::path file;

@@ -1102,6 +1102,32 @@ ray met it, over the GPU testing the triangle again with moya's code or listing 
 **Tests:** the jobs build on a pull request. A kernel header that drops `MOYA_KERNEL` from a
 function the device calls fails the job.
 
+**Built, on 2026-12-02, and waiting on its first run in CI.** Each job was run here as the
+workflow runs it. What remains is a run on the pull request, and the times it gives for
+CI.md's table of jobs, which shows a dash until then.
+
+* **hip.yml holds both jobs.** `windows` configures the `ci-hip` preset, which is `ci` with moya
+  alone and the back end on, and builds it. `linux` runs `scripts/portable/build.sh`'s new `hip`
+  stage in the portable image, with Clang under both sanitizers. Each then runs the HIP suite and
+  `moya --device gpu`, and fails unless the suite exits 77 or zero and moya renders. With no GPU,
+  the suite says "no ROCm-capable device is detected" and moya renders on the CPU.
+* **ROCm is installed from AMD's wheels on every run**, at the version hip.yml's `ROCM_VERSION`
+  names. It is 4.4 GB unpacked on Windows and 4.8 GB on Linux, and the cache held 6.7 GB of its
+  10. Each job's vcpkg packages are cached under the prefix `vcpkg-hip-`. A job with no entry of
+  its own starts from ctest's or the clang job's, so its first run builds only HIP RT and OIDN's
+  HIP device.
+* **The manifest's `hip` feature installs through vcpkg** for the first time. Every build before
+  borrowed another's packages and installed HIP RT and OIDN into a root of their own.
+* **Linux found two faults that MSVC does not show.** ROCm 10.2's headers deprecate
+  `hipDevicePrimaryCtxRetain` and `hipDevicePrimaryCtxRelease`, and Clang warned where the
+  runtime's table named their types. HIP RT still takes the primary context, so the table spells
+  the two types out. `moya_hip.so` linked `v3dlib_type` and `v3dlib_moya_kernel`, which were not
+  compiled position independent, and the HIP library's CMake now asks it of both. The HIP suite's
+  cases on the RX 6600 pass with the changed table.
+* **A kernel function without `MOYA_KERNEL` fails the build.** With it dropped from
+  `film::resolved()`, the device compile stopped: "reference to `__host__` function 'resolved' in
+  `__host__ __device__` function".
+
 ### Step 21 — Speed
 
 * **`moya_bench` runs on the GPU**, for each scene it runs on the CPU, and `moya/bench/Baseline.md`

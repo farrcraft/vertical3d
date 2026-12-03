@@ -4,6 +4,7 @@ rem Docker Desktop has to be running.
 rem
 rem   scripts\portable.cmd              Every stage of the clang job.
 rem   scripts\portable.cmd <stage>      One stage of it: libraries, moya, rgb or fuzz.
+rem   scripts\portable.cmd hip          hip.yml's Linux job: moya's HIP back end.
 rem   scripts\portable.cmd whole        The whole tree with Clang, and every suite.
 rem   scripts\portable.cmd whole gcc    The whole tree with GCC, and every suite.
 rem

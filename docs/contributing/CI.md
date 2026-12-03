@@ -21,6 +21,7 @@ moved off pull requests, so a pull request that passes has passed everything CI 
 |---|---|---|---|---|---|
 | [ctest.yml](../../.github/workflows/ctest.yml) | yes | yes | through release.yml | through scheduled.yml | |
 | [portable.yml](../../.github/workflows/portable.yml) | yes | yes | | | |
+| [hip.yml](../../.github/workflows/hip.yml) | yes | yes | | | |
 | [flatpak.yml](../../.github/workflows/flatpak.yml) | yes | yes | through release.yml | through scheduled.yml | |
 | [cpplint.yml](../../.github/workflows/cpplint.yml) | yes | yes | | | |
 | [codeql.yml](../../.github/workflows/codeql.yml) | yes | yes | | Monday | |
@@ -35,7 +36,7 @@ moved off pull requests, so a pull request that passes has passed everything CI 
   both a push and a pull request, so each workflow filters pushes to `main`. Open a pull request
   to run CI on a branch.
 - **A push that supersedes an earlier one cancels its run** in the long workflows: ctest, portable,
-  flatpak and codeql. A run called by another workflow is grouped under its caller's name, so a
+  hip, flatpak and codeql. A run called by another workflow is grouped under its caller's name, so a
   push to `main` never cancels the scheduled run. A release and a scheduled run are never
   cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
@@ -57,6 +58,8 @@ from source takes longer, and each limit leaves room for one.
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
 | portable `whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 58 min | 90 |
 | portable `whole (clang)` | Ubuntu | The whole tree with Clang, and every suite | 72 min | 90 |
+| hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | — | 120 |
+| hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | — | 90 |
 | flatpak `build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
@@ -82,6 +85,7 @@ read only by runs on its own branch and on `main`.
 | vcpkg's packages for Windows | each `build` part of ctest's job, when its configure built a package | toolset, manifest, ports, run, build type |
 | vcpkg's packages for the clang job | the `libraries` stage, when it built a package | manifest, ports, image, run |
 | vcpkg's packages for the whole job | each compiler's job, when it built a package | compiler, manifest, ports, image, run |
+| vcpkg's packages for the hip jobs | each, when it built a package or pruned one | toolset or image, manifest, ports, run |
 | The Vulkan SDK, lavapipe and NSIS | ctest's job, after the first run that installs each | the version of each |
 | The Flatpak's modules | flatpak-builder | the manifest and the ports it builds |
 | The fuzz corpus | the scheduled run's `fuzz` job | run |
@@ -95,6 +99,12 @@ read only by runs on its own branch and on `main`.
   of packages for each build rather than every set an image update has left behind.
 - **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
   only what that build needs.
+- **A hip job with no entry of its own restores the packages of the job beside it**: the Windows
+  job ctest's, and the Linux job the clang job's. They hold all of moya's packages but HIP RT and
+  OIDN's HIP device, so a first run builds only those two. The Windows job deletes the packages
+  it did not use, and saves under its own key, whose prefix `vcpkg-hip-` no other job prunes.
+- **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
+  wheels, at the version hip.yml names, on every run.
 - **A release restores nothing and saves nothing**, and neither does the scheduled run's build.
   Each of their jobs that calls a workflow sets `cache-mode: none`, which GitHub enforces with
   the job's cache token, whichever action asks. Any run on `main` can write the cache, so a

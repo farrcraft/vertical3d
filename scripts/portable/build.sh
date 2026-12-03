@@ -9,8 +9,10 @@
 #   moya        moya, built and its suite run
 #   rgb         moya's RGB build, built and its suite run
 #   fuzz        the fuzz targets, built alone and each one fuzzed
+#   hip         moya's HIP back end, built and its suite run, with no GPU
 #
-# With no argument every stage runs, one after another.
+# With no argument every stage but hip runs, one after another. hip.yml runs the hip stage, and
+# portable.yml the others.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
 # vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
@@ -113,8 +115,39 @@ stage_fuzz() {
     fi
 }
 
+# moya's HIP back end, built with Clang for the host and with ROCm's clang for the GPU's kernels.
+# ROCm comes from AMD's Python wheels, at ROCM_VERSION, installed under $work the first time. No GPU
+# is present, so the HIP suite has to skip and say why, and moya asked for the GPU renders on the
+# CPU. A suite that exits anything but 77 or zero has failed.
+stage_hip() {
+    local version="${ROCM_VERSION:-10.2.0}"
+    local index="${ROCM_INDEX:-https://stable.repo.amd.com/rocm/whl-next/}"
+    local venv="$work/rocm-$version"
+    if [ ! -x "$venv/bin/rocm-sdk" ]; then
+        rm -rf "$venv"
+        python3 -m venv "$venv"
+        "$venv/bin/pip" install --no-cache-dir --disable-pip-version-check --index-url "$index" "rocm[devel]==$version"
+    fi
+    local rocm
+    rocm=$("$venv/bin/rocm-sdk" path --root)
+    "$rocm/lib/llvm/bin/clang++" --version
+
+    local build="$work/hip"
+    configure "$build" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" -DV3D_MOYA_HIP=ON "-DV3D_HIP_PATH=$rocm"
+    cmake --build "$build" --target moya/all
+
+    local skipped=0
+    (cd "$build/moya/tests" && ./v3dtest_moya_hip) || skipped=$?
+    if [ "$skipped" -ne 77 ] && [ "$skipped" -ne 0 ]; then
+        echo "The HIP suite exited $skipped" >&2
+        exit 1
+    fi
+    (cd "$build/moya" && ./moya --file data/moya/raytrace-scene.rib --output "$build/moya.png" --device gpu)
+    test -f "$build/moya.png"
+}
+
 case "$stage" in
-    libraries | moya | rgb | fuzz) "stage_$stage" ;;
+    libraries | moya | rgb | fuzz | hip) "stage_$stage" ;;
     all)
         stage_libraries
         stage_moya
@@ -122,7 +155,7 @@ case "$stage" in
         stage_fuzz
         ;;
     *)
-        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz or nothing" >&2
+        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip or nothing" >&2
         exit 2
         ;;
 esac

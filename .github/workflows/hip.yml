@@ -1,0 +1,292 @@
+# Compiles moya's HIP back end, which renders on AMD GPUs, on Windows with MSVC and on Linux with
+# Clang. ROCm's clang compiles the kernels for every GPU target, and a function a kernel reaches
+# that is not marked for the device fails the build. A hosted runner has no GPU, so the HIP suite
+# skips, and each job checks that it skipped and said why rather than failed. The other workflows
+# build moya with the back end off.
+#
+# ROCm comes from AMD's Python wheels, at the version ROCM_VERSION names, installed on every run.
+# It is 4 GB unpacked, which the cache has no room for.
+name: hip
+
+# push is filtered to the default branch and pull_request is not. A branch in this repository
+# fires both events, so an unfiltered "on: [push, pull_request]" runs every job twice for the
+# whole life of a pull request.
+# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+
+concurrency:
+  group: hip-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The ROCm whose clang compiles the kernels. Dependencies.md names the same version.
+  ROCM_VERSION: "10.2.0"
+  ROCM_INDEX: https://stable.repo.amd.com/rocm/whl-next/
+
+jobs:
+  windows:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+
+    # actions: write lets a save delete the cache entries it replaced
+    permissions:
+      contents: read
+      actions: write
+
+    env:
+      PRESET: ci-hip
+      BUILD_DIR: out/build/ci-hip
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\out\build\vcpkg-cache
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Defender holds a file while it scans it, and a link that reopens its output fails then,
+      # as ctest.yml says. A refused exclusion is a warning rather than a failure.
+      - name: Keep Defender out of the build directories
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:GITHUB_WORKSPACE, $env:RUNNER_TEMP)) {
+            try {
+              Add-MpPreference -ExclusionPath $path -ErrorAction Stop
+              Write-Host "excluded $path"
+            } catch {
+              Write-Warning "Defender refused an exclusion for ${path}: $($_.Exception.Message)"
+            }
+          }
+
+      # The toolset version keys the vcpkg cache, since vcpkg hashes the compiler into every
+      # package's ABI.
+      - name: Locate the MSVC toolchain
+        id: msvc
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "no MSVC toolchain on this image" }
+          $line = 'call "' + $install + '\VC\Auxiliary\Build\vcvars64.bat"'
+          Set-Content -Path "$env:RUNNER_TEMP\vcvars.bat" -Value $line -Encoding ascii
+          $toolset = (Get-Content "$install\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
+          if (-not $toolset) { throw "the toolchain at $install names no default tools version" }
+          "toolset=$toolset" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # The wheels install into a virtual environment, and the ROCm is a directory within it. The
+      # build finds it through HIP_PATH.
+      - name: Install ROCm
+        shell: pwsh
+        run: |
+          $venv = "$env:RUNNER_TEMP\rocm"
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { throw "python could not make a virtual environment" }
+          & "$venv\Scripts\pip.exe" install --no-cache-dir --disable-pip-version-check --index-url $env:ROCM_INDEX "rocm[devel]==$env:ROCM_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "pip could not install ROCm $env:ROCM_VERSION" }
+          $rocm = "$venv\Lib\site-packages\_rocm_sdk_devel"
+          if (-not (Test-Path "$rocm\lib\llvm\bin\clang++.exe")) { throw "ROCm's clang is not under $rocm - the wheels' layout has changed" }
+          "HIP_PATH=$rocm" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # The packages are moya's and the hip feature's. A key ends in the run and never matches
+      # exactly, as ctest.yml explains. The packages of ctest.yml's Windows job are the rung below
+      # this job's own, since they hold all of moya's but the two the hip feature adds.
+      - name: Restore the vcpkg binaries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-
+            vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
+            vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-
+
+      - name: Make the vcpkg cache directory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
+          # an array, so that an empty cache still writes the file
+          $restored = @(Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip | ForEach-Object { $_.BaseName })
+          Set-Content -Path "$env:RUNNER_TEMP\vcpkg-restored.txt" -Value $restored -Encoding ascii
+
+      # The baseline commit alone is checked out and bootstrapped, as ctest.yml does.
+      - name: Check vcpkg out at the baseline
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          $root = Join-Path $env:RUNNER_TEMP "vcpkg"
+          git init --quiet $root
+          git -C $root fetch --quiet --depth 1 https://github.com/microsoft/vcpkg.git $baseline
+          if ($LASTEXITCODE -ne 0) { throw "could not fetch the vcpkg baseline $baseline" }
+          git -C $root checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "could not check out the vcpkg baseline $baseline" }
+          & (Join-Path $root "bootstrap-vcpkg.bat") -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg did not bootstrap" }
+          Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_INSTALLATION_ROOT=$root"
+
+      - name: Configure
+        # vcvars is a batch file, and each command checks its own exit
+        shell: cmd  # zizmor: ignore[misfeature]
+        run: |
+          call "%RUNNER_TEMP%\vcvars.bat" >nul
+          cmake --preset %PRESET% || exit /b 1
+
+      # An archive no installed package names is deleted before the save, and any archive left
+      # that was not restored was built here, as ctest.yml does. The entry then holds this
+      # install's packages alone, whichever rung it was restored from.
+      - name: Keep only the vcpkg binaries this install used
+        id: vcpkg-used
+        shell: pwsh
+        run: |
+          $status = Join-Path $env:BUILD_DIR "vcpkg_installed\vcpkg\status"
+          $used = @{}
+          foreach ($paragraph in ((Get-Content $status -Raw) -split "\r?\n\r?\n")) {
+            if ($paragraph -match "(?m)^Status: install ok installed" -and $paragraph -match "(?m)^Abi: ([0-9a-f]+)") {
+              $used[$Matches[1]] = $true
+            }
+          }
+          if ($used.Count -eq 0) { throw "$status names no installed package" }
+          $restored = @{}
+          foreach ($name in (Get-Content "$env:RUNNER_TEMP\vcpkg-restored.txt")) { $restored[$name] = $true }
+          $removed = 0
+          $built = 0
+          $kept = 0
+          foreach ($archive in (Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip)) {
+            if (-not $used.ContainsKey($archive.BaseName)) {
+              Remove-Item $archive.FullName
+              $removed++
+            } elseif (-not $restored.ContainsKey($archive.BaseName)) {
+              $built++
+            } else {
+              $kept++
+            }
+          }
+          Write-Host "$($used.Count) packages installed, $built built here, $removed unused archives deleted"
+          # an entry restored from ctest.yml's rung is saved under this job's key once it is pruned
+          "changed=$($built -gt 0 -or $removed -gt 0)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Save the vcpkg binaries
+        if: steps.vcpkg-used.outputs.changed == 'True'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
+
+      # scripts/prunecache.ts deletes the older entries under the prefix, and never fails the job.
+      - name: Delete the vcpkg binaries this save replaced
+        if: steps.vcpkg-used.outputs.changed == 'True'
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRUNED: vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
+          SAVED: vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
+        run: node scripts/prunecache.ts --prefix "$env:PRUNED" --saved "$env:SAVED"
+
+      - name: Build
+        # vcvars is a batch file, and each command checks its own exit
+        shell: cmd  # zizmor: ignore[misfeature]
+        run: |
+          call "%RUNNER_TEMP%\vcvars.bat" >nul
+          cmake --build "%BUILD_DIR%" || exit /b 1
+
+      # With no GPU, the HIP suite exits 77 and says why, and moya.exe asked for the GPU renders on
+      # the CPU. A suite that exits anything else has failed, and one that exits zero found a GPU.
+      - name: With no GPU, the HIP suite skips and moya renders on the CPU
+        shell: pwsh
+        run: |
+          $tests = (Resolve-Path "$env:BUILD_DIR\moya\tests").Path
+          Push-Location $tests
+          & "$tests\v3dtest_moya_hip.exe"
+          $exit = $LASTEXITCODE
+          Pop-Location
+          if ($exit -ne 77 -and $exit -ne 0) { throw "the HIP suite exited $exit" }
+          $moya = (Resolve-Path "$env:BUILD_DIR\moya").Path
+          Push-Location $moya
+          & "$moya\moya.exe" --file "data\moya\raytrace-scene.rib" --output "$env:RUNNER_TEMP\moya.png" --device gpu
+          $exit = $LASTEXITCODE
+          Pop-Location
+          if ($exit -ne 0 -or -not (Test-Path "$env:RUNNER_TEMP\moya.png")) { throw "moya, asked for the GPU, exited $exit" }
+
+  # The same on Linux, in the portable image, through scripts/portable/build.sh's hip stage, which
+  # installs ROCm itself. The stage builds with Clang under the sanitizers, as the other stages do.
+  linux:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    # actions: write lets a save delete the cache entries it replaced
+    permissions:
+      contents: read
+      actions: write
+
+    env:
+      WORK_DIR: ${{ github.workspace }}/out/build/portable
+      VCPKG_CACHE: ${{ github.workspace }}/out/build/portable/vcpkg-cache
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner has 14 GB free, and ROCm, the packages and the build need more. The image's
+      # toolchains for other languages are removed to make room.
+      - name: Make room on the disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Build the image
+        run: docker build -t v3d-portable scripts/portable
+
+      # The packages of portable.yml's clang job, built in the same image, are the rung below
+      # this job's own.
+      - name: Restore the vcpkg binaries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE }}
+          key: vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
+            vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
+
+      - name: Make the vcpkg cache directory
+        run: |
+          mkdir -p "$VCPKG_CACHE"
+          find "$VCPKG_CACHE" -name '*.zip' | sort > "$RUNNER_TEMP/vcpkg-restored.txt"
+
+      - name: Build and test
+        run: docker run --rm -e ROCM_VERSION -e ROCM_INDEX -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable hip
+
+      # Saved only when the run built an archive the restore did not bring. A run whose build or
+      # tests failed still saves what it built.
+      - name: Check for new vcpkg binaries
+        id: vcpkg-new
+        if: ${{ !cancelled() }}
+        run: |
+          find "$VCPKG_CACHE" -name '*.zip' | sort > "$RUNNER_TEMP/vcpkg-now.txt"
+          if cmp -s "$RUNNER_TEMP/vcpkg-restored.txt" "$RUNNER_TEMP/vcpkg-now.txt"; then
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save the vcpkg binaries
+        if: ${{ !cancelled() && steps.vcpkg-new.outputs.built == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE }}
+          key: vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
+
+      # scripts/prunecache.ts deletes the older entries under the prefix, and never fails the job.
+      - name: Delete the vcpkg binaries this save replaced
+        if: ${{ !cancelled() && steps.vcpkg-new.outputs.built == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRUNED: vcpkg-hip-${{ runner.os }}-
+          SAVED: vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
+        run: node scripts/prunecache.ts --prefix "$PRUNED" --saved "$SAVED"

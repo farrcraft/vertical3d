@@ -32,11 +32,12 @@ configured with. Each preset builds into `out/build/<preset name>`:
 | `asan` | `V3D_SANITIZE=ON` | AddressSanitizer ([Testing.md](Testing.md#sanitizers)) |
 | `ci` | the vcpkg that `VCPKG_INSTALLATION_ROOT` names, and one link at a time | the Windows CI job |
 | `ci-release` | `ci`, in Release | the Windows CI job's Release build |
+| `ci-hip` | `ci`, with moya alone and `V3D_MOYA_HIP=ON` | the Windows half of the hip CI job |
 
 Every preset but `x64-Release` and `ci-release` is Debug. Every one uses the `x64-windows`
 triplet, which holds the Debug and the Release libraries, and generates for Ninja.
 `x64-Release` installs its packages into `x64-Debug`'s `vcpkg_installed` rather than a second
-copy. Every preset but the two `ci` ones uses the vcpkg in `vendor/vcpkg`. The `ci` presets
+copy. Every preset but the three `ci` ones uses the vcpkg in `vendor/vcpkg`. The `ci` presets
 are listed only when `VCPKG_INSTALLATION_ROOT` is set, which the CI job does after it checks
 vcpkg out at the manifest's baseline. Visual Studio and VS Code list the presets when they open
 the folder.

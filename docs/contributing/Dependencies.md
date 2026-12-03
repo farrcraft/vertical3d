@@ -260,6 +260,10 @@ environment and used without Python. Its clang is under `lib\llvm\bin`, and its 
 `HIP_PATH` to it. The HIP SDK's installer sets `HIP_PATH` to its own directory, which the
 configure refuses.
 
+On Linux the same wheels install with `pip`, and `rocm-sdk path --root` names the ROCm.
+[hip.yml](../../.github/workflows/hip.yml) installs them on each run, at the version its
+`ROCM_VERSION` names, which is moved with the version above.
+
 ## FMOD Studio
 
 FMOD Studio backs `api/audio`'s event interface. It is optional, and the tree builds without it:
