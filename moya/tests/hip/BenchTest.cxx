@@ -121,6 +121,9 @@ BOOST_AUTO_TEST_CASE(moya_hip_bench_a_short_pass_times_outputs_and_edits_on_the_
 }
 
 // the short pass times the painted room and the mixed room on the GPU, unsorted and sorted
+//
+// Covers the base: 82f1eb00 added the table of sorting. Checked by leaving the mixed room out of
+// it, which fails the case.
 BOOST_AUTO_TEST_CASE(moya_hip_bench_a_short_pass_times_sorting_on_the_gpu_test) {
     BOOST_TEST_REQUIRE(shortPass().succeeded, shortPass().printed);
     for (const char * scene : { "painted room", "mixed room" }) {
