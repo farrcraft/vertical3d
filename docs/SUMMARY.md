@@ -276,6 +276,8 @@
     - [ADR-0274: Offline: CUDA kernels are compiled ahead of time by nvcc](adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
     - [ADR-0275: Offline: GPU back ends share one layer](adr/offline/0275-offline-gpu-back-ends-share-one-layer.md)
     - [ADR-0276: Offline: a scene asks for a GPU, the machine picks which](adr/offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md)
+    - [ADR-0277: Offline: OptiX takes even motion keys moya computes](adr/offline/0277-offline-optix-takes-even-motion-keys-moya-computes.md)
+    - [ADR-0278: Offline: OptiX nests instances as moya's scene does](adr/offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)

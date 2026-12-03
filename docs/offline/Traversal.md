@@ -582,6 +582,58 @@ RT has no use for the CPU's assembly.
 Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md),
 [ADR-0269](../adr/offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md)
 
+## OptiX's traversal
+
+On an NVIDIA GPU, OptiX traverses the scene, and its hardware tests boxes and triangles. Every
+other primitive is tested by moya's own code, in an intersection program. OptiX's motion keys
+are evenly spaced over one time range, so moya computes them from its own motion.
+
+- **A still mesh is a geometry of triangles**, tested in hardware. It agrees with the CPU within
+  the hardware's rounding. A triangle's barycentrics weight its second and third points, as a
+  hit's `uv` does.
+- **Points, quadrics and the segments of curves are custom primitives**, each a box with an
+  intersection program that runs `kernel::geometry::Primitives::meets()`. OptiX's own curves and
+  spheres are not used, so the CPU, HIP RT and OptiX test them alike.
+- **A geometry that deforms has motion keys** over the shutter: its points at each key for a
+  mesh, and a box at each key for custom primitives. A deforming mesh is then tested in hardware.
+  The keys are the geometry's samples when those are evenly spaced. Otherwise they lie on the
+  coarsest even grid that holds every sample time, when one needs at most four times as many
+  keys as there are samples. Failing that, there are four times as many keys, evenly spaced. A
+  key's points are `sampleAt()` at its time, and its box bounds the primitive from the key
+  before it to the key after, so a box holds the primitive whichever samples lie between keys.
+- **A moving instance holds an SRT motion transform**, above the instance that places its
+  prototype. Its keys are `transformAt()` at evenly spaced times over the shutter. There are
+  enough of them that no two neighbours rotate by more than 20 degrees, and they lie on a grid
+  that holds every sample time where one fits as a geometry's does. OptiX interpolates the
+  rotation linearly and normalises it, which strays from `transformAt()`'s even speed by
+  hundredths of a degree at that spacing. A still instance holds its matrix.
+- **A ray's time is held to the shutter**, as OptiX holds a time outside a key range at the
+  nearer end.
+- **A group is an instance acceleration structure for each depth a chain places it at**, as on
+  HIP RT. An instance a chain would hold deeper than `kInstanceDepth` is left out of that
+  structure alone. The world's is the one a ray starts from. The pipeline's graph depth is
+  `2 * kInstanceDepth + 1`, which counts each structure and motion transform a chain can pass.
+- **An instance's ID is its index in the scene.** A hit reads its chain from the instances on its
+  path, outermost first, and skips motion transforms, so no table of slots is needed.
+- **A ray's kind is OptiX's visibility mask.** An instance's mask holds the kinds of ray it is
+  visible to, and an instance visible to none is left out.
+- **A cut-out surface asks the filter in an any-hit program.** An instance whose chain is solid
+  turns any-hit off, so one geometry serves solid and cut-out chains. A mesh some cut-out chain
+  reaches calls any-hit once for each triangle a ray crosses. A custom primitive asks the filter
+  in its intersection program, through `nearestAccepted()`, and reports the place accepted, so
+  its geometry turns any-hit off. Opacity micromaps are not used.
+- **A hit is filled from OptiX's**: the distance, the primitive's index within its geometry, its
+  barycentrics or the `uv` the intersection program reported, and the ray's own time.
+- **What a change rebuilds depends on the render.** A render the editor's session drives builds
+  for fast building and updating. A mesh made again with the same triangles, its points alone
+  moved, is updated in place. A render of moya.exe builds for fast tracing and compacts each
+  structure. Either way, a geometry nothing touched is kept as on HIP RT, and every instance
+  acceleration structure that holds a change is built again.
+
+Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md),
+[ADR-0277](../adr/offline/0277-offline-optix-takes-even-motion-keys-moya-computes.md),
+[ADR-0278](../adr/offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md)
+
 ## Speed
 
 `moya_bench`, in `moya/bench/`, times the hierarchies over five fixed scenes and prints one

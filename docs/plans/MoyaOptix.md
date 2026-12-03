@@ -158,8 +158,9 @@ CUDA through the driver API by default.
 | 0274 | How the CUDA back end is built, found and loaded, and where OptiX's headers come from | [2](#step-2--the-record-the-build-and-the-library) |
 | 0275 | What the two GPU back ends share | [3](#step-3--the-record-what-the-gpu-back-ends-share) |
 | 0276 | Which GPU a render asking for one opens | [3](#step-3--the-record-what-the-gpu-back-ends-share) |
-| 0277 | How moya's scene becomes OptiX's acceleration structures, with motion and cut-out surfaces | [4](#step-4--the-record-the-scene-in-optix) |
-| 0278 | How the stages run in an OptiX pipeline, and how paths are sorted there | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) |
+| 0277 | How motion becomes OptiX's evenly spaced keys | [4](#step-4--the-record-the-scene-in-optix) |
+| 0278 | How nested instances become OptiX's acceleration structures | [4](#step-4--the-record-the-scene-in-optix) |
+| 0279 | How the stages run in an OptiX pipeline, and how paths are sorted there | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) |
 
 Each record step researches how production renderers make the choice, and the owner chooses
 among the options before the record is drafted. A record that a later step shows is not needed is
@@ -174,15 +175,15 @@ listed as a number with no record, as the ADR index requires.
 | [1](#step-1--the-toolchain-and-a-gpu-to-run-on) | The toolchain, and a GPU to run on | this plan | — | compiles here; no GPU chosen |
 | [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0274** | done |
 | [3](#step-3--the-record-what-the-gpu-back-ends-share) | The record: what the GPU back ends share | `docs/adr` | **0275**, **0276** | done |
-| [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0277** | open |
-| [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0278** | open |
+| [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0277**, **0278** | done |
+| [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0279** | open |
 | [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | open |
 | [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | open |
 | [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | open |
-| [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277 | open |
+| [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | open |
 | [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | open |
-| [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0278 | open |
-| [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0278 | open |
+| [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | open |
+| [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | open |
 | [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | open |
 | [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | open |
 | [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
@@ -488,6 +489,31 @@ structures, and how its cut-outs run.
 * What a change rebuilds, and what OptiX updates in place.
 * How `Hit` is filled from OptiX's attributes and its instance IDs, so that a stage reads the
   same `Hit` from any traversal.
+
+**Decided, on 2026-12-03**, as
+[ADR-0277](../adr/offline/0277-offline-optix-takes-even-motion-keys-moya-computes.md) and
+[ADR-0278](../adr/offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md). OptiX's
+guide, its headers at 9.1 and the sources of Cycles, pbrt-v4, Mitsuba 3 and NVIDIA's samples
+were read for it. [Traversal.md](../offline/Traversal.md#optixs-traversal) states every rule:
+
+* **Motion is keyed evenly from moya's own.** OptiX takes keys evenly spaced over one range and
+  turns a rotation at an uneven speed. A deforming geometry has motion keys, so a deforming
+  mesh is traversed in hardware and a custom primitive has a box at each key. A moving instance
+  holds an SRT motion transform with keys from `transformAt()`, close enough that the rotation
+  stays within hundredths of a degree of the CPU's. Uneven samples are keyed on a grid that
+  holds them where one fits. Cycles keys evenly by construction and changed its CPU's rotation
+  to OptiX's, and Mitsuba refuses uneven keys.
+* **Instances stay nested**, as an instance acceleration structure for each group and depth, as
+  on HIP RT. Cycles, Mitsuba and pbrt-v4 flatten to one level, which multiplies instances by
+  each level's count. An instance's ID is its index in the scene.
+* **Curves, points and quadrics stay moya's own tests**, as ADR-0193 holds, against OptiX's
+  built-in curves and spheres, which Cycles and Mitsuba use.
+* **Cut-outs run any-hit**, turned off by the instance flag for a solid chain and called once for
+  each triangle crossed. No opacity micromaps: none of the renderers read uses them, and
+  moya's opacity programs give no bounds over a region.
+* **The editor's session builds for updating and refits a mesh whose points alone moved, and
+  moya.exe builds for tracing and compacts**, as Cycles splits its viewport from its final
+  render. These two are rules of the device, in the reference document, not records.
 
 ### Step 5 — The record: the stages in an OptiX pipeline
 

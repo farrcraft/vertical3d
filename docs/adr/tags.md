@@ -484,6 +484,8 @@ reported, so the table lists only tags in use.
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 | [0275](offline/0275-offline-gpu-back-ends-share-one-layer.md) | Offline: GPU back ends share one layer |
 | [0276](offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md) | Offline: a scene asks for a GPU, the machine picks which |
+| [0277](offline/0277-offline-optix-takes-even-motion-keys-moya-computes.md) | Offline: OptiX takes even motion keys moya computes |
+| [0278](offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md) | Offline: OptiX nests instances as moya's scene does |
 
 ### particles
 
