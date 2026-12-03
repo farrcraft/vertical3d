@@ -213,6 +213,8 @@ Done. [MoyaInteractive](../plans/completed/MoyaInteractive.md) was its plan, and
 
 ### 11. The OptiX back end
 
+[MoyaOptix](../plans/MoyaOptix.md) is its plan.
+
 CUDA builds the kernel subset for NVIDIA GPUs, and OptiX traverses boxes and triangles. It shares
 everything else with the HIP back end.
 

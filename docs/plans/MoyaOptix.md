@@ -1,0 +1,597 @@
+# Moya OptiX — The Path Tracer on NVIDIA GPUs
+
+Drafted 2026-12-03 against `517ce844`. This plan takes up section 11 of
+[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, moya renders on an NVIDIA
+GPU through CUDA. OptiX traverses boxes and triangles, and moya's own code intersects everything
+else. The stages run queued and sorted by material, and textures are read from device memory, as
+they do on the HIP device and through the same code. moya.exe, the editor's delegate and the
+session can each render on either GPU or on the CPU. A picture from an NVIDIA GPU agrees with the
+CPU's within a statistical tolerance, and gives the same bytes on every run.
+
+The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
+ADR-0273, all accepted. This plan follows eight of them:
+
+* [ADR-0191](../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md): one C++ kernel
+  source compiles for the CPU, HIP and CUDA. CUDA's back end traverses through OptiX.
+* [ADR-0192](../adr/offline/0192-offline-path-stages-run-fused-on-the-cpu-queued-on-the-gpu.md): a
+  GPU runs each stage as its own kernel over queues of paths, sorted by material.
+* [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md): a GPU's
+  hardware traverses boxes and triangles, and every other primitive is intersected by moya's own
+  code on every device.
+* [ADR-0194](../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): each device
+  gives one picture on every run, and a GPU's picture is compared with the CPU's statistically.
+* [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md):
+  each device brings its traversal, its texture access and its schedule, behind `Device`.
+* [ADR-0267](../adr/offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md) and
+  [ADR-0268](../adr/offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md): a GPU
+  adds each sample from a slot of its own in index order, and runs a sample again when a tile of
+  texture is missing.
+* [ADR-0270](../adr/offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md):
+  a transformation decomposes into a rotation and an upper triangular scale, the form OptiX's SRT
+  motion takes.
+
+The plan keeps the roadmap's item, with five changes:
+
+* **This machine has no NVIDIA GPU.** It has the Radeon RX 6600 alone, and no CUDA toolkit. The
+  back end can be compiled here and in CI, but no picture can be made here. Where the GPU cases
+  run is chosen first, and every step that renders runs there.
+  [Step 1](#step-1--the-toolchain-and-a-gpu-to-run-on).
+* **The GPU-general half of the HIP back end is shared before any CUDA is written.** The
+  schedule, the wave's arrays, the slots, the pool of texture pages and the loop that runs waves
+  are named for HIP and live in `device/hip` and `device/gpu/Hip*`. The roadmap says OptiX
+  shares everything but traversal with HIP, and that needs a layer both reach.
+  [Steps 3](#step-3--the-record-what-the-gpu-back-ends-share) and
+  [6](#step-6--the-shared-gpu-layer).
+* **OptiX traces from a pipeline, not from a kernel.** HIP RT's trace is a function any kernel
+  calls. `optixTrace` may be called only from OptiX's own programs, which `optixLaunch` starts.
+  The stages that trace must become those programs, and that is a record of its own.
+  [Step 5](#step-5--the-record-the-stages-in-an-optix-pipeline).
+* **Two GPU back ends need a rule for which opens.** `device::Kind::Gpu` means "the GPU back end",
+  and `Devices` holds one `HipDevice`. A build with both back ends, on a machine with both GPUs,
+  needs a choice the user can make. [Step 3](#step-3--the-record-what-the-gpu-back-ends-share).
+* **Denoising on the device.** OIDN has a CUDA device, so a render on an NVIDIA GPU denoises
+  without taking its channels to the host, as the HIP device does.
+  [Step 14](#step-14--denoising-on-the-device).
+
+## What the survey found
+
+The tree was read at `517ce844`. The facts about OptiX, CUDA and other renderers were read from
+their own documents and sources on 2026-12-03.
+
+**The HIP back end:**
+
+* **The HIP library is about 5,300 lines**, split between `device/gpu/`, libmoya's host classes,
+  and `device/hip/`, the library's code and the headers kernel code and libmoya share.
+* **The stage code is GPU-general in all but its names.** `hip/stages/Staging.h`, `Wave.h`,
+  `PathArrays.h`, `Path.h` and `Params.h` hold the queued schedule. Beyond `hip_runtime.h`, they
+  call only `atomicAdd`, `atomicExch` and `atomicOr`, which CUDA has under the same names.
+  `hip/Pages.h` and `hip/Textures.h`, the pool of pages kernel code reads, are the same.
+* **Traversal is HIP RT's alone.** `hip/Tracing.h` includes `hiprt_device.h` and defines the
+  custom functions and filters HIP RT calls. `hip/Traversal.h` and `hip/Counted.h` hold HIP RT's
+  types. Every other header names HIP RT only through them.
+* **The entries are one source.** `hip/Kernels.cxx` defines 28 `extern "C" __global__` entries:
+  the hit view, traced rays, resolve, and each stage with its `_counted` twin. The stages are
+  templates over the traversal.
+* **The host's work is `gpu::HipWork`**, which runs waves, sizes the paths in flight, lists the
+  live pixels, sorts by material, reruns samples whose pages were missing, and counts. It reaches
+  the GPU through `HipDevice`, which reaches it through `hip::Gpu`, the library's table of
+  allocation, copies, code objects, launches and HIP RT's builds.
+* **`hip::Gpu` is close to a general GPU's table.** Only `build()`, which takes a
+  `hip::HierarchiesInput`, and `load()`, which takes code objects, are HIP's own.
+* **`gpu::HipTextures`** holds the pool of pages and feeds it from the host's tile cache. It
+  names no HIP call; it reaches the GPU through `HipDevice`.
+
+**The device layer:**
+
+* **`device::Kind` is `Cpu` or `Gpu`.** `Devices` opens one `gpu::HipDevice` the first time a
+  render asks for the GPU, and gives the CPU when it does not open.
+* **`Device::Denoising::Kind` is `Cpu` or `Hip`**, the OIDN device that reads a device's memory.
+* **`MOYA_KERNEL` and `MOYA_KERNEL_DATA` already expand under `__CUDACC__`**
+  (`kernel/Qualifiers.h`), as they do under `__HIP__`. No CUDA compile has checked them.
+* **The kernel reads glm and NanoVDB.** NanoVDB is written for CUDA. glm's support for CUDA has
+  not been tried here.
+
+**OptiX, as of 2026-12-03:**
+
+* **OptiX is 9.1.0**, released 2025-12-10, and needs driver R590 or later. Its SDK is headers
+  alone, at `NVIDIA/optix-dev` on GitHub. The implementation is in the driver.
+* **Its licence is NVIDIA's DesignWorks SDK licence**, which is not open source. It allows
+  distribution in binary form within a product for NVIDIA hardware, and forbids use that would
+  put it under an open-source licence. This repository is MIT licensed.
+* **Device code is compiled ahead of time to OptiX-IR or PTX**, by nvcc, or to PTX by NVRTC. The
+  driver compiles it to machine code on the target machine, in `optixModuleCreate`. NVIDIA's guide
+  says not to compile to cubin. Compiling needs no GPU.
+* **OptiX loads from the driver at run time.** `optixInit()` loads `nvoptix.dll` or
+  `libnvoptix.so.1`, and returns an error where there is no driver. A binary links nothing of
+  OptiX's.
+* **Custom primitives** are lists of boxes with an intersection program. **Cut-outs** are any-hit
+  programs. **Built-in curves** are round linear, B-spline, Catmull-Rom and Bézier, and flat
+  ribbons. **Built-in spheres** exist. Blackwell traverses spheres and linear curves in hardware.
+* **Motion** is of instances, by matrix and SRT motion transforms, and of geometry, by a GAS with
+  motion keys interpolated linearly.
+* **Instances nest** to a depth each pipeline sets, up to 31.
+* **Shader execution reordering**, `optixReorder` with hit objects, exists since OptiX 8.0. It
+  reorders on Ada and Blackwell, and does nothing on Turing and Ampere.
+* **OptiX 9.0 forbade `optixTrace` in callables**, and gave `optixTraverse` for them.
+
+**CUDA:**
+
+* **The CUDA toolkit is 13.5**, released 2026-11-04. nvcc on Windows takes MSVC 19.5x, Visual
+  Studio 2026, with C++20. It takes no Clang host on Windows. On Linux it takes Clang 7 to 22 and
+  GCC 6 to 16.
+* **CUDA 13 compiles for sm_75 and newer**, Turing onward. OptiX's minimum under CUDA 13 is
+  compute_75.
+* **Clang compiles CUDA too**, to PTX, but not to OptiX-IR. LLVM says its CUDA on Windows "should
+  work".
+* **vcpkg's `cuda` port finds an installed toolkit**, and installs none. vcpkg has no OptiX port.
+* **The toolkit installs and nvcc runs on a machine with no GPU.** CI can install it through the
+  `Jimver/cuda-toolkit` action or NVIDIA's pip wheels: nvcc's wheel is 35 MB on Windows and 47 MB
+  on Linux, compressed.
+* **GitHub's GPU runners** hold a Tesla T4, a Turing GPU, at $0.052 a minute on Linux and $0.102
+  on Windows, for organisations on GitHub Team or Enterprise Cloud.
+
+**How other renderers share a GPU back end:**
+
+* **Cycles** has `device/cuda`, `device/optix`, `device/hip` and `device/hiprt`, and
+  `OptiXDevice` derives from `CUDADevice` as `HIPRTDevice` derives from `HIPDevice`. Its kernel is
+  one source, with a small header for each back end under `kernel/device/`. It compiles CUDA to a
+  cubin for each architecture, and OptiX's kernels to PTX loaded through
+  `optixModuleCreateWithTasks`. It moves objects by SRT motion transforms and triangles and curves
+  by motion keys, and traces round curves through OptiX's built-in curves. It does not call
+  `optixReorder`.
+* **pbrt-v4** is CUDA and OptiX alone. It compiles its OptiX programs to PTX and embeds them in
+  the executable.
+* **RenderMan XPU** shares its materials and integrators as C++ compiled by both compilers, and
+  keeps ray tracing and texturing apart. Its GPU ray tracer is its own CUDA code, not OptiX.
+* **Karma XPU** runs an OptiX engine on the GPU beside Embree on the CPU.
+* **HIP RT runs on NVIDIA GPUs** through Orochi and CUDA, which the HIP RT build here turned off.
+
+**OIDN:** its CUDA device needs CUDA 12.8 or newer to build, and is off by default. It reaches
+CUDA through the driver API by default.
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0274 | How the CUDA back end is built, found and loaded, and where OptiX's headers come from | [2](#step-2--the-record-the-build-and-the-library) |
+| 0275 | What the two GPU back ends share, and which GPU a render asking for one opens | [3](#step-3--the-record-what-the-gpu-back-ends-share) |
+| 0276 | How moya's scene becomes OptiX's acceleration structures, with motion and cut-out surfaces | [4](#step-4--the-record-the-scene-in-optix) |
+| 0277 | How the stages run in an OptiX pipeline, and how paths are sorted there | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) |
+
+Each record step researches how production renderers make the choice, and the owner chooses
+among the options before the record is drafted. A record that a later step shows is not needed is
+listed as a number with no record, as the ADR index requires.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--the-toolchain-and-a-gpu-to-run-on) | The toolchain, and a GPU to run on | this plan | — | compiles here; no GPU chosen |
+| [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0274** | open |
+| [3](#step-3--the-record-what-the-gpu-back-ends-share) | The record: what the GPU back ends share | `docs/adr` | **0275** | open |
+| [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0276** | open |
+| [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0277** | open |
+| [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | open |
+| [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | open |
+| [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | open |
+| [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0276 | open |
+| [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | open |
+| [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0277 | open |
+| [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0277 | open |
+| [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0275 | open |
+| [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | open |
+| [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
+| [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | open |
+| [17](#step-17--speed) | Speed | `moya/bench` | — | open |
+| [18](#step-18--the-documents) | The documents | `docs` | — | open |
+
+## What blocks what
+
+```
+1 Toolchain, GPU ──> 2 ADR build ─────────────────────────> 7 Kernel for CUDA ──> 8 CUDA device
+                     3 ADR share ──> 6 Shared layer ───────────────────────────────────┤
+                     4 ADR scene ───────────────────────────────────> 9 OptiX <────────┤
+                                                                      10 Textures <────┘
+                     5 ADR pipeline ──> 11 Stages (after 9, 10) ──> 12 Records, sorting
+                                                                          │
+                                                                          └──> 13 Session, choosing
+                                                                                     └──> 14 Denoising
+(11 to 14) ──> 15 GPU against CPU ──> 17 Speed ──> 18 Documents
+7 ──> 16 CI compiles
+```
+
+Step 1 comes first, because what compiles here and where a GPU runs bound every record. Steps 3
+to 5 need only the survey and can run beside step 2. Step 6 changes the HIP back end alone and
+can land before any CUDA code, with no picture changed. Step 7 needs the build record. Steps 8,
+9 and 10 need the shared layer and the kernel's CUDA build, and their records. Step 11 needs a
+device that traverses and reads textures, and step 12 completes the schedule it starts. Step 13
+puts a session on the GPU, and step 14 builds on it. Step 15 checks everything before it against
+the CPU, and step 16 can start once the kernel compiles for CUDA. Step 17 measures, and step 18
+checks that the documents read as a whole. Each step updates its own section of the reference
+documents as it lands.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. Kernel code passes `kernel.ts`. The verify preset
+  builds on each step.
+* **A build without CUDA is unchanged.** The CUDA back end is an option, off unless asked for.
+  With it off, the tree configures, builds and tests as before, on Windows and on Linux.
+* **The HIP back end is unchanged.** Every HIP suite case passes on the RX 6600 after each step,
+  and the HIP device's pictures give the same bytes before and after step 6.
+* **The suites.** The offline suite, moya's suite, the HIP suite and the editor's suite pass.
+  Each step with code adds cases, and `failsfirst.ts` is run on the change to show that each new
+  case fails without it.
+* **No CPU picture changes.** Every committed reference render in `moya/tests/data/` gives the
+  same bytes on the CPU after every step.
+* **The CUDA suite runs on the GPU step 1 chooses.** A step whose cases need an NVIDIA GPU is not
+  done until they pass there. Here they are compiled, and skipped with the reason.
+* **One picture on every run of the GPU.** A render on the NVIDIA GPU run twice gives the same
+  bytes in every channel, with and without a stop part way through a pass.
+* **The GPU agrees with the CPU statistically.** Each reference render, rendered on the NVIDIA
+  GPU, is within the tolerance `film/Compare.h` measures of the CPU's committed EXR. Each
+  traversal case checked against `BruteForce` on the CPU is checked on the GPU. Custom primitives
+  agree with the CPU's tests exactly, since both run moya's code without contraction. Triangles
+  agree within the hardware's rounding.
+* **A suite with no GPU says so.** A case that needs a CUDA device is skipped, with the reason in
+  its log, when none is present. It never passes without running.
+
+---
+
+### Step 1 — The toolchain, and a GPU to run on
+
+The facts the records rest on, measured and written into this step, and the owner's choice of
+where an NVIDIA GPU runs moya.
+
+* **CUDA compiles here.** Install the CUDA toolkit 13.5 without its driver. Compile a small
+  kernel with nvcc and MSVC 14.52 as its host, under C++20 with `-fmad=false`, to a cubin, to PTX
+  and to OptiX-IR, against OptiX 9.1's headers from `NVIDIA/optix-dev`. Try the same with Clang
+  as the CUDA compiler, from LLVM and from ROCm 10.2's wheels, to PTX.
+* **What a device compile of the kernel makes of it.** Compile `Kernel.cxx` for the device with
+  nvcc, `-x cu --device-c -std=c++20 -fmad=false`, with glm and NanoVDB, and count what fails.
+  Do the same with Clang's CUDA.
+* **Which compiler a host target may be.** Build a library with MSVC that includes `cuda.h` and
+  `optix.h` and links nothing of CUDA, under Ninja. Then try `enable_language(CUDA)` in the same
+  tree.
+* **A binary with OptiX starts here.** A host built by MSVC calls `cuInit` through a driver
+  loaded by name and `optixInit()`, on this machine with no NVIDIA driver, and reports why it
+  cannot open rather than failing.
+* **Where an NVIDIA GPU runs moya.** The owner chooses among, at least:
+  * a GitHub GPU runner, a Tesla T4 on Windows or Linux, billed by the minute and needing an
+    organisation on GitHub Team or Enterprise Cloud
+  * a cloud machine rented by the hour, of a chosen GPU
+  * an NVIDIA card in this machine or another the owner holds
+
+  The choice says which GPU architecture the suite runs on. A Turing GPU, such as the T4, runs
+  `optixReorder` as nothing, so step 12's measure of it needs Ada or newer.
+* **A kernel and an OptiX trace run there.** Load the PTX and OptiX-IR modules built here. Trace a
+  triangle mesh and a list of boxes with an intersection program. Cut out one triangle with an
+  any-hit program. Trace two levels of instances, an instance with SRT motion and a GAS with
+  motion keys.
+
+**Recorded** here, as findings the records of steps 2 to 5 cite. If nothing compiles the kernel
+for CUDA here, this step says so and the plan stops for the owner, since every later step needs
+it.
+
+**Found, on 2026-12-03**, with Visual Studio 18, MSVC 14.52 (cl 19.52.37029) and CMake 4.3. The
+test programs are not kept in the tree.
+
+**The toolkit:**
+
+* **It installs from NVIDIA's wheels with no admin rights and no driver.** `pip install --no-deps
+  --target C:\code\3rd_party\cuda-13.5` of `nvidia-cuda-nvcc`, `-runtime`, `-crt`, `nvidia-nvvm`
+  and `nvidia-cuda-nvrtc` at 13.5.37, `nvidia-cuda-cccl` at 13.3.5.0.6 and `nvidia-curand` at
+  10.4.5.25 gives a toolkit under `nvidia\cu13`: `bin\nvcc.exe`, `include`, `lib\x64`, and
+  `nvvm\libdevice`. nvcc reports 13.5, V13.5.37. Every wheel goes into one pip call: a second
+  call with `--upgrade` into the same target replaces the shared `nvidia` directory and drops
+  the first call's files.
+* **OptiX's headers are a shallow clone** of `NVIDIA/optix-dev` at tag `v9.1.0`, in
+  `C:\code\3rd_party\optix-9.1`. The clone holds `include` and NVIDIA's licence, and nothing to
+  build.
+
+**nvcc:**
+
+* **nvcc compiles here with MSVC 14.52 as its host.** A plain kernel, under `-std=c++20
+  -fmad=false`, compiles to a cubin for sm_75 and to PTX for compute_75. A set of OptiX programs,
+  a ray generation program that calls `optixTrace`, an intersection, an any-hit, a closest-hit
+  and a miss program, compiles to PTX and to OptiX-IR against OptiX 9.1's headers. Launch
+  parameters declared `extern "C" __constant__` draw warning 20044, that the declaration is
+  treated as a definition.
+* **nvcc compiles the whole kernel for the device**, `Kernel.cxx` with `-x cu --device-c
+  -std=c++20 -fmad=false -arch=sm_75 -D_HAS_STATIC_RTTI=0 -D_HAS_EXCEPTIONS=0 -Xcompiler "/EHs-c-
+  /GR- /Zc:__cplusplus"` against glm and NanoVDB, once two flags are given:
+  * **`/Zc:__cplusplus`.** Without it, `__cplusplus` is 199711L under an MSVC host, glm takes the
+    compiler for C++11, and its vectors' constructors are not `constexpr`. The four `constexpr`
+    vectors in `program/Noise.h` then fail. These are the only errors.
+  * **`--expt-relaxed-constexpr`.** Without it, each call from kernel code to a `constexpr`
+    function of the standard library, `std::min` and `std::numeric_limits<float>::infinity()`
+    among them, is warning 20013. 88 such warnings come from moya's headers and glm's.
+* **Inline `__device__` tables need relocatable device code.** `sample/Hash.h` and
+  `sample/Sobol.h` declare `inline` tables with `MOYA_KERNEL_DATA`. A kernel that reads them
+  compiles only with `-rdc=true`, since nvcc's whole-program mode requires such a variable to have
+  internal linkage. With it, a kernel reaching them compiles to PTX, a cubin and OptiX-IR, and
+  each table is one `.weak .global` in the module.
+* **Under nvcc with MSVC's standard library, `std::isnan`, `std::isfinite` and `std::isinf` are
+  host functions.** Kernel code calls them in nine places: `bsdf/scattering/Hair.h`,
+  `film/Pixels.h`, `geometry/Offset.h`, `geometry/primitive/RayFrame.h`, `Shapes.h` and
+  `Triangle.h`, `spectrum/RgbSigmoid.h` and `texture/Lookup.h` twice. `::isinf` and its kin are
+  CUDA's device functions and compile correctly. `std::sqrt`, `std::fabs` and `std::fmax`
+  resolve to device functions with no warning.
+* **A host-only call from kernel code deletes the kernel without failing the compile.** nvcc
+  reports warnings 20011 and 20014 and goes on. A kernel that reaches `std::isinf`, or a function
+  not marked `MOYA_KERNEL`, compiles to an entry with an empty body: the PTX holds no store at
+  all, not even the stores outside the call. `--diag-error 20011,20014` makes each such call an
+  error, and the compile fails.
+* **Three warnings remain after those flags.** Warning 161 marks 16 of NanoVDB's pragmas as
+  unrecognized. Warning 20012 says the qualifiers on `SampledSpectrum`'s defaulted constructor are
+  ignored. Warning 20091 marks 13 reads of a `MOYA_KERNEL_DATA` table from the host half of a
+  function, in `program/Noise.h`, `sample/Sobol.h`, `sample/ZSobol.h`, `spectrum/Colorimetry.h`
+  and `spectrum/Daylight.h`.
+
+**Clang as the CUDA compiler:**
+
+* **ROCm 10.2's clang has no NVPTX target.** Visual Studio's bundled Clang 22.1.3 has one. It
+  warns that CUDA 13.5 is newer than 12.9, the last it supports in part, and needs cuRAND's
+  headers, which its CUDA wrapper includes.
+* **Clang compiles the whole kernel for the device.** `Kernel.cxx` with `-x cuda
+  --cuda-device-only --cuda-gpu-arch=sm_75 -std=c++20 -O3 -ffp-contract=off -fno-exceptions
+  -fno-rtti -Wall -Wextra` gives no error and no warning. Its `std::isinf` is a device function.
+* **Clang cannot build a kernel that reaches moya's functions.** A kernel that calls
+  `RgbSigmoid` and `offsetStart` fails on glm's asserts, since MSVC's `_wassert` is a host
+  function, until `NDEBUG` is defined. Its PTX then calls `fmax(float, float)` as an external
+  function it never defines, and ptxas stops: "Unresolved extern function '_ZL4fmaxff'". Clang
+  makes no OptiX-IR.
+
+**The host:**
+
+* **MSVC builds a host that includes `cuda.h`, `optix.h`, `optix_stubs.h` and
+  `optix_function_table_definition.h`** under Ninja at `/W4 /WX`, and links nothing of CUDA's or
+  OptiX's.
+* **That host starts here and says why it cannot open.** `LoadLibrary("nvcuda.dll")` fails with
+  error 126, and `optixInit()` returns `OPTIX_ERROR_LIBRARY_NOT_FOUND` (7804).
+* **CMake's CUDA language joins an MSVC tree.** With `CMAKE_CUDA_COMPILER` set to the wheels'
+  nvcc, CMake 4.3 identifies "NVIDIA 13.5.37 with host compiler MSVC 19.52.37029.0", and a CUDA
+  library with separable compilation builds beside a C++ target under Ninja. Unlike HIP's
+  language, it does not need Clang as the C++ compiler.
+
+**Where an NVIDIA GPU runs moya: not chosen yet.** On 2026-12-03 the owner chose to compile only
+for now. Steps 2 to 7 and step 16 go ahead, since none of them renders. The last part of this
+step, the trace cases run on a GPU, waits for the choice, and so does every step whose cases need
+an NVIDIA GPU. This step stays open until then.
+
+### Step 2 — The record: the build and the library
+
+**The question.** How the CUDA back end is compiled, how the build finds the toolkit and OptiX's
+headers, and how moya loads the result, so that a build and a machine without CUDA lose nothing.
+
+**The options for the compiler:**
+
+* **nvcc by a custom command**, as moya compiles HIP with ROCm's clang: OptiX's programs to
+  OptiX-IR or PTX, and plain CUDA kernels to a cubin for each architecture in a CMake list.
+  Cycles builds this way. MSVC builds every target of the tree.
+* **Clang as the CUDA compiler**, to PTX alone. One compiler family would build both GPU back
+  ends, and OptiX-IR, which NVIDIA recommends, would be given up.
+* **CMake's CUDA language**, with nvcc and MSVC as its host.
+* **NVRTC at run time**, from source shipped with moya.
+
+**The record also settles:**
+
+* Whether OptiX's programs are OptiX-IR or PTX, and whether the stages that do not trace are a
+  cubin for each architecture or PTX the driver compiles. Either way the driver compiles OptiX's
+  modules on the user's machine, which ADR-0265 ruled out for HIP. The record says whether OptiX's
+  compile cache is used, and what a first render waits for.
+* Which architectures a build compiles for by default: CUDA 13 starts at sm_75.
+* Where OptiX's headers come from, given NVIDIA's licence and this repository's MIT licence. They
+  may be committed in the tree, or fetched by an overlay port from `NVIDIA/optix-dev` at a pinned
+  tag. They may be found at a path the user installs, as `PBRT_OPTIX_PATH` finds them for pbrt-v4.
+* How CUDA is reached: the driver API loaded by name, as Cycles and OIDN do, or the runtime.
+* Whether the CUDA device is a library loaded at run time, as the HIP device is, and the option
+  that turns the back end on.
+* Whether HIP RT on CUDA, through Orochi, is a rival to OptiX: it would give one traversal for
+  both GPUs, and give up NVIDIA's RT cores and OptiX's driver updates. ADR-0191 named OptiX.
+
+### Step 3 — The record: what the GPU back ends share
+
+**The question.** Which parts of the HIP back end become a GPU layer both back ends use, how a
+back end supplies what differs, and which GPU opens when a render asks for one.
+
+**The options:**
+
+* **A GPU layer with a back end beneath it.** The schedule, the wave's arrays, the slots, the
+  pool of pages and the loop of waves are one `device::gpu` code, and each back end gives a table
+  of memory, copies, launches and its traversal's build. Kernel code includes a small header for
+  each back end that names its atomics and its entry qualifiers, as Cycles' `kernel/device/`
+  does.
+* **The CUDA device derives from the HIP device**, or the reverse, as Cycles' OptiX device
+  derives from its CUDA device. One back end's host classes then hold the other's.
+* **Each back end keeps its own copy**, sharing kernel headers alone.
+
+**The record also settles:**
+
+* What `device::Kind` holds: one `Gpu` that opens the first back end found, in an order the
+  build sets, or a kind for each back end, as Cycles' preferences name CUDA, OptiX and HIP.
+* What `--device`, a scene's `device` option and the editor's render settings name.
+* What `Denoising::Kind` gains for OIDN's CUDA device.
+* How the `_counted` twin of each stage is kept for a second back end.
+
+### Step 4 — The record: the scene in OptiX
+
+**The question.** How moya's prototypes, instances and motion become OptiX's acceleration
+structures, and how its cut-outs run.
+
+**The record settles:**
+
+* Triangles as triangle build inputs. Points, quadrics and curves as lists of boxes tested by
+  moya's own code, as ADR-0193 says, against OptiX's built-in curves and spheres. Cycles uses the
+  built-in curves. They round differently from the CPU's own tests.
+* Moving geometry: a GAS with motion keys, which OptiX has and HIP RT does not, against one box
+  for each time segment, as ADR-0269 chose for HIP RT. A GAS with keys interpolates vertices
+  linearly between evenly spaced keys, and moya's samples may be uneven.
+* Moving instances as SRT motion transforms, which ADR-0270's decomposition already gives, with
+  keys OptiX takes evenly spaced against HIP RT's uneven frames.
+* Instances nested to `kInstanceDepth`, as instance acceleration structures within each other,
+  with the pipeline's graph depth set from it.
+* Cut-out surfaces as any-hit programs that run the material's opacity program, and whether
+  opacity micromaps are used.
+* A ray's kind as a visibility mask.
+* What a change rebuilds, and what OptiX updates in place.
+* How `Hit` is filled from OptiX's attributes and its instance IDs, so that a stage reads the
+  same `Hit` from any traversal.
+
+### Step 5 — The record: the stages in an OptiX pipeline
+
+**The question.** How the stages that trace run under OptiX, where `optixTrace` may be called
+only from its own programs, and how paths are sorted there.
+
+**The options:**
+
+* **Each stage that traces is a ray generation program**, launched by `optixLaunch` over the
+  wave's list, as Cycles' OptiX device runs intersect and shadow. The stages that do not trace
+  stay CUDA kernels.
+* **Every stage is a ray generation program**, so the whole pass is OptiX launches.
+* **One program runs the fused path**, as the CPU does, with `optixReorder` sorting paths by
+  material in place of the queues.
+
+**The record also settles:**
+
+* Whether shading that traces, such as a subsurface walk, a light sample's shadow ray and a
+  medium's tracking, stays in the stage that holds it, which then becomes a ray generation
+  program.
+* Whether `optixReorder` replaces or follows the buckets by material, given that it does
+  nothing on Turing and Ampere.
+* How a stage's parameters reach OptiX's launch parameters, and the stack each program needs.
+
+### Step 6 — The shared GPU layer
+
+* **The GPU-general half of the HIP back end is the layer step 3 chooses.** The schedule, the
+  wave's arrays, the slots, the pool of pages and the loop of waves are named for a GPU, not for
+  HIP, and the HIP back end reaches them as a back end.
+* **No HIP behaviour changes.** HIP RT's traversal, the HIP library's table and its loading keep
+  their behaviour.
+
+**Tests:** every HIP reference render on the RX 6600 gives the same bytes as before. The HIP
+suite and moya's suite pass unchanged.
+
+### Step 7 — The kernel compiles for CUDA
+
+* **The kernel compiles for CUDA** with the compiler and flags step 2 chooses: C++20, no
+  exceptions, no RTTI and no fused multiply and add. A function a kernel reaches that is not
+  marked `MOYA_KERNEL` fails the compile, as it does for HIP.
+* **The option and the toolkit's path** are as the record names them, and a build without them
+  is unchanged.
+* **The configure stops with the reason** when the toolkit or OptiX's headers are missing, or
+  nvcc refuses the host's compiler.
+
+**Tests:** a CUDA suite whose kernels compute values the CPU computes, as the HIP suite's
+`ValuesKernel.cxx` does, compiled here and skipped with the reason.
+
+### Step 8 — The CUDA device
+
+* **The CUDA library is loaded at run time**, as the record says, and opens the first NVIDIA GPU
+  its modules run on, or gives why it cannot.
+* **Memory, copies and launches** through the back end's table step 3 defines, with a launch in
+  blocks and a stop asked between them, as the HIP device runs.
+* **`ready()` and `name()`** say whether the device runs and what it is.
+
+**Tests:** launches over an image with and without a stop, copies, and a device that does not
+open here with its reason, as the HIP suite's `DeviceTest.cxx` does.
+
+### Step 9 — Traversal through OptiX
+
+* **The CUDA device builds OptiX's structures** of the prototypes, as step 4 chooses, keeping
+  what an edit did not touch.
+* **moya's own primitives** are intersection programs that call moya's code.
+* **Motion, instances and cut-outs** as the record says.
+* **`bruteForce()`** traces the triangles a `geometry::World` placed in the GPU's memory.
+
+**Tests:** the traversal cases checked against `BruteForce` on the CPU, run through OptiX. Moving
+geometry and instances hit where the CPU's do at several times.
+
+### Step 10 — Textures on the device
+
+* **The CUDA device reads textures through the shared pool of pages**, fed from the host's tile
+  cache, and runs a sample again when a page is missing, as ADR-0268 says.
+
+**Tests:** the HIP suite's texture cases, run on the CUDA device: lookups against
+`kernel::texture::Resident`, a miss that runs a sample again, and a sample that reads more pages
+than the pool holds.
+
+### Step 11 — The stages in the pipeline
+
+* **A pass runs the stages over waves of paths** on the CUDA device, through the shared
+  schedule, with the stages that trace in OptiX's pipeline as step 5 chooses.
+* **Each sample adds from its own slot in index order**, so the picture is the same on every run.
+* **A counted pass** runs each stage's counted twin, and gives each stage's share of the time.
+
+**Tests:** a pass gives the same bytes on two runs, and with a stop part way through. The path
+tracer's reference renders are within the tolerance of the CPU's.
+
+### Step 12 — Records, adaptive sampling and sorting
+
+* **First hits, the denoiser's features, LPE events, coverage and deep samples** are recorded on
+  the CUDA device as on the HIP device.
+* **Adaptive sampling** skips pixels the host marked done.
+* **Paths are sorted by material** as step 5 chooses. Where the GPU of step 1 reorders,
+  `optixReorder` is measured against the buckets.
+
+**Tests:** the compositing reference renders are within the tolerance of the CPU's. A picture is
+the same with and without the sort.
+
+### Step 13 — The session, and choosing the GPU
+
+* **A render session runs on the CUDA device**, taking edits between passes.
+* **moya.exe, RIB's options and the editor's render settings** name the GPU as step 3 chooses.
+  A GPU that does not open renders on the CPU, and the log and the editor's status say why.
+* **A build with both back ends** copies both libraries beside each executable that renders.
+
+**Tests:** the HIP suite's session and choosing cases, run on the CUDA device, and a choice that
+names a GPU the build or the machine lacks.
+
+### Step 14 — Denoising on the device
+
+* **OIDN's CUDA device** is built as the record says, as OIDN's port builds its HIP device.
+* **A render on the CUDA device denoises in the GPU's memory**, and gives the picture OIDN's CPU
+  device gives within its tolerance.
+
+**Tests:** the HIP suite's denoiser cases, run on the CUDA device.
+
+### Step 15 — The GPU against the CPU
+
+* **Every reference render** of the path tracer, compositing, volumes and the session is rendered
+  on the NVIDIA GPU, and held to the CPU's committed EXR within the tolerance.
+* **One picture on every run**, in every channel, with and without a stop.
+
+**Tests:** the CUDA suite's reference cases pass on the GPU step 1 chose.
+
+### Step 16 — CI compiles the back end
+
+* **A Windows job and a Linux job build the CUDA back end** on runners with no GPU, with the
+  toolkit installed as the record says and cached within the budget CI.md sets.
+* **No job runs the GPU cases** unless step 1 chose a GPU runner, in which case a job of its own
+  runs the CUDA suite there.
+
+**Tests:** the jobs build on a pull request. A kernel header that drops `MOYA_KERNEL` from a
+function the device calls fails the job.
+
+### Step 17 — Speed
+
+* **`moya_bench` runs on the CUDA device**, for each scene it runs on the CPU and the HIP device,
+  and `moya/bench/Baseline.md` records its figures beside theirs, naming the GPU.
+* **The time from an edit to a picture** is measured on the CUDA device.
+
+**Tests:** the CUDA suite runs the bench's short pass, as `hip/BenchTest.cxx` does.
+
+### Step 18 — The documents
+
+* **Devices.md** describes the shared GPU layer and the CUDA device. **Kernel.md** gives the CUDA
+  compile as what enforces the rules. **Traversal.md**, **Textures.md** and **Integrator.md**
+  describe OptiX's traversal and the pipeline.
+* **Dependencies.md** has a section on the CUDA toolkit and OptiX's headers. **Build.md** names
+  the option. **RunningAndTesting.md** says how the CUDA cases run and skip.
+* **The offline README** names the CUDA device in its glossary, pipeline and parts.
+* **The moya manual** and **the editor's manual** say how to choose a GPU.
+* **The roadmap** records section 11 as done.
