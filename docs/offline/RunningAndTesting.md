@@ -97,6 +97,10 @@ threads do not meet.
     and mirrored groups, moving quadrics and points, curves, and meshes and instances that move.
     A chain too deep, an instance hidden from a kind of ray, and an empty scene are checked
     alone. The hit view on the GPU holds the CPU's in every pixel.
+  - **The texture cases** run texture lookups of the suite's own through the HIP device's pool of
+    pages, and hold every texel to the one the CPU's access reads. The first run misses every
+    page and the second reads them all. A pool far smaller than its texture reads the same
+    texels, and runs fewer lookups at a time when a run's requests do not fit.
   - **The filter cases** run a kernel of the suite's own through HIP RT, with a filter that
     refuses hits. A cut-out stack of triangles, tested in hardware or by moya's own test, is
     passed through where refused, and each of its triangles is asked about once. A solid stack
@@ -108,7 +112,9 @@ threads do not meet.
   - **The path cases** render the path tracer's reference scenes on the GPU, and hold each to the
     committed EXR the moya suite holds the CPU's render to, by the same comparison. A GPU render
     gives the same bytes twice, and a pool of texture pages too small for the scene gives the
-    bytes a pool that holds every page gives.
+    bytes a pool that holds every page gives. A scene of many materials gives the same bytes
+    sorted by material and unsorted. A sample that reads more pages than the pool holds is
+    refused with that reason.
   - **The record cases** render the compositing scenes on the GPU, and hold each to its committed
     EXR as the moya suite does: every channel, each Cryptomatte ID and manifest, and each pixel's
     deep samples. A GPU render gives the same bytes twice, each pixel's trail holds the CPU's
@@ -130,6 +136,11 @@ threads do not meet.
     reference scene with each `--device`, and with the scene's `Option "moya" "device"` alone.
     Each file moya.exe writes holds the bytes of the same render made in the suite on that
     device, and the log names the device. The HIP library is copied beside moya.exe in this build.
+  - **The bench cases** run `moya_bench`'s short pass and read the GPU's rows. Every scene the
+    CPU is timed over has a row on the GPU. A counted render's rays a sample are within a
+    hundredth of the CPU's, but for the textured room's, which are more, since a path that missed
+    a page traces its rays again. The painted room's edits and the mixed room, sorted and
+    unsorted, are timed on the GPU.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

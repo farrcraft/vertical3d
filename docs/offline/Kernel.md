@@ -1,7 +1,7 @@
 # Kernel code
 
 This page is for anyone writing moya's kernel code. Kernel code is the part of moya that
-every device compiles from one source: the CPU now, and HIP and CUDA when their back ends exist.
+every device compiles from one source: the CPU and HIP now, and CUDA when its back end exists.
 It lives in `moya/libmoya/kernel/`, in the namespace `v3d::moya::kernel`. Everything outside that
 directory is host code, which calls kernel code and is never called by it.
 

@@ -60,7 +60,7 @@ therefore run in CI on machines with no GPU.
 - **Kernel code**: the code every device compiles from one source, in `moya/libmoya/kernel/`.
   Everything else is host code.
 - **Device**: what holds the memory kernel code reads and launches it over the pixels of an
-  image. The CPU device is the only one.
+  image: the CPU, or an AMD GPU through HIP in a build with the HIP back end.
 - **Path**: the rays a camera sample follows from the camera through each bounce. The
   **integrator** builds paths and gathers the light they carry.
 - **Sample**: one path's contribution to one pixel. It carries a place in the pixel, a time
@@ -97,9 +97,10 @@ scene.rib -> rib::Reader -> ri::SceneClient -> scene::Scene
 4. `integrate::render()` gathers the prototypes the world's instances reach, and builds a
    hierarchy over each and one over the world. It compiles each material into a program and
    builds the lights.
-5. The integrator runs on the CPU device in passes. For each sample, the sampler draws its
-   numbers, the pixel filter places it, and the camera gives its ray. The path's light, and the
-   channels the outputs name, are added to the sample's own pixel in the film.
+5. The integrator runs on the device the render asks for, in passes. For each sample, the
+   sampler draws its numbers, the pixel filter places it, and the camera gives its ray. The
+   path's light, and the channels the outputs name, are added to the sample's own pixel in the
+   film.
 6. The render returns the film's snapshot. Each output writes the beauty and its channels, as
    EXR, as a deep EXR file, or through a display as an 8-bit PNG.
 
@@ -110,10 +111,12 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
 - **moya lives in `moya/libmoya`**, in the namespace `v3d::moya`, not in an api library. Every
   client of it is built in this tree.
 - **Kernel code** is in `moya/libmoya/kernel/`, compiled under the rules a GPU compiler imposes
-  as the target `v3dlib_moya_kernel`. The CPU and every later device run it from one source.
+  as the target `v3dlib_moya_kernel`. The CPU and the GPU run it from one source.
   [Kernel.md](Kernel.md)
 - **A device** holds the memory kernel code reads and launches it over the pixels of an image.
-  The CPU device runs tiles on oneTBB's threads. [Devices.md](Devices.md)
+  The CPU device runs tiles on oneTBB's threads. The HIP device runs on an AMD GPU, from kernels
+  compiled ahead of time by ROCm's clang, and a machine where it does not open renders on the
+  CPU. moya.exe and the editor name the device a render runs on. [Devices.md](Devices.md)
 - **Light is four sampled wavelengths.** An RGB colour becomes a spectrum through a table fitted
   for ACEScg when moya is built, and a spectrum becomes XYZ through the CIE observer.
   [Spectra.md](Spectra.md)
@@ -147,6 +150,9 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
 - **The CPU's traversal** tests a node's eight children at once. It is built once for each of
   SSE4.2, AVX2 and AVX-512, and the CPU device loads the newest build its processor runs.
   [Traversal.md](Traversal.md#the-cpus-traversal)
+- **On a GPU, HIP RT traverses the scene**, and its hardware tests boxes and triangles. Every
+  other primitive is tested by moya's own code, the test the CPU runs.
+  [Traversal.md](Traversal.md#hip-rts-traversal)
 - **Instances place prototypes**, and an instance's transformation and a mesh's points can move
   over the shutter. A ray is traced at its own time, through a hierarchy built over the motion.
   [Traversal.md](Traversal.md#motion)
@@ -169,11 +175,14 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   are RI's built-in surfaces. A material's displacement moves a subdivision surface's points, and
   its opacity cuts a surface out. [Materials.md](Materials.md)
 - **Patterns read textures** through a cache of tiles of mipmapped EXR files, filtered by the
-  footprint of the cone a ray carries. The texture maker writes those files from images.
-  [Textures.md](Textures.md)
+  footprint of the cone a ray carries. The texture maker writes those files from images. A GPU
+  reads pages of them from a pool in its memory, and a sample whose page is missing runs again
+  once the page is loaded. [Textures.md](Textures.md#textures-on-a-gpu)
 - **The integrator builds paths in stages** over a path state declared once, with depth limits
   and Russian roulette. Each bounce samples a light and the BSDF, and weighs the two by multiple
-  importance sampling. `moya` renders a RIB file through it. [Integrator.md](Integrator.md)
+  importance sampling. `moya` renders a RIB file through it. The CPU runs a path's stages
+  fused, and a GPU runs each stage as a kernel over queues of paths, sorted by material.
+  [Integrator.md](Integrator.md)
 - **Every UsdLux light lights the scene.** A rect, disk, sphere or cylinder light is an instance
   in the world's hierarchy, which a path meets as it meets geometry. A point and a distant light
   have no shape. A mesh light makes a geometry emit. A dome light is the environment, and its
@@ -191,13 +200,15 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
 - **`moya_bench` times the hierarchies** over fixed scenes, against a committed baseline. It
   times the integrator over a lit room, a textured one, one with outputs, one of fog, one with a
   statue of subsurface and a lock of hair. It times a session's builds after each kind of edit.
-  [Traversal.md](Traversal.md#speed)
+  A build with the HIP back end times each on the GPU too. [Traversal.md](Traversal.md#speed)
 
 A picture is the same on one thread and on every thread, since a pixel's samples are added in
-order by the one work item that owns it. `FoundationTest.cxx` renders a colour chart through
-all of it. `moya/tests/References.h` holds every lit scene, material scene and scene written for
-RI's surfaces to its committed render, and every scene of outputs to its own, on whichever device
-it is given.
+order by the one work item that owns it. A GPU's picture is the same on every run, since each
+path writes a slot of its own and the slots are added in order. It agrees with the CPU's within
+the comparison the committed renders are held to. `FoundationTest.cxx` renders a colour chart
+through all of it. `moya/tests/References.h` holds every lit scene, material scene and scene
+written for RI's surfaces to its committed render, and every scene of outputs to its own, on
+whichever device it is given.
 
 Background: [ADR-0195](../adr/offline/0195-offline-the-renderers-core-lives-in-libmoya.md)
 
@@ -211,7 +222,7 @@ built:
 - A mesh light whose material cuts it out. A light sample counts the cut-away area too.
 - A split's step smoothed over a pixel, and a texture filtered over the footprint of a scaled
   coordinate.
-- A device other than the CPU.
+- An NVIDIA GPU. A GPU renders only through HIP, on AMD's.
 - Displacement of any geometry but a subdivision surface, and shaders written in RenderMan's
   shading language. A surface shader moya cannot find shades as `matte`.
 - Any request the reader does not recognise, such as `Orientation`, `ReadArchive`,

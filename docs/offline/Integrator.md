@@ -19,7 +19,7 @@ A path's state is what one stage hands the next. Its fields are declared once, i
   stage reads either layout.
 - **A field is added to the list**, and every layout gains it.
 - **A shadow ray has a state of its own**, declared the same way as `MOYA_SHADOW_FIELDS` in
-  `kernel/integrate/ShadowState.h`, and reached through the same `MOYA_PATH`. A light sample makes
+  `kernel/integrate/shadow/State.h`, and reached through the same `MOYA_PATH`. A light sample makes
   it, as [Lights](#lights) says. It holds the shadow ray and the media it starts in. It holds
   the light, what the light sends, and what each scatterer sends towards it. It also holds the
   fields of the path that the light is gathered with: the pixel, the sample, the bounce, the

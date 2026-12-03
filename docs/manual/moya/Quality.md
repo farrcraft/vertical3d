@@ -7,7 +7,8 @@ before `WorldBegin`.
 
 A render is the same on every run. moya draws each sample's random numbers from the pixel and the
 sample alone, so the grain does not change from one run to the next, or with the number of
-threads.
+threads. A render on the GPU is the same on every run too. Its grain differs from the CPU's by
+rounding, so the two agree within the grain and not byte for byte.
 
 ## Pixel samples
 
@@ -112,6 +113,22 @@ moya.exe --file scene.rib --checkpoint scene.ckpt.exr --resume
 - `--resume` gives the same picture as a render that never stopped.
 - A checkpoint of another scene, or of the same scene changed, is refused.
 - [CommandLine.md](CommandLine.md#options) lists the rules.
+
+## The GPU
+
+```
+moya.exe --file scene.rib --device gpu
+```
+
+- A build with the HIP back end renders on an AMD GPU, with `--device gpu` or
+  `Option "moya" "string device" ["gpu"]` ([CommandLine.md](CommandLine.md#options)).
+- Where no GPU opens, the CPU renders, and the log says why.
+- A GPU gains most on scenes of triangles and textures. Geometry that moves traces far more
+  slowly on it, and subsurface scattering renders more slowly, so a scene of either may render
+  faster on the CPU.
+- The GPU holds the texture tiles a render reads within `texturememory` ([Rib.md](Rib.md)). A
+  sample that reads more tiles than fit at once stops the render with that reason. Raise
+  `texturememory` then.
 
 ## Render faster while you work
 

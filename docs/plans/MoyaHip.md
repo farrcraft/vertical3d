@@ -180,7 +180,7 @@ listed as a number with no record, as the ADR index requires.
 | [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | done |
 | [20](#step-20--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0265 | open |
 | [21](#step-21--speed) | Speed | `moya/bench` | — | done |
-| [22](#step-22--the-documents) | The documents | `docs` | — | open |
+| [22](#step-22--the-documents) | The documents | `docs` | — | done |
 
 ## What blocks what
 
@@ -1180,3 +1180,21 @@ times each stage, over the GPU's rows giving only their rates.
   **RunningAndTesting.md** says how the GPU cases run and skip.
 * **The moya manual** and **the editor's manual** say how to choose the device.
 * **The roadmap** records section 10 as done.
+
+**Done, on 2026-12-03**, but for the roadmap, which records section 10 as done when the plan
+closes with step 20. Each step had written its own section, so this step read the pages as a
+whole and against the tree.
+
+* **The offline README still had the CPU as the only device.** Its glossary, pipeline and parts
+  now have the HIP device. The parts add HIP RT's traversal, textures on a GPU, the stages
+  queued on a GPU and `moya_bench`'s GPU tables. What is not built is an NVIDIA GPU.
+* **Kernel.md said HIP's back end did not exist yet.** It names the CPU and HIP now.
+* **RunningAndTesting.md lacked three groups of the HIP suite's cases**: the texture cases, the
+  bench cases, and the path cases of sorting and of a sample whose pages do not fit.
+* **The moya manual's Quality.md has a section on the GPU**: how to ask for it, what happens where
+  none opens, which scenes it gains most on, and what `texturememory` means there. It says a GPU
+  render is the same on every run, and agrees with the CPU's within the grain.
+* **Integrator.md named the shadow state's old header.** It is `kernel/integrate/shadow/State.h`.
+* Devices.md, Traversal.md, Textures.md, Dependencies.md, Build.md, CI.md, the moya manual's
+  CommandLine.md and Rib.md, and the editor's manual and Rendering.md already said what the
+  plan built.
