@@ -307,3 +307,35 @@ time. A build without the back end has no library, and a HIP device never opens 
 
 Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md),
 [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
+
+## The CUDA back end
+
+The CUDA back end renders on NVIDIA GPUs, and is built only when the CMake option
+`V3D_MOYA_CUDA` is on. The build finds the CUDA toolkit at `V3D_CUDA_PATH`. A build without the
+option, and a machine without an NVIDIA driver, render on the CPU as before.
+
+- **The kernels are compiled ahead of time by nvcc**, through a custom command, with MSVC as its
+  host compiler on Windows. Nothing in the tree but that command is compiled by nvcc, and
+  nothing compiles kernel code at run time.
+- **OptiX's programs are compiled to OptiX-IR.** NVIDIA's driver compiles them for the GPU
+  present when the device loads them, and keeps the result in OptiX's disk cache, so the first
+  render on a machine waits for that compile.
+- **Kernels that do not trace are compiled to a cubin for each architecture** in a CMake list,
+  and to PTX for the newest, which the driver compiles for a GPU newer than the list. By default
+  the list is sm_75, sm_86, sm_89 and sm_120, from Turing to Blackwell, and the PTX is for
+  compute_120.
+- **A device compile has the kernel target's rules**: C++20, no exceptions, no RTTI and no fused
+  multiply and add. A function a kernel reaches that is not marked `MOYA_KERNEL` fails the
+  compile, since nvcc's warnings that a kernel calls a host function are made errors. Left as
+  warnings, nvcc deletes the body of such a kernel.
+- **The CUDA device is a library loaded at run time**, built by MSVC, as the HIP device is. It
+  reaches CUDA through the driver API, which it loads by name, so no CUDA runtime ships with
+  moya. It is the only binary that holds OptiX's code, and the rest of the tree never links it.
+- **OptiX's headers come from an overlay port** in `ports/`, which fetches NVIDIA's
+  `NVIDIA/optix-dev` repository at a pinned tag. They are never committed to the tree, since
+  their licence allows distribution in binary form only. OptiX itself is in the driver, and
+  nothing of it is linked.
+- **Whoever distributes a built CUDA library** must bind its recipients to terms consistent with
+  NVIDIA's licence for OptiX's headers.
+
+Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)

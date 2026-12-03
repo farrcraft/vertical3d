@@ -171,7 +171,7 @@ listed as a number with no record, as the ADR index requires.
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-toolchain-and-a-gpu-to-run-on) | The toolchain, and a GPU to run on | this plan | — | compiles here; no GPU chosen |
-| [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0274** | open |
+| [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0274** | done |
 | [3](#step-3--the-record-what-the-gpu-back-ends-share) | The record: what the GPU back ends share | `docs/adr` | **0275** | open |
 | [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0276** | open |
 | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0277** | open |
@@ -393,6 +393,32 @@ headers, and how moya loads the result, so that a build and a machine without CU
   that turns the back end on.
 * Whether HIP RT on CUDA, through Orochi, is a rival to OptiX: it would give one traversal for
   both GPUs, and give up NVIDIA's RT cores and OptiX's driver updates. ADR-0191 named OptiX.
+
+**Decided, on 2026-12-03**, as
+[ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md):
+
+* **nvcc compiles the kernels ahead of time by a custom command**, with MSVC as its host, as
+  ROCm's clang compiles HIP's. Cycles, pbrt-v4 and OptiX's samples build with nvcc. Clang cannot
+  build moya's kernel, as step 1 found, and makes no OptiX-IR. CMake's CUDA language would make
+  CUDA a language of the whole tree. NVRTC would ship a compiler, and find an unmarked function
+  only on a user's machine.
+* **OptiX's programs are OptiX-IR. Stages that do not trace are a cubin for each architecture**
+  in a list whose default is sm_75, sm_86, sm_89 and sm_120, with PTX for compute_120, as Cycles
+  does. The driver compiles OptiX's modules on the user's machine whatever the build does, and
+  OptiX's disk cache, on by default, keeps the result, so only the first render waits. If step 5
+  makes every stage an OptiX program, the cubins go.
+* **OptiX's headers come from an overlay port** fetching `NVIDIA/optix-dev` at a pinned tag.
+  NVIDIA's licence allows distribution "in binary format only" (§1.1(ii)) and forbids use that
+  puts the headers under an open-source licence (§2.1(xii)), so they cannot be committed to this
+  MIT tree. Blender's developers reached the same reading. Whoever distributes a built CUDA
+  library must bind its recipients to terms consistent with NVIDIA's (§1.1(ii)(b)).
+* **CUDA is reached through the driver API**, loaded by name, as Cycles, OIDN and Dr.Jit reach
+  it. No CUDA runtime ships, and OptiX takes the driver's context.
+* **The CUDA device is a library loaded at run time**, `moya_cuda`, behind `V3D_MOYA_CUDA`, off by
+  default. The toolkit is found at `V3D_CUDA_PATH`, installed outside vcpkg. The library is the
+  only binary that holds OptiX's code.
+* **HIP RT on NVIDIA through Orochi is not a rival.** It traverses in software there, and leaves
+  the RT cores unused.
 
 ### Step 3 — The record: what the GPU back ends share
 

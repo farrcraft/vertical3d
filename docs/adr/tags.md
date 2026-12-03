@@ -137,6 +137,7 @@ reported, so the table lists only tags in use.
 | [0271](offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md) | Offline: moya's build compiles HIP RT's device code |
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 | [0273](offline/0273-offline-oidns-hip-device-is-built-by-its-port.md) | Offline: OIDN's HIP device is built by its port |
+| [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 
 ### camera
 
@@ -478,6 +479,7 @@ reported, so the table lists only tags in use.
 | [0271](offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md) | Offline: moya's build compiles HIP RT's device code |
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 | [0273](offline/0273-offline-oidns-hip-device-is-built-by-its-port.md) | Offline: OIDN's HIP device is built by its port |
+| [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 
 ### particles
 
@@ -520,6 +522,7 @@ reported, so the table lists only tags in use.
 | [0182](project/0182-releases-the-flatpak-takes-the-runtimes-libraries-and-builds-the-rest.md) | Releases: the Flatpak takes the runtime's libraries and builds the rest |
 | [0183](project/0183-releases-the-flatpak-ships-only-as-a-release-bundle.md) | Releases: the Flatpak ships only as a release bundle |
 | [0259](project/0259-releases-a-release-build-restores-nothing-from-the-cache.md) | Releases: a release build restores nothing from the cache |
+| [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 
 ### rendering
 
