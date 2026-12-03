@@ -112,6 +112,12 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA="$<TARGET_FILE:mo
 v3d_moya_cpu_libraries(v3dtest_vertical3d)
 v3d_moya_materialx_libraries(v3dtest_vertical3d)
 
+# built with the HIP back end, the delegate's cases asked of the GPU render on it through the HIP
+# library beside the suite
+if(V3D_MOYA_HIP)
+	v3d_moya_hip_libraries(v3dtest_vertical3d)
+endif()
+
 # the import cases read the interchange suite's fixtures where they are kept
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_INTERCHANGE_DATA="${V3D_ROOT}/api/interchange/tests/data")
 

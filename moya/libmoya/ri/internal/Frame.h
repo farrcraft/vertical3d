@@ -73,9 +73,9 @@ class Frame final {
      * `"searchpath"`'s `"texture"` and `"shader"` set the two search paths, each `&` standing for
      * the path before. `"limits"`'s `"texturememory"` sets the texture memory in kilobytes, and
      * `"trace"`'s `"maxdepth"` the paths' depth. A value out of range is logged, and changes
-     * nothing. `"moya"`'s `"denoise"` and `"deepTolerance"` set the options of those names.
-     * `"limits"`' `"bucketsize"` and `"gridsize"` are passed over, and any other parameter is
-     * logged once.
+     * nothing. `"moya"`'s `"denoise"` and `"deepTolerance"` set the options of those names, and
+     * its `"device"` sets the device, `cpu` or `gpu`, logging any other once. `"limits"`'
+     * `"bucketsize"` and `"gridsize"` are passed over, and any other parameter is logged once.
      **/
     void option(const std::string & name, const v3d::rib::ParameterList & parameters);
 

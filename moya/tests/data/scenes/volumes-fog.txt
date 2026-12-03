@@ -74,6 +74,7 @@ options "options"
     crop float[4] = 0 1 0 1
     deepTolerance float = 0.001
     denoise integer = 0
+    device string = "cpu"
     dicingCamera handle = none
     diffuseDepth integer = 4
     edgeLength float = 1

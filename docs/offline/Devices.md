@@ -55,6 +55,27 @@ inside each one, behind four calls beside memory.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
 
+## Choosing a device
+
+A render asks for a kind of device, `device::Kind`: `Cpu`, or `Gpu` for whichever GPU back end
+the build and the machine have. `kindNamed()` reads the names `cpu` and `gpu`, which the scene's
+options' `device` holds, and `nameOf()` gives them back.
+
+- **`device::Devices` holds the devices of a process.** The CPU is always present, and runs host
+  work for every device. `chosen(kind)` gives the device that renders what asks for a kind.
+- **The GPU is opened the first time a render asks for it**, through the HIP library beside the
+  running executable, and kept. A GPU that does not open is tried once. Every request for the GPU
+  then gives the CPU, and `unopened()` says why.
+- **moya.exe renders each frame on the device its `--device` names**, or else on the one the
+  frame's options name. The log names the device each frame renders on, and the first frame that
+  asked for a GPU that did not open logs why.
+- **The editor's render settings name the device** of the render view and the rendered views.
+  The delegate holds a `Devices`, and settings that name another device end its session and start
+  one on that device. Its status names the device and, when the GPU did not open, why.
+- **A build without the HIP back end has no HIP library**, so a render asked of the GPU renders
+  on the CPU there. A build with it copies the library beside moya.exe, the editor and the suites
+  that render, with what the library loads.
+
 ## Launching kernel code
 
 A launch belongs to each device's own class, not to `Device`, because each device starts kernel

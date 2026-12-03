@@ -9,6 +9,8 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/integrate/Picture.h>
 #include <moya/libmoya/integrate/Pictures.h>
 #include <moya/libmoya/integrate/Render.h>
@@ -25,6 +27,7 @@
 #include <exception>
 #include <expected>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -35,6 +38,7 @@
 #include "RIBExportVisitor.h"
 #include "SceneTranslator.h"
 
+#include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -45,6 +49,13 @@ namespace v3d::editor::render {
  **/
 MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger) :
     logger_(logger) {
+}
+
+/**
+ **/
+MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& library) :
+    logger_(logger),
+    library_(library) {
 }
 
 /**
@@ -126,6 +137,7 @@ void MoyaDelegate::start(const scene::Scene& scene, const v3d::type::camera::Pro
     stopping_.store(true);
     worker_ = std::jthread();
     session_.reset();
+    asked_ = settings.device == scene::RenderSettings::Device::Gpu ? v3d::moya::device::Kind::Gpu : v3d::moya::device::Kind::Cpu;
     translate(scene, from, settings);
     stopping_.store(false);
     {
@@ -144,8 +156,10 @@ bool MoyaDelegate::edit(const scene::Scene& scene, const v3d::type::camera::Prof
         const std::scoped_lock lock(mutex_);
         failed = status_.state == State::Failed;
     }
-    // a render that failed may have left its session part way through a build
-    if (failed || !worker_.joinable()) {
+    // a render that failed may have left its session part way through a build, and a session
+    // renders on one device for as long as it lives
+    const bool moved = (settings.device == scene::RenderSettings::Device::Gpu) != (asked_ == v3d::moya::device::Kind::Gpu);
+    if (failed || moved || !worker_.joinable()) {
         start(scene, from, settings);
         return true;
     }
@@ -179,13 +193,25 @@ void MoyaDelegate::run(const std::stop_token& stop) {
     Showing applied;
     v3d::moya::integrate::Session* session = nullptr;
     try {
-        if (!device_) {
-            device_.emplace();
+        if (!devices_) {
+            if (library_) {
+                devices_.emplace(*library_);
+            } else {
+                devices_.emplace();
+            }
+        }
+        v3d::moya::device::Device& device = devices_->chosen(asked_);
+        std::string unopened;
+        if (const std::optional<v3d::type::Failure> why = devices_->unopened(); asked_ == v3d::moya::device::Kind::Gpu && why) {
+            unopened = why->describe();
+            logger_->get()->warn("no GPU could be opened, so the CPU renders - {}", unopened);
         }
         v3d::moya::integrate::Checkpoints checkpoints;
         checkpoints.stop = [this](std::uint32_t) { return stopping_.load(); };
         const std::scoped_lock lock(mutex_);
-        session = &session_.emplace(*device_, retained_, logger_, colours_, checkpoints);
+        status_.device = device.name();
+        status_.unopened = unopened;
+        session = &session_.emplace(device, retained_, logger_, colours_, checkpoints);
         applied = showing_;
         reshow_ = false;
         if (const std::expected<void, v3d::type::Failure> shown = session->show(picturesOf(applied)); !shown) {

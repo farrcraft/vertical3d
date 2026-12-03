@@ -27,7 +27,8 @@ what the editor drives:
   the picture of a render never stopped.
 - `status()` gives the render's state, how much of it is done, the samples each pixel of the
   latest picture holds and those it holds when done, and a count that moves with each new
-  picture.
+  picture. It names the device the render runs on, and says why the device the settings asked
+  for could not be used, when it could not.
 - `show(showing)` says how often pictures come, as the least seconds between two, and whether
   they are denoised and show the albedo and the normal too. A running render takes it from its
   next picture, and a render that has finished or stopped makes its latest picture again.
@@ -55,6 +56,12 @@ file stands between the render and its picture.
   scene while a render runs. [The scene](../offline/Scene.md) describes what it holds.
 - **`render()` starts a new session.** The one before ends, and the new one builds every
   structure from nothing.
+- **The settings name the device.** The delegate holds moya's `device::Devices`, and its session
+  renders on the CPU or the GPU, as the render settings' `device` asks. A render asked of the GPU
+  where none opens renders on the CPU, logs why, and its status says so. Settings that name
+  another device end the session, and one starts from nothing on that device, as
+  [Devices.md](../offline/Devices.md#choosing-a-device) says. The translator sets the options'
+  `device`, as the RIB export does.
 - **A picture follows each pass**, at most one every interval `show()` names, and
   `Delegate::kInterval` seconds until it names one, but for the first of each edit and the last.
   The first pictures after an edit are coarse, each block a sample. A cancel drops the pass in
@@ -70,7 +77,8 @@ file stands between the render and its picture.
   the RIB export does not, so that a picture can be denoised from the albedo and the normal and
   can show them. The beauty's bytes do not depend on it.
 - **The editor carries moya's CPU libraries and MaterialX's standard libraries beside it**, as
-  moya.exe does, since the device and the materials load them from there.
+  moya.exe does, since the device and the materials load them from there. A build with the HIP
+  back end carries the HIP library and what it loads there too.
 
 - **The translator makes what the RIB export makes through moya's RIB client**, so the two
   describe alike. The options, the camera and the output come first. Each mesh is a prototype
@@ -176,10 +184,11 @@ is open, as in an area. Its close button closes it and leaves the render running
 
 The render view (`render-view`) is an editor an area holds. Its first row has a Render button, a
 Stop button, the channel it shows, and what the render is doing with the samples its picture
-holds. Below them is the latest picture, fitted to the rest of the area without changing its
-shape. While any area shows one, the editor brings the render up to date each tick, so an edit
-renders again, and each picture is shown as it comes. `RenderView` in `src/control/` draws it,
-and owns the renderer and the batch.
+holds. The row names the device the render runs on, and adds ", as no GPU opened" when the
+settings asked for a GPU and the CPU renders in its place. Below them is the latest picture,
+fitted to the rest of the area without changing its shape. While any area shows one, the editor
+brings the render up to date each tick, so an edit renders again, and each picture is shown as it
+comes. `RenderView` in `src/control/` draws it, and owns the renderer and the batch.
 
 - **Every render view shows the same render, each in a channel of its own**: Beauty, Denoised,
   Albedo or Normal. The channel is kept in the editor's state as `channel`, with the value
@@ -195,8 +204,9 @@ and owns the renderer and the batch.
 
 **The render settings** (`render-settings`) are an editor too. The width, the height and the
 samples are numbers that are dragged or typed. A change is taken when its drag or its typing
-ends, and a number that is not a whole one within its range is refused. Each change goes
-through the history, so one undo puts it back.
+ends, and a number that is not a whole one within its range is refused. The device, CPU or GPU,
+is chosen from a list, and taken when it is chosen. Each change goes through the history, so one
+undo puts it back.
 `RenderSettingsEditor` in `src/control/` draws it.
 
 Background: [ADR-0154](../adr/editor/0154-editor-the-render-view-is-an-editor-in-an-area-or-a-window.md)

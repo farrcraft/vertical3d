@@ -28,6 +28,11 @@ v3d_moya_cpu_libraries(moya)
 # moya reads materials against MaterialX's standard libraries, which it finds beside itself.
 v3d_moya_materialx_libraries(moya)
 
+# Built with the HIP back end, moya renders on the GPU through the HIP library beside itself.
+if(V3D_MOYA_HIP)
+	v3d_moya_hip_libraries(moya)
+endif()
+
 # The icon is drawn by imagetool's appicon, and a release installs every app together, so a
 # build of moya without the other apps has neither.
 if(V3D_BUILD_APPS)

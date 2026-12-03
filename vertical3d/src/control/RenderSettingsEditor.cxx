@@ -56,6 +56,14 @@ void RenderSettingsEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, cons
         state.editing = false;
         take(state);
     }
+    int device = static_cast<int>(held.device);
+    if (ui->combo("Device", &device, { "CPU", "GPU" }) && (device == 0 || device == 1)) {
+        scene::RenderSettings settings = document_->scene()->renderSettings();
+        settings.device = device == 1 ? scene::RenderSettings::Device::Gpu : scene::RenderSettings::Device::Cpu;
+        if (settings != document_->scene()->renderSettings()) {
+            apply(settings);
+        }
+    }
     ui->popId();
     ui->endRegion();
 }

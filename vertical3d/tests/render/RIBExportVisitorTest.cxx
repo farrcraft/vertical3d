@@ -101,6 +101,12 @@ class ImportHandler final : public v3d::rib::Handler {
         hid_ = true;
         return {};
     }
+    v3d::rib::Accepted option(const std::string & name, const v3d::rib::ParameterList & parameters) override {
+        if (name == "moya" && parameters.has("device")) {
+            device_ = parameters.string("device");
+        }
+        return {};
+    }
     v3d::rib::Accepted display(const v3d::rib::requests::Display & request,
         const v3d::rib::ParameterList & parameters) override {
         (void)parameters;
@@ -200,6 +206,7 @@ class ImportHandler final : public v3d::rib::Handler {
     glm::uvec2 samples_ = glm::uvec2(0U);
     /** Whether a Hider request was read. **/
     bool hid_ = false;
+    std::string device_;
     v3d::rib::requests::Display display_;
     std::string surface_;
     float right_ = 0.0F;
@@ -505,13 +512,14 @@ BOOST_AUTO_TEST_CASE(ribexport_picture_test) {
     output.settings.samples = 3;
     output.file = "C:/renders/frame.png";
 
-    // the settings give the picture's size and its samples, and the display names the file the
-    // picture is written to. No hider is written, since moya renders by path tracing alone
+    // the settings give the picture's size, its samples and its device, and the display names the
+    // file the picture is written to. No hider is written, since moya renders by path tracing alone
     ImportHandler handler;
     BOOST_REQUIRE(reimport(exportScene(scene, output), &handler));
     BOOST_CHECK_EQUAL(handler.width_, 200U);
     BOOST_CHECK_EQUAL(handler.height_, 100U);
     BOOST_CHECK(handler.samples_ == glm::uvec2(3U, 3U));
+    BOOST_CHECK_EQUAL(handler.device_, "cpu");
     BOOST_CHECK(!handler.hid_);
     BOOST_CHECK_EQUAL(handler.display_.name, "C:/renders/frame.png");
     BOOST_CHECK_EQUAL(handler.display_.type, "file");
@@ -522,6 +530,12 @@ BOOST_AUTO_TEST_CASE(ribexport_picture_test) {
     ImportHandler kept;
     BOOST_REQUIRE(reimport(exportScene(scene, output), &kept));
     BOOST_CHECK_EQUAL(kept.display_.type, "framebuffer");
+
+    // a render asked of the GPU names it
+    output.settings.device = v3d::editor::scene::RenderSettings::Device::Gpu;
+    ImportHandler gpu;
+    BOOST_REQUIRE(reimport(exportScene(scene, output), &gpu));
+    BOOST_CHECK_EQUAL(gpu.device_, "gpu");
 }
 
 BOOST_AUTO_TEST_CASE(ribexport_default_light_test) {

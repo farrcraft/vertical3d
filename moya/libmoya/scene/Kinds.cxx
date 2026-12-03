@@ -130,6 +130,7 @@ Kind options() {
             Declaration { .name = "lightSampling", .type = Type::String, .fallback = Value::string("mis"), .choices = { "mis", "light", "bsdf" } },
             Declaration { .name = "deepTolerance", .type = Type::Float, .fallback = Value::number(kDeepTolerance) },
             Declaration { .name = "denoise", .type = Type::Integer, .fallback = Value::integer(0) },
+            Declaration { .name = "device", .type = Type::String, .fallback = Value::string("cpu"), .choices = { "cpu", "gpu" } },
             Declaration { .name = "lightPicking", .type = Type::String, .fallback = Value::string("tree"), .choices = { "tree", "power" } },
             Declaration { .name = "textureSearchPath", .type = Type::String, .fallback = Value::string("") },
             Declaration { .name = "shaderSearchPath", .type = Type::String, .fallback = Value::string("") },

@@ -28,7 +28,8 @@ add tabs to it as you can the main window. Its close button closes it, and the r
 The picture appears within a moment and improves as the render samples. The first pictures after
 a change are coarse. The top of the render view says what the render is doing: Nothing rendered
 yet, Rendering with how much is done, Rendered, Stopped, or that the render failed. Beside it are
-the samples each pixel of the picture holds, and those it holds when the render is done.
+the samples each pixel of the picture holds, those it holds when the render is done, and the
+device it renders on.
 
 The **Channel** box chooses what the render view shows:
 
@@ -62,10 +63,15 @@ Choose **Render > Settings**, or press Shift+F10 with the cursor over an area.
 |---|---|---|---|
 | Width, Height | The picture's size in pixels | 640 by 480 | 1 to 16384 each |
 | Samples | How many samples are taken along each side of a pixel. More samples give smoother edges and less noise | 2 | 1 to 16 |
+| Device | What renders the picture: the CPU, or the GPU of a computer with an AMD graphics card that moya can render on | CPU | CPU or GPU |
 
 Drag a number, or click it and type. The change is taken when you let go or finish typing. A
-number that is not whole, or is out of its range, is refused. Each change is one step of the
-history, and the project saves the settings.
+number that is not whole, or is out of its range, is refused. Choose the device from its list.
+Each change is one step of the history, and the project saves the settings.
+
+A render asked of the GPU on a computer where moya finds none renders on the CPU. The top of the
+render view names the device the render runs on, and says when no GPU opened. The log says why.
+A batch render and a RIB export render on the device the settings name too.
 
 ## What a render shows
 

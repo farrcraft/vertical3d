@@ -203,6 +203,12 @@ v3d_copy_program(vertical3d moya)
 v3d_moya_cpu_libraries(vertical3d)
 v3d_moya_materialx_libraries(vertical3d)
 
+# built with the HIP back end, the render view renders on the GPU through the HIP library beside
+# the editor, which the copy of moya beside it loads too
+if(V3D_MOYA_HIP)
+	v3d_moya_hip_libraries(vertical3d)
+endif()
+
 # importing a USD stage reads OpenUSD's plugins from beside the editor
 v3d_copy_usd_plugins(vertical3d)
 v3d_install_usd_plugins()

@@ -411,6 +411,25 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_an_option_beyond_a_rib_integer_is_refused_
     BOOST_TEST(memory.warned());
 }
 
+// Option "moya" "device" names the device a render asks for, the CPU when no option names one.
+// A name that is neither cpu nor gpu is logged, and changes nothing
+BOOST_AUTO_TEST_CASE(moya_sceneclient_option_moya_names_the_device_test) {
+    const Read none("WorldBegin\nWorldEnd\n");
+    BOOST_TEST((none.value("options", "options", "device") == scene::Value::string("cpu")));
+    BOOST_TEST(!none.warned());
+
+    const Read gpu("Option \"moya\" \"string device\" [\"gpu\"]\nWorldBegin\nWorldEnd\n");
+    BOOST_TEST((gpu.value("options", "options", "device") == scene::Value::string("gpu")));
+    BOOST_TEST(!gpu.warned());
+
+    const Read back("Option \"moya\" \"string device\" [\"gpu\"]\nOption \"moya\" \"string device\" [\"cpu\"]\nWorldBegin\nWorldEnd\n");
+    BOOST_TEST((back.value("options", "options", "device") == scene::Value::string("cpu")));
+
+    const Read other("Option \"moya\" \"string device\" [\"gpu\"]\nOption \"moya\" \"string device\" [\"tpu\"]\nWorldBegin\nWorldEnd\n");
+    BOOST_TEST((other.value("options", "options", "device") == scene::Value::string("gpu")));
+    BOOST_TEST(other.warned());
+}
+
 BOOST_AUTO_TEST_CASE(moya_sceneclient_options_moya_does_not_read_are_reported_test) {
     BOOST_TEST(!Read("Option \"searchpath\" \"string shader\" [\"shaders\"]\nWorldBegin\nWorldEnd\n").warned());
     BOOST_TEST(!Read("Option \"limits\" \"bucketsize\" [16 16] \"gridsize\" [256]\nWorldBegin\nWorldEnd\n").warned());

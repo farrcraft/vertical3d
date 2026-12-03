@@ -10,7 +10,7 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/integrate/Picture.h>
 #include <moya/libmoya/integrate/Pictures.h>
 #include <moya/libmoya/integrate/Session.h>
@@ -32,6 +32,7 @@
 #include "Delegate.h"
 #include "SceneTranslator.h"
 
+#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::render {
@@ -57,10 +58,20 @@ namespace v3d::editor::render {
  * display and view, 8 bits a channel, as moya writes a PNG output. The picture a render ends on
  * and moya.exe's render of the scene's RIB export give the same bytes. The denoised beauty and
  * the albedo are shown the same way. The normal is each component from -1 to 1 as 0 to 255.
+ *
+ * **The settings name the device.** A render asked of the GPU on a machine where none opens
+ * renders on the CPU, and its status says why. Settings that name another device end the
+ * render, which starts again from nothing on that device.
  **/
 class MoyaDelegate final : public Delegate {
  public:
     explicit MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger);
+
+    /**
+     * A delegate whose GPU is opened through the HIP library at the given file, in place of the
+     * one beside the running executable, for a test.
+     **/
+    MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& library);
 
     /**
      * Stops the render and waits for its thread.
@@ -144,9 +155,13 @@ class MoyaDelegate final : public Delegate {
     SceneTranslator translator_{ &retained_, true };
     const v3d::moya::colour::Config colours_;
 
-    // the device is made by the first render's thread and kept. The session is made by each
+    // the device the settings asked for, which start() sets before the render's thread runs
+    v3d::moya::device::Kind asked_ = v3d::moya::device::Kind::Cpu;
+    // the devices are made by the first render's thread and kept. The session is made by each
     // render's thread, under the mutex, and kept until the next render starts
-    std::optional<v3d::moya::device::CpuDevice> device_;
+    std::optional<v3d::moya::device::Devices> devices_;
+    // the HIP library a test names, or nothing for the one beside the executable
+    std::optional<boost::filesystem::path> library_;
     std::optional<v3d::moya::integrate::Session> session_;
     std::jthread worker_;
 };

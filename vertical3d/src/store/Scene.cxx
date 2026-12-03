@@ -443,6 +443,12 @@ std::expected<void, v3d::type::Failure> readSetting(const v3d::database::Stateme
             return v3d::type::fail("its unit of length is one this build does not have");
         }
         loaded->length = *unit;
+    } else if (key == "render_device") {
+        const std::optional<scene::RenderSettings::Device> device = scene::deviceNamed(meta.text(1));
+        if (!device) {
+            return v3d::type::fail("its render device is one this build does not have");
+        }
+        loaded->render.device = *device;
     } else {
         // a negative or oversized number is held just out of range, so valid() refuses it
         const auto number = static_cast<unsigned int>(
@@ -465,7 +471,7 @@ std::expected<void, v3d::type::Failure> readSetting(const v3d::database::Stateme
 std::expected<void, v3d::type::Failure> loadSettings(v3d::database::Database* database, internal::Loaded* loaded) {
     v3d::database::Statement meta = database->prepare(
         "SELECT key, value FROM meta WHERE key IN ('rate', 'start', 'end', 'frame', 'auto_key', "
-        "'render_width', 'render_height', 'render_samples', 'length_unit')");
+        "'render_width', 'render_height', 'render_samples', 'render_device', 'length_unit')");
     if (!meta.valid()) {
         return v3d::type::fail(database->error());
     }
@@ -610,6 +616,7 @@ std::expected<void, v3d::type::Failure> storeAnimation(v3d::database::Database* 
         Binder(&meta).text("render_width").integer(render.size.x).run() &&
         Binder(&meta).text("render_height").integer(render.size.y).run() &&
         Binder(&meta).text("render_samples").integer(render.samples).run() &&
+        Binder(&meta).text("render_device").text(std::string(scene::deviceName(render.device))).run() &&
         Binder(&meta).text("length_unit").text(std::string(scene::symbol(scene.length()))).run();
     return wrote ? std::expected<void, v3d::type::Failure>() : failed(meta);
 }

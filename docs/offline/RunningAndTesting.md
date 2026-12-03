@@ -121,6 +121,10 @@ threads do not meet.
     and OIDN's HIP device denoises the same beauty twice to the same bytes, without falling back
     to the CPU. The GPU's denoised beauty lies within a root mean square of a hundredth of the
     picture's mean from the CPU's.
+  - **The choosing cases** open the GPU through `device::Devices`, and run moya.exe on a
+    reference scene with each `--device`, and with the scene's `Option "moya" "device"` alone.
+    Each file moya.exe writes holds the bytes of the same render made in the suite on that
+    device, and the log names the device. The HIP library is copied beside moya.exe in this build.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

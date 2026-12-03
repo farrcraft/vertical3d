@@ -26,6 +26,9 @@ Parameters Picture::parameters() const {
     if (denoise) {
         made.emplace_back("denoise", Value::integer(*denoise ? 1 : 0));
     }
+    if (device) {
+        made.emplace_back("device", Value::string(*device));
+    }
     return made;
 }
 

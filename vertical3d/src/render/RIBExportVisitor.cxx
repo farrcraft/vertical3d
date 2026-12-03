@@ -49,6 +49,7 @@ typedef v3d::rib::ParameterList ParameterList;
 
 const Declaration UNIFORM_FLOAT(Declaration::Storage::UNIFORM, Declaration::Type::FLOAT, 1);
 const Declaration UNIFORM_POINT(Declaration::Storage::UNIFORM, Declaration::Type::POINT, 1);
+const Declaration UNIFORM_STRING(Declaration::Storage::UNIFORM, Declaration::Type::STRING, 1);
 
 };  // namespace
 
@@ -71,6 +72,9 @@ void RIBExportVisitor::begin(const v3d::type::camera::Camera& camera, const Outp
     send(handler_->version(RIB_VERSION));
     send(handler_->format({.width = settings.size.x, .height = settings.size.y, .pixelAspect = 1.0F}));
     send(handler_->pixelSamples(glm::uvec2(settings.samples)));
+    ParameterList device;
+    device.add("device", UNIFORM_STRING, {}, { std::string(scene::deviceName(settings.device)) });
+    send(handler_->option("moya", device));
     if (output.file.empty()) {
         send(handler_->display({.name = FRAMEBUFFER, .type = "framebuffer", .mode = "rgb"}, ParameterList()));
     } else {

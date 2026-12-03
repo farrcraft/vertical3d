@@ -82,6 +82,21 @@ struct Panel {
         frame(hover(to));
     }
 
+    /**
+     * Press and let go at a point.
+     **/
+    void click(const glm::vec2& at) {
+        frame(hover(at));
+        v3d::ui::Immediate::Input input = hover(at);
+        input.down = true;
+        input.pressed = true;
+        frame(input);
+        input = hover(at);
+        input.released = true;
+        frame(input);
+        frame(hover(at));
+    }
+
     const RenderSettings& settings() const {
         return document->scene()->renderSettings();
     }
@@ -137,6 +152,21 @@ BOOST_AUTO_TEST_CASE(samples_out_of_range_are_refused) {
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
     BOOST_REQUIRE(!panel.reported.empty());
     BOOST_CHECK(!panel.reported.back().has_value());
+}
+
+/**
+ * The device is the CPU until the GPU is chosen from its list, which is one change.
+ **/
+BOOST_AUTO_TEST_CASE(a_chosen_device_is_one_change) {
+    Panel panel;
+    BOOST_CHECK(panel.settings().device == RenderSettings::Device::Cpu);
+    panel.click(panel.on("Device"));
+    panel.click(panel.on("GPU"));
+    BOOST_CHECK(panel.settings().device == RenderSettings::Device::Gpu);
+    BOOST_CHECK_EQUAL(panel.settings().size.x, RenderSettings::DEFAULT_WIDTH);
+    BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 1U);
+    BOOST_REQUIRE(!panel.reported.empty());
+    BOOST_CHECK(panel.reported.back().has_value());
 }
 
 /**

@@ -67,7 +67,9 @@ then derived as RI derives it.
   `deepTolerance`, 0.001 by default, is how far apart two samples' depths may lie, as a share of
   the first, and still join in a deep file, as [Compositing.md](Compositing.md#deep-lists) says.
   `denoise` is 1 to write the beauty denoised beside it, as
-  [Output.md](Output.md#denoised-channels) says.
+  [Output.md](Output.md#denoised-channels) says. `device` is the device a render asks for,
+  `cpu`, the fallback, or `gpu`. No render reads it: moya.exe and the editor choose a device
+  by it, as [Devices.md](Devices.md#choosing-a-device) says.
   `background` holds the colour each output is composited over, or none, the fallback, as
   [Output.md](Output.md#a-background) says. `textureSearchPath` holds the directories a texture's
   relative path is looked for in, and
@@ -188,8 +190,8 @@ idea alike. The RIB client and the editor's translator both use them.
   closes. Each term it leaves empty is left out. An orthographic camera has no field of view, so
   its `fov` is left out too.
 - **A `Picture` is the options' size and sampling**: the resolution, the pixel aspect, the
-  samples along each axis of a pixel, and whether the beauty is written denoised. Its `samples`
-  is the two counts multiplied.
+  samples along each axis of a pixel, whether the beauty is written denoised, and the device
+  that renders it. Its `samples` is the two counts multiplied.
 - **An `Output` is a file name and where its picture goes.** A file is written as PNG when its
   name ends in `.png`, and as EXR otherwise. A deep file is a deep EXR, and a framebuffer keeps
   the picture in the renderer, under the file's name.

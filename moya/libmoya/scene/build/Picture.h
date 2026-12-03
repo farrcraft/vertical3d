@@ -8,6 +8,7 @@
 #include <moya/libmoya/scene/build/Parameters.h>
 
 #include <optional>
+#include <string>
 
 #include <glm/vec2.hpp>
 
@@ -21,6 +22,8 @@ struct Picture {
     std::optional<glm::uvec2> samples{};
     /** Whether the beauty is written denoised beside it. **/
     std::optional<bool> denoise{};
+    /** The device that renders it, `cpu` or `gpu`. **/
+    std::optional<std::string> device{};
 
     /** The options' parameters, but for the camera they look through. **/
     Parameters parameters() const;

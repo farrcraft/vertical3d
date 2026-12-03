@@ -29,6 +29,7 @@ export const LIMIT = 15;
 export const COHESIVE: ReadonlyMap<string, string> = new Map([
     ['api/rib/requests', 'the arguments of the RIB requests, one header per request'],
     ['api/ui/component', 'the widgets, one header per widget, and the parts and types they share'],
+    ['moya/libmoya/device', "the device seam: the device, its traversal, work and buffers, and each device's own of them"],
     ['vertical3d/src/command', 'the editor commands, one header per command family'],
 ]);
 

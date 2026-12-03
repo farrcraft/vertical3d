@@ -25,6 +25,7 @@
 #include <moya/libmoya/scene/Value.h>
 #include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
@@ -250,7 +251,8 @@ bool SceneTranslator::update(const scene::Scene& scene, const scene::Evaluation&
     build::Parameters picture = build::Picture{ .resolution = glm::ivec2(output.settings.size),
         .pixelAspect = 1.0F,
         .samples = glm::uvec2(output.settings.samples),
-        .denoise = guides_ ? std::optional<bool>(true) : std::nullopt }.parameters();
+        .denoise = guides_ ? std::optional<bool>(true) : std::nullopt,
+        .device = std::string(scene::deviceName(output.settings.device)) }.parameters();
     picture.emplace_back("camera", moya::Value::handle(lens));
     assign(options, picture);
 

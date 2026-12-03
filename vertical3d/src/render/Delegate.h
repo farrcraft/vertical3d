@@ -11,6 +11,7 @@
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstdint>
+#include <string>
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -46,6 +47,13 @@ class Delegate {
         std::uint32_t total = 0;
         /** A count that moves each time a new picture is ready. **/
         std::uint64_t pictures = 0;
+        /** The device the running or last render runs on, by name, or empty before the first. **/
+        std::string device;
+        /**
+         * Why the device the settings ask for could not be used, and another renders in its
+         * place, or empty when it renders.
+         **/
+        std::string unopened;
     };
 
     /**

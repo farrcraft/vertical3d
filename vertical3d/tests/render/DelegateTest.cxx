@@ -318,6 +318,59 @@ BOOST_FIXTURE_TEST_CASE(delegate_picture_is_moyas_render_of_the_export_test, Cub
     BOOST_CHECK(!same(*rendered, *edited));
 }
 
+// a render asked of the GPU gives the bytes of moya.exe's render of the export, which asks the
+// GPU too. It runs on the GPU, or on the CPU with the reason where no GPU opens
+BOOST_FIXTURE_TEST_CASE(delegate_picture_on_the_gpu_is_moyas_render_of_the_export_test, Cube) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const Scratch scratch("export_gpu");
+    scene.timeline({ .start = 1, .end = 1, .frame = 1 });
+    settings.samples = 2;
+    settings.device = v3d::editor::scene::RenderSettings::Device::Gpu;
+    v3d::editor::render::MoyaDelegate delegate(logger);
+    delegate.render(scene, view, settings);
+    const v3d::editor::render::Delegate::Status status = settle(delegate);
+    BOOST_REQUIRE(status.state == v3d::editor::render::Delegate::State::Finished);
+    const bool gpu = status.device.starts_with("HIP on ");
+    BOOST_TEST_MESSAGE("rendered on " << status.device << (status.unopened.empty() ? "" : ", as " + status.unopened));
+    BOOST_CHECK(gpu == status.unopened.empty());
+    BOOST_CHECK(gpu || status.device == "CPU");
+    const boost::shared_ptr<v3d::image::Image> written = exported(logger, scene, view, settings, scratch.path());
+    BOOST_REQUIRE(written);
+    BOOST_CHECK(same(*written, *delegate.picture(v3d::editor::render::Delegate::Channel::Beauty)));
+}
+
+// a render asked of a GPU that does not open renders on the CPU, gives the CPU's picture, and
+// says why. Settings that name another device start the render again on it
+BOOST_FIXTURE_TEST_CASE(delegate_renders_on_the_cpu_when_no_gpu_opens_test, Cube) {
+    using v3d::editor::scene::RenderSettings;
+    const boost::filesystem::path missing = boost::filesystem::path("no such directory") / "moya_hip.dll";
+    v3d::editor::render::MoyaDelegate delegate(boost::make_shared<v3d::log::Logger>(), missing);
+    BOOST_CHECK(delegate.status().device.empty());
+    delegate.render(scene, view, settings);
+    BOOST_REQUIRE(settle(delegate).state == v3d::editor::render::Delegate::State::Finished);
+    BOOST_CHECK_EQUAL(delegate.status().device, "CPU");
+    BOOST_CHECK(delegate.status().unopened.empty());
+    const boost::shared_ptr<v3d::image::Image> cpu = delegate.picture(v3d::editor::render::Delegate::Channel::Beauty);
+    BOOST_REQUIRE(cpu);
+
+    settings.device = RenderSettings::Device::Gpu;
+    BOOST_CHECK(delegate.update(scene, view, settings));
+    v3d::editor::render::Delegate::Status status = settle(delegate);
+    BOOST_REQUIRE(status.state == v3d::editor::render::Delegate::State::Finished);
+    BOOST_CHECK_EQUAL(status.device, "CPU");
+    BOOST_CHECK_MESSAGE(status.unopened.find(missing.string()) != std::string::npos, status.unopened);
+    const boost::shared_ptr<v3d::image::Image> asked = delegate.picture(v3d::editor::render::Delegate::Channel::Beauty);
+    BOOST_REQUIRE(asked);
+    BOOST_CHECK(asked != cpu);
+    BOOST_CHECK(same(*asked, *cpu));
+
+    settings.device = RenderSettings::Device::Cpu;
+    BOOST_CHECK(delegate.update(scene, view, settings));
+    status = settle(delegate);
+    BOOST_REQUIRE(status.state == v3d::editor::render::Delegate::State::Finished);
+    BOOST_CHECK(status.unopened.empty());
+}
+
 // a render shown in every channel gives the denoised beauty, the albedo and the normal beside the
 // beauty, and the beauty's bytes are those of a render shown in none
 BOOST_FIXTURE_TEST_CASE(delegate_shows_each_channel_test, Cube) {

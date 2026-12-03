@@ -4,10 +4,12 @@
  */
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/device/HipDevice.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
@@ -355,6 +357,37 @@ BOOST_AUTO_TEST_CASE(moya_device_a_hip_device_without_its_library_says_why_test)
     const auto device = v3d::moya::device::HipDevice::open(cpu, missing);
     BOOST_REQUIRE(!device.has_value());
     BOOST_TEST(device.error().reason.find(missing.string()) != std::string::npos, device.error().reason);
+}
+
+// a device is named cpu or gpu, and no other name is one
+BOOST_AUTO_TEST_CASE(moya_device_kinds_are_named_cpu_and_gpu_test) {
+    using v3d::moya::device::Kind;
+    BOOST_TEST((v3d::moya::device::kindNamed("cpu") == Kind::Cpu));
+    BOOST_TEST((v3d::moya::device::kindNamed("gpu") == Kind::Gpu));
+    for (const char * const other : { "", "CPU", "hip", "gpu " }) {
+        BOOST_TEST(!v3d::moya::device::kindNamed(other).has_value(), other);
+    }
+    for (const Kind kind : { Kind::Cpu, Kind::Gpu }) {
+        BOOST_TEST((v3d::moya::device::kindNamed(v3d::moya::device::nameOf(kind)) == kind));
+    }
+}
+
+// the CPU renders what asks for it. A GPU that does not open is tried once, the CPU renders what
+// asks for the GPU, and the devices say why
+BOOST_AUTO_TEST_CASE(moya_device_devices_give_the_cpu_when_no_gpu_opens_test) {
+    using v3d::moya::device::Kind;
+    const boost::filesystem::path missing = boost::filesystem::path("no such directory") / "moya_hip.dll";
+    v3d::moya::device::Devices devices(missing);
+    BOOST_TEST(&devices.chosen(Kind::Cpu) == static_cast<v3d::moya::device::Device *>(&devices.cpu()));
+    // nothing has asked for the GPU, so nothing has failed
+    BOOST_TEST(!devices.unopened().has_value());
+
+    BOOST_TEST(&devices.chosen(Kind::Gpu) == static_cast<v3d::moya::device::Device *>(&devices.cpu()));
+    const std::optional<v3d::type::Failure> unopened = devices.unopened();
+    const std::string reason = unopened ? unopened->reason : std::string();
+    BOOST_TEST(reason.find(missing.string()) != std::string::npos, reason);
+    BOOST_TEST(devices.chosen(Kind::Gpu).name() == "CPU");
+    BOOST_TEST(devices.unopened().has_value());
 }
 
 };  // namespace

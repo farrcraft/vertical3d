@@ -141,6 +141,7 @@ v3d_moya_materialx_libraries(v3dtest_moya)
 if(V3D_MOYA_HIP)
 	v3d_add_test(moya_hip
 		"hip/TestMain.cxx"
+		"hip/ChoosingTest.cxx"
 		"hip/Filtered.h"
 		"hip/Hip.h" "hip/Hip.cxx"
 		"hip/Launches.h"
@@ -174,6 +175,9 @@ if(V3D_MOYA_HIP)
 	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
 		Boost::filesystem OpenEXR::OpenEXR)
 	v3d_moya_hip_libraries(v3dtest_moya_hip)
+	# the cases that choose the device run moya.exe, which loads the HIP library beside itself
+	add_dependencies(v3dtest_moya_hip moya)
+	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>")
 	# the cases that compare the GPU's traversal with the CPU's trace on the CPU too
 	v3d_moya_cpu_libraries(v3dtest_moya_hip)
 	set_tests_properties(moya_hip PROPERTIES SKIP_RETURN_CODE 77)

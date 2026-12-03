@@ -59,20 +59,20 @@ Output output() {
 }
 
 /** The scene the translator makes of an editor's scene. **/
-std::string translated(const scene::Scene& editor) {
+std::string translated(const scene::Scene& editor, const Output& settings = output()) {
     moya::Scene made(moya::kinds());
     v3d::editor::render::SceneTranslator translator(&made);
-    translator.update(editor, editor.evaluate(), view(), output());
+    translator.update(editor, editor.evaluate(), view(), settings);
     made.apply();
     return moya::describe(made);
 }
 
 /** The scene the RIB export makes of an editor's scene through moya's RIB client. **/
-std::string exported(const scene::Scene& editor) {
+std::string exported(const scene::Scene& editor, const Output& settings = output()) {
     moya::Scene made(moya::kinds());
     v3d::moya::ri::SceneClient client(made, boost::make_shared<v3d::log::Logger>());
     client.frame([&made]() { made.apply(); });
-    BOOST_REQUIRE(v3d::editor::render::shoot(&client, editor, editor.evaluate(), view(), output()).has_value());
+    BOOST_REQUIRE(v3d::editor::render::shoot(&client, editor, editor.evaluate(), view(), settings).has_value());
     return moya::describe(made);
 }
 
@@ -100,6 +100,13 @@ BOOST_AUTO_TEST_CASE(translator_a_mesh_alone_describes_as_the_rib_export_does_te
     const std::string direct = translated(editor);
     BOOST_TEST(direct == exported(editor));
     BOOST_TEST(direct.find("distantLight \"camera light\"") != std::string::npos);
+
+    // the options name the device the settings ask for, as the export does
+    Output gpu = output();
+    gpu.settings.device = scene::RenderSettings::Device::Gpu;
+    const std::string onGpu = translated(editor, gpu);
+    BOOST_TEST(onGpu == exported(editor, gpu));
+    BOOST_TEST(onGpu != direct);
 }
 
 BOOST_AUTO_TEST_CASE(translator_a_scene_of_every_kind_describes_as_the_rib_export_does_test) {

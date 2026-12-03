@@ -325,9 +325,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **A block the world opened ends with it.** An `AttributeBegin` or `ObjectBegin` still open at
   `WorldEnd` is closed there, with a warning, so the next world's geometry names no object the
   new world removed.
-- **`Option "moya"` sets moya's own options**: its `"int denoise"` of 1 writes the beauty
+- **`Option "moya"` sets moya's own options.** Its `"int denoise"` of 1 writes the beauty
   denoised beside it, and its `"float deepTolerance"` sets how near two depths join in a deep
-  file.
+  file. Its `"string device"` sets the options' `device`, `cpu` or `gpu`. Any other device
+  is logged once, and changes nothing.
 - **`Option "searchpath" "texture"` sets the options' `textureSearchPath`**, and `"shader"` their
   `shaderSearchPath`, each `&` in either standing for the path before, as RI says. A shader's
   document on the shader search path defines it, as [Materials.md](Materials.md#ris-built-in-surfaces)

@@ -64,6 +64,20 @@ std::string samplesOf(const render::Delegate::Status& status) {
     return " - " + std::to_string(status.samples) + " of " + std::to_string(status.total) + " samples";
 }
 
+/**
+ * @return " - " and the device a render runs on, saying so when no GPU opened for a render that
+ *         asked for one, or nothing before the first render
+ **/
+std::string deviceOf(const render::Delegate::Status& status) {
+    if (status.device.empty()) {
+        return "";
+    }
+    if (!status.unopened.empty()) {
+        return " - " + status.device + ", as no GPU opened";
+    }
+    return " - " + status.device;
+}
+
 };  // namespace
 
 RenderView::RenderView(const boost::shared_ptr<render::Delegate>& delegate, const boost::shared_ptr<render::Batch>& batch, const Upload& upload) :
@@ -193,13 +207,13 @@ void RenderView::sync() {
             state_ = "Nothing rendered yet";
             break;
         case render::Delegate::State::Rendering:
-            state_ = "Rendering - " + std::to_string(done) + "%" + samplesOf(status);
+            state_ = "Rendering - " + std::to_string(done) + "%" + samplesOf(status) + deviceOf(status);
             break;
         case render::Delegate::State::Finished:
-            state_ = "Rendered" + samplesOf(status);
+            state_ = "Rendered" + samplesOf(status) + deviceOf(status);
             break;
         case render::Delegate::State::Stopped:
-            state_ = "Stopped" + samplesOf(status);
+            state_ = "Stopped" + samplesOf(status) + deviceOf(status);
             break;
         case render::Delegate::State::Failed:
             state_ = "The render failed - the log says why";

@@ -138,7 +138,7 @@ void Frame::pixelVariance(float variation) {
 
 void Frame::option(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "searchpath", { "texture", "shader" } },
-        { "moya", { "denoise", "deepTolerance" } }, { "limits", { "texturememory", "bucketsize", "gridsize" } }, { "trace", { "maxdepth" } } };
+        { "moya", { "denoise", "deepTolerance", "device" } }, { "limits", { "texturememory", "bucketsize", "gridsize" } }, { "trace", { "maxdepth" } } };
     const auto read = kRead.find(name);
     warnings_->unread("Option", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
@@ -161,6 +161,14 @@ void Frame::option(const std::string & name, const v3d::rib::ParameterList & par
     }
     if (name == "moya" && parameters.has("denoise")) {
         set(options_, scene::build::Picture { .denoise = parameters.number("denoise", 0.0F) != 0.0F }.parameters());
+    }
+    if (name == "moya" && parameters.has("device")) {
+        const std::string device = parameters.string("device");
+        if (device != "cpu" && device != "gpu") {
+            warnings_->once("device", "Option \"moya\" \"device\" has to be cpu or gpu, so it changes nothing");
+        } else {
+            set(options_, scene::build::Picture { .device = device }.parameters());
+        }
     }
     if (name == "moya" && parameters.has("deepTolerance")) {
         scene_->set(options_, "deepTolerance", scene::Value::number(parameters.number("deepTolerance", 0.0F)));

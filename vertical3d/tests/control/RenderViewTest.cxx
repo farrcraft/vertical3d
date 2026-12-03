@@ -257,6 +257,27 @@ BOOST_AUTO_TEST_CASE(each_picture_is_shown_as_it_comes) {
 }
 
 /**
+ * The first row names the device a render runs on, and says so when no GPU opened for a render
+ * that asked for one.
+ **/
+BOOST_AUTO_TEST_CASE(the_state_names_the_device) {
+    View view;
+    view.delegate->now = { .state = Delegate::State::Rendering, .done = 0.25F, .samples = 4, .total = 16, .pictures = 1, .device = "HIP on a GPU" };
+    view.view.tick(view.scene, view.from, { RenderView::Channel::Beauty }, FRAME);
+    BOOST_CHECK_EQUAL(view.view.state(), "Rendering - 25% - 4 of 16 samples - HIP on a GPU");
+
+    view.delegate->now = { .state = Delegate::State::Finished,
+        .done = 1.0F,
+        .samples = 16,
+        .total = 16,
+        .pictures = 2,
+        .device = "CPU",
+        .unopened = "the HIP library cannot be loaded" };
+    view.view.tick(view.scene, view.from, { RenderView::Channel::Beauty }, FRAME);
+    BOOST_CHECK_EQUAL(view.view.state(), "Rendered - 16 samples - CPU, as no GPU opened");
+}
+
+/**
  * The view asks for pictures no more often than it is drawn, and no more often than its least.
  **/
 BOOST_AUTO_TEST_CASE(the_view_sets_the_rate_of_pictures) {

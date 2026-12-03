@@ -4,6 +4,7 @@
  */
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <ios>
@@ -282,6 +283,66 @@ BOOST_AUTO_TEST_CASE(moya_command_line_refuses_denoise_without_a_render_test) {
     const Run texture = moya("--maketexture a.png a.tx --denoise");
     BOOST_TEST(!texture.succeeded);
     BOOST_TEST(texture.printed.find("--denoise cannot be given with --maketexture") != std::string::npos, texture.printed);
+}
+
+// --device names cpu or gpu. It is refused with --scene, which renders nothing, and with
+// --maketexture, which reads no scene
+BOOST_AUTO_TEST_CASE(moya_command_line_refuses_a_device_it_cannot_use_test) {
+    const Run other = moya(std::string(kScene) + " --device tpu");
+    BOOST_TEST(!other.succeeded);
+    BOOST_TEST(other.printed.find("--device has to be cpu or gpu") != std::string::npos, other.printed);
+    const Run scene = moya(std::string(kScene) + " --scene --device cpu");
+    BOOST_TEST(!scene.succeeded);
+    BOOST_TEST(scene.printed.find("--device cannot be given with --scene, which renders nothing") != std::string::npos, scene.printed);
+    const Run texture = moya("--maketexture a.png a.tx --device cpu");
+    BOOST_TEST(!texture.succeeded);
+    BOOST_TEST(texture.printed.find("--device cannot be given with --maketexture") != std::string::npos, texture.printed);
+}
+
+/**
+ * Runs moya as moya() does, and gives what the run added to the log, v3d.log in the suite's
+ * directory, where moya writes its log.
+ **/
+std::string logged(const std::string & arguments, Run * run) {
+    const boost::filesystem::path log("v3d.log");
+    boost::system::error_code ignored;
+    const std::uintmax_t before = boost::filesystem::exists(log) ? boost::filesystem::file_size(log, ignored) : 0;
+    *run = moya(arguments);
+    std::ifstream stream(log.string(), std::ios::binary);
+    stream.seekg(static_cast<std::streamoff>(before));
+    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+}
+
+// a frame renders on the device --device names, in place of the one the scene's options name,
+// and the log names the device that rendered. A frame asked of the GPU renders on the GPU, or on
+// the CPU, saying why, where no GPU opens
+BOOST_AUTO_TEST_CASE(moya_command_line_renders_on_the_device_asked_for_test) {
+    const boost::filesystem::path written = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_device.exr";
+    const std::string scene = "--file \"" + sceneDisplaying("Option \"moya\" \"string device\" [\"gpu\"]\n").string() + "\"";
+    const std::string picture = " --width 8 --height 8 --output \"" + written.string() + "\"";
+
+    Run cpu;
+    std::string arguments = scene;
+    arguments.append(picture).append(" --device cpu");
+    const std::string onCpu = logged(arguments, &cpu);
+    BOOST_TEST(cpu.succeeded, cpu.printed);
+    BOOST_TEST(onCpu.find("rendered 8 by 8 pixels in") != std::string::npos, onCpu);
+    BOOST_TEST(onCpu.find("s on CPU") != std::string::npos, onCpu);
+    BOOST_TEST(onCpu.find("no GPU could be opened") == std::string::npos, onCpu);
+
+    for (const std::string & asked : { std::string(" --device gpu"), std::string() }) {
+        Run gpu;
+        arguments = scene;
+        arguments.append(picture).append(asked);
+        const std::string onGpu = logged(arguments, &gpu);
+        BOOST_TEST(gpu.succeeded, asked << ": " << gpu.printed);
+        const bool hip = onGpu.find("s on HIP on ") != std::string::npos;
+        const bool fell = onGpu.find("no GPU could be opened, so the CPU renders - the HIP library") != std::string::npos &&
+            onGpu.find("s on CPU") != std::string::npos;
+        BOOST_TEST(hip != fell, asked << ": " << onGpu);
+    }
+    boost::system::error_code ignored;
+    boost::filesystem::remove(written, ignored);
 }
 
 /** A file's bytes. **/

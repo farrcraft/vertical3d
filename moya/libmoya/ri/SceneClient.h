@@ -172,6 +172,8 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * above what an integer holds is logged, and changes nothing.
      * `Option "trace" "maxdepth"` sets maxDepth, and a depth below zero or above what an integer
      * holds is logged, and changes nothing.
+     * `Option "moya" "device"` sets device, `cpu` or `gpu`, and any other name is logged, and
+     * changes nothing.
      *
      * The limits' `bucketsize` and `gridsize` are passed over. Any
      * other parameter is logged once by its option and name, and changes nothing.

@@ -9,7 +9,8 @@
 #include <api/type/Failure.h>
 #include <api/version/Version.h>
 #include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/output/Output.h>
@@ -72,7 +73,7 @@ std::string textureConflict(const boost::program_options::variables_map& var_map
         return {};
     }
     for (const char* const option : { "file", "output", "width", "height", "scene", "hits", "checkpoint", "checkpoint-interval", "resume",
-             "denoise" }) {
+             "denoise", "device" }) {
         if (var_map.count(option) > 0) {
             return "--" + std::string(option) + " cannot be given with --maketexture, which reads no scene";
         }
@@ -159,6 +160,23 @@ std::string conflict(const boost::program_options::variables_map& var_map) {
 }
 
 /**
+ * Why the --device given cannot be used, or empty when it can. It names cpu or gpu, and is
+ * refused with --scene, which renders nothing.
+ **/
+std::string deviceConflict(const boost::program_options::variables_map& var_map) {
+    if (var_map.count("device") == 0) {
+        return {};
+    }
+    if (!v3d::moya::device::kindNamed(var_map["device"].as<std::string>())) {
+        return "--device has to be cpu or gpu";
+    }
+    if (var_map.count("scene") > 0) {
+        return "--device cannot be given with --scene, which renders nothing";
+    }
+    return {};
+}
+
+/**
  * Read a file into the scene, and print the scene's description after each frame
  * the file commits, in place of rendering it.
  **/
@@ -178,18 +196,40 @@ int describe(const std::string & infile, const boost::shared_ptr<v3d::log::Logge
 }
 
 /**
+ * The device that renders a frame: the one --device names, or else the one the scene's options
+ * name. A frame that asks for the GPU when none opens renders on the CPU. The first such frame
+ * logs why, and every frame logs the device it renders on.
+ *
+ * @param warned whether a frame has logged why the GPU did not open, which this sets when one does
+ **/
+v3d::moya::device::Device & chosen(const boost::program_options::variables_map& var_map, v3d::moya::device::Devices & devices,
+    const v3d::moya::scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger, bool * warned) {
+    const std::string named = var_map.count("device") != 0 ? var_map["device"].as<std::string>() : v3d::moya::scene::option(scene, "device").stringArray().front();
+    const v3d::moya::device::Kind kind = v3d::moya::device::kindNamed(named).value_or(v3d::moya::device::Kind::Cpu);
+    v3d::moya::device::Device & device = devices.chosen(kind);
+    if (const std::optional<v3d::type::Failure> unopened = devices.unopened(); kind == v3d::moya::device::Kind::Gpu && unopened && !*warned) {
+        logger->get()->warn("no GPU could be opened, so the CPU renders - {}", unopened->describe());
+        *warned = true;
+    }
+    logger->get()->info("rendering on {}", device.name());
+    return device;
+}
+
+/**
  * Read a file into the scene, and write its hit view after each frame the file
  * commits, in place of rendering it. A file of several frames leaves the last frame's.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file read, then the file written
-int showHits(const std::string & infile, const std::string & outfile, const boost::shared_ptr<v3d::log::Logger> & logger) {
+int showHits(const boost::program_options::variables_map& var_map, const std::string & infile, const std::string & outfile,
+    const boost::shared_ptr<v3d::log::Logger> & logger) {
     v3d::moya::scene::Scene scene(v3d::moya::scene::kinds());
     v3d::moya::ri::SceneClient client(scene, logger);
-    v3d::moya::device::CpuDevice device;
+    v3d::moya::device::Devices devices;
+    bool warned = false;
     std::optional<v3d::type::Failure> unwritten;
     client.frame([&]() {
         scene.apply();
-        const std::expected<v3d::moya::film::Snapshot, v3d::type::Failure> traced = v3d::moya::view::hits(device, scene, logger);
+        const std::expected<v3d::moya::film::Snapshot, v3d::type::Failure> traced = v3d::moya::view::hits(chosen(var_map, devices, scene, logger, &warned), scene, logger);
         if (!traced) {
             unwritten = traced.error();
             return;
@@ -252,7 +292,8 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
         return EXIT_FAILURE;
     }
     notice();
-    v3d::moya::device::CpuDevice device;
+    v3d::moya::device::Devices devices;
+    bool warned = false;
     const v3d::moya::colour::Config config;
     v3d::moya::integrate::Checkpoints kept = checkpointsOf(var_map);
     const bool denoising = var_map.count("denoise") != 0;
@@ -269,6 +310,7 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
             scene.commit();
             scene.apply();
         }
+        v3d::moya::device::Device & device = chosen(var_map, devices, scene, logger, &warned);
         const auto started = std::chrono::steady_clock::now();
         const v3d::moya::integrate::Rendered rendered = v3d::moya::integrate::render(device, scene, logger, config, kept);
         kept.resume = false;
@@ -279,7 +321,7 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
         }
         const v3d::moya::film::Snapshot & picture = *rendered;
         const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
-        logger->get()->info("rendered {} by {} pixels in {:.3f} s", picture.resolution.x, picture.resolution.y, took.count());
+        logger->get()->info("rendered {} by {} pixels in {:.3f} s on {}", picture.resolution.x, picture.resolution.y, took.count(), device.name());
         for (const v3d::moya::output::Output & output : v3d::moya::output::outputsWritten(scene, outfile, stemOf(infile) + ".exr")) {
             if (const std::expected<void, v3d::type::Failure> written = v3d::moya::output::write(output, picture, config, logger); !written) {
                 logger->get()->error("the picture could not be written - {}", written.error().describe());
@@ -369,6 +411,9 @@ boost::program_options::options_description optionsOf() {
             "the least seconds between two checkpoints, in place of one after every pass; needs --checkpoint")
         ("resume", "continue the render the --checkpoint file holds, at the pass after its last; needs --checkpoint")
         ("denoise", "write the path tracer's beauty denoised beside it, as beauty_denoised; not with --scene or --hits")
+        ("device", boost::program_options::value<std::string>(),
+            "the device that renders: cpu or gpu, in place of the scene's Option \"moya\" \"device\"; the CPU renders when no GPU opens; "
+            "default the scene's, or cpu; not with --scene")
         ("maketexture", boost::program_options::value<std::vector<std::string>>()->multitoken(),
             "make a texture from an image: the image, then the texture, a tiled EXR file; not with --file")
         ("swrap", boost::program_options::value<std::string>(), "the texture's wrap mode along s: black, clamp or periodic; default black; needs --maketexture")
@@ -423,7 +468,10 @@ int run(int argc, char *argv[]) {
         exit(EXIT_SUCCESS);
     }
 
-    const std::string refused = conflict(var_map);
+    std::string refused = conflict(var_map);
+    if (refused.empty()) {
+        refused = deviceConflict(var_map);
+    }
     if (!refused.empty()) {
         std::cout << refused << "\n";
         return EXIT_FAILURE;
@@ -431,7 +479,7 @@ int run(int argc, char *argv[]) {
 
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
     if (var_map.count("hits") != 0) {
-        return showHits(infile, outfile.empty() ? std::string("hits.exr") : outfile, logger);
+        return showHits(var_map, infile, outfile.empty() ? std::string("hits.exr") : outfile, logger);
     }
     if (var_map.count("scene") != 0) {
         return describe(infile, logger);

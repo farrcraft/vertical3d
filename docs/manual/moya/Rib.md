@@ -75,6 +75,7 @@ Options set up the picture and the camera. Put them before `WorldBegin`.
 | `Option "limits" "bucketsize" [w h] "gridsize" [n]` | Nothing |
 | `Option "trace" "maxdepth" [n]` | The most bounces a path takes. Default 12. See [Quality.md](Quality.md#bounces) |
 | `Option "moya" "int denoise" [1]` | Denoises the picture after the last pass. See [Quality.md](Quality.md#denoising) |
+| `Option "moya" "string device" ["gpu"]` | Renders on the GPU, or on the CPU, the default, for `"cpu"`. A machine where no GPU opens renders on the CPU, and the log says why. moya's `--device` replaces it. See [CommandLine.md](CommandLine.md#options) |
 | `Option "moya" "float deepTolerance" [d]` | How near two depths lie, as a share of the first, to join in a deep file. Default 0.001 |
 | `Hider "name"` | Nothing. A name other than `"hidden"` or `"raytrace"` is logged |
 | `Format width height aspect` | The picture's size in pixels and the shape of a pixel. Default 320 240 1 |

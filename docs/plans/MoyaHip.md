@@ -176,7 +176,7 @@ listed as a number with no record, as the ADR index requires.
 | [15](#step-15--sorted-by-material) | Sorted by material | `moya/libmoya/device/hip` | 0192, 0267 | done |
 | [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/tests` | 0253, 0266 | done |
 | [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265, **0273** | done |
-| [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | open |
+| [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | done |
 | [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
 | [20](#step-20--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0265 | open |
 | [21](#step-21--speed) | Speed | `moya/bench` | — | open |
@@ -1019,6 +1019,41 @@ device seam, and every one of its cases passed there on the first run. This step
 
 **Tests:** moya.exe renders a reference scene on each device. The editor's suite renders through the
 delegate on the GPU and compares it with moya.exe's GPU render of the RIB export.
+
+**Done, on 2026-12-02.** The owner chose that the device is a render setting of the document,
+named `cpu` or `gpu`. moya.exe asked for a GPU where none opens renders on the CPU with a
+warning, as the editor does. Devices.md now says how a device is chosen.
+
+* **`device::Devices` holds a process's devices.** The CPU is always present. The GPU is opened
+  the first time a render asks for it, through the HIP library beside the executable, and a GPU
+  that does not open is tried once. Each later request for it gives the CPU, and `unopened()`
+  says why. `device::Kind` names `cpu` and `gpu`, and "gpu" takes whichever GPU back end the build
+  has, so a document saved with it names no vendor.
+* **The scene's options gain `device`**, set by `Option "moya" "string device"`, which logs any
+  other name once. moya.exe's `--device` replaces it, for a render and for `--hits`, and is refused
+  with `--scene` and `--maketexture`. The log names the device each frame renders on.
+* **The editor's render settings gain the device**, stored as `render_device`, chosen from a list
+  in the render settings, exported as the option and set by the translator. A document that names
+  another device is refused. The delegate holds a `Devices`, and settings that name another
+  device start its session again on that device. Its status names the device and why the GPU did
+  not open, and the render view's first row shows both.
+* **A build with the HIP back end copies the HIP library** beside moya.exe, the editor and the
+  editor's suite, as it does beside the HIP suite. The HIP tree builds no apps, since
+  `V3D_BUILD_APPS` is off there.
+* **The cases.** moya's suite checks the names, the fall back to the CPU through a missing
+  library, and the option. It checks moya.exe's `--device` too: its refusals, the flag over the
+  option, and a render asked of the GPU that ends on the GPU or on the CPU with the reason. The
+  editor's suite checks the stored device, and refuses a device no build has. It checks the
+  export's option and the translator's, the list in the render settings and the render view's
+  row. A delegate whose GPU does not open renders on the CPU, and one asked of the GPU gives
+  moya.exe's render of the export. The HIP
+  suite opens the GPU through `Devices`, and runs moya.exe on reference-glass with each device,
+  and with the scene's option alone. Each file holds the bytes of the suite's own render on that
+  device, and the GPU's file differs from the CPU's.
+* **The editor's GPU case was run by hand.** No tree builds both the apps and the HIP back end.
+  With the HIP tree's library and code objects copied beside the x64-Debug suite and its
+  moya.exe, the delegate rendered on the RX 6600 and gave the bytes of moya.exe's GPU render of
+  the export. Without them, the case renders on the CPU and checks the reason instead.
 
 ### Step 19 — The GPU against the CPU
 
