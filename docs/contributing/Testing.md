@@ -563,6 +563,9 @@ chance, so a case over every pixel allows more than one over a region's mean.
   fourth renders each scene of media or subsurface with its media changed: every VDF's
   absorption and scattering four times as large, and every subsurface colour halved. The
   comparison fails that too.
+- **Every device is held to the same committed renders.** A comparison takes the device it
+  renders on, and a GPU's suite runs it on the GPU. The renders are the CPU's, and a GPU's lies
+  within the same bounds of them, since both draw the same samples.
 - **The compositing scenes, `compositing-*.rib`, are compared the same way**, channel by channel.
   Their committed EXR holds every float of each pixel, the beauty's errors, each pixel's deep
   samples flattened with their count, and each Cryptomatte layer's manifest. The beauty and
@@ -575,7 +578,8 @@ chance, so a case over every pixel allows more than one over a region's mean.
   channel added to the beauty once more matches a render with that group's lights twice as
   bright, within the errors.
 - **A render with no reference, or one that differs, is left in `data_out/`** as the EXR to
-  commit and a PNG to look at. Copy the EXR over the reference to change it on purpose. When
+  commit and a PNG to look at. A GPU's render is named with `-gpu` after the scene, and is never
+  committed. Copy the EXR over the reference to change it on purpose. When
   the Linux `whole` job fails, it uploads every suite's `data_out/` as the artifact
   `data-out-<compiler>`.
 - **The fixtures are mirrored beside the suite when it builds.** A changed `.rib` file is copied

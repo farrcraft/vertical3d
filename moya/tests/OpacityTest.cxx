@@ -283,6 +283,32 @@ BOOST_AUTO_TEST_CASE(moya_opacity_a_quarter_opaque_card_has_a_quarter_alpha_test
     BOOST_TEST(meanAlpha(snapshot, kInsideFrom, kInsideTo) == 0.25F, boost::test_tools::tolerance(0.05F));
 }
 
+// a camera ray keeps or passes a cut-out triangle by the sample and the triangle alone, not by
+// where on it the ray met it. A card a hair larger is met at other places on its two triangles,
+// and keeps the same samples, so every pixel inside it has the same alpha
+BOOST_AUTO_TEST_CASE(moya_opacity_a_triangle_is_kept_wherever_a_ray_meets_it_test) {
+    const auto alphas = [](float half) {
+        scene::Scene scene(scene::kinds());
+        framed(scene, 16);
+        card(scene, "card", square(scene, "card", half, 0.0F), materialOf(scene, "quarter", blackSurface(scene, "quarter", 0.25F)), true);
+        scene.commit();
+        scene.apply();
+        CpuDevice device;
+        const film::Snapshot snapshot = integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
+        std::vector<float> out;
+        for (std::uint32_t y = kInsideFrom; y < kInsideTo; ++y) {
+            for (std::uint32_t x = kInsideFrom; x < kInsideTo; ++x) {
+                out.push_back(snapshot.at(x, y, 3));
+            }
+        }
+        return out;
+    };
+    const std::vector<float> card = alphas(3.0F);
+    BOOST_TEST(card == alphas(3.0001F));
+    // the card is cut out, so its alphas are not all one
+    BOOST_TEST(std::ranges::any_of(card, [](float alpha) { return alpha < 1.0F; }));
+}
+
 // a black card of half opacity over a white floor lets half of the dome's light through, whether
 // light samples meet it, rays drawn from the floor's BSDF do, or both under multiple importance
 BOOST_AUTO_TEST_CASE(moya_opacity_a_half_opaque_card_lets_half_of_the_light_through_test) {

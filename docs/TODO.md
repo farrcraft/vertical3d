@@ -166,7 +166,7 @@ for it. The host merges the records after the pass, so a buffer of a band of row
 band, would bound it. `integrate::internal::Records` owns the buffer.
 
 [] **A compositing reference holds each channel to the beauty's error.** A pixel keeps the
-standard error of its beauty alone, so `CompositingReferenceTest.cxx` compares every channel
+standard error of its beauty alone, so `moya/tests/References.cxx` compares every channel
 within five of those errors. A channel of little light, such as a caustic, is held far more loosely
 than its own noise would allow. A channel's own error, kept by the film for the channels a test
 compares, would hold each to its own noise.

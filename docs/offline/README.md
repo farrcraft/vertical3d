@@ -195,9 +195,9 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
 
 A picture is the same on one thread and on every thread, since a pixel's samples are added in
 order by the one work item that owns it. `FoundationTest.cxx` renders a colour chart through
-all of it. `PathsReferenceTest.cxx` holds every lit scene, material scene and scene written for
-RI's surfaces to its committed render, and `CompositingReferenceTest.cxx` holds every scene of
-outputs to its own.
+all of it. `moya/tests/References.h` holds every lit scene, material scene and scene written for
+RI's surfaces to its committed render, and every scene of outputs to its own, on whichever device
+it is given.
 
 Background: [ADR-0195](../adr/offline/0195-offline-the-renderers-core-lives-in-libmoya.md)
 

@@ -71,7 +71,9 @@ threads do not meet.
   the integrator. A new case's name starts with its file's prefix, which puts it in that file's
   part. `moya_parts` fails when a case is in no part or in two.
 - **The moya suite renders against committed EXRs** in `moya/tests/data/`, each the path
-  tracer's render of the `.rib` beside it, compared within five standard errors.
+  tracer's render of the `.rib` beside it, compared within five standard errors. The cases that
+  compare them are in `moya/tests/References.h`, and each takes the device it renders on, so the
+  `moya_hip` suite holds the GPU to the same files.
 - **`foundation-chart.png` is moya's chart**: 24 colours with no geometry, sampled
   through the filter, the sampler and the spectrum table, and shown through the sRGB display. It
   has no `.rib`, since the chart has no geometry for a RIB file to describe. An RGB build draws
@@ -103,15 +105,18 @@ threads do not meet.
     on the GPU for fixed inputs, and holds them to the CPU's. A BSDF's value and density and the
     sequence agree exactly. A draw agrees within the rounding of the device's sines and
     logarithms.
-  - **The path cases** render the path tracer's reference scenes on both devices, and hold each
-    GPU picture within five of the CPU's standard errors in every pixel and in its mean. A GPU
-    render gives the same bytes twice, and a pool of texture pages too small for the scene gives
-    the bytes a pool that holds every page gives.
-  - **The record cases** render the compositing scenes on both devices. Every channel lies within
-    five of the CPU's beauty errors, each Cryptomatte ID and manifest matches exactly, and each
-    pixel's deep samples flatten to its own beauty. A GPU render gives the same bytes twice, each
-    pixel's trail holds the CPU's events in order, and an adaptive render stops the same pixels
-    on every run.
+  - **The path cases** render the path tracer's reference scenes on the GPU, and hold each to the
+    committed EXR the moya suite holds the CPU's render to, by the same comparison. A GPU render
+    gives the same bytes twice, and a pool of texture pages too small for the scene gives the
+    bytes a pool that holds every page gives.
+  - **The record cases** render the compositing scenes on the GPU, and hold each to its committed
+    EXR as the moya suite does: every channel, each Cryptomatte ID and manifest, and each pixel's
+    deep samples. A GPU render gives the same bytes twice, each pixel's trail holds the CPU's
+    events in order, and an adaptive render stops the same pixels on every run.
+  - **A scene the GPU renders other than as committed is listed** against its case, with the
+    reason, in the case's `known`. A listed scene still renders and is logged with its reason,
+    and the case fails if it no longer differs, so no entry outlives its difference. Both lists
+    are empty.
   - **The session cases** are moya's own session cases, from `moya/tests/Sessions.h`, run on the
     GPU. Each session is compared with renders on the same device. After each kind of edit, an
     edited session ends on the bytes of a fresh render of the edited scene. Coarse pictures,

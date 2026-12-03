@@ -55,15 +55,22 @@ MOYA_KERNEL float opacityAt(const surface::Surfaces & surfaces, const X & textur
 }
 
 /**
- * A number in [0, 1) for a hit, from a draw of the sample, the primitive the hit met and the place
- * on it, with the chain of instances that placed it. Two surfaces along one ray take numbers
- * apart from each other, as do the near and the far side of one primitive. A place met twice
+ * A number in [0, 1) for a hit. It is hashed from a draw of the sample, the primitive the hit met
+ * and the chain of instances that placed it, and from the place on the primitive when placed is
+ * true. Two surfaces along one ray take numbers apart from each other, and a place met twice
  * takes the same one.
+ *
+ * The place tells the near and the far side of one primitive apart. A triangle is met once by a
+ * ray, so its place is left out. A GPU's hardware tests a triangle and rounds its place apart from
+ * the CPU's test, and the number would differ between the devices. Every other primitive is tested
+ * by the same code on every device, and its place is the same on each.
  **/
-MOYA_KERNEL inline float hashed(float draw, const geometry::Hit & hit) {
+MOYA_KERNEL inline float hashed(float draw, const geometry::Hit & hit, bool placed) {
     const auto bits = static_cast<std::uint64_t>(draw * kFloatSteps);
     std::uint64_t value = sample::mix(bits ^ (static_cast<std::uint64_t>(hit.primitive) << 32U));
-    value = sample::mix(value ^ ((static_cast<std::uint64_t>(glm::floatBitsToUint(hit.uv.x)) << 32U) | glm::floatBitsToUint(hit.uv.y)));
+    if (placed) {
+        value = sample::mix(value ^ ((static_cast<std::uint64_t>(glm::floatBitsToUint(hit.uv.x)) << 32U) | glm::floatBitsToUint(hit.uv.y)));
+    }
     for (std::uint32_t level = 0; level < hit.depth && level < geometry::kInstanceDepth; ++level) {
         value = sample::mix(value ^ hit.instances[level]);
     }

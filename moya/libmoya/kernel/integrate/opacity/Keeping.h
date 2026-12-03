@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
+#include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/integrate/opacity/Opacity.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/sample/ZSobol.h>
@@ -37,23 +38,19 @@ struct Keeping {
     std::uint32_t dimension { 0 };
 
     MOYA_KERNEL bool counts(const geometry::Hit & hit) const {
-        if (boundary(hit)) {
+        std::uint32_t material = surface::kNoMaterial;
+        glm::mat4 toWorld { 1.0F };
+        std::uint32_t placed = surface::kGroup;
+        const bool held = surfaces.chainAt(hit.instances, hit.depth, hit.time, toWorld, placed, material);
+        if (held && material != surface::kNoMaterial && surfaces.materials[material].boundary != 0U) {
             return true;
         }
         const float opacity = opacityAt(surfaces, textures, hit, ray);
         if (!(opacity < 1.0F)) {
             return true;
         }
-        return hashed(sampler.get1D(pixel, sample, dimension), hit) < opacity;
-    }
-
-    /** Whether a hit is on a boundary. **/
-    MOYA_KERNEL bool boundary(const geometry::Hit & hit) const {
-        std::uint32_t material = surface::kNoMaterial;
-        glm::mat4 toWorld { 1.0F };
-        std::uint32_t placed = surface::kGroup;
-        return surfaces.chainAt(hit.instances, hit.depth, hit.time, toWorld, placed, material) && material != surface::kNoMaterial &&
-            surfaces.materials[material].boundary != 0U;
+        const bool triangle = held && surfaces.geometries[placed].form == geometry::primitive::Form::Triangles;
+        return hashed(sampler.get1D(pixel, sample, dimension), hit, !triangle) < opacity;
     }
 };
 

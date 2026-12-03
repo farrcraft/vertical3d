@@ -264,10 +264,12 @@ passes any number of them in one traversal, with no limit on how many.
   `opacity::opacityAt()` gives it.
 - **A camera or an indirect ray keeps a hit with a chance of its opacity**, and passes through
   it otherwise. `opacity::Keeping` decides by a number hashed from the bounce's own draw, the
-  primitive, the place on it and its chain of instances. Each surface along a ray takes a number
-  apart from the others, the near and far sides of one primitive too, and the picture is the same
-  on every run. A kept hit is shaded in full, so on average the surface shows in the share its
-  opacity gives.
+  primitive and its chain of instances, and the place on the primitive for any but a triangle.
+  Each surface along a ray takes a number apart from the others, the near and far sides of one
+  primitive too, and the picture is the same on every run. A ray meets a triangle once, and a
+  GPU's hardware rounds a triangle's place apart from the CPU's test, so leaving it out gives each
+  device the same decisions. A kept hit is shaded in full, so on average the surface shows in the
+  share its opacity gives.
 - **A shadow ray carries one minus the opacity of each surface it meets.** `opacity::Passing`
   multiplies them, and stops the traversal once nothing passes. A sphere's near and far sides are
   two surfaces, with media in the scene or without. The light sample gathers what passes, so a

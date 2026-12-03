@@ -79,6 +79,7 @@ v3d_add_test(moya
 	"SceneClientTest.cxx"
 	"SessionTest.cxx"
 	"Denoising.h" "Denoising.cxx"
+	"References.h" "References.cxx"
 	"Sessions.h" "Sessions.cxx"
 	"SceneBuildersTest.cxx"
 	"SceneDescriptionTest.cxx"
@@ -154,7 +155,7 @@ if(V3D_MOYA_HIP)
 		"hip/PathsTest.cxx"
 		"hip/RecordsTest.cxx"
 		"hip/SessionTest.cxx"
-		"hip/Rendered.h" "hip/Rendered.cxx"
+		"References.h" "References.cxx"
 		"hip/TexturesTest.cxx"
 		"hip/TracingTest.cxx"
 		"hip/ValuesTest.cxx")
@@ -173,7 +174,7 @@ if(V3D_MOYA_HIP)
 	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_HIP_VALUES="${values}" V3D_MOYA_HIP_LAUNCHES="${launches}" V3D_MOYA_HIP_FILTERED="${filtered}"
 		V3D_MOYA_HIP_LOOKUPS="${lookups}")
 	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
-		Boost::filesystem OpenEXR::OpenEXR)
+		Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_hip_libraries(v3dtest_moya_hip)
 	# the cases that choose the device run moya.exe, which loads the HIP library beside itself
 	add_dependencies(v3dtest_moya_hip moya)

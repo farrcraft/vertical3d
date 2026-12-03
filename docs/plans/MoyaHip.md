@@ -177,7 +177,7 @@ listed as a number with no record, as the ADR index requires.
 | [16](#step-16--the-session-on-the-gpu) | The session on the GPU | `moya/tests` | 0253, 0266 | done |
 | [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265, **0273** | done |
 | [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | done |
-| [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
+| [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | done |
 | [20](#step-20--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0265 | open |
 | [21](#step-21--speed) | Speed | `moya/bench` | — | open |
 | [22](#step-22--the-documents) | The documents | `docs` | — | open |
@@ -1064,6 +1064,33 @@ warning, as the editor does. Devices.md now says how a device is chosen.
 
 **Tests:** this step is the tests. `failsfirst.ts` shows each new comparison fails on a GPU render
 made wrong on purpose.
+
+**Done, on 2026-12-02.** The owner chose that a cut-out triangle's decision leaves out where the
+ray met it, over the GPU testing the triangle again with moya's code or listing the difference.
+
+* **The reference cases take a device.** `moya/tests/References.h` holds the path scenes and the
+  compositing scenes, the committed EXRs' reading and writing, and the comparisons that were in
+  `PathsReferenceTest.cxx` and `CompositingReferenceTest.cxx`. Each comparison renders on the
+  device it is given. moya's suite runs both on the CPU, and the HIP suite runs both on the GPU,
+  in place of its cases that compared the GPU with a fresh render on the CPU.
+  `hip/Rendered.h` folds into it. A render that differs is left in `data_out/`, with `-gpu`
+  after the scene's name on the GPU.
+* **compositing-hits gains a committed render**, so every compositing scene the GPU renders is
+  held to one. A channel equal to its committed value matches though both are infinite, as a
+  missed ray's depth is.
+* **A known difference is listed** in each HIP case's `known`, by scene, with the reason. A
+  listed scene is logged and must still differ. Both lists are empty.
+* **The one difference found, and fixed.** compositing-deep's deep samples differed in count
+  across its cut-out card. `opacity::hashed()` hashed the place on the triangle, and HIP RT's
+  hardware rounds a triangle's barycentrics apart from the CPU's test. A triangle's place is now
+  left out: a ray meets a triangle once, and every other primitive is tested by moya's code on
+  both devices. compositing-deep's committed render is made again. Every path scene's committed
+  render still holds the CPU's within its errors. `OpacityTest.cxx` checks that a card a hair
+  larger keeps the same samples.
+* **Each comparison fails on a GPU render made wrong.** With each path's radiance added five percent
+  too bright in the GPU's accumulate stage, the paths case failed 32 of its 33 scenes and the
+  compositing case failed too. The paths case passes on the base, and says so with `Covers the
+  base:`. The compositing case fails there on compositing-deep.
 
 ### Step 20 — CI compiles the back end
 

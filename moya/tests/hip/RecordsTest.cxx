@@ -4,7 +4,6 @@
  */
 
 #include <moya/tests/hip/Hip.h>
-#include <moya/tests/hip/Rendered.h>
 
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
@@ -31,24 +30,13 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include "../References.h"
+
 namespace v3d::moya::tracing::hip {
 namespace {
 
 namespace film = v3d::moya::film;
 namespace scene = v3d::moya::scene;
-
-/**
- * The scenes made for compositing: channels of the first hit by every combine, light path
- * expressions, light groups, Cryptomatte, deep output, and a denoiser's features.
- **/
-constexpr const char * kScenes[] = {
-    "compositing-hits",
-    "compositing-lpe",
-    "compositing-groups",
-    "compositing-crypto",
-    "compositing-deep",
-    "compositing-denoise",
-};
 
 /** How many of the CPU's standard errors of the beauty a float may lie from the CPU's. **/
 constexpr float kAllowed = 5.0F;
@@ -104,40 +92,6 @@ std::string channelsDiffer(const film::Snapshot & got, const film::Snapshot & wa
     return {};
 }
 
-/** A pixel's deep samples composited front to back: red, green, blue and alpha. **/
-std::vector<float> flattened(const std::vector<film::DeepSample> & samples) {
-    std::vector<float> out(4, 0.0F);
-    float clear = 1.0F;
-    for (const film::DeepSample & sample : samples) {
-        out[0] += clear * sample.red;
-        out[1] += clear * sample.green;
-        out[2] += clear * sample.blue;
-        out[3] += clear * sample.alpha;
-        clear *= 1.0F - sample.alpha;
-    }
-    return out;
-}
-
-/**
- * Where a picture's deep samples, flattened, first differ from its own beauty and alpha by more
- * than rounding, or empty. The beauty is compared with the CPU's apart. The deep samples are not
- * compared with the CPU's. A camera sample that passes a cut-out surface on one device may meet
- * it on the other, since HIP RT asks about the surfaces along a ray in another order. The
- * beauty's errors measure its light and not its coverage.
- **/
-std::string deepDiffers(const film::Snapshot & picture) {
-    for (std::size_t pixel = 0; pixel < picture.deep.size(); ++pixel) {
-        const std::vector<float> flat = flattened(picture.deep[pixel]);
-        for (std::size_t i = 0; i < flat.size(); ++i) {
-            const float beauty = picture.values[(pixel * picture.stride) + i];
-            if (std::fabs(flat[i] - beauty) > kRounding * std::fmax(1.0F, std::fabs(beauty))) {
-                return "the deep samples at pixel " + std::to_string(pixel);
-            }
-        }
-    }
-    return {};
-}
-
 /** Whether two pictures hold the same deep samples, every field of each. **/
 bool sameDeep(const film::Snapshot & left, const film::Snapshot & right) {
     return std::ranges::equal(left.deep, right.deep, [](const std::vector<film::DeepSample> & one, const std::vector<film::DeepSample> & other) {
@@ -158,42 +112,34 @@ bool sameTrail(const std::vector<kernel::integrate::Step> & left, const std::vec
 
 /** A change that samples adaptively, to kThreshold over kAdaptiveSamples. **/
 void adaptive(scene::Scene & scene) {
-    option("samples", scene::Value::integer(kAdaptiveSamples))(scene);
-    option("noiseThreshold", scene::Value::number(kThreshold))(scene);
+    references::option("samples", scene::Value::integer(kAdaptiveSamples))(scene);
+    references::option("noiseThreshold", scene::Value::number(kThreshold))(scene);
 }
 
-// each compositing scene renders on the GPU as on the CPU: the beauty and every channel within
-// kAllowed of the beauty's errors, and each Cryptomatte ID and manifest exactly. Each pixel's deep
-// samples flatten to its beauty, as the CPU's do
-BOOST_AUTO_TEST_CASE(moya_hip_records_every_compositing_scene_renders_as_on_the_cpu_test) {
+// an RGB build carries no wavelengths, so its pictures are not the committed ones
+#ifndef MOYA_RGB
+
+// each compositing scene renders on the GPU as the CPU's committed render. The beauty and every
+// channel lie within kAllowed of the beauty's errors. Each Cryptomatte ID and manifest matches
+// exactly, and each pixel's deep samples match by their count and their flattened picture
+BOOST_AUTO_TEST_CASE(moya_hip_records_every_compositing_scene_renders_as_committed_test) {
     device::CpuDevice host;
-    const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
-    for (const char * name : kScenes) {
-        BOOST_TEST_CONTEXT(name) {
-            const film::Snapshot picture = rendered(*gpu, name);
-            const film::Snapshot reference = rendered(host, name);
-            BOOST_REQUIRE(picture.resolution == reference.resolution);
-            const film::Furthest furthest = film::furthest(picture, reference);
-            BOOST_TEST(furthest.sigmas < kAllowed, "pixel " << furthest.pixel.x << ", " << furthest.pixel.y << " lies " << furthest.sigmas << " errors away");
-            BOOST_TEST(picture.manifests == reference.manifests);
-            const std::string channels = channelsDiffer(picture, reference);
-            BOOST_TEST(channels.empty(), channels);
-            BOOST_TEST(picture.deep.size() == reference.deep.size());
-            const std::string deep = deepDiffers(picture);
-            BOOST_TEST(deep.empty(), deep);
-        }
-    }
+    // the scenes the GPU renders other than as committed, with the reason: none
+    const references::Known known;
+    references::compositingAsCommitted(*opened(host), known);
 }
+
+#endif
 
 // a compositing scene renders the same bytes on the GPU on every run, in every channel, deep
 // sample and manifest, though its paths finish in any order
 BOOST_AUTO_TEST_CASE(moya_hip_records_a_picture_is_the_same_on_every_run_test) {
     device::CpuDevice host;
     const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
-    for (const char * name : kScenes) {
+    for (const std::string & name : references::compositingScenes()) {
         BOOST_TEST_CONTEXT(name) {
-            const film::Snapshot first = rendered(*gpu, name);
-            const film::Snapshot second = rendered(*gpu, name);
+            const film::Snapshot first = references::rendered(*gpu, name);
+            const film::Snapshot second = references::rendered(*gpu, name);
             BOOST_TEST(first.values == second.values);
             BOOST_TEST(first.errors == second.errors);
             BOOST_TEST(sameDeep(first, second));
@@ -209,8 +155,8 @@ BOOST_AUTO_TEST_CASE(moya_hip_records_a_trail_holds_the_cpus_events_test) {
     const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     integrate::Trails got;
     integrate::Trails want;
-    std::ignore = rendered(*gpu, "compositing-lpe", {}, &got);
-    std::ignore = rendered(host, "compositing-lpe", {}, &want);
+    std::ignore = references::rendered(*gpu, "compositing-lpe", {}, &got);
+    std::ignore = references::rendered(host, "compositing-lpe", {}, &want);
     BOOST_REQUIRE(got.pixels.size() == want.pixels.size());
     for (std::size_t pixel = 0; pixel < want.pixels.size(); ++pixel) {
         BOOST_TEST(sameTrail(got.pixels[pixel], want.pixels[pixel]), "pixel " << pixel);
@@ -223,9 +169,9 @@ BOOST_AUTO_TEST_CASE(moya_hip_records_a_trail_holds_the_cpus_events_test) {
 BOOST_AUTO_TEST_CASE(moya_hip_records_an_adaptive_render_stops_the_same_pixels_on_every_run_test) {
     device::CpuDevice host;
     const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
-    const film::Snapshot first = rendered(*gpu, "compositing-crypto", adaptive);
-    const film::Snapshot second = rendered(*gpu, "compositing-crypto", adaptive);
-    const film::Snapshot reference = rendered(host, "compositing-crypto", adaptive);
+    const film::Snapshot first = references::rendered(*gpu, "compositing-crypto", adaptive);
+    const film::Snapshot second = references::rendered(*gpu, "compositing-crypto", adaptive);
+    const film::Snapshot reference = references::rendered(host, "compositing-crypto", adaptive);
     BOOST_TEST(first.samples == second.samples);
     BOOST_TEST(first.values == second.values);
     const auto [fewest, most] = std::ranges::minmax(first.samples);
