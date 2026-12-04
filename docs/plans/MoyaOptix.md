@@ -176,7 +176,7 @@ listed as a number with no record, as the ADR index requires.
 | [2](#step-2--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0274** | done |
 | [3](#step-3--the-record-what-the-gpu-back-ends-share) | The record: what the GPU back ends share | `docs/adr` | **0275**, **0276** | done |
 | [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0277**, **0278** | done |
-| [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0279** | open |
+| [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0279** | done |
 | [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | open |
 | [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | open |
 | [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | open |
@@ -268,8 +268,7 @@ where an NVIDIA GPU runs moya.
   * a cloud machine rented by the hour, of a chosen GPU
   * an NVIDIA card in this machine or another the owner holds
 
-  The choice says which GPU architecture the suite runs on. A Turing GPU, such as the T4, runs
-  `optixReorder` as nothing, so step 12's measure of it needs Ada or newer.
+  The choice says which GPU architecture the suite runs on.
 * **A kernel and an OptiX trace run there.** Load the PTX and OptiX-IR modules built here. Trace a
   triangle mesh and a list of boxes with an intersection program. Cut out one triangle with an
   any-hit program. Trace two levels of instances, an instance with SRT motion and a GAS with
@@ -538,6 +537,29 @@ only from its own programs, and how paths are sorted there.
   nothing on Turing and Ampere.
 * How a stage's parameters reach OptiX's launch parameters, and the stack each program needs.
 
+**Decided, on 2026-12-03**, as
+[ADR-0279](../adr/offline/0279-offline-every-gpu-stage-is-an-optix-program.md), which amends
+ADR-0274. The sources of Cycles, pbrt-v4 and Dr.Jit, OptiX 9.1's guide and headers, and NVIDIA's
+writing on shader execution reordering were read for it.
+[Devices.md](../offline/Devices.md#the-cuda-back-end) states every rule:
+
+* **Every entry is a ray generation program**, those that do not trace included, in one pipeline
+  compiled to OptiX-IR. The cubins ADR-0274 named go. Cycles and pbrt-v4 make only their tracing
+  stages programs, and Cycles makes every shading stage one under OSL. In moya, generate,
+  intersect, shadow and both shading stages trace, so only leave the scene, the sort and
+  accumulate would have stayed CUDA kernels. None of moya's kernel code uses shared memory,
+  barriers or warp votes, which OptiX's programs may not.
+* **Shading that traces stays in its stage**, so the trail's shadow rays and the camera's probe
+  for media need nothing of their own.
+* **Paths are sorted into buckets by material, and `optixReorder` is not used.** A queued stage
+  stores its hit and ends, so no hit object is held where shading starts. Reordering does nothing
+  on Turing and Ampere, and a fused path that reorders would split the schedule from HIP's. Cycles
+  does not call it, and Dr.Jit reorders only in its fused mode.
+* **A ray is traced by `optixTraverse`** and read from its hit object, with no closest-hit or miss
+  program, as Cycles traces its shadow rays. The trace depth is one.
+* **A launch's parameters are the entry's parameters' address and its `Region`**, as a HIP
+  entry takes.
+
 ### Step 6 — The shared GPU layer
 
 * **The GPU-general half of the HIP back end is the layer step 3 chooses.** The schedule, the
@@ -596,7 +618,7 @@ than the pool holds.
 ### Step 11 — The stages in the pipeline
 
 * **A pass runs the stages over waves of paths** on the CUDA device, through the shared
-  schedule, with the stages that trace in OptiX's pipeline as step 5 chooses.
+  schedule, each stage a program of OptiX's pipeline as step 5 chooses.
 * **Each sample adds from its own slot in index order**, so the picture is the same on every run.
 * **A counted pass** runs each stage's counted twin, and gives each stage's share of the time.
 
@@ -608,8 +630,7 @@ tracer's reference renders are within the tolerance of the CPU's.
 * **First hits, the denoiser's features, LPE events, coverage and deep samples** are recorded on
   the CUDA device as on the HIP device.
 * **Adaptive sampling** skips pixels the host marked done.
-* **Paths are sorted by material** as step 5 chooses. Where the GPU of step 1 reorders,
-  `optixReorder` is measured against the buckets.
+* **Paths are sorted by material** into buckets, as on HIP.
 
 **Tests:** the compositing reference renders are within the tolerance of the CPU's. A picture is
 the same with and without the sort.

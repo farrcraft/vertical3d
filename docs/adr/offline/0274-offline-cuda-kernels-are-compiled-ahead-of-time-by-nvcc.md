@@ -1,8 +1,9 @@
 # ADR-0274: Offline: CUDA kernels are compiled ahead of time by nvcc
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-03
 **Tags**: offline, build, releases
+**Amended by**: ADR-0279
 **Documented in**: [offline/Devices.md](../../offline/Devices.md#the-cuda-back-end)
 
 ## Context

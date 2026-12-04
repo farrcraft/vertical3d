@@ -138,6 +138,7 @@ reported, so the table lists only tags in use.
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 | [0273](offline/0273-offline-oidns-hip-device-is-built-by-its-port.md) | Offline: OIDN's HIP device is built by its port |
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
+| [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
 
 ### camera
 
@@ -486,6 +487,7 @@ reported, so the table lists only tags in use.
 | [0276](offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md) | Offline: a scene asks for a GPU, the machine picks which |
 | [0277](offline/0277-offline-optix-takes-even-motion-keys-moya-computes.md) | Offline: OptiX takes even motion keys moya computes |
 | [0278](offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md) | Offline: OptiX nests instances as moya's scene does |
+| [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
 
 ### particles
 

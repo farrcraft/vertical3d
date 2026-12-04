@@ -355,13 +355,23 @@ option, and a machine without an NVIDIA driver, render on the CPU as before.
 - **The kernels are compiled ahead of time by nvcc**, through a custom command, with MSVC as its
   host compiler on Windows. Nothing in the tree but that command is compiled by nvcc, and
   nothing compiles kernel code at run time.
-- **OptiX's programs are compiled to OptiX-IR.** NVIDIA's driver compiles them for the GPU
-  present when the device loads them, and keeps the result in OptiX's disk cache, so the first
-  render on a machine waits for that compile.
-- **Kernels that do not trace are compiled to a cubin for each architecture** in a CMake list,
-  and to PTX for the newest, which the driver compiles for a GPU newer than the list. By default
-  the list is sm_75, sm_86, sm_89 and sm_120, from Turing to Blackwell, and the PTX is for
-  compute_120.
+- **Every entry is an OptiX program, compiled to OptiX-IR.** Each stage of a pass, the sort's
+  launches, accumulate, the hit view and traced rays is a ray generation program, whether or not
+  it traces, and no cubin is built. NVIDIA's driver compiles the programs for the GPU present
+  when the device loads them, and keeps the result in OptiX's disk cache, so the first render on
+  a machine waits for that compile.
+- **The device's programs form one pipeline.** A launch runs one ray generation program over the
+  same rows of items a HIP launch runs. Its launch parameters hold the address of the entry's
+  parameters in the GPU's memory and its `Region`, as a HIP entry's arguments do.
+- **A ray is traced by `optixTraverse`**, and its hit is read from the hit object, so the pipeline
+  has no closest-hit or miss program. Any-hit and intersection programs run as
+  [OptiX's traversal](Traversal.md#optixs-traversal) says. No program traces from another, so the
+  pipeline's trace depth is one, and its stack is computed from its programs' own.
+- **Kernel code on OptiX uses no shared memory, barriers or warp votes**, which OptiX's programs
+  may not use. Atomics are allowed, and are how a stage appends to a list.
+- **Paths are sorted by material as on HIP**, into buckets, on every NVIDIA GPU.
+  `optixReorder` is not called: a stage stores its hit and ends, so no hit is held where shading
+  starts.
 - **A device compile has the kernel target's rules**: C++20, no exceptions, no RTTI and no fused
   multiply and add. A function a kernel reaches that is not marked `MOYA_KERNEL` fails the
   compile, since nvcc's warnings that a kernel calls a host function are made errors. Left as
@@ -376,4 +386,5 @@ option, and a machine without an NVIDIA driver, render on the CPU as before.
 - **Whoever distributes a built CUDA library** must bind its recipients to terms consistent with
   NVIDIA's licence for OptiX's headers.
 
-Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
+Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md),
+[ADR-0279](../adr/offline/0279-offline-every-gpu-stage-is-an-optix-program.md)
