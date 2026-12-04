@@ -116,7 +116,8 @@ threads do not meet.
     gives the same bytes twice, and a pool of texture pages too small for the scene gives the
     bytes a pool that holds every page gives. A scene of many materials gives the same bytes
     sorted by material and unsorted. A sample that reads more pages than the pool holds is
-    refused with that reason.
+    refused with that reason. The bodies of all but the first are in `moya/tests/GpuPaths.h`,
+    which every GPU suite runs.
   - **The record cases** render the compositing scenes on the GPU, and hold each to its committed
     EXR as the moya suite does: every channel, each Cryptomatte ID and manifest, and each pixel's
     deep samples. A GPU render gives the same bytes twice, each pixel's trail holds the CPU's
@@ -158,6 +159,9 @@ threads do not meet.
     building for updates.
   - **The texture cases** are the HIP suite's, from `moya/tests/GpuLookups.h`, with a lookup
     program of the suite's own.
+  - **The path cases** are the HIP suite's, from `moya/tests/GpuPaths.h`, rendered through the
+    device's stages over OptiX. The path scenes are held to their committed renders as on HIP,
+    and the case's list of scenes rendered otherwise is empty.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

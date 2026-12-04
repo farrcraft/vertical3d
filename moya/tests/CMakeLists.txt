@@ -151,6 +151,7 @@ if(V3D_MOYA_HIP)
 		"hip/Hip.h" "hip/Hip.cxx"
 		"GpuCases.h" "GpuCases.cxx"
 		"GpuLookups.h" "GpuLookups.cxx"
+		"GpuPaths.h" "GpuPaths.cxx"
 		"GpuTracing.h" "GpuTracing.cxx"
 		"Launches.h"
 		"Lookups.h"
@@ -206,12 +207,15 @@ if(V3D_MOYA_CUDA)
 		"cuda/Filtered.h"
 		"GpuCases.h" "GpuCases.cxx"
 		"GpuLookups.h" "GpuLookups.cxx"
+		"GpuPaths.h" "GpuPaths.cxx"
 		"GpuTracing.h" "GpuTracing.cxx"
 		"Launches.h"
 		"Lookups.h"
 		"Tracing.h"
 		"Values.h"
 		"cuda/DeviceTest.cxx"
+		"cuda/PathsTest.cxx"
+		"References.h" "References.cxx"
 		"cuda/TexturesTest.cxx"
 		"cuda/TracingTest.cxx"
 		"cuda/ValuesTest.cxx")
@@ -223,9 +227,10 @@ if(V3D_MOYA_CUDA)
 	add_dependencies(v3dtest_moya_cuda v3dtest_moya_cuda_programs)
 	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_CUDA_VALUES="${values}" V3D_MOYA_CUDA_LAUNCHES="${launches}"
 		V3D_MOYA_CUDA_FILTERED="${filtered}" V3D_MOYA_CUDA_LOOKUPS="${lookups}")
-	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger
-	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_type
-		Boost::filesystem OpenEXR::OpenEXR)
+	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger.
+	# The pass cases read the reference scenes' RIB, and their committed renders through OpenEXR
+	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_rib
+		v3dlib_type Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
 	# host work runs on the CPU device, which loads its libraries from beside the executable
 	v3d_moya_cpu_libraries(v3dtest_moya_cuda)

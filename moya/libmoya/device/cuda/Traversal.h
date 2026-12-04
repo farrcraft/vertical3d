@@ -6,11 +6,14 @@
 #pragma once
 
 #include <moya/libmoya/device/cuda/Placing.h>
+#include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Primitives.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>
+#include <moya/libmoya/kernel/integrate/opacity/Keeping.h>
+#include <moya/libmoya/kernel/integrate/opacity/Passing.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
 #include <cstdint>
@@ -72,7 +75,12 @@ struct Traversal {
     MOYA_KERNEL static void anyHit();
 };
 
-/** The traversal of the CUDA device's own programs, whose filters count every hit. **/
-using DeviceTraversal = Traversal<kernel::geometry::EveryHit>;
+/**
+ * The traversal of the CUDA device's own programs. It lists the filters the stages trace with:
+ * every hit, a camera or indirect ray's that keeps a cut-out hit by its opacity, and a shadow
+ * ray's that gathers what it passes through. The hit view and traced rays count every hit.
+ **/
+using DeviceTraversal = Traversal<kernel::geometry::EveryHit, kernel::integrate::opacity::Keeping<gpu::stages::Textures>,
+kernel::integrate::opacity::Passing<gpu::stages::Textures>>;
 
 };  // namespace v3d::moya::device::cuda

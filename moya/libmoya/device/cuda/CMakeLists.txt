@@ -2,7 +2,7 @@
 # the builds it adds, what an OptiX launch gives its program and what a program reads of it, and
 # the traversal kernel code takes. Headers alone, built whether or not the back end is, since
 # libmoya's CUDA device is.
-add_library("v3dlib_moya_cuda" INTERFACE "Asking.h" "Chain.h" "Gpu.h" "Launch.h" "Module.h" "Placing.h" "Program.h" "Structures.h" "StructuresInput.h"
+add_library("v3dlib_moya_cuda" INTERFACE "Asking.h" "Chain.h" "Counted.h" "Gpu.h" "Launch.h" "Module.h" "Placing.h" "Program.h" "Structures.h" "StructuresInput.h"
 	"Tracing.h" "Traversal.h")
 target_include_directories("v3dlib_moya_cuda" INTERFACE "${V3D_ROOT}")
 

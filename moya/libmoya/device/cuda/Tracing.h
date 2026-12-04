@@ -13,6 +13,7 @@
 
 #include <moya/libmoya/device/cuda/Asking.h>
 #include <moya/libmoya/device/cuda/Chain.h>
+#include <moya/libmoya/device/cuda/Counted.h>
 #include <moya/libmoya/device/cuda/Placing.h>
 #include <moya/libmoya/device/cuda/Traversal.h>
 #include <moya/libmoya/kernel/Array.h>
@@ -240,6 +241,22 @@ MOYA_KERNEL bool Traversal<F...>::any(const kernel::geometry::Ray & ray, G & fil
     static_cast<void>(filter);
     return false;
 #endif
+}
+
+template <typename G>
+MOYA_KERNEL kernel::geometry::Hit Counted::nearest(const kernel::geometry::Ray & ray, G & filter) const {
+#if defined(__CUDA_ARCH__)
+    atomicAdd(&rays[0], 1U);
+#endif
+    return traversal.nearest(ray, filter);
+}
+
+template <typename G>
+MOYA_KERNEL bool Counted::any(const kernel::geometry::Ray & ray, G & filter) const {
+#if defined(__CUDA_ARCH__)
+    atomicAdd(&rays[1], 1U);
+#endif
+    return traversal.any(ray, filter);
 }
 
 };  // namespace v3d::moya::device::cuda

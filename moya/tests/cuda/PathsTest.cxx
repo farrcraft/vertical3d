@@ -1,0 +1,56 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/tests/GpuPaths.h>
+
+#include <boost/test/unit_test.hpp>
+
+#include "../References.h"
+#include "Cuda.h"
+
+namespace v3d::moya::tracing::cuda {
+namespace {
+
+// an RGB build carries no wavelengths, so its pictures are not the committed ones
+#ifndef MOYA_RGB
+
+/**
+ * Each path scene renders on the GPU as the CPU's committed render, every pixel and the picture's
+ * mean within kAllowed standard errors. Both draw the same samples. They differ where a
+ * triangle's hardware test rounds a ray to the other side of an edge, and where OptiX turns a
+ * moving instance between its keys.
+ **/
+BOOST_AUTO_TEST_CASE(moya_cuda_paths_every_scene_renders_as_committed_test) {
+    device::CpuDevice host;
+    // the scenes the GPU renders other than as committed, with the reason: none
+    const references::Known known;
+    references::pathsAsCommitted(*opened(host), known);
+}
+
+#endif
+
+BOOST_AUTO_TEST_CASE(moya_cuda_paths_a_picture_is_the_same_on_every_run_test) {
+    device::CpuDevice host;
+    cases::aPictureIsTheSameOnEveryRun(*opened(host));
+}
+
+BOOST_AUTO_TEST_CASE(moya_cuda_paths_sorting_by_material_leaves_the_picture_test) {
+    device::CpuDevice host;
+    cases::sortingByMaterialLeavesThePicture(*opened(host));
+}
+
+BOOST_AUTO_TEST_CASE(moya_cuda_paths_a_small_pool_renders_as_one_that_holds_every_page_test) {
+    device::CpuDevice host;
+    cases::aSmallPoolRendersAsOneThatHoldsEveryPage(*opened(host));
+}
+
+BOOST_AUTO_TEST_CASE(moya_cuda_paths_a_sample_whose_pages_do_not_fit_is_refused_test) {
+    device::CpuDevice host;
+    cases::aSampleWhosePagesDoNotFitIsRefused(*opened(host));
+}
+
+};  // namespace
+};  // namespace v3d::moya::tracing::cuda

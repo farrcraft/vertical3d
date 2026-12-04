@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/device/gpu/CudaWork.h>
 
+#include <moya/libmoya/device/cuda/Counted.h>
 #include <moya/libmoya/device/cuda/Traversal.h>
 #include <moya/libmoya/device/gpu/CudaDevice.h>
 #include <moya/libmoya/device/gpu/CudaTraversal.h>
@@ -34,12 +35,20 @@ const CudaTraversal & ownOf(const Traversal & traversal) {
 CudaWork::CudaWork(CudaDevice & device) : GpuWork(device), device_(device) {
 }
 
-void CudaWork::tracing(const Traversal & /*traversal*/) {
-    throw std::logic_error("the CUDA device does not yet run the integrator's stages through OptiX's traversal");
+void CudaWork::tracing(const Traversal & traversal) {
+    const CudaTraversal & own = ownOf(traversal);
+    if (!own.structures()) {
+        throw std::logic_error("the CUDA device integrates only through OptiX's structures");
+    }
+    traversal_ = *own.structures();
 }
 
-void CudaWork::launch(const char * /*entry*/, glm::uvec2 /*grid*/, std::uint32_t /*items*/) {
-    throw std::logic_error("the CUDA device does not yet run the integrator's stages through OptiX's traversal");
+void CudaWork::launch(const char * entry, glm::uvec2 grid, std::uint32_t items) {
+    if (counting()) {
+        device_.launch(device_.kernels(), entry, grid, params(cuda::Counted { .traversal = *traversal_, .rays = rays() }, items));
+        return;
+    }
+    device_.launch(device_.kernels(), entry, grid, params(*traversal_, items));
 }
 
 void CudaWork::hits(glm::uvec2 size, const HitInputs & inputs, const Traversal & traversal) {

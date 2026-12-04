@@ -384,7 +384,9 @@ the CPU as before.
 - **The device's programs are `moya/libmoya/device/cuda/Kernels.cxx`**, built by
   `moya_cuda_programs` into one module. Its programs run the hit view and traced rays through
   OptiX's traversal, and by brute force in programs whose names end in `_brute`, and resolve a
-  film. They also run the GPU layer's list of stages, which trace by brute force.
+  film. They also run the GPU layer's list of stages through OptiX's traversal. Each stage has a
+  twin whose name ends in `_counted`, which traces through `cuda::Counted`. It counts the rays it
+  traces, one atomic add for each ray.
 - **A program is defined by `MOYA_CUDA_PROGRAM(entry)`**, from `device/cuda/Program.h`, which
   names the function `__raygen__` and then the entry's name, since a program's kind is given to
   OptiX by that prefix. A program reads its parameters with `cuda::launched<P>()` and its region
@@ -466,8 +468,10 @@ library, and a CUDA device never opens there.
 - **`traversal()` builds OptiX's structures** of the prototypes, as
   [OptiX's traversal](Traversal.md#optixs-traversal) says, and the work runs the hit view and
   traced rays through them. `bruteForce()` traces the triangles a `geometry::World` placed in the
-  GPU's memory, and the work runs the same through it. A pass of the integrator throws
-  `std::logic_error`, since the stages do not yet trace through OptiX.
+  GPU's memory, and the work runs the same through it.
+- **A pass of the integrator runs the GPU layer's schedule** through OptiX's structures, as
+  [the GPU layer](#the-gpu-layer) says, each stage a program of the device's module. A pass given
+  the brute-force traversal throws `std::logic_error`, as the HIP device's does.
 - **`building()` sets what the next traversal is built for**: fast tracing, which compacts each
   structure, or fast updating, which lets a mesh whose points alone moved be refit. It is fast
   tracing until set. The library builds under the launch lock, so a build and a launch never

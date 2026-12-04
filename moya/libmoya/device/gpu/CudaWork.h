@@ -5,10 +5,12 @@
 
 #pragma once
 
+#include <moya/libmoya/device/cuda/Traversal.h>
 #include <moya/libmoya/device/gpu/GpuWork.h>
 #include <moya/libmoya/device/Work.h>
 
 #include <cstdint>
+#include <optional>
 
 #include <glm/vec2.hpp>
 
@@ -18,8 +20,9 @@ class CudaDevice;
 
 /**
  * The CUDA device's work. The hit view and traced rays run the device's programs over whichever
- * traversal they are given, OptiX's or the brute-force one. The stages of a pass do not yet run
- * through OptiX's traversal, so the work runs no pass.
+ * traversal they are given, OptiX's or the brute-force one. A pass of the integrator runs the GPU
+ * layer's schedule through OptiX's structures, each stage a program of the device's module. A
+ * counted pass's stages trace through cuda::Counted.
  **/
 class CudaWork final : public GpuWork {
  public:
@@ -30,14 +33,16 @@ class CudaWork final : public GpuWork {
     void trace(glm::uvec2 size, const RayInputs & inputs, const Traversal & traversal) override;
 
  protected:
-    /** @throws std::logic_error always, since the stages do not run through OptiX's traversal **/
+    /** @throws std::logic_error when the traversal is not OptiX's **/
     void tracing(const Traversal & traversal) override;
 
-    /** @throws std::logic_error always, since no pass takes a traversal to run its stages over **/
     void launch(const char * entry, glm::uvec2 grid, std::uint32_t items) override;
 
  private:
     CudaDevice & device_;
+
+    /** OptiX's traversal the pass in progress traces through. **/
+    std::optional<cuda::DeviceTraversal> traversal_;
 };
 
 };  // namespace v3d::moya::device::gpu

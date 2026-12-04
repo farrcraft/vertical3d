@@ -182,7 +182,7 @@ listed as a number with no record, as the ADR index requires.
 | [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | compiled; cases need a GPU |
 | [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | compiled; cases need a GPU |
 | [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | compiled; cases need a GPU |
-| [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | open |
+| [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | compiled; cases need a GPU |
 | [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | open |
 | [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | open |
 | [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | open |
@@ -738,6 +738,26 @@ compiles. [Devices.md](../offline/Devices.md#the-cuda-device) says so.
 
 **Tests:** a pass gives the same bytes on two runs, and with a stop part way through. The path
 tracer's reference renders are within the tolerance of the CPU's.
+
+**Compiled, on 2026-12-03; its cases wait for a GPU.** Step 6 left the schedule, the slots and
+the order of accumulation to the GPU layer, so `CudaWork` gives only the traversal and the launch
+of a stage, as `HipWork` does. [Devices.md](../offline/Devices.md#the-cuda-device) says so.
+
+* **The stages trace through OptiX's structures**, and a pass given the brute-force traversal
+  throws `std::logic_error`, as on HIP. `cuda::DeviceTraversal` now lists the three filters the
+  stages trace with: every hit, `opacity::Keeping` and `opacity::Passing`.
+* **Each stage has a counted twin**, whose name ends in `_counted`, over `cuda::Counted`. It adds
+  each ray to its count in an atomic add of its own, since OptiX's programs make no warp votes.
+  The device's module grows from 8.8 MB to 13.4 MB.
+* **The HIP suite's pass cases are shared**, in `moya/tests/GpuPaths.h`, and the CUDA suite
+  declares them with the path scenes held to their committed renders. The sort case is among
+  them, since the sort is the layer's and runs on the CUDA device already.
+* **A stop part way through a pass is a session's case**, since a pass that stops is dropped
+  and only a session resumes it. It moves to step 13 with the HIP suite's session cases.
+* **The counted pass is checked by the bench's case** in step 17, as on HIP.
+* **Here, the CUDA suite builds and skips** with the driver's reason, and the device's module
+  compiles with every warning an error. The HIP suite's pass cases pass on the RX 6600 with the
+  shared bodies. The CUDA suite's pass cases have not run on an NVIDIA GPU.
 
 ### Step 12 — Records, adaptive sampling and sorting
 

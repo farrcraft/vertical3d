@@ -6,9 +6,11 @@
 // The CUDA device's programs, compiled by nvcc to OptiX-IR and never by the host's compiler. Each
 // ray generation program runs one kernel function for each item of its launch's region. The hit
 // view and traced rays trace through OptiX, and by brute force in programs whose names end in
-// _brute. The stages of a pass are the GPU layer's list, and trace by brute force. The any-hit and
+// _brute. The stages of a pass are the GPU layer's list, each with its twin whose name ends in
+// _counted, which traces through the same traversal and counts the rays it traces. The any-hit and
 // intersection programs serve every ray traced through OptiX.
 
+#include <moya/libmoya/device/cuda/Counted.h>
 #include <moya/libmoya/device/cuda/Program.h>
 #include <moya/libmoya/device/cuda/Tracing.h>
 #include <moya/libmoya/device/cuda/Traversal.h>
@@ -28,7 +30,8 @@
 namespace v3d::moya::device::cuda {
 
 using Brute = kernel::geometry::BruteForce;
-using Staged = gpu::stages::Params<Brute>;
+using Staged = gpu::stages::Params<DeviceTraversal>;
+using Counting = gpu::stages::Params<Counted>;
 
 };  // namespace v3d::moya::device::cuda
 
@@ -75,10 +78,20 @@ MOYA_CUDA_PROGRAM(moya_trace_brute) {
     }
 }
 
-/** A stage's program, which runs the stage on every item of a list, in rows of the region. **/
+/**
+ * A stage's program over OptiX's traversal, and its counted twin over the traversal that counts
+ * its rays. Each runs the stage on every item of a list, in rows of the region.
+ **/
 #define MOYA_CUDA_STAGE(entry, stage)                                                                                                    \
     MOYA_CUDA_PROGRAM(entry) {                                                                                                           \
         const v3d::moya::device::cuda::Staged & stages = v3d::moya::device::cuda::launched<v3d::moya::device::cuda::Staged>();          \
+        std::uint32_t at = 0;                                                                                                            \
+        if (v3d::moya::device::gpu::stages::listed(v3d::moya::device::cuda::region(), stages.count, at)) {                               \
+            v3d::moya::device::gpu::stages::stage(stages, at);                                                                           \
+        }                                                                                                                                \
+    }                                                                                                                                    \
+    MOYA_CUDA_PROGRAM(entry##_counted) {                                                                                                 \
+        const v3d::moya::device::cuda::Counting & stages = v3d::moya::device::cuda::launched<v3d::moya::device::cuda::Counting>();      \
         std::uint32_t at = 0;                                                                                                            \
         if (v3d::moya::device::gpu::stages::listed(v3d::moya::device::cuda::region(), stages.count, at)) {                               \
             v3d::moya::device::gpu::stages::stage(stages, at);                                                                           \

@@ -593,7 +593,8 @@ builds it from the prototypes alone.
 - **A traversal lists the filters it is traced with.** OptiX's programs make no indirect calls,
   so the any-hit and intersection programs choose the filter a ray was traced with from that
   list. A ray traced with a filter the list does not hold fails the compile.
-  `cuda::DeviceTraversal` lists the filter every stage traces with. A module of programs defines
+  `cuda::DeviceTraversal` lists the three the stages trace with: every hit, a camera or indirect
+  ray's `opacity::Keeping`, and a shadow ray's `opacity::Passing`. A module of programs defines
   its any-hit and intersection programs once, with `MOYA_CUDA_TRACING(traversal)` from
   `device/cuda/Tracing.h`, for the one traversal its programs trace through. A module that
   defines neither traces nothing, and one that defines only one fails to load.
