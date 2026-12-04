@@ -10,6 +10,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
+#include <moya/libmoya/device/gpu/CudaDevice.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
@@ -357,6 +358,16 @@ BOOST_AUTO_TEST_CASE(moya_device_a_hip_device_without_its_library_says_why_test)
     const auto device = v3d::moya::device::gpu::HipDevice::open(cpu, missing);
     BOOST_REQUIRE(!device.has_value());
     BOOST_TEST(device.error().reason.find(missing.string()) != std::string::npos, device.error().reason);
+}
+
+// a CUDA device whose library is missing is not opened, and the failure names the file
+BOOST_AUTO_TEST_CASE(moya_device_a_cuda_device_without_its_library_says_why_test) {
+    CpuDevice cpu;
+    const boost::filesystem::path missing = boost::filesystem::path("no such directory") / "moya_cuda.dll";
+    const auto device = v3d::moya::device::gpu::CudaDevice::open(cpu, missing);
+    BOOST_REQUIRE(!device.has_value());
+    BOOST_TEST(device.error().reason.find(missing.string()) != std::string::npos, device.error().reason);
+    BOOST_TEST(device.error().reason.find("the CUDA library") != std::string::npos, device.error().reason);
 }
 
 // a device is named cpu or gpu, and no other name is one

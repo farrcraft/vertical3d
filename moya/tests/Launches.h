@@ -11,7 +11,7 @@
 
 #include <cstdint>
 
-namespace v3d::moya::tracing::hip {
+namespace v3d::moya::tracing::launches {
 
 /** A count of how often each pixel ran, one per pixel in rows. **/
 struct Counts {
@@ -34,4 +34,4 @@ MOYA_KERNEL inline std::uint32_t hashOf(v3d::moya::kernel::Item item) {
     return mixed;
 }
 
-};  // namespace v3d::moya::tracing::hip
+};  // namespace v3d::moya::tracing::launches

@@ -427,3 +427,47 @@ the CPU as before.
 
 Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md),
 [ADR-0279](../adr/offline/0279-offline-every-gpu-stage-is-an-optix-program.md)
+
+## The CUDA device
+
+`gpu::CudaDevice` is libmoya's GPU layer's device over CUDA and OptiX, and is built whether or not
+the back end is. It holds no CUDA or OptiX type. Every call into either is made by the CUDA
+library, `moya_cuda`, which libmoya loads at run time. A build without the back end has no
+library, and a CUDA device never opens there.
+
+- **`CudaDevice::open(host)` opens the device on the first GPU**, or gives why it cannot. The
+  library may not load from the running executable's directory, or its table may be missing or
+  of another version. CUDA's driver may not load or may find no GPU, OptiX may not load from the
+  driver, or OptiX may not load the device's module. A caller renders on the CPU then, and logs
+  the reason. `host` is the CPU device that runs host work, and outlives the CUDA device.
+- **The library exports one function, `moya_cuda_module`**, which gives the layer's
+  `gpu::Module`. The GPU it starts is the layer's table, `gpu::Gpu`. The table's version is
+  `cuda::kModuleVersion`, and a library of another version is refused.
+- **The library loads CUDA's driver by name**, `nvcuda.dll` or `libcuda.so.1`, and finds each
+  call by the versioned name `cuda.h` gives it, such as `cuMemAlloc_v2`. OptiX is loaded from the
+  driver by `optixInit()`. Neither is linked. The library works in the GPU's primary context, and
+  makes it current around every call, so a call may come from any thread.
+- **Code is a module of OptiX programs**, loaded from a file of OptiX-IR. The device's module,
+  `moya_cuda.optixir`, lies beside the library. `name()` gives the GPU's name and architecture,
+  such as `CUDA on NVIDIA GeForce RTX 4070, sm_89`.
+- **An entry has a pipeline of its own**, made the first time it is launched and kept with its
+  module. The pipeline holds the entry's ray generation program, a miss program and a hit group
+  that run nothing, and a table of one record for each. Its stack is computed from its programs.
+  A launch of an entry the module does not hold fails with the program's name.
+- **A launch runs in blocks**, as on HIP: 256 by 256 pixels, row by row, each one OptiX launch
+  of the block's size, which the host waits for. Its region is copied to the GPU's one launch
+  variable before it starts, so launches take a lock and run one at a time. With a stop, a launch
+  asks before each block starts. An image with no pixels runs nothing.
+- **Memory is the GPU's**, allocated by the driver, which aligns it to 256 bytes. A copy that
+  fails on the GPU throws `std::runtime_error` with the driver's reason.
+- **The CUDA device traces by brute force alone.** `bruteForce()` traces the triangles a
+  `geometry::World` placed in the GPU's memory, and its work runs the hit view and traced rays
+  through it. It builds no traversal of OptiX's: `traversal()` throws `std::logic_error`, and so
+  does a pass of the integrator.
+- **It denoises with OIDN's CUDA device**, on the first GPU. Where OIDN has none, the denoiser
+  copies the pictures to the host and denoises them on the CPU.
+- **Each executable that opens a CUDA device has the library and its module beside it**.
+  `v3d_moya_cuda_libraries(target)` copies them there on every build.
+
+Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md),
+[ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)

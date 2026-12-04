@@ -148,8 +148,9 @@ if(V3D_MOYA_HIP)
 		"hip/ChoosingTest.cxx"
 		"hip/Filtered.h"
 		"hip/Hip.h" "hip/Hip.cxx"
-		"hip/Launches.h"
 		"hip/Lookups.h"
+		"GpuCases.h" "GpuCases.cxx"
+		"Launches.h"
 		"Values.h"
 		"Benched.h" "Benched.cxx"
 		"Denoising.h" "Denoising.cxx"
@@ -189,10 +190,28 @@ if(V3D_MOYA_HIP)
 	set_tests_properties(moya_hip PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
-# The programs the CUDA suite's cases launch, built when the CUDA back end is on. nvcc compiles each
-# source to a module of OptiX-IR, so the build fails on kernel code nvcc cannot compile for the
-# device.
+# Cases that run kernel code on an NVIDIA GPU through the CUDA device, built when the CUDA back end
+# is on. Where no CUDA device opens, because CUDA's driver or OptiX does not load or finds no GPU,
+# the binary exits with 77, which ctest reports as skipped. nvcc compiles each source of the
+# programs its cases launch to a module of OptiX-IR, so the build fails on kernel code nvcc cannot
+# compile for the device.
 if(V3D_MOYA_CUDA)
+	v3d_add_test(moya_cuda
+		"cuda/TestMain.cxx"
+		"cuda/Cuda.h" "cuda/Cuda.cxx"
+		"GpuCases.h" "GpuCases.cxx"
+		"Launches.h"
+		"Values.h"
+		"cuda/DeviceTest.cxx"
+		"cuda/ValuesTest.cxx")
 	v3d_moya_cuda_programs(moya_cuda_values "${CMAKE_CURRENT_SOURCE_DIR}/cuda/ValuesKernel.cxx" values)
-	add_custom_target(v3dtest_moya_cuda_programs ALL DEPENDS ${values})
+	v3d_moya_cuda_programs(moya_cuda_launches "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LaunchesKernel.cxx" launches)
+	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches})
+	add_dependencies(v3dtest_moya_cuda v3dtest_moya_cuda_programs)
+	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_CUDA_VALUES="${values}" V3D_MOYA_CUDA_LAUNCHES="${launches}")
+	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_type)
+	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
+	# host work runs on the CPU device, which loads its libraries from beside the executable
+	v3d_moya_cpu_libraries(v3dtest_moya_cuda)
+	set_tests_properties(moya_cuda PROPERTIES SKIP_RETURN_CODE 77)
 endif()

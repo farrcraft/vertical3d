@@ -91,7 +91,8 @@ threads do not meet.
   target, and the device loads the first code object the GPU runs.
   - **The device cases** check what the CPU's device cases check. A launch runs every pixel once,
     and a stop is asked between blocks. Buffers are copied, sized and aligned. Every run gives the
-    same bytes, and rays traced by brute force meet what they meet on the CPU.
+    same bytes, and rays traced by brute force meet what they meet on the CPU. Their bodies, and
+    the values case's, are in `moya/tests/GpuCases.h`, which every GPU suite runs.
   - **The tracing cases** trace random rays through HIP RT, by brute force on the GPU, and through
     the CPU's hierarchy, and hold every ray to one answer. Their scenes hold triangles in nested
     and mirrored groups, moving quadrics and points, curves, and meshes and instances that move.
@@ -141,6 +142,15 @@ threads do not meet.
     hundredth of the CPU's, but for the textured room's, which are more, since a path that missed
     a page traces its rays again. The painted room's edits and the mixed room, sorted and
     unsorted, are timed on the GPU.
+- **The `moya_cuda` suite runs kernel code on an NVIDIA GPU** through the CUDA device, and is
+  built only with `V3D_MOYA_CUDA` on. The CUDA library and the device's module are copied beside
+  it. Its `main` opens a CUDA device before any case runs. Where none opens, because CUDA's driver
+  or OptiX does not load, the driver finds no GPU or OptiX does not load the module, it prints why
+  and exits with 77, which ctest reports as skipped. Each source of programs a case launches is
+  compiled to a module of OptiX-IR.
+  - **The device and values cases** are the HIP suite's, whose bodies both suites share from
+    `moya/tests/GpuCases.h`, with programs of the suite's own. A launch of a program the module
+    does not hold fails with its name, and the device's name gives the GPU's architecture.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

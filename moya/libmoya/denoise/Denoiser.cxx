@@ -161,8 +161,9 @@ internal::Device & Denoiser::made() {
         return *made_;
     }
     const device::Device::Denoising denoising = device_.denoising();
-    if (denoising.kind == device::Device::Denoising::Kind::Hip) {
-        made_->device = oidn::newHIPDevice(denoising.ordinal, nullptr);
+    if (denoising.kind != device::Device::Denoising::Kind::Cpu) {
+        made_->device = denoising.kind == device::Device::Denoising::Kind::Hip ? oidn::newHIPDevice(denoising.ordinal, nullptr)
+                                                                               : oidn::newCUDADevice(denoising.ordinal, nullptr);
         made_->device.commit();
         const char * message = nullptr;
         if (made_->device.getError(message) == oidn::Error::None) {

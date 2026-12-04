@@ -179,7 +179,7 @@ listed as a number with no record, as the ADR index requires.
 | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0279** | done |
 | [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | done |
 | [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | done |
-| [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | open |
+| [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | compiled; cases need a GPU |
 | [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | open |
 | [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | open |
 | [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | open |
@@ -640,6 +640,31 @@ stops with nvcc's reason, which it gave here before MSVC was given `/GR-`.
 suite does. Launches over an image with and without a stop, copies, and a device that does not
 open here with its reason, as the HIP suite's `DeviceTest.cxx` does. The values case, whose
 program step 7 compiles.
+
+**Compiled, on 2026-12-03; its cases wait for a GPU.** `gpu::CudaDevice` is the GPU layer's
+device over the CUDA library, `moya_cuda`, as
+[Devices.md](../offline/Devices.md#the-cuda-device) says. The library loads CUDA's driver by name,
+and OptiX from the driver, and links neither.
+
+* **Code is a module of OptiX-IR**, and each entry gets a pipeline of its own the first time it
+  is launched. The pipeline holds the entry's ray generation program, a miss program and a hit
+  group that run nothing, and a record of each. OptiX gives no list of a module's programs, so
+  the pipelines cannot all be made when the module loads.
+* **A launch is one OptiX launch for each block**, as a HIP launch is one kernel launch for each.
+  Its region goes to the GPU's one launch variable, so launches take a lock.
+* **The device traces by brute force alone.** `traversal()` and a pass of the integrator throw
+  until step 9 builds OptiX's traversal.
+* **`Denoising::Kind` gains `Cuda`**, as ADR-0275 says. The denoiser falls back to copies on the
+  CPU where OIDN has no CUDA device, which is so until step 14.
+* **The bodies of the HIP suite's device and values cases are shared**, in
+  `moya/tests/GpuCases.h`, and each suite declares its own cases over them. The CUDA suite adds a
+  launch of a missing program and the device's name. `Launches.h`, the programs the launch cases
+  run, moved to `moya/tests/` beside `Values.h`.
+* **Here, the suite builds and skips** with the driver's reason, and moya's suite holds a CUDA
+  library that does not load to its reason. The HIP suite passes on the RX 6600 with the shared
+  bodies. The CUDA suite's 14 cases have not run on an NVIDIA GPU, since step 1 has chosen none.
+* **The verify tree builds no CUDA library**, since it has the back end off. clang-tidy was run
+  by hand over the library and the CUDA suite from `out/build/cuda`, and is clean.
 
 ### Step 9 — Traversal through OptiX
 

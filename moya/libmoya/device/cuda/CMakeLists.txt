@@ -1,6 +1,7 @@
-# What the CUDA library shares with libmoya beyond the GPU layer: what an OptiX launch gives its
-# program, and what a program reads of it. Headers alone, built whether or not the back end is.
-add_library("v3dlib_moya_cuda" INTERFACE "Launch.h" "Program.h")
+# What the CUDA library shares with libmoya beyond the GPU layer: its table's version, what an
+# OptiX launch gives its program, and what a program reads of it. Headers alone, built whether or
+# not the back end is, since libmoya's CUDA device is.
+add_library("v3dlib_moya_cuda" INTERFACE "Launch.h" "Module.h" "Program.h")
 target_include_directories("v3dlib_moya_cuda" INTERFACE "${V3D_ROOT}")
 
 # INTERFACE: a program reads its region as the GPU layer's.
@@ -94,3 +95,36 @@ endfunction()
 v3d_moya_cuda_programs(moya_cuda "${CMAKE_CURRENT_SOURCE_DIR}/Kernels.cxx" programs)
 add_custom_target(moya_cuda_programs ALL DEPENDS ${programs})
 set(V3D_MOYA_CUDA_PROGRAMS "${programs}" CACHE INTERNAL "The CUDA device's module of OptiX-IR")
+
+# The CUDA library, which libmoya loads at run time from the running executable's directory. It is
+# built by the host's compiler, reads CUDA's and OptiX's headers alone, and loads CUDA's driver and
+# OptiX by name, so it links nothing of either. It loads the device's module of programs from
+# beside itself. Its symbols are hidden but for the table it exports.
+get_filename_component(module "${programs}" NAME)
+add_library(moya_cuda SHARED
+	"Library.cxx"
+	"internal/Current.h" "internal/Current.cxx"
+	"internal/Driver.h" "internal/Driver.cxx"
+	"internal/DriverGpu.h" "internal/DriverGpu.cxx"
+	"internal/Programs.h" "internal/Programs.cxx")
+set_target_properties(moya_cuda PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+target_compile_definitions(moya_cuda PRIVATE V3D_MOYA_CUDA_MODULE="${module}")
+target_include_directories(moya_cuda SYSTEM PRIVATE "${V3D_CUDA_PATH}/include")
+target_link_libraries(moya_cuda PRIVATE v3dlib_moya_gpu v3dlib_moya_cuda v3dlib_type Boost::filesystem optix::headers ${CMAKE_DL_LIBS})
+add_dependencies(moya_cuda moya_cuda_programs)
+# A shared library links the tree's static libraries in, which on Linux have to be compiled
+# position independent. vcpkg's packages already are.
+set_target_properties(v3dlib_type v3dlib_moya_kernel PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Builds the CUDA library and the device's module before an executable that loads them, and copies
+# them beside it. The copy is a target of its own that runs on every build, so a library or module
+# that changed is copied even when the executable is not linked again.
+#
+# @param target the executable
+function(v3d_moya_cuda_libraries target)
+	add_custom_target("${target}_cuda_libraries"
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_cuda>" "${V3D_MOYA_CUDA_PROGRAMS}" "$<TARGET_FILE_DIR:${target}>"
+		VERBATIM)
+	add_dependencies("${target}_cuda_libraries" moya_cuda moya_cuda_programs)
+	add_dependencies(${target} "${target}_cuda_libraries")
+endfunction()

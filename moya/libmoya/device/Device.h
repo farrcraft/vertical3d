@@ -51,7 +51,9 @@ class Device {
             /** OIDN's CPU device, which reads host memory. **/
             Cpu,
             /** OIDN's HIP device, which reads an AMD GPU's memory through the same HIP runtime. **/
-            Hip
+            Hip,
+            /** OIDN's CUDA device, which reads an NVIDIA GPU's memory through the same driver. **/
+            Cuda
         };
 
         Kind kind { Kind::Cpu };
