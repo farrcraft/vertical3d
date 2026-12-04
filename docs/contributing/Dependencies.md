@@ -8,6 +8,7 @@ packages, as described in [UsingTheApi.md](../api/UsingTheApi.md#2-the-vcpkg-man
 - [Packages from vcpkg](#packages-from-vcpkg)
 - [The Vulkan SDK](#the-vulkan-sdk)
 - [ROCm](#rocm)
+- [The CUDA toolkit](#the-cuda-toolkit)
 - [TypeScript tooling from npm](#typescript-tooling-from-npm)
 - [Setting up vcpkg](#setting-up-vcpkg)
 - [Third-party notices](#third-party-notices)
@@ -56,6 +57,7 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | opensubdiv | OpenSubdiv, in the `moya` feature, with none of its features, so it has no OpenGL or GPU backend. moya evaluates subdivision surfaces through it. vcpkg builds it static on Windows, and it is linked as the `OpenSubdiv::osdCPU_static` target on every platform, PRIVATE because only the subdivision surface's source includes it. Its scheme headers use `M_PI`, so that source is compiled with `_USE_MATH_DEFINES` on MSVC. The Flatpak builds it as a module |
 | openexr | OpenEXR, in the `moya` feature. moya writes its pictures through it. It is the `OpenEXR::OpenEXR` target. It brings libdeflate and OpenJPH, which the Flatpak builds as modules, and zstd, which it takes from the runtime |
 | openvdb | OpenVDB 12, in the `moya` feature, with NanoVDB. moya reads grids through OpenVDB and converts them to NanoVDB, whose headers kernel code reads them through. It comes from the tree's [overlay port](#the-openvdb-overlay-port), which builds NanoVDB without CUDA. It is the `OpenVDB::openvdb` and `OpenVDB::nanovdb` targets of `find_package(OpenVDB COMPONENTS openvdb nanovdb)`. OpenVDB installs a find module and no package configuration, so the search is in module mode. vcpkg's wrapper puts that module on the module path, and any other install, such as the Flatpak's, is found through the module it installs under `lib/cmake/OpenVDB`. A source that includes NanoVDB's headers is compiled with `/Zc:__cplusplus` on MSVC, since NanoVDB chooses its type traits by `__cplusplus`, and switches off C4702 around them, which MSVC reports from them once inlined. It brings Blosc and boost's iostreams, which the Flatpak builds as modules |
+| optix | NVIDIA's OptiX headers, in the `cuda` feature, which `V3D_MOYA_CUDA` asks for. moya's CUDA back end compiles its programs and its library against them. It comes from the tree's [overlay port](#the-optix-overlay-port), which builds nothing. It is the `optix::headers` target of the `optix` config package, which also gives their directory as `optix_INCLUDE_DIR` |
 | quickjs-ng | `v3dlib_script` runs scripts on it, as the `qjs` target of the `qjs` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
 | sdl3 | The window, input, events and platform paths. There is no SDL2 in the tree. **It must have its `vulkan` feature.** Without it SDL is built without Vulkan support, and `SDL_Vulkan_LoadLibrary` fails at startup with "No dynamic Vulkan support in current SDL video driver (windows)" |
 | sdl3-mixer | `v3dlib_audio` plays sound through it. It needs SDL 3.4.0 or newer |
@@ -220,6 +222,28 @@ Background: [ADR-0273](../adr/offline/0273-offline-oidns-hip-device-is-built-by-
 [ADR-0091](../adr/engine/0091-platform-sdl3-replaces-sdl2.md),
 [ADR-0053](../adr/rendering/0053-memory-optional-vma-suballocation.md)
 
+### The OptiX overlay port
+
+vcpkg's registry holds no port for OptiX. [ports/optix/](../../ports/optix/) installs its headers
+from NVIDIA's `NVIDIA/optix-dev` repository, at the commit of a release tag.
+
+- **The port installs headers alone.** OptiX itself is in NVIDIA's driver, which a program loads
+  while running, so nothing is built or linked.
+- **The headers are never committed to the tree.** NVIDIA's licence allows them to be
+  distributed in binary form only, and forbids use that would put them under an open-source
+  licence such as this repository's. Whoever distributes a built CUDA library must bind its
+  recipients to terms consistent with NVIDIA's.
+- **The headers are installed under `include/optix`**, so that only a target that links
+  `optix::headers`, or a compile given `optix_INCLUDE_DIR`, sees them.
+- **The package is in the manifest's `cuda` feature**, which the top-level CMakeLists.txt asks
+  for when `V3D_MOYA_CUDA` is on. A build that borrows another's install with
+  `VCPKG_MANIFEST_INSTALL` off installs the port into a root of its own and names it with
+  `-Doptix_DIR=<root>/x64-windows/share/optix`.
+- To update it, change the port's `version`, the commit and the archive's hash. A new OptiX may
+  need a newer driver than the last, which its release notes name.
+
+Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
+
 ## The Vulkan SDK
 
 The [Vulkan SDK](https://vulkan.lunarg.com/) is installed separately, not through vcpkg. Its
@@ -267,6 +291,28 @@ On Linux the same wheels install with `pip`, and `rocm-sdk path --root` names an
 ROCm in the same way.
 [hip.yml](../../.github/workflows/hip.yml) installs them on each run, at the version its
 `ROCM_VERSION` names, which is moved with the version above.
+
+## The CUDA toolkit
+
+The CUDA toolkit's nvcc compiles moya's OptiX programs. It is needed only with `V3D_MOYA_CUDA`
+on, and is installed separately, not through vcpkg. Nothing of it ships with moya: the CUDA
+library reaches the GPU through NVIDIA's driver.
+
+**The toolkit is CUDA 13.5, from NVIDIA's Python wheels.** They install with no admin rights and
+no driver, and nvcc runs on a machine with no NVIDIA GPU. Install every wheel in one call, since a
+second call into the same directory replaces the first's files:
+
+```
+pip install --no-deps --target <directory> nvidia-cuda-nvcc==13.5.37 nvidia-cuda-runtime==13.5.37 nvidia-cuda-crt==13.5.37 nvidia-nvvm==13.5.37 nvidia-cuda-nvrtc==13.5.37 nvidia-cuda-cccl==13.3.5.0.6 nvidia-curand==10.4.5.25
+```
+
+The toolkit is the directory `nvidia\cu13` under it, which holds `bin\nvcc.exe`. Configure with
+`-DV3D_CUDA_PATH=<that directory>`, or set `CUDA_PATH` to it. NVIDIA's installer sets
+`CUDA_PATH` to its own toolkit, which serves as well when its nvcc accepts the build's MSVC.
+
+**nvcc accepts only the host compilers its release names.** On Windows that is MSVC, and an
+update of Visual Studio can bring an MSVC that nvcc does not yet accept. The configure compiles a
+probe with nvcc, and stops with nvcc's reason when it fails.
 
 ## FMOD Studio
 

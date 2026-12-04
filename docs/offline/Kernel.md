@@ -1,7 +1,7 @@
 # Kernel code
 
 This page is for anyone writing moya's kernel code. Kernel code is the part of moya that
-every device compiles from one source: the CPU and HIP now, and CUDA when its back end exists.
+every device compiles from one source: the CPU, HIP and CUDA.
 It lives in `moya/libmoya/kernel/`, in the namespace `v3d::moya::kernel`. Everything outside that
 directory is host code, which calls kernel code and is never called by it.
 
@@ -9,9 +9,10 @@ directory is host code, which calls kernel code and is never called by it.
 
 Kernel code compiles under the rules a GPU compiler imposes. On the CPU, the kernel target and
 [`kernel.ts`](../contributing/Gates.md) enforce them between them, so a breach fails in a build
-without a GPU back end. A build with the HIP back end also compiles every kernel function a
-device launches for the GPU, as [Devices.md](Devices.md#the-hip-back-end) describes, and that
-compile fails on a function a kernel reaches that is not marked.
+without a GPU back end. A build with the HIP or the CUDA back end also compiles every kernel
+function a device launches for the GPU, and that compile fails on a function a kernel reaches
+that is not marked. Devices.md describes the compile for [HIP](Devices.md#the-hip-back-end) and
+for [CUDA](Devices.md#the-cuda-back-end).
 
 | Rule | Why | Enforced by |
 |---|---|---|
@@ -22,8 +23,10 @@ compile fails on a function a kernel reaches that is not marked.
 | Includes only kernel headers, glm, NanoVDB's `nanovdb/NanoVDB.h`, and `cfloat`, `climits`, `cmath`, `cstddef`, `cstdint`, `limits` and `type_traits` | These are what every device compiler provides, with the two libraries whose code runs on every device | The gate |
 | C++20 | The newest standard both HIP and nvcc accept. The rest of the tree is C++23 | The target |
 | No multiply and add fused into one rounding | MSVC, Clang and GCC then round kernel code alike | The target, for itself and for every source that links it |
-| Every function carries `MOYA_KERNEL` | A GPU compiler builds a function for the device only when it is marked | The HIP build, for a function a kernel reaches, and review |
+| Every function carries `MOYA_KERNEL`, but one defaulted on its first declaration | A GPU compiler builds a function for the device only when it is marked. It builds a defaulted function for both, and nvcc warns that the qualifiers on one are ignored | The HIP and CUDA builds, for a function a kernel reaches, and review |
 | Every table at namespace scope carries `MOYA_KERNEL_DATA` | A GPU compiler places a copy in device memory only when it is marked | Review |
+| A constant of a class type, such as a glm vector, is a `MOYA_KERNEL` function that returns it | nvcc's device code cannot read a constant variable of a class type through a reference | The CUDA build |
+| `isNan`, `isInfinite`, `isFinite` and `copySign` from `kernel/Float.h`, never `std::isnan`, `std::isinf`, `std::isfinite` or `std::copysign` | nvcc with MSVC's standard library builds those four for the host alone. Every other function of `cmath` that kernel code calls is built for both | The gate, and the CUDA build |
 | Every header is included by `Kernel.cxx` | A header is compiled under the kernel's rules only through a source of the kernel target | The gate |
 
 A deleted function, `= delete`, is not an allocation, and the gate does not report one.

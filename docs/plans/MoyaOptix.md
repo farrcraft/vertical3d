@@ -178,7 +178,7 @@ listed as a number with no record, as the ADR index requires.
 | [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0277**, **0278** | done |
 | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0279** | done |
 | [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | done |
-| [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | open |
+| [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | done |
 | [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | open |
 | [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | open |
 | [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | open |
@@ -596,6 +596,38 @@ behaviour.
 **Tests:** a CUDA suite whose kernels compute values the CPU computes, as the HIP suite's
 `ValuesKernel.cxx` does, compiled here and skipped with the reason.
 
+**Done, on 2026-12-03.** `V3D_MOYA_CUDA` turns the back end on, and the toolkit is found at
+`V3D_CUDA_PATH`, which is `CUDA_PATH` unless it is set. OptiX's headers come from
+`ports/optix`, in the manifest's `cuda` feature. The configure compiles a probe with nvcc and
+stops with nvcc's reason, which it gave here before MSVC was given `/GR-`.
+`v3d_moya_cuda_programs` compiles a source to one module of OptiX-IR for `compute_75`.
+[Devices.md](../offline/Devices.md#the-cuda-back-end) states the rules.
+
+* **The whole kernel compiles for CUDA**, with every warning an error. The device's module,
+  `moya_cuda.optixir`, holds the hit view, traced rays, resolve and every stage of the GPU
+  layer's list, as ray generation programs that trace by brute force, since OptiX's traversal is
+  step 9's. It compiles in about a minute, to 8.8 MB.
+* **Four of the standard's functions are host functions under nvcc with MSVC's library**:
+  `std::isnan`, `std::isinf` and `std::isfinite`, as step 1 found, and `std::copysign`. Every
+  other function of `cmath` kernel code calls compiles for the device. `kernel/Float.h` gives
+  the four on every device, `kernel.ts` reports the standard's anywhere else, and the 15 calls
+  are moved to it.
+* **A constant glm vector cannot be read by device code through a reference.** The four in
+  `program/Noise.h` are functions that return them.
+* **Of step 1's three remaining warnings**, 161 is switched off around NanoVDB's include,
+  `SampledSpectrum`'s defaulted constructor no longer carries `MOYA_KERNEL`, and 20091 no
+  longer appears in a compile to OptiX-IR.
+* **A thread finds its place through `launched()`** in `Vendor.h`, OptiX's launch index on CUDA.
+  A program reads its parameters and region from `moya_launch`, a `cuda::Launch` that holds the
+  region's four parts, since CUDA allows a constant variable no constructor.
+* **The values case's program compiles**, from `moya/tests/cuda/ValuesKernel.cxx`, with the HIP
+  suite's `Values.h` moved to `moya/tests/` for both. A function it reaches with
+  `MOYA_KERNEL` taken off fails the build.
+* **The suite itself and the values case move to step 8.** Launching a program needs the CUDA
+  device, so a case written now could only skip.
+* **The local build is `out/build/cuda`**, moya alone with the back end on, borrowing x64-Debug's
+  install, with `ports/optix` installed into a root of its own.
+
 ### Step 8 — The CUDA device
 
 * **The CUDA library is loaded at run time**, as the record says, and opens the first NVIDIA GPU
@@ -604,8 +636,10 @@ behaviour.
   blocks and a stop asked between them, as the HIP device runs.
 * **`ready()` and `name()`** say whether the device runs and what it is.
 
-**Tests:** launches over an image with and without a stop, copies, and a device that does not
-open here with its reason, as the HIP suite's `DeviceTest.cxx` does.
+**Tests:** the CUDA suite, which skips with the reason where no CUDA device opens, as the HIP
+suite does. Launches over an image with and without a stop, copies, and a device that does not
+open here with its reason, as the HIP suite's `DeviceTest.cxx` does. The values case, whose
+program step 7 compiles.
 
 ### Step 9 — Traversal through OptiX
 

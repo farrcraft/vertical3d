@@ -10,6 +10,9 @@
  *                A deleted function, = delete, is not an allocation.
  *   exception    throw, try or catch.
  *   rtti         dynamic_cast or typeid.
+ *   host-only    std::isnan, std::isinf, std::isfinite or std::copysign, which nvcc with MSVC's
+ *                standard library builds for the host alone. Kernel code calls Float.h's in their
+ *                place, and Float.h alone names them.
  *   include      an include of anything but a kernel header, a glm header, NanoVDB's grid
  *                header, or one of the standard headers every device compiler provides:
  *                cfloat, climits, cmath, cstddef, cstdint, limits and type_traits.
@@ -62,6 +65,12 @@ const RULES: Array<[string, RegExp]> = [
     ['rtti', /\b(?:dynamic_cast|typeid)\b/],
 ];
 
+/** The header that stands in for the standard's functions nvcc builds for the host alone. */
+const FLOAT = `${KERNEL}Float.h`;
+
+/** The standard's functions nvcc builds for the host alone. */
+const HOST_ONLY = /\bstd::(?:isnan|isinf|isfinite|copysign)\b/;
+
 const INCLUDE = /^\s*#\s*include\s*([<"])([^>"]+)[>"]/;
 
 /** The path an include names, or null for a line that is not an include. */
@@ -96,6 +105,9 @@ export function findings(file: string, text: string): Finding[] {
             if (pattern.test(code)) {
                 found.push({ path: file, line, rule, message: source.trim() });
             }
+        }
+        if (file !== FLOAT && HOST_ONLY.test(code)) {
+            found.push({ path: file, line, rule: 'host-only', message: source.trim() });
         }
     });
     return found;

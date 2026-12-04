@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/Constants.h>
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
@@ -84,7 +85,7 @@ struct SphericalRectangle {
         constexpr float kBelowOne = 0.99999994F;
         const float au = (u.x * solidAngle) - lastAngles;
         const float fu = ((std::cos(au) * b0) - b1) / std::sin(au);
-        float cu = std::copysign(1.0F / std::sqrt((fu * fu) + (b0 * b0)), fu);
+        float cu = copySign(1.0F / std::sqrt((fu * fu) + (b0 * b0)), fu);
         cu = std::fmax(-kBelowOne, std::fmin(kBelowOne, cu));
         float xu = -(cu * z0) / std::sqrt(std::fmax(0.0F, 1.0F - (cu * cu)));
         xu = std::fmax(x0, std::fmin(x1, xu));

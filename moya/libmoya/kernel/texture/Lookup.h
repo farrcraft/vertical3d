@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/surface/TextureFootprint.h>
 #include <moya/libmoya/kernel/texture/Address.h>
@@ -121,7 +122,7 @@ MOYA_KERNEL glm::vec4 filtered(const X & texels, std::uint32_t texture, const gl
     if (!(majorLength >= minorLength)) {
         majorLength = minorLength;
     }
-    if (!std::isfinite(majorLength)) {
+    if (!isFinite(majorLength)) {
         // a footprint without bound, or of no number, covers the whole texture
         return trilinear(texels, texture, static_cast<float>(held.levels), place, sampling);
     }
@@ -147,7 +148,7 @@ MOYA_KERNEL glm::vec4 filtered(const X & texels, std::uint32_t texture, const gl
 template <Texels X>
 MOYA_KERNEL glm::vec4 readAt(const X & texels, std::uint32_t image, glm::vec2 uv, const surface::TextureFootprint & footprint, const Sampling & sampling,
     const glm::vec4 & fallback) {
-    if (image >= texels.catalog.images.size || !std::isfinite(uv.x) || !std::isfinite(uv.y)) {
+    if (image >= texels.catalog.images.size || !isFinite(uv.x) || !isFinite(uv.y)) {
         return fallback;
     }
     const Image & grid = texels.catalog.images[image];

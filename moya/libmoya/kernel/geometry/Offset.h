@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
 #include <cmath>
@@ -38,7 +39,7 @@ MOYA_KERNEL inline glm::vec3 offsetStart(const glm::vec3 & point, const glm::vec
 
     // scaled by its largest component first, so a huge normal does not overflow its length
     const float largest = std::fmax(std::fabs(normal.x), std::fmax(std::fabs(normal.y), std::fabs(normal.z)));
-    if (!(largest > 0.0F) || !std::isfinite(largest) || std::isnan(normal.x + normal.y + normal.z)) {
+    if (!(largest > 0.0F) || !isFinite(largest) || isNan(normal.x + normal.y + normal.z)) {
         return point;
     }
     const glm::vec3 unit = glm::normalize(normal / largest);

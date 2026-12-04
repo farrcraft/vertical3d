@@ -18,6 +18,9 @@ if(V3D_MOYA_HIP)
 	endif()
 	set(ENV{VCPKG_KEEP_ENV_VARS} "V3D_HIP_PATH;$ENV{VCPKG_KEEP_ENV_VARS}")
 endif()
+if(V3D_MOYA_CUDA)
+	list(APPEND VCPKG_MANIFEST_FEATURES "cuda")
+endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
@@ -40,6 +43,10 @@ option(V3D_MOYA_RGB "Build moya's colour as three ACEScg channels rather than fo
 # moya renders on AMD GPUs through HIP when this is on. The build then needs ROCm, whose clang
 # compiles the GPU's kernels, at V3D_HIP_PATH, which is HIP_PATH unless it is set.
 option(V3D_MOYA_HIP "Build moya's HIP back end, which renders on AMD GPUs" OFF)
+# moya renders on NVIDIA GPUs through CUDA and OptiX when this is on. The build then needs the
+# CUDA toolkit, whose nvcc compiles the GPU's programs, at V3D_CUDA_PATH, which is CUDA_PATH unless
+# it is set.
+option(V3D_MOYA_CUDA "Build moya's CUDA back end, which renders on NVIDIA GPUs" OFF)
 
 # A release build shows the bare version. Any other build adds the commit it was built from, so
 # a bug report names it.

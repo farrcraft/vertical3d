@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
 #include <cmath>
@@ -25,7 +26,7 @@ struct RgbSigmoid {
     /** The spectrum's value at a wavelength in nanometres. **/
     MOYA_KERNEL float operator()(float lambda) const {
         const float x = (((c0 * lambda) + c1) * lambda) + c2;
-        if (std::isinf(x)) {
+        if (isInfinite(x)) {
             return x > 0.0F ? 1.0F : 0.0F;
         }
         return 0.5F + (x / (2.0F * std::sqrt(1.0F + (x * x))));

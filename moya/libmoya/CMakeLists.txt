@@ -11,6 +11,10 @@ add_subdirectory("device/gpu")
 # library itself and the device's kernels, compiled for each GPU target.
 add_subdirectory("device/hip")
 
+# What the CUDA library shares with libmoya, a target of headers alone. With the CUDA back end on,
+# what compiles OptiX's programs.
+add_subdirectory("device/cuda")
+
 # The RGB-to-spectrum table, which moya_rgbtable fits when the tool or the kernel's colour code
 # changes. The output is generated, so it is not linted: clang-tidy and /analyze would spend
 # minutes on its millions of literals, which hold no code.

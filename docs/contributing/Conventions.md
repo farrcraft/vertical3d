@@ -111,8 +111,9 @@ A source file defines what its header declares. Anything else it needs follows t
 2. **No variable at namespace scope is mutable.** A counter, a cache or a registry is state. It
    belongs to an object that owns it, and is passed to the code that uses it. A `static` data
    member or a `static` local that is not const is the same thing, and follows the same rule. A
-   constant is `constexpr`, or `const` all the way down: `const char* const`. There are three
-   exceptions:
+   constant is `constexpr`, or `const` all the way down: `const char* const`. A variable in a
+   GPU's constant memory, `__constant__`, is a constant too, since device code cannot write it.
+   There are three exceptions:
    - A variable that an external standard declares, such as the RenderMan Interface's tokens
      and `RiLastError`, is defined as the standard's header declares it, `extern` in a header
      of this tree.

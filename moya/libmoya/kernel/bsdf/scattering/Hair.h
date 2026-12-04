@@ -13,6 +13,7 @@
 #include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/Constants.h>
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/sample/Pick.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
@@ -307,7 +308,7 @@ struct Hair {
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - outgoing's angle, then the refracted
     MOYA_KERNEL static float azimuthal(float difference, std::uint32_t lobe, float scale, float gammaO, float gammaT) {
         float turned = difference - azimuthOf(lobe, gammaO, gammaT);
-        if (!std::isfinite(turned)) {
+        if (!isFinite(turned)) {
             return 0.0F;
         }
         turned -= 2.0F * kPi * std::round(turned / (2.0F * kPi));

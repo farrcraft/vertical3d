@@ -205,9 +205,11 @@ named for a GPU, and names no vendor.
   back end's own way. A back end's work gives `GpuWork` the traversal a pass traces through, and
   launches each stage with the parameters `GpuWork::params()` makes over that traversal.
 - **Kernel code reaches a back end through `device/gpu/stages/Vendor.h`**, which names the
-  atomics, the built-in indices of a thread and the qualifier `MOYA_GPU_ENTRY`. HIP's and CUDA's
-  compilers name each alike. The stages, the wave, the arrays of paths and the pages are written
-  once, in `device/gpu/stages/`, in namespace `device::gpu::stages`.
+  atomics and the qualifier `MOYA_GPU_ENTRY`, which HIP's and CUDA's compilers name alike, and
+  gives `launched()`, a thread's column and row in its launch. On HIP that is from the thread's
+  block and its place in the block, and on CUDA it is OptiX's launch index. The stages, the wave,
+  the arrays of paths and the pages are written once, in `device/gpu/stages/`, in namespace
+  `device::gpu::stages`.
 - **The entry points come from one list of stages**, `MOYA_GPU_STAGES` in
   `device/gpu/stages/Stages.h`, each with its counted twin, whose name ends in `_counted`. Each
   back end instantiates the list over its own traversal, so a stage added to the list reaches
@@ -363,20 +365,43 @@ Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahea
 ## The CUDA back end
 
 The CUDA back end renders on NVIDIA GPUs, and is built only when the CMake option
-`V3D_MOYA_CUDA` is on. The build finds the CUDA toolkit at `V3D_CUDA_PATH`. A build without the
-option, and a machine without an NVIDIA driver, render on the CPU as before.
+`V3D_MOYA_CUDA` is on. The build finds the CUDA toolkit at `V3D_CUDA_PATH`, which is `CUDA_PATH`
+unless it is set. [Dependencies.md](../contributing/Dependencies.md#the-cuda-toolkit) says which
+toolkit to install. A build without the option, and a machine without an NVIDIA driver, render on
+the CPU as before.
 
-- **The kernels are compiled ahead of time by nvcc**, through a custom command, with MSVC as its
-  host compiler on Windows. Nothing in the tree but that command is compiled by nvcc, and
-  nothing compiles kernel code at run time.
+- **The kernels are compiled ahead of time by nvcc**, through a custom command, with the host's
+  compiler as nvcc's host compiler: MSVC on Windows. Nothing in the tree but that command is
+  compiled by nvcc, and nothing compiles kernel code at run time.
+- **The configure stops when nvcc cannot compile with the host's compiler**, or when the toolkit
+  or OptiX's headers are missing. It compiles a source that includes `<cmath>` and `optix.h`,
+  and gives nvcc's reason. nvcc accepts only the host compilers its release names.
+- **`v3d_moya_cuda_programs(name source variable)` compiles a source of OptiX programs** into
+  `<name>.optixir`, and sets the variable to its path. The source is a `.cxx` file that no C++
+  target lists, so the host's compiler never compiles it. Its programs are compiled for
+  `compute_75`, the oldest architecture CUDA 13 and OptiX take, and the driver compiles them for
+  the GPU present. With `V3D_WARNINGS_AS_ERRORS`, every warning nvcc gives is an error.
+- **The device's programs are `moya/libmoya/device/cuda/Kernels.cxx`**, built by
+  `moya_cuda_programs` into one module. Its programs run the hit view and traced rays by brute
+  force, in programs whose names end in `_brute`, and resolve a film. They also run the GPU
+  layer's list of stages, which trace by brute force too.
+- **A program is defined by `MOYA_CUDA_PROGRAM(entry)`**, from `device/cuda/Program.h`, which
+  names the function `__raygen__` and then the entry's name, since a program's kind is given to
+  OptiX by that prefix. A program reads its parameters with `cuda::launched<P>()` and its region
+  with `cuda::region()`, and finds its item with the GPU layer's `item()` and `listed()`, as a
+  HIP entry does. A source of programs includes `Program.h` once, since it defines the launch's
+  variable.
 - **Every entry is an OptiX program, compiled to OptiX-IR.** Each stage of a pass, the sort's
   launches, accumulate, the hit view and traced rays is a ray generation program, whether or not
   it traces, and no cubin is built. NVIDIA's driver compiles the programs for the GPU present
   when the device loads them, and keeps the result in OptiX's disk cache, so the first render on
   a machine waits for that compile.
 - **The device's programs form one pipeline.** A launch runs one ray generation program over the
-  same rows of items a HIP launch runs. Its launch parameters hold the address of the entry's
-  parameters in the GPU's memory and its `Region`, as a HIP entry's arguments do.
+  same rows of items a HIP launch runs, as a grid of the region's own size. Its launch parameters
+  are a `cuda::Launch`, in the constant variable `moya_launch` that every pipeline names. It holds
+  the address of the entry's parameters in the GPU's memory and the region's four parts, as a HIP
+  entry's arguments do. CUDA allows a constant variable no constructor, so `Launch` holds
+  the region's parts rather than a `gpu::Region`, whose members have initializers.
 - **A ray is traced by `optixTraverse`**, and its hit is read from the hit object, so the pipeline
   has no closest-hit or miss program. Any-hit and intersection programs run as
   [OptiX's traversal](Traversal.md#optixs-traversal) says. No program traces from another, so the

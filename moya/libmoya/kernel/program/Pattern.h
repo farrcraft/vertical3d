@@ -55,9 +55,9 @@ MOYA_KERNEL inline glm::vec4 noiseOf(const Instruction & instruction, const floa
     const std::uint32_t position = instruction.op == Op::Noise ? 2U : 4U;
     const float * at = registers + instruction.in[position];
     if (instruction.widths[position] == 2U) {
-        return noiseAt<2>(instruction, registers, glm::vec2 { at[0], at[1] }, kFourthNoise2, kLaterFractal2);
+        return noiseAt<2>(instruction, registers, glm::vec2 { at[0], at[1] }, fourthNoise2(), laterFractal2());
     }
-    return noiseAt<3>(instruction, registers, glm::vec3 { at[0], at[1], at[2] }, kFourthNoise3, kLaterFractal3);
+    return noiseAt<3>(instruction, registers, glm::vec3 { at[0], at[1], at[2] }, fourthNoise3(), laterFractal3());
 }
 
 /** A cellular pattern: cell noise, or Worley noise. **/

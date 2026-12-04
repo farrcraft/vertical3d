@@ -12,12 +12,12 @@
 #include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/kernel/Launch.h>
 
-#include "Values.h"
+#include <moya/tests/Values.h>
 
 /** The values of each case. **/
-extern "C" __global__ void moya_values(const v3d::moya::tracing::hip::ValuesParams * params, v3d::moya::device::gpu::Region region) {
+extern "C" __global__ void moya_values(const v3d::moya::tracing::values::ValuesParams * params, v3d::moya::device::gpu::Region region) {
     v3d::moya::kernel::Item at;
     if (v3d::moya::device::gpu::stages::item(region, at)) {
-        params->values[at.x] = v3d::moya::tracing::hip::valuesOf(params->inputs[at.x]);
+        params->values[at.x] = v3d::moya::tracing::values::valuesOf(params->inputs[at.x]);
     }
 }

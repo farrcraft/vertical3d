@@ -6,6 +6,7 @@
 add_library("v3dlib_moya_kernel"
 	"Array.h"
 	"Constants.h"
+	"Float.h"
 	"camera/Camera.h"
 	"film/FilterSample.h"
 	"film/PixelFilter.h"

@@ -5,11 +5,10 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shear.h>
 #include <moya/libmoya/kernel/geometry/primitive/TriangleHit.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
-
-#include <cmath>
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -63,7 +62,7 @@ MOYA_KERNEL inline bool intersectTriangle(const Shear & ray, const glm::vec3 & p
     const float scaled = (u * az) + (v * bz) + (w * cz);
     const float inverse = 1.0F / det;
     const float distance = scaled * inverse;
-    if (std::isnan(distance) || distance < start || distance >= end) {
+    if (isNan(distance) || distance < start || distance >= end) {
         return false;
     }
     hit.distance = distance;

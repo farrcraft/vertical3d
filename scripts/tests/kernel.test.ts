@@ -49,6 +49,22 @@ test('kernel reports dynamic_cast and typeid', () => {
     assert.deepEqual(kernel('auto* b = dynamic_cast<B*>(a);\nauto& t = typeid(a);\n'), ['1: rtti', '2: rtti']);
 });
 
+test('kernel reports the standard functions nvcc builds for the host alone', () => {
+    const text = [
+        'bool a = std::isnan(x);',
+        'bool b = std::isinf(x);',
+        'bool c = std::isfinite(x);',
+        'float d = std::copysign(1.0F, x);',
+        'float e = std::sqrt(x);',
+        'bool f = isNan(x);',
+    ].join('\n');
+    assert.deepEqual(kernel(text), ['1: host-only', '2: host-only', '3: host-only', '4: host-only']);
+});
+
+test('kernel lets Float.h name the standard functions it stands in for', () => {
+    assert.deepEqual(findings('moya/libmoya/kernel/Float.h', 'return std::isnan(value);\n'), []);
+});
+
 test('kernel does not read comments or literals', () => {
     const text = '// a virtual call costs a GPU too much\n/* new\n   throw */\nconst char* s = "std::vector";\n';
     assert.deepEqual(kernel(text), []);

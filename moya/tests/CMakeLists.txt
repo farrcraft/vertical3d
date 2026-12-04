@@ -150,7 +150,7 @@ if(V3D_MOYA_HIP)
 		"hip/Hip.h" "hip/Hip.cxx"
 		"hip/Launches.h"
 		"hip/Lookups.h"
-		"hip/Values.h"
+		"Values.h"
 		"Benched.h" "Benched.cxx"
 		"Denoising.h" "Denoising.cxx"
 		"Sessions.h" "Sessions.cxx"
@@ -187,4 +187,12 @@ if(V3D_MOYA_HIP)
 	# the cases that compare the GPU's traversal with the CPU's trace on the CPU too
 	v3d_moya_cpu_libraries(v3dtest_moya_hip)
 	set_tests_properties(moya_hip PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
+# The programs the CUDA suite's cases launch, built when the CUDA back end is on. nvcc compiles each
+# source to a module of OptiX-IR, so the build fails on kernel code nvcc cannot compile for the
+# device.
+if(V3D_MOYA_CUDA)
+	v3d_moya_cuda_programs(moya_cuda_values "${CMAKE_CURRENT_SOURCE_DIR}/cuda/ValuesKernel.cxx" values)
+	add_custom_target(v3dtest_moya_cuda_programs ALL DEPENDS ${values})
 endif()

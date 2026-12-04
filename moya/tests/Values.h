@@ -28,7 +28,7 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::moya::tracing::hip {
+namespace v3d::moya::tracing::values {
 
 namespace kernel = v3d::moya::kernel;
 
@@ -143,4 +143,4 @@ MOYA_KERNEL inline Values valuesOf(const Inputs & in) {
     return out;
 }
 
-};  // namespace v3d::moya::tracing::hip
+};  // namespace v3d::moya::tracing::values

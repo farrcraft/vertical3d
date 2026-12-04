@@ -32,7 +32,7 @@ struct SampledSpectrum {
     float values[kSamples] {};
 
     /** Every value zero. **/
-    MOYA_KERNEL SampledSpectrum() = default;
+    SampledSpectrum() = default;
 
     /** Every value the same. **/
     MOYA_KERNEL explicit SampledSpectrum(float value) {

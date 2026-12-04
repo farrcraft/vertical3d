@@ -155,6 +155,13 @@ test('filelocal reports a mutable variable, a mutable pointer and a mutable stat
     );
 });
 
+test("filelocal takes a variable in a GPU's constant memory for a constant", () => {
+    assert.deepEqual(
+        check('moya/example/Program.h', ['extern "C" {', '__constant__ Launch moya_launch;', '__device__ Launch writable;', '}']),
+        ['3: mutable-variable'],
+    );
+});
+
 test('filelocal reads constness from the variable, not from its template arguments', () => {
     assert.deepEqual(
         check(SOURCE, [

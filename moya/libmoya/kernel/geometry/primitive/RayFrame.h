@@ -5,11 +5,10 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/sample/Warp.h>
-
-#include <cmath>
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
@@ -34,7 +33,7 @@ struct RayFrame {
     MOYA_KERNEL static RayFrame of(const Ray & ray) {
         RayFrame out;
         const float length = glm::length(ray.direction);
-        if (!(length > 0.0F) || !std::isfinite(length)) {
+        if (!(length > 0.0F) || !isFinite(length)) {
             return out;
         }
         out.origin = ray.origin;

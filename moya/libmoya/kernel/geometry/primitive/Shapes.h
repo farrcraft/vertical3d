@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/Constants.h>
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/geometry/Between.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
 #include <moya/libmoya/kernel/geometry/primitive/Polynomial.h>
@@ -103,7 +104,7 @@ MOYA_KERNEL inline std::uint32_t quadraticRoots(const Quadratic & terms, float &
     if (discriminant < 0.0F) {
         return 0;
     }
-    const float half = -0.5F * (terms.linear + std::copysign(std::sqrt(discriminant), terms.linear));
+    const float half = -0.5F * (terms.linear + copySign(std::sqrt(discriminant), terms.linear));
     near = half / terms.squared;
     far = half != 0.0F ? terms.constant / half : near;
     if (near > far) {
@@ -126,11 +127,11 @@ MOYA_KERNEL inline bool sphereCrossings(const glm::vec3 & centre, float radius, 
     const glm::vec3 nearest = offset - (ray.direction * (linear / (2.0F * squared)));
     const float gap = (radius * radius) - glm::dot(nearest, nearest);
     // a gap that is not a number, from a ray of no length, passes by too
-    if (gap < 0.0F || squared <= 0.0F || std::isnan(gap)) {
+    if (gap < 0.0F || squared <= 0.0F || isNan(gap)) {
         return false;
     }
     const float constant = glm::dot(offset, offset) - (radius * radius);
-    const float half = -0.5F * (linear + std::copysign(std::sqrt(4.0F * squared * gap), linear));
+    const float half = -0.5F * (linear + copySign(std::sqrt(4.0F * squared * gap), linear));
     near = half / squared;
     far = half != 0.0F ? constant / half : near;
     if (near > far) {

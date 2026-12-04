@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/film/Combine.h>
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Acescg.h>
@@ -195,7 +196,7 @@ struct Pixels {
             }
             return;
         case Combine::Closest:
-            if (!std::isnan(kept[components]) && !(kept[components] >= out[components])) {
+            if (!isNan(kept[components]) && !(kept[components] >= out[components])) {
                 for (std::uint32_t i = 0; i <= components; ++i) {
                     out[i] = kept[i];
                 }

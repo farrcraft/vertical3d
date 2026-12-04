@@ -32,14 +32,6 @@ inline constexpr std::uint32_t kHashInitial = 13U;
 inline constexpr float kPerlinScale2 = 0.6616F;
 inline constexpr float kPerlinScale3 = 0.9820F;
 
-/** Where the fourth channel of a noise is read, from the point, in two dimensions and in three. **/
-inline constexpr glm::vec2 kFourthNoise2 { 19.0F, 73.0F };
-inline constexpr glm::vec3 kFourthNoise3 { 19.0F, 73.0F, 29.0F };
-
-/** Where a fractal's channels after its first are read, from the point. **/
-inline constexpr glm::vec2 kLaterFractal2 { 19.0F, 193.0F };
-inline constexpr glm::vec3 kLaterFractal3 { 19.0F, 193.0F, 17.0F };
-
 /** The most octaves a fractal sums. **/
 inline constexpr std::int32_t kMostOctaves = 32;
 
@@ -67,6 +59,37 @@ inline constexpr std::uint32_t kMixSteps = 6;
 inline constexpr std::uint32_t kFinalSteps = 7;
 MOYA_KERNEL_DATA inline constexpr std::uint32_t kMixTurns[kMixSteps] = { 4U, 6U, 8U, 16U, 19U, 4U };
 MOYA_KERNEL_DATA inline constexpr std::uint32_t kFinalTurns[kFinalSteps] = { 14U, 11U, 25U, 16U, 4U, 14U, 24U };
+
+/**
+ * The parts of the offsets from the point where a noise's fourth channel and a fractal's later
+ * channels are read. Each offset is a function of these, since device code cannot read a constant
+ * vector through a reference.
+ **/
+inline constexpr float kOffsetX = 19.0F;
+inline constexpr float kFourthNoiseY = 73.0F;
+inline constexpr float kFourthNoiseZ = 29.0F;
+inline constexpr float kLaterFractalY = 193.0F;
+inline constexpr float kLaterFractalZ = 17.0F;
+
+/** Where the fourth channel of a noise is read, from the point, in two dimensions. **/
+MOYA_KERNEL constexpr glm::vec2 fourthNoise2() {
+    return { kOffsetX, kFourthNoiseY };
+}
+
+/** Where the fourth channel of a noise is read, from the point, in three dimensions. **/
+MOYA_KERNEL constexpr glm::vec3 fourthNoise3() {
+    return { kOffsetX, kFourthNoiseY, kFourthNoiseZ };
+}
+
+/** Where a fractal's channels after its first are read, from the point, in two dimensions. **/
+MOYA_KERNEL constexpr glm::vec2 laterFractal2() {
+    return { kOffsetX, kLaterFractalY };
+}
+
+/** Where a fractal's channels after its first are read, from the point, in three dimensions. **/
+MOYA_KERNEL constexpr glm::vec3 laterFractal3() {
+    return { kOffsetX, kLaterFractalY, kLaterFractalZ };
+}
 
 /** A word turned left by a number of bits. **/
 MOYA_KERNEL inline std::uint32_t rotated(std::uint32_t word, std::uint32_t bits) {

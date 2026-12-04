@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/Constants.h>
+#include <moya/libmoya/kernel/Float.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
 #include <cmath>
@@ -43,7 +44,7 @@ MOYA_KERNEL inline glm::vec2 concentric(const glm::vec2 & u) {
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the two directions it gives
 MOYA_KERNEL inline void basisAround(const glm::vec3 & z, glm::vec3 & x, glm::vec3 & y) {
-    const float sign = std::copysign(1.0F, z.z);
+    const float sign = copySign(1.0F, z.z);
     const float inverse = -1.0F / (sign + z.z);
     const float skew = z.x * z.y * inverse;
     x = glm::vec3 { 1.0F + (sign * z.x * z.x * inverse), sign * skew, -sign * z.x };

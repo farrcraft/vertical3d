@@ -37,6 +37,12 @@
     "usd"
   ],
   "features": {
+    "cuda": {
+      "description": "What moya's CUDA back end alone uses: OptiX's headers, which its programs and its library are compiled against. V3D_MOYA_CUDA asks for it",
+      "dependencies": [
+        "optix"
+      ]
+    },
     "hip": {
       "description": "What moya's HIP back end alone uses: HIP RT, which traverses its scenes on AMD GPUs, and OIDN's HIP device, which denoises its pictures there. V3D_MOYA_HIP asks for it",
       "dependencies": [

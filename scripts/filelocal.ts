@@ -10,8 +10,10 @@
  *                        file. A test file is exempt.
  *   mutable-variable     a variable at namespace scope that is not constant, including the
  *                        definition of a static data member. A pointer is constant only when
- *                        the pointer itself is const. A variable that a tracked header declares
- *                        extern is exempt from every rule, because an external standard gives it.
+ *                        the pointer itself is const. A variable in a GPU's constant memory,
+ *                        __constant__, is constant, since device code cannot write it. A
+ *                        variable that a tracked header declares extern is exempt from every
+ *                        rule, because an external standard gives it.
  *   mutable-static-local a static local in a function that is not constant, unless its line
  *                        ends with a comment starting "process-wide:".
  *   outside-anonymous    a variable or constant at namespace scope in a source file, outside the
@@ -230,7 +232,8 @@ function isConstant(declarator: string): boolean {
         previous = outer;
         outer = outer.replace(/<[^<>]*>/g, '');
     }
-    if (/\bconstexpr\b/.test(outer)) {
+    // device code cannot write a variable in a GPU's constant memory
+    if (/\b(?:constexpr|__constant__)\b/.test(outer)) {
         return true;
     }
     if (outer.includes('*')) {

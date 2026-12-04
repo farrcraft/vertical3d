@@ -15,17 +15,16 @@
 namespace v3d::moya::device::gpu::stages {
 
 /**
- * The item a thread runs: its place in the grid of blocks launched over a region, from the image's
- * upper left. A grid covers its region in whole blocks, so a thread past the region's right or
- * bottom edge has no item, and gives false.
+ * The item a thread runs: its place in the grid launched over a region, from the image's upper
+ * left. A grid on HIP covers its region in whole blocks, so a thread past the region's right or
+ * bottom edge has no item, and gives false. An OptiX launch is the region's own size.
  **/
 __device__ inline bool item(const Region & region, kernel::Item & out) {
-    const unsigned int x = (blockIdx.x * blockDim.x) + threadIdx.x;
-    const unsigned int y = (blockIdx.y * blockDim.y) + threadIdx.y;
-    if (x >= region.width || y >= region.height) {
+    const uint2 at = launched();
+    if (at.x >= region.width || at.y >= region.height) {
         return false;
     }
-    out = kernel::Item { .x = region.left + x, .y = region.top + y };
+    out = kernel::Item { .x = region.left + at.x, .y = region.top + at.y };
     return true;
 }
 

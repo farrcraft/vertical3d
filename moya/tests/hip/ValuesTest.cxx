@@ -10,6 +10,7 @@
 #include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
+#include <moya/tests/Values.h>
 
 #include <algorithm>
 #include <cmath>
@@ -26,12 +27,16 @@
 #include <glm/vec3.hpp>
 
 #include "Hip.h"
-#include "Values.h"
 
 namespace v3d::moya::tracing::hip {
 namespace {
 
 namespace light = v3d::moya::kernel::light;
+
+using values::Inputs;
+using values::Values;
+using values::ValuesParams;
+using values::valuesOf;
 
 constexpr std::size_t kCases = 1024;
 

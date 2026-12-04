@@ -9,6 +9,7 @@
 
 #include <moya/libmoya/kernel/Array.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/Constants.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/Float.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Albedos.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/AtSurface.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>  // IWYU pragma: keep
