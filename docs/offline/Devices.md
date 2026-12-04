@@ -470,8 +470,10 @@ library, and a CUDA device never opens there.
   traced rays through them. `bruteForce()` traces the triangles a `geometry::World` placed in the
   GPU's memory, and the work runs the same through it.
 - **A pass of the integrator runs the GPU layer's schedule** through OptiX's structures, as
-  [the GPU layer](#the-gpu-layer) says, each stage a program of the device's module. A pass given
-  the brute-force traversal throws `std::logic_error`, as the HIP device's does.
+  [the GPU layer](#the-gpu-layer) says, each stage a program of the device's module. It records
+  into the film's channels and its deep samples, lists the pixels still sampling, and sorts by
+  material as the HIP device does, since the layer does all three. A pass given the brute-force
+  traversal throws `std::logic_error`, as the HIP device's does.
 - **`building()` sets what the next traversal is built for**: fast tracing, which compacts each
   structure, or fast updating, which lets a mesh whose points alone moved be refit. It is fast
   tracing until set. The library builds under the launch lock, so a build and a launch never

@@ -183,7 +183,7 @@ listed as a number with no record, as the ADR index requires.
 | [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | compiled; cases need a GPU |
 | [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | compiled; cases need a GPU |
 | [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | compiled; cases need a GPU |
-| [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | open |
+| [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | compiled; cases need a GPU |
 | [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | open |
 | [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | open |
 | [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
@@ -768,6 +768,18 @@ of a stage, as `HipWork` does. [Devices.md](../offline/Devices.md#the-cuda-devic
 
 **Tests:** the compositing reference renders are within the tolerance of the CPU's. A picture is
 the same with and without the sort.
+
+**Compiled, on 2026-12-04; its cases wait for a GPU.** Step 6 left the records, the list of pixels
+still sampling and the sort to the GPU layer, and step 11 compiled every stage that records into
+the device's module. The library needed no change.
+[Devices.md](../offline/Devices.md#the-cuda-device) says so.
+
+* **The record cases are shared**, in `moya/tests/GpuRecords.h`, and the CUDA suite declares them
+  with the compositing scenes held to their committed renders. A record is the same on every
+  run, a trail holds the CPU's events, and an adaptive render stops the same pixels on every run.
+* **The sort case moved in step 11**, with the pass cases, since the sort runs in every pass.
+* **Here, the CUDA suite builds and skips** with the driver's reason. The HIP suite's record cases
+  pass on the RX 6600 with the shared bodies. The CUDA suite's have not run on an NVIDIA GPU.
 
 ### Step 13 — The session, and choosing the GPU
 
