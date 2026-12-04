@@ -608,11 +608,11 @@ committed.
 `moya_bench` times moya's hierarchies over fixed scenes, as
 [Traversal.md](../offline/Traversal.md#speed) describes. The suite runs one short pass of it,
 `--quick` at SSE4.2, in every build and checks that each scene and each room are timed, so it
-keeps working. The HIP suite runs the same pass where a GPU is present, and checks the GPU's
-tables, which a build with the HIP back end prints after the CPU's. It holds the rays a sample the
+keeps working. Each GPU suite runs the same pass where its GPU is present, and checks that GPU's
+tables, which a build with a GPU back end prints after the CPU's. It holds the rays a sample the
 GPU counts to the CPU's, since a sample makes the same choices on both. The textured room is
 the exception, since a path that misses a page of texture traces again. The benchmark's numbers mean
-something only in a Release build, `x64-Release` or one with the HIP back end. Compare a change
+something only in a Release build, `x64-Release` or one with a GPU back end. Compare a change
 against `moya/bench/Baseline.md` on the machine it names, and write that file again from a fresh
 run when a change moves the numbers on purpose.
 

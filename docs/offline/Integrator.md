@@ -529,7 +529,7 @@ and over scenes of fog, subsurface and hair, as [Traversal.md](Traversal.md#spee
 also times a session over a painted room, the lit room with a material on its walls. It gives each
 build's `lastBuild()` from nothing and after a camera move, an instance move, a material change and
 a light change, and the time from each edit to its first picture. A camera move that makes
-anything again but the film's sampling fails the run. Built with the HIP back end, it times each
+anything again but the film's sampling fails the run. Built with a GPU back end, it times each
 of those on the GPU too, and the painted room and a mixed room sorted by material and unsorted.
 The mixed room has 64 balls on its floor, each of a material of its own, of seven kinds of
 OpenPBR's lobes.

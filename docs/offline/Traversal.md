@@ -657,7 +657,7 @@ Markdown table. Its numbers mean something only in a Release build:
 ```
 out/build/x64-Release/moya/bench/moya_bench.exe            # every instruction set the processor runs
 out/build/x64-Release/moya/bench/moya_bench.exe --isa avx2 # one
-out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPU's tables alone, with the HIP back end
+out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alone, with a GPU back end
 ```
 
 - **There are five scenes**, each the same on every run:
@@ -709,10 +709,12 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPU's tables alo
     OpenPBR surface walks a subsurface below it.
   - The hair lock is 16384 round cubic b-spline strands hanging from a band, under a distant key
     light from above and a dim dome, seen from the side.
-- **Built with the HIP back end, it times the GPU too**, in tables of its own after the CPU's,
-  each row naming the GPU. `--gpu` prints them alone.
-  - The first traces the same rays through HIP RT. Its build is the host's assembly and HIP RT's
-    build from it, and it has no column of bytes.
+- **Built with a GPU back end, it times the GPU too**, in tables of its own after the CPU's,
+  each row naming the GPU. A build with both back ends times the first GPU of each, CUDA's and
+  then HIP's, and a back end whose GPU does not open says why. `--gpu` prints the GPUs' tables
+  alone.
+  - The first traces the same rays through the back end's traversal, HIP RT or OptiX. Its build
+    is the host's assembly and the back end's structures, and it has no column of bytes.
   - The second times the integrator over the lit, textured, fog and subsurface rooms and the hair
     lock. In place of the shares of every thread's time in traversal and the rest, it gives each
     stage's share of the passes' time. The stages are intersect, a medium, a surface and the
@@ -724,7 +726,7 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPU's tables alo
 - **`--quick` is a short pass**, the scenes 256 times smaller and 1024 rays of each kind traced
   once, and the rooms at 16 by 16 pixels and 4 samples. The textured room's image is then 64
   texels to a side, and the fog's grid 8 voxels. moya's suite runs it in every build so
-  the benchmark does not rot, and the HIP suite runs it where a GPU is present.
+  the benchmark does not rot, and each GPU suite runs it where its GPU is present.
 - **`moya/bench/Baseline.md` holds a run** on one machine, so a later change is measured against
   it on the same machine. Two runs differ by up to a tenth in their rates.
 

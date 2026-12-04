@@ -146,6 +146,7 @@ if(V3D_MOYA_HIP)
 	v3d_add_test(moya_hip
 		"hip/TestMain.cxx"
 		"hip/BenchTest.cxx"
+		"GpuBench.h" "GpuBench.cxx"
 		"hip/ChoosingTest.cxx"
 		"hip/Filtered.h"
 		"hip/Hip.h" "hip/Hip.cxx"
@@ -205,11 +206,14 @@ endif()
 if(V3D_MOYA_CUDA)
 	v3d_add_test(moya_cuda
 		"cuda/TestMain.cxx"
+		"cuda/BenchTest.cxx"
 		"cuda/ChoosingTest.cxx"
 		"cuda/Cuda.h" "cuda/Cuda.cxx"
 		"cuda/Filtered.h"
+		"Benched.h" "Benched.cxx"
 		"Denoising.h" "Denoising.cxx"
 		"cuda/DenoiserTest.cxx"
+		"GpuBench.h" "GpuBench.cxx"
 		"GpuCases.h" "GpuCases.cxx"
 		"GpuChoosing.h" "GpuChoosing.cxx"
 		"GpuLookups.h" "GpuLookups.cxx"
@@ -242,9 +246,10 @@ if(V3D_MOYA_CUDA)
 	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_rib
 		v3dlib_type Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
-	# the cases that choose the device run moya.exe, which loads the CUDA library beside itself
-	add_dependencies(v3dtest_moya_cuda moya)
-	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>")
+	# the cases that choose the device run moya.exe, which loads the CUDA library beside itself, and
+	# the benchmark's cases run moya_bench, which times the GPU after the CPU
+	add_dependencies(v3dtest_moya_cuda moya moya_bench)
+	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>" V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
 	# host work runs on the CPU device, which loads its libraries from beside the executable
 	v3d_moya_cpu_libraries(v3dtest_moya_cuda)
 	set_tests_properties(moya_cuda PROPERTIES SKIP_RETURN_CODE 77)

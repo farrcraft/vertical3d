@@ -147,7 +147,8 @@ threads do not meet.
     CPU is timed over has a row on the GPU. A counted render's rays a sample are within a
     hundredth of the CPU's, but for the textured room's, which are more, since a path that missed
     a page traces its rays again. The painted room's edits and the mixed room, sorted and
-    unsorted, are timed on the GPU.
+    unsorted, are timed on the GPU. The bodies are in `moya/tests/GpuBench.h`, which every GPU
+    suite runs.
 - **The `moya_cuda` suite runs kernel code on an NVIDIA GPU** through the CUDA device, and is
   built only with `V3D_MOYA_CUDA` on. The CUDA library and the device's module are copied beside
   it. Its `main` opens a CUDA device before any case runs. Where none opens, because CUDA's driver
@@ -175,6 +176,8 @@ threads do not meet.
     OIDN's CUDA device.
   - **The choosing cases** are the HIP suite's, from `moya/tests/GpuChoosing.h`, with `--gpu
     cuda`.
+  - **The bench cases** are the HIP suite's, from `moya/tests/GpuBench.h`, reading the rows of
+    the CUDA device in `moya_bench`'s short pass.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

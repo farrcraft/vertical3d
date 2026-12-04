@@ -16,10 +16,11 @@
  * lookups and in the hair model. A fifth times a render session over the painted room. It times the
  * build of each structure from nothing, and after a camera move, an instance move, a material
  * change and a light change. It gives what each build rebuilt and the time from the edit to its
- * first picture. A camera move that rebuilds anything but the film fails the run. Built with the
- * HIP back end, it times the GPU over the same scenes in tables of its own. The GPU's table of the
- * integrator gives the shares of the time in each of its stages. A last table times the painted
- * room and a room of many materials, their paths shaded unsorted and then sorted by material.
+ * first picture. A camera move that rebuilds anything but the film fails the run. Built with a
+ * GPU back end, it times the first GPU of each back end over the same scenes, in tables of its
+ * own. The GPU's table of the integrator gives the shares of the time in each of its stages. A
+ * last table times the painted room and a room of many materials, their paths shaded unsorted and
+ * then sorted by material.
  */
 
 #include <api/log/Logger.h>
@@ -37,6 +38,10 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuLibrary.h>
 #include <moya/libmoya/device/Device.h>
+#ifdef V3D_MOYA_BENCH_CUDA
+#include <moya/libmoya/device/gpu/CudaDevice.h>
+#endif
+#include <moya/libmoya/device/gpu/GpuDevice.h>
 #ifdef V3D_MOYA_BENCH_HIP
 #include <moya/libmoya/device/gpu/HipDevice.h>
 #endif
@@ -101,6 +106,9 @@ namespace {
 
 namespace cpu = v3d::moya::device::cpu;
 
+/** A GPU, or why it does not open. **/
+using Opened = std::expected<boost::shared_ptr<device::gpu::GpuDevice>, v3d::type::Failure>;
+
 /** The seed the incoherent rays are drawn from. **/
 constexpr std::uint32_t kRaySeed = 7;
 
@@ -142,13 +150,11 @@ constexpr unsigned int kExtended = 0x80000000U;
 constexpr unsigned int kBrand = 0x80000002U;
 constexpr unsigned int kBrandLeaves = 3;
 
-#ifdef V3D_MOYA_BENCH_HIP
 /**
  * The stages of a pass on the GPU that the GPU's table of the integrator gives a column each, by
  * the names the device counts them by. A last column sums every other stage.
  **/
 constexpr std::array<std::string_view, 4> kStageColumns { "intersect", "shade_medium", "shade_surface", "shadow" };
-#endif
 
 /** The processor's name, as it gives it, or "an unnamed processor" where it gives none. **/
 std::string processor() {
@@ -476,7 +482,6 @@ void interactive(device::Device & device, const std::string & label, const std::
     }
 }
 
-#ifdef V3D_MOYA_BENCH_HIP
 /** Each column's share of a counted render's time on the GPU, in percent. **/
 std::array<double, kStageColumns.size() + 1U> stagesOf(const integrate::Profile & counted) {
     std::array<double, kStageColumns.size() + 1U> out {};
@@ -490,10 +495,10 @@ std::array<double, kStageColumns.size() + 1U> stagesOf(const integrate::Profile 
 /**
  * Times the GPU's traversal over each fixed scene, and prints a row of the GPU's first table for
  * each. It gives the milliseconds to gather the scene and to build its hierarchies, those the host
- * assembles and HIP RT's from them, and the rates of coherent and incoherent rays.
+ * assembles and the back end's from them, and the rates of coherent and incoherent rays.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the repeats
-void traced(device::gpu::HipDevice & gpu, float scale, std::uint32_t side, std::uint32_t repeats) {
+void traced(device::gpu::GpuDevice & gpu, float scale, std::uint32_t side, std::uint32_t repeats) {
     for (const Fixed & scene : scenes(scale)) {
         geometry::Prototypes prototypes;
         const double gathered = seconds([&]() {
@@ -519,7 +524,7 @@ void traced(device::gpu::HipDevice & gpu, float scale, std::uint32_t side, std::
  * intersect, shade a medium, shade a surface and trace shadow rays, and in every other stage.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the samples per pixel
-void integrated(device::gpu::HipDevice & gpu, const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples,
+void integrated(device::gpu::GpuDevice & gpu, const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples,
     std::uint32_t repeats) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const std::size_t primitives = primitivesOf(geometry::gather(scene, logger));
@@ -539,7 +544,7 @@ void integrated(device::gpu::HipDevice & gpu, const std::string & name, const sc
  * materials than the device sorts runs unsorted both times.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the side, then the samples per pixel
-void sorting(device::gpu::HipDevice & gpu, const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples,
+void sorting(device::gpu::GpuDevice & gpu, const std::string & name, const scene::Scene & scene, std::uint32_t side, std::uint32_t samples,
     std::uint32_t repeats) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const double taken = static_cast<double>(side) * side * samples;
@@ -559,25 +564,33 @@ void sorting(device::gpu::HipDevice & gpu, const std::string & name, const scene
     std::cout << "| " << name << " | " << gpu.name() << " | " << fixed(taken / unsorted / kMillion, 3) << " | " << fixed(taken / sorted / kMillion, 3)
               << " | " << fixed(100.0 * unsorted / sorted, 1) << " |\n";
 }
-#endif
 
 /**
- * Prints the GPU's tables, in a build with the HIP back end: each of the CPU's tables over the
- * same scenes, then the painted room and a room of many materials shaded unsorted and sorted. The
- * GPU's table of the integrator gives the shares of the time in its stages where the CPU's gives
- * them in traversal and the rest, and its first table has no column of bytes. A build without the
- * back end, or a machine where no HIP device opens, says that it times no GPU, and why.
+ * The first GPU of each back end the build has, CUDA's and then HIP's, as Devices tries them,
+ * each with the back end's name.
+ **/
+std::vector<std::pair<std::string, Opened>> backends(device::CpuDevice & host) {
+    std::vector<std::pair<std::string, Opened>> out;
+    const auto widened = [](const auto & device) { return boost::shared_ptr<device::gpu::GpuDevice>(device); };
+#ifdef V3D_MOYA_BENCH_CUDA
+    out.emplace_back("CUDA", device::gpu::CudaDevice::open(host).transform(widened));
+#endif
+#ifdef V3D_MOYA_BENCH_HIP
+    out.emplace_back("HIP", device::gpu::HipDevice::open(host).transform(widened));
+#endif
+    static_cast<void>(host);
+    static_cast<void>(widened);
+    return out;
+}
+
+/**
+ * Prints one GPU's tables: each of the CPU's tables over the same scenes, then the painted room
+ * and a room of many materials shaded unsorted and sorted. The GPU's table of the integrator gives
+ * the shares of the time in its stages where the CPU's gives them in traversal and the rest, and
+ * its first table has no column of bytes.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the sides, the samples, then the repeats
-void gpu(float scale, std::uint32_t side, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
-#ifdef V3D_MOYA_BENCH_HIP
-    device::CpuDevice host;
-    const std::expected<boost::shared_ptr<device::gpu::HipDevice>, v3d::type::Failure> opened = device::gpu::HipDevice::open(host);
-    if (!opened) {
-        std::cout << "\nNo GPU is timed: " << opened.error().describe() << "\n";
-        return;
-    }
-    device::gpu::HipDevice & on = **opened;
+void timed(device::gpu::GpuDevice & on, float scale, std::uint32_t side, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
     std::cout << "\nmoya_bench on " << on.name() << ", at a scale of " << scale << ", " << (side * side) << " rays of each kind, the fastest of "
               << repeats << ".\n\n";
     std::cout << "| gpu scene | gpu | primitives | gather ms | build ms | coherent Mrays/s | hit % | incoherent Mrays/s | hit % |\n";
@@ -604,14 +617,26 @@ void gpu(float scale, std::uint32_t side, std::uint32_t pixels, std::uint32_t sa
     std::cout << "|---|---|---:|---:|---:|\n";
     sorting(on, "painted room", *paintedRoom(scale, pixels, samples), pixels, samples, repeats);
     sorting(on, "mixed room", *mixedRoom(scale, pixels, samples), pixels, samples, repeats);
-#else
-    static_cast<void>(scale);
-    static_cast<void>(side);
-    static_cast<void>(pixels);
-    static_cast<void>(samples);
-    static_cast<void>(repeats);
-    std::cout << "\nThis build has no HIP back end, so no GPU is timed.\n";
-#endif
+}
+
+/**
+ * Prints the tables of the first GPU of each back end the build has. A back end whose GPU does not
+ * open says that it times no GPU, and why, and so does a build with no GPU back end.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the sides, the samples, then the repeats
+void gpu(float scale, std::uint32_t side, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
+    device::CpuDevice host;
+    const std::vector<std::pair<std::string, Opened>> each = backends(host);
+    if (each.empty()) {
+        std::cout << "\nThis build has no GPU back end, so no GPU is timed.\n";
+    }
+    for (const auto & [name, opened] : each) {
+        if (!opened) {
+            std::cout << "\nNo " << name << " GPU is timed: " << opened.error().describe() << "\n";
+            continue;
+        }
+        timed(**opened, scale, side, pixels, samples, repeats);
+    }
 }
 
 int run(int argc, char * argv[]) {
@@ -619,7 +644,7 @@ int run(int argc, char * argv[]) {
     described.add_options()("help", "produce help message")(
         "quick", "a short pass: the scenes 256 times smaller, 1024 rays of each kind, each traced once")(
         "isa", boost::program_options::value<std::string>(), "time one instruction set only, by the name the table gives it")(
-        "gpu", "time the GPU's tables alone, in a build with the HIP back end");
+        "gpu", "time the GPUs' tables alone, in a build with a GPU back end");
     boost::program_options::variables_map options;
     boost::program_options::store(boost::program_options::parse_command_line(argc, argv, described), options);
     boost::program_options::notify(options);

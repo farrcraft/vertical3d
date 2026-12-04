@@ -188,7 +188,7 @@ listed as a number with no record, as the ADR index requires.
 | [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | compiled; cases need a GPU |
 | [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | cases in place; need a GPU |
 | [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | done here; first run on a pull request |
-| [17](#step-17--speed) | Speed | `moya/bench` | — | open |
+| [17](#step-17--speed) | Speed | `moya/bench` | — | compiled; figures need a GPU |
 | [18](#step-18--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -919,6 +919,24 @@ say so.
 * **The time from an edit to a picture** is measured on the CUDA device.
 
 **Tests:** the CUDA suite runs the bench's short pass, as `hip/BenchTest.cxx` does.
+
+**Compiled, on 2026-12-04; its cases and figures wait for a GPU.**
+[Traversal.md](../offline/Traversal.md#speed) and
+[RunningAndTesting.md](../offline/RunningAndTesting.md) say so.
+
+* **`moya_bench` times the first GPU of each back end the build has**, CUDA's and then HIP's, as
+  `Devices` tries them. Its GPU tables take a `GpuDevice`, so one set of tables serves both, each
+  row naming the device. A back end whose GPU does not open prints "No CUDA GPU is timed" or "No
+  HIP GPU is timed" with the reason, and a build with neither says it has no GPU back end.
+* **The time from an edit to a picture** is the GPU's interactive table, which the CUDA device
+  now prints as the HIP device does. A session on it builds OptiX's structures for updating.
+* **The bench cases are shared**, in `moya/tests/GpuBench.h`, and the CUDA suite declares them
+  with `CUDA` as the HIP suite does with `HIP`. Each reads only its own back end's rows, and
+  checks that its own back end's GPU was timed.
+* **Here, the CUDA suite builds and skips** with the driver's reason, and `moya_bench --gpu` in
+  the CUDA tree prints that no CUDA GPU is timed and why. The HIP suite's bench cases pass on the
+  RX 6600 with the shared bodies. `Baseline.md` has no CUDA figures, since they need an NVIDIA
+  GPU, and neither have the CUDA suite's bench cases run.
 
 ### Step 18 — The documents
 

@@ -15,7 +15,12 @@ v3d_moya_cpu_libraries(moya_bench)
 # executable, as moya does.
 v3d_moya_materialx_libraries(moya_bench)
 
-# Built with the HIP back end, it times the GPU too, over the same scenes.
+# Built with a GPU back end, it times the GPU too, over the same scenes, through the back end's
+# library beside it. A build with both times the first GPU of each.
+if(V3D_MOYA_CUDA)
+	target_compile_definitions(moya_bench PRIVATE V3D_MOYA_BENCH_CUDA)
+	v3d_moya_cuda_libraries(moya_bench)
+endif()
 if(V3D_MOYA_HIP)
 	target_compile_definitions(moya_bench PRIVATE V3D_MOYA_BENCH_HIP)
 	v3d_moya_hip_libraries(moya_bench)
