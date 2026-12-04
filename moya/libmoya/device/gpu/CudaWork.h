@@ -17,9 +17,9 @@ namespace v3d::moya::device::gpu {
 class CudaDevice;
 
 /**
- * The CUDA device's work. The hit view and traced rays run the device's programs over the
- * brute-force traversal. A pass of the integrator runs only through OptiX's traversal, which the
- * device does not build, so the work runs no pass.
+ * The CUDA device's work. The hit view and traced rays run the device's programs over whichever
+ * traversal they are given, OptiX's or the brute-force one. The stages of a pass do not yet run
+ * through OptiX's traversal, so the work runs no pass.
  **/
 class CudaWork final : public GpuWork {
  public:
@@ -30,7 +30,7 @@ class CudaWork final : public GpuWork {
     void trace(glm::uvec2 size, const RayInputs & inputs, const Traversal & traversal) override;
 
  protected:
-    /** @throws std::logic_error always, since the stages trace only through OptiX's traversal **/
+    /** @throws std::logic_error always, since the stages do not run through OptiX's traversal **/
     void tracing(const Traversal & traversal) override;
 
     /** @throws std::logic_error always, since no pass takes a traversal to run its stages over **/

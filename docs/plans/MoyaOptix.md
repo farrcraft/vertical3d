@@ -180,7 +180,7 @@ listed as a number with no record, as the ADR index requires.
 | [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | done |
 | [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | done |
 | [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | compiled; cases need a GPU |
-| [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | open |
+| [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | compiled; cases need a GPU |
 | [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | open |
 | [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | open |
 | [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | open |
@@ -676,6 +676,32 @@ and OptiX from the driver, and links neither.
 
 **Tests:** the traversal cases checked against `BruteForce` on the CPU, run through OptiX. Moving
 geometry and instances hit where the CPU's do at several times.
+
+**Compiled, on 2026-12-03; its cases wait for a GPU.** `CudaDevice::traversal()` builds OptiX's
+structures, as [Traversal.md](../offline/Traversal.md#optixs-traversal) says, and the work runs the
+hit view and traced rays through them.
+
+* **The layout is computed on the host, in `gpu::CudaLayouts`**, with no CUDA type: the
+  keys, the boxes, the SRT keys, the scenes for each depth, the placings, and what is kept or
+  refit. The CUDA library's `cuda::Gpu::build()` turns it into OptiX's structures. The layout is
+  therefore tested on the CPU, in moya's suite.
+* **A traversal lists its filters**, `cuda::Traversal<F...>`, since OptiX's programs make no
+  indirect calls, and a module's any-hit and intersection programs are defined once, by
+  `MOYA_CUDA_TRACING`. The table's version is 2.
+* **`CudaDevice::building()` chooses fast tracing or fast updating**, and is fast tracing until
+  step 13 sets it from the session. Only fast updating refits a mesh.
+* **`transformAt()` is `compose(keyAt())`**, so an SRT key is moya's own key at its time. The
+  CPU's results are the same bytes.
+* **The HIP suite's tracing cases are shared**, in `moya/tests/GpuTracing.h`, and both suites
+  declare them over their own device, filter program and counts. The CUDA suite allows 80 of
+  8000 rays of the moving case to disagree, since OptiX interpolates a rotation linearly between
+  keys. It adds a case that refits a mesh while building for updates.
+* **Here, the CUDA suite builds and skips** with the driver's reason, and the module of programs
+  compiles with every warning an error. moya's suite runs the seven layout cases. The HIP suite
+  passes on the RX 6600 with the shared bodies. The CUDA suite's tracing cases have not run on an
+  NVIDIA GPU.
+* **The verify tree builds the layout and its cases**, but no CUDA library. clang-tidy was run by
+  hand over the library and the CUDA suite from `out/build/cuda`, and is clean.
 
 ### Step 10 — Textures on the device
 

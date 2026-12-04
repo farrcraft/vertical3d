@@ -9,6 +9,9 @@
 #include <optix_types.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/cuda/Gpu.h>
+#include <moya/libmoya/device/cuda/Structures.h>
+#include <moya/libmoya/device/cuda/StructuresInput.h>
 #include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/device/gpu/Gpu.h>
 #include <moya/libmoya/device/gpu/Region.h>
@@ -32,8 +35,10 @@ namespace v3d::moya::device::cuda::internal {
  * entry's ray generation program over the region, as one OptiX launch of the region's size, and
  * waits for it to end. Launches take a lock, since each copies its region to the one launch
  * variable on the GPU, and makes the entry's pipeline the first time.
+ *
+ * OptiX's acceleration structures are built as DriverStructures says.
  **/
-class DriverGpu final : public gpu::Gpu {
+class DriverGpu final : public cuda::Gpu {
  public:
     /** The longest name of a GPU read from the driver. **/
     static constexpr int kName = 256;
@@ -60,6 +65,7 @@ class DriverGpu final : public gpu::Gpu {
     void unload(gpu::Code * code) noexcept override;
     const gpu::Code & kernels() const override;
     [[nodiscard]] std::expected<void, v3d::type::Failure> launch(const gpu::Code & code, const char * kernel, const void * params, gpu::Region region) override;
+    [[nodiscard]] std::expected<Structures *, v3d::type::Failure> build(const StructuresInput & input, Structures * earlier) override;
 
  private:
     /** The GPU of a driver, with its primary context taken. **/

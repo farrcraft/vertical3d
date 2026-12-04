@@ -11,6 +11,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/cuda/internal/Driver.h>
 
+#include <array>
 #include <expected>
 #include <map>
 #include <memory>
@@ -26,8 +27,12 @@ namespace v3d::moya::device::cuda::internal {
  *
  * A program is run by its entry's name, as a HIP kernel is: the entry moya_resolve runs the
  * program __raygen__moya_resolve. Each entry has a pipeline of its own, made the first time it
- * runs and kept with the module. A pipeline holds the entry's program, a miss program and a hit
- * group that do nothing, and its table of records on the GPU.
+ * runs and kept with the module. A pipeline holds the entry's program, a miss program that does
+ * nothing, two hit groups, and its table of records on the GPU.
+ *
+ * A mesh's hits run the first hit group, whose any-hit program is the module's kAnyHit, and boxes
+ * the second, whose intersection program is its kIntersection. A module that traces defines both,
+ * and one that defines neither traces nothing, so its hit groups run nothing.
  *
  * The driver compiles the module for the GPU present when it is loaded. Every call is made with
  * the GPU's context current, and the module is deleted with it current too.
@@ -37,13 +42,20 @@ class Programs final {
     /** The name of the variable every program reads its launch from. **/
     static constexpr const char * kLaunch = "moya_launch";
 
+    /** The any-hit program a mesh's hits run in a module that traces. **/
+    static constexpr const char * kAnyHit = "__anyhit__moya";
+
+    /** The intersection program a box runs in a module that traces. **/
+    static constexpr const char * kIntersection = "__intersection__moya";
+
+    /** How many values a ray's payload holds: the address of what a traced ray asks. **/
+    static constexpr int kPayload = 2;
+
     /** A pipeline of one entry, and the table of records it launches with. **/
     struct Entry {
         OptixProgramGroup program { nullptr };
-        OptixProgramGroup miss { nullptr };
-        OptixProgramGroup hits { nullptr };
         OptixPipeline pipeline { nullptr };
-        /** The entry's, the miss program's and the hit group's records, one after another. **/
+        /** The entry's, the miss program's and both hit groups' records, one after another. **/
         CUdeviceptr records { 0 };
         OptixShaderBindingTable table {};
     };
@@ -80,6 +92,13 @@ class Programs final {
  private:
     Programs(const Driver & driver, OptixDeviceContext context, OptixModule module, boost::filesystem::path file);
 
+    /**
+     * Makes the miss program and the hit groups every pipeline of the module shares: with the
+     * module's any-hit and intersection programs when it defines them, and of no programs when it
+     * defines neither.
+     **/
+    std::expected<void, v3d::type::Failure> shared();
+
     /** Makes the pipeline of an entry. **/
     std::expected<Entry, v3d::type::Failure> made(const std::string & name);
 
@@ -90,6 +109,9 @@ class Programs final {
     OptixDeviceContext context_;
     OptixModule module_;
     boost::filesystem::path file_;
+
+    /** The miss program, then a mesh's hit group, then the boxes' hit group. **/
+    std::array<OptixProgramGroup, 3> shared_ {};
     std::map<std::string, Entry> entries_;
 };
 

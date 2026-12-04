@@ -13,6 +13,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/cuda/Launch.h>
 #include <moya/libmoya/device/cuda/internal/Driver.h>
+#include <moya/libmoya/kernel/geometry/Hit.h>
 
 #include <algorithm>
 #include <array>
@@ -35,11 +36,17 @@ namespace {
 /** The most of OptiX's compiler's log a failure gives. **/
 constexpr std::size_t kLog = 4096;
 
-/** How deep a pipeline's traversable graphs are: a geometry alone, which no instance holds. **/
-constexpr unsigned int kGraphDepth = 1;
+/**
+ * How deep a pipeline's traversable graphs are: a structure of instances at each depth of a chain,
+ * each instance with a motion transform, and the geometry it places.
+ **/
+constexpr unsigned int kGraphDepth = (2U * kernel::geometry::kInstanceDepth) + 1U;
 
-/** The groups of a pipeline: the entry's program, the miss program and the hit group. **/
-constexpr unsigned int kGroups = 3;
+/** The groups of a pipeline: the entry's program, the miss program and both hit groups. **/
+constexpr unsigned int kGroups = 4;
+
+/** The groups every pipeline of a module shares: the miss program and both hit groups. **/
+constexpr unsigned int kShared = kGroups - 1U;
 
 /** A failure from an OptiX call that compiles, with what its log holds. **/
 std::unexpected<v3d::type::Failure> compileFailed(const std::string & doing, OptixResult result, const std::array<char, kLog> & log, std::size_t written) {
@@ -59,14 +66,16 @@ std::unexpected<v3d::type::Failure> optixFailed(const std::string & doing, Optix
 
 OptixPipelineCompileOptions Programs::pipelineOptions() {
     OptixPipelineCompileOptions out {};
-    out.usesMotionBlur = 0;
+    out.usesMotionBlur = 1;
     out.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_ANY;
-    out.numPayloadValues = 0;
-    // a triangle's hit gives its two barycentric coordinates as attributes
+    out.numPayloadValues = kPayload;
+    // a triangle's hit gives its two barycentric coordinates as attributes, and a box's its uv
     out.numAttributeValues = 2;
     out.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
     out.pipelineLaunchParamsVariableName = kLaunch;
     out.pipelineLaunchParamsSizeInBytes = sizeof(Launch);
+    // OptiX's flag for triangles is the sign bit of its enumeration
+    out.usesPrimitiveTypeFlags = static_cast<unsigned int>(OPTIX_PRIMITIVE_TYPE_FLAGS_TRIANGLE) | static_cast<unsigned int>(OPTIX_PRIMITIVE_TYPE_FLAGS_CUSTOM);
     return out;
 }
 
@@ -89,7 +98,11 @@ std::expected<std::unique_ptr<Programs>, v3d::type::Failure> Programs::load(cons
         result != OPTIX_SUCCESS) {
         return compileFailed(file.string() + " is not loaded", result, log, written);
     }
-    return std::unique_ptr<Programs>(new Programs(driver, context, module, file));
+    std::unique_ptr<Programs> out(new Programs(driver, context, module, file));
+    if (const std::expected<void, v3d::type::Failure> made = out->shared(); !made) {
+        return std::unexpected(made.error());
+    }
+    return out;
 }
 
 Programs::Programs(const Driver & driver, OptixDeviceContext context, OptixModule module, boost::filesystem::path file) :
@@ -100,8 +113,54 @@ Programs::~Programs() {
     for (auto & [name, entry] : entries_) {
         release(entry);
     }
-    // nothing can be done about a module OptiX will not destroy
+    // nothing can be done about groups or a module OptiX will not destroy
+    for (OptixProgramGroup group : shared_) {
+        if (group != nullptr) {
+            static_cast<void>(optixProgramGroupDestroy(group));
+        }
+    }
     static_cast<void>(optixModuleDestroy(module_));
+}
+
+std::expected<void, v3d::type::Failure> Programs::shared() {
+    const OptixProgramGroupOptions options {};
+    std::array<char, kLog> log {};
+    // a group of one description, which fails when the module lacks the program it names
+    const auto group = [&](const OptixProgramGroupDesc & description, OptixProgramGroup & out) {
+        std::size_t written = log.size();
+        return optixProgramGroupCreate(context_, &description, 1, &options, log.data(), &written, &out);
+    };
+    OptixProgramGroupDesc miss {};
+    miss.kind = OPTIX_PROGRAM_GROUP_KIND_MISS;
+    if (const OptixResult result = group(miss, shared_[0]); result != OPTIX_SUCCESS) {
+        return optixFailed("making the miss program of " + file_.filename().string(), result);
+    }
+    OptixProgramGroupDesc mesh {};
+    mesh.kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+    mesh.hitgroup.moduleAH = module_;
+    mesh.hitgroup.entryFunctionNameAH = kAnyHit;
+    OptixProgramGroupDesc boxes {};
+    boxes.kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+    boxes.hitgroup.moduleIS = module_;
+    boxes.hitgroup.entryFunctionNameIS = kIntersection;
+    const bool anyHit = group(mesh, shared_[1]) == OPTIX_SUCCESS;
+    const bool intersection = group(boxes, shared_[2]) == OPTIX_SUCCESS;
+    if (anyHit != intersection) {
+        return v3d::type::fail(file_.filename().string() + " defines " + (anyHit ? kAnyHit : kIntersection) + " without " +
+            (anyHit ? kIntersection : kAnyHit) + ", and traces with both or neither");
+    }
+    if (anyHit) {
+        return {};
+    }
+    // a module that traces nothing runs no hit program
+    OptixProgramGroupDesc none {};
+    none.kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+    for (std::size_t i = 1; i < kShared; ++i) {
+        if (const OptixResult result = group(none, shared_.at(i)); result != OPTIX_SUCCESS) {
+            return optixFailed("making the hit groups of " + file_.filename().string(), result);
+        }
+    }
+    return {};
 }
 
 const boost::filesystem::path & Programs::file() const {
@@ -121,22 +180,18 @@ std::expected<const Programs::Entry *, v3d::type::Failure> Programs::entry(const
 
 std::expected<Programs::Entry, v3d::type::Failure> Programs::made(const std::string & name) {
     const std::string function = "__raygen__" + name;
-    std::array<OptixProgramGroupDesc, kGroups> descriptions {};
-    descriptions[0].kind = OPTIX_PROGRAM_GROUP_KIND_RAYGEN;
-    descriptions[0].raygen.module = module_;
-    descriptions[0].raygen.entryFunctionName = function.c_str();
-    // a miss program and a hit group of no programs, which a launch's table holds a record of each
-    descriptions[1].kind = OPTIX_PROGRAM_GROUP_KIND_MISS;
-    descriptions[2].kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+    OptixProgramGroupDesc description {};
+    description.kind = OPTIX_PROGRAM_GROUP_KIND_RAYGEN;
+    description.raygen.module = module_;
+    description.raygen.entryFunctionName = function.c_str();
     const OptixProgramGroupOptions options {};
-    std::array<OptixProgramGroup, kGroups> groups {};
     std::array<char, kLog> log {};
     std::size_t written = log.size();
-    if (const OptixResult result = optixProgramGroupCreate(context_, descriptions.data(), kGroups, &options, log.data(), &written, groups.data());
-        result != OPTIX_SUCCESS) {
+    Entry out;
+    if (const OptixResult result = optixProgramGroupCreate(context_, &description, 1, &options, log.data(), &written, &out.program); result != OPTIX_SUCCESS) {
         return compileFailed("finding the program " + function + " in " + file_.filename().string(), result, log, written);
     }
-    Entry out { .program = groups[0], .miss = groups[1], .hits = groups[2] };
+    const std::array<OptixProgramGroup, kGroups> groups { out.program, shared_[0], shared_[1], shared_[2] };
 
     const OptixPipelineCompileOptions compile = pipelineOptions();
     // a program traces through optixTraverse, which calls no other program, so the depth is one
@@ -190,7 +245,7 @@ std::expected<Programs::Entry, v3d::type::Failure> Programs::made(const std::str
     out.table.missRecordCount = 1;
     out.table.hitgroupRecordBase = out.records + (2 * OPTIX_SBT_RECORD_HEADER_SIZE);
     out.table.hitgroupRecordStrideInBytes = OPTIX_SBT_RECORD_HEADER_SIZE;
-    out.table.hitgroupRecordCount = 1;
+    out.table.hitgroupRecordCount = 2;
     return out;
 }
 
@@ -202,10 +257,8 @@ void Programs::release(Entry & entry) noexcept {
     if (entry.pipeline != nullptr) {
         static_cast<void>(optixPipelineDestroy(entry.pipeline));
     }
-    for (OptixProgramGroup group : { entry.program, entry.miss, entry.hits }) {
-        if (group != nullptr) {
-            static_cast<void>(optixProgramGroupDestroy(group));
-        }
+    if (entry.program != nullptr) {
+        static_cast<void>(optixProgramGroupDestroy(entry.program));
     }
     entry = Entry {};
 }

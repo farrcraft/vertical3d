@@ -382,9 +382,9 @@ the CPU as before.
   `compute_75`, the oldest architecture CUDA 13 and OptiX take, and the driver compiles them for
   the GPU present. With `V3D_WARNINGS_AS_ERRORS`, every warning nvcc gives is an error.
 - **The device's programs are `moya/libmoya/device/cuda/Kernels.cxx`**, built by
-  `moya_cuda_programs` into one module. Its programs run the hit view and traced rays by brute
-  force, in programs whose names end in `_brute`, and resolve a film. They also run the GPU
-  layer's list of stages, which trace by brute force too.
+  `moya_cuda_programs` into one module. Its programs run the hit view and traced rays through
+  OptiX's traversal, and by brute force in programs whose names end in `_brute`, and resolve a
+  film. They also run the GPU layer's list of stages, which trace by brute force.
 - **A program is defined by `MOYA_CUDA_PROGRAM(entry)`**, from `device/cuda/Program.h`, which
   names the function `__raygen__` and then the entry's name, since a program's kind is given to
   OptiX by that prefix. A program reads its parameters with `cuda::launched<P>()` and its region
@@ -403,9 +403,11 @@ the CPU as before.
   entry's arguments do. CUDA allows a constant variable no constructor, so `Launch` holds
   the region's parts rather than a `gpu::Region`, whose members have initializers.
 - **A ray is traced by `optixTraverse`**, and its hit is read from the hit object, so the pipeline
-  has no closest-hit or miss program. Any-hit and intersection programs run as
-  [OptiX's traversal](Traversal.md#optixs-traversal) says. No program traces from another, so the
-  pipeline's trace depth is one, and its stack is computed from its programs' own.
+  has no closest-hit program, and its miss program runs nothing. Any-hit and intersection
+  programs run as [OptiX's traversal](Traversal.md#optixs-traversal) says. A pipeline has two
+  hit groups: a mesh's, of the any-hit program, and a custom primitive's, of the intersection
+  program. No program traces from another, so the pipeline's trace depth is one, and its stack
+  is computed from its programs' own.
 - **Kernel code on OptiX uses no shared memory, barriers or warp votes**, which OptiX's programs
   may not use. Atomics are allowed, and are how a stage appends to a list.
 - **Paths are sorted by material as on HIP**, into buckets, on every NVIDIA GPU.
@@ -451,19 +453,25 @@ library, and a CUDA device never opens there.
   `moya_cuda.optixir`, lies beside the library. `name()` gives the GPU's name and architecture,
   such as `CUDA on NVIDIA GeForce RTX 4070, sm_89`.
 - **An entry has a pipeline of its own**, made the first time it is launched and kept with its
-  module. The pipeline holds the entry's ray generation program, a miss program and a hit group
-  that run nothing, and a table of one record for each. Its stack is computed from its programs.
-  A launch of an entry the module does not hold fails with the program's name.
+  module. The pipeline holds the entry's ray generation program, and the miss program and two
+  hit groups its module shares among its entries, with a table of one record for each. Its stack
+  is computed from its programs. A launch of an entry the module does not hold fails with the
+  program's name.
 - **A launch runs in blocks**, as on HIP: 256 by 256 pixels, row by row, each one OptiX launch
   of the block's size, which the host waits for. Its region is copied to the GPU's one launch
   variable before it starts, so launches take a lock and run one at a time. With a stop, a launch
   asks before each block starts. An image with no pixels runs nothing.
 - **Memory is the GPU's**, allocated by the driver, which aligns it to 256 bytes. A copy that
   fails on the GPU throws `std::runtime_error` with the driver's reason.
-- **The CUDA device traces by brute force alone.** `bruteForce()` traces the triangles a
-  `geometry::World` placed in the GPU's memory, and its work runs the hit view and traced rays
-  through it. It builds no traversal of OptiX's: `traversal()` throws `std::logic_error`, and so
-  does a pass of the integrator.
+- **`traversal()` builds OptiX's structures** of the prototypes, as
+  [OptiX's traversal](Traversal.md#optixs-traversal) says, and the work runs the hit view and
+  traced rays through them. `bruteForce()` traces the triangles a `geometry::World` placed in the
+  GPU's memory, and the work runs the same through it. A pass of the integrator throws
+  `std::logic_error`, since the stages do not yet trace through OptiX.
+- **`building()` sets what the next traversal is built for**: fast tracing, which compacts each
+  structure, or fast updating, which lets a mesh whose points alone moved be refit. It is fast
+  tracing until set. The library builds under the launch lock, so a build and a launch never
+  overlap.
 - **It denoises with OIDN's CUDA device**, on the first GPU. Where OIDN has none, the denoiser
   copies the pictures to the host and denoises them on the CPU.
 - **Each executable that opens a CUDA device has the library and its module beside it**.

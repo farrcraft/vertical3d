@@ -48,11 +48,12 @@ MOYA_KERNEL inline glm::mat4 compose(const Key & key) {
 }
 
 /**
- * A transformation at a time, between the two of count keys that bracket it. The translation and
- * the scale are interpolated linearly, and the rotation the shortest way at an even speed.
+ * The key at a time, between the two of count keys that bracket it. The translation and the scale
+ * are interpolated linearly, and the rotation the shortest way at an even speed. The key's time is
+ * the time asked for.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - how many keys, then the time
-MOYA_KERNEL inline glm::mat4 transformAt(const Key * keys, std::uint32_t count, float time) {
+MOYA_KERNEL inline Key keyAt(const Key * keys, std::uint32_t count, float time) {
     const Between at = between(
         [&](std::uint32_t sample) {
             return keys[sample].time;
@@ -60,14 +61,23 @@ MOYA_KERNEL inline glm::mat4 transformAt(const Key * keys, std::uint32_t count, 
         count, time);
     const Key & from = keys[at.at];
     if (at.along == 0.0F) {
-        return compose(from);
+        Key out = from;
+        out.time = time;
+        return out;
     }
     const Key & to = keys[at.at + 1U];
     Key mixed;
+    mixed.time = time;
     mixed.translation = from.translation + ((to.translation - from.translation) * at.along);
     mixed.rotation = glm::slerp(from.rotation, to.rotation, at.along);
     mixed.scale = from.scale + ((to.scale - from.scale) * at.along);
-    return compose(mixed);
+    return mixed;
+}
+
+/** A transformation at a time, from the key keyAt() gives there. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - how many keys, then the time
+MOYA_KERNEL inline glm::mat4 transformAt(const Key * keys, std::uint32_t count, float time) {
+    return compose(keyAt(keys, count, time));
 }
 
 /** A geometry's value at a time, interpolated linearly between the samples that bracket it. **/

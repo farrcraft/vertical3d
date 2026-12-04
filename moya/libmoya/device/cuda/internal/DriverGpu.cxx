@@ -13,8 +13,11 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/cuda/Launch.h>
+#include <moya/libmoya/device/cuda/Structures.h>
+#include <moya/libmoya/device/cuda/StructuresInput.h>
 #include <moya/libmoya/device/cuda/internal/Current.h>
 #include <moya/libmoya/device/cuda/internal/Driver.h>
+#include <moya/libmoya/device/cuda/internal/DriverStructures.h>
 #include <moya/libmoya/device/cuda/internal/Programs.h>
 #include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/device/gpu/Gpu.h>
@@ -276,6 +279,16 @@ std::expected<void, v3d::type::Failure> DriverGpu::launch(const gpu::Code & code
         return driver_.failed(std::string("running ") + kernel, result);
     }
     return {};
+}
+
+std::expected<Structures *, v3d::type::Failure> DriverGpu::build(const StructuresInput & input, Structures * earlier) {
+    const Current current(driver_, context_);
+    if (const std::expected<void, v3d::type::Failure> made = current.made(); !made) {
+        return std::unexpected(made.error());
+    }
+    // the GPU's launch lock keeps a build from refitting a mesh a launch is tracing
+    const std::lock_guard lock(launching_);
+    return DriverStructures::build(driver_, context_, optix_, input, dynamic_cast<DriverStructures *>(earlier));
 }
 
 boost::filesystem::path DriverGpu::self() {

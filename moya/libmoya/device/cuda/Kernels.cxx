@@ -4,11 +4,14 @@
  */
 
 // The CUDA device's programs, compiled by nvcc to OptiX-IR and never by the host's compiler. Each
-// is a ray generation program that runs one kernel function for each item of its launch's region.
-// The hit view and traced rays trace by brute force, in programs whose names end in _brute. The
-// stages of a pass are the GPU layer's list, and trace by brute force too.
+// ray generation program runs one kernel function for each item of its launch's region. The hit
+// view and traced rays trace through OptiX, and by brute force in programs whose names end in
+// _brute. The stages of a pass are the GPU layer's list, and trace by brute force. The any-hit and
+// intersection programs serve every ray traced through OptiX.
 
 #include <moya/libmoya/device/cuda/Program.h>
+#include <moya/libmoya/device/cuda/Tracing.h>
+#include <moya/libmoya/device/cuda/Traversal.h>
 #include <moya/libmoya/device/gpu/stages/Entry.h>
 #include <moya/libmoya/device/gpu/stages/Params.h>
 #include <moya/libmoya/device/gpu/stages/Staging.h>
@@ -29,6 +32,16 @@ using Staged = gpu::stages::Params<Brute>;
 
 };  // namespace v3d::moya::device::cuda
 
+MOYA_CUDA_TRACING(v3d::moya::device::cuda::DeviceTraversal)
+
+/** The hit view of each pixel. **/
+MOYA_CUDA_PROGRAM(moya_hits) {
+    v3d::moya::kernel::Item at;
+    if (v3d::moya::device::gpu::stages::item(v3d::moya::device::cuda::region(), at)) {
+        v3d::moya::kernel::view::hits(v3d::moya::device::cuda::launched<v3d::moya::kernel::view::HitView<v3d::moya::device::cuda::DeviceTraversal>>(), at);
+    }
+}
+
 /** The hit view of each pixel, by brute force. **/
 MOYA_CUDA_PROGRAM(moya_hits_brute) {
     v3d::moya::kernel::Item at;
@@ -42,6 +55,15 @@ MOYA_CUDA_PROGRAM(moya_resolve) {
     v3d::moya::kernel::Item at;
     if (v3d::moya::device::gpu::stages::item(v3d::moya::device::cuda::region(), at)) {
         v3d::moya::kernel::film::resolve(v3d::moya::device::cuda::launched<v3d::moya::kernel::film::Resolving>(), at);
+    }
+}
+
+/** Each ray of a list, traced to its nearest hit. **/
+MOYA_CUDA_PROGRAM(moya_trace) {
+    v3d::moya::kernel::Item at;
+    if (v3d::moya::device::gpu::stages::item(v3d::moya::device::cuda::region(), at)) {
+        v3d::moya::kernel::geometry::traceRays(
+            v3d::moya::device::cuda::launched<v3d::moya::kernel::geometry::TraceRays<v3d::moya::device::cuda::DeviceTraversal>>(), at);
     }
 }
 

@@ -12,7 +12,7 @@ v3d_test_parts(moya
 	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_session* moya_kept_* moya_assembler_*
 		moya_events_*
 	PART geometry CASES moya_builder_* moya_traversal_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
-		moya_subdivision_* moya_displacement_* moya_triangulate_* moya_surfaces_* moya_cone_*
+		moya_subdivision_* moya_displacement_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
 	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_*
 	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
 		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_checkpoint_*
@@ -35,6 +35,7 @@ v3d_add_test(moya
 	"CompositingReferenceTest.cxx"
 	"CompareTest.cxx"
 	"CryptomatteTest.cxx"
+	"CudaLayoutsTest.cxx"
 	"ConductorTest.cxx"
 	"DielectricTest.cxx"
 	"DisplacementTest.cxx"
@@ -118,7 +119,7 @@ v3d_add_test(moya
 # check the materials libmoya flattens against MaterialX's own. It denoises through OIDN, which
 # libmoya links PRIVATE. It writes and reads grids through OpenVDB, which libmoya links PRIVATE
 # too, and converts them with NanoVDB's tools, which build from OpenVDB's grids only when told to.
-target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
+target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
 	Imath::Imath MaterialXCore MaterialXFormat OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 target_compile_definitions(v3dtest_moya PRIVATE NANOVDB_USE_OPENVDB)
 
@@ -150,7 +151,9 @@ if(V3D_MOYA_HIP)
 		"hip/Hip.h" "hip/Hip.cxx"
 		"hip/Lookups.h"
 		"GpuCases.h" "GpuCases.cxx"
+		"GpuTracing.h" "GpuTracing.cxx"
 		"Launches.h"
+		"Tracing.h"
 		"Values.h"
 		"Benched.h" "Benched.cxx"
 		"Denoising.h" "Denoising.cxx"
@@ -199,17 +202,23 @@ if(V3D_MOYA_CUDA)
 	v3d_add_test(moya_cuda
 		"cuda/TestMain.cxx"
 		"cuda/Cuda.h" "cuda/Cuda.cxx"
+		"cuda/Filtered.h"
 		"GpuCases.h" "GpuCases.cxx"
+		"GpuTracing.h" "GpuTracing.cxx"
 		"Launches.h"
+		"Tracing.h"
 		"Values.h"
 		"cuda/DeviceTest.cxx"
+		"cuda/TracingTest.cxx"
 		"cuda/ValuesTest.cxx")
 	v3d_moya_cuda_programs(moya_cuda_values "${CMAKE_CURRENT_SOURCE_DIR}/cuda/ValuesKernel.cxx" values)
 	v3d_moya_cuda_programs(moya_cuda_launches "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LaunchesKernel.cxx" launches)
-	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches})
+	v3d_moya_cuda_programs(moya_cuda_filtered "${CMAKE_CURRENT_SOURCE_DIR}/cuda/FilteredKernel.cxx" filtered)
+	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches} ${filtered})
 	add_dependencies(v3dtest_moya_cuda v3dtest_moya_cuda_programs)
-	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_CUDA_VALUES="${values}" V3D_MOYA_CUDA_LAUNCHES="${launches}")
-	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_type)
+	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_CUDA_VALUES="${values}" V3D_MOYA_CUDA_LAUNCHES="${launches}"
+		V3D_MOYA_CUDA_FILTERED="${filtered}")
+	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_type)
 	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
 	# host work runs on the CPU device, which loads its libraries from beside the executable
 	v3d_moya_cpu_libraries(v3dtest_moya_cuda)

@@ -107,6 +107,8 @@ add_library("v3dlib_moya"
 	"device/Devices.h" "device/Devices.cxx"
 	"device/Earlier.h"
 	"device/HeldPrimitives.h" "device/HeldPrimitives.cxx"
+	"device/gpu/CudaLayout.h"
+	"device/gpu/CudaLayouts.h" "device/gpu/CudaLayouts.cxx"
 	"device/gpu/CudaDevice.h" "device/gpu/CudaDevice.cxx"
 	"device/gpu/CudaTraversal.h" "device/gpu/CudaTraversal.cxx"
 	"device/gpu/CudaWork.h" "device/gpu/CudaWork.cxx"
@@ -329,10 +331,11 @@ endif()
 # PUBLIC: the scene client's, the film filter's and the texture maker's headers name the RIB
 # requests and pixel filters of the offline library, and the headers of the denoiser and the
 # integrator include the log's. moya's headers name glm types, and the device's headers name
-# kernel types. The CPU device's header names the instruction sets its libraries are built for.
+# kernel types. The CPU device's header names the instruction sets its libraries are built for,
+# and the CUDA device's headers name the CUDA library's builds and the traversal its programs take.
 # The scene's headers return api/type's Failure.
 # PRIVATE: the PNG writer encodes an image with image and writes the file through asset, and the
-# texture maker reads one with image. Only the CUDA device's source reads the CUDA library's table.
+# texture maker reads one with image.
 # Only the CPU device's and the texture maker's sources include TBB, and only the EXR files'
 # sources and the texture maker's include OpenEXR and Imath. Only the colour configuration's
 # source and its internal headers include OpenColorIO, and only the subdivision surface's
@@ -341,8 +344,8 @@ endif()
 # OpenVDB, and converts its grids through NanoVDB's tools, which build from OpenVDB's grids only
 # when they are told to.
 # OpenSubdiv is linked static on every platform, as vcpkg builds it on Windows.
-target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
-target_link_libraries("v3dlib_moya" PRIVATE v3dlib_moya_cuda v3dlib_asset v3dlib_image Imath::Imath OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
+target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
+target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image Imath::Imath OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 set_source_files_properties("volume/Grid.cxx" PROPERTIES COMPILE_DEFINITIONS NANOVDB_USE_OPENVDB)
 
 # PRIVATE: only the CPU device's library loader opens a shared library, which needs libdl on some

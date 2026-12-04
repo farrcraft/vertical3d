@@ -587,6 +587,16 @@ Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleratio
 On an NVIDIA GPU, OptiX traverses the scene, and its hardware tests boxes and triangles. Every
 other primitive is tested by moya's own code, in an intersection program. OptiX's motion keys
 are evenly spaced over one time range, so moya computes them from its own motion.
+`device::cuda::Traversal<F...>` is the traversal kernel code takes, and `CudaDevice::traversal()`
+builds it from the prototypes alone.
+
+- **A traversal lists the filters it is traced with.** OptiX's programs make no indirect calls,
+  so the any-hit and intersection programs choose the filter a ray was traced with from that
+  list. A ray traced with a filter the list does not hold fails the compile.
+  `cuda::DeviceTraversal` lists the filter every stage traces with. A module of programs defines
+  its any-hit and intersection programs once, with `MOYA_CUDA_TRACING(traversal)` from
+  `device/cuda/Tracing.h`, for the one traversal its programs trace through. A module that
+  defines neither traces nothing, and one that defines only one fails to load.
 
 - **A still mesh is a geometry of triangles**, tested in hardware. It agrees with the CPU within
   the hardware's rounding. A triangle's barycentrics weight its second and third points, as a
@@ -614,7 +624,9 @@ are evenly spaced over one time range, so moya computes them from its own motion
   structure alone. The world's is the one a ray starts from. The pipeline's graph depth is
   `2 * kInstanceDepth + 1`, which counts each structure and motion transform a chain can pass.
 - **An instance's ID is its index in the scene.** A hit reads its chain from the instances on its
-  path, outermost first, and skips motion transforms, so no table of slots is needed.
+  path, outermost first, and skips motion transforms, so no table of slots is needed. A table of
+  placings, by the same index, gives the geometry an instance places and whether its material
+  makes its chain solid or cut out, which the any-hit and intersection programs read.
 - **A ray's kind is OptiX's visibility mask.** An instance's mask holds the kinds of ray it is
   visible to, and an instance visible to none is left out.
 - **A cut-out surface asks the filter in an any-hit program.** An instance whose chain is solid
@@ -627,7 +639,9 @@ are evenly spaced over one time range, so moya computes them from its own motion
 - **What a change rebuilds depends on the render.** A render the editor's session drives builds
   for fast building and updating. A mesh made again with the same triangles, its points alone
   moved, is updated in place. A render of moya.exe builds for fast tracing and compacts each
-  structure. Either way, a geometry nothing touched is kept as on HIP RT, and every instance
+  structure. The device is told which with `CudaDevice::building()`, and builds for fast tracing
+  until it is told. A mesh is updated in place only when the traversal before was built for
+  updating too. Either way, a geometry nothing touched is kept as on HIP RT, and every instance
   acceleration structure that holds a change is built again.
 
 Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md),

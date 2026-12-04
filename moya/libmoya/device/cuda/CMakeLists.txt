@@ -1,11 +1,14 @@
-# What the CUDA library shares with libmoya beyond the GPU layer: its table's version, what an
-# OptiX launch gives its program, and what a program reads of it. Headers alone, built whether or
-# not the back end is, since libmoya's CUDA device is.
-add_library("v3dlib_moya_cuda" INTERFACE "Launch.h" "Module.h" "Program.h")
+# What the CUDA library shares with libmoya beyond the GPU layer. That is its table's version and
+# the builds it adds, what an OptiX launch gives its program and what a program reads of it, and
+# the traversal kernel code takes. Headers alone, built whether or not the back end is, since
+# libmoya's CUDA device is.
+add_library("v3dlib_moya_cuda" INTERFACE "Asking.h" "Chain.h" "Gpu.h" "Launch.h" "Module.h" "Placing.h" "Program.h" "Structures.h" "StructuresInput.h"
+	"Tracing.h" "Traversal.h")
 target_include_directories("v3dlib_moya_cuda" INTERFACE "${V3D_ROOT}")
 
-# INTERFACE: a program reads its region as the GPU layer's.
-target_link_libraries("v3dlib_moya_cuda" INTERFACE v3dlib_moya_gpu)
+# INTERFACE: a program reads its region as the GPU layer's, the traversal holds the kernel's
+# primitives and gives its hits, and a build fails with the type library's failure.
+target_link_libraries("v3dlib_moya_cuda" INTERFACE v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_type)
 
 if(NOT V3D_MOYA_CUDA)
 	return()
@@ -106,11 +109,12 @@ add_library(moya_cuda SHARED
 	"internal/Current.h" "internal/Current.cxx"
 	"internal/Driver.h" "internal/Driver.cxx"
 	"internal/DriverGpu.h" "internal/DriverGpu.cxx"
+	"internal/DriverStructures.h" "internal/DriverStructures.cxx"
 	"internal/Programs.h" "internal/Programs.cxx")
 set_target_properties(moya_cuda PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 target_compile_definitions(moya_cuda PRIVATE V3D_MOYA_CUDA_MODULE="${module}")
 target_include_directories(moya_cuda SYSTEM PRIVATE "${V3D_CUDA_PATH}/include")
-target_link_libraries(moya_cuda PRIVATE v3dlib_moya_gpu v3dlib_moya_cuda v3dlib_type Boost::filesystem optix::headers ${CMAKE_DL_LIBS})
+target_link_libraries(moya_cuda PRIVATE v3dlib_moya_gpu v3dlib_moya_cuda v3dlib_moya_kernel v3dlib_type Boost::filesystem optix::headers ${CMAKE_DL_LIBS})
 add_dependencies(moya_cuda moya_cuda_programs)
 # A shared library links the tree's static libraries in, which on Linux have to be compiled
 # position independent. vcpkg's packages already are.

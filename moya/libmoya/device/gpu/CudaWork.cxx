@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/device/gpu/CudaWork.h>
 
+#include <moya/libmoya/device/cuda/Traversal.h>
 #include <moya/libmoya/device/gpu/CudaDevice.h>
 #include <moya/libmoya/device/gpu/CudaTraversal.h>
 #include <moya/libmoya/device/gpu/GpuWork.h>
@@ -34,25 +35,46 @@ CudaWork::CudaWork(CudaDevice & device) : GpuWork(device), device_(device) {
 }
 
 void CudaWork::tracing(const Traversal & /*traversal*/) {
-    throw std::logic_error("the CUDA device integrates only through OptiX's traversal");
+    throw std::logic_error("the CUDA device does not yet run the integrator's stages through OptiX's traversal");
 }
 
 void CudaWork::launch(const char * /*entry*/, glm::uvec2 /*grid*/, std::uint32_t /*items*/) {
-    throw std::logic_error("the CUDA device runs a stage only through OptiX's traversal");
+    throw std::logic_error("the CUDA device does not yet run the integrator's stages through OptiX's traversal");
 }
 
 void CudaWork::hits(glm::uvec2 size, const HitInputs & inputs, const Traversal & traversal) {
+    const CudaTraversal & own = ownOf(traversal);
+    if (own.structures()) {
+        const kernel::view::HitView<cuda::DeviceTraversal> params { .pixels = inputs.pixels,
+            .channels = inputs.channels,
+            .camera = inputs.camera,
+            .traversal = *own.structures(),
+            .surfaces = inputs.surfaces,
+            .time = inputs.time };
+        device_.launch(device_.kernels(), "moya_hits", size, params);
+        return;
+    }
     const kernel::view::HitView<kernel::geometry::BruteForce> params { .pixels = inputs.pixels,
         .channels = inputs.channels,
         .camera = inputs.camera,
-        .traversal = ownOf(traversal).bruteForce(),
+        .traversal = *own.bruteForce(),
         .surfaces = inputs.surfaces,
         .time = inputs.time };
     device_.launch(device_.kernels(), "moya_hits_brute", size, params);
 }
 
 void CudaWork::trace(glm::uvec2 size, const RayInputs & inputs, const Traversal & traversal) {
-    const kernel::geometry::TraceRays<kernel::geometry::BruteForce> params { .traversal = ownOf(traversal).bruteForce(),
+    const CudaTraversal & own = ownOf(traversal);
+    if (own.structures()) {
+        const kernel::geometry::TraceRays<cuda::DeviceTraversal> params { .traversal = *own.structures(),
+            .rays = inputs.rays,
+            .nearest = inputs.nearest,
+            .any = inputs.any,
+            .width = inputs.width };
+        device_.launch(device_.kernels(), "moya_trace", size, params);
+        return;
+    }
+    const kernel::geometry::TraceRays<kernel::geometry::BruteForce> params { .traversal = *own.bruteForce(),
         .rays = inputs.rays,
         .nearest = inputs.nearest,
         .any = inputs.any,
