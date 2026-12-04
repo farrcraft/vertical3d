@@ -9,8 +9,10 @@
 #include <api/type/Failure.h>
 #include <api/version/Version.h>
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
+#include <moya/libmoya/device/GpuChoice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/output/Output.h>
@@ -73,7 +75,7 @@ std::string textureConflict(const boost::program_options::variables_map& var_map
         return {};
     }
     for (const char* const option : { "file", "output", "width", "height", "scene", "hits", "checkpoint", "checkpoint-interval", "resume",
-             "denoise", "device" }) {
+             "denoise", "device", "gpu" }) {
         if (var_map.count(option) > 0) {
             return "--" + std::string(option) + " cannot be given with --maketexture, which reads no scene";
         }
@@ -160,20 +162,32 @@ std::string conflict(const boost::program_options::variables_map& var_map) {
 }
 
 /**
- * Why the --device given cannot be used, or empty when it can. It names cpu or gpu, and is
- * refused with --scene, which renders nothing.
+ * Why the --device or --gpu given cannot be used, or empty when they can. --device names cpu or
+ * gpu, and --gpu a GPU as v3d::moya::device::gpuNamed() reads it. Each is refused with --scene,
+ * which renders nothing.
  **/
 std::string deviceConflict(const boost::program_options::variables_map& var_map) {
-    if (var_map.count("device") == 0) {
-        return {};
-    }
-    if (!v3d::moya::device::kindNamed(var_map["device"].as<std::string>())) {
+    if (var_map.count("device") > 0 && !v3d::moya::device::kindNamed(var_map["device"].as<std::string>())) {
         return "--device has to be cpu or gpu";
     }
-    if (var_map.count("scene") > 0) {
-        return "--device cannot be given with --scene, which renders nothing";
+    if (var_map.count("gpu") > 0 && !v3d::moya::device::gpuNamed(var_map["gpu"].as<std::string>())) {
+        return "--gpu has to be cuda or hip, with an optional index after a colon, such as cuda:1";
+    }
+    for (const char* const option : { "device", "gpu" }) {
+        if (var_map.count(option) > 0 && var_map.count("scene") > 0) {
+            return "--" + std::string(option) + " cannot be given with --scene, which renders nothing";
+        }
     }
     return {};
+}
+
+/** How the devices choose the GPU: as the machine does, but for the GPU --gpu names. **/
+v3d::moya::device::Choosing choosingOf(const boost::program_options::variables_map& var_map) {
+    v3d::moya::device::Choosing out = v3d::moya::device::Choosing::machine();
+    if (var_map.count("gpu") > 0) {
+        out.gpu = var_map["gpu"].as<std::string>();
+    }
+    return out;
 }
 
 /**
@@ -224,7 +238,7 @@ int showHits(const boost::program_options::variables_map& var_map, const std::st
     const boost::shared_ptr<v3d::log::Logger> & logger) {
     v3d::moya::scene::Scene scene(v3d::moya::scene::kinds());
     v3d::moya::ri::SceneClient client(scene, logger);
-    v3d::moya::device::Devices devices;
+    v3d::moya::device::Devices devices(choosingOf(var_map));
     bool warned = false;
     std::optional<v3d::type::Failure> unwritten;
     client.frame([&]() {
@@ -292,7 +306,7 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
         return EXIT_FAILURE;
     }
     notice();
-    v3d::moya::device::Devices devices;
+    v3d::moya::device::Devices devices(choosingOf(var_map));
     bool warned = false;
     const v3d::moya::colour::Config config;
     v3d::moya::integrate::Checkpoints kept = checkpointsOf(var_map);
@@ -414,6 +428,9 @@ boost::program_options::options_description optionsOf() {
         ("device", boost::program_options::value<std::string>(),
             "the device that renders: cpu or gpu, in place of the scene's Option \"moya\" \"device\"; the CPU renders when no GPU opens; "
             "default the scene's, or cpu; not with --scene")
+        ("gpu", boost::program_options::value<std::string>(),
+            "the GPU that renders what asks for the GPU: cuda or hip, with an optional index among its GPUs after a colon, such as cuda:1, "
+            "in place of the environment variable MOYA_GPU; default the first GPU of CUDA, and then of HIP, that opens; not with --scene")
         ("maketexture", boost::program_options::value<std::vector<std::string>>()->multitoken(),
             "make a texture from an image: the image, then the texture, a tiled EXR file; not with --file")
         ("swrap", boost::program_options::value<std::string>(), "the texture's wrap mode along s: black, clamp or periodic; default black; needs --maketexture")

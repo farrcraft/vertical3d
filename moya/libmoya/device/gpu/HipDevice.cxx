@@ -25,6 +25,7 @@
 #include <moya/libmoya/geometry/World.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
 
+#include <cstdint>
 #include <expected>
 #include <string>
 
@@ -34,10 +35,7 @@
 
 namespace v3d::moya::device::gpu {
 
-namespace {
-
-/** The HIP library beside the running executable. **/
-boost::filesystem::path file() {
+boost::filesystem::path HipDevice::besideExecutable() {
 #ifdef _WIN32
     return executableDirectory() / "moya_hip.dll";
 #else
@@ -45,20 +43,18 @@ boost::filesystem::path file() {
 #endif
 }
 
-};  // namespace
-
 // the HIP library's table starts a hip::Gpu, and the library's version was checked as it opened
 HipDevice::HipDevice(CpuDevice & host, const boost::shared_ptr<internal::GpuLibrary> & library) :
     GpuDevice(host, library), hip_(static_cast<hip::Gpu &>(library->gpu())) {
 }
 
 std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> HipDevice::open(CpuDevice & host) {
-    return open(host, file());
+    return open(host, besideExecutable());
 }
 
-std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> HipDevice::open(CpuDevice & host, const boost::filesystem::path & library) {
+std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> HipDevice::open(CpuDevice & host, const boost::filesystem::path & library, std::uint32_t index) {
     std::expected<boost::shared_ptr<internal::GpuLibrary>, v3d::type::Failure> opened = internal::GpuLibrary::open(library,
-        internal::GpuLibrary::Named { .what = "the HIP library", .entry = hip::kModuleEntry, .version = hip::kModuleVersion });
+        internal::GpuLibrary::Named { .what = "the HIP library", .entry = hip::kModuleEntry, .version = hip::kModuleVersion, .index = index });
     if (!opened) {
         return std::unexpected(opened.error());
     }
@@ -70,7 +66,7 @@ std::string HipDevice::name() const {
 }
 
 Device::Denoising HipDevice::denoising() const {
-    return Denoising { .kind = Denoising::Kind::Hip, .ordinal = 0 };
+    return Denoising { .kind = Denoising::Kind::Hip, .ordinal = static_cast<int>(library()->index()) };
 }
 
 boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & /*assembly*/) {
@@ -79,6 +75,9 @@ boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & p
 
 boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & /*assembly*/, const Earlier & earlier) {
     return boost::make_shared<HipTraversal>(*this, prototypes, dynamic_cast<const HipTraversal *>(earlier.traversal), earlier.rebuilt);
+}
+
+void HipDevice::building(Building /*building*/) {
 }
 
 boost::shared_ptr<Traversal> HipDevice::bruteForce(const geometry::World & world) {

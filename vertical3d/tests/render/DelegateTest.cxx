@@ -9,6 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/type/camera/Profile.h>
 #include <api/image/Factory.h>
+#include <moya/libmoya/device/Choosing.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Delegate.h>
 #include <vertical3d/src/render/MoyaDelegate.h>
@@ -330,7 +331,7 @@ BOOST_FIXTURE_TEST_CASE(delegate_picture_on_the_gpu_is_moyas_render_of_the_expor
     delegate.render(scene, view, settings);
     const v3d::editor::render::Delegate::Status status = settle(delegate);
     BOOST_REQUIRE(status.state == v3d::editor::render::Delegate::State::Finished);
-    const bool gpu = status.device.starts_with("HIP on ");
+    const bool gpu = status.device.starts_with("HIP on ") || status.device.starts_with("CUDA on ");
     BOOST_TEST_MESSAGE("rendered on " << status.device << (status.unopened.empty() ? "" : ", as " + status.unopened));
     BOOST_CHECK(gpu == status.unopened.empty());
     BOOST_CHECK(gpu || status.device == "CPU");
@@ -344,7 +345,7 @@ BOOST_FIXTURE_TEST_CASE(delegate_picture_on_the_gpu_is_moyas_render_of_the_expor
 BOOST_FIXTURE_TEST_CASE(delegate_renders_on_the_cpu_when_no_gpu_opens_test, Cube) {
     using v3d::editor::scene::RenderSettings;
     const boost::filesystem::path missing = boost::filesystem::path("no such directory") / "moya_hip.dll";
-    v3d::editor::render::MoyaDelegate delegate(boost::make_shared<v3d::log::Logger>(), missing);
+    v3d::editor::render::MoyaDelegate delegate(boost::make_shared<v3d::log::Logger>(), v3d::moya::device::Choosing { .hip = missing });
     BOOST_CHECK(delegate.status().device.empty());
     delegate.render(scene, view, settings);
     BOOST_REQUIRE(settle(delegate).state == v3d::editor::render::Delegate::State::Finished);

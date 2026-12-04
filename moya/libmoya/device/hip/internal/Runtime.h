@@ -33,6 +33,7 @@ class Runtime {
     decltype(&::hipInit) init { nullptr };
     decltype(&::hipGetDeviceCount) deviceCount { nullptr };
     decltype(&::hipDeviceGet) device { nullptr };
+    decltype(&::hipSetDevice) current { nullptr };
     decltype(&::hipDeviceGetName) deviceName { nullptr };
     decltype(&::hipGetErrorString) errorString { nullptr };
     decltype(&::hipModuleLoadData) loadData { nullptr };

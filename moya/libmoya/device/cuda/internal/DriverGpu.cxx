@@ -25,6 +25,7 @@
 
 #include <bit>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <mutex>
@@ -73,15 +74,22 @@ CUdeviceptr addressOf(const void * address) {
 
 };  // namespace
 
-std::expected<gpu::Gpu *, v3d::type::Failure> DriverGpu::start() {
+std::expected<gpu::Gpu *, v3d::type::Failure> DriverGpu::start(std::uint32_t index) {
     const std::expected<Driver, v3d::type::Failure> & loaded = Driver::loaded();
     if (!loaded) {
         return std::unexpected(loaded.error());
     }
     const Driver & driver = *loaded;
+    int count = 0;
+    if (const CUresult result = driver.deviceCount(&count); result != CUDA_SUCCESS) {
+        return driver.failed("counting the GPUs", result);
+    }
+    if (index >= static_cast<std::uint32_t>(count)) {
+        return v3d::type::fail("CUDA's driver finds no GPU of index " + std::to_string(index) + ", as its GPUs number " + std::to_string(count));
+    }
     CUdevice device = 0;
-    if (const CUresult result = driver.device(&device, 0); result != CUDA_SUCCESS) {
-        return driver.failed("finding the first GPU", result);
+    if (const CUresult result = driver.device(&device, static_cast<int>(index)); result != CUDA_SUCCESS) {
+        return driver.failed("finding GPU " + std::to_string(index), result);
     }
     CUcontext context = nullptr;
     if (const CUresult result = driver.retain(&context, device); result != CUDA_SUCCESS) {
@@ -101,7 +109,7 @@ DriverGpu::DriverGpu(const Driver & driver, CUdevice device, CUcontext context) 
 std::expected<void, v3d::type::Failure> DriverGpu::open() {
     std::string name(kName, '\0');
     if (const CUresult result = driver_.deviceName(name.data(), kName, device_); result != CUDA_SUCCESS) {
-        return driver_.failed("naming the first GPU", result);
+        return driver_.failed("naming the GPU", result);
     }
     name.resize(name.find('\0') == std::string::npos ? name.size() : name.find('\0'));
     int major = 0;

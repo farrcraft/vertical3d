@@ -12,6 +12,7 @@
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/gpu/GpuDevice.h>
 
+#include <cstdint>
 #include <expected>
 #include <string>
 
@@ -41,12 +42,19 @@ class CudaDevice final : public GpuDevice {
      **/
     [[nodiscard]] static std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> open(CpuDevice & host);
 
-    /** The device through the CUDA library at the given file, failing as open() does. **/
-    [[nodiscard]] static std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> open(CpuDevice & host, const boost::filesystem::path & library);
+    /**
+     * The device on the GPU of an index among the back end's, through the CUDA library at the
+     * given file, failing as open() does.
+     **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> open(CpuDevice & host, const boost::filesystem::path & library,
+        std::uint32_t index = 0);
+
+    /** The CUDA library beside the running executable, which open() loads. **/
+    static boost::filesystem::path besideExecutable();
 
     std::string name() const override;
 
-    /** OIDN's CUDA device, on the first GPU, which the CUDA library opens. **/
+    /** OIDN's CUDA device, on the GPU the CUDA library opened. **/
     Denoising denoising() const override;
 
     /**
@@ -72,8 +80,11 @@ class CudaDevice final : public GpuDevice {
 
     boost::shared_ptr<Work> work() override;
 
-    /** Sets what traversals built from now on are built for, which is tracing until it is set. **/
-    void building(cuda::Building building);
+    /**
+     * Sets what traversals built from now on are built for: tracing fast, which compacts each
+     * structure, or updating fast, which lets a mesh whose points alone moved be refit.
+     **/
+    void building(Building building) override;
 
     /** How the traversals it builds are built. **/
     cuda::Building building() const;

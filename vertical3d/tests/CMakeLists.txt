@@ -112,8 +112,11 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA="$<TARGET_FILE:mo
 v3d_moya_cpu_libraries(v3dtest_vertical3d)
 v3d_moya_materialx_libraries(v3dtest_vertical3d)
 
-# built with the HIP back end, the delegate's cases asked of the GPU render on it through the HIP
-# library beside the suite
+# built with a GPU back end, the delegate's cases asked of the GPU render on it through the back
+# end's library beside the suite
+if(V3D_MOYA_CUDA)
+	v3d_moya_cuda_libraries(v3dtest_vertical3d)
+endif()
 if(V3D_MOYA_HIP)
 	v3d_moya_hip_libraries(v3dtest_vertical3d)
 endif()

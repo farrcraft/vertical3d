@@ -18,6 +18,7 @@
 #include <moya/libmoya/device/cuda/internal/Driver.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <mutex>
 #include <string>
@@ -28,8 +29,8 @@
 namespace v3d::moya::device::cuda::internal {
 
 /**
- * The first GPU, through a driver that loaded and found it, with OptiX's context on the GPU's
- * primary context.
+ * A GPU, through a driver that loaded and found it, with OptiX's context on the GPU's primary
+ * context.
  *
  * Code is a module of OptiX programs, which gpu::Code holds as a Programs. A launch runs the
  * entry's ray generation program over the region, as one OptiX launch of the region's size, and
@@ -44,10 +45,10 @@ class DriverGpu final : public cuda::Gpu {
     static constexpr int kName = 256;
 
     /**
-     * Starts CUDA and OptiX on the first GPU, and loads the device's programs from beside this
-     * library, as gpu::Module::start says.
+     * Starts CUDA and OptiX on the GPU of an index among the driver's, and loads the device's
+     * programs from beside this library, as gpu::Module::start says.
      **/
-    static std::expected<gpu::Gpu *, v3d::type::Failure> start();
+    static std::expected<gpu::Gpu *, v3d::type::Failure> start(std::uint32_t index);
 
     DriverGpu(const DriverGpu &) = delete;
     DriverGpu & operator=(const DriverGpu &) = delete;

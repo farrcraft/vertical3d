@@ -12,6 +12,7 @@
 #include <moya/libmoya/device/hip/Hierarchies.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 
+#include <cstdint>
 #include <expected>
 #include <string>
 
@@ -38,12 +39,19 @@ class HipDevice final : public GpuDevice {
      **/
     [[nodiscard]] static std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> open(CpuDevice & host);
 
-    /** The device through the HIP library at the given file, failing as open() does. **/
-    [[nodiscard]] static std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> open(CpuDevice & host, const boost::filesystem::path & library);
+    /**
+     * The device on the GPU of an index among the back end's, through the HIP library at the
+     * given file, failing as open() does.
+     **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> open(CpuDevice & host, const boost::filesystem::path & library,
+        std::uint32_t index = 0);
+
+    /** The HIP library beside the running executable, which open() loads. **/
+    static boost::filesystem::path besideExecutable();
 
     std::string name() const override;
 
-    /** OIDN's HIP device, on the first GPU, which the HIP library opens. **/
+    /** OIDN's HIP device, on the GPU the HIP library opened. **/
     Denoising denoising() const override;
 
     /**
@@ -61,6 +69,9 @@ class HipDevice final : public GpuDevice {
      * @throws std::runtime_error when HIP RT does not build them
      **/
     boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly, const Earlier & earlier) override;
+
+    /** Ignored, since HIP RT's hierarchies are built one way for every render. **/
+    void building(Building building) override;
 
     /** The brute-force traversal of triangles placed in the GPU's memory. **/
     boost::shared_ptr<Traversal> bruteForce(const geometry::World & world) override;

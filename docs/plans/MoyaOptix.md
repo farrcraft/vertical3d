@@ -184,7 +184,7 @@ listed as a number with no record, as the ADR index requires.
 | [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | compiled; cases need a GPU |
 | [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | compiled; cases need a GPU |
 | [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | compiled; cases need a GPU |
-| [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | open |
+| [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | compiled; cases need a GPU |
 | [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | open |
 | [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
 | [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | open |
@@ -792,13 +792,40 @@ the device's module. The library needed no change.
 **Tests:** the HIP suite's session and choosing cases, run on the CUDA device, and a choice that
 names a GPU the build or the machine lacks.
 
+**Compiled, on 2026-12-04; its CUDA cases wait for a GPU.** `device::Devices` chooses the GPU as
+[Devices.md](../offline/Devices.md#choosing-a-device) says, and moya.exe, the editor and the
+suites take the choice from it.
+
+* **`device::Choosing` holds the choice**: the GPU named, and each back end's library.
+  `Choosing::machine()` reads `MOYA_GPU`, and finds the library of each back end the build has
+  beside the executable, which a compile definition on `Devices.cxx` names. moya.exe's `--gpu`
+  replaces the name, and is refused when `gpuNamed()` does not read it. The editor's delegate
+  takes a `Choosing` in place of a HIP library's path.
+* **A back end opens the GPU of an index.** `gpu::Module::start` takes it, so both tables move up
+  a version, CUDA's to 3 and HIP's to 4. OIDN's device takes the same index. HIP's runtime acts
+  on a thread's own GPU, so the HIP library makes its GPU the calling thread's in each call.
+* **`Device::building()` replaces `CudaDevice::building(cuda::Building)`**, since host code names
+  no device. A session that takes edits asks for updating as it starts, and `render()`'s session
+  for tracing. The CPU and the HIP device ignore it.
+* **A build with both back ends copies both libraries** beside moya.exe, the editor and the
+  editor's suite.
+* **The choosing cases are shared**, in `moya/tests/GpuChoosing.h`, with a case of an index past
+  the machine's GPUs, in the suite and through moya.exe. moya's suite checks the names
+  `gpuNamed()` reads and the reasons a chosen GPU does not open, a back end the build lacks
+  among them. The CUDA suite declares the session cases but the four that denoise, which move
+  to step 14 with OIDN's CUDA device.
+* **Here, the CUDA suite builds and skips** with the driver's reason, and moya.exe in the CUDA
+  tree renders on the CPU, saying why. The HIP suite's choosing and session cases pass on the
+  RX 6600. The CUDA suite's have not run on an NVIDIA GPU.
+
 ### Step 14 — Denoising on the device
 
 * **OIDN's CUDA device** is built as the record says, as OIDN's port builds its HIP device.
 * **A render on the CUDA device denoises in the GPU's memory**, and gives the picture OIDN's CPU
   device gives within its tolerance.
 
-**Tests:** the HIP suite's denoiser cases, run on the CUDA device.
+**Tests:** the HIP suite's denoiser cases, and the four session cases that denoise, run on the CUDA
+device.
 
 ### Step 15 — The GPU against the CPU
 

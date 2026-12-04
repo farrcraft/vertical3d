@@ -10,6 +10,7 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/integrate/Picture.h>
 #include <moya/libmoya/integrate/Pictures.h>
@@ -32,7 +33,6 @@
 #include "Delegate.h"
 #include "SceneTranslator.h"
 
-#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::render {
@@ -60,7 +60,8 @@ namespace v3d::editor::render {
  * the albedo are shown the same way. The normal is each component from -1 to 1 as 0 to 255.
  *
  * **The settings name the device.** A render asked of the GPU on a machine where none opens
- * renders on the CPU, and its status says why. Settings that name another device end the
+ * renders on the CPU, and its status says why. Which GPU opens is the machine's choice, as
+ * v3d::moya::device::Choosing::machine() reads it. Settings that name another device end the
  * render, which starts again from nothing on that device.
  **/
 class MoyaDelegate final : public Delegate {
@@ -68,10 +69,10 @@ class MoyaDelegate final : public Delegate {
     explicit MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger);
 
     /**
-     * A delegate whose GPU is opened through the HIP library at the given file, in place of the
-     * one beside the running executable, for a test.
+     * A delegate whose devices choose the GPU as given, in place of as the machine chooses, for a
+     * test.
      **/
-    MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& library);
+    MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::moya::device::Choosing choosing);
 
     /**
      * Stops the render and waits for its thread.
@@ -160,8 +161,8 @@ class MoyaDelegate final : public Delegate {
     // the devices are made by the first render's thread and kept. The session is made by each
     // render's thread, under the mutex, and kept until the next render starts
     std::optional<v3d::moya::device::Devices> devices_;
-    // the HIP library a test names, or nothing for the one beside the executable
-    std::optional<boost::filesystem::path> library_;
+    // how the devices choose the GPU
+    v3d::moya::device::Choosing choosing_;
     std::optional<v3d::moya::integrate::Session> session_;
     std::jthread worker_;
 };

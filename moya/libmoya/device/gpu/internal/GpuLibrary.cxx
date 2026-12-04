@@ -21,6 +21,7 @@
 #include <moya/libmoya/device/gpu/Gpu.h>
 #include <moya/libmoya/device/gpu/Module.h>
 
+#include <cstdint>
 #include <expected>
 #include <string>
 #include <system_error>
@@ -52,7 +53,7 @@ std::expected<boost::shared_ptr<GpuLibrary>, v3d::type::Failure> GpuLibrary::ope
     const auto entry = reinterpret_cast<ModuleEntry>(dlsym(handle, named.entry));  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 #endif
     // the object takes the handle here, so each refusal below unloads it
-    boost::shared_ptr<GpuLibrary> out(new GpuLibrary(handle));
+    boost::shared_ptr<GpuLibrary> out(new GpuLibrary(handle, named.index));
     const Module * module = entry == nullptr ? nullptr : entry();
     if (module == nullptr) {
         return v3d::type::fail(library + " exports no table");
@@ -61,7 +62,7 @@ std::expected<boost::shared_ptr<GpuLibrary>, v3d::type::Failure> GpuLibrary::ope
         return v3d::type::fail(library + " has a table of version " + std::to_string(module->version) + ", not the version " +
             std::to_string(named.version) + " this build reads");
     }
-    std::expected<Gpu *, v3d::type::Failure> started = module->start();
+    std::expected<Gpu *, v3d::type::Failure> started = module->start(named.index);
     if (!started) {
         return std::unexpected(started.error());
     }
@@ -69,7 +70,7 @@ std::expected<boost::shared_ptr<GpuLibrary>, v3d::type::Failure> GpuLibrary::ope
     return out;
 }
 
-GpuLibrary::GpuLibrary(void * handle) : handle_(handle) {
+GpuLibrary::GpuLibrary(void * handle, std::uint32_t index) : handle_(handle), index_(index) {
 }
 
 GpuLibrary::~GpuLibrary() {
@@ -84,6 +85,10 @@ GpuLibrary::~GpuLibrary() {
 
 Gpu & GpuLibrary::gpu() const {
     return *gpu_;
+}
+
+std::uint32_t GpuLibrary::index() const {
+    return index_;
 }
 
 };  // namespace v3d::moya::device::gpu::internal

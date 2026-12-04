@@ -25,7 +25,7 @@ The GPU's host classes are in `device/gpu/` and `v3d::moya::device::gpu`.
 ## How host code reaches a device
 
 Host code holds a `Device` and names no device of its own. What differs between devices stays
-inside each one, behind four calls beside memory.
+inside each one, behind these calls beside memory.
 
 - **`traversal(prototypes, assembly)` builds the device's traversal** of an `accel::Assembly`,
   and `bruteForce(world)` its brute-force traversal of triangles placed in its memory. Each gives
@@ -34,13 +34,16 @@ inside each one, behind four calls beside memory.
   device's work takes only a traversal that device built. `traversal(prototypes, assembly,
   earlier)` builds the same traversal, keeping what it may of the one built before an edit. A
   render session passes it at each version after the first.
+- **`building()` says what the traversals built from then on are for**: tracing fast, or building
+  and updating fast. A session that takes edits asks for updating, and `render()` for tracing. Only
+  the CUDA device builds differently for each. The CPU and the HIP device ignore it.
 - **`work()` makes the work that runs kernel code**, a `device::Work`. `paths()` runs a pass of
   the integrator, `hits()` the hit view and `trace()` a list of rays. `resolve()` writes a
   picture of a film into the device's memory. Each runs once for a whole image, never per pixel.
   The CPU runs a pass as one launch of the fused path, and a GPU as a loop of kernels over queues
   of paths.
 - **`denoising()` names the OIDN device that reads the device's memory**: OIDN's CPU device for
-  the CPU, and its HIP device, on the same GPU, for the HIP device. The denoiser filters the
+  the CPU, and its HIP or CUDA device, on the same GPU, for a GPU. The denoiser filters the
   pictures `resolve()` wrote there, as [Output.md](Output.md#denoised-channels) says.
 - **`ready()` says whether the device can run kernel code**, or why not. Host code asks before a
   call, so a device that cannot run is found before anything is written to the film.
@@ -66,28 +69,38 @@ options' `device` holds, and `nameOf()` gives them back.
 
 - **`device::Devices` holds the devices of a process.** The CPU is always present, and runs host
   work for every device. `chosen(kind)` gives the device that renders what asks for a kind.
-- **The GPU is opened the first time a render asks for it**, through the HIP library beside the
-  running executable, and kept. A GPU that does not open is tried once. Every request for the GPU
-  then gives the CPU, and `unopened()` says why.
+- **The GPU is opened the first time a render asks for it**, through its back end's library beside
+  the running executable, and kept. A GPU that does not open is tried once. Every request for the
+  GPU then gives the CPU, and `unopened()` says why.
+- **`device::Choosing` says how the GPU is chosen**: the name of the GPU chosen, empty for none,
+  and the library of each back end, absent for a back end the build lacks. `Choosing::machine()`
+  takes the name from `MOYA_GPU` and the library of each back end the build has from beside the
+  running executable. `Devices()` chooses as the machine does, and a test gives its own.
 - **moya.exe renders each frame on the device its `--device` names**, or else on the one the
   frame's options name. The log names the device each frame renders on, and the first frame that
   asked for a GPU that did not open logs why.
 - **The editor's render settings name the device** of the render view and the rendered views.
   The delegate holds a `Devices`, and settings that name another device end its session and start
   one on that device. Its status names the device and, when the GPU did not open, why.
-- **A build without the HIP back end has no HIP library**, so a render asked of the GPU renders
-  on the CPU there. A build with it copies the library beside moya.exe, the editor and the suites
-  that render, with what the library loads.
+- **A build without a GPU back end has no library of it.** A render asked of that back end's GPU
+  renders on the CPU there, and says that the build has no such back end. A build copies the
+  library of each back end it has beside moya.exe, the editor and the suites that render, with
+  what the library loads. A build with both copies both.
 - **A scene names only `cpu` or `gpu`, never a GPU back end.** Which back end, and which of its
   GPUs, opens for `gpu` is chosen on the machine, so a scene renders on any machine's GPU without
   an edit.
 - **moya.exe's `--gpu` chooses the GPU**, as a back end, `cuda` or `hip`, with an optional index
-  among that back end's GPUs after a colon, such as `cuda:1`. The environment variable
+  among that back end's GPUs after a colon, such as `cuda:1`. `gpuNamed()` reads the name, and
+  moya.exe refuses one it does not read. The environment variable
   `MOYA_GPU` takes the same form, and is read by every host, the editor and a Hydra host
   included. `--gpu` wins over `MOYA_GPU`.
 - **With no choice made, the first GPU of the first back end that opens renders**, trying CUDA
-  and then HIP, and only those the build has. A chosen GPU that does not open renders on the CPU,
-  and `unopened()` says why. No other GPU is tried in its place.
+  and then HIP, and only those the build has. When none opens, `unopened()` gives each back end's
+  reason. A chosen GPU that does not open renders on the CPU, and `unopened()` says why. No other
+  GPU is tried in its place. A name that is not a GPU is a chosen GPU that does not open.
+- **A back end opens the GPU of the index chosen** among the GPUs its runtime finds, and denoises
+  on OIDN's device of that index. An index past the last GPU does not open. The HIP runtime acts
+  on a thread's own GPU, so the HIP library makes its GPU the calling thread's in each call.
 - **The log names the back end and the GPU** of each frame rendered on a GPU, since the scene
   does not say which rendered it.
 
@@ -476,8 +489,8 @@ library, and a CUDA device never opens there.
   traversal throws `std::logic_error`, as the HIP device's does.
 - **`building()` sets what the next traversal is built for**: fast tracing, which compacts each
   structure, or fast updating, which lets a mesh whose points alone moved be refit. It is fast
-  tracing until set. The library builds under the launch lock, so a build and a launch never
-  overlap.
+  tracing until set, and a session sets it as it starts. The library builds under the launch
+  lock, so a build and a launch never overlap.
 - **The CUDA device's textures are a `GpuTextures`**, as the HIP device's are: a pool of pages in
   the GPU's memory, filled from the host's tile cache between runs, as
   [Textures.md](Textures.md#textures-on-a-gpu) says. `available()` gives the GPU's free memory,

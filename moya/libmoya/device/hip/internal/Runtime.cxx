@@ -90,6 +90,7 @@ std::expected<Runtime, v3d::type::Failure> Runtime::load() {
     const std::expected<void, v3d::type::Failure> found = resolve(from, "hipInit", out.init)
         .and_then([&] { return resolve(from, "hipGetDeviceCount", out.deviceCount); })
         .and_then([&] { return resolve(from, "hipDeviceGet", out.device); })
+        .and_then([&] { return resolve(from, "hipSetDevice", out.current); })
         .and_then([&] { return resolve(from, "hipDeviceGetName", out.deviceName); })
         .and_then([&] { return resolve(from, "hipGetErrorString", out.errorString); })
         .and_then([&] { return resolve(from, "hipModuleLoadData", out.loadData); })

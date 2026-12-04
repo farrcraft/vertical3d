@@ -63,7 +63,7 @@ Choose **Render > Settings**, or press Shift+F10 with the cursor over an area.
 |---|---|---|---|
 | Width, Height | The picture's size in pixels | 640 by 480 | 1 to 16384 each |
 | Samples | How many samples are taken along each side of a pixel. More samples give smoother edges and less noise | 2 | 1 to 16 |
-| Device | What renders the picture: the CPU, or the GPU of a computer with an AMD graphics card that moya can render on | CPU | CPU or GPU |
+| Device | What renders the picture: the CPU, or the GPU of a computer with an NVIDIA or AMD graphics card that moya can render on | CPU | CPU or GPU |
 
 Drag a number, or click it and type. The change is taken when you let go or finish typing. A
 number that is not whole, or is out of its range, is refused. Choose the device from its list.
@@ -71,6 +71,9 @@ Each change is one step of the history, and the project saves the settings.
 
 A render asked of the GPU on a computer where moya finds none renders on the CPU. The top of the
 render view names the device the render runs on, and says when no GPU opened. The log says why.
+On a computer of several GPUs, the environment variable `MOYA_GPU` chooses the one the editor
+renders on, such as `hip` or `cuda:1`, as it does for moya. Without it, the first NVIDIA GPU
+renders, or else the first AMD GPU.
 A batch render and a RIB export render on the device the settings name too.
 
 ## What a render shows

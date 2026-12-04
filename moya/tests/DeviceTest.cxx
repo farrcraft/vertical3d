@@ -7,9 +7,11 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
+#include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
+#include <moya/libmoya/device/GpuChoice.h>
 #include <moya/libmoya/device/gpu/CudaDevice.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/device/Traversal.h>
@@ -388,7 +390,7 @@ BOOST_AUTO_TEST_CASE(moya_device_kinds_are_named_cpu_and_gpu_test) {
 BOOST_AUTO_TEST_CASE(moya_device_devices_give_the_cpu_when_no_gpu_opens_test) {
     using v3d::moya::device::Kind;
     const boost::filesystem::path missing = boost::filesystem::path("no such directory") / "moya_hip.dll";
-    v3d::moya::device::Devices devices(missing);
+    v3d::moya::device::Devices devices(v3d::moya::device::Choosing { .hip = missing });
     BOOST_TEST(&devices.chosen(Kind::Cpu) == static_cast<v3d::moya::device::Device *>(&devices.cpu()));
     // nothing has asked for the GPU, so nothing has failed
     BOOST_TEST(!devices.unopened().has_value());
@@ -399,6 +401,58 @@ BOOST_AUTO_TEST_CASE(moya_device_devices_give_the_cpu_when_no_gpu_opens_test) {
     BOOST_TEST(reason.find(missing.string()) != std::string::npos, reason);
     BOOST_TEST(devices.chosen(Kind::Gpu).name() == "CPU");
     BOOST_TEST(devices.unopened().has_value());
+}
+
+// a GPU is named by its back end, with an optional index after a colon, and no other name is one
+BOOST_AUTO_TEST_CASE(moya_device_gpus_are_named_by_back_end_and_index_test) {
+    using v3d::moya::device::Backend;
+    using v3d::moya::device::GpuChoice;
+    using v3d::moya::device::gpuNamed;
+    BOOST_TEST((gpuNamed("cuda") == GpuChoice { .backend = Backend::Cuda, .index = 0 }));
+    BOOST_TEST((gpuNamed("hip") == GpuChoice { .backend = Backend::Hip, .index = 0 }));
+    BOOST_TEST((gpuNamed("cuda:1") == GpuChoice { .backend = Backend::Cuda, .index = 1 }));
+    BOOST_TEST((gpuNamed("hip:12") == GpuChoice { .backend = Backend::Hip, .index = 12 }));
+    for (const char * const other : { "", "gpu", "CUDA", "cuda:", "cuda:x", "cuda:1x", "cuda:-1", "hip:1:2", "optix", ":1", "cuda 1" }) {
+        BOOST_TEST(!gpuNamed(other).has_value(), other);
+    }
+    for (const GpuChoice choice : { GpuChoice { .backend = Backend::Cuda, .index = 3 }, GpuChoice { .backend = Backend::Hip, .index = 0 } }) {
+        BOOST_TEST((gpuNamed(v3d::moya::device::nameOf(choice)) == choice));
+    }
+}
+
+/** Why the devices given a choosing open no GPU, once a render has asked for it. **/
+std::string unopenedWith(const v3d::moya::device::Choosing & choosing) {
+    v3d::moya::device::Devices devices(choosing);
+    BOOST_TEST(devices.chosen(v3d::moya::device::Kind::Gpu).name() == "CPU");
+    const std::optional<v3d::type::Failure> unopened = devices.unopened();
+    return unopened ? unopened->reason : std::string();
+}
+
+// a choice of a back end the build lacks, or of no GPU at all, renders on the CPU and says why. A
+// build without a back end says so. With no choice the CUDA library is tried before the HIP one,
+// and the devices give each library's reason
+BOOST_AUTO_TEST_CASE(moya_device_devices_say_why_the_chosen_gpu_does_not_open_test) {
+    using v3d::moya::device::Choosing;
+    const boost::filesystem::path cuda = boost::filesystem::path("no such directory") / "moya_cuda.dll";
+    const boost::filesystem::path hip = boost::filesystem::path("no such directory") / "moya_hip.dll";
+
+    std::string reason = unopenedWith(Choosing { .gpu = "cuda:1", .hip = hip });
+    BOOST_TEST(reason == "cuda:1 is chosen, and this build has no CUDA back end", reason);
+    reason = unopenedWith(Choosing { .gpu = "hip", .cuda = cuda });
+    BOOST_TEST(reason == "hip:0 is chosen, and this build has no HIP back end", reason);
+    reason = unopenedWith(Choosing { .gpu = "radeon", .cuda = cuda, .hip = hip });
+    BOOST_TEST(reason.starts_with("\"radeon\" names no GPU"), reason);
+    reason = unopenedWith(Choosing {});
+    BOOST_TEST(reason == "this build has no GPU back end", reason);
+
+    // the chosen back end alone is tried
+    reason = unopenedWith(Choosing { .gpu = "hip", .cuda = cuda, .hip = hip });
+    BOOST_TEST(reason.find(hip.string()) != std::string::npos, reason);
+    BOOST_TEST(reason.find(cuda.string()) == std::string::npos, reason);
+
+    reason = unopenedWith(Choosing { .cuda = cuda, .hip = hip });
+    BOOST_TEST(reason.find(cuda.string()) < reason.find(hip.string()), reason);
+    BOOST_TEST(reason.find(hip.string()) != std::string::npos, reason);
 }
 
 };  // namespace

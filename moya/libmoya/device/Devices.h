@@ -6,16 +6,17 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
-#include <moya/libmoya/device/gpu/HipDevice.h>
+#include <moya/libmoya/device/GpuChoice.h>
+#include <moya/libmoya/device/gpu/GpuDevice.h>
 
 #include <cstdint>
 #include <expected>
 #include <optional>
 #include <string_view>
 
-#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::device {
@@ -36,17 +37,21 @@ std::string_view nameOf(Kind kind);
  * The devices a process renders on. The CPU is always present, and runs host work whatever
  * device renders. The GPU is opened the first time a render asks for it, and kept.
  *
+ * **The GPU is the one the choosing names**, or else the first GPU of the first back end that
+ * opens, trying CUDA and then HIP. A chosen GPU that does not open is not replaced by another.
+ *
  * **A GPU that cannot be opened is tried once.** Each later request for it gives the CPU, and
- * unopened() says why. The GPU is HIP's, through the HIP library beside the running executable.
+ * unopened() says why.
  *
  * A Devices is used from one thread at a time.
  **/
 class Devices final {
  public:
+    /** The devices as the machine chooses them. **/
     Devices();
 
-    /** The devices with the HIP library at the given file, for a test. **/
-    explicit Devices(const boost::filesystem::path & library);
+    /** The devices as given. **/
+    explicit Devices(Choosing choosing);
 
     Devices(const Devices &) = delete;
     Devices & operator=(const Devices &) = delete;
@@ -64,10 +69,18 @@ class Devices final {
     std::optional<v3d::type::Failure> unopened() const;
 
  private:
+    using Opened = std::expected<boost::shared_ptr<gpu::GpuDevice>, v3d::type::Failure>;
+
+    /** The GPU the choosing names, or the first that opens. **/
+    Opened open();
+
+    /** A back end's GPU of an index, or why it does not open. **/
+    Opened open(GpuChoice choice);
+
     // the CPU outlives the GPU, which runs its host work through it
     CpuDevice cpu_;
-    std::optional<boost::filesystem::path> library_;
-    std::optional<std::expected<boost::shared_ptr<gpu::HipDevice>, v3d::type::Failure>> gpu_;
+    Choosing choosing_;
+    std::optional<Opened> gpu_;
 };
 
 };  // namespace v3d::moya::device

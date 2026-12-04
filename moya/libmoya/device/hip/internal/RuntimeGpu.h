@@ -18,6 +18,7 @@
 #include <moya/libmoya/device/hip/internal/Runtime.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <string>
 #include <vector>
@@ -27,8 +28,9 @@
 namespace v3d::moya::device::hip::internal {
 
 /**
- * The first GPU, through a runtime that loaded and found it, with HIP RT's context on the GPU's
- * primary context.
+ * A GPU, through a runtime that loaded and found it, with HIP RT's context on the GPU's primary
+ * context. The runtime acts on a thread's own GPU, so each call makes this GPU the calling
+ * thread's before it calls the runtime.
  **/
 class RuntimeGpu final : public Gpu {
  public:
@@ -42,10 +44,10 @@ class RuntimeGpu final : public Gpu {
     static constexpr int kName = 256;
 
     /**
-     * Starts HIP on the first GPU, and loads the device's kernels from the code objects beside this
-     * library, as gpu::Module::start says.
+     * Starts HIP on the GPU of an index among the runtime's, and loads the device's kernels from
+     * the code objects beside this library, as gpu::Module::start says.
      **/
-    static std::expected<gpu::Gpu *, v3d::type::Failure> start();
+    static std::expected<gpu::Gpu *, v3d::type::Failure> start(std::uint32_t index);
 
     RuntimeGpu(const Runtime & runtime, std::string name, hipDevice_t device, hiprtContext tracing, gpu::Code * kernels);
     RuntimeGpu(const RuntimeGpu &) = delete;
@@ -67,6 +69,9 @@ class RuntimeGpu final : public Gpu {
     [[nodiscard]] std::expected<Hierarchies *, v3d::type::Failure> build(const HierarchiesInput & input, const Hierarchies * earlier) override;
 
  private:
+    /** Makes the GPU the calling thread's, which the runtime's calls act on. **/
+    std::expected<void, v3d::type::Failure> current() const;
+
     /**
      * HIP RT's context on a GPU's primary context, which it keeps until destroyed. HIP RT loads
      * HIP's runtime by its name, and finds the one already loaded.

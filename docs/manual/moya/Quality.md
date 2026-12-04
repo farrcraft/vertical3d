@@ -120,8 +120,11 @@ moya.exe --file scene.rib --checkpoint scene.ckpt.exr --resume
 moya.exe --file scene.rib --device gpu
 ```
 
-- A build with the HIP back end renders on an AMD GPU, with `--device gpu` or
-  `Option "moya" "string device" ["gpu"]` ([CommandLine.md](CommandLine.md#options)).
+- A build with a GPU back end renders on a GPU, with `--device gpu` or
+  `Option "moya" "string device" ["gpu"]` ([CommandLine.md](CommandLine.md#options)). The CUDA
+  back end renders on an NVIDIA GPU, and the HIP back end on an AMD GPU.
+- On a machine of several GPUs, `--gpu` or the environment variable `MOYA_GPU` chooses one, such
+  as `hip` or `cuda:1`. The scene names only the GPU, so it renders on any machine's.
 - Where no GPU opens, the CPU renders, and the log says why.
 - A GPU gains most on scenes of triangles and textures. Geometry that moves traces far more
   slowly on it, and subsurface scattering renders more slowly, so a scene of either may render

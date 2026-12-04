@@ -107,6 +107,9 @@ boost::shared_ptr<Traversal> CpuDevice::traversal(const geometry::Prototypes & p
     return traversal(prototypes, assembly);
 }
 
+void CpuDevice::building(Building /*building*/) {
+}
+
 boost::shared_ptr<Traversal> CpuDevice::bruteForce(const geometry::World & world) {
     return boost::make_shared<CpuTraversal>(world);
 }

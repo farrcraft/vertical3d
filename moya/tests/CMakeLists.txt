@@ -150,6 +150,7 @@ if(V3D_MOYA_HIP)
 		"hip/Filtered.h"
 		"hip/Hip.h" "hip/Hip.cxx"
 		"GpuCases.h" "GpuCases.cxx"
+		"GpuChoosing.h" "GpuChoosing.cxx"
 		"GpuLookups.h" "GpuLookups.cxx"
 		"GpuPaths.h" "GpuPaths.cxx"
 		"GpuRecords.h" "GpuRecords.cxx"
@@ -204,9 +205,11 @@ endif()
 if(V3D_MOYA_CUDA)
 	v3d_add_test(moya_cuda
 		"cuda/TestMain.cxx"
+		"cuda/ChoosingTest.cxx"
 		"cuda/Cuda.h" "cuda/Cuda.cxx"
 		"cuda/Filtered.h"
 		"GpuCases.h" "GpuCases.cxx"
+		"GpuChoosing.h" "GpuChoosing.cxx"
 		"GpuLookups.h" "GpuLookups.cxx"
 		"GpuPaths.h" "GpuPaths.cxx"
 		"GpuRecords.h" "GpuRecords.cxx"
@@ -215,9 +218,11 @@ if(V3D_MOYA_CUDA)
 		"Lookups.h"
 		"Tracing.h"
 		"Values.h"
+		"Sessions.h" "Sessions.cxx"
 		"cuda/DeviceTest.cxx"
 		"cuda/PathsTest.cxx"
 		"cuda/RecordsTest.cxx"
+		"cuda/SessionTest.cxx"
 		"References.h" "References.cxx"
 		"cuda/TexturesTest.cxx"
 		"cuda/TracingTest.cxx"
@@ -235,6 +240,9 @@ if(V3D_MOYA_CUDA)
 	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_rib
 		v3dlib_type Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
+	# the cases that choose the device run moya.exe, which loads the CUDA library beside itself
+	add_dependencies(v3dtest_moya_cuda moya)
+	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>")
 	# host work runs on the CPU device, which loads its libraries from beside the executable
 	v3d_moya_cpu_libraries(v3dtest_moya_cuda)
 	set_tests_properties(moya_cuda PROPERTIES SKIP_RETURN_CODE 77)

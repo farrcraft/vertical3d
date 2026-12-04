@@ -104,7 +104,9 @@ add_library("v3dlib_moya"
 	"device/CpuTraversal.h" "device/CpuTraversal.cxx"
 	"device/CpuWork.h" "device/CpuWork.cxx"
 	"device/Device.h"
+	"device/Choosing.h" "device/Choosing.cxx"
 	"device/Devices.h" "device/Devices.cxx"
+	"device/GpuChoice.h" "device/GpuChoice.cxx"
 	"device/Earlier.h"
 	"device/HeldPrimitives.h" "device/HeldPrimitives.cxx"
 	"device/gpu/CudaLayout.h"
@@ -347,6 +349,16 @@ endif()
 target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
 target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image Imath::Imath OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 set_source_files_properties("volume/Grid.cxx" PROPERTIES COMPILE_DEFINITIONS NANOVDB_USE_OPENVDB)
+
+# The devices look for the library of each GPU back end the build has, and only those.
+set(backends "")
+if(V3D_MOYA_CUDA)
+	list(APPEND backends V3D_MOYA_CUDA)
+endif()
+if(V3D_MOYA_HIP)
+	list(APPEND backends V3D_MOYA_HIP)
+endif()
+set_source_files_properties("device/Choosing.cxx" PROPERTIES COMPILE_DEFINITIONS "${backends}")
 
 # PRIVATE: only the CPU device's library loader opens a shared library, which needs libdl on some
 # platforms, and finds it by its path.

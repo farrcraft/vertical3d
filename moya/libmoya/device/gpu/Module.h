@@ -20,16 +20,17 @@ namespace v3d::moya::device::gpu {
  * library of another.
  **/
 struct Module {
-    using Start = std::expected<Gpu *, v3d::type::Failure> (*)();
+    using Start = std::expected<Gpu *, v3d::type::Failure> (*)(std::uint32_t index);
 
     std::uint32_t version { 0 };
 
     /**
-     * Starts the vendor's runtime on the first GPU, and loads the device's kernels from beside the
-     * library. The caller owns the GPU it gives, and deletes it before unloading the library.
+     * Starts the vendor's runtime on the GPU of the given index among the runtime's GPUs, and
+     * loads the device's kernels from beside the library. The caller owns the GPU it gives, and
+     * deletes it before unloading the library.
      *
-     * @return the GPU, or why there is none: the runtime does not load or finds no GPU, or the GPU
-     *         runs none of the device's code
+     * @return the GPU, or why there is none: the runtime does not load or has no GPU of the index,
+     *         or the GPU runs none of the device's code
      **/
     Start start { nullptr };
 };

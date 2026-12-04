@@ -62,6 +62,14 @@ class Device {
         int ordinal { 0 };
     };
 
+    /** What the traversals a device builds are built for. **/
+    enum class Building : std::uint8_t {
+        /** Tracing fast, for a render that takes no edits. **/
+        Tracing,
+        /** Building and updating fast, for a render that takes edits between passes. **/
+        Updating
+    };
+
     virtual ~Device() = default;
 
     /** A name for the device, for the log. **/
@@ -99,6 +107,12 @@ class Device {
      * earlier traversal may be deleted once this returns.
      **/
     virtual boost::shared_ptr<Traversal> traversal(const geometry::Prototypes & prototypes, const accel::Assembly & assembly, const Earlier & earlier) = 0;
+
+    /**
+     * Sets what the traversals built from now on are built for, which is tracing until it is set.
+     * A device whose traversals are built one way for both ignores it.
+     **/
+    virtual void building(Building building) = 0;
 
     /**
      * This device's brute-force traversal of triangles placed in its memory, which every other

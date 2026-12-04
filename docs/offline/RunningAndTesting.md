@@ -136,10 +136,13 @@ threads do not meet.
     and OIDN's HIP device denoises the same beauty twice to the same bytes, without falling back
     to the CPU. The GPU's denoised beauty lies within a root mean square of a hundredth of the
     picture's mean from the CPU's.
-  - **The choosing cases** open the GPU through `device::Devices`, and run moya.exe on a
-    reference scene with each `--device`, and with the scene's `Option "moya" "device"` alone.
-    Each file moya.exe writes holds the bytes of the same render made in the suite on that
-    device, and the log names the device. The HIP library is copied beside moya.exe in this build.
+  - **The choosing cases** are shared, from `moya/tests/GpuChoosing.h`. They open the GPU through
+    `device::Devices` with the back end chosen, and run moya.exe with `--gpu` on a reference
+    scene with each `--device`, and with the scene's `Option "moya" "device"` alone. Each file
+    moya.exe writes holds the bytes of the same render made in the suite on that device, and the
+    log names the device. A choice of an index past the machine's GPUs renders on the CPU, and
+    says why, both in the suite and in moya.exe. The back end's library is copied beside moya.exe
+    in this build.
   - **The bench cases** run `moya_bench`'s short pass and read the GPU's rows. Every scene the
     CPU is timed over has a row on the GPU. A counted render's rays a sample are within a
     hundredth of the CPU's, but for the textured room's, which are more, since a path that missed
@@ -166,6 +169,11 @@ threads do not meet.
   - **The record cases** are the HIP suite's, from `moya/tests/GpuRecords.h`, with the compositing
     scenes held to their committed renders as on HIP. The case's list of scenes rendered otherwise
     is empty.
+  - **The session cases** are the HIP suite's, from `moya/tests/Sessions.h`, but for the four
+    that denoise, which need OIDN's CUDA device. A session builds OptiX's structures for
+    updating.
+  - **The choosing cases** are the HIP suite's, from `moya/tests/GpuChoosing.h`, with `--gpu
+    cuda`.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

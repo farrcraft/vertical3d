@@ -203,8 +203,11 @@ v3d_copy_program(vertical3d moya)
 v3d_moya_cpu_libraries(vertical3d)
 v3d_moya_materialx_libraries(vertical3d)
 
-# built with the HIP back end, the render view renders on the GPU through the HIP library beside
-# the editor, which the copy of moya beside it loads too
+# built with a GPU back end, the render view renders on the GPU through the back end's library
+# beside the editor, which the copy of moya beside it loads too. A build with both copies both
+if(V3D_MOYA_CUDA)
+	v3d_moya_cuda_libraries(vertical3d)
+endif()
 if(V3D_MOYA_HIP)
 	v3d_moya_hip_libraries(vertical3d)
 endif()

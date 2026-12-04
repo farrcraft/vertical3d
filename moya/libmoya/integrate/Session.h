@@ -44,6 +44,7 @@ struct State;
  * since the last, asks the scene what changed, and rebuilds only what the changes touched. The
  * hierarchies, the materials, the textures, the volumes and the lights are each kept where the
  * changes leave them as they were. Any new version starts the film again, at the first sample.
+ * It tells the device to build for updating, where render() tells it to build for tracing.
  * A pass never sees half a batch, and a batch committed during a pass is not in its samples.
  *
  * **An edited session ends where a fresh render does.** A session that took edits, and sampled to

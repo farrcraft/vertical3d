@@ -28,7 +28,11 @@ v3d_moya_cpu_libraries(moya)
 # moya reads materials against MaterialX's standard libraries, which it finds beside itself.
 v3d_moya_materialx_libraries(moya)
 
-# Built with the HIP back end, moya renders on the GPU through the HIP library beside itself.
+# Built with a GPU back end, moya renders on the GPU through the back end's library beside itself.
+# A build with both copies both.
+if(V3D_MOYA_CUDA)
+	v3d_moya_cuda_libraries(moya)
+endif()
 if(V3D_MOYA_HIP)
 	v3d_moya_hip_libraries(moya)
 endif()

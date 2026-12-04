@@ -35,10 +35,13 @@ class GpuLibrary final {
 
         /** The version of the table this build reads. **/
         std::uint32_t version { 0 };
+
+        /** The index of the GPU to start, among the back end's GPUs. **/
+        std::uint32_t index { 0 };
     };
 
     /**
-     * Loads the library from a file, and starts the GPU.
+     * Loads the library from a file, and starts the GPU of the index named.
      *
      * @return the library, or why there is none: the platform cannot load it, it exports no
      *         table, its table is of another version, or it starts no GPU. The failure names the
@@ -54,10 +57,14 @@ class GpuLibrary final {
 
     Gpu & gpu() const;
 
+    /** The index of its GPU among the back end's GPUs. **/
+    std::uint32_t index() const;
+
  private:
-    explicit GpuLibrary(void * handle);
+    GpuLibrary(void * handle, std::uint32_t index);
 
     void * handle_ { nullptr };
+    std::uint32_t index_ { 0 };
     std::unique_ptr<Gpu> gpu_;
 };
 

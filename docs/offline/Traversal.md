@@ -640,10 +640,10 @@ builds it from the prototypes alone.
 - **What a change rebuilds depends on the render.** A render the editor's session drives builds
   for fast building and updating. A mesh made again with the same triangles, its points alone
   moved, is updated in place. A render of moya.exe builds for fast tracing and compacts each
-  structure. The device is told which with `CudaDevice::building()`, and builds for fast tracing
-  until it is told. A mesh is updated in place only when the traversal before was built for
-  updating too. Either way, a geometry nothing touched is kept as on HIP RT, and every instance
-  acceleration structure that holds a change is built again.
+  structure. Each session tells the device which with `Device::building()` as it starts, and the
+  device builds for fast tracing until it is told. A mesh is updated in place only when the
+  traversal before was built for updating too. Either way, a geometry nothing touched is kept as
+  on HIP RT, and every instance acceleration structure that holds a change is built again.
 
 Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md),
 [ADR-0277](../adr/offline/0277-offline-optix-takes-even-motion-keys-moya-computes.md),

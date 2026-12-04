@@ -36,10 +36,7 @@
 
 namespace v3d::moya::device::gpu {
 
-namespace {
-
-/** The CUDA library beside the running executable. **/
-boost::filesystem::path file() {
+boost::filesystem::path CudaDevice::besideExecutable() {
 #ifdef _WIN32
     return executableDirectory() / "moya_cuda.dll";
 #else
@@ -47,19 +44,17 @@ boost::filesystem::path file() {
 #endif
 }
 
-};  // namespace
-
 CudaDevice::CudaDevice(CpuDevice & host, const boost::shared_ptr<internal::GpuLibrary> & library) :
     GpuDevice(host, library), cuda_(static_cast<cuda::Gpu &>(library->gpu())) {
 }
 
 std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> CudaDevice::open(CpuDevice & host) {
-    return open(host, file());
+    return open(host, besideExecutable());
 }
 
-std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> CudaDevice::open(CpuDevice & host, const boost::filesystem::path & library) {
+std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> CudaDevice::open(CpuDevice & host, const boost::filesystem::path & library, std::uint32_t index) {
     std::expected<boost::shared_ptr<internal::GpuLibrary>, v3d::type::Failure> opened = internal::GpuLibrary::open(library,
-        internal::GpuLibrary::Named { .what = "the CUDA library", .entry = cuda::kModuleEntry, .version = cuda::kModuleVersion });
+        internal::GpuLibrary::Named { .what = "the CUDA library", .entry = cuda::kModuleEntry, .version = cuda::kModuleVersion, .index = index });
     if (!opened) {
         return std::unexpected(opened.error());
     }
@@ -71,7 +66,7 @@ std::string CudaDevice::name() const {
 }
 
 Device::Denoising CudaDevice::denoising() const {
-    return Denoising { .kind = Denoising::Kind::Cuda, .ordinal = 0 };
+    return Denoising { .kind = Denoising::Kind::Cuda, .ordinal = static_cast<int>(library()->index()) };
 }
 
 boost::shared_ptr<Traversal> CudaDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & /*assembly*/) {
@@ -90,8 +85,8 @@ boost::shared_ptr<Work> CudaDevice::work() {
     return boost::make_shared<CudaWork>(*this);
 }
 
-void CudaDevice::building(cuda::Building building) {
-    building_ = building;
+void CudaDevice::building(Building building) {
+    building_ = building == Building::Updating ? cuda::Building::Updating : cuda::Building::Tracing;
 }
 
 cuda::Building CudaDevice::building() const {

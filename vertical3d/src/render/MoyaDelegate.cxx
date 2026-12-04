@@ -9,6 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/integrate/Picture.h>
@@ -38,7 +39,6 @@
 #include "RIBExportVisitor.h"
 #include "SceneTranslator.h"
 
-#include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -48,14 +48,14 @@ namespace v3d::editor::render {
 /**
  **/
 MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger) :
-    logger_(logger) {
+    MoyaDelegate(logger, v3d::moya::device::Choosing::machine()) {
 }
 
 /**
  **/
-MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& library) :
+MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::moya::device::Choosing choosing) :
     logger_(logger),
-    library_(library) {
+    choosing_(std::move(choosing)) {
 }
 
 /**
@@ -194,11 +194,7 @@ void MoyaDelegate::run(const std::stop_token& stop) {
     v3d::moya::integrate::Session* session = nullptr;
     try {
         if (!devices_) {
-            if (library_) {
-                devices_.emplace(*library_);
-            } else {
-                devices_.emplace();
-            }
+            devices_.emplace(choosing_);
         }
         v3d::moya::device::Device& device = devices_->chosen(asked_);
         std::string unopened;

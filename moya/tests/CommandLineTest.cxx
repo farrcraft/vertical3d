@@ -299,6 +299,22 @@ BOOST_AUTO_TEST_CASE(moya_command_line_refuses_a_device_it_cannot_use_test) {
     BOOST_TEST(texture.printed.find("--device cannot be given with --maketexture") != std::string::npos, texture.printed);
 }
 
+// --gpu names a back end, with an optional index after a colon. It is refused with --scene, which
+// renders nothing, and with --maketexture, which reads no scene
+BOOST_AUTO_TEST_CASE(moya_command_line_refuses_a_gpu_it_cannot_use_test) {
+    for (const char * const other : { "optix", "cuda:", "hip:one" }) {
+        const Run named = moya(std::string(kScene) + " --gpu " + other);
+        BOOST_TEST(!named.succeeded, other);
+        BOOST_TEST(named.printed.find("--gpu has to be cuda or hip, with an optional index after a colon") != std::string::npos, named.printed);
+    }
+    const Run scene = moya(std::string(kScene) + " --scene --gpu cuda");
+    BOOST_TEST(!scene.succeeded);
+    BOOST_TEST(scene.printed.find("--gpu cannot be given with --scene, which renders nothing") != std::string::npos, scene.printed);
+    const Run texture = moya("--maketexture a.png a.tx --gpu hip");
+    BOOST_TEST(!texture.succeeded);
+    BOOST_TEST(texture.printed.find("--gpu cannot be given with --maketexture") != std::string::npos, texture.printed);
+}
+
 /**
  * Runs moya as moya() does, and gives what the run added to the log, v3d.log in the suite's
  * directory, where moya writes its log.
@@ -336,10 +352,9 @@ BOOST_AUTO_TEST_CASE(moya_command_line_renders_on_the_device_asked_for_test) {
         arguments.append(picture).append(asked);
         const std::string onGpu = logged(arguments, &gpu);
         BOOST_TEST(gpu.succeeded, asked << ": " << gpu.printed);
-        const bool hip = onGpu.find("s on HIP on ") != std::string::npos;
-        const bool fell = onGpu.find("no GPU could be opened, so the CPU renders - the HIP library") != std::string::npos &&
-            onGpu.find("s on CPU") != std::string::npos;
-        BOOST_TEST(hip != fell, asked << ": " << onGpu);
+        const bool opened = onGpu.find("s on HIP on ") != std::string::npos || onGpu.find("s on CUDA on ") != std::string::npos;
+        const bool fell = onGpu.find("no GPU could be opened, so the CPU renders - ") != std::string::npos && onGpu.find("s on CPU") != std::string::npos;
+        BOOST_TEST(opened != fell, asked << ": " << onGpu);
     }
     boost::system::error_code ignored;
     boost::filesystem::remove(written, ignored);

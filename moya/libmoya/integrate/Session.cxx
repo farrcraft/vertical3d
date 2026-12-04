@@ -55,12 +55,14 @@ Session::Session(device::Device & device, scene::Scene & scene, const boost::sha
     const Checkpoints & checkpoints) :
     Session(device, scene, nullptr, logger, config, checkpoints, nullptr, nullptr) {
     edits_ = &scene;
+    device.building(device::Device::Building::Updating);
 }
 
 Session::Session(device::Device & device, const scene::Scene & scene, const geometry::Prototypes * prototypes,
     const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails) :
     scene_(scene), logger_(logger), checkpoints_(checkpoints),
     state_(std::make_unique<internal::State>(device, config, logger, checkpoints, profile, trails, sourceOf(device.host(), prototypes, config, logger))) {
+    device.building(device::Device::Building::Tracing);
 }
 
 Session::~Session() = default;

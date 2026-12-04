@@ -7,7 +7,6 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Traversal.h>
-#include <moya/libmoya/device/cuda/StructuresInput.h>
 #include <moya/libmoya/device/cuda/Traversal.h>
 #include <moya/libmoya/device/gpu/CudaDevice.h>
 #include <moya/libmoya/device/gpu/CudaTraversal.h>
@@ -153,7 +152,7 @@ BOOST_AUTO_TEST_CASE(moya_cuda_an_edit_refits_a_mesh_when_building_for_updates_t
 
     CpuDevice host(0);
     const auto gpu = opened(host);
-    gpu->building(device::cuda::Building::Updating);
+    gpu->building(device::Device::Building::Updating);
     cases::Kept kept(*gpu, builtOf);
     std::size_t hits = 0;
     BOOST_TEST((kept.update(scene) == cases::Built { .geometries = 2, .scenes = 1 }));
