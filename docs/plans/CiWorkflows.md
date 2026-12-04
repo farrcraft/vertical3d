@@ -106,7 +106,7 @@ the options before the record is drafted.
 | [6](#step-6--the-linux-jobs-split) | The Linux jobs split | `.github/workflows/portable.yml`, `scripts/portable` | 0173, 0174 | done |
 | [7](#step-7--the-windows-job-split) | The Windows job split | `.github/workflows/ctest.yml` | — | done |
 | [8](#step-8--checks-by-event) | Checks by event | `.github/workflows` | 0257 | in progress |
-| [9](#step-9--the-workflows-audited) | The workflows audited | `.github`, `.pre-commit-config.yaml` | 0258, 0259 | in progress |
+| [9](#step-9--the-workflows-audited) | The workflows audited | `.github`, `.pre-commit-config.yaml` | 0258, 0259 | done |
 | [10](#step-10--required-checks) | Required checks | the repository's settings | 0257 | open |
 | [11](#step-11--the-documents) | The documents | `docs` | — | in progress |
 
@@ -249,6 +249,16 @@ were deleted by hand on 2026-11-22: `vcpkg-Windows-14.51.36231-a82be54e…` and
 Flatpak's module cache stays: a run that restored it built in 10 minutes, and one that did not in
 93. It is the only entry of its manifest, so none of it is stale. The step is verified once a week
 of runs on a pull request has passed.
+
+* **On 2026-12-03 the cache held 10.6 GB in 16 entries.** The moya rebuild's pull request held
+  8.86 GB of it, one entry under each prefix, so the prune leaves nothing stale on its ref. The
+  other 1.75 GB was four vcpkg entries a pull request from Dependabot saved that day. No entry
+  of main's manifest was left, since the cache evicts an entry nobody reads for a week, so that
+  pull request built every package and saved them under its own ref. No other ref reads them.
+* **The pull request's restores from 2026-11-26 to 2026-12-03 hit 102 times in 105.** Each miss
+  was the first run of a new key: the `gcc` packages, NSIS, and the hip job's Linux packages.
+  The Dependabot pull request's five vcpkg restores all missed. The Flatpak's restores are not
+  counted, since its action logs them differently.
 
 ### Step 5 — The cost of moya's suite
 
@@ -427,13 +437,13 @@ Under the choices steps 2 and 3 settle.
 **Tests:** both tools are clean over every workflow, and zizmor over `dependabot.yml`. A workflow
 with a token left on disk fails the hook, and so does one that names a job `needs:` cannot find.
 
-**In progress.** zizmor 1.33.1 and actionlint 1.7.12 run in pre-commit, each pinned to its tag's
-commit, and in the job `workflows` in `review-gates.yml`. The job fetches actionlint's archive
-against a pinned SHA-256, and fails when the runner has no shellcheck. zizmor runs at its default
-persona, with its online audits in CI, and fails on any finding. It found 20. Nine checkouts
-left a token on disk, and two expressions expanded into scripts. A release restored four caches.
-Four steps ran in `cmd`, and a reusable workflow was named by `./`. The pedantic persona also
-found three more expressions, and the Flatpak's image pinned by a tag.
+**Done, on 2026-12-03.** zizmor 1.33.1 and actionlint 1.7.12 run in pre-commit, each pinned to
+its tag's commit, and in the job `workflows` in `review-gates.yml`. The job fetches actionlint's
+archive against a pinned SHA-256, and fails when the runner has no shellcheck. zizmor runs at its
+default persona, with its online audits in CI, and fails on any finding. It found 20. Nine
+checkouts left a token on disk, and two expressions expanded into scripts. A release restored
+four caches. Four steps ran in `cmd`, and a reusable workflow was named by `./`. The pedantic
+persona also found three more expressions, and the Flatpak's image pinned by a tag.
 
 * **Every checkout sets `persist-credentials: false`.** No job uses git's credentials after it.
 * **Every expression reaches its script through `env:`.**
@@ -454,9 +464,9 @@ found three more expressions, and the Flatpak's image pinned by a tag.
 
 Both tools are clean over every workflow, `dependabot.yml` and `.pre-commit-config.yaml`, and
 actionlint's scripts through shellcheck 0.11.0. A checkout without `persist-credentials: false`
-fails zizmor's hook, and a `needs:` that names no job fails actionlint's. The step is verified
-once the job passes on the pull request. The release workflow runs only on a tag, so its first
-release is its first run.
+fails zizmor's hook, and a `needs:` that names no job fails actionlint's. The job has passed on
+the pull request since 2026-11-23. The release workflow runs only on a tag, so its first release
+is its first run.
 
 ### Step 10 — Required checks
 
