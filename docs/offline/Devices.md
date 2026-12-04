@@ -472,6 +472,11 @@ library, and a CUDA device never opens there.
   structure, or fast updating, which lets a mesh whose points alone moved be refit. It is fast
   tracing until set. The library builds under the launch lock, so a build and a launch never
   overlap.
+- **The CUDA device's textures are a `GpuTextures`**, as the HIP device's are: a pool of pages in
+  the GPU's memory, filled from the host's tile cache between runs, as
+  [Textures.md](Textures.md#textures-on-a-gpu) says. `available()` gives the GPU's free memory,
+  which caps the pool. A program reads the pool through `gpu::stages::Textures`, with no
+  texture object of CUDA's.
 - **It denoises with OIDN's CUDA device**, on the first GPU. Where OIDN has none, the denoiser
   copies the pictures to the host and denoises them on the CPU.
 - **Each executable that opens a CUDA device has the library and its module beside it**.

@@ -99,7 +99,8 @@ threads do not meet.
     A chain too deep, an instance hidden from a kind of ray, and an empty scene are checked
     alone. The hit view on the GPU holds the CPU's in every pixel.
   - **The texture cases** run texture lookups of the suite's own through the HIP device's pool of
-    pages, and hold every texel to the one the CPU's access reads. The first run misses every
+    pages, and hold every texel to the one the CPU's access reads. Their bodies are in
+    `moya/tests/GpuLookups.h`, which every GPU suite runs. The first run misses every
     page and the second reads them all. A pool far smaller than its texture reads the same
     texels, and runs fewer lookups at a time when a run's requests do not fit.
   - **The filter cases** run a kernel of the suite's own through HIP RT, with a filter that
@@ -151,6 +152,12 @@ threads do not meet.
   - **The device and values cases** are the HIP suite's, whose bodies both suites share from
     `moya/tests/GpuCases.h`, with programs of the suite's own. A launch of a program the module
     does not hold fails with its name, and the device's name gives the GPU's architecture.
+  - **The tracing and filter cases** are the HIP suite's, from `moya/tests/GpuTracing.h`, traced
+    through OptiX. The moving case allows a few rays that graze an edge to disagree, since OptiX
+    turns an instance along a straight line between keys. A further case refits a mesh while
+    building for updates.
+  - **The texture cases** are the HIP suite's, from `moya/tests/GpuLookups.h`, with a lookup
+    program of the suite's own.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

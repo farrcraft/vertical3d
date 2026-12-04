@@ -149,10 +149,11 @@ if(V3D_MOYA_HIP)
 		"hip/ChoosingTest.cxx"
 		"hip/Filtered.h"
 		"hip/Hip.h" "hip/Hip.cxx"
-		"hip/Lookups.h"
 		"GpuCases.h" "GpuCases.cxx"
+		"GpuLookups.h" "GpuLookups.cxx"
 		"GpuTracing.h" "GpuTracing.cxx"
 		"Launches.h"
+		"Lookups.h"
 		"Tracing.h"
 		"Values.h"
 		"Benched.h" "Benched.cxx"
@@ -204,21 +205,27 @@ if(V3D_MOYA_CUDA)
 		"cuda/Cuda.h" "cuda/Cuda.cxx"
 		"cuda/Filtered.h"
 		"GpuCases.h" "GpuCases.cxx"
+		"GpuLookups.h" "GpuLookups.cxx"
 		"GpuTracing.h" "GpuTracing.cxx"
 		"Launches.h"
+		"Lookups.h"
 		"Tracing.h"
 		"Values.h"
 		"cuda/DeviceTest.cxx"
+		"cuda/TexturesTest.cxx"
 		"cuda/TracingTest.cxx"
 		"cuda/ValuesTest.cxx")
 	v3d_moya_cuda_programs(moya_cuda_values "${CMAKE_CURRENT_SOURCE_DIR}/cuda/ValuesKernel.cxx" values)
 	v3d_moya_cuda_programs(moya_cuda_launches "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LaunchesKernel.cxx" launches)
 	v3d_moya_cuda_programs(moya_cuda_filtered "${CMAKE_CURRENT_SOURCE_DIR}/cuda/FilteredKernel.cxx" filtered)
-	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches} ${filtered})
+	v3d_moya_cuda_programs(moya_cuda_lookups "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LookupsKernel.cxx" lookups)
+	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches} ${filtered} ${lookups})
 	add_dependencies(v3dtest_moya_cuda v3dtest_moya_cuda_programs)
 	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_CUDA_VALUES="${values}" V3D_MOYA_CUDA_LAUNCHES="${launches}"
-		V3D_MOYA_CUDA_FILTERED="${filtered}")
-	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_type)
+		V3D_MOYA_CUDA_FILTERED="${filtered}" V3D_MOYA_CUDA_LOOKUPS="${lookups}")
+	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger
+	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_type
+		Boost::filesystem OpenEXR::OpenEXR)
 	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
 	# host work runs on the CPU device, which loads its libraries from beside the executable
 	v3d_moya_cpu_libraries(v3dtest_moya_cuda)

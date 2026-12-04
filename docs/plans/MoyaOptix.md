@@ -181,7 +181,7 @@ listed as a number with no record, as the ADR index requires.
 | [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | done |
 | [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | compiled; cases need a GPU |
 | [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | compiled; cases need a GPU |
-| [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | open |
+| [10](#step-10--textures-on-the-device) | Textures on the device | `moya/libmoya/device` | 0268, 0275 | compiled; cases need a GPU |
 | [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | open |
 | [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | open |
 | [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | open |
@@ -711,6 +711,23 @@ hit view and traced rays through them.
 **Tests:** the HIP suite's texture cases, run on the CUDA device: lookups against
 `kernel::texture::Resident`, a miss that runs a sample again, and a sample that reads more pages
 than the pool holds.
+
+**Compiled, on 2026-12-03; its cases wait for a GPU.** Step 6 left nothing of the pool to a back
+end. `GpuTextures` reaches the GPU only through the table, whose `available()` the CUDA library
+already gives. The pages are read by `stages::Textures`, which the device's module already
+compiles. [Devices.md](../offline/Devices.md#the-cuda-device) says so.
+
+* **The texture cases are shared**, in `moya/tests/GpuLookups.h`, and both suites declare them
+  over their own device and lookup program. `Lookups.h`, the program's parameters, moved to
+  `moya/tests/` beside `Values.h`. The CUDA suite's program is `cuda/LookupsKernel.cxx`, and
+  compiles to OptiX-IR with every warning an error.
+* **A sample that reads more pages than the pool holds** is a pass's case, so it runs in step 11.
+  The lookup cases hold a pool far smaller than its texture, and a run whose requests do not fit.
+* **Here, the CUDA suite builds and skips** with the driver's reason. The HIP suite's two texture
+  cases pass on the RX 6600 with the shared bodies. The CUDA suite's have not run on an NVIDIA
+  GPU.
+* **The verify tree builds neither suite.** clang-tidy was run over the shared cases and the CUDA
+  suite's file by turning it on in `out/build/cuda`, and is clean.
 
 ### Step 11 — The stages in the pipeline
 

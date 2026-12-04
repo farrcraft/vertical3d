@@ -15,7 +15,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::moya::tracing::hip {
+namespace v3d::moya::tracing::lookups {
 
 /** One texture lookup: the image it reads, where, over what footprint, and how it samples. **/
 struct Lookup {
@@ -26,7 +26,7 @@ struct Lookup {
 };
 
 /**
- * Lookups made through the HIP device's texture access. Each item makes the lookup items names,
+ * Lookups made through a GPU's pool of texture pages. Each item makes the lookup items names,
  * and writes what it read and whether it missed at that lookup's place, with a fallback of minus
  * one.
  **/
@@ -38,4 +38,4 @@ struct Lookups {
     v3d::moya::kernel::Array<std::uint32_t> missed;
 };
 
-};  // namespace v3d::moya::tracing::hip
+};  // namespace v3d::moya::tracing::lookups
