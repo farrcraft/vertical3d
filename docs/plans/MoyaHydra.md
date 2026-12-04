@@ -1,0 +1,563 @@
+# Moya Hydra — A USD Pipeline Renders Through moya
+
+Drafted 2026-12-04 against `8051f999`. This plan takes up section 12 of
+[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, OpenUSD's port builds
+Hydra without OpenGL, and moya is a Hydra render delegate. The delegate translates a Hydra scene
+into moya's retained scene through the builders the RIB client and the editor use. It renders a
+stage's meshes, curves, points, instances, materials, lights, volumes and cameras, with motion
+over the shutter. Its render settings, products and vars become moya's options, outputs and
+channels. A host that edits the stage edits a running render, which takes each edit between two
+passes as the editor's render does. A USD file renders from the command line with no OpenGL and
+no Houdini. A stage and the RIB file that describes the same scene make the same moya scene, and
+their pictures agree within a statistical tolerance.
+
+The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
+ADR-0279, all accepted. This plan follows seven of them:
+
+* [ADR-0188](../adr/offline/0188-offline-a-retained-scene-interface-moya-owns.md): moya's public
+  interface is a retained scene of its own, and a Hydra render delegate is one of its clients. The
+  record names the cost this plan pays: the USD port built with Hydra and without OpenGL.
+* [ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md):
+  each client walks its own source, and writes every idea the clients share through moya's
+  builders.
+* [ADR-0200](../adr/offline/0200-offline-scene-objects-are-nodes-of-declared-parameters.md),
+  [ADR-0201](../adr/offline/0201-offline-each-scene-object-keeps-its-own-sample-times.md) and
+  [ADR-0203](../adr/offline/0203-offline-scene-changes-are-versioned-and-committed.md): objects of
+  declared kinds, each with its own sample times, changed in committed batches.
+* [ADR-0230](../adr/offline/0230-offline-channels-follow-usds-render-vars.md): a channel is what
+  UsdRender's `RenderVar` names.
+* [ADR-0253](../adr/offline/0253-offline-a-render-is-a-session-that-takes-edits-between-passes.md):
+  a render is a session that takes edits between passes.
+
+The plan keeps the roadmap's item, with five changes:
+
+* **Hydra without OpenGL loses more than Storm.** Without OpenGL, OpenUSD builds `hd`, `hdsi`,
+  `hf`, `hio`, `hgi`, `cameraUtil`, `pxOsd` and `usdImaging`. It does not build `hdx`,
+  `usdImagingGL`, `usdAppUtils`, `usdrecord` or `usdview`. No tool of OpenUSD's renders a file
+  through a delegate in such a build, and `hdx`'s colour correction is not there. What builds is
+  measured first. [Step 1](#step-1--openusds-imaging-without-opengl).
+* **A command line that renders USD is part of the plan.** A pipeline renders a USD file on a farm
+  with husk, which is Houdini's, or with usdrecord, which needs OpenGL. moya needs a way of its
+  own, and the suites need one to test the delegate with. [Step 5](#step-5--the-record-a-usd-file-from-the-command-line).
+* **Hydra is between two front ends.** OpenUSD 26.08 feeds every delegate through scene indices,
+  and runs a Hydra 1.0 delegate through emulation. No production renderer ships a pure Hydra 2.0
+  renderer, since OpenUSD has none to write. Which one moya's walk reads is a record of its own.
+  [Step 3](#step-3--the-record-how-the-delegate-reads-hydra).
+* **A delegate loads only in a host of the same OpenUSD.** The delegate is built against the
+  tree's OpenUSD 26.08. Which other hosts it is built for is chosen in a record.
+  [Step 2](#step-2--the-record-the-build-and-the-hosts).
+* **A stage and a RIB file are held to each other.** The reference scenes are written in USD too,
+  and each USD scene makes the scene its RIB file makes. The comparison keeps the third client in
+  step with the first two. [Step 19](#step-19--usd-against-rib).
+
+## What the survey found
+
+The tree was read at `8051f999`. The facts about OpenUSD and other renderers were read from their
+own sources on 2026-12-04, against OpenUSD's release branch at 26.08.
+
+**The tree:**
+
+* **OpenUSD 26.08 comes from an overlay port**, `ports/usd`, vcpkg's own with one patch added.
+  The manifest's `usd` feature asks for it with no default features, so it is built without
+  imaging. Only `v3dlib_interchange_usd` links it, as `usd`, `usdGeom` and `usdLux`.
+* **The port's `imaging` feature asks for OpenGL**, and for OpenSubdiv with its OpenGL feature.
+  It sets `PXR_BUILD_IMAGING`, `PXR_BUILD_USD_IMAGING` and `PXR_ENABLE_GL_SUPPORT` together.
+  Its `vulkan` feature asks for OpenGL too. No feature builds Hydra alone.
+* **The port builds without Python, OpenVDB, Ptex or OpenImageIO**, and with
+  `PXR_PREFER_SAFETY_OVER_SPEED`. It installs the libraries as DLLs and the plugins as modules.
+  A host finds them through `plugInfo.json` files beside the libraries, or through
+  `PXR_PLUGINPATH_NAME`.
+* **The Flatpak builds OpenUSD as a module** with `PXR_BUILD_IMAGING` and `PXR_BUILD_USD_IMAGING`
+  off, and applies the port's patch by path.
+* **The CI cache is full.** [CiWorkflows](CiWorkflows.md) measured 9.86 GB of its 10 GB, and its
+  step 4 is bringing it within its size. OpenUSD with imaging makes a larger archive in each job
+  that builds it.
+* **The scene is ready for a third client.** Its kinds already follow USD where USD names one.
+  The lights are UsdLux's, with their parameters and defaults. A channel is a `RenderVar`, and a
+  volume and its `openVDBAsset` fields are UsdVol's. A material is a network of `shader` and
+  `connection` nodes, with MaterialX as a language. Primvars take USD's five interpolations.
+* **The builders cover lights from terms, a lens, a picture, an output, a mesh and curves.** The
+  RIB client and the editor's translator call them. The RIB client is about 1,600 lines, the
+  editor's translator one source beside it.
+* **The session takes edits from any thread** and applies them between passes, on the thread that
+  runs the passes. It shows pictures through a display and its view, at 8 bits, and keeps the film
+  in floats. It stops before a device's next block of work.
+* **moya's materials read MaterialX documents**, with MaterialX's standard libraries copied
+  beside moya. Those libraries include `UsdPreviewSurface`'s node definitions.
+* **The editor imports USD through `v3dlib_interchange_usd`**, at the stage's start time, into
+  its own document. That reader stays: the editor edits its own scene, and renders it through its
+  own translator.
+* **Blender 5.3 is installed here.** It has a Python API for a Hydra render engine, and ships an
+  OpenUSD of its own.
+
+**OpenUSD's Hydra, as of 2026-12-04:**
+
+* **Scene indices are the front end.** UsdImaging's scene delegate is deprecated since 26.03. In
+  26.08 the switch to the older path is gone, and `HdxTaskController` and other Hydra 1.0 classes
+  are deprecated.
+* **A Hydra 1.0 delegate runs through emulation.** A renderer plugin that does not make an
+  `HdRenderer` of its own gets `HdRenderDelegateAdapterRenderer`, which feeds the delegate's
+  render index from the terminal scene index through `HdSceneIndexAdapterSceneDelegate`.
+* **A pure Hydra 2.0 renderer cannot be written yet.** `HdRenderer` has only
+  `GetLegacyRenderControl()`. OpenUSD's guide says AOVs, tasks and render settings still need
+  their API.
+* **A 1.0 delegate can read the scene index too.** `HdRenderDelegate::SetTerminalSceneIndex()`
+  gives it the terminal scene index to observe, and `Update()` is called before the prims sync.
+  `HdsiPrimManagingSceneIndexObserver` turns a scene index's added, dirtied and removed prims into
+  objects a factory makes. `HdsiPrimTypeNoticeBatchingSceneIndex` holds notices back and replays
+  them in an order by prim type.
+* **A delegate's own filters are scene index plugins** listed in its `plugInfo.json` with
+  `loadWithRenderer`, in an order by insertion phase. `hdsi` has filters for light linking, for
+  implicit surfaces as meshes, for material render contexts and for material bindings.
+* **The render settings prim is a Bprim**, `HdRenderSettings`, synced before the other prims. It
+  gives its products and their vars, the camera, the sampling interval over the shutter, the
+  frame, the purposes included, and the rendering colour space. Since 26.08 its settings may vary
+  over time.
+* **A render pass is given AOV bindings**, each a name, a render buffer, a clear value and
+  settings, and a framing of a display window and a data window. A buffer is the size of the data
+  window, not of the resolution.
+* **A delegate may pause, resume, stop and restart.** `IsConverged()` on a render pass says
+  whether its buffers hold the finished picture.
+* **The prims sync in parallel.** Rprims sync under `WorkParallelForN`. Sprims sync in parallel
+  only for the types a delegate allows. `SyncAll` is not re-entrant.
+* **Transforms are doubles.** Units and up axis reach a delegate through the stage, not through
+  Hydra's prims.
+* **Picking needs `hdx`.** The ids `primId`, `instanceId` and `elementId` are AOVs a delegate
+  may fill. Hydra's picking task, which reads them, is `hdx`'s.
+
+**How other renderers do it:**
+
+* **Cycles** is a Hydra 1.0 delegate: meshes, curves, points and volumes as Rprims, the camera,
+  materials and lights as Sprims, render buffers and OpenVDB fields as Bprims. Its render pass
+  sizes buffers to the data window, restarts its session when the scene or its settings changed,
+  and is converged when every buffer is. It pauses and resumes, and takes its scene lock in
+  `CommitResources()`. Its standalone reader renders a USD file with no OpenGL: a
+  `UsdImagingStageSceneIndex` through OpenUSD's filters into an `HdMergingSceneIndex`, inserted
+  into a render index whose `SyncAll` it runs.
+* **Arnold** is a Hydra 1.0 delegate with thirteen scene index plugins of its own, among them
+  light linking, mesh lights and implicit surfaces. Its render settings are a Bprim. It pauses,
+  resumes, stops and restarts. Its test suite runs a group of its cases through the delegate,
+  each case a `test.usda` and a reference image.
+* **hdPrman** is both. A conversion scene index turns some prim types into Riley's. Its delegate
+  observes those through the observer and the batching scene index. It syncs every other prim,
+  meshes among them, as a 1.0 delegate. Its observer for every prim
+  type is off by default, as an unfinished Hydra 2.0 delegate. Riley is RenderMan's retained
+  scene interface, as moya's scene is moya's.
+* **hdEmbree**, OpenUSD's example delegate, is a 1.0 delegate tested through
+  `HdUnitTestDelegate` and an image written by Hio.
+* **husk**, Houdini's command line, drives any delegate through render settings and render pass
+  prims. It sends every setting when the delegate is made, if its plugin takes them, and one at a
+  time otherwise, unchanged values included.
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0280 | How Hydra is built, where the delegate lives, and which hosts it is built for | [2](#step-2--the-record-the-build-and-the-hosts) |
+| 0281 | How the delegate reads Hydra: Rprims, the scene index, or both | [3](#step-3--the-record-how-the-delegate-reads-hydra) |
+| 0282 | How Hydra's render pass drives a session, and what its buffers hold | [4](#step-4--the-record-a-render-pass-and-a-session) |
+| 0283 | How a USD file renders from the command line | [5](#step-5--the-record-a-usd-file-from-the-command-line) |
+
+Each record step researches how production renderers make the choice, and the owner chooses
+among the options before the record is drafted. A record that a later step shows is not needed is
+listed as a number with no record, as the ADR index requires.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--openusds-imaging-without-opengl) | OpenUSD's imaging without OpenGL | this plan | — | open |
+| [2](#step-2--the-record-the-build-and-the-hosts) | The record: the build and the hosts | `docs/adr` | **0280** | open |
+| [3](#step-3--the-record-how-the-delegate-reads-hydra) | The record: how the delegate reads Hydra | `docs/adr` | **0281** | open |
+| [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | open |
+| [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | open |
+| [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | open |
+| [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | open |
+| [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | open |
+| [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | open |
+| [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | open |
+| [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | open |
+| [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | open |
+| [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | open |
+| [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | open |
+| [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | open |
+| [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | open |
+| [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | open |
+| [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | open |
+| [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | open |
+| [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | open |
+| [21](#step-21--speed) | Speed | `moya/bench` | — | open |
+| [22](#step-22--the-documents) | The documents | `docs` | — | open |
+
+## What blocks what
+
+```
+1 Imaging without GL ──> 2 ADR build ──> 6 Port ──> 7 Empty stage ──> 8 Command line
+                         3 ADR reading ───────────────┤                      │
+                         4 ADR pass ──────────────────┘                      │
+                         5 ADR command line ─────────────────────────────────┘
+8 ──> 9 Cameras, settings ──> 10 Meshes ──> 11 Curves, points ──> 12 Instancing
+                                    │
+                                    ├──> 13 Materials ──> 14 Lights ──> 15 Volumes
+                                    └──> 16 Motion (after 12)
+9 ──> 17 Products, vars, channels
+(9 to 17) ──> 18 Edits, device ──> 19 USD against RIB ──> 21 Speed ──> 22 Documents
+6 ──> 20 CI, Flatpak, install
+```
+
+Step 1 comes first, because what OpenUSD builds without OpenGL bounds every record. Steps 3 to 5
+need only the survey and step 1, and can run beside step 2. Step 6 needs the build record. Step 7
+needs every record but the command line's, and step 8 gives the later steps a way to render a
+file. Step 9 gives every later picture its camera and its size. Steps 10 to 17 each add what the
+delegate reads, and each can land once step 9 has. The diagram shows the exceptions: materials
+and lights need a mesh to light, and motion needs instancing. Step 18 checks every kind against
+edits, step 19 holds the whole delegate to the RIB client, step 21 measures, and step 22 checks
+that the documents read as a whole. Step 20 can start once the port builds. Each step updates its
+own section of the reference documents as it lands.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. The verify preset builds on each step.
+* **A build without the delegate is unchanged.** A consumer of the api that does not build moya
+  installs OpenUSD as it does now, with no imaging. The tree configures, builds and tests on
+  Windows and on Linux.
+* **No picture changes.** Every committed reference render in `moya/tests/data/` gives the same
+  bytes after every step, and the editor's render of a scene gives the bytes it gave.
+* **The suites.** The offline suite, moya's suite, the delegate's suite, the interchange suite
+  and the editor's suite pass. Each step with code adds cases, and `failsfirst.ts` is run on the
+  change to show that each new case fails without it.
+* **A stage is held to its scene.** A case renders nothing to check what the delegate read: it
+  compares the scene the delegate made with a committed description, as `scene::describe()` writes
+  it, so a case names the parameters it expects.
+* **A USD scene and its RIB file agree.** Where a step reads an idea RIB names too, a case reads
+  both files and compares the two scenes' descriptions. A difference is either fixed or written
+  into the case with the reason.
+* **The delegate runs where OpenUSD runs it.** Its cases load it through Plug, as a host does,
+  not by linking its classes into the suite.
+
+---
+
+### Step 1 — OpenUSD's imaging without OpenGL
+
+The facts the records rest on, measured and written into this step.
+
+* **What builds.** Build OpenUSD 26.08 from the port with `PXR_BUILD_IMAGING` and
+  `PXR_BUILD_USD_IMAGING` on, and `PXR_ENABLE_GL_SUPPORT`, Vulkan and Metal off. List the
+  libraries and plugins it installs, and those it skips. Say whether OpenSubdiv needs a feature
+  beyond the one moya builds it with, and whether `pxOsd` and `hdsi` build against it.
+* **What it costs.** The time of a cold install, Debug and Release, beside today's. The size of
+  the installed tree and of vcpkg's archive, beside today's.
+* **A delegate loads.** A small renderer plugin, built against that install under MSVC at `/W4
+  /WX`, is found by `HdRendererPluginRegistry` through its `plugInfo.json`, and made.
+* **A stage reaches it with no OpenGL.** A `UsdImagingStageSceneIndex` of a small stage, through
+  OpenUSD's filters, into a render index made with that delegate, runs `SyncAll` and a render
+  pass, as Cycles' reader does. Record the prims the delegate is given, and in what order.
+* **The scene index path.** The same delegate observes the terminal scene index through
+  `SetTerminalSceneIndex()`, and records the notices `Update()` sees for the same stage, and for
+  an edit to one attribute of it.
+* **Other hosts.** Read the OpenUSD version of Blender 5.3 and of a current Houdini, and say
+  whether a delegate built here could load in either. Say what a host of another version would
+  need: a build of the delegate against that host's OpenUSD, as Houdini's HDK builds one.
+* **Linux.** The same build under Clang 20 in the portable image, as the Linux jobs build.
+
+**Recorded** here, as findings the records of steps 2 to 5 cite. If Hydra does not build without
+OpenGL, this step says what it needs, and the plan stops for the owner.
+
+### Step 2 — The record: the build and the hosts
+
+**The question.** How OpenUSD's imaging is built, where the delegate's code lives and how it is
+built, and which hosts it is built for.
+
+**The options for the port:**
+
+* **The `imaging` feature changed** to build Hydra without OpenGL, with a feature of its own for
+  OpenGL that nothing here asks for.
+* **A new feature, `hydra`,** beside an unchanged `imaging`.
+* **Imaging always on** in the `usd` feature, so every build that has OpenUSD has Hydra, the
+  editor's reader included.
+
+**The options for the hosts:**
+
+* **The tree's OpenUSD alone.** The delegate loads in moya's own command line, the suites, and
+  any host built against the same OpenUSD.
+* **The tree's OpenUSD, and a host's SDK** for each host named: Houdini's HDK, or Blender's
+  OpenUSD through its Hydra render engine API. Each is a build of the delegate against that host's
+  headers and libraries, with its own version of OpenUSD.
+
+**The record also settles:**
+
+* Where the delegate's source lives: a directory of moya's, such as `moya/hydra`, beside
+  `libmoya`, since every client of moya is built in this tree.
+* What the plugin is named, `hdMoya` as OpenUSD's own are, and that it is a module loaded by Plug,
+  linking `v3dlib_moya`.
+* Which manifest feature asks for it, and whether a build of moya without it is supported.
+* Whether the delegate needs anything of `hdx` at all, given that OpenGL is off.
+
+### Step 3 — The record: how the delegate reads Hydra
+
+**The question.** Whether the delegate's walk is Hydra 1.0's prims, the terminal scene index
+observed, or both by prim type, and which of OpenUSD's filters run before it.
+
+**The options:**
+
+* **A Hydra 1.0 delegate**: Rprims, Sprims and Bprims, synced through emulation from the scene
+  index, as Cycles and Arnold are. The dirty bits say what changed, and the delegate sets only
+  what moved.
+* **A scene index observer for every prim type**, through `SetTerminalSceneIndex()` and
+  `Update()`, with the delegate's prim maps empty. The notices say what changed, and a data source
+  is read as the scene index gives it. moya's scene is a retained scene, as Riley is, and this is
+  the path hdPrman is taking.
+* **Both**: an observer for the prim types it handles, and 1.0 prims for the rest, as hdPrman is
+  today.
+
+**The record also settles:**
+
+* Which filters run, from OpenUSD's and the delegate's own: light linking into categories,
+  implicit surfaces as meshes or as moya's quadrics, material bindings, and the material render
+  contexts the delegate takes.
+* How the walk keeps a prim's objects by its path, so an edit finds them, and how a prim's name
+  becomes an object's name, as the editor's translator keeps them by name.
+* How a sync from several threads reaches the scene. The scene takes edits from any thread. The
+  record names the prim types that sync in parallel.
+* Which of the builders the walk calls, and whether an idea USD names needs a new builder, as a
+  `UsdLux` light given by its own parameters needs none.
+
+### Step 4 — The record: a render pass and a session
+
+**The question.** How Hydra's render pass, render buffers and render controls drive one
+`integrate::Session`, on which thread, and what a buffer holds.
+
+**The options for the thread:**
+
+* **The session's passes on a thread of the delegate's**, as the editor's delegate runs them. A
+  render pass's `Execute()` commits the edits and returns, and the buffers fill as pictures come.
+* **One pass for each `Execute()`**, on the caller's thread, so the host paces the render.
+
+**The record also settles:**
+
+* What a render buffer holds: the film's floats, a picture through a display, or either as its
+  format asks. Hydra's colour correction is `hdx`'s, so a host shown a float buffer applies its
+  own view.
+* How a buffer the size of the data window maps to the options' resolution and crop.
+* When the pass is converged: when the session gives false, every pixel stopped or every sample
+  taken.
+* Which of pause, resume, stop and restart the delegate supports, and how each maps to the
+  session's stop, `resume()` and a new version.
+* How settings that arrive one at a time, unchanged ones among them, become one edit, and when a
+  setting starts a new session rather than a new version, as the device does.
+
+### Step 5 — The record: a USD file from the command line
+
+**The question.** How a USD file renders to files with no OpenGL and no Houdini, for a farm and
+for the suites.
+
+**The options:**
+
+* **moya.exe reads a stage.** `moya --file shot.usd` makes the stage's scene index and renders it
+  through the delegate, as Cycles' reader does, writing the render products the settings prim
+  names. One executable renders RIB and USD.
+* **A second executable** for USD, so moya.exe links nothing of OpenUSD's.
+* **usdrecord**, which needs OpenGL and Python, neither of which the port builds.
+* **A harness in the suites alone**, and husk for a pipeline that has Houdini.
+
+**The record also settles:**
+
+* How a frame, a frame range, a settings prim and a camera are named on the command line, beside
+  RIB's.
+* Whether the command line passes the stage through the delegate, or a shorter path of its own,
+  and that the delegate is what both test.
+* What a stage with no render settings renders: the camera the stage names, and a default
+  output.
+
+### Step 6 — The port builds Hydra without OpenGL
+
+* **The port builds Hydra as the record says**, with the patches step 1 found it needs. The
+  manifest's feature asks for it, and `cmake/v3dDependencies.cmake` finds `hd`, `hdsi` and
+  `usdImaging` when moya is built with the delegate.
+* **The interchange reader is unchanged**, and links what it links now.
+
+**Tests:** the configure finds the targets; the interchange suite passes against the new install.
+
+### Step 7 — The delegate renders an empty stage
+
+* **The renderer plugin, the render delegate, the render pass and the render buffer**, as the
+  records say, in `moya/hydra`, built as a module with its `plugInfo.json`.
+* **A stage with nothing in it renders the options' background** into each buffer a pass binds,
+  at the data window's size, and the pass is converged once the session ends.
+* **The delegate makes one scene and one session**, and ends the session when the delegate is
+  destroyed, before anything it reads is released.
+
+**Tests:** the plugin is found through Plug and made; an empty stage converges to the background;
+destroying the delegate during a pass ends it.
+
+### Step 8 — A USD file from the command line
+
+* **A USD file renders to files** as step 5 decided, through the delegate.
+* **A stage that cannot be opened** fails with OpenUSD's errors in the reason, as the
+  interchange reader reports them.
+
+**Tests:** an empty stage renders from the command line; a missing file and a broken one fail
+with their reasons.
+
+### Step 9 — Cameras, framing and render settings
+
+* **A camera prim is a `camera`**, through the `Lens` builder: projection, apertures and focal
+  length as a field of view and a screen window, clipping range, f-stop and focus distance, and
+  the shutter. Apertures are in tenths of the stage's unit, as the interchange reader reads them.
+* **The settings prim is the options**, through the `Picture` builder. It gives the camera, the
+  resolution and pixel aspect, the data window as a crop, the sampling interval over the shutter
+  and the frame. moya's own settings are in a namespace of their own, such as `moya:samples`.
+* **Depth of field and motion blur turned off** by the settings are a pinhole and a shutter of no
+  length.
+* **The stage's up axis and units** are what step 1 found they reach the delegate as.
+
+**Tests:** described scenes for a perspective and an orthographic camera, a camera with depth of
+field, and a settings prim; a camera and its RIB file make the same `camera`.
+
+### Step 10 — Meshes, subdivision and primvars
+
+* **A mesh is a `mesh`**, or a `subdivision` with its scheme, creases, corners, holes and
+  boundary, through the `Mesh` builder. A left-handed mesh has each face turned round.
+* **Primvars** keep their interpolation, and an indexed primvar is flattened. `st` is of width
+  two, and the names moya's materials read are kept.
+* **A prim's visibility and purpose** decide whether it is rendered, as the settings prim's
+  included purposes say.
+* **Displacement** is a mesh's `displacementBound` and its material's displacement terminal,
+  once step 13 reads materials.
+
+**Tests:** described scenes for a polygon mesh, a subdivision surface with creases, corners and
+holes, a left-handed mesh, and each interpolation of a primvar; a mesh and its RIB file make the
+same `mesh`.
+
+### Step 11 — Curves, points and implicit surfaces
+
+* **Basis curves are `curves`**, through the `Curves` builder: linear and cubic, each basis moya
+  has, wrap, widths, and a round or flat profile from their type.
+* **Points are `points`**, with their widths.
+* **Spheres, cones, cylinders and disks** are moya's quadrics or meshes, and cubes and capsules
+  meshes, as step 3 decided.
+
+**Tests:** described scenes for each basis and wrap, for points, and for each implicit surface.
+
+### Step 12 — Instancing
+
+* **A point instancer** places its prototypes by its positions, orientations and scales, with its
+  own transformation, through `group` and `instance`.
+* **Native instancing** places one prototype many times.
+* **Instancers nest**, as moya's groups do.
+* **An instance id** is what Cryptomatte and an `instanceId` channel read.
+
+**Tests:** described scenes for a point instancer, a nested one, and native instances; an edit to
+one instance's position sets that instance alone.
+
+### Step 13 — Materials
+
+* **A material network is moya's `shader`, `connection` and `material` objects**, from the render
+  contexts step 3 chose: MaterialX networks, and `UsdPreviewSurface` through MaterialX's
+  definitions of it.
+* **Material bindings** are resolved by the purposes the settings name.
+* **A texture's asset path** is resolved by OpenUSD's resolver, so a relative path names the file
+  the layer means, and the texture maker makes a tiled texture of it as RIB's does.
+* **A shader moya cannot compile** leaves its material moya's fallback, and the reason is
+  reported, as a RIB scene's is.
+
+**Tests:** described scenes for an OpenPBR material, a `UsdPreviewSurface` with textures, and a
+displacement terminal; renders of the materials scene from USD held to the RIB render's.
+
+### Step 14 — Lights and linking
+
+* **Each UsdLux light is moya's light of the same name**, with its parameters, shaping, IES
+  profile and texture. A mesh light makes its geometry emit.
+* **Light linking and shadow linking** from UsdLux's collections, through the categories or the
+  collections as step 3 decided.
+* **A light's light group** from its `lightGroup` or the name step 17 reads it by.
+* **Light filters** are reported and left out, as moya has none.
+
+**Tests:** described scenes for each light, a dome light's formats, a linked light and a shadow
+link; a light and its RIB file make the same light.
+
+### Step 15 — Volumes
+
+* **A volume is a `volume`**, and each OpenVDB field an `openVDBAsset`, with its file resolved as
+  a texture's is. The field's name and its grid's name stay two names.
+* **The volume's material** gives its medium.
+
+**Tests:** described scenes for a volume of one field and of two; a volume renders from USD as its
+RIB file does.
+
+### Step 16 — Motion over the shutter
+
+* **Transformations, points and widths** are sampled over the settings' sampling interval, at the
+  times the stage gives within it, so each object keeps its own sample times.
+* **A point instancer's motion** comes from its velocities and its samples, as OpenUSD gives
+  them.
+* **A camera moves** over its shutter.
+
+**Tests:** described scenes for a moving transformation, a deforming mesh, a moving instancer and
+a moving camera; the motion scene renders from USD as its RIB file does.
+
+### Step 17 — Products, vars and channels
+
+* **A render product is an `output`**, through the `Output` builder, with its file and format.
+* **A render var is a `channel`**: raw, primvar and LPE sources, the Cryptomatte layers, and the
+  denoised channels. The beauty's var is the film's beauty.
+* **An AOV a pass binds** is the channel it names, and the ids Hydra names, `primId`,
+  `instanceId` and `depth`, are the raw channels of the same values.
+
+**Tests:** described scenes for a product of every source type; the compositing scene renders
+from USD as its RIB file does, in every channel.
+
+### Step 18 — Edits while rendering, and the device
+
+* **Each edit a host makes is one batch**, committed when the delegate is given it, and taken
+  between two passes. An edit that changes nothing commits nothing.
+* **A removed prim removes its objects**, and a prim made again under the same path is made again
+  in moya.
+* **The device** comes from the settings, as the options' `device` and the machine's choice
+  decide it for moya.exe and the editor. A GPU that does not open renders on the CPU, and the
+  delegate's render stats say so.
+* **A session that took edits ends where a fresh render does**, on each device.
+
+**Tests:** an edit to a transformation, a material input, a light and a camera each rebuilds only
+what the session's `lastBuild()` names; the edited stage ends on the bytes of a fresh render.
+
+### Step 19 — USD against RIB
+
+* **Every reference scene is written in USD too**, by a TypeScript generator or by hand, beside
+  its RIB file under `moya/tests/data/`.
+* **Each USD scene makes the scene its RIB file makes**, compared by description, with each
+  difference written into the case with its reason.
+* **Each USD scene's render is held to the RIB scene's committed EXR** within the tolerance
+  `film/Compare.h` measures.
+* **One picture on every run**, through the delegate as through RIB.
+
+**Tests:** the cases above, for every reference scene.
+
+### Step 20 — CI, the Flatpak and the install
+
+* **The jobs that build moya build the delegate**, with the cache within its size as
+  [CiWorkflows](CiWorkflows.md) leaves it.
+* **The Flatpak builds OpenUSD's imaging** without OpenGL, and ships the delegate.
+* **The install carries the delegate and its `plugInfo.json`** where Plug finds them beside
+  OpenUSD's libraries, and the Windows installer ships them. `notices.ts` is clean.
+
+**Tests:** the jobs build on a pull request; an installed moya renders a USD file.
+
+### Step 21 — Speed
+
+* **`moya_bench` times a USD stage**: the delegate's sync of the bench scenes, and the time from
+  an edit to a picture through the delegate beside the editor's.
+* **The baseline** in `moya/bench/Baseline.md` holds the figures.
+
+### Step 22 — The documents
+
+* **A reference page for the delegate** in `docs/offline/`, linked from the offline README: what
+  it reads, what it leaves out and why, and how it maps to the scene.
+* **The moya manual** says how to render a USD file, from the command line and in a host.
+* **Dependencies.md, Build.md, CI.md and Testing.md** say what changed, and the roadmap's section
+  12 says it is done.

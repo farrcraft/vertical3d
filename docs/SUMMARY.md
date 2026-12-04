@@ -412,6 +412,7 @@
 - [Plans](plans/README.md)
   - [CI Workflows](plans/CiWorkflows.md)
   - [Editor Scripting](plans/EditorScripting.md)
+  - [Moya Hydra](plans/MoyaHydra.md)
   - [Moya OptiX](plans/MoyaOptix.md)
 - [Roadmaps](roadmap/README.md)
   - [Editor Scripting](roadmap/EditorScripting.md)

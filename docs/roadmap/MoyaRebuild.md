@@ -228,6 +228,8 @@ describes the CUDA device it built.
 
 ### 12. A Hydra render delegate
 
+Started. [MoyaHydra](../plans/MoyaHydra.md) is its plan.
+
 - The USD port builds Hydra without OpenGL.
 - A delegate translates a Hydra scene into the scene interface, so a USD pipeline renders through
   moya.
