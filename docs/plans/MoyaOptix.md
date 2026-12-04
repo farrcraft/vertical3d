@@ -186,8 +186,8 @@ listed as a number with no record, as the ADR index requires.
 | [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | compiled; cases need a GPU |
 | [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | compiled; cases need a GPU |
 | [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | compiled; cases need a GPU |
-| [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
-| [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | open |
+| [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | cases in place; need a GPU |
+| [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | done here; first run on a pull request |
 | [17](#step-17--speed) | Speed | `moya/bench` | — | open |
 | [18](#step-18--the-documents) | The documents | `docs` | — | open |
 
@@ -859,15 +859,58 @@ was the device itself. [Devices.md](../offline/Devices.md#the-cuda-device) and
 
 **Tests:** the CUDA suite's reference cases pass on the GPU step 1 chose.
 
+**No code is left, on 2026-12-04; the cases wait for a GPU.** Steps 11 to 13 put every case this
+step names in the CUDA suite. `moya_cuda_paths_every_scene_renders_as_committed_test` holds
+every path scene to its committed render, the volume scenes among them, and
+`moya_cuda_records_every_compositing_scene_renders_as_committed_test` every compositing scene.
+The session cases, shared with the HIP suite, end where a fresh render does, with and without a
+stop. The paths and records cases give the same bytes on two runs, in every channel. None has
+run on an NVIDIA GPU, since step 1 has chosen none.
+
 ### Step 16 — CI compiles the back end
 
 * **A Windows job and a Linux job build the CUDA back end** on runners with no GPU, with the
-  toolkit installed as the record says and cached within the budget CI.md sets.
+  toolkit installed as the record says.
 * **No job runs the GPU cases** unless step 1 chose a GPU runner, in which case a job of its own
   runs the CUDA suite there.
 
 **Tests:** the jobs build on a pull request. A kernel header that drops `MOYA_KERNEL` from a
 function the device calls fails the job.
+
+**Done here, on 2026-12-04; the jobs first run on a pull request.**
+[CI.md](../contributing/CI.md) and [Dependencies.md](../contributing/Dependencies.md#the-cuda-toolkit)
+say so.
+
+* **[cuda.yml](../../.github/workflows/cuda.yml) has a Windows job and a Linux job**, as
+  hip.yml does. The Windows job builds the `ci-cuda` preset, moya alone with `V3D_MOYA_CUDA` on.
+  The Linux job runs build.sh's new `cuda` stage in the portable image, with Clang 20 as nvcc's
+  host and under both sanitizers.
+* **The toolkit comes from NVIDIA's redistributable archives on both systems**, not the wheels
+  step 1 used. The Linux wheels hold no `lib/stubs/libcuda.so`, which OIDN's CUDA device links
+  against through `CUDA::cuda_driver`, and no unversioned `libcudart.so`, so `oidn[cuda]` failed
+  to configure on Linux. The archives hold the standard layout. The owner chose them on both
+  systems, so that one method serves everywhere. Five components are needed: `cuda_nvcc`,
+  `cuda_cudart`, `cuda_crt`, `libnvvm` and `cccl`. Nothing in the tree uses cuRAND or NVRTC, which
+  step 1 installed only to try Clang.
+* **The toolkit is not cached.** Each job downloads the archives of the release `CUDA_RELEASE`
+  names on every run, and checks each against the sha256 the release's manifest gives. They
+  download in seconds, so a cache entry would save no time and take room from the packages. ROCm
+  is installed the same way.
+* **Each job's packages are saved under `vcpkg-cuda-`**, and a first run restores the packages of
+  the job beside it, as the hip jobs do. It then builds only OptiX's headers and OIDN's CUDA device.
+* **No job runs the GPU cases**, since step 1 chose no GPU runner. Each checks that the CUDA suite
+  exits 77 with its reason, and that moya asked for the GPU renders on the CPU.
+* **The archives lack the `lib64` link NVIDIA's installer makes**, from which nvcc links on Linux,
+  so the stage makes it. nvcc's path is now looked for again when `V3D_CUDA_PATH` changes, since a
+  tree that moved from the wheels to the archives kept the old one.
+* **Here, the `ci-cuda` preset configures and builds** from a directory of its own, with the
+  archives' toolkit at `CUDA_PATH`, as the Windows job does. `oidn[cuda]` builds with it. The
+  suite skips because `nvcuda.dll` does not load, and moya renders on the CPU. With `MOYA_KERNEL`
+  taken from `geometry::offsetStart`, nvcc stops the build: "calling a `__host__` function … from
+  a `__host__ __device__` function is not allowed". actionlint and zizmor pass the workflow.
+* **On Linux, the `cuda` stage passes in the portable image.** The archives install, `oidn[cuda]`
+  builds, and moya builds under both sanitizers with Clang 20 as nvcc's host. The suite skips
+  because `libcuda.so.1` does not load, and moya renders on the CPU.
 
 ### Step 17 — Speed
 

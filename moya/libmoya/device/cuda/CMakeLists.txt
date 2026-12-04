@@ -20,7 +20,13 @@ endif()
 
 set(V3D_CUDA_PATH "$ENV{CUDA_PATH}" CACHE PATH "The CUDA toolkit whose nvcc compiles moya's OptiX programs")
 
+# nvcc is looked for again whenever the toolkit's path changes, since find_program keeps what it
+# found in the cache.
+if(NOT "${V3D_CUDA_PATH}" STREQUAL "${V3D_CUDA_NVCC_UNDER}")
+	unset(V3D_CUDA_NVCC CACHE)
+endif()
 find_program(V3D_CUDA_NVCC NAMES nvcc PATHS "${V3D_CUDA_PATH}/bin" NO_DEFAULT_PATH)
+set(V3D_CUDA_NVCC_UNDER "${V3D_CUDA_PATH}" CACHE INTERNAL "The toolkit V3D_CUDA_NVCC was found under")
 if(NOT V3D_CUDA_NVCC)
 	message(FATAL_ERROR "V3D_MOYA_CUDA needs the CUDA toolkit's nvcc, which is not under V3D_CUDA_PATH (${V3D_CUDA_PATH})")
 endif()

@@ -10,9 +10,10 @@
 #   rgb         moya's RGB build, built and its suite run
 #   fuzz        the fuzz targets, built alone and each one fuzzed
 #   hip         moya's HIP back end, built and its suite run, with no GPU
+#   cuda        moya's CUDA back end, built and its suite run, with no GPU
 #
-# With no argument every stage but hip runs, one after another. hip.yml runs the hip stage, and
-# portable.yml the others.
+# With no argument every stage but hip and cuda runs, one after another. hip.yml runs the hip
+# stage, cuda.yml the cuda stage, and portable.yml the others.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
 # vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
@@ -146,8 +147,52 @@ stage_hip() {
     test -f "$build/moya.png"
 }
 
+# moya's CUDA back end, built with Clang for the host and with nvcc for the GPU's programs. The
+# toolkit comes from NVIDIA's redistributable archives: those of CUDA_COMPONENTS, at the release
+# CUDA_RELEASE names, each checked against the sha256 its release's manifest gives. They are
+# unpacked into one directory under $work the first time. No GPU is present, so the CUDA suite has
+# to skip and say why, and moya asked for the GPU renders on the CPU. A suite that exits anything
+# but 77 or zero has failed.
+stage_cuda() {
+    local release="${CUDA_RELEASE:-13.5.0}"
+    local components="${CUDA_COMPONENTS:-cuda_nvcc cuda_cudart cuda_crt libnvvm cccl}"
+    local redist=https://developer.download.nvidia.com/compute/cuda/redist
+    local cuda="$work/cuda-toolkit"
+    if [ "$(cat "$cuda/installed.txt" 2>/dev/null)" != "$release $components" ]; then
+        rm -rf "$cuda"
+        mkdir -p "$cuda"
+        local manifest component path sum
+        manifest=$(curl -fsSL "$redist/redistrib_$release.json")
+        for component in $components; do
+            path=$(jq -er --arg c "$component" '.[$c]["linux-x86_64"].relative_path' <<< "$manifest")
+            sum=$(jq -er --arg c "$component" '.[$c]["linux-x86_64"].sha256' <<< "$manifest")
+            curl -fsSL -o "$work/cuda-archive.tar.xz" "$redist/$path"
+            echo "$sum  $work/cuda-archive.tar.xz" | sha256sum --check --quiet
+            tar -xJf "$work/cuda-archive.tar.xz" -C "$cuda" --strip-components=1
+        done
+        rm -f "$work/cuda-archive.tar.xz"
+        # nvcc links from lib64, which NVIDIA's installer makes a link to lib and the archives lack
+        ln -s lib "$cuda/lib64"
+        echo "$release $components" > "$cuda/installed.txt"
+    fi
+    "$cuda/bin/nvcc" --version
+
+    local build="$work/cuda"
+    configure "$build" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" -DV3D_MOYA_CUDA=ON "-DV3D_CUDA_PATH=$cuda"
+    cmake --build "$build" --target moya/all
+
+    local skipped=0
+    (cd "$build/moya/tests" && ./v3dtest_moya_cuda) || skipped=$?
+    if [ "$skipped" -ne 77 ] && [ "$skipped" -ne 0 ]; then
+        echo "The CUDA suite exited $skipped" >&2
+        exit 1
+    fi
+    (cd "$build/moya" && ./moya --file data/moya/raytrace-scene.rib --output "$build/moya.png" --device gpu)
+    test -f "$build/moya.png"
+}
+
 case "$stage" in
-    libraries | moya | rgb | fuzz | hip) "stage_$stage" ;;
+    libraries | moya | rgb | fuzz | hip | cuda) "stage_$stage" ;;
     all)
         stage_libraries
         stage_moya
@@ -155,7 +200,7 @@ case "$stage" in
         stage_fuzz
         ;;
     *)
-        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip or nothing" >&2
+        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip, cuda or nothing" >&2
         exit 2
         ;;
 esac

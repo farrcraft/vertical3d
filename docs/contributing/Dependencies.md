@@ -306,17 +306,31 @@ The CUDA toolkit's nvcc compiles moya's OptiX programs. It is needed only with `
 on, and is installed separately, not through vcpkg. Nothing of it ships with moya: the CUDA
 library reaches the GPU through NVIDIA's driver.
 
-**The toolkit is CUDA 13.5, from NVIDIA's Python wheels.** They install with no admin rights and
-no driver, and nvcc runs on a machine with no NVIDIA GPU. Install every wheel in one call, since a
-second call into the same directory replaces the first's files:
+**The toolkit is CUDA 13.5.0, from NVIDIA's redistributable archives.** They unpack with no
+admin rights and no driver, and nvcc runs on a machine with no NVIDIA GPU. The release's manifest,
+[redistrib_13.5.0.json](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.5.0.json),
+names an archive and its sha256 for each component and platform. The build needs five
+components: `cuda_nvcc`, `cuda_cudart`, `cuda_crt`, `libnvvm` and `cccl`.
 
-```
-pip install --no-deps --target <directory> nvidia-cuda-nvcc==13.5.37 nvidia-cuda-runtime==13.5.37 nvidia-cuda-crt==13.5.37 nvidia-nvvm==13.5.37 nvidia-cuda-nvrtc==13.5.37 nvidia-cuda-cccl==13.3.5.0.6 nvidia-curand==10.4.5.25
-```
+1. For each component, download the archive the manifest gives for `windows-x86_64` or
+   `linux-x86_64`, and check its sha256.
+2. Unpack every archive into one directory, without the archive's own top folder:
+   `tar -xf <archive> -C <directory> --strip-components=1`. On Windows, run the system's
+   `tar.exe`, since Git's reads a drive letter as a remote host.
+3. On Linux, link `lib64` to `lib` in the directory: `ln -s lib <directory>/lib64`. nvcc links
+   from `lib64`, which NVIDIA's installer makes and the archives lack.
+4. Configure with `-DV3D_CUDA_PATH=<directory>`, or set `CUDA_PATH` to it. The directory holds
+   `bin/nvcc`.
 
-The toolkit is the directory `nvidia\cu13` under it, which holds `bin\nvcc.exe`. Configure with
-`-DV3D_CUDA_PATH=<that directory>`, or set `CUDA_PATH` to it. NVIDIA's installer sets
-`CUDA_PATH` to its own toolkit, which serves as well when its nvcc accepts the build's MSVC.
+NVIDIA's installer sets `CUDA_PATH` to its own toolkit, which serves as well when its nvcc accepts
+the build's compiler. NVIDIA's Python wheels do not serve on Linux. They hold no
+`lib/stubs/libcuda.so`, which OIDN's CUDA device links against, and no unversioned
+`libcudart.so`.
+
+On Linux, nvcc takes Clang as its host compiler.
+[cuda.yml](../../.github/workflows/cuda.yml) installs the toolkit this way on each run, as
+build.sh's `cuda` stage does. They name the same release and components in `CUDA_RELEASE` and
+`CUDA_COMPONENTS`, which are moved with the release above.
 
 **nvcc accepts only the host compilers its release names.** On Windows that is MSVC, and an
 update of Visual Studio can bring an MSVC that nvcc does not yet accept. The configure compiles a

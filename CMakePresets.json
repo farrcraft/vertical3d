@@ -103,6 +103,20 @@
         "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
         "VCPKG_MANIFEST_FEATURES": "moya"
       }
+    },
+    {
+      "name": "ci-cuda",
+      "displayName": "CI CUDA",
+      "description": "The Windows CI job that compiles moya's CUDA back end: moya alone, with the CUDA toolkit at CUDA_PATH",
+      "inherits": "ci",
+      "cacheVariables": {
+        "V3D_BUILD_APPS": "OFF",
+        "V3D_BUILD_MOYA": "ON",
+        "V3D_LIBRARIES": "log",
+        "V3D_MOYA_CUDA": "ON",
+        "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
+        "VCPKG_MANIFEST_FEATURES": "moya"
+      }
     }
   ],
   "buildPresets": [

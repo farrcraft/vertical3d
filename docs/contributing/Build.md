@@ -33,6 +33,7 @@ configured with. Each preset builds into `out/build/<preset name>`:
 | `ci` | the vcpkg that `VCPKG_INSTALLATION_ROOT` names, and one link at a time | the Windows CI job |
 | `ci-release` | `ci`, in Release | the Windows CI job's Release build |
 | `ci-hip` | `ci`, with moya alone and `V3D_MOYA_HIP=ON` | the Windows half of the hip CI job |
+| `ci-cuda` | `ci`, with moya alone and `V3D_MOYA_CUDA=ON` | the Windows half of the cuda CI job |
 
 Every preset but `x64-Release` and `ci-release` is Debug. Every one uses the `x64-windows`
 triplet, which holds the Debug and the Release libraries, and generates for Ninja.
