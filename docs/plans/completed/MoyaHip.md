@@ -1,7 +1,7 @@
 # Moya HIP — The Path Tracer on AMD GPUs
 
 Drafted 2026-11-30 against `06620e12`. This plan takes up section 10 of
-[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, moya renders on an AMD GPU
+[the moya rebuild roadmap](../../roadmap/MoyaRebuild.md). When it closes, moya renders on an AMD GPU
 through HIP. HIP RT's hardware traverses boxes and triangles, and moya's own code intersects
 everything else. The integrator's stages run as kernels over queues of paths, sorted by material.
 Textures are read from device memory. moya.exe, the editor's delegate and the session can each
@@ -11,20 +11,20 @@ and gives the same bytes on every run.
 The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
 ADR-0264, all accepted. This plan follows six of them:
 
-* [ADR-0191](../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md): one C++ kernel
+* [ADR-0191](../../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md): one C++ kernel
   source compiles for the CPU, HIP and CUDA. A device layer holds memory, ray traversal and the
   texture cache. A GPU back end is an optional build with its vendor's SDK.
-* [ADR-0192](../adr/offline/0192-offline-path-stages-run-fused-on-the-cpu-queued-on-the-gpu.md): a
+* [ADR-0192](../../adr/offline/0192-offline-path-stages-run-fused-on-the-cpu-queued-on-the-gpu.md): a
   GPU runs each stage as its own kernel over queues of paths, sorted by material.
-* [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md): a GPU's
+* [ADR-0193](../../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md): a GPU's
   hardware traverses boxes and triangles, and every other primitive is intersected by moya's own
   code on every device.
-* [ADR-0194](../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): each device
+* [ADR-0194](../../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): each device
   gives one picture on every run, and a GPU's picture is compared with the CPU's statistically.
-* [ADR-0212](../adr/offline/0212-offline-the-path-state-is-declared-once-laid-out-per-device.md):
+* [ADR-0212](../../adr/offline/0212-offline-the-path-state-is-declared-once-laid-out-per-device.md):
   the path state is declared once, and a GPU lays it out as one array per field.
-* [ADR-0204](../adr/offline/0204-offline-stages-take-their-traversal-as-a-type.md) and
-  [ADR-0229](../adr/offline/0229-offline-stages-take-their-texture-access-as-a-type.md): a stage
+* [ADR-0204](../../adr/offline/0204-offline-stages-take-their-traversal-as-a-type.md) and
+  [ADR-0229](../../adr/offline/0229-offline-stages-take-their-texture-access-as-a-type.md): a stage
   takes its traversal and its texture access as types, so a device brings its own.
 
 The plan keeps the roadmap's items, with four changes:
@@ -54,7 +54,7 @@ The tree was read at `06620e12`.
 
 * **`Device` holds memory only.** `device/Device.h` declares `name()`, `allocate()`, `upload()`
   and `download()`. A launch belongs to each device's own class, as
-  [Devices.md](../offline/Devices.md#launching-kernel-code) says. `CpuDevice` is the only device.
+  [Devices.md](../../offline/Devices.md#launching-kernel-code) says. `CpuDevice` is the only device.
 * **The film, the filter, the lights, the textures and the record buffers take `Device&`.** These
   already work for any device that holds memory.
 * **Everything that launches or builds takes `CpuDevice&`.** `integrate/Render.h`,
@@ -178,7 +178,7 @@ listed as a number with no record, as the ADR index requires.
 | [17](#step-17--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0265, **0273** | done |
 | [18](#step-18--choosing-the-device) | Choosing the device: moya.exe, RIB and the editor | `moya/`, `api/rib`, `vertical3d/src/render` | 0266 | done |
 | [19](#step-19--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | done |
-| [20](#step-20--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0265 | open |
+| [20](#step-20--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0265 | done |
 | [21](#step-21--speed) | Speed | `moya/bench` | — | done |
 | [22](#step-22--the-documents) | The documents | `docs` | — | done |
 
@@ -372,7 +372,7 @@ moya loads the result, so that a build and a machine without HIP lose nothing.
 * Whether HIP RT's own kernels are linked as bitcode or compiled with moya's.
 
 **Decided, on 2026-11-30**, as
-[ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md):
+[ADR-0265](../../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md):
 
 * **Compiled ahead of time by a custom command**, with ROCm 10.2's clang, for a CMake list of
   targets whose default is `gfx10-3-generic`, `gfx11-generic` and `gfx12-generic`. Nothing
@@ -415,7 +415,7 @@ moya loads the result, so that a build and a machine without HIP lose nothing.
 * What a stop means for a device whose launch is a queue of kernels.
 
 **Decided, on 2026-11-30**, as
-[ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md):
+[ADR-0266](../../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md):
 
 * **`Device` grows to the operations a render needs**, as Cycles' does. It holds memory, builds
   the device's traversal from an `accel::Assembly`, and makes its texture access. It makes the
@@ -458,7 +458,7 @@ keeps one picture on every run when a pixel's samples finish in any order.
   are split.
 
 **Decided, on 2026-11-30**, as
-[ADR-0267](../adr/offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md):
+[ADR-0267](../../adr/offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md):
 
 * **Each sample's contribution has a slot of its own**, with its records, and a final kernel adds
   each pixel's slots in index order. pbrt-v4 keeps one sample of a pixel in flight, which leaves
@@ -493,7 +493,7 @@ in its memory.
 and how UDIM tiles are found.
 
 **Decided, on 2026-11-30**, as
-[ADR-0268](../adr/offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md),
+[ADR-0268](../../adr/offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md),
 which amends ADR-0225:
 
 * **A tile cache, as ADR-0225 already chose.** Every texture resident does not fit a production
@@ -527,8 +527,8 @@ scenes, and how its filters run.
 * How `Hit` is filled from HIP RT's result, so that a stage reads the same `Hit` from any traversal.
 
 **Decided, on 2026-11-30**, as
-[ADR-0269](../adr/offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md) and
-[ADR-0270](../adr/offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md).
+[ADR-0269](../../adr/offline/0269-offline-hip-rt-bounds-a-deforming-primitive-per-time-segment.md) and
+[ADR-0270](../../adr/offline/0270-offline-a-transformation-decomposes-into-rotation-and-triangular-scale.md).
 HIP RT 3.1's headers give two kinds of geometry, triangle meshes and lists of boxes, motion on
 instances alone, four levels of instances and a 32-bit mask:
 
@@ -690,7 +690,7 @@ part's columns, with the third axis completing a rotation, so a mirror is the sc
 element. No committed reference render holds sheared motion, and each gave the same bytes.
 
 **HIP RT joined the build on 2026-11-30**, as
-[ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md), which amends
+[ADR-0271](../../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md), which amends
 ADR-0265. vcpkg's triplet passes no `HIP_PATH` to a port, and naming it there changes every
 package's ABI. The owner chose that `ports/hiprt` build HIP RT's host library alone, which needs no
 ROCm and no Python, and install its device sources.
@@ -980,7 +980,7 @@ device seam, and every one of its cases passed there on the first run. This step
 **Tests:** a denoised GPU picture is within tolerance of the same picture denoised on the CPU.
 
 **Done, on 2026-12-02**, with
-[ADR-0273](../adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md).
+[ADR-0273](../../adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md).
 
 * **Measured first.** OIDN 2.5.1's HIP device builds against ROCm 10.2 with MSVC 14.52 once its
   build is given the wheels' clang, which it does not find under `lib/llvm/bin` itself. Its own
@@ -1102,9 +1102,8 @@ ray met it, over the GPU testing the triangle again with moya's code or listing 
 **Tests:** the jobs build on a pull request. A kernel header that drops `MOYA_KERNEL` from a
 function the device calls fails the job.
 
-**Built, on 2026-12-02, and passed on the pull request on 2026-12-03.** Each job was run here as
-the workflow runs it before it ran in CI. What remains is a run with the hip caches warm, whose
-times go in CI.md's table of jobs, which shows a dash until then.
+**Done, on 2026-12-03.** Each job was run here as the workflow runs it before it ran in CI, and
+both passed on the pull request, first with their caches cold and then twice with them warm.
 
 * **hip.yml holds both jobs.** `windows` configures the `ci-hip` preset, which is `ci` with moya
   alone and the back end on, and builds it. `linux` runs `scripts/portable/build.sh`'s new `hip`
@@ -1125,7 +1124,9 @@ times go in CI.md's table of jobs, which shows a dash until then.
   ROCm-capable device is detected", and moya rendered on the CPU. Windows restored 112 of its 114
   packages from ctest's entry and built HIP RT and OIDN's HIP device, in 48 of its 71 minutes.
   Linux found no entry from the clang job, built every package, and took 75 minutes. Each saved
-  its own entry, so the next run is the first with them warm.
+  its own entry.
+* **With the caches warm, each job restored all 114 packages from its own entry.** Windows took
+  17 and 23 minutes, and Linux 16 and 13. CI.md's table of jobs gives the longer of each.
 * **The manifest's `hip` feature installs through vcpkg** for the first time. Every build before
   borrowed another's packages and installed HIP RT and OIDN into a root of their own.
 * **Linux found two faults that MSVC does not show.** ROCm 10.2's headers deprecate
@@ -1191,8 +1192,7 @@ times each stage, over the GPU's rows giving only their rates.
 * **The moya manual** and **the editor's manual** say how to choose the device.
 * **The roadmap** records section 10 as done.
 
-**Done, on 2026-12-03**, but for the roadmap, which records section 10 as done when the plan
-closes with step 20. Each step had written its own section, so this step read the pages as a
+**Done, on 2026-12-03.** The roadmap records section 10 as done since step 20 closed. Each step had written its own section, so this step read the pages as a
 whole and against the tree.
 
 * **The offline README still had the CPU as the only device.** Its glossary, pipeline and parts

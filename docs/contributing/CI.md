@@ -62,8 +62,8 @@ workflow, which wait for it, so only its limit needs that room.
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
 | portable `whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 58 min | 90 |
 | portable `whole (clang)` | Ubuntu | The whole tree with Clang, and every suite | 72 min | 90 |
-| hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | — | 120 |
-| hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | — | 90 |
+| hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
+| hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
 | flatpak `build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |

@@ -23,7 +23,6 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 | Plan | Area | What it delivers |
 |---|---|---|
 | [CiWorkflows](CiWorkflows.md) | CI, testing, security | Workflows that fit their time limits and tell a pull request of a failure within an hour: the cache within its size, moya's suite made cheaper and split, jobs split across runners, checks chosen by event, required checks, and the workflows audited by a security linter |
-| [MoyaHip](MoyaHip.md) | Offline rendering, build | moya on AMD GPUs: HIP RT's traversal with moya's own primitives, the stages queued and sorted by material, textures on the device, one picture on every run, and the GPU held to the CPU statistically |
 | [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
 | [EditorScripting](EditorScripting.md) | Editor, script, moya | Scenes a script can finish: a rotation order for each item, shared geometry in the document and in renders, commands to place an item and set a key's interpolation, a headless run, and batches in parallel |
 
@@ -33,6 +32,7 @@ Newest first.
 
 | Plan | Area | Closed | What it delivered |
 |---|---|---|---|
+| [MoyaHip](completed/MoyaHip.md) | Offline rendering, build | 2026-12-03 | moya on AMD GPUs: HIP RT's traversal with moya's own primitives, the stages queued and sorted by material, textures on the device, denoising through OIDN's HIP device, a choice of device in moya.exe, RIB and the editor, one picture on every run, the GPU held to the CPU statistically, and the back end compiled in CI on Windows and Linux |
 | [IterationSpeed](completed/IterationSpeed.md) | Build, tests, gates, process | 2026-12-02 | A shorter loop from an edit to a checked change: moya's suite in minutes in Debug, a fails-first build kept between runs, builds and analysis of the targets a change is tested through, the gates run together from one hook, full links in place of the incremental links that failed, and the agent's working habits written down |
 | [DesignDebt](completed/DesignDebt.md) | All of the tree | 2026-11-30 | The design review's defects fixed, each with a test that failed first or a reason none can; each rule it found copied by hand given one implementation; failures reported by one rule; the editor's largest classes split by job; one text stack; and the table of dependencies checked against the manifest |
 | [HeaderBoundaries](completed/HeaderBoundaries.md) | Code, moya, rib, ui | 2026-11-23 | Public headers that include no internal one, with a gate that reports one that does; moya's RIB handler split into the parts of its reader that each do one job; and the session, the caches, the assembler, the lights and RIB's reader with their internal state behind one pointer each |

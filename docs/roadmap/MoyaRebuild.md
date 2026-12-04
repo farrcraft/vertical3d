@@ -7,7 +7,7 @@ plugs into other pipelines through RIB and USD. It is written for whoever starts
 Before the rebuild, moya implemented RenderMan as it was before 2016: a reyes hider, a Whitted ray
 hider and an interpreted RenderMan Shading Language. Every current production renderer is a path
 tracer in which the integrator gathers light. The rebuild replaced moya's core with one, and kept
-the name, the executable and the editor's two ways of rendering. Sections 1 to 9 are done.
+the name, the executable and the editor's two ways of rendering. Sections 1 to 10 are done.
 [The offline renderer](../offline/README.md) describes the code as it stands.
 
 ## Glossary
@@ -203,7 +203,8 @@ Done. [MoyaInteractive](../plans/completed/MoyaInteractive.md) was its plan, and
 
 ### 10. The HIP back end
 
-[MoyaHip](../plans/MoyaHip.md) is its plan.
+Done. [MoyaHip](../plans/completed/MoyaHip.md) was its plan, and
+[Devices.md](../offline/Devices.md) describes the HIP device it built.
 
 - HIP builds the kernel subset for AMD GPUs, and HIP RT traverses boxes and triangles.
 - moya's own code intersects curves, points and quadrics, through HIP RT's custom primitives.
