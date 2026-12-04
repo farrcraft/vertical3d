@@ -1,7 +1,8 @@
 # Devices
 
 This page is for anyone changing how moya holds memory or runs kernel code. A device
-is a processor moya renders on: the CPU, or an AMD GPU through HIP.
+is a processor moya renders on: the CPU, an AMD GPU through HIP, or an NVIDIA GPU through CUDA
+and OptiX.
 The device layer is host code, in `moya/libmoya/device/` and the namespace `v3d::moya::device`.
 The GPU's host classes are in `device/gpu/` and `v3d::moya::device::gpu`.
 [Kernel.md](Kernel.md) covers the kernel code a device runs.

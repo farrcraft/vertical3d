@@ -60,7 +60,8 @@ therefore run in CI on machines with no GPU.
 - **Kernel code**: the code every device compiles from one source, in `moya/libmoya/kernel/`.
   Everything else is host code.
 - **Device**: what holds the memory kernel code reads and launches it over the pixels of an
-  image: the CPU, or an AMD GPU through HIP in a build with the HIP back end.
+  image. It is the CPU, an AMD GPU through HIP, or an NVIDIA GPU through CUDA. A GPU renders
+  only in a build with its back end.
 - **Path**: the rays a camera sample follows from the camera through each bounce. The
   **integrator** builds paths and gathers the light they carry.
 - **Sample**: one path's contribution to one pixel. It carries a place in the pixel, a time
@@ -115,8 +116,10 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   [Kernel.md](Kernel.md)
 - **A device** holds the memory kernel code reads and launches it over the pixels of an image.
   The CPU device runs tiles on oneTBB's threads. The HIP device runs on an AMD GPU, from kernels
-  compiled ahead of time by ROCm's clang, and a machine where it does not open renders on the
-  CPU. moya.exe and the editor name the device a render runs on. [Devices.md](Devices.md)
+  compiled ahead of time by ROCm's clang. The CUDA device runs on an NVIDIA GPU, from OptiX
+  programs compiled ahead of time by nvcc. Both share one GPU layer, and a machine where no GPU
+  opens renders on the CPU. moya.exe and the editor name the device a render runs on, and the
+  machine chooses the GPU. [Devices.md](Devices.md)
 - **Light is four sampled wavelengths.** An RGB colour becomes a spectrum through a table fitted
   for ACEScg when moya is built, and a spectrum becomes XYZ through the CIE observer.
   [Spectra.md](Spectra.md)
@@ -150,9 +153,10 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
 - **The CPU's traversal** tests a node's eight children at once. It is built once for each of
   SSE4.2, AVX2 and AVX-512, and the CPU device loads the newest build its processor runs.
   [Traversal.md](Traversal.md#the-cpus-traversal)
-- **On a GPU, HIP RT traverses the scene**, and its hardware tests boxes and triangles. Every
-  other primitive is tested by moya's own code, the test the CPU runs.
-  [Traversal.md](Traversal.md#hip-rts-traversal)
+- **On a GPU, HIP RT or OptiX traverses the scene**, and its hardware tests boxes and triangles.
+  Every other primitive is tested by moya's own code, the test the CPU runs.
+  Traversal.md describes [HIP RT's](Traversal.md#hip-rts-traversal) and
+  [OptiX's](Traversal.md#optixs-traversal).
 - **Instances place prototypes**, and an instance's transformation and a mesh's points can move
   over the shutter. A ray is traced at its own time, through a hierarchy built over the motion.
   [Traversal.md](Traversal.md#motion)
@@ -181,8 +185,8 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
 - **The integrator builds paths in stages** over a path state declared once, with depth limits
   and Russian roulette. Each bounce samples a light and the BSDF, and weighs the two by multiple
   importance sampling. `moya` renders a RIB file through it. The CPU runs a path's stages
-  fused, and a GPU runs each stage as a kernel over queues of paths, sorted by material.
-  [Integrator.md](Integrator.md)
+  fused, and a GPU runs each stage as a launch of its own over queues of paths, sorted by
+  material. [Integrator.md](Integrator.md)
 - **Every UsdLux light lights the scene.** A rect, disk, sphere or cylinder light is an instance
   in the world's hierarchy, which a path meets as it meets geometry. A point and a distant light
   have no shape. A mesh light makes a geometry emit. A dome light is the environment, and its
@@ -222,7 +226,6 @@ built:
 - A mesh light whose material cuts it out. A light sample counts the cut-away area too.
 - A split's step smoothed over a pixel, and a texture filtered over the footprint of a scaled
   coordinate.
-- An NVIDIA GPU. A GPU renders only through HIP, on AMD's.
 - Displacement of any geometry but a subdivision surface, and shaders written in RenderMan's
   shading language. A surface shader moya cannot find shades as `matte`.
 - Any request the reader does not recognise, such as `Orientation`, `ReadArchive`,

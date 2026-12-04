@@ -108,7 +108,8 @@ refuses a sample, when a medium absorbs it, or by Russian roulette.
 
 ## The stages on a GPU
 
-A GPU runs the same stages, each as a kernel of its own over a queue of paths.
+A GPU runs the same stages, each as a launch of its own over a queue of paths: a kernel on HIP,
+and a ray generation program of OptiX's pipeline on CUDA. Both run the GPU layer's one schedule.
 
 - **A pass runs in waves.** A wave is a block of the pixels still sampling, in the order the film's
   pixels run, times the pass's samples. A pixel adaptive sampling has stopped has no path in any
@@ -515,8 +516,9 @@ fallback, a render keeps no checkpoint.
   traversal, grid lookups and programs it makes, and the light samples taken in a medium.
   `grids` is reading a volume's grids at a point and bounding them over a cell. `hair` is the
   time a hair's BSDF is made, sampled and evaluated.
-- **On a GPU, a counted render counts the rays and times each stage.** The HIP device runs each
-  stage's counted twin, as [Devices.md](Devices.md#the-hip-device) says. It gives `nearest`
+- **On a GPU, a counted render counts the rays and times each stage.** A GPU device runs each
+  stage's counted twin, as Devices.md says for [HIP](Devices.md#the-hip-device) and for
+  [CUDA](Devices.md#the-cuda-back-end). It gives `nearest`
   and `any`, and `kernels`: each stage's share of the passes' time, by the stage's name. A stage
   is timed from its launch to its end, and the host's work between launches is in no stage's
   share, so the shares sum to less than one. The shares of traversal and the rest are zero.

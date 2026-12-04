@@ -189,7 +189,7 @@ listed as a number with no record, as the ADR index requires.
 | [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | cases in place; need a GPU |
 | [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | done here; first run on a pull request |
 | [17](#step-17--speed) | Speed | `moya/bench` | — | compiled; figures need a GPU |
-| [18](#step-18--the-documents) | The documents | `docs` | — | open |
+| [18](#step-18--the-documents) | The documents | `docs` | — | done; the roadmap waits for a GPU |
 
 ## What blocks what
 
@@ -948,3 +948,21 @@ say so.
 * **The offline README** names the CUDA device in its glossary, pipeline and parts.
 * **The moya manual** and **the editor's manual** say how to choose a GPU.
 * **The roadmap** records section 11 as done.
+
+**Done, on 2026-12-04, but for the roadmap's last word.** Steps 7 to 17 had each updated their own
+section of the reference documents. Kernel.md, Traversal.md, Textures.md, Dependencies.md,
+Build.md, RunningAndTesting.md and both manuals already named the CUDA back end where they name
+HIP's. What still named HIP alone was corrected:
+
+* **Devices.md's opening** names the NVIDIA GPU through CUDA and OptiX among the devices.
+* **The offline README** names the CUDA device in its glossary and its parts, and OptiX beside
+  HIP RT as a GPU's traversal. It says a GPU runs each stage as a launch of its own, and no
+  longer lists an NVIDIA GPU as not built.
+* **Integrator.md** says a stage is a kernel on HIP and a ray generation program on CUDA, and that
+  a counted render on either runs each stage's counted twin.
+* **Output.md** names OIDN's CUDA device for an NVIDIA GPU.
+* **The editor's Rendering.md** says a build with either back end carries its library, and that
+  the delegate takes `MOYA_GPU` through `device::Choosing`.
+* **The roadmap's section 11** lists what the back end built, as section 10 does, but says it has
+  not run on an NVIDIA GPU and that this plan holds it open until it has. It becomes "Done" when
+  step 1 chooses a GPU and the CUDA suite passes there.

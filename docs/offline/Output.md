@@ -88,10 +88,10 @@ Every part's header holds:
 
 A render denoises its beauty, and each channel the scene marks, after its last pass, through
 OIDN's `RT` filter. The filter runs on the OIDN device that reads the memory of the device that
-rendered: OIDN's CPU device for the CPU, and its HIP device for an AMD GPU. A
-`denoise::Denoiser` makes that device when it first denoises, and keeps it for every picture
-after. A render session holds
-one denoiser for its pictures and for each `picture()` it gives.
+rendered. That is OIDN's CPU device for the CPU, its HIP device for an AMD GPU, and its CUDA
+device for an NVIDIA GPU. A `denoise::Denoiser` makes that device when it first denoises, and
+keeps it for every picture after. A render session holds one denoiser for its pictures and for
+each `picture()` it gives.
 
 - **The pictures are denoised where the film is.** The device's work resolves each picture OIDN
   reads, the noisy one and each guide, from the film's sums into the device's own memory, by the

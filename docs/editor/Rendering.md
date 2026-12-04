@@ -57,10 +57,11 @@ file stands between the render and its picture.
 - **`render()` starts a new session.** The one before ends, and the new one builds every
   structure from nothing.
 - **The settings name the device.** The delegate holds moya's `device::Devices`, and its session
-  renders on the CPU or the GPU, as the render settings' `device` asks. A render asked of the GPU
-  where none opens renders on the CPU, logs why, and its status says so. Settings that name
-  another device end the session, and one starts from nothing on that device, as
-  [Devices.md](../offline/Devices.md#choosing-a-device) says. The translator sets the options'
+  renders on the CPU or the GPU, as the render settings' `device` asks. The delegate takes a
+  `device::Choosing` from the machine, so `MOYA_GPU` chooses the GPU as it does for moya.exe. A
+  render asked of the GPU where none opens renders on the CPU, logs why, and its status says so.
+  Settings that name another device end the session, and one starts from nothing on that device,
+  as [Devices.md](../offline/Devices.md#choosing-a-device) says. The translator sets the options'
   `device`, as the RIB export does.
 - **A picture follows each pass**, at most one every interval `show()` names, and
   `Delegate::kInterval` seconds until it names one, but for the first of each edit and the last.
@@ -77,8 +78,8 @@ file stands between the render and its picture.
   the RIB export does not, so that a picture can be denoised from the albedo and the normal and
   can show them. The beauty's bytes do not depend on it.
 - **The editor carries moya's CPU libraries and MaterialX's standard libraries beside it**, as
-  moya.exe does, since the device and the materials load them from there. A build with the HIP
-  back end carries the HIP library and what it loads there too.
+  moya.exe does, since the device and the materials load them from there. A build with the CUDA
+  or the HIP back end carries that back end's library and what it loads there too.
 
 - **The translator makes what the RIB export makes through moya's RIB client**, so the two
   describe alike. The options, the camera and the output come first. Each mesh is a prototype

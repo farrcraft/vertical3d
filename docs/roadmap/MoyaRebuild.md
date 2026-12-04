@@ -214,10 +214,17 @@ Done. [MoyaHip](../plans/completed/MoyaHip.md) was its plan, and
 
 ### 11. The OptiX back end
 
-[MoyaOptix](../plans/MoyaOptix.md) is its plan.
+Built, and compiled in CI, but not yet run on an NVIDIA GPU. [MoyaOptix](../plans/MoyaOptix.md)
+is its plan, and holds it open until its cases pass on one. [Devices.md](../offline/Devices.md)
+describes the CUDA device it built.
 
-CUDA builds the kernel subset for NVIDIA GPUs, and OptiX traverses boxes and triangles. It shares
-everything else with the HIP back end.
+- CUDA builds the kernel subset for NVIDIA GPUs, and OptiX traverses boxes and triangles.
+- moya's own code intersects curves, points and quadrics, through OptiX's custom primitives.
+- Every stage is a ray generation program of one OptiX pipeline, over the GPU layer's queues of
+  paths, sorted by material. The schedule, the slots and the pool of texture pages are shared
+  with the HIP back end.
+- The machine chooses which GPU a render asking for one opens, and OIDN denoises on it.
+- Tests compare its pictures with the CPU's within a statistical tolerance.
 
 ### 12. A Hydra render delegate
 
