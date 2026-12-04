@@ -1,0 +1,14 @@
+# OIDN's CUDA device, which oidn[cuda] builds: the module for each configuration, as
+# OpenImageDenoise_CUDA_MODULE_RELEASE and OpenImageDenoise_CUDA_MODULE_DEBUG. OIDN's core loads
+# the module from beside itself, so an executable carries a copy beside it.
+get_filename_component(_oidn_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
+if(WIN32)
+	set(OpenImageDenoise_CUDA_MODULE_RELEASE "${_oidn_root}/bin/OpenImageDenoise_device_cuda.dll")
+	set(OpenImageDenoise_CUDA_MODULE_DEBUG "${_oidn_root}/debug/bin/OpenImageDenoise_device_cuda.dll")
+else()
+	file(GLOB OpenImageDenoise_CUDA_MODULE_RELEASE "${_oidn_root}/lib/libOpenImageDenoise_device_cuda.so.*.*.*")
+	file(GLOB OpenImageDenoise_CUDA_MODULE_DEBUG "${_oidn_root}/debug/lib/libOpenImageDenoise_device_cuda.so.*.*.*")
+endif()
+
+unset(_oidn_root)

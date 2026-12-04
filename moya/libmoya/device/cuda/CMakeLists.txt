@@ -31,6 +31,16 @@ if(NOT optix_FOUND)
 	message(FATAL_ERROR "V3D_MOYA_CUDA needs OptiX's headers, from the optix port, which vcpkg installs with the manifest's cuda feature")
 endif()
 
+# OIDN's CUDA device, which oidn[cuda] builds: a module OIDN's core loads from beside itself, which
+# denoises pictures in the GPU's memory. It reaches CUDA through the driver, as the CUDA library
+# does.
+include("${OpenImageDenoise_DIR}/OpenImageDenoiseCuda.cmake" OPTIONAL RESULT_VARIABLE oidn_cuda)
+if(NOT oidn_cuda)
+	message(FATAL_ERROR "V3D_MOYA_CUDA needs OIDN built with its CUDA device, oidn[cuda], which the OIDN at ${OpenImageDenoise_DIR} is not")
+endif()
+set(V3D_MOYA_OIDN_CUDA "$<IF:$<CONFIG:Debug>,${OpenImageDenoise_CUDA_MODULE_DEBUG},${OpenImageDenoise_CUDA_MODULE_RELEASE}>" CACHE INTERNAL
+	"OIDN's CUDA device, which OIDN's core loads from beside itself")
+
 # A program's rules on the device are the kernel target's on the CPU: its standard, no exceptions,
 # no RTTI and no fused multiply and add. MSVC's standard headers name typeid unless static RTTI is
 # off, and throw unless exceptions are. Device code is always optimised, since a debug build of it
@@ -121,13 +131,15 @@ add_dependencies(moya_cuda moya_cuda_programs)
 set_target_properties(v3dlib_type v3dlib_moya_kernel PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Builds the CUDA library and the device's module before an executable that loads them, and copies
-# them beside it. The copy is a target of its own that runs on every build, so a library or module
-# that changed is copied even when the executable is not linked again.
+# them beside it, with OIDN's CUDA device, which OIDN's core loads from beside itself. The copy is
+# a target of its own that runs on every build, so a library or module that changed is copied even
+# when the executable is not linked again.
 #
 # @param target the executable
 function(v3d_moya_cuda_libraries target)
 	add_custom_target("${target}_cuda_libraries"
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_cuda>" "${V3D_MOYA_CUDA_PROGRAMS}" "$<TARGET_FILE_DIR:${target}>"
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_cuda>" "${V3D_MOYA_CUDA_PROGRAMS}" "${V3D_MOYA_OIDN_CUDA}"
+			"$<TARGET_FILE_DIR:${target}>"
 		VERBATIM)
 	add_dependencies("${target}_cuda_libraries" moya_cuda moya_cuda_programs)
 	add_dependencies(${target} "${target}_cuda_libraries")

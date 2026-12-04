@@ -27,8 +27,9 @@ struct Device;
 
 /**
  * Denoises the pictures of films on one device, through the OIDN device that reads that device's
- * memory: OIDN's CPU device for the CPU, and its HIP device for an AMD GPU. OIDN's device is made
- * when the first picture is denoised, and kept for the others.
+ * memory. That is OIDN's CPU device for the CPU, its HIP device for an AMD GPU, and its CUDA device
+ * for an NVIDIA GPU. OIDN's device is made when the first picture is denoised, and kept for the
+ * others.
  *
  * The device's work resolves each picture OIDN reads from the film into the device's own memory,
  * as a snapshot reads it, and OIDN filters it there. Each is filtered by OIDN's RT filter, guided

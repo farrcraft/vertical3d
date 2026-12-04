@@ -38,9 +38,15 @@
   ],
   "features": {
     "cuda": {
-      "description": "What moya's CUDA back end alone uses: OptiX's headers, which its programs and its library are compiled against. V3D_MOYA_CUDA asks for it",
+      "description": "What moya's CUDA back end alone uses: OptiX's headers, which its programs and its library are compiled against, and OIDN's CUDA device, which denoises its pictures there. V3D_MOYA_CUDA asks for it",
       "dependencies": [
-        "optix"
+        "optix",
+        {
+          "name": "oidn",
+          "features": [
+            "cuda"
+          ]
+        }
       ]
     },
     "hip": {

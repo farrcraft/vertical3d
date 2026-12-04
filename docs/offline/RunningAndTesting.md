@@ -169,9 +169,10 @@ threads do not meet.
   - **The record cases** are the HIP suite's, from `moya/tests/GpuRecords.h`, with the compositing
     scenes held to their committed renders as on HIP. The case's list of scenes rendered otherwise
     is empty.
-  - **The session cases** are the HIP suite's, from `moya/tests/Sessions.h`, but for the four
-    that denoise, which need OIDN's CUDA device. A session builds OptiX's structures for
-    updating.
+  - **The session cases** are the HIP suite's, from `moya/tests/Sessions.h`. A session builds
+    OptiX's structures for updating.
+  - **The denoiser cases** are the HIP suite's, from `moya/tests/Denoising.h`, denoised by
+    OIDN's CUDA device.
   - **The choosing cases** are the HIP suite's, from `moya/tests/GpuChoosing.h`, with `--gpu
     cuda`.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its

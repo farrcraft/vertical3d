@@ -1,8 +1,8 @@
 {
   "name": "oidn",
   "version": "2.5.1",
-  "port-version": 1,
-  "description": "Intel Open Image Denoise, with its CPU device, built as a static library, and with its HIP device in the hip feature",
+  "port-version": 2,
+  "description": "Intel Open Image Denoise, with its CPU device, built as a static library, with its HIP device in the hip feature and its CUDA device in the cuda feature",
   "homepage": "https://www.openimagedenoise.org",
   "license": "Apache-2.0",
   "supports": "x64 & (windows | linux) & !uwp",
@@ -24,6 +24,9 @@
   "features": {
     "hip": {
       "description": "OIDN's HIP device, a module loaded from beside OIDN's core, which becomes a shared library. ROCm's clang at the path the V3D_HIP_PATH environment variable names compiles it, and vcpkg does not track that ROCm"
+    },
+    "cuda": {
+      "description": "OIDN's CUDA device, a module loaded from beside OIDN's core, which becomes a shared library. nvcc from the CUDA toolkit at the path the V3D_CUDA_PATH environment variable names compiles it, and vcpkg does not track that toolkit"
     }
   }
 }

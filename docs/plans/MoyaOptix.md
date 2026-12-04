@@ -185,7 +185,7 @@ listed as a number with no record, as the ADR index requires.
 | [11](#step-11--the-stages-in-the-pipeline) | The stages in the pipeline | `moya/libmoya/device` | 0192, 0267, 0279 | compiled; cases need a GPU |
 | [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | compiled; cases need a GPU |
 | [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | compiled; cases need a GPU |
-| [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | open |
+| [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | compiled; cases need a GPU |
 | [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | open |
 | [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | open |
 | [17](#step-17--speed) | Speed | `moya/bench` | — | open |
@@ -826,6 +826,30 @@ suites take the choice from it.
 
 **Tests:** the HIP suite's denoiser cases, and the four session cases that denoise, run on the CUDA
 device.
+
+**Compiled, on 2026-12-04; its cases wait for a GPU.** Step 8 gave `Denoising::Kind::Cuda` and
+step 13 the GPU's index, so the denoiser already asked OIDN for its CUDA device. What was missing
+was the device itself. [Devices.md](../offline/Devices.md#the-cuda-device) and
+[Dependencies.md](../contributing/Dependencies.md#the-oidn-and-ispc-overlay-ports) say so.
+
+* **The oidn port's `cuda` feature builds OIDN's CUDA device**, as its `hip` feature builds the
+  HIP device under ADR-0273, and the manifest's `cuda` feature asks for it. nvcc from the
+  toolkit at `V3D_CUDA_PATH` compiles it, passed to the port untracked. OIDN 2.5.1's device and
+  its CUTLASS compile with CUDA 13.5 and MSVC 14.52 unpatched, in 5.8 minutes for both
+  configurations.
+* **The device reaches CUDA through the driver, which it loads by name.** The device links CUDA
+  13's `cuda.lib`, a static library that loads `nvcuda.dll` when it starts. The module imports
+  nothing of CUDA's, needs no check of the toolkit's version, and starts where there is no
+  driver. It retains the driver's primary context, as the CUDA library does, so it reads the
+  memory moya allocated.
+* **The port installs `OpenImageDenoiseCuda.cmake`**, which names the module.
+  `V3D_MOYA_CUDA` stops the configure when it is missing, and `v3d_moya_cuda_libraries` copies
+  the module beside moya.exe, the editor and the suites.
+* **The CUDA suite declares the denoiser cases** of `moya/tests/Denoising.h` and the four
+  session cases that denoise, as the HIP suite does.
+* **Here, the CUDA suite builds and skips** with the driver's reason, and every other suite of
+  `out/build/cuda`, whose OIDN is `oidn[cuda]` in a root of its own, passes. The CUDA suite's
+  denoising cases have not run on an NVIDIA GPU.
 
 ### Step 15 — The GPU against the CPU
 

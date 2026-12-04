@@ -43,15 +43,33 @@ if("hip" IN_LIST FEATURES)
     set(VCPKG_POLICY_DLLS_IN_STATIC_LIBRARY enabled)
 endif()
 
+# OIDN's CUDA device is a module that OIDN's core loads from beside itself, as the HIP device is.
+# nvcc compiles it, with the build's own compiler as its host. The module reaches CUDA through the
+# driver, which CUDA's cuda.lib loads by name when the device starts. vcpkg hands a port no CUDA
+# toolkit, so the build that asks for the feature passes its own toolkit's path in V3D_CUDA_PATH,
+# through VCPKG_KEEP_ENV_VARS.
+set(cuda_options -DOIDN_DEVICE_CUDA=OFF)
+if("cuda" IN_LIST FEATURES)
+    if("$ENV{V3D_CUDA_PATH}" STREQUAL "")
+        message(FATAL_ERROR "oidn[cuda] compiles OIDN's CUDA device with the CUDA toolkit the V3D_CUDA_PATH environment variable names, and it is not set")
+    endif()
+    file(TO_CMAKE_PATH "$ENV{V3D_CUDA_PATH}" cuda)
+    if(NOT EXISTS "${cuda}/bin/nvcc${VCPKG_HOST_EXECUTABLE_SUFFIX}")
+        message(FATAL_ERROR "oidn[cuda] finds no nvcc in the CUDA toolkit at ${cuda}")
+    endif()
+    set(cuda_options -DOIDN_DEVICE_CUDA=ON -DOIDN_DEVICE_CUDA_API=Driver "-DCUDAToolkit_ROOT=${cuda}")
+    set(VCPKG_POLICY_DLLS_IN_STATIC_LIBRARY enabled)
+endif()
+
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
     OPTIONS
         -DOIDN_STATIC_LIB=ON
         -DOIDN_DEVICE_CPU=ON
         -DOIDN_DEVICE_SYCL=OFF
-        -DOIDN_DEVICE_CUDA=OFF
         -DOIDN_DEVICE_METAL=OFF
         ${hip_options}
+        ${cuda_options}
         -DOIDN_FILTER_RT=ON
         -DOIDN_FILTER_RTLIGHTMAP=OFF
         -DOIDN_APPS=OFF
@@ -63,6 +81,9 @@ vcpkg_cmake_config_fixup(CONFIG_PATH "lib/cmake/OpenImageDenoise-${VERSION}" PAC
 
 if("hip" IN_LIST FEATURES)
     configure_file("${CMAKE_CURRENT_LIST_DIR}/OpenImageDenoiseHip.cmake.in" "${CURRENT_PACKAGES_DIR}/share/OpenImageDenoise/OpenImageDenoiseHip.cmake" @ONLY)
+endif()
+if("cuda" IN_LIST FEATURES)
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/OpenImageDenoiseCuda.cmake.in" "${CURRENT_PACKAGES_DIR}/share/OpenImageDenoise/OpenImageDenoiseCuda.cmake" @ONLY)
 endif()
 
 file(REMOVE_RECURSE

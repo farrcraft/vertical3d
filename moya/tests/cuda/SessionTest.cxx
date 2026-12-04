@@ -14,8 +14,7 @@
 namespace v3d::moya::tracing::cuda {
 namespace {
 
-// the session's cases, run on the GPU, where each session is compared with renders on the GPU.
-// The cases that denoise wait for OIDN's CUDA device
+// the session's cases, run on the GPU, where each session is compared with renders on the GPU
 
 BOOST_AUTO_TEST_SUITE(moya_cuda_session)
 
@@ -113,9 +112,29 @@ BOOST_AUTO_TEST_CASE(moya_cuda_session_pictures_end_on_a_render_that_made_none_t
     sessions::picturesEndOnARender(*opened(host));
 }
 
+BOOST_AUTO_TEST_CASE(moya_cuda_session_pictures_are_denoised_from_the_samples_set_test) {
+    device::CpuDevice host;
+    sessions::denoisedFromTheSamplesSet(*opened(host));
+}
+
+BOOST_AUTO_TEST_CASE(moya_cuda_session_pictures_a_denoised_picture_is_nearer_the_converged_one_test) {
+    device::CpuDevice host;
+    sessions::denoisedIsNearer(*opened(host));
+}
+
+BOOST_AUTO_TEST_CASE(moya_cuda_session_pictures_the_last_is_denoised_as_a_render_is_test) {
+    device::CpuDevice host;
+    sessions::lastDenoisedAsARender(*opened(host));
+}
+
 BOOST_AUTO_TEST_CASE(moya_cuda_session_pictures_show_the_guides_test) {
     device::CpuDevice host;
     sessions::picturesShowTheGuides(*opened(host));
+}
+
+BOOST_AUTO_TEST_CASE(moya_cuda_session_pictures_again_shows_the_latest_as_now_asked_test) {
+    device::CpuDevice host;
+    sessions::againShowsTheLatest(*opened(host));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

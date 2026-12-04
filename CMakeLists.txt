@@ -20,6 +20,14 @@ if(V3D_MOYA_HIP)
 endif()
 if(V3D_MOYA_CUDA)
 	list(APPEND VCPKG_MANIFEST_FEATURES "cuda")
+	# OIDN's port compiles its CUDA device with the toolkit that compiles moya's programs, passed
+	# untracked as ROCm is for the HIP device.
+	if(V3D_CUDA_PATH)
+		set(ENV{V3D_CUDA_PATH} "${V3D_CUDA_PATH}")
+	else()
+		set(ENV{V3D_CUDA_PATH} "$ENV{CUDA_PATH}")
+	endif()
+	set(ENV{VCPKG_KEEP_ENV_VARS} "V3D_CUDA_PATH;$ENV{VCPKG_KEEP_ENV_VARS}")
 endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while

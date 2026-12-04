@@ -208,6 +208,8 @@ if(V3D_MOYA_CUDA)
 		"cuda/ChoosingTest.cxx"
 		"cuda/Cuda.h" "cuda/Cuda.cxx"
 		"cuda/Filtered.h"
+		"Denoising.h" "Denoising.cxx"
+		"cuda/DenoiserTest.cxx"
 		"GpuCases.h" "GpuCases.cxx"
 		"GpuChoosing.h" "GpuChoosing.cxx"
 		"GpuLookups.h" "GpuLookups.cxx"

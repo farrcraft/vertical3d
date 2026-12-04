@@ -496,9 +496,15 @@ library, and a CUDA device never opens there.
   [Textures.md](Textures.md#textures-on-a-gpu) says. `available()` gives the GPU's free memory,
   which caps the pool. A program reads the pool through `gpu::stages::Textures`, with no
   texture object of CUDA's.
-- **It denoises with OIDN's CUDA device**, on the first GPU. Where OIDN has none, the denoiser
+- **It denoises with OIDN's CUDA device**, on the GPU the library opened, in the driver's primary
+  context, which the library's memory is in. Where OIDN cannot make the device, the denoiser
   copies the pictures to the host and denoises them on the CPU.
-- **Each executable that opens a CUDA device has the library and its module beside it**.
+- **OIDN's CUDA device comes from OIDN's overlay port**, which compiles it with the toolkit at
+  `V3D_CUDA_PATH`. It reaches CUDA through the driver, as the library does, so it ties moya to no
+  version of CUDA's runtime.
+  [Dependencies.md](../contributing/Dependencies.md#the-oidn-and-ispc-overlay-ports) has the port.
+- **Each executable that opens a CUDA device has the library and its module beside it**, with
+  OIDN's CUDA device, which OIDN's core loads from beside itself.
   `v3d_moya_cuda_libraries(target)` copies them there on every build.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md),
