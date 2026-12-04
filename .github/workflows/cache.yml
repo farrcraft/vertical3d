@@ -1,0 +1,30 @@
+name: cache
+# A pull request's cache entries are read only by its own runs, so once it closes nothing reads
+# them again. They would stay until the cache evicts them, a week later or once it is full, and
+# while they stay they push out entries main still reads. This deletes them when the pull request
+# closes, merged or not. It never fails: a deletion GitHub refuses is a warning, and the cache
+# evicts what is left.
+on:
+  pull_request:
+    types: [closed]
+permissions:
+  contents: read
+jobs:
+  delete:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        sparse-checkout: scripts
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+    # GITHUB_REF is the pull request's merge ref, which every entry its runs saved is on
+    - name: Delete the pull request's cache entries
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: node scripts/prunecache.ts --closed

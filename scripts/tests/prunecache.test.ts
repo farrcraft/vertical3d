@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isListing, replaced } from '../prunecache.ts';
+import { isListing, isPullRequestRef, replaced } from '../prunecache.ts';
 
 const PREFIX = 'vcpkg-Windows-14.52.37025-';
 const SAVED = `${PREFIX}4bdf-300`;
@@ -59,6 +59,17 @@ test("prunecache deletes nothing when the run's own save is not in the cache", (
         { id: 2, key: `${PREFIX}4bdf-200-ci` },
     ];
     assert.deepEqual(replaced(entries, PREFIX, SAVED), []);
+});
+
+test("prunecache clears only a pull request's ref, never main's, a branch's or a tag's", () => {
+    assert.equal(isPullRequestRef('refs/pull/32/merge'), true);
+    assert.equal(isPullRequestRef('refs/heads/main'), false);
+    assert.equal(isPullRequestRef('refs/heads/pull/32/merge'), false);
+    assert.equal(isPullRequestRef('refs/heads/refs/pull/32/merge'), false);
+    assert.equal(isPullRequestRef('refs/tags/v0.1.0'), false);
+    assert.equal(isPullRequestRef('refs/pull/32/head'), false);
+    assert.equal(isPullRequestRef('refs/pull/32/merge/main'), false);
+    assert.equal(isPullRequestRef('refs/pull//merge'), false);
 });
 
 test('prunecache reads a listing of entries, and refuses anything else', () => {

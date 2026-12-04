@@ -29,6 +29,7 @@ moved off pull requests, so a pull request that passes has passed everything CI 
 | [docs.yml](../../.github/workflows/docs.yml) | every change | every change, and publishes | | | |
 | [release.yml](../../.github/workflows/release.yml) | | | yes | | |
 | [scheduled.yml](../../.github/workflows/scheduled.yml) | | | | Monday and Thursday | yes |
+| [cache.yml](../../.github/workflows/cache.yml) | when it closes | | | | |
 
 - **A change to documents alone runs only the review gates and the documentation build.** Every
   other workflow ignores `docs/` and Markdown files, since no build or test reads them.
@@ -100,6 +101,10 @@ read only by runs on its own branch and on `main`.
 - **A save deletes the entries it replaced.** [scripts/prunecache.ts](../../scripts/prunecache.ts)
   deletes every older entry under the prefix, and never fails the job, so the cache holds one set
   of packages for each build rather than every set an image update has left behind.
+- **A pull request's entries are deleted when it closes**, merged or not, since only its own runs
+  read them. cache.yml runs `prunecache.ts --closed`, which deletes every entry on the pull
+  request's ref and refuses any other ref, so it never deletes what `main` saved. Without it, the
+  entries would stay until the cache evicted them a week later, while `main` saved its own.
 - **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
   only what that build needs.
 - **A hip job with no entry of its own restores the packages of the job beside it**: the Windows

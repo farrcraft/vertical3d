@@ -259,6 +259,12 @@ of runs on a pull request has passed.
   was the first run of a new key: the `gcc` packages, NSIS, and the hip job's Linux packages.
   The Dependabot pull request's five vcpkg restores all missed. The Flatpak's restores are not
   counted, since its action logs them differently.
+* **A pull request's entries are deleted when it closes.** Nothing read them after that, and they
+  stayed for a week. `cache.yml` runs on a pull request's `closed` event and calls
+  `prunecache.ts --closed`, which deletes every entry on the pull request's ref and refuses main's.
+  This is GitHub's own advice for a closed pull request's entries. When the moya rebuild's pull
+  request merges, its 8.86 GB goes at once, rather than staying beside the set main then saves.
+  The step is verified once that merge leaves the cache within its 10 GB.
 
 ### Step 5 — The cost of moya's suite
 

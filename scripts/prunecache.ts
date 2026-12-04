@@ -12,14 +12,19 @@
  * The prefix is the runner's system, and the compiler's toolset where the key names it. An entry
  * of another toolset is not under it, so while runners on two images build, each keeps its own.
  *
+ * When a pull request closes, no run reads its entries again. With --closed, this deletes every
+ * entry on the run's ref, and only when that ref is a pull request's, so main's are never touched.
+ *
  * Pruning never fails a run. A deletion GitHub refuses is reported as a warning, and the cache
  * evicts what is left once it is full or unread for a week.
  *
  * Usage: node scripts/prunecache.ts --prefix <prefix> --saved <key>
+ *        node scripts/prunecache.ts --closed
  *
  *   --prefix  the prefix whose older entries the run's restore will not read again.
  *   --saved   the key this run saved under, up to and including the run's id. A job that adds
  *             to it, such as a build type, keeps its entry too.
+ *   --closed  delete every entry of the closed pull request the run's ref names.
  *
  * It reads GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_REF, as a workflow's step sets them. The
  * token needs the actions: write permission.
@@ -29,7 +34,7 @@ import process from 'node:process';
 import { options, UsageError } from './lib/cli.ts';
 import { isEntryPoint } from './lib/entry.ts';
 
-const USAGE = 'usage: node scripts/prunecache.ts --prefix <prefix> --saved <key>';
+const USAGE = 'usage: node scripts/prunecache.ts --prefix <prefix> --saved <key> | --closed';
 
 /** GitHub's REST API, and the most entries one page of a listing holds. */
 const API = 'https://api.github.com';
@@ -55,6 +60,11 @@ export function replaced(entries: readonly Entry[], prefix: string, saved: strin
     return entries.filter(({ key }) => key.startsWith(prefix) && !own(key));
 }
 
+/** Whether a ref is a pull request's, as GitHub names the ref a pull request's run is on. */
+export function isPullRequestRef(ref: string): boolean {
+    return /^refs\/pull\/\d+\/merge$/u.test(ref);
+}
+
 /** The headers of a request to GitHub's API with a token. */
 function headers(token: string): Record<string, string> {
     return { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' };
@@ -76,9 +86,15 @@ export function isListing(value: unknown): value is { actions_caches: Entry[] } 
     );
 }
 
-/** Every entry on a ref whose key starts with a prefix, from a page of the listing on. */
+/**
+ * Every entry on a ref whose key starts with a prefix, or every entry on it when the prefix is
+ * empty, from a page of the listing on.
+ */
 async function listed(repository: string, ref: string, prefix: string, token: string, page = 1): Promise<Entry[]> {
-    const query = new URLSearchParams({ key: prefix, ref, per_page: String(PAGE), page: String(page) });
+    const query = new URLSearchParams({ ref, per_page: String(PAGE), page: String(page) });
+    if (prefix) {
+        query.set('key', prefix);
+    }
     const response = await fetch(`${API}/repos/${repository}/actions/caches?${query.toString()}`, { headers: headers(token) });
     if (!response.ok) {
         throw new Error(`listing the cache gave ${response.status}`);
@@ -100,11 +116,25 @@ async function deleted(repository: string, entry: Entry, token: string): Promise
 }
 
 async function main(): Promise<number> {
-    const { values } = options(USAGE, { prefix: { type: 'string' }, saved: { type: 'string' } });
+    const { values } = options(USAGE, { prefix: { type: 'string' }, saved: { type: 'string' }, closed: { type: 'boolean' } });
     const token = process.env['GITHUB_TOKEN'];
     const repository = process.env['GITHUB_REPOSITORY'];
     const ref = process.env['GITHUB_REF'];
-    if (!values.prefix || !values.saved || !token || !repository || !ref) {
+    if (values.closed && token && repository && ref) {
+        if (!isPullRequestRef(ref)) {
+            console.error(`${ref} is not a pull request's ref, and --closed deletes only a pull request's entries`);
+            return 2;
+        }
+        try {
+            const entries = await listed(repository, ref, '', token);
+            await Promise.all(entries.map((entry) => deleted(repository, entry, token)));
+            console.log(`${entries.length} entries of ${ref}`);
+        } catch (error) {
+            console.log(`::warning::the cache was not cleared: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        return 0;
+    }
+    if (values.closed || !values.prefix || !values.saved || !token || !repository || !ref) {
         console.error(USAGE);
         console.error('GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_REF must be set');
         return 2;
