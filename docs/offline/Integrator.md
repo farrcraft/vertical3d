@@ -15,7 +15,7 @@ A path's state is what one stage hands the next. Its fields are declared once, i
   `PathState`, on the thread that runs the path. A GPU makes it one array per field.
 - **Stage code reaches a field through `MOYA_PATH(state, field)`**, which reads a member of
   whatever state it is given. Every stage takes the state's type as a template parameter. The
-  HIP device's `hip::Path` holds a reference to a path's element of each array, so the same
+  GPU layer's `gpu::stages::Path` holds a reference to a path's element of each array, so the same
   stage reads either layout.
 - **A field is added to the list**, and every layout gains it.
 - **A shadow ray has a state of its own**, declared the same way as `MOYA_SHADOW_FIELDS` in
@@ -132,7 +132,7 @@ A GPU runs the same stages, each as a kernel of its own over a queue of paths.
   intersect. Each step then runs intersect, shade a medium, shade a surface, leave the scene and
   shadow, each over the whole of its list. A stage appends each path to the list of the stage it
   gives next. A wave ends when no path is left to intersect.
-- **A light sample's shadow ray is appended to the wave's shadow rays**, by the HIP device's
+- **A light sample's shadow ray is appended to the wave's shadow rays**, by the GPU layer's
   `cast()`. The shadow stage traces each in the step that made it, and adds its light to its path
   before the path runs another stage, so a path gathers its light in the CPU's order.
 - **A path whose texture lookup missed a page runs no further.** Once a wave's steps end, the

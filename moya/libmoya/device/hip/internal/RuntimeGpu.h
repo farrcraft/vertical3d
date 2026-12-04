@@ -10,11 +10,11 @@
 #include <hiprt/hiprt_types.h>
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/device/hip/Code.h>
+#include <moya/libmoya/device/gpu/Code.h>
+#include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/device/hip/Gpu.h>
 #include <moya/libmoya/device/hip/Hierarchies.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
-#include <moya/libmoya/device/hip/Region.h>
 #include <moya/libmoya/device/hip/internal/Runtime.h>
 
 #include <cstddef>
@@ -43,11 +43,11 @@ class RuntimeGpu final : public Gpu {
 
     /**
      * Starts HIP on the first GPU, and loads the device's kernels from the code objects beside this
-     * library, as Module::start says.
+     * library, as gpu::Module::start says.
      **/
-    static std::expected<Gpu *, v3d::type::Failure> start();
+    static std::expected<gpu::Gpu *, v3d::type::Failure> start();
 
-    RuntimeGpu(const Runtime & runtime, std::string name, hipDevice_t device, hiprtContext tracing, Code * kernels);
+    RuntimeGpu(const Runtime & runtime, std::string name, hipDevice_t device, hiprtContext tracing, gpu::Code * kernels);
     RuntimeGpu(const RuntimeGpu &) = delete;
     RuntimeGpu & operator=(const RuntimeGpu &) = delete;
     RuntimeGpu(RuntimeGpu &&) = delete;
@@ -60,10 +60,10 @@ class RuntimeGpu final : public Gpu {
     void release(void * address) noexcept override;
     [[nodiscard]] std::expected<void, v3d::type::Failure> upload(void * to, const void * from, std::size_t bytes) override;
     [[nodiscard]] std::expected<void, v3d::type::Failure> download(void * to, const void * from, std::size_t bytes) override;
-    [[nodiscard]] std::expected<Code *, v3d::type::Failure> load(const std::vector<std::string> & paths) override;
-    void unload(Code * code) noexcept override;
-    const Code & kernels() const override;
-    [[nodiscard]] std::expected<void, v3d::type::Failure> launch(const Code & code, const char * kernel, const void * params, Region region) override;
+    [[nodiscard]] std::expected<gpu::Code *, v3d::type::Failure> load(const std::vector<std::string> & paths) override;
+    void unload(gpu::Code * code) noexcept override;
+    const gpu::Code & kernels() const override;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> launch(const gpu::Code & code, const char * kernel, const void * params, gpu::Region region) override;
     [[nodiscard]] std::expected<Hierarchies *, v3d::type::Failure> build(const HierarchiesInput & input, const Hierarchies * earlier) override;
 
  private:
@@ -74,7 +74,7 @@ class RuntimeGpu final : public Gpu {
     static std::expected<hiprtContext, v3d::type::Failure> trace(const Runtime & runtime, hipDevice_t device);
 
     /** Loads the first code object of a list that the GPU runs. **/
-    static std::expected<Code *, v3d::type::Failure> loadFirst(const Runtime & runtime, const std::vector<std::string> & paths);
+    static std::expected<gpu::Code *, v3d::type::Failure> loadFirst(const Runtime & runtime, const std::vector<std::string> & paths);
 
     /** This library's file. **/
     static boost::filesystem::path self();
@@ -86,7 +86,7 @@ class RuntimeGpu final : public Gpu {
     std::string name_;
     hipDevice_t device_;
     hiprtContext tracing_;
-    Code * kernels_;
+    gpu::Code * kernels_;
 };
 
 };  // namespace v3d::moya::device::hip::internal

@@ -10,11 +10,11 @@
 #include <hiprt/hiprt_types.h>
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/device/hip/Code.h>
-#include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/gpu/Code.h>
+#include <moya/libmoya/device/gpu/Gpu.h>
+#include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/device/hip/Hierarchies.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
-#include <moya/libmoya/device/hip/Region.h>
 #include <moya/libmoya/device/hip/internal/Pointed.h>
 #include <moya/libmoya/device/hip/internal/Runtime.h>
 #include <moya/libmoya/device/hip/internal/RuntimeHierarchies.h>
@@ -44,7 +44,7 @@
 
 namespace v3d::moya::device::hip::internal {
 
-std::expected<Gpu *, v3d::type::Failure> RuntimeGpu::start() {
+std::expected<gpu::Gpu *, v3d::type::Failure> RuntimeGpu::start() {
     const std::expected<Runtime, v3d::type::Failure> & loaded = Runtime::loaded();
     if (!loaded) {
         return std::unexpected(loaded.error());
@@ -70,7 +70,7 @@ std::expected<Gpu *, v3d::type::Failure> RuntimeGpu::start() {
     for (const std::string & file : split(V3D_MOYA_HIP_CODE_OBJECTS)) {
         paths.push_back((directory / file).string());
     }
-    const std::expected<Code *, v3d::type::Failure> kernels = loadFirst(runtime, paths);
+    const std::expected<gpu::Code *, v3d::type::Failure> kernels = loadFirst(runtime, paths);
     if (!kernels) {
         return v3d::type::fail(name + " runs none of the HIP device's kernels: " + kernels.error().reason);
     }
@@ -98,7 +98,7 @@ std::expected<hiprtContext, v3d::type::Failure> RuntimeGpu::trace(const Runtime 
     return out;
 }
 
-RuntimeGpu::RuntimeGpu(const Runtime & runtime, std::string name, hipDevice_t device, hiprtContext tracing, Code * kernels) :
+RuntimeGpu::RuntimeGpu(const Runtime & runtime, std::string name, hipDevice_t device, hiprtContext tracing, gpu::Code * kernels) :
     runtime_(runtime), name_(std::move(name)), device_(device), tracing_(tracing), kernels_(kernels) {
 }
 
@@ -165,11 +165,11 @@ std::expected<void, v3d::type::Failure> RuntimeGpu::download(void * to, const vo
     return {};
 }
 
-std::expected<Code *, v3d::type::Failure> RuntimeGpu::load(const std::vector<std::string> & paths) {
+std::expected<gpu::Code *, v3d::type::Failure> RuntimeGpu::load(const std::vector<std::string> & paths) {
     return loadFirst(runtime_, paths);
 }
 
-void RuntimeGpu::unload(Code * code) noexcept {
+void RuntimeGpu::unload(gpu::Code * code) noexcept {
     if (code != nullptr) {
         // nothing can be done about a code object the runtime will not unload
         static_cast<void>(runtime_.unload(static_cast<hipModule_t>(code->module)));
@@ -177,11 +177,11 @@ void RuntimeGpu::unload(Code * code) noexcept {
     }
 }
 
-const Code & RuntimeGpu::kernels() const {
+const gpu::Code & RuntimeGpu::kernels() const {
     return *kernels_;
 }
 
-std::expected<void, v3d::type::Failure> RuntimeGpu::launch(const Code & code, const char * kernel, const void * params, Region region) {
+std::expected<void, v3d::type::Failure> RuntimeGpu::launch(const gpu::Code & code, const char * kernel, const void * params, gpu::Region region) {
     if (region.width == 0 || region.height == 0) {
         return {};
     }
@@ -205,7 +205,7 @@ std::expected<Hierarchies *, v3d::type::Failure> RuntimeGpu::build(const Hierarc
     return RuntimeHierarchies::build(runtime_, tracing_, input, dynamic_cast<const RuntimeHierarchies *>(earlier));
 }
 
-std::expected<Code *, v3d::type::Failure> RuntimeGpu::loadFirst(const Runtime & runtime, const std::vector<std::string> & paths) {
+std::expected<gpu::Code *, v3d::type::Failure> RuntimeGpu::loadFirst(const Runtime & runtime, const std::vector<std::string> & paths) {
     std::string reasons;
     for (const std::string & candidate : paths) {
         boost::filesystem::ifstream file(boost::filesystem::path(candidate), std::ios::binary);
@@ -217,7 +217,7 @@ std::expected<Code *, v3d::type::Failure> RuntimeGpu::loadFirst(const Runtime & 
         hipModule_t module = nullptr;
         const hipError_t result = runtime.loadData(&module, image.data());
         if (result == hipSuccess) {
-            return new Code { .module = module, .path = candidate };  // NOLINT(cppcoreguidelines-owning-memory)
+            return new gpu::Code { .module = module, .path = candidate };  // NOLINT(cppcoreguidelines-owning-memory)
         }
         reasons += "; " + candidate + ": " + runtime.errorString(result);
     }

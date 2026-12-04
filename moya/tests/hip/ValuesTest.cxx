@@ -7,7 +7,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
-#include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
@@ -116,7 +116,7 @@ BOOST_AUTO_TEST_CASE(moya_hip_values_agree_with_the_cpu) {
     device::CpuDevice host(1);
     const boost::shared_ptr<device::gpu::HipDevice> gpu = opened(host);
     BOOST_TEST_MESSAGE(gpu->name());
-    const boost::shared_ptr<const device::hip::Code> code = gpu->load(codeObjects(V3D_MOYA_HIP_VALUES)).value();
+    const boost::shared_ptr<const device::gpu::Code> code = gpu->load(codeObjects(V3D_MOYA_HIP_VALUES)).value();
 
     const boost::shared_ptr<device::Buffer> sent = device::uploaded(*gpu, inputs);
     const boost::shared_ptr<device::Buffer> received = gpu->allocate(inputs.size() * sizeof(Values));

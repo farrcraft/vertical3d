@@ -5,19 +5,19 @@
 
 #pragma once
 
-// The HIP device's stages over a wave of paths, and its way with a light sample's shadow ray.
-// Each stage reads textures through the device's pool of pages, and a path whose lookup missed a
-// page runs no further. Compiled by ROCm's clang as HIP alone.
+// A GPU's stages over a wave of paths, and its way with a light sample's shadow ray. Each stage
+// reads textures through the device's pool of pages, and a path whose lookup missed a page runs no
+// further. Compiled by a GPU's compiler alone.
 
-#include <hip/hip_runtime.h>
+#include <moya/libmoya/device/gpu/stages/Vendor.h>
 
-#include <moya/libmoya/device/hip/Entry.h>
-#include <moya/libmoya/device/hip/Pages.h>
-#include <moya/libmoya/device/hip/Region.h>
-#include <moya/libmoya/device/hip/stages/Params.h>
-#include <moya/libmoya/device/hip/stages/Path.h>
-#include <moya/libmoya/device/hip/stages/Wave.h>
-#include <moya/libmoya/device/hip/Textures.h>
+#include <moya/libmoya/device/gpu/stages/Entry.h>
+#include <moya/libmoya/device/gpu/stages/Pages.h>
+#include <moya/libmoya/device/gpu/Region.h>
+#include <moya/libmoya/device/gpu/stages/Params.h>
+#include <moya/libmoya/device/gpu/stages/Path.h>
+#include <moya/libmoya/device/gpu/stages/Wave.h>
+#include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>
 #include <moya/libmoya/kernel/film/Combine.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
@@ -41,14 +41,14 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::device::hip::stages {
+namespace v3d::moya::device::gpu::stages {
 
 /** A path's state in a wave: its element of each of the wave's arrays. **/
 MOYA_KERNEL inline Path pathAt(const Wave & wave, std::uint32_t index) {
     return Path {
-#define MOYA_HIP_PATH_AT(type, name) .name = wave.states.name[index],
-        MOYA_PATH_FIELDS(MOYA_HIP_PATH_AT)
-#undef MOYA_HIP_PATH_AT
+#define MOYA_GPU_PATH_AT(type, name) .name = wave.states.name[index],
+        MOYA_PATH_FIELDS(MOYA_GPU_PATH_AT)
+#undef MOYA_GPU_PATH_AT
             .index = index,
         .wave = &wave };
 }
@@ -102,9 +102,9 @@ MOYA_KERNEL void next(const Params<T> & stages, std::uint32_t index, kernel::int
 }
 
 /**
- * What the HIP device does with a light sample's shadow ray: appends its state to the wave's
- * shadow rays. The shadow stage traces it once the stage that made it has run over its whole list,
- * before the path runs another stage.
+ * What a GPU does with a light sample's shadow ray: appends its state to the wave's shadow rays.
+ * The shadow stage traces it once the stage that made it has run over its whole list, before the
+ * path runs another stage.
  *
  * A path that records its pixel's trail traces the ray at once instead, as the CPU does. The
  * events of the light it gathers then come before those of the bounce it goes on by.
@@ -205,9 +205,9 @@ template <kernel::geometry::Traversal T>
 __device__ void generated(const Params<T> & stages, std::uint32_t index) {
     const Wave & wave = stages.wave;
     Path state = pathAt(wave, index);
-#define MOYA_HIP_PATH_CLEAR(type, name) state.name = type {};
-    MOYA_PATH_FIELDS(MOYA_HIP_PATH_CLEAR)
-#undef MOYA_HIP_PATH_CLEAR
+#define MOYA_GPU_PATH_CLEAR(type, name) state.name = type {};
+    MOYA_PATH_FIELDS(MOYA_GPU_PATH_CLEAR)
+#undef MOYA_GPU_PATH_CLEAR
     MOYA_PATH(state, slot) = index;
     wave.missed[index] = 0U;
     const kernel::Item pixel = pixelOf(stages, index / stages.paths.count);
@@ -338,4 +338,4 @@ __device__ void uncovered(const Params<T> & stages, std::uint32_t at) {
     stages.paths.covered[at] = kernel::integrate::Covered {};
 }
 
-};  // namespace v3d::moya::device::hip::stages
+};  // namespace v3d::moya::device::gpu::stages

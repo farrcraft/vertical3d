@@ -177,7 +177,7 @@ listed as a number with no record, as the ADR index requires.
 | [3](#step-3--the-record-what-the-gpu-back-ends-share) | The record: what the GPU back ends share | `docs/adr` | **0275**, **0276** | done |
 | [4](#step-4--the-record-the-scene-in-optix) | The record: the scene in OptiX | `docs/adr` | **0277**, **0278** | done |
 | [5](#step-5--the-record-the-stages-in-an-optix-pipeline) | The record: the stages in an OptiX pipeline | `docs/adr` | **0279** | done |
-| [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | open |
+| [6](#step-6--the-shared-gpu-layer) | The shared GPU layer | `moya/libmoya/device` | 0275 | done |
 | [7](#step-7--the-kernel-compiles-for-cuda) | The kernel compiles for CUDA | `moya/libmoya/kernel`, `cmake` | 0191, 0274 | open |
 | [8](#step-8--the-cuda-device) | The CUDA device: memory and launches | `moya/libmoya/device` | 0266, 0274 | open |
 | [9](#step-9--traversal-through-optix) | Traversal through OptiX | `moya/libmoya/device` | 0193, 0277, 0278 | open |
@@ -570,6 +570,18 @@ writing on shader execution reordering were read for it.
 
 **Tests:** every HIP reference render on the RX 6600 gives the same bytes as before. The HIP
 suite and moya's suite pass unchanged.
+
+**Done, on 2026-12-03.** The layer is `device/gpu/`, as
+[Devices.md](../offline/Devices.md#the-gpu-layer) says. `GpuDevice`, `GpuWork` and `GpuTextures`
+hold the memory, launches, schedule and pool of pages. `gpu::Gpu` and `gpu::Module` are the table,
+and `internal::GpuLibrary` loads any back end's library. The stages, the wave and the pages are
+`device/gpu/stages/`, reached through `Vendor.h`, and `MOYA_GPU_STAGES` lists the stages each back
+end makes entries of. `HipDevice` and `HipWork` derive from the layer and keep HIP RT's traversal,
+the hit view, traced rays and how a stage is launched. `hip::Gpu` adds HIP RT's builds to the
+table, whose version is now 3. The 39 scenes with a committed reference render each gave the same
+bytes on the RX 6600 from a HIP build before the change and one after. The HIP suite ran its 65
+cases on the GPU and passed, as did moya's suite. The change adds no cases, since it changes no
+behaviour.
 
 ### Step 7 — The kernel compiles for CUDA
 

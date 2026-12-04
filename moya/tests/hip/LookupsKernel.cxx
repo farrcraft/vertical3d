@@ -8,10 +8,10 @@
 
 #include <hip/hip_runtime.h>
 
-#include <moya/libmoya/device/hip/Entry.h>
-#include <moya/libmoya/device/hip/Pages.h>
-#include <moya/libmoya/device/hip/Region.h>
-#include <moya/libmoya/device/hip/Textures.h>
+#include <moya/libmoya/device/gpu/stages/Entry.h>
+#include <moya/libmoya/device/gpu/stages/Pages.h>
+#include <moya/libmoya/device/gpu/Region.h>
+#include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/libmoya/kernel/texture/Lookup.h>
 
@@ -22,15 +22,15 @@
 #include "Lookups.h"
 
 /** Makes the lookup each item names, one to a pixel along x. **/
-extern "C" __global__ void moya_lookups(const v3d::moya::tracing::hip::Lookups * params, v3d::moya::device::hip::Region region) {
+extern "C" __global__ void moya_lookups(const v3d::moya::tracing::hip::Lookups * params, v3d::moya::device::gpu::Region region) {
     v3d::moya::kernel::Item at;
-    if (!v3d::moya::device::hip::item(region, at) || at.x >= params->items.size) {
+    if (!v3d::moya::device::gpu::stages::item(region, at) || at.x >= params->items.size) {
         return;
     }
     const std::uint32_t index = params->items[at.x];
     const v3d::moya::tracing::hip::Lookup & lookup = params->lookups[index];
     std::uint32_t missed = 0;
-    v3d::moya::device::hip::Textures textures = params->textures;
+    v3d::moya::device::gpu::stages::Textures textures = params->textures;
     textures.missed = &missed;
     params->read[index] = v3d::moya::kernel::texture::lookup(textures, lookup.image, lookup.uv, lookup.footprint, lookup.sampling, glm::vec4 { -1.0F });
     params->missed[index] = missed;

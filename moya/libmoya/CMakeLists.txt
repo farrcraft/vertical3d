@@ -4,6 +4,9 @@ add_subdirectory("kernel")
 # What the CPU's libraries share with libmoya, and the libraries themselves, a target each.
 add_subdirectory("device/cpu")
 
+# What every GPU back end's library shares with libmoya, a target of headers alone.
+add_subdirectory("device/gpu")
+
 # What the HIP library shares with libmoya, a target of headers alone. With the HIP back end on, the
 # library itself and the device's kernels, compiled for each GPU target.
 add_subdirectory("device/hip")
@@ -100,15 +103,17 @@ add_library("v3dlib_moya"
 	"device/Devices.h" "device/Devices.cxx"
 	"device/Earlier.h"
 	"device/HeldPrimitives.h" "device/HeldPrimitives.cxx"
+	"device/gpu/GpuDevice.h" "device/gpu/GpuDevice.cxx"
+	"device/gpu/GpuTextures.h" "device/gpu/GpuTextures.cxx"
+	"device/gpu/GpuWork.h" "device/gpu/GpuWork.cxx"
 	"device/gpu/HipDevice.h" "device/gpu/HipDevice.cxx"
-	"device/gpu/HipTextures.h" "device/gpu/HipTextures.cxx"
 	"device/gpu/HipTraversal.h" "device/gpu/HipTraversal.cxx"
 	"device/gpu/HipWork.h" "device/gpu/HipWork.cxx"
 	"device/internal/Arena.h"
-	"device/gpu/internal/HipBuffer.h"
+	"device/gpu/internal/GpuBuffer.h"
+	"device/gpu/internal/GpuLibrary.h" "device/gpu/internal/GpuLibrary.cxx"
 	"device/gpu/internal/HipLayout.h"
 	"device/gpu/internal/HipLayouts.h" "device/gpu/internal/HipLayouts.cxx"
-	"device/gpu/internal/HipLibrary.h" "device/gpu/internal/HipLibrary.cxx"
 	"device/internal/HostBuffer.h"
 	"device/Traversal.h"
 	"device/Work.h"
@@ -329,7 +334,7 @@ endif()
 # OpenVDB, and converts its grids through NanoVDB's tools, which build from OpenVDB's grids only
 # when they are told to.
 # OpenSubdiv is linked static on every platform, as vcpkg builds it on Windows.
-target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
+target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
 target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image Imath::Imath OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 set_source_files_properties("volume/Grid.cxx" PROPERTIES COMPILE_DEFINITIONS NANOVDB_USE_OPENVDB)
 

@@ -5,11 +5,11 @@
 
 #pragma once
 
-// The HIP device's texel reads from its pool of pages. Compiled by ROCm's clang as HIP alone.
+// A GPU's texel reads from its pool of pages. Compiled by a GPU's compiler alone.
 
-#include <hip/hip_runtime.h>
+#include <moya/libmoya/device/gpu/stages/Vendor.h>
 
-#include <moya/libmoya/device/hip/Textures.h>
+#include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 
@@ -17,7 +17,7 @@
 
 #include <glm/vec4.hpp>
 
-namespace v3d::moya::device::hip {
+namespace v3d::moya::device::gpu::stages {
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the texture, its level, then the texel
 MOYA_KERNEL inline glm::vec4 Textures::texel(std::uint32_t texture, std::uint32_t level, std::uint32_t column, std::uint32_t row) const {
@@ -44,4 +44,4 @@ MOYA_KERNEL inline glm::vec4 Textures::texel(std::uint32_t texture, std::uint32_
     return pool[(slot * kPageTexels) + ((row % kPageSide) * kPageSide) + (column % kPageSide)];
 }
 
-};  // namespace v3d::moya::device::hip
+};  // namespace v3d::moya::device::gpu::stages

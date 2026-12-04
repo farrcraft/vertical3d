@@ -5,13 +5,13 @@
 
 #pragma once
 
-#include <moya/libmoya/device/hip/stages/PathArrays.h>
+#include <moya/libmoya/device/gpu/stages/PathArrays.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/integrate/shadow/State.h>
 
 #include <cstdint>
 
-namespace v3d::moya::device::hip::stages {
+namespace v3d::moya::device::gpu::stages {
 
 /** The lists of paths to intersect: one a step reads, and one it appends to for the next. **/
 inline constexpr std::uint32_t kIntersectLists = 2;
@@ -44,7 +44,7 @@ inline constexpr std::uint32_t kCounts = kLists + 2U;
 inline constexpr std::uint32_t kListRow = 256;
 
 /**
- * A wave of the HIP device's paths: a run of the pass's live pixels, from first, times the pass's
+ * A wave of a GPU's paths: a run of the pass's live pixels, from first, times the pass's
  * samples. Path i is the pixel live[first + i / count]'s sample number i % count of the pass, so a
  * pixel's samples are neighbours, in index order. Path i's slot is i.
  *
@@ -93,4 +93,4 @@ struct Wave {
     std::uint32_t intersecting { 0 };
 };
 
-};  // namespace v3d::moya::device::hip::stages
+};  // namespace v3d::moya::device::gpu::stages

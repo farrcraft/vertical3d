@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/device/hip/Textures.h>
+#include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/surface/TextureFootprint.h>
 #include <moya/libmoya/kernel/texture/Sampling.h>
@@ -31,7 +31,7 @@ struct Lookup {
  * one.
  **/
 struct Lookups {
-    v3d::moya::device::hip::Textures textures;
+    v3d::moya::device::gpu::stages::Textures textures;
     v3d::moya::kernel::Array<Lookup> lookups;
     v3d::moya::kernel::Array<std::uint32_t> items;
     v3d::moya::kernel::Array<glm::vec4> read;

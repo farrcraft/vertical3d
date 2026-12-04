@@ -190,18 +190,30 @@ arrays of paths, the slots each sample adds from and the pool of texture pages. 
 material, runs a sample again when a page is missing, and runs the loop of waves. It is
 named for a GPU, and names no vendor.
 
-- **A back end gives the layer a table**: allocating and freeing memory, copies, loading its
-  code, launching an entry over a region, and building its traversal. The layer reaches a GPU
-  only through that table.
+- **The layer is `device/gpu/`, in namespace `device::gpu`.** `GpuDevice` holds memory, copies,
+  loaded code and launches in blocks. `GpuWork` runs a pass's schedule, and `GpuTextures` holds
+  the pool of pages. A back end's device and work derive from them, and add only what its vendor
+  makes different.
+- **A back end gives the layer a table**: `gpu::Gpu`, which allocates and frees memory, copies,
+  loads code and launches an entry over a `gpu::Region`. The layer reaches a GPU only through it.
+  A back end's own GPU derives from it and adds the builds of its traversal, as `hip::Gpu` adds
+  HIP RT's. Its library exports one function that gives a `gpu::Module`: the table's version,
+  which the back end names, and the function that starts the GPU. `internal::GpuLibrary` loads
+  any back end's library, and refuses one whose table is of another version.
 - **A back end's traversal is its own.** HIP RT's is a function any kernel calls. OptiX's is
   called only from programs its pipeline launches, so a stage that traces is launched in the
-  back end's own way.
-- **Kernel code reaches a back end through one small header** that names its atomics and its
-  entry qualifiers. The stages, the arrays of paths and the pages are written once, against that
-  header.
-- **The entry points come from one list of stages**, each with its counted twin, whose name ends
-  in `_counted`. Each back end instantiates the list over its own traversal, so a stage added to
-  the list reaches every GPU.
+  back end's own way. A back end's work gives `GpuWork` the traversal a pass traces through, and
+  launches each stage with the parameters `GpuWork::params()` makes over that traversal.
+- **Kernel code reaches a back end through `device/gpu/stages/Vendor.h`**, which names the
+  atomics, the built-in indices of a thread and the qualifier `MOYA_GPU_ENTRY`. HIP's and CUDA's
+  compilers name each alike. The stages, the wave, the arrays of paths and the pages are written
+  once, in `device/gpu/stages/`, in namespace `device::gpu::stages`.
+- **The entry points come from one list of stages**, `MOYA_GPU_STAGES` in
+  `device/gpu/stages/Stages.h`, each with its counted twin, whose name ends in `_counted`. Each
+  back end instantiates the list over its own traversal, so a stage added to the list reaches
+  every GPU.
+- **`v3dlib_moya_gpu` is the layer's headers that a back end's library and kernels share** with
+  libmoya: the table and the stages. It is built whether or not any back end is.
 - **A change to the layer is tested on every GPU back end**, not only on the one at hand.
 - **`Device::Denoising::Kind` names OIDN's device for each back end**: `Cpu`, `Hip` and `Cuda`.
 
@@ -231,14 +243,14 @@ without the option, and a machine without HIP, render on the CPU as before.
 - **The device's kernels are `moya/libmoya/device/hip/Kernels.cxx`**, built by
   `moya_hip_kernels`. Its entries run the path tracer, the hit view and a list of traced rays.
   They trace through HIP RT, and the hit view and traced rays also through `BruteForce`, in
-  entries whose names end in `_brute`. The path tracer's stages read textures through
-  `hip::Textures`.
+  entries whose names end in `_brute`. The path tracer's stages are the GPU layer's list, and read
+  textures through `gpu::stages::Textures`.
 - **A source that traces through HIP RT names `HIPRT`** to `v3d_moya_hip_kernels`. It is
   compiled to bitcode and linked with HIP RT's bitcode for each target, and includes
   `device/hip/Tracing.h`, which defines HIP RT's custom functions.
-- **Every entry takes the device's address of its parameters and a `hip::Region`**, the part of
-  the image it runs, and runs one thread for each pixel. `device/hip/Entry.h` gives the thread
-  its `kernel::Item`. A source of kernels includes it, and no C++ target does.
+- **Every entry takes the device's address of its parameters and a `gpu::Region`**, the part of
+  the image it runs, and runs one thread for each pixel. `device/gpu/stages/Entry.h` gives the
+  thread its `kernel::Item`. A source of kernels includes it, and no C++ target does.
 - **The host side is built by MSVC**, as the rest of the tree is. Only the kernels go through
   ROCm's clang.
 - **The HIP device's library is loaded at run time**, as the CPU's instruction sets are, and
@@ -261,20 +273,22 @@ Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahea
 
 ## The HIP device
 
-`gpu::HipDevice` is libmoya's, and is built whether or not the back end is. It holds no HIP
-type. Every call into HIP is made by the HIP library, `moya_hip`, which libmoya loads at run
-time. A build without the back end has no library, and a HIP device never opens there.
+`gpu::HipDevice` is libmoya's GPU layer's device over HIP, and is built whether or not the back
+end is. It holds no HIP type. Every call into HIP is made by the HIP library, `moya_hip`, which
+libmoya loads at run time. A build without the back end has no library, and a HIP device never
+opens there.
 
 - **`HipDevice::open(host)` opens the device on the first GPU**, or gives why it cannot. The
   library may not load from the running executable's directory, or its table may be missing or
   of another version. HIP's runtime may not load or may find no GPU, or the GPU may run none of
   the device's code objects. A caller renders on the CPU then, and logs the reason. `host` is the
   CPU device that runs host work, and outlives the HIP device.
-- **The library exports one function, `moya_hip_module`**, which gives a `hip::Module`: a version
-  and a function that starts the GPU. The GPU it starts is a `hip::Gpu`, which allocates,
-  copies, loads code objects and launches. libmoya and the library are built by the same
-  compiler, so libmoya uses and deletes the `Gpu` the library made. The table's version is
-  `hip::kModuleVersion`, and a library of another version is refused.
+- **The library exports one function, `moya_hip_module`**, which gives the layer's
+  `gpu::Module`: a version and a function that starts the GPU. The GPU it starts is a
+  `hip::Gpu`: the layer's table, which allocates, copies, loads code objects and launches, and
+  HIP RT's builds. libmoya and the library are built by the same compiler, so libmoya uses and
+  deletes the `Gpu` the library made. The table's version is `hip::kModuleVersion`, and a library
+  of another version is refused.
 - **The library loads HIP's runtime by name**, so it links nothing from HIP. It tries the runtime
   the build was compiled against first, and then the runtime of that name the platform finds,
   such as one a driver installs.
@@ -308,7 +322,7 @@ time. A build without the back end has no library, and a HIP device never opens 
   `std::runtime_error` when one sample reads more pages of texture than the pool holds.
 - **The HIP device sorts the paths it shades by material**, as
   [Integrator.md](Integrator.md#the-stages-on-a-gpu) says, in a scene of at least
-  `HipDevice::kLeastSorted` materials. `sorting(false)` turns the sort off, for a test or a
+  `GpuDevice::kLeastSorted` materials. `sorting(false)` turns the sort off, for a test or a
   measurement. The picture is the same either way.
 - **Each of the GPU's threads has 16 KiB of stack.** HIP RT calls moya's intersection and filter
   through a table of functions, so the compiler cannot bound a kernel's stack, and HIP gives each
@@ -326,7 +340,7 @@ time. A build without the back end has no library, and a HIP device never opens 
   HIP's runtime itself, looking under `HIP_PATH` and `ROCM_PATH` before it looks by name. While
   the context is made, `HIP_PATH` names the ROCm of the runtime the library loaded and
   `ROCM_PATH` is cleared, so that HIP RT loads that runtime and no other.
-- **The HIP device's textures are a `HipTextures`**: a pool of pages in the GPU's memory, filled
+- **The HIP device's textures are a `GpuTextures`**: a pool of pages in the GPU's memory, filled
   from the host's tile cache between runs, as [Textures.md](Textures.md#textures-on-a-gpu) says.
   Its work makes the pool after a wave's paths, so the paths take their share of free memory first.
   `available()` gives the GPU's free memory, which caps the pool, and `upload(to, at, from,

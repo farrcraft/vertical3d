@@ -13,9 +13,9 @@
 
 #include <glm/vec4.hpp>
 
-namespace v3d::moya::device::hip {
+namespace v3d::moya::device::gpu::stages {
 
-/** The side of a page of the HIP device's textures, in texels. **/
+/** The side of a page of a GPU's textures, in texels. **/
 inline constexpr std::uint32_t kPageSide = 64;
 
 /** The texels one slot of the pool holds: a page's rows, each kPageSide texels apart. **/
@@ -25,9 +25,9 @@ inline constexpr std::uint32_t kPageTexels = kPageSide * kPageSide;
 inline constexpr std::uint32_t kNotHeld = 0xffffffffU;
 
 /**
- * The HIP device's texture access: the catalog, and pages of the textures' levels held in a pool
- * in the GPU's memory. A page is kPageSide texels square, counted from its level's top left, and is
- * cut short at the level's right and bottom edges.
+ * A GPU's texture access: the catalog, and pages of the textures' levels held in a pool in the
+ * GPU's memory. A page is kPageSide texels square, counted from its level's top left, and is cut
+ * short at the level's right and bottom edges.
  *
  * A texel whose page the pool holds is read from it. A texel whose page the pool does not hold
  * reads as zero. Its page is marked requested and the item's missed flag is set, so the item's
@@ -41,7 +41,7 @@ inline constexpr std::uint32_t kNotHeld = 0xffffffffU;
  * - read holds, for each slot, the last run that read it, which a run's own number marks.
  * - missed is the item's own flag, which a kernel points at before it reads a texel.
  *
- * Only the HIP device's kernels define texel(). libmoya fills the access and passes it to a
+ * Only a GPU's compiler builds texel(). libmoya fills the access and passes it to a
  * kernel, and never calls it.
  **/
 struct Textures {
@@ -59,4 +59,4 @@ struct Textures {
     MOYA_KERNEL glm::vec4 texel(std::uint32_t texture, std::uint32_t level, std::uint32_t column, std::uint32_t row) const;
 };
 
-};  // namespace v3d::moya::device::hip
+};  // namespace v3d::moya::device::gpu::stages

@@ -8,8 +8,8 @@
 
 #include <hip/hip_runtime.h>
 
-#include <moya/libmoya/device/hip/Entry.h>
-#include <moya/libmoya/device/hip/Region.h>
+#include <moya/libmoya/device/gpu/stages/Entry.h>
+#include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/device/hip/Tracing.h>
 #include <moya/libmoya/kernel/Launch.h>
 
@@ -18,9 +18,9 @@
 #include "Filtered.h"
 
 /** Traces each ray, one to a pixel along x, through HIP RT with a filter that refuses hits. **/
-extern "C" __global__ void moya_filtered(const v3d::moya::tracing::hip::Filtered * params, v3d::moya::device::hip::Region region) {
+extern "C" __global__ void moya_filtered(const v3d::moya::tracing::hip::Filtered * params, v3d::moya::device::gpu::Region region) {
     v3d::moya::kernel::Item at;
-    if (!v3d::moya::device::hip::item(region, at) || at.x >= params->rays.size) {
+    if (!v3d::moya::device::gpu::stages::item(region, at) || at.x >= params->rays.size) {
         return;
     }
     const v3d::moya::tracing::hip::Refusing nearest { .asked = &params->nearestAsked[at.x], .all = params->all };

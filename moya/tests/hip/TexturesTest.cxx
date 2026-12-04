@@ -10,10 +10,10 @@
 #include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
-#include <moya/libmoya/device/gpu/HipTextures.h>
+#include <moya/libmoya/device/gpu/GpuTextures.h>
 #include <moya/libmoya/device/cpu/Textures.h>
-#include <moya/libmoya/device/hip/Code.h>
-#include <moya/libmoya/device/hip/Textures.h>
+#include <moya/libmoya/device/gpu/Code.h>
+#include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/kernel/surface/TextureFootprint.h>
 #include <moya/libmoya/kernel/texture/Address.h>
 #include <moya/libmoya/kernel/texture/Filtering.h>
@@ -170,7 +170,7 @@ std::vector<Lookup> drawn(std::uint32_t image, std::uint32_t count, const std::v
  * missed is made again after its pages are loaded. When a run reads none of its lookups and its
  * requests did not fit, the next runs make half as many lookups at a time.
  **/
-Looked looked(device::gpu::HipDevice & gpu, const device::hip::Code & code, device::gpu::HipTextures & held, const std::vector<Lookup> & lookups) {
+Looked looked(device::gpu::HipDevice & gpu, const device::gpu::Code & code, device::gpu::GpuTextures & held, const std::vector<Lookup> & lookups) {
     const boost::shared_ptr<device::Buffer> sent = device::uploaded(gpu, lookups);
     const boost::shared_ptr<device::Buffer> read = gpu.allocate(lookups.size() * sizeof(glm::vec4));
     const boost::shared_ptr<device::Buffer> missed = gpu.allocate(lookups.size() * sizeof(std::uint32_t));
@@ -196,7 +196,7 @@ Looked looked(device::gpu::HipDevice & gpu, const device::hip::Code & code, devi
                 again.push_back(index);
             }
         }
-        const device::gpu::HipTextures::Loaded loaded = held.load();
+        const device::gpu::GpuTextures::Loaded loaded = held.load();
         out.loaded += loaded.pages;
         if (again.size() == running.size() && loaded.left > 0U && group > 1U) {
             group /= 2U;
@@ -230,8 +230,8 @@ std::size_t apart(const device::cpu::Textures & cpu, const std::vector<Lookup> &
 // second reads them all.
 BOOST_AUTO_TEST_CASE(moya_hip_textures_read_what_the_cpu_reads_test) {
     Made made("v3d_hip_textures_read", { { 150, 150 }, { 100, 70 } }, texture::kDefaultMemory);
-    const boost::shared_ptr<const device::hip::Code> code = made.gpu().load(codeObjects(V3D_MOYA_HIP_LOOKUPS)).value();
-    device::gpu::HipTextures held(made.gpu(), made.onGpu());
+    const boost::shared_ptr<const device::gpu::Code> code = made.gpu().load(codeObjects(V3D_MOYA_HIP_LOOKUPS)).value();
+    device::gpu::GpuTextures held(made.gpu(), made.onGpu());
     BOOST_TEST(held.slots() == held.pages());
 
     const std::vector<float> widths { 0.0F, 0.004F, 0.03F, 0.2F };
@@ -254,9 +254,9 @@ BOOST_AUTO_TEST_CASE(moya_hip_textures_read_what_the_cpu_reads_test) {
 // lookups at a time
 BOOST_AUTO_TEST_CASE(moya_hip_textures_a_small_pool_reads_what_the_cpu_reads_test) {
     constexpr std::uint32_t kSlots = 24;
-    Made made("v3d_hip_textures_small", { { 576, 576 } }, std::size_t { kSlots } * device::hip::kPageTexels * sizeof(glm::vec4));
-    const boost::shared_ptr<const device::hip::Code> code = made.gpu().load(codeObjects(V3D_MOYA_HIP_LOOKUPS)).value();
-    device::gpu::HipTextures held(made.gpu(), made.onGpu());
+    Made made("v3d_hip_textures_small", { { 576, 576 } }, std::size_t { kSlots } * device::gpu::stages::kPageTexels * sizeof(glm::vec4));
+    const boost::shared_ptr<const device::gpu::Code> code = made.gpu().load(codeObjects(V3D_MOYA_HIP_LOOKUPS)).value();
+    device::gpu::GpuTextures held(made.gpu(), made.onGpu());
     BOOST_TEST(held.slots() == kSlots);
     BOOST_TEST(held.pages() > 4U * kSlots);
 

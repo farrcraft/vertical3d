@@ -5,14 +5,14 @@
 
 #pragma once
 
-// What a HIP entry reads to find its item. Compiled by ROCm's clang as HIP alone.
+// What an entry of a GPU back end reads to find its item. Compiled by a GPU's compiler alone.
 
-#include <hip/hip_runtime.h>
+#include <moya/libmoya/device/gpu/stages/Vendor.h>
 
-#include <moya/libmoya/device/hip/Region.h>
+#include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/kernel/Launch.h>
 
-namespace v3d::moya::device::hip {
+namespace v3d::moya::device::gpu::stages {
 
 /**
  * The item a thread runs: its place in the grid of blocks launched over a region, from the image's
@@ -29,4 +29,4 @@ __device__ inline bool item(const Region & region, kernel::Item & out) {
     return true;
 }
 
-};  // namespace v3d::moya::device::hip
+};  // namespace v3d::moya::device::gpu::stages

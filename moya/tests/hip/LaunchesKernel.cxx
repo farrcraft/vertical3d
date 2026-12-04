@@ -8,24 +8,24 @@
 
 #include <hip/hip_runtime.h>
 
-#include <moya/libmoya/device/hip/Entry.h>
-#include <moya/libmoya/device/hip/Region.h>
+#include <moya/libmoya/device/gpu/stages/Entry.h>
+#include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/kernel/Launch.h>
 
 #include "Launches.h"
 
 /** Counts each pixel once each time it runs. **/
-extern "C" __global__ void moya_count(const v3d::moya::tracing::hip::Counts * params, v3d::moya::device::hip::Region region) {
+extern "C" __global__ void moya_count(const v3d::moya::tracing::hip::Counts * params, v3d::moya::device::gpu::Region region) {
     v3d::moya::kernel::Item at;
-    if (v3d::moya::device::hip::item(region, at)) {
+    if (v3d::moya::device::gpu::stages::item(region, at)) {
         params->counts[(at.y * params->width) + at.x] += 1;
     }
 }
 
 /** Writes each pixel's hash. **/
-extern "C" __global__ void moya_hash(const v3d::moya::tracing::hip::Hashes * params, v3d::moya::device::hip::Region region) {
+extern "C" __global__ void moya_hash(const v3d::moya::tracing::hip::Hashes * params, v3d::moya::device::gpu::Region region) {
     v3d::moya::kernel::Item at;
-    if (v3d::moya::device::hip::item(region, at)) {
+    if (v3d::moya::device::gpu::stages::item(region, at)) {
         params->hashes[(at.y * params->width) + at.x] = v3d::moya::tracing::hip::hashOf(at);
     }
 }

@@ -109,7 +109,8 @@ v3d_add_test(moya
 # The suite names the libraries it includes. It compares pictures through api/image and writes
 # what it rendered through api/asset, reads RIB through api/rib, and builds loggers
 # and reads what they wrote through api/log and the spdlog it carries. It reads the CPU's node
-# layout and instruction sets through v3dlib_moya_cpu. glm and Boost::filesystem
+# layout and instruction sets through v3dlib_moya_cpu, and the GPU layer's device, which the HIP
+# device derives from, through v3dlib_moya_gpu. glm and Boost::filesystem
 # come through the api libraries, as a package does. It launches kernel code on the CPU device,
 # and its main waits for TBB's threads, which libmoya links PRIVATE. It reads back the EXR files
 # libmoya writes through OpenEXR and Imath, and checks colour conversions against OpenColorIO's own,
@@ -117,7 +118,7 @@ v3d_add_test(moya
 # check the materials libmoya flattens against MaterialX's own. It denoises through OIDN, which
 # libmoya links PRIVATE. It writes and reads grids through OpenVDB, which libmoya links PRIVATE
 # too, and converts them with NanoVDB's tools, which build from OpenVDB's grids only when told to.
-target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
+target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
 	Imath::Imath MaterialXCore MaterialXFormat OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 target_compile_definitions(v3dtest_moya PRIVATE NANOVDB_USE_OPENVDB)
 
@@ -176,7 +177,7 @@ if(V3D_MOYA_HIP)
 	string(REPLACE ";" "|" lookups "${lookups}")
 	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_HIP_VALUES="${values}" V3D_MOYA_HIP_LAUNCHES="${launches}" V3D_MOYA_HIP_FILTERED="${filtered}"
 		V3D_MOYA_HIP_LOOKUPS="${lookups}")
-	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
+	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
 		Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_hip_libraries(v3dtest_moya_hip)
 	# the cases that choose the device run moya.exe, which loads the HIP library beside itself, and

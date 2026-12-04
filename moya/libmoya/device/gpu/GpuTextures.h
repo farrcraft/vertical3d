@@ -6,7 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/device/Buffer.h>
-#include <moya/libmoya/device/hip/Textures.h>
+#include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 
 #include <cstddef>
@@ -21,12 +21,12 @@ class Textures;
 
 namespace v3d::moya::device::gpu {
 
-class HipDevice;
+class GpuDevice;
 
 /**
- * A scene's textures as the HIP device holds them: a pool of pages in the GPU's memory, and the
- * page table, requests and reads that hip::Textures reads beside it. The pages are filled from the
- * textures' cache on the host, between runs of kernels.
+ * A scene's textures as a GPU holds them: a pool of pages in the GPU's memory, and the page table,
+ * requests and reads that stages::Textures reads beside it. The pages are filled from the textures'
+ * cache on the host, between runs of kernels.
  *
  * - **The pool holds as many pages as the textures' memory allows**, capped by the GPU's free
  *   memory, and never more pages than the textures have. It holds at least one page.
@@ -36,7 +36,7 @@ class HipDevice;
  *
  * Valid while the textures live and are not updated.
  **/
-class HipTextures final {
+class GpuTextures final {
  public:
     /** What a load did: the pages it read in, and those requested that it had no room for. **/
     struct Loaded {
@@ -45,10 +45,10 @@ class HipTextures final {
     };
 
     /** @throws std::runtime_error when the GPU cannot hold one page **/
-    HipTextures(HipDevice & device, const texture::Textures & textures);
+    GpuTextures(GpuDevice & device, const texture::Textures & textures);
 
     /** The access a run of kernels reads through, numbered as the run after the last load. **/
-    hip::Textures view() const;
+    stages::Textures view() const;
 
     /**
      * Reads the pages the runs since the last load requested into the pool, and clears the
@@ -80,7 +80,7 @@ class HipTextures final {
     /** Reads a page's texels from the cache into a slot of the pool. **/
     void fill(const Place & place, std::uint32_t slot);
 
-    HipDevice & device_;
+    GpuDevice & device_;
     const texture::Textures & textures_;
     std::vector<kernel::texture::Texture> sizes_;
 
@@ -90,7 +90,7 @@ class HipTextures final {
     /** The host's copy of the page table. **/
     std::vector<std::uint32_t> pages_;
 
-    /** The page each slot holds, or hip::kNotHeld. **/
+    /** The page each slot holds, or stages::kNotHeld. **/
     std::vector<std::uint32_t> held_;
 
     std::uint32_t run_ { 1 };

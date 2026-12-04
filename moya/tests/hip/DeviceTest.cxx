@@ -8,7 +8,7 @@
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/libmoya/device/Work.h>
-#include <moya/libmoya/device/hip/Gpu.h>
+#include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -41,7 +41,7 @@ using device::CpuDevice;
 using device::gpu::HipDevice;
 
 /** The kernels these cases launch, loaded onto the device. **/
-boost::shared_ptr<const device::hip::Code> launches(HipDevice & gpu) {
+boost::shared_ptr<const device::gpu::Code> launches(HipDevice & gpu) {
     return gpu.load(codeObjects(V3D_MOYA_HIP_LAUNCHES)).value();
 }
 
@@ -219,9 +219,11 @@ BOOST_AUTO_TEST_CASE(moya_hip_host_work_runs_on_the_given_cpu_test) {
     work->count(glm::uvec2 { 4, 3 });
     const std::optional<device::Work::Counts> counts = work->counts();
     BOOST_TEST_REQUIRE(counts.has_value());
-    BOOST_TEST(counts->nearest == 0U);
-    BOOST_TEST(counts->any == 0U);
-    BOOST_TEST(counts->kernels.empty());
+    if (counts) {
+        BOOST_TEST(counts->nearest == 0U);
+        BOOST_TEST(counts->any == 0U);
+        BOOST_TEST(counts->kernels.empty());
+    }
 }
 
 // rays traced on the GPU through the brute-force traversal meet the triangle as on the CPU

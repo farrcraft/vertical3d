@@ -188,8 +188,8 @@ Background: [ADR-0225](../adr/offline/0225-offline-textures-are-tiled-exr-cached
 ## Textures on a GPU
 
 A GPU holds the pages its lookups read in a pool in device memory, and filters them with moya's
-own code, so its texels are the CPU's. `device::gpu::HipTextures` holds the HIP device's pool, and
-`device::hip::Textures` is the access its kernels read through.
+own code, so its texels are the CPU's. `device::gpu::GpuTextures` holds a GPU's pool, and
+`device::gpu::stages::Textures` is the access its kernels read through.
 
 - **The pool holds pages, not the files' tiles.** A page is 64 texels square, counted from its
   level's top left, and cut short at the level's right and bottom edges. Every texture is paged
@@ -202,7 +202,7 @@ own code, so its texels are the CPU's. `device::gpu::HipTextures` holds the HIP 
   of requests, and sets its item's missed flag. Each thread of a stage kernel points the flag at
   its own, and a path whose flag was set is marked missed in the wave and runs no further stage. A
   miss in the opacity filter, inside the traversal, or in a shadow ray, marks its path the same way.
-- **The host loads the requested pages once a wave's steps end.** `HipTextures::load()` reads each
+- **The host loads the requested pages once a wave's steps end.** `GpuTextures::load()` reads each
   one through `texture::Cache` and copies it into the pool. The wave then generates its marked
   paths again, and runs steps again. A path generated again draws the samples it drew before. A
   wave is added to the film once none of its paths missed, and its picture is the one a pool that
@@ -212,7 +212,7 @@ own code, so its texels are the CPU's. `device::gpu::HipTextures` holds the HIP 
   page loaded by a call to `load()` is never replaced by the same call.
 - **The pool takes `textureMemory`**, capped at the GPU's free memory when the pool is made. It
   holds no more pages than the textures have, and at least one. `load()` counts the requests it
-  has no room for. The HIP device keeps its pool from pass to pass while `Textures::stamp()` is
+  has no room for. A GPU keeps its pool from pass to pass while `Textures::stamp()` is
   unchanged.
 - **A group of paths that does not fit runs in halves.** When none of the marked paths run again
   finished, twice running, the next run takes half of them. A path run alone finishes within as
