@@ -401,20 +401,19 @@ jobs:
 
       # Saved here, not from a post step. A run whose build or tests fail still keeps the
       # packages the configure just spent the time building. The two build types install the
-      # same packages, and each saves under a key of its own, because two saves of one key
-      # cannot both succeed.
+      # same packages, so the Debug build alone saves them, and the cache holds one copy.
       - name: Save the vcpkg binaries
-        if: steps.vcpkg-used.outputs.changed == 'True' && matrix.part == 'build' && !inputs.cold
+        if: steps.vcpkg-used.outputs.changed == 'True' && matrix.preset == 'ci' && matrix.part == 'build' && !inputs.cold
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}-${{ matrix.preset }}
+          key: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
 
       # A restore takes the newest entry its restore keys match, so the older ones on this ref are
       # never read again. scripts/prunecache.ts deletes them, and never fails the job. The
       # prefix holds the toolset, so while runners on two images build, each keeps its own.
       - name: Delete the vcpkg binaries this save replaced
-        if: steps.vcpkg-used.outputs.changed == 'True' && matrix.part == 'build' && !inputs.cold
+        if: steps.vcpkg-used.outputs.changed == 'True' && matrix.preset == 'ci' && matrix.part == 'build' && !inputs.cold
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}

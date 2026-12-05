@@ -93,7 +93,7 @@ read only by runs on its own branch and on `main`.
 
 | What | Saved by | Key |
 |---|---|---|
-| vcpkg's packages for Windows | each `build` part of ctest's job, when its configure built a package | toolset, manifest, ports, run, build type |
+| vcpkg's packages for Windows | the Debug build of ctest's job, when its configure built a package | toolset, manifest, ports, run |
 | vcpkg's packages for portable's jobs | the packages job, for each compiler, when it built a package | compiler, manifest, ports, image, run |
 | vcpkg's packages for the hip jobs | the Windows job and the `linux-packages` job, when it built a package or pruned one | toolset or image, manifest, ports, run |
 | vcpkg's packages for the cuda jobs | the Windows job and the `linux-packages` job, when it built a package or pruned one | toolset or image, manifest, ports, run |
