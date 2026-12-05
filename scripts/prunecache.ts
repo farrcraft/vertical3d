@@ -13,28 +13,29 @@
  * of another toolset is not under it, so while runners on two images build, each keeps its own.
  *
  * When a pull request closes, no run reads its entries again. With --closed, this deletes every
- * entry on the run's ref, and only when that ref is a pull request's, so main's are never touched.
+ * entry on the pull request's merge ref, which its number names. The closing run's own ref is no
+ * guide: once a pull request is merged, that ref is the branch it was merged into.
  *
  * Pruning never fails a run. A deletion GitHub refuses is reported as a warning, and the cache
  * evicts what is left once it is full or unread for a week.
  *
  * Usage: node scripts/prunecache.ts --prefix <prefix> --saved <key>
- *        node scripts/prunecache.ts --closed
+ *        node scripts/prunecache.ts --closed <number>
  *
  *   --prefix  the prefix whose older entries the run's restore will not read again.
  *   --saved   the key this run saved under, up to and including the run's id.
  *             An entry whose key adds to it after a dash is kept too.
- *   --closed  delete every entry of the closed pull request the run's ref names.
+ *   --closed  delete every entry of the closed pull request with this number.
  *
- * It reads GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_REF, as a workflow's step sets them. The
- * token needs the actions: write permission.
+ * It reads GITHUB_TOKEN and GITHUB_REPOSITORY, as a workflow's step sets them, and GITHUB_REF
+ * when it prunes after a save. The token needs the actions: write permission.
  */
 
 import process from 'node:process';
 import { options, UsageError } from './lib/cli.ts';
 import { isEntryPoint } from './lib/entry.ts';
 
-const USAGE = 'usage: node scripts/prunecache.ts --prefix <prefix> --saved <key> | --closed';
+const USAGE = 'usage: node scripts/prunecache.ts --prefix <prefix> --saved <key> | --closed <number>';
 
 /** GitHub's REST API, and the most entries one page of a listing holds. */
 const API = 'https://api.github.com';
@@ -60,9 +61,9 @@ export function replaced(entries: readonly Entry[], prefix: string, saved: strin
     return entries.filter(({ key }) => key.startsWith(prefix) && !own(key));
 }
 
-/** Whether a ref is a pull request's, as GitHub names the ref a pull request's run is on. */
-export function isPullRequestRef(ref: string): boolean {
-    return /^refs\/pull\/\d+\/merge$/u.test(ref);
+/** The merge ref of the pull request a number names, or nothing when it is not a number. */
+export function pullRequestRef(number: string): string | undefined {
+    return /^[1-9]\d*$/u.test(number) ? `refs/pull/${number}/merge` : undefined;
 }
 
 /** The headers of a request to GitHub's API with a token. */
@@ -116,25 +117,26 @@ async function deleted(repository: string, entry: Entry, token: string): Promise
 }
 
 async function main(): Promise<number> {
-    const { values } = options(USAGE, { prefix: { type: 'string' }, saved: { type: 'string' }, closed: { type: 'boolean' } });
+    const { values } = options(USAGE, { prefix: { type: 'string' }, saved: { type: 'string' }, closed: { type: 'string' } });
     const token = process.env['GITHUB_TOKEN'];
     const repository = process.env['GITHUB_REPOSITORY'];
     const ref = process.env['GITHUB_REF'];
-    if (values.closed && token && repository && ref) {
-        if (!isPullRequestRef(ref)) {
-            console.error(`${ref} is not a pull request's ref, and --closed deletes only a pull request's entries`);
+    if (values.closed !== undefined && token && repository) {
+        const closed = pullRequestRef(values.closed);
+        if (!closed) {
+            console.error(`${values.closed} is not a pull request's number, and --closed deletes only a pull request's entries`);
             return 2;
         }
         try {
-            const entries = await listed(repository, ref, '', token);
+            const entries = await listed(repository, closed, '', token);
             await Promise.all(entries.map((entry) => deleted(repository, entry, token)));
-            console.log(`${entries.length} entries of ${ref}`);
+            console.log(`${entries.length} entries of ${closed}`);
         } catch (error) {
             console.log(`::warning::the cache was not cleared: ${error instanceof Error ? error.message : String(error)}`);
         }
         return 0;
     }
-    if (values.closed || !values.prefix || !values.saved || !token || !repository || !ref) {
+    if (values.closed !== undefined || !values.prefix || !values.saved || !token || !repository || !ref) {
         console.error(USAGE);
         console.error('GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_REF must be set');
         return 2;

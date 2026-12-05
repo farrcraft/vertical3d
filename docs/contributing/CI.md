@@ -109,8 +109,9 @@ read only by runs on its own branch and on `main`.
   deletes every older entry under the prefix, and never fails the job, so the cache holds one set
   of packages for each build rather than every set an image update has left behind.
 - **A pull request's entries are deleted when it closes**, merged or not, since only its own runs
-  read them. cache.yml runs `prunecache.ts --closed`, which deletes every entry on the pull
-  request's ref and refuses any other ref, so it never deletes what `main` saved. Without it, the
+  read them. cache.yml runs `prunecache.ts --closed` with the pull request's number, which
+  deletes every entry on that pull request's merge ref and no other, so it never deletes what
+  `main` saved. The closing run's own ref is `main` once the pull request is merged. Without it, the
   entries would stay until the cache evicted them a week later, while `main` saved its own.
 - **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
   only what that build needs.
