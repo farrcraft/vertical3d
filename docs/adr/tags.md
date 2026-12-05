@@ -139,6 +139,7 @@ reported, so the table lists only tags in use.
 | [0273](offline/0273-offline-oidns-hip-device-is-built-by-its-port.md) | Offline: OIDN's HIP device is built by its port |
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 | [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
+| [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 
 ### camera
 
@@ -325,6 +326,7 @@ reported, so the table lists only tags in use.
 | [0243](offline/0243-offline-nested-media-are-resolved-by-instance-priority.md) | Offline: nested media are resolved by instance priority |
 | [0247](offline/0247-offline-hair-scatters-by-chiangs-model.md) | Offline: hair scatters by Chiang's model |
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
+| [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 
 ### lighting
 
@@ -488,6 +490,7 @@ reported, so the table lists only tags in use.
 | [0277](offline/0277-offline-optix-takes-even-motion-keys-moya-computes.md) | Offline: OptiX takes even motion keys moya computes |
 | [0278](offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md) | Offline: OptiX nests instances as moya's scene does |
 | [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
+| [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 
 ### particles
 

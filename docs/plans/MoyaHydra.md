@@ -171,7 +171,7 @@ listed as a number with no record, as the ADR index requires.
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--openusds-imaging-without-opengl) | OpenUSD's imaging without OpenGL | this plan | — | done |
-| [2](#step-2--the-record-the-build-and-the-hosts) | The record: the build and the hosts | `docs/adr` | **0280** | open |
+| [2](#step-2--the-record-the-build-and-the-hosts) | The record: the build and the hosts | `docs/adr` | **0280** | done |
 | [3](#step-3--the-record-how-the-delegate-reads-hydra) | The record: how the delegate reads Hydra | `docs/adr` | **0281** | open |
 | [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | open |
 | [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | open |
@@ -190,8 +190,9 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | open |
 | [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | open |
 | [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | open |
-| [21](#step-21--speed) | Speed | `moya/bench` | — | open |
-| [22](#step-22--the-documents) | The documents | `docs` | — | open |
+| [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | open |
+| [22](#step-22--speed) | Speed | `moya/bench` | — | open |
+| [23](#step-23--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
 
@@ -205,8 +206,9 @@ listed as a number with no record, as the ADR index requires.
                                     ├──> 13 Materials ──> 14 Lights ──> 15 Volumes
                                     └──> 16 Motion (after 12)
 9 ──> 17 Products, vars, channels
-(9 to 17) ──> 18 Edits, device ──> 19 USD against RIB ──> 21 Speed ──> 22 Documents
+(9 to 17) ──> 18 Edits, device ──> 19 USD against RIB ──> 22 Speed ──> 23 Documents
 6 ──> 20 CI, Flatpak, install
+18 ──> 21 Blender (after 20)
 ```
 
 Step 1 comes first, because what OpenUSD builds without OpenGL bounds every record. Steps 3 to 5
@@ -215,9 +217,10 @@ needs every record but the command line's, and step 8 gives the later steps a wa
 file. Step 9 gives every later picture its camera and its size. Steps 10 to 17 each add what the
 delegate reads, and each can land once step 9 has. The diagram shows the exceptions: materials
 and lights need a mesh to light, and motion needs instancing. Step 18 checks every kind against
-edits, step 19 holds the whole delegate to the RIB client, step 21 measures, and step 22 checks
-that the documents read as a whole. Step 20 can start once the port builds. Each step updates its
-own section of the reference documents as it lands.
+edits, and step 19 holds the whole delegate to the RIB client. Step 21 builds the delegate for
+Blender once it reads every kind and CI builds it, step 22 measures, and step 23 checks that the
+documents read as a whole. Step 20 can start once the port builds. Each step updates its own
+section of the reference documents as it lands.
 
 ## How every step is verified
 
@@ -405,6 +408,28 @@ built, and which hosts it is built for.
 * Which manifest feature asks for it, and whether a build of moya without it is supported.
 * Whether the delegate needs anything of `hdx` at all, given that OpenGL is off.
 
+**Decided, on 2026-12-05**, in
+[ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md):
+
+* **The port builds no OpenGL.** `imaging` builds Hydra without OpenGL, as step 1 measured, and
+  no feature is added for OpenGL, since nothing in the tree needs it. The port's `vulkan`
+  feature builds Storm's Vulkan back end, which needs OpenGL too, and it is deleted from the
+  overlay with its hunk of `003-fix-dep.patch` and its removal of `vk_mem_alloc`.
+* **The delegate is built with every build of moya.** The manifest's `moya` feature asks for
+  `usd[imaging]`, and no option turns the delegate off, since its suite holds USD to RIB. The HIP
+  and CUDA jobs build OpenUSD with Hydra too.
+* **It lives in `moya/hydra`, as the module `hdMoya`**, loaded by Plug and linking
+  `v3dlib_moya`. It needs nothing of `hdx`: a host that has `hdx` brings its own.
+* **It is built for the tree's OpenUSD and for Blender's.** Houdini was left out because a build
+  needs a Houdini install, and can be added as another build of the same source.
+* **Blender 5.3 loads a delegate through a Python add-on**, checked here. A subclass of
+  `bpy.types.HydraRenderEngine` names the plugin in `bl_delegate_id`. Blender's own `pxr` module,
+  OpenUSD 26.08, has `Plug.Registry().RegisterPlugins()`, through which the add-on registers the
+  plugin's directory. The add-on is the second kind of Python the tree allows, beside the Blender
+  fixture generators.
+* **Blender's install has no OpenUSD headers or import library**, only `usd_ms.dll`. A build for
+  Blender takes them from Blender's prebuilt libraries. [Step 21](#step-21--blender).
+
 ### Step 3 — The record: how the delegate reads Hydra
 
 **The question.** Whether the delegate's walk is Hydra 1.0's prims, the terminal scene index
@@ -483,9 +508,12 @@ for the suites.
 
 ### Step 6 — The port builds Hydra without OpenGL
 
-* **The port builds Hydra as the record says**, with the patches step 1 found it needs. The
-  manifest's feature asks for it, and `cmake/v3dDependencies.cmake` finds `hd`, `hdsi` and
-  `usdImaging` when moya is built with the delegate.
+* **The port builds Hydra as the record says.** `imaging` asks for OpenSubdiv with no features
+  and not for `opengl`, the portfile turns GL and Metal off, and the `vulkan` feature goes. The
+  manifest's `moya` feature asks for `usd[imaging]`, and `cmake/v3dDependencies.cmake` finds
+  `hd`, `hdsi` and `usdImaging` when moya is built.
+* **Dependencies.md says so**: the `usd` row, and the overlay port's section, which states what
+  the port changes from vcpkg's and what an update of the port removes again.
 * **The interchange reader is unchanged**, and links what it links now.
 
 **Tests:** the configure finds the targets; the interchange suite passes against the new install.
@@ -655,16 +683,37 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
 
 **Tests:** the jobs build on a pull request; an installed moya renders a USD file.
 
-### Step 21 — Speed
+### Step 21 — Blender
+
+* **The delegate builds against Blender's OpenUSD**, from Blender's prebuilt libraries: its
+  headers, its namespace and its one library, `usd_ms`. The same source builds against both
+  OpenUSDs, through OpenUSD's namespace macros alone. The build takes only what it needs from the
+  prebuilt libraries, which are served through Git LFS.
+* **The libraries moya loads beside Blender's.** Blender's process already has its own TBB,
+  OpenEXR, OpenVDB and MaterialX. Measure which of moya's DLLs share a name with Blender's, and
+  build the delegate for Blender so that each loads the library it was built against.
+* **A Python add-on in `moya/hydra`** subclasses `HydraRenderEngine`, names the plugin, registers
+  its directory with Blender's Plug, gives moya's settings through `get_render_settings`, and
+  registers moya's channels as Blender's passes.
+* **The final render and the viewport** both render through the delegate, the viewport taking
+  edits as step 18 made them.
+* **A job builds it** against the prebuilt libraries of the Blender release it names.
+
+**Tests:** Blender, run in the background with the add-on, renders a scene through the delegate
+to a file. That picture and moya.exe's render of the same scene exported to USD agree within the
+tolerance of step 19.
+
+### Step 22 — Speed
 
 * **`moya_bench` times a USD stage**: the delegate's sync of the bench scenes, and the time from
   an edit to a picture through the delegate beside the editor's.
 * **The baseline** in `moya/bench/Baseline.md` holds the figures.
 
-### Step 22 — The documents
+### Step 23 — The documents
 
 * **A reference page for the delegate** in `docs/offline/`, linked from the offline README: what
   it reads, what it leaves out and why, and how it maps to the scene.
 * **The moya manual** says how to render a USD file, from the command line and in a host.
-* **Dependencies.md, Build.md, CI.md and Testing.md** say what changed, and the roadmap's section
-  12 says it is done.
+* **Dependencies.md, Build.md, CI.md and Testing.md** say what changed. Testing.md names the
+  Blender add-on as the one place Python is allowed beside the Blender fixture generators. The
+  roadmap's section 12 says it is done.
