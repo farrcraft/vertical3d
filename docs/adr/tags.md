@@ -327,6 +327,7 @@ reported, so the table lists only tags in use.
 | [0247](offline/0247-offline-hair-scatters-by-chiangs-model.md) | Offline: hair scatters by Chiang's model |
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
+| [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
 
 ### lighting
 
@@ -491,6 +492,7 @@ reported, so the table lists only tags in use.
 | [0278](offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md) | Offline: OptiX nests instances as moya's scene does |
 | [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
+| [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
 
 ### particles
 

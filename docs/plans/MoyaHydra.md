@@ -172,7 +172,7 @@ listed as a number with no record, as the ADR index requires.
 |---|---|---|---|---|
 | [1](#step-1--openusds-imaging-without-opengl) | OpenUSD's imaging without OpenGL | this plan | — | done |
 | [2](#step-2--the-record-the-build-and-the-hosts) | The record: the build and the hosts | `docs/adr` | **0280** | done |
-| [3](#step-3--the-record-how-the-delegate-reads-hydra) | The record: how the delegate reads Hydra | `docs/adr` | **0281** | open |
+| [3](#step-3--the-record-how-the-delegate-reads-hydra) | The record: how the delegate reads Hydra | `docs/adr` | **0281** | done |
 | [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | open |
 | [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | open |
 | [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | open |
@@ -459,6 +459,61 @@ observed, or both by prim type, and which of OpenUSD's filters run before it.
 * Which of the builders the walk calls, and whether an idea USD names needs a new builder, as a
   `UsdLux` light given by its own parameters needs none.
 
+**Researched, on 2026-12-05**, from the sources of OpenUSD 26.08 and 26.11.1, Blender 5.3,
+arnold-usd and hdPrman:
+
+* **No shipping delegate observes every prim type.** hdPrman's observer is behind
+  `HD_PRMAN_EXPERIMENTAL_RILEY_SCENE_INDEX_OBSERVER`, off by default, and converts only spheres;
+  its globals scene index is always on. Arnold is a Hydra 1.0 delegate. Cycles moved in May 2026
+  to Hydra 1.0 prims that read their data from the terminal scene index through schemas.
+* **Both hosts give a delegate a scene index.** Blender 5.2 and later insert a scene index of
+  Blender's scene, or one of a stage exported from it, and make `HdxRenderTask`s of their own
+  with no task controller. Houdini 21 made Hydra 2 its standard for delegates. In 26.08 the render
+  index always builds its emulation, so prims a scene delegate inserts reach the terminal scene
+  index too.
+* **Hydra 1.0 has no date to end.** 26.08 deprecated `HdxTaskController` and removed the switch
+  for emulation. `HdRenderer` is still a stub in 26.11, and 26.11 begins to give a delegate its
+  render settings in band.
+* **OpenUSD's observer helper is single-threaded**, and its guide says its threading will take
+  arguments later. 26.08 lets a Hydra 1.0 delegate sync chosen Sprim types in parallel.
+* **The filters production delegates register.** hdPrman and Arnold register
+  `HdsiLightLinkingSceneIndex`, `HdsiImplicitSurfaceSceneIndex` and
+  `HdSiExtComputationPrimvarPruningSceneIndex`, a mesh light scene index of their own, and
+  dependency forwarding. hdPrman keeps a sphere native and makes cones and cylinders by an axis,
+  and Arnold tessellates every implicit surface. Neither registers OpenUSD's material binding or
+  render context filters. Cycles registers none.
+* **Threads.** Cycles syncs under one scene lock. Arnold writes its nodes in parallel and locks
+  its shared maps. hdPrman stops the render, then calls Riley from many threads at once.
+
+**Decided, on 2026-12-05**, in
+[ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md):
+
+* **The delegate observes the terminal scene index for every scene prim type**, and makes no
+  Rprims, Sprims or Bprims. Its notices are gathered as they come, and `Update()` turns them into
+  moya's edits and one commit. Hydra 1.0 remains for the render pass, the render buffers and the
+  renderer's settings.
+* **The observer is the delegate's own**, not `HdsiPrimManagingSceneIndexObserver`, so that its
+  threads are moya's choice. `Update()` makes its edits in tiers, each tier in parallel, since the
+  scene takes edits from any thread. Shaders, materials and volume fields come first, then
+  geometry and groups. Instances, lights and cameras follow, and the options, outputs and
+  channels come last. A
+  handle therefore names an object made in an earlier tier.
+* **The filters.** OpenUSD's `HdsiLightLinkingSceneIndex` gives each light its categories, and
+  the walk turns them into the light's `instances` and `shadowInstances`.
+  `HdsiImplicitSurfaceSceneIndex` turns cubes, capsules and planes into meshes, and leaves
+  spheres, cones, cylinders and disks as moya's quadrics.
+  `HdSiExtComputationPrimvarPruningSceneIndex` gives computed primvars as values. The walk
+  reads material bindings by the purposes the settings name, the render contexts it takes, and
+  a mesh's light schema itself, so no filter resolves them.
+* **An object's name is its prim's path.** Names are unique within a kind, so a prim's geometry
+  and its instance share the path. An object a prim makes beside those, such as a node of a
+  material's network, is named by the prim's path and its own below it. The walk keeps each
+  prim's handles by its path, so a notice finds them.
+* **The builders.** A camera is made through `Lens`, the settings through `Picture`, a product
+  through `Output`, a mesh through `Mesh` and basis curves through `Curves`. A UsdLux light sets
+  its own parameters, which are moya's. No new builder is needed: an indexed primvar is flattened
+  in the walk, as RIB has none.
+
 ### Step 4 — The record: a render pass and a session
 
 **The question.** How Hydra's render pass, render buffers and render controls drive one
@@ -526,6 +581,10 @@ for the suites.
   at the data window's size, and the pass is converged once the session ends.
 * **The delegate makes one scene and one session**, and ends the session when the delegate is
   destroyed, before anything it reads is released.
+* **Its observer** gathers the terminal scene index's notices, and `Update()` makes them one
+  batch, as ADR-0281 says.
+* **`docs/offline/Hydra.md`** is written, stating how the delegate reads Hydra, and the offline
+  README links it.
 
 **Tests:** the plugin is found through Plug and made; an empty stage converges to the background;
 destroying the delegate during a pass ends it.
@@ -711,8 +770,8 @@ tolerance of step 19.
 
 ### Step 23 — The documents
 
-* **A reference page for the delegate** in `docs/offline/`, linked from the offline README: what
-  it reads, what it leaves out and why, and how it maps to the scene.
+* **The delegate's reference page**, `docs/offline/Hydra.md`, reads as a whole: what it reads,
+  what it leaves out and why, and how it maps to the scene.
 * **The moya manual** says how to render a USD file, from the command line and in a host.
 * **Dependencies.md, Build.md, CI.md and Testing.md** say what changed. Testing.md names the
   Blender add-on as the one place Python is allowed beside the Blender fixture generators. The

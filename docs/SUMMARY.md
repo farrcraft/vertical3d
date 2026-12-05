@@ -280,6 +280,7 @@
     - [ADR-0278: Offline: OptiX nests instances as moya's scene does](adr/offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md)
     - [ADR-0279: Offline: every GPU stage is an OptiX program](adr/offline/0279-offline-every-gpu-stage-is-an-optix-program.md)
     - [ADR-0280: Offline: the Hydra delegate is built for the tree and Blender](adr/offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md)
+    - [ADR-0281: Offline: the Hydra delegate observes the scene index](adr/offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)
