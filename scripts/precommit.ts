@@ -9,8 +9,9 @@
  * Every gate runs on every commit, whatever it changes. Each gate reads the whole tree, and
  * together they take as long as the slowest, so leaving one out would save nothing.
  *
- * The gates left out are those that need a build, the network or a pull request: failsfirst.ts,
- * notices.ts, commentsonly.ts, docs.ts, pictures.ts and prunecache.ts.
+ * The scripts left out need a build, the network or a pull request, or a workflow runs them on
+ * its cache: failsfirst.ts, notices.ts, commentsonly.ts, docs.ts, pictures.ts, prunecache.ts and
+ * vcpkgdelta.ts.
  *
  * Usage: node scripts/precommit.ts
  *
@@ -51,8 +52,8 @@ export const COMMIT_GATES = [
 ];
 
 /**
- * The files in scripts/ a commit does not run: this runner, and those that need a build, the
- * network or a pull request.
+ * The files in scripts/ a commit does not run: this runner, those that need a build, the
+ * network or a pull request, and those a workflow runs on its cache.
  */
 export const NOT_COMMIT_GATES = [
     'commentsonly.ts',
@@ -62,6 +63,7 @@ export const NOT_COMMIT_GATES = [
     'pictures.ts',
     'precommit.ts',
     'prunecache.ts',
+    'vcpkgdelta.ts',
 ];
 
 export interface Outcome {

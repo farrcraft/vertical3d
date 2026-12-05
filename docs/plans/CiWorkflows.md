@@ -265,6 +265,12 @@ of runs on a pull request has passed.
   This is GitHub's own advice for a closed pull request's entries. When the moya rebuild's pull
   request merges, its 8.86 GB goes at once, rather than staying beside the set main then saves.
   The step is verified once that merge leaves the cache within its 10 GB.
+* **On 2026-12-04 a ref's set of entries was cut by about 2.6 GB.** ctest's two build types
+  saved the same packages twice, 867 MB each, and now the Debug build alone saves them. The four
+  GPU jobs each saved a whole copy of their base, 410 to 560 MB. Now each saves only what its
+  install adds to the base, through `scripts/vcpkgdelta.ts`. The Linux GPU jobs also wait for a
+  `linux-packages` job, so a cold key no longer runs a build job out of time. Neither change has
+  run yet. The sizes of the new entries are to be recorded from the first run.
 
 ### Step 5 — The cost of moya's suite
 
