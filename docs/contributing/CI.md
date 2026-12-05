@@ -50,7 +50,8 @@ The times are from a pull request's run with the caches warm. A run that builds 
 from source takes longer, and each limit leaves room for one. A job that runs out of time is
 cancelled and saves nothing, so a limit with no room for that build would fail every run after a
 change to the cache's key. portable's packages job builds the packages for the rest of that
-workflow, which wait for it, so only its limit needs that room.
+workflow, which wait for it, so only its limit needs that room. The Linux jobs of hip and cuda
+wait in the same way for a `linux-packages` job of their own.
 
 | Job | Runner | What it does | Time | Limit |
 |---|---|---|---|---|
@@ -65,8 +66,10 @@ workflow, which wait for it, so only its limit needs that room.
 | portable `whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 58 min | 90 |
 | portable `whole (clang)` | Ubuntu | The whole tree with Clang, and every suite | 72 min | 90 |
 | hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
+| hip `linux-packages` | Ubuntu | ROCm, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
 | hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
 | cuda `windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
+| cuda `linux-packages` | Ubuntu | The CUDA toolkit, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
 | cuda `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
 | flatpak `build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
@@ -92,8 +95,8 @@ read only by runs on its own branch and on `main`.
 |---|---|---|
 | vcpkg's packages for Windows | each `build` part of ctest's job, when its configure built a package | toolset, manifest, ports, run, build type |
 | vcpkg's packages for portable's jobs | the packages job, for each compiler, when it built a package | compiler, manifest, ports, image, run |
-| vcpkg's packages for the hip jobs | each, when it built a package or pruned one | toolset or image, manifest, ports, run |
-| vcpkg's packages for the cuda jobs | each, when it built a package or pruned one | toolset or image, manifest, ports, run |
+| vcpkg's packages for the hip jobs | the Windows job and the `linux-packages` job, when it built a package or pruned one | toolset or image, manifest, ports, run |
+| vcpkg's packages for the cuda jobs | the Windows job and the `linux-packages` job, when it built a package or pruned one | toolset or image, manifest, ports, run |
 | The Vulkan SDK, lavapipe and NSIS | ctest's job, after the first run that installs each | the version of each |
 | The Flatpak's modules | flatpak-builder | the manifest and the ports it builds |
 | The fuzz corpus | the scheduled run's `fuzz` job | run |
@@ -112,11 +115,11 @@ read only by runs on its own branch and on `main`.
 - **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
   only what that build needs.
 - **A hip or cuda job with no entry of its own restores the packages of the job beside it**: the
-  Windows job ctest's, and the Linux job Clang's from portable's packages job. They hold all of
-  moya's packages but those the back end's feature adds. A first run builds only those: HIP RT and
-  OIDN's HIP device for hip, and OptiX's headers and OIDN's CUDA device for cuda. The Windows
-  job deletes the packages it did not use. Each job saves under its own key, whose prefix,
-  `vcpkg-hip-` or `vcpkg-cuda-`, no other job prunes.
+  Windows job ctest's, and the `linux-packages` job Clang's from portable's packages job. They
+  hold all of moya's packages but those the back end's feature adds. A first run builds only
+  those: HIP RT and OIDN's HIP device for hip, and OptiX's headers and OIDN's CUDA device for
+  cuda. The Windows job deletes the packages it did not use. Each workflow saves under its own
+  key, whose prefix, `vcpkg-hip-` or `vcpkg-cuda-`, no other workflow prunes.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
 - **The CUDA toolkit is not cached.** The five archives the build needs download in seconds from

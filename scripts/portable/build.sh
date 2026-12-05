@@ -11,9 +11,12 @@
 #   fuzz        the fuzz targets, built alone and each one fuzzed
 #   hip         moya's HIP back end, built and its suite run, with no GPU
 #   cuda        moya's CUDA back end, built and its suite run, with no GPU
+#   hip-packages, cuda-packages
+#               the toolkit and the vcpkg packages of the hip or cuda stage, installed by
+#               configuring, with nothing built
 #
-# With no argument every stage but hip and cuda runs, one after another. hip.yml runs the hip
-# stage, cuda.yml the cuda stage, and portable.yml the others.
+# With no argument every stage but those of the GPU back ends runs, one after another. hip.yml runs
+# the hip stages, cuda.yml the cuda stages, and portable.yml the others.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
 # vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
@@ -116,11 +119,10 @@ stage_fuzz() {
     fi
 }
 
-# moya's HIP back end, built with Clang for the host and with ROCm's clang for the GPU's kernels.
-# ROCm comes from AMD's Python wheels, at ROCM_VERSION, installed under $work the first time. No GPU
-# is present, so the HIP suite has to skip and say why, and moya asked for the GPU renders on the
-# CPU. A suite that exits anything but 77 or zero has failed.
-stage_hip() {
+# Installs ROCm from AMD's Python wheels, at ROCM_VERSION, under $work the first time, and
+# configures the HIP build directory, which installs its vcpkg packages. OIDN's HIP device is one of
+# them, and it builds with ROCm's clang.
+configure_hip() {
     local version="${ROCM_VERSION:-10.2.0}"
     local index="${ROCM_INDEX:-https://stable.repo.amd.com/rocm/whl-next/}"
     local venv="$work/rocm-$version"
@@ -133,8 +135,15 @@ stage_hip() {
     rocm=$("$venv/bin/rocm-sdk" path --root)
     "$rocm/lib/llvm/bin/clang++" --version
 
+    configure "$work/hip" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" -DV3D_MOYA_HIP=ON "-DV3D_HIP_PATH=$rocm"
+}
+
+# moya's HIP back end, built with Clang for the host and with ROCm's clang for the GPU's kernels. No
+# GPU is present, so the HIP suite has to skip and say why, and moya asked for the GPU renders on
+# the CPU. A suite that exits anything but 77 or zero has failed.
+stage_hip() {
     local build="$work/hip"
-    configure "$build" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" -DV3D_MOYA_HIP=ON "-DV3D_HIP_PATH=$rocm"
+    configure_hip
     cmake --build "$build" --target moya/all
 
     local skipped=0
@@ -147,13 +156,12 @@ stage_hip() {
     test -f "$build/moya.png"
 }
 
-# moya's CUDA back end, built with Clang for the host and with nvcc for the GPU's programs. The
-# toolkit comes from NVIDIA's redistributable archives: those of CUDA_COMPONENTS, at the release
-# CUDA_RELEASE names, each checked against the sha256 its release's manifest gives. They are
-# unpacked into one directory under $work the first time. No GPU is present, so the CUDA suite has
-# to skip and say why, and moya asked for the GPU renders on the CPU. A suite that exits anything
-# but 77 or zero has failed.
-stage_cuda() {
+# Installs the CUDA toolkit and configures the CUDA build directory, which installs its vcpkg
+# packages. OIDN's CUDA device is one of them, and it builds with nvcc. The toolkit comes from
+# NVIDIA's redistributable archives: those of CUDA_COMPONENTS, at the release CUDA_RELEASE names,
+# each checked against the sha256 its release's manifest gives. They are unpacked into one
+# directory under $work the first time.
+configure_cuda() {
     local release="${CUDA_RELEASE:-13.5.0}"
     local components="${CUDA_COMPONENTS:-cuda_nvcc cuda_cudart cuda_crt libnvvm cccl}"
     local redist=https://developer.download.nvidia.com/compute/cuda/redist
@@ -177,8 +185,15 @@ stage_cuda() {
     fi
     "$cuda/bin/nvcc" --version
 
+    configure "$work/cuda" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" -DV3D_MOYA_CUDA=ON "-DV3D_CUDA_PATH=$cuda"
+}
+
+# moya's CUDA back end, built with Clang for the host and with nvcc for the GPU's programs. No GPU
+# is present, so the CUDA suite has to skip and say why, and moya asked for the GPU renders on the
+# CPU. A suite that exits anything but 77 or zero has failed.
+stage_cuda() {
     local build="$work/cuda"
-    configure "$build" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" -DV3D_MOYA_CUDA=ON "-DV3D_CUDA_PATH=$cuda"
+    configure_cuda
     cmake --build "$build" --target moya/all
 
     local skipped=0
@@ -193,6 +208,8 @@ stage_cuda() {
 
 case "$stage" in
     libraries | moya | rgb | fuzz | hip | cuda) "stage_$stage" ;;
+    hip-packages) configure_hip ;;
+    cuda-packages) configure_cuda ;;
     all)
         stage_libraries
         stage_moya
@@ -200,7 +217,7 @@ case "$stage" in
         stage_fuzz
         ;;
     *)
-        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip, cuda or nothing" >&2
+        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip, cuda, hip-packages, cuda-packages or nothing" >&2
         exit 2
         ;;
 esac

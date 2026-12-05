@@ -227,12 +227,14 @@ jobs:
           Pop-Location
           if ($exit -ne 0 -or -not (Test-Path "$env:RUNNER_TEMP\moya.png")) { throw "moya, asked for the GPU, exited $exit" }
 
-  # The same on Linux, in the portable image, through scripts/portable/build.sh's cuda stage,
-  # which installs the toolkit itself. The stage builds with Clang under the sanitizers, as the
-  # other stages do.
-  linux:
+  # vcpkg's packages for the linux job, installed by build.sh's cuda-packages stage, as
+  # portable.yml's packages job does for its jobs. This job builds them when the cache lacks them
+  # and saves them, and the linux job waits for it and only restores. A build of the packages from
+  # source then happens in a job whose limit has room for it, and a job cancelled at its limit
+  # never holds packages it could lose.
+  linux-packages:
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     # actions: write lets a save delete the cache entries it replaced
     permissions:
@@ -267,11 +269,11 @@ jobs:
           mkdir -p "$VCPKG_CACHE"
           find "$VCPKG_CACHE" -name '*.zip' | sort > "$RUNNER_TEMP/vcpkg-restored.txt"
 
-      - name: Build and test
-        run: docker run --rm -e CUDA_RELEASE -e CUDA_COMPONENTS -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable cuda
+      - name: Install the packages
+        run: docker run --rm -e CUDA_RELEASE -e CUDA_COMPONENTS -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable cuda-packages
 
-      # Saved only when the run built an archive the restore did not bring. A run whose build or
-      # tests failed still saves what it built.
+      # Saved only when the run built an archive the restore did not bring. A run whose install
+      # failed still saves what it built.
       - name: Check for new vcpkg binaries
         id: vcpkg-new
         if: ${{ !cancelled() }}
@@ -298,3 +300,38 @@ jobs:
           PRUNED: vcpkg-cuda-${{ runner.os }}-
           SAVED: vcpkg-cuda-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
         run: node scripts/prunecache.ts --prefix "$PRUNED" --saved "$SAVED"
+
+  # The same on Linux, in the portable image, through scripts/portable/build.sh's cuda stage,
+  # which installs the toolkit itself. The stage builds with Clang under the sanitizers, as the
+  # other stages do.
+  linux:
+    needs: linux-packages
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    env:
+      WORK_DIR: ${{ github.workspace }}/out/build/portable
+      VCPKG_CACHE: ${{ github.workspace }}/out/build/portable/vcpkg-cache
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t v3d-portable scripts/portable
+
+      # The packages the linux-packages job saved
+      - name: Restore the vcpkg binaries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE }}
+          key: vcpkg-cuda-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-cuda-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
+
+      - name: Make the vcpkg cache directory
+        run: mkdir -p "$VCPKG_CACHE"
+
+      - name: Build and test
+        run: docker run --rm -e CUDA_RELEASE -e CUDA_COMPONENTS -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable cuda
