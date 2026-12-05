@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -84,10 +84,11 @@ class Recorder final {
      * Whether a pass gives a pipeline everything it declares it needs per pass: a scene set
      * for a pipeline whose layout has a set 2, and a bias for one built with depth bias.
      *
-     * Also whether the pipeline was built for what the pass draws into: its colour format,
-     * and its depth format when the pass tests depth, wherever both sides state one. The
-     * validation layer reports a mismatch only when it is enabled; this check names the pass
-     * in every build.
+     * Also whether the pipeline was built for what the pass draws into: its colour format
+     * wherever both sides state one, and its depth. A pipeline built for a depth format needs
+     * a pass that attaches depth, and a pass that attaches depth needs the pipeline's depth
+     * format to match the target's wherever both state one. The validation layer reports a
+     * mismatch only when it is enabled; this check names the pass in every build.
      *
      * record() calls it whenever it binds a pipeline. It needs no device, so it can be tested
      * on its own.
@@ -95,12 +96,17 @@ class Recorder final {
      * @param pass the pass that binds the pipeline
      * @param pipeline the pipeline to check against the pass
      * @param into what the pass draws into, whose formats go unchecked where it leaves them
-     *        undefined
+     *        undefined. A target with no depth view has no depth to attach
      * @throw std::runtime_error naming the pass and what it lacks
      **/
     static void check(const Pass& pass, const vulkan::pipeline::Pipeline& pipeline, const Target& into = Target());
 
  private:
+    /**
+     * Whether a pass attaches the target's depth image: it tests depth, and the target has one.
+     **/
+    static bool attachesDepth(const Pass& pass, const Target& into) noexcept;
+
     /**
      * Whether the pass at an index is the first of the frame to draw into the target it
      * names, or the last.

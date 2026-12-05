@@ -1,21 +1,25 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Keys.h"
 
 #include <api/event/Event.h>
 #include <api/ui/Component.h>
 #include <api/ui/Container.h>
+#include <api/ui/DrawOrder.h>
 #include <api/ui/Interface.h>
 #include <api/ui/component/Scrollbar.h>
 #include <api/ui/component/SelectList.h>
 #include <api/ui/component/Slider.h>
 #include <api/ui/component/TabBar.h>
+#include <api/ui/component/Taken.h>
 #include <api/ui/component/TextBox.h>
 #include <api/ui/component/Type.h>
 #include <api/ui/component/menu/Bar.h>
+#include <api/ui/component/menu/Item.h>
+#include <api/ui/component/menu/Type.h>
 #include <api/ui/input/LineEdit.h>
 
 #include <algorithm>
@@ -38,17 +42,10 @@ bool Keys::press(std::string_view key, bool shifted, bool controlled, bool repea
     }
     // an open menu bar takes the keys that walk it before whatever has the focus, as it takes
     // every press before any container
-    for (const boost::shared_ptr<Container>& container : ui_->containers()) {
-        if (!container || !container->visible()) {
-            continue;
-        }
-        for (const boost::shared_ptr<Component>& component : container->components()) {
-            const boost::shared_ptr<component::menu::Bar> bar =
-                component && component->type() == component::Type::MenuBar ? boost::dynamic_pointer_cast<component::menu::Bar>(component) : nullptr;
-            if (bar && bar->active()) {
-                return bar->key(key);
-            }
-        }
+    if (const boost::shared_ptr<component::menu::Bar> bar = opened()) {
+        const component::Taken taken = bar->key(key);
+        send(taken.chosen);
+        return taken.taken;
     }
     const boost::shared_ptr<Component> focused = ui_->focused();
     if (!focused) {
@@ -102,6 +99,11 @@ bool Keys::composing(std::string_view utf8) {
 bool Keys::text(std::string_view utf8) {
     if (!ui_ || utf8.empty()) {
         return false;
+    }
+    // an input item captured from an open menu bar takes what is typed, as a focused text
+    // box would
+    if (const boost::shared_ptr<component::menu::Bar> bar = opened(); bar && bar->type(utf8)) {
+        return true;
     }
     const boost::shared_ptr<Component> focused = ui_->focused();
     if (!focused || !component::traits(focused->type()).text || !usable(*focused)) {
@@ -286,6 +288,35 @@ bool Keys::slide(const boost::shared_ptr<component::Slider>& slider, std::string
     }
     send(command(slider));
     return true;
+}
+
+bool Keys::typing() const {
+    if (!ui_) {
+        return false;
+    }
+    const boost::shared_ptr<component::menu::Bar> bar = opened();
+    const boost::shared_ptr<component::menu::Item> into = bar ? bar->capturing() : nullptr;
+    if (into && into->itemType() != component::menu::ItemType::KeyInput) {
+        return true;
+    }
+    const boost::shared_ptr<Component> focused = ui_->focused();
+    return focused && component::traits(focused->type()).text;
+}
+
+boost::shared_ptr<component::menu::Bar> Keys::opened() const {
+    for (const boost::shared_ptr<Container>& container : ui_->containers()) {
+        if (!container || !container->visible()) {
+            continue;
+        }
+        for (const boost::shared_ptr<Component>& component : container->components()) {
+            // a bar hidden or disabled while it was open takes no key, as it takes no press
+            const boost::shared_ptr<component::menu::Bar> bar = asStrip(component).menus;
+            if (bar && bar->active() && accepts(*bar)) {
+                return bar;
+            }
+        }
+    }
+    return nullptr;
 }
 
 void Keys::send(const boost::shared_ptr<Component>& component) const {

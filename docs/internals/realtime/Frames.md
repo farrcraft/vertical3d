@@ -23,7 +23,9 @@ every `skip()`, so per-frame state that restarts when a frame begins restarts fo
 attempt too. `advance()` moves to the next slot after the submit. Every renderer and
 `FrameUniforms` is built on the ring, not on the presenter, because pacing is not presenting.
 
-**`vulkan::frame::Presenter`** adds what needs the swapchain:
+**`vulkan::frame::Presenter`** adds what needs a swapchain. Every swapchain it presents is joined
+to it as a `Presenter::Chain`, the context's own window's as much as any other, and every chain is
+treated alike. A chain holds:
 
 - an image-available semaphore per frame in flight,
 - a render-finished semaphore per swapchain image, because presentation waits on it and
@@ -49,44 +51,57 @@ the wait, or a frame abandoned because recording threw, leaves nothing waiting o
   answers, and `presenting()` holds that for the last build. The default request, `Uncapped`, is
   mailbox.
 - `request(present)` changes the mode the next build asks for. `WindowContext::present()` calls
-  it and then `resize()`. `WindowRenderer::present()` holds a change made after `initialize()`
-  until the start of the next `renderFrame()`, which applies it and drops that frame.
+  it on its own window's swapchain, marks that chain stale and refreshes it.
+  `WindowRenderer::present()` holds a change made after `initialize()` until the start of the next
+  `renderFrame()`, which applies it and drops that frame.
 - The images have `COLOR_ATTACHMENT` usage, plus `TRANSFER_SRC` where the surface's
   `supportedUsageFlags` include it. `copyable()` reports which.
 - `recreate()` waits for the device to go idle, then rebuilds with the same requested format.
-- A window with no area gets no chain. `create` leaves it empty and `valid()` is false.
-  `Presenter::acquire()` then returns `Skip`.
+- A window with no area gets no swapchain. `create` leaves it empty and `valid()` is false, and
+  its chain gives a frame no image. `roomFor(width, height)` asks the surface whether a swapchain
+  built now would have an area, so a minimized window is not rebuilt every frame.
 
-**Rebuilding.** The swapchain is rebuilt when acquire or present reports it out of date. That is
+**Rebuilding.** A swapchain is rebuilt when acquire or present reports it out of date. That is
 the only reliable trigger: a resize event can arrive before or after the driver notices, and on
 some drivers not at all. `VK_SUBOPTIMAL_KHR` counts too: that frame is still drawn and presented,
-and the chain is rebuilt before the next one. `Presenter` never recreates the chain itself; the
-caller (`WindowContext::resize()`) rebuilds it and calls `Presenter::reset()`, since a new chain can
-hold a different number of images.
+and the swapchain is rebuilt before the next one. Either marks the chain `stale()`. `Presenter`
+never recreates a swapchain itself. `WindowContext::refresh()` rebuilds a window's swapchain
+when its chain is stale, or when it had no area and its surface has one again. It then calls the
+chain's `reset()`, since a new swapchain can hold a different number of images. For the context's
+own window it then describes the new extent to `DeviceContext`.
 
-### Other windows
+**A frame abandoned after its acquire.** When recording throws, the images acquired for the frame
+are never presented, and the semaphores their acquires signal are never waited on. Each chain
+holds its image, and `holding()` says so. The next `acquire()` gives the held image again rather
+than acquiring on a semaphore that is still signalled, and the ring begins the slot again. A chain
+that holds an image is not rebuilt until the image is presented, and `reset()` throws while it
+holds one.
+
+### Every window
 
 **Every window is drawn by the one device.** `WindowContext::attach(window)` makes a surface for
 another window, checks that the device's present queue can present to it with
 `Device::presents()`, and builds a swapchain on it in the context's format. A surface that cannot
-be presented to, or that does not offer that format, is refused and `attach()` returns null. The
+be presented to, or that does not offer that format, is refused, and `attach()` throws
+`device::Refused`, which `WindowRenderer::open()` returns as a failure. The
 device stays the one picked for the first window's surface.
 
-**An attached swapchain is joined to the presenter.** `Presenter::join()` gives it a semaphore for
-each frame in flight and one for each image, as the presenter keeps for its own. In each frame:
+**Every window is one chain among the others.** `WindowContext` keeps its own window as an
+`Attached`, `own()`, beside those `attach()` added, and joins each to the presenter. In each frame:
 
-- `acquire()` acquires the main image first, then an image of each joined swapchain. One that is
-  stale, has no area or reports out of date gives no image and sits the frame out. The images taken
-  are listed in `Acquisition::joined`.
+- `acquire()` takes an image of each chain in the order they were joined. A chain that is stale,
+  has no area or reports out of date gives no image and sits the frame out, and the others are
+  drawn without it. The images taken are listed in `Acquisition::taken`. Only when no chain gives
+  an image does `acquire()` return `Skip`, and the ring skips the frame.
 - Every image is drawn into with the one command buffer.
 - `present()` submits once, waiting on every image's available semaphore and signalling every
   image's finished semaphore, and presents every swapchain in one `vkQueuePresentKHR`. Each
-  swapchain's own result is read from `pResults`. A joined swapchain that is out of date or
-  suboptimal is marked `stale()`. The main swapchain's result is what `present()` returns.
-- `WindowContext::refresh()` rebuilds a stale joined swapchain, or one that had no area when its
-  window has one again, after waiting for the device, and calls `Joined::reset()`.
+  swapchain's own result is read from `pResults`, and a chain that is out of date or suboptimal is
+  marked `stale()`.
+- `WindowContext::refresh()` rebuilds each window's swapchain that needs it, as above.
 
-`Presenter::leave()` waits for the device before the joined swapchain's semaphores go.
+A minimized window therefore skips only itself. `Presenter::leave()` waits for the device before a
+chain's semaphores go. The context's own window is never detached.
 
 Background: [ADR-0155](../../adr/rendering/0155-rendering-one-device-presents-to-every-window.md)
 
@@ -94,29 +109,29 @@ Background: [ADR-0155](../../adr/rendering/0155-rendering-one-device-presents-to
 
 1. A present mode asked for since the last frame is applied through `WindowContext::present()`, and
    the frame is dropped.
-2. `Presenter::acquire()` waits on the frame's fence, acquires the next image, and begins the
-   command buffer. `OutOfDate` rebuilds the chain and drops the frame. `Skip` rebuilds the chain
-   if the window has an area again, and drops the frame.
-3. It fills a `frame::Recorder::Target` with the swapchain image, view, extent and format, plus the
-   context's depth buffer if any pass on the swapchain tests depth.
-4. `FrameUniforms::begin(ring->frame())` starts the frame's set 0 slots.
-5. `frame::Recorder::record()` records every pass. Then each other window that gave the frame an
-   image has its own frame recorded into that image. An `Output` keeps a depth buffer of its own,
-   made when a pass of its frame first tests depth and replaced through the ring when the
-   swapchain's extent changes.
-6. If `capture()` named a file, `Capture::record()` copies the image, which the recorder left in
-   `PRESENT_SRC_KHR`. A chain that is not `copyable()` logs an error and drops the request
-   instead, since `Capture` throws for it.
-7. `Presenter::present()` ends the buffer, submits it with `vkQueueSubmit2`, and presents.
-8. With a capture recorded, `Ring::waitIdle()` waits for the submit and `Capture::write()` writes
-   the file, and the request is cleared whether or not the write succeeded. The submit stands
-   when presenting reports the chain out of date, so the file is written in that case too.
-9. If `present()` reported `OutOfDate`, the chain is rebuilt for the next frame.
-10. `frame::Frame::reset()` drops every pass's items, in every window's frame, and each other
-    window's swapchain is rebuilt if it went stale.
+2. `Presenter::acquire()` waits on the frame's fence, takes an image of each window that has one,
+   and begins the command buffer. `Skip`, when no window gave an image, drops the frame.
+3. For each image taken, it fills a `frame::Recorder::Target` with the swapchain image, view,
+   extent and format. `frame::Recorder::record()` records that window's frame into it: the
+   renderer's own `frame()` for its own window, and an `Output`'s frame for another. When a pass
+   on the swapchain tests depth, a depth buffer is added. The renderer's own window takes the
+   context's. Another window takes one its `Output` keeps, made when a pass of its frame first
+   tests depth and replaced through the ring when the swapchain's extent changes.
+4. If `capture()` named a file and the renderer's own window gave an image, `Capture::record()`
+   copies it, which the recorder left in `PRESENT_SRC_KHR`. A swapchain that is not `copyable()`
+   drops the request instead, since `Capture` throws for it, and the frame returns that failure
+   once it is presented.
+5. `Presenter::present()` ends the buffer, submits it with `vkQueueSubmit2`, and presents.
+6. With a capture recorded, `Ring::waitIdle()` waits for the submit and `Capture::write()` writes
+   the file, and the request is cleared whether or not the write succeeded. The frame returns
+   the write's failure. The submit stands when presenting reports a swapchain out of date, so the
+   file is written in that case too.
+7. `frame::Frame::reset()` drops what each pass holds for one frame, its items and its scene set,
+   in every window's frame, and
+   `WindowContext::refresh()` rebuilds each window's swapchain that needs it.
 
-A frame dropped at step 1 or 2 never reaches step 6, so a capture request waits for a frame that
-presents.
+A frame dropped at step 1 or 2, or one the renderer's own window sat out, never reaches step 4, so
+a capture request waits for a frame that presents that window.
 
 `beginFrame()` calls `renderFrame()` itself when the window has no area, so a minimized app still
 turns the loop over.
@@ -165,9 +180,11 @@ naming the pass, when:
 - the pipeline's layout declares a set 2 and the pass names no `scene()`;
 - the pipeline was built with depth bias and the pass names no `depthBias()`;
 - the pipeline's colour format differs from what the pass draws into;
-- the pass tests depth and the pipeline's depth format differs from the pass's.
+- the pipeline was built for a depth format and the pass attaches no depth, because it does not
+  test depth or its target has none;
+- the pass attaches depth and the pipeline's depth format differs from the target's.
 
-A format is checked only where both sides state one. Vulkan would otherwise read whatever set was
+A format is compared only where both sides state one. Vulkan would otherwise read whatever set was
 left bound, draw at the last bias set, or (for formats) report a validation error per draw. The
 check needs no device and has a unit test.
 

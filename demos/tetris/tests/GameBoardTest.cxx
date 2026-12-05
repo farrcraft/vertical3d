@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/log/Logger.h>
 #include <demos/tetris/src/GameBoard.h>
@@ -44,7 +44,7 @@ Tetrad::ShapeInfo bar() {
 
 boost::shared_ptr<GameBoard> board() {
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    boost::shared_ptr<GameBoard> game = boost::make_shared<GameBoard>(logger);
+    boost::shared_ptr<GameBoard> game = boost::make_shared<GameBoard>(logger, 1);
     std::vector<Tetrad::ShapeInfo> shapes;
     shapes.push_back(dot());
     game->load(shapes);
@@ -145,7 +145,7 @@ BOOST_AUTO_TEST_CASE(gameboard_game_over_test) {
 
 BOOST_AUTO_TEST_CASE(gameboard_load_test) {
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    GameBoard game(logger);
+    GameBoard game(logger, 1);
 
     BOOST_CHECK_EQUAL(game.load(std::vector<Tetrad::ShapeInfo>()), false);
 
@@ -199,6 +199,33 @@ BOOST_AUTO_TEST_CASE(gameboard_a_held_drop_does_not_flick_test) {
     BOOST_CHECK(game->dropTetrad(true));
     BOOST_CHECK(game->dropTetrad(true));
     BOOST_CHECK(!game->dropTetrad());
+}
+
+/**
+ * Two boards given one seed draw the same pieces in the same orientations, and a third given
+ * another seed draws others. A board that drew from the process's rand() could not be given a
+ * seed at all.
+ **/
+BOOST_AUTO_TEST_CASE(gameboard_a_seed_decides_the_pieces_test) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const std::vector<Tetrad::ShapeInfo> shapes{ dot(), bar() };
+    GameBoard first(logger, 7);
+    GameBoard second(logger, 7);
+    GameBoard other(logger, 8);
+    BOOST_REQUIRE(first.load(shapes));
+    BOOST_REQUIRE(second.load(shapes));
+    BOOST_REQUIRE(other.load(shapes));
+
+    bool differs = false;
+    for (int draw = 0; draw < 32; ++draw) {
+        const Tetrad mine = first.randomTetrad();
+        const Tetrad same = second.randomTetrad();
+        const Tetrad others = other.randomTetrad();
+        BOOST_TEST(mine.shape().color_ == same.shape().color_);
+        BOOST_TEST(mine.orientation() == same.orientation());
+        differs = differs || mine.shape().color_ != others.shape().color_ || mine.orientation() != others.orientation();
+    }
+    BOOST_TEST(differs);
 }
 
 };  // namespace

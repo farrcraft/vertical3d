@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
@@ -13,13 +13,16 @@
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/control/TimelineEditor.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 
 #include <cmath>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <vector>
 
@@ -51,8 +54,9 @@ struct Panel {
         playback(boost::make_shared<v3d::editor::control::Playback>(document)),
         cube(boost::make_shared<v3d::editor::scene::item::Mesh>(boost::make_shared<v3d::brep::BRep>())),
         other(boost::make_shared<v3d::editor::scene::item::Mesh>(boost::make_shared<v3d::brep::BRep>())),
+        keys(boost::make_shared<v3d::editor::selection::ChosenKeys>()),
         layer(v3d::ui::typeset::mono(&written)),
-        editor(document, playback, [this](const v3d::editor::document::Outcome& outcome) { reported.push_back(outcome); }) {
+        editor(document, playback, keys, [this](const v3d::editor::document::Outcome& outcome) { reported.push_back(outcome); }) {
         cube->name("Cube");
         other->name("Other");
         document->scene()->add(cube);
@@ -159,12 +163,21 @@ struct Panel {
     boost::shared_ptr<v3d::editor::control::Playback> playback;
     boost::shared_ptr<v3d::editor::scene::item::Mesh> cube;
     boost::shared_ptr<v3d::editor::scene::item::Mesh> other;
+    // the keys chosen, which the editor shares
+    boost::shared_ptr<v3d::editor::selection::ChosenKeys> keys;
     v3d::render::realtime::canvas::Canvas canvas;
     std::vector<Written> written;
     std::vector<v3d::editor::document::Outcome> reported;
     v3d::ui::Immediate layer;
     TimelineEditor editor;
 };
+
+/**
+ * What an outcome tells the user: its message, or the reason it refused.
+ **/
+std::string said(const v3d::editor::document::Outcome& outcome) {
+    return outcome ? outcome->message : outcome.error().reason;
+}
 
 BOOST_AUTO_TEST_SUITE(timeline_editor_test)
 
@@ -212,34 +225,15 @@ BOOST_AUTO_TEST_CASE(a_key_is_chosen_and_moved) {
     panel.drag(panel.at("Cube", 20.0F), panel.at("Cube", 30.0F));
     BOOST_CHECK(panel.keyed() == std::vector<float>({ 30.0F, 40.0F }));
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 1U);
-    BOOST_REQUIRE_EQUAL(panel.editor.chosen().size(), 1U);
-    BOOST_CHECK_EQUAL(panel.editor.chosen()[0].frame, 30.0F);
+    BOOST_REQUIRE_EQUAL(panel.keys->all().size(), 1U);
+    BOOST_CHECK_EQUAL(panel.keys->all()[0].frame, 30.0F);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK_EQUAL(panel.reported.back().message, "moved 1 key 10 frames later");
+    BOOST_CHECK_EQUAL(said(panel.reported.back()), "moved 1 key 10 frames later");
 
     panel.drag(panel.at("Cube", 80.0F), panel.at("Cube", 80.0F));
-    BOOST_CHECK(panel.editor.chosen().empty());
+    BOOST_CHECK(panel.keys->all().empty());
     BOOST_CHECK_EQUAL(panel.document->scene()->timeline().frame, 80);
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 1U);
-}
-
-/**
- * The chosen keys are deleted as one change, and none are chosen after.
- **/
-BOOST_AUTO_TEST_CASE(the_chosen_keys_are_deleted) {
-    Panel panel;
-    panel.drag(panel.at("Cube", 40.0F), panel.at("Cube", 40.0F));
-    BOOST_REQUIRE_EQUAL(panel.editor.chosen().size(), 1U);
-    BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
-
-    panel.editor.deleteChosen();
-    BOOST_CHECK(panel.keyed() == std::vector<float>({ 20.0F }));
-    BOOST_CHECK(panel.editor.chosen().empty());
-    BOOST_CHECK_EQUAL(panel.reported.back().message, "deleted 1 key");
-
-    // with none chosen there is nothing to delete
-    panel.editor.deleteChosen();
-    BOOST_CHECK(!panel.reported.back().done);
 }
 
 /**
@@ -248,10 +242,10 @@ BOOST_AUTO_TEST_CASE(the_chosen_keys_are_deleted) {
 BOOST_AUTO_TEST_CASE(a_choice_follows_the_selection) {
     Panel panel;
     panel.drag(panel.at("Cube", 40.0F), panel.at("Cube", 40.0F));
-    BOOST_REQUIRE_EQUAL(panel.editor.chosen().size(), 1U);
+    BOOST_REQUIRE_EQUAL(panel.keys->all().size(), 1U);
     panel.cube->selected(false);
     panel.frame(Panel::hover(glm::vec2(690.0F, 490.0F)));
-    BOOST_CHECK(panel.editor.chosen().empty());
+    BOOST_CHECK(panel.keys->all().empty());
 }
 
 /**
@@ -317,9 +311,9 @@ BOOST_AUTO_TEST_CASE(the_rate_is_chosen_from_a_menu) {
     panel.drag(choice, choice);
     BOOST_CHECK_EQUAL(panel.document->scene()->timeline().rate, 30.0F);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK(panel.reported.back().done);
+    BOOST_CHECK(panel.reported.back().has_value());
 
-    panel.document->timing(17.0F, 1, 120);
+    std::ignore = panel.document->timing(17.0F, 1, 120);
     panel.frame(Panel::hover(glm::vec2(690.0F, 490.0F)));
     BOOST_CHECK(panel.pen("17 fps"));
 }
@@ -358,7 +352,31 @@ BOOST_AUTO_TEST_CASE(the_range_is_set_when_its_drag_ends) {
     panel.drag(panel.on("Range"), panel.on("Range") + glm::vec2(30.0F, 0.0F));
     BOOST_CHECK_GT(panel.document->scene()->timeline().start, start);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK(panel.reported.back().done);
+    BOOST_CHECK(panel.reported.back().has_value());
+}
+
+/**
+ * A timeline that closes while its range is dragged drops the drag, and changes nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_closed_timeline_is_forgotten) {
+    Panel panel;
+    const int start = panel.document->scene()->timeline().start;
+    const glm::vec2 from = panel.on("Range");
+    panel.frame(Panel::hover(from));
+    v3d::ui::Immediate::Input input = Panel::hover(from);
+    input.down = true;
+    input.pressed = true;
+    panel.frame(input);
+    input = Panel::hover(from + glm::vec2(30.0F, 0.0F));
+    input.down = true;
+    panel.frame(input);
+
+    panel.editor.forget(1);
+    input.down = false;
+    input.released = true;
+    panel.frame(input);
+    BOOST_CHECK_EQUAL(panel.document->scene()->timeline().start, start);
+    BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

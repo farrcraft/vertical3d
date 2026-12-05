@@ -1,49 +1,41 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "GameBoard.h"
 
 #include <api/asset/Manager.h>
 #include <api/asset/kind/Text.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "Piece.h"
 #include "Tetrad.h"
 
-#include <cstdlib>
-#include <ctime>
-#include <exception>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <sstream>
 #include <string>
 #include <vector>
 
-GameBoard::GameBoard(const boost::shared_ptr<v3d::log::Logger>& logger) :
+GameBoard::GameBoard(const boost::shared_ptr<v3d::log::Logger>& logger, uint64_t seed) :
                         rows_(boardRows), cols_(boardColumns), fallRate_(fallRate),
                         fastFallMultiplier_(8), fastFall_(false), nextMove_(fallRate),
-                        debug_(false), score_(0), over_(false), logger_(logger) {
+                        debug_(false), score_(0), over_(false), logger_(logger), random_(seed) {
     reset();
-
-    // random seed
-    srand((unsigned)time(0));  // NOLINT
 }
 
-bool GameBoard::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
-    boost::shared_ptr<v3d::asset::kind::Text> file;
-    try {
-        file = assetManager->load<v3d::asset::kind::Text>("pieces/shapes.txt");
-    } catch (const std::exception& error) {
-        logger_->get()->error("unable to read the tetrad shapes - {}", error.what());
-        return false;
-    }
+std::expected<void, v3d::type::Failure> GameBoard::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
+    const std::expected<boost::shared_ptr<v3d::asset::kind::Text>, v3d::type::Failure> file =
+        assetManager->load<v3d::asset::kind::Text>("pieces/shapes.txt");
     if (!file) {
-        logger_->get()->error("unable to read the tetrad shapes");
-        return false;
+        return v3d::type::fail("the tetrad shapes could not be read: " + file.error().describe());
     }
 
     // four rows of a 4x4 bitmap, then the name of the texture that shape is drawn with
-    std::istringstream stream(file->content());
+    std::istringstream stream((*file)->content());
     std::vector<std::string> lines;
     std::string line;
     while (std::getline(stream, line)) {
@@ -76,11 +68,10 @@ bool GameBoard::load(const boost::shared_ptr<v3d::asset::Manager>& assetManager)
     }
 
     if (!load(parsed)) {
-        logger_->get()->error("no tetrad shapes were read from pieces/shapes.txt");
-        return false;
+        return v3d::type::fail("no tetrad shapes were read from pieces/shapes.txt");
     }
     logger_->get()->info("loaded {} tetrad shapes", shapes_.size());
-    return true;
+    return {};
 }
 
 bool GameBoard::load(const std::vector<Tetrad::ShapeInfo>& shapes) {
@@ -192,12 +183,11 @@ bool GameBoard::fits(const Tetrad & tetrad, const glm::ivec2 & cell) const {
 
 Tetrad GameBoard::randomTetrad() {
     // pick a shape
-    const size_t shapeCount = shapes_.size();
-    size_t num = rand() % shapeCount;  // NOLINT
+    const size_t num = random_.below(static_cast<uint32_t>(shapes_.size()));
 
     Tetrad piece(shapes_[num]);
     // and an initial rotation
-    unsigned int rot = rand() % 4;  // NOLINT
+    const unsigned int rot = random_.below(4);
     for (unsigned int i = 0; i < rot; i++) {
         piece.rotate(Tetrad::CLOCKWISE);
     }

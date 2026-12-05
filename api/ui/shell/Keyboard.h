@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -95,15 +95,21 @@ class Keyboard final {
 
  private:
     /**
-     * Turn text input on while the focused component takes typed text or the immediate
-     * layer's field holds the keyboard, and off otherwise.
+     * Turn text input on while the retained ui takes typed text, as input::Keys::typing()
+     * says, or the immediate layer's field holds the keyboard, and off otherwise.
      **/
     void follow(const boost::shared_ptr<Component>& focused);
+
+    /** Follow the immediate layer's field taking or giving up the keyboard. **/
+    void typed(bool typing);
 
     boost::shared_ptr<Interface> ui_;
     Immediate* layer_;
     boost::shared_ptr<v3d::window::Window> window_;
     input::Keys keys_;
+    // declared after what they connect to, so that they are released first
+    entt::scoped_connection focus_;
+    entt::scoped_connection typing_;
 };
 
 };  // namespace v3d::ui::shell

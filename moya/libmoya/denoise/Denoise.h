@@ -1,0 +1,27 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <cstddef>
+#include <vector>
+
+/** Denoising a finished picture through OIDN. Host code. **/
+namespace v3d::moya::denoise {
+
+/**
+ * The share of a picture's luminance OIDN is given, as the input scale over the log mean of each
+ * pixel's luminance, as a photographic key.
+ **/
+inline constexpr float kKey = 0.18F;
+
+/**
+ * The input scale OIDN takes for a picture of ACEScg floats, three to a pixel at a stride. It is
+ * kKey over the exponent of the mean log luminance of the pixels that hold any light, summed in
+ * pixel order, and one for a picture of no light.
+ **/
+float scaleOf(const std::vector<float> & values, std::size_t stride, std::size_t first, std::size_t pixels);
+
+};  // namespace v3d::moya::denoise

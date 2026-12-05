@@ -1,18 +1,18 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Compare.h>
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
-#include <api/log/Logger.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/canvas/World.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
+#include <api/render/realtime/renderer/World.h>
 
 #include <cstdint>
 #include <string>
@@ -136,15 +136,15 @@ void drawAndCheck(v3d::test::Headless* headless, bool nearFirst, const std::stri
 
     BOOST_CHECK(headless->silent());
 
-    v3d::test::checkReference(headless->logger, &capture, name);
+    v3d::test::checkReference(&capture, name);
 }
 
 /**
  * @return what a case left in data_out, for a comparison between two of its own pictures
  **/
-boost::shared_ptr<v3d::image::Image> drawn(const boost::shared_ptr<v3d::log::Logger>& logger, const std::string& name) {
-    v3d::image::reader::Png png(logger);
-    return png.read("data_out/" + name + ".png");
+boost::shared_ptr<v3d::image::Image> drawn(const std::string& name) {
+    v3d::image::reader::Png png;
+    return png.read("data_out/" + name + ".png").value_or(nullptr);
 }
 
 BOOST_AUTO_TEST_SUITE(world_depth_test)
@@ -170,8 +170,8 @@ BOOST_AUTO_TEST_CASE(world_quads_are_ordered_by_their_caller_and_not_by_depth) {
     drawAndCheck(&headless, true, "world_near_first");
     drawAndCheck(&headless, false, "world_far_first");
 
-    const boost::shared_ptr<v3d::image::Image> nearFirst = drawn(headless.logger, "world_near_first");
-    const boost::shared_ptr<v3d::image::Image> farFirst = drawn(headless.logger, "world_far_first");
+    const boost::shared_ptr<v3d::image::Image> nearFirst = drawn("world_near_first");
+    const boost::shared_ptr<v3d::image::Image> farFirst = drawn("world_far_first");
     BOOST_REQUIRE(nearFirst != nullptr);
     BOOST_REQUIRE(farFirst != nullptr);
     // the overlap is the far quad's colour in one and the near quad's in the other

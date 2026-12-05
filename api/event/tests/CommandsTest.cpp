@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/event/Commands.h>
 #include <api/event/Context.h>
@@ -218,6 +218,63 @@ BOOST_AUTO_TEST_CASE(commands_lists_what_nothing_handles) {
     BOOST_REQUIRE_EQUAL(missing.size(), 2U);
     BOOST_CHECK_EQUAL(missing[0], "odyssey::moveUp");
     BOOST_CHECK_EQUAL(missing[1], "pong::toggleFS");
+}
+
+/**
+ * While paused, a command registered to drop is handled and does not run, and one registered to
+ * run while paused runs. Resuming runs the first again. A registry that ignored the pause would
+ * run both.
+ **/
+BOOST_AUTO_TEST_CASE(commands_drop_a_game_command_while_paused) {
+    v3d::event::Commands directory;
+    int played = 0;
+    int navigated = 0;
+    directory.addPress("game::jump", [&played]() { played++; });
+    directory.addPress("ui::menuNext", [&navigated]() { navigated++; }, v3d::event::Commands::Paused::Runs);
+
+    directory.pause(true);
+    BOOST_CHECK(directory.paused());
+    BOOST_CHECK(directory.invoke(command("game", "jump", v3d::event::State::Pressed)));
+    BOOST_CHECK(directory.invoke(command("ui", "menuNext", v3d::event::State::Pressed)));
+    BOOST_CHECK_EQUAL(played, 0);
+    BOOST_CHECK_EQUAL(navigated, 1);
+
+    directory.pause(false);
+    BOOST_CHECK(directory.invoke(command("game", "jump", v3d::event::State::Pressed)));
+    BOOST_CHECK_EQUAL(played, 1);
+}
+
+/**
+ * A release reaches a handler that drops while paused, so a key let go behind a menu does not
+ * stay held in a handler that tracks both edges. The press before it is dropped.
+ **/
+BOOST_AUTO_TEST_CASE(commands_let_a_release_through_while_paused) {
+    v3d::event::Commands directory;
+    std::vector<v3d::event::State> seen;
+    directory.add("game::walk", [&seen](const v3d::event::Event& event) { seen.push_back(event.state()); });
+
+    directory.pause(true);
+    directory.invoke(command("game", "walk", v3d::event::State::Pressed));
+    directory.invoke(command("game", "walk", v3d::event::State::Released));
+
+    BOOST_REQUIRE_EQUAL(seen.size(), 1U);
+    BOOST_CHECK(seen[0] == v3d::event::State::Released);
+}
+
+/**
+ * runs() says whether a command would run now: a dropping command does not while paused, a
+ * running one does, and an unregistered one never does.
+ **/
+BOOST_AUTO_TEST_CASE(commands_say_which_run_while_paused) {
+    v3d::event::Commands directory;
+    directory.addHeld("game::pan");
+    directory.addHeld("ui::scroll", v3d::event::Commands::Paused::Runs);
+
+    BOOST_CHECK(directory.runs("game::pan"));
+    directory.pause(true);
+    BOOST_CHECK(!directory.runs("game::pan"));
+    BOOST_CHECK(directory.runs("ui::scroll"));
+    BOOST_CHECK(!directory.runs("ui::missing"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

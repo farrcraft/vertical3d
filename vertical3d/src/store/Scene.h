@@ -1,17 +1,19 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/log/Logger.h>
 #include <api/animation/Curve.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <string>
 #include <utility>
@@ -94,9 +96,10 @@ class Scene final {
      * the document's timeline, and is posed at its frame. A document whose parents do not form a
      * set of trees is not understood.
      *
-     * @return whether the whole document was read
+     * @return nothing, or why the document cannot be read, which names it
+     * @throws std::invalid_argument for a null scene
      **/
-    bool read(const std::string& path, scene::Scene* scene);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> read(const std::string& path, scene::Scene* scene);
 
     /**
      * Write the scene into a document, making the document when there is none. Only what
@@ -106,9 +109,9 @@ class Scene final {
      * Everything is written in one transaction, so a write that fails leaves the document as
      * it was. A document this build could not read is refused rather than overwritten.
      *
-     * @return whether the scene was written
+     * @return nothing, or why the scene was not written, which names the document
      **/
-    bool write(const std::string& path, const scene::Scene& scene);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> write(const std::string& path, const scene::Scene& scene);
 
     /**
      * @return what the last write that succeeded did

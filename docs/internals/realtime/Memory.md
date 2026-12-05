@@ -112,8 +112,11 @@ Background: [ADR-0053](../../adr/rendering/0053-memory-optional-vma-suballocatio
 | `resource::Mesh` | Two `memory::DeviceBuffer`s: vertices, and indices when indexed | Static geometry an app owns |
 
 - **A `Buffer` never changes size.** Whatever outgrows one makes a new one and retires the old
-  one through the ring, as `StreamRing` and `Capture` do. `Buffer::read()` is slow (coherent,
-  not cached), so use it for one-off readback only.
+  one through the ring. `vulkan::frame::Growing` does that for a buffer a frame fills. It doubles
+  until the content fits, and can keep the bytes already written. It says whether it replaced
+  the buffer, so a caller that names it in a descriptor writes the descriptor again.
+  `StreamRing` and `Lit` grow through it, and `Capture` replaces its readback the same way.
+  `Buffer::read()` is slow (coherent, not cached), so use it for one-off readback only.
 - `DeviceBuffer::upload()` submits its copy and returns, so no frame may be reading the buffer.
   The constructors are its only callers, and fill a buffer nothing has read.
 - **`memory::Uploader::submit(record, keep)` does not wait.** It records a command buffer of its
@@ -141,16 +144,21 @@ Background: [ADR-0053](../../adr/rendering/0053-memory-optional-vma-suballocatio
 
 Background: [ADR-0108](../../adr/rendering/0108-memory-an-upload-is-its-own-submission-freed-by-the-ring.md)
 
+**`vulkan::frame::PerFrame<T>`** is a list of entries for each frame in flight, which each frame
+takes from the front with `next()`. `StreamRing` keeps its buffer pairs in one, and
+`FrameUniforms` its cameras. It waits for nothing, so a caller writes an entry only after
+`Ring::waitFrame()`, or while recording a frame that has waited.
+
 **`vulkan::frame::StreamRing`** is how the renderers stream per-frame geometry. It keeps a list of
-`Buffer` pairs per frame in flight.
+`Growing` pairs per frame in flight.
 
 - `claim(vertexBytes, indexBytes)` waits on the frame's fence (`Ring::waitFrame()`), then returns
   the next pair in the current frame's list, growing it as needed. That is the fence `acquire`
   waits on anyway, so it costs nothing extra.
-- The cursor restarts the first time a slot is claimed from after the ring has begun, begun
-  again, skipped or advanced (it compares `Ring::turns()` and `Ring::frame()`). A slot begun
-  again after an abandoned attempt reuses that attempt's claims. The cursor never passes the end
-  of the slot's list, so a claim takes a held pair or appends one. Nothing has to be told a frame
+- `PerFrame` starts a frame's list again the first time an entry is taken after the ring has
+  begun, begun again, skipped or advanced (it compares `Ring::turns()`). A frame begun again
+  after an abandoned attempt reuses that attempt's claims. A claim takes a held pair or appends
+  one. Nothing has to be told a frame
   ended, so a renderer an app builds itself reuses its buffers the same way. `WindowRenderer` calls
   `Ring::skip()` for a frame it does not draw, out of date or with no swapchain, so the claims
   of a run of skipped frames reuse one frame's buffers rather than piling up.
@@ -224,8 +232,10 @@ is destroyed.
   a destroyed `FullScreen` lives until the frames binding it have finished.
 - `resource::Resources::release(TextureHandle)` does not release a material naming the texture;
   whoever made the material does that. `resource::Textures::release()` releases both.
-- Pipelines are built at load time and never released.
-- `resource::Resources`' destructor destroys only the pipelines. Textures and materials still
+- A released pipeline goes on resolving until the frame being recorded is submitted, as a
+  material does, and is destroyed once that frame has finished.
+- `resource::Resources`' destructor destroys the pipelines still registered, but for those a
+  release has queued, which their retirement destroys. Textures and materials still
   registered are destroyed with the registries `resource::Resources` shares with pending releases,
   once the ring has run those releases. A material's descriptor set is freed with the pool it came
   from.
@@ -255,6 +265,13 @@ Background: [ADR-0061](../../adr/rendering/0061-resources-explicit-release-gener
 - the 1×1 white texture, alive as long as the context;
 - the map from texture to slot, keyed by the whole handle so a handle reused after a release
   never finds an old slot.
+
+**Every texture is registered through `resource::Textures`.** `resource::Resources` takes a
+texture only from it, so no texture a draw reads by slot can be missing one. A texture a renderer
+binds through a set of its own registers with `unslotted()`: a volume, which the array cannot
+hold, or an image sampled with the renderer's own sampler. `renderer::Grade` registers its table
+and its scene that way. It takes no slot, and `slot()` throws for it rather than giving the
+white texture's. `release()` releases it like any other.
 
 A slot is taken when a texture is registered and given back when it is released. The array
 frees a released slot through the ring, so a frame queued before the release still reads the

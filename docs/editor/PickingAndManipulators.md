@@ -17,32 +17,41 @@ What a click tests depends on the select mask:
 
 | Mask | Test | Winner |
 |---|---|---|
-| Object, Mesh, Face, on a mesh | The ray against a triangle fan over each face | Nearest along the ray |
+| Object, Mesh, Face, on a mesh | The ray against the triangles each face is cut into | Nearest to the camera |
 | Vertex, Edge | Each vertex or edge projected to the screen; within 5 pixels of the cursor counts | Nearest to the camera |
 | Vertex, Handle, on a curve | Each control point, or each Bezier handle, projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Object, Light, Camera, on a light or a camera | Each segment of its glyph projected to the screen; within 5 pixels counts | Nearest to the camera |
 
 Vertices, edges and glyphs are drawn one pixel wide and have no area, so they are found by
-screen distance instead of by the ray. A ray distance and a screen depth are compared as they
-are, so under the object mask a mesh and a glyph at one point compete on a rough footing.
+screen distance instead of by the ray. Every candidate is measured by its depth in the view, from
+0 at the near plane to 1 at the far one. A mesh is measured where the ray meets it, and a segment
+at its point nearest the cursor. A mesh and a glyph under one click are therefore compared
+fairly, in a perspective view and an orthographic one.
 
 Rules the picker follows:
 
 - The ray is moved into each mesh's own space by the inverse of the mesh's matrix. The
-  geometry is not moved. `Ray::transformed()` does not renormalise the direction, so distances
-  found in different meshes stay comparable.
+  geometry is not moved. `Ray::transformed()` does not renormalise the direction, so a distance
+  along it is the same distance along the world ray, and gives the hit's place in the world.
 - A mesh whose bounding box the ray misses is skipped.
-- A face is split into a fan from its first vertex. This is only correct for planar convex
-  faces.
+- A face is cut into triangles by `brep::triangulateFace()`, as the shaded pass and the exports
+  cut it. A concave face is hit only inside itself.
 - Picking tests geometry, not pixels. A mesh hidden behind another is still hit if the ray
   reaches it.
+- A click picks only what the view draws. `ViewPort::visible()` returns a `ViewPort::Visible` from
+  the view's display flags and the camera it looks through, and drawing, the picker and the
+  transform tool all ask it. A view that hides lights picks no light, and one that hides handles
+  picks no curve handle and grabs no manipulator handle. A view through a scene camera never
+  picks that camera.
 - The view's camera matrices are rebuilt before the cast, so a pick does not depend on a frame
   having been drawn since the camera moved.
 
 **Select masks.** `SelectMask` is one of Object, Mesh, Light, Camera, Curve, Vertex, Edge, Face
 or Handle, and `tool::Select` holds it. Keys 5 to 8 set Object, Vertex, Edge and Face, and the
 Select menu and each viewport header's mask menu set all nine. Changing the mask
-clears the component selection.
+clears the component selection. `selectMasks()` lists the nine in the menus' order, those that
+select whole items first, and each mask's name is in that one table. The `select::mask::`
+commands, the menus and scripts all read it.
 
 - **Object, Mesh, Light, Camera and Curve select whole items.** Object takes every kind, and each
   of the others takes only its own kind. A mask that does not take a kind never hits it, so a light
@@ -151,6 +160,10 @@ item it holds the numbers of its selected control points and handles. Neither `a
   handle and one more for its right, and only those of a Bezier point name a handle.
   `CurveParts.h` converts between a number and the curve and point it names. Adding or removing
   a curve renumbers the parts of every curve after it.
+- **Which parts an item has is one rule**, in `scene/item/Parts.h`. A mesh has vertices, edges
+  and faces. A curve has control points, and has handles only when one of its curves is a Bezier
+  curve. `holds()` says whether a part of an index is there, and `hasKind()` whether the item
+  has that kind of part at all. A click and a script both ask it.
 
 - **The selection belongs to the item, not the mesh.** Two items that show one `BRep` select its
   parts apart.
@@ -180,7 +193,9 @@ whole items it is the selected items of the kinds the mask takes, and a manipula
 transforms. A light mask therefore moves the selected lights and leaves a selected mesh where it
 is. A camera or a light ignores its scale. In a component mode it is the
 distinct vertices of the selected components: one for a vertex, two for an edge, and the loop of
-a face. A vertex shared by two selected components moves once. On a curve it is the selected
+a face. A vertex shared by two selected components moves once. Two meshes can share one geometry,
+as an import makes of two nodes on one mesh. A vertex both of them select moves once, as the
+first of them places it. On a curve it is the selected
 control points under Vertex, and the selected handles under Handle. A component target may span
 every selected object, meshes and curves together, and with no component selected there are no
 handles.

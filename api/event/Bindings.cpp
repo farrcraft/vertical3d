@@ -1,12 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Bindings.h"
 
 #include <api/asset/Json.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "Chord.h"
 #include "Router.h"
@@ -15,6 +16,8 @@
 #include "Type.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <expected>
 #include <optional>
 #include <set>
 #include <string>
@@ -34,14 +37,14 @@ Bindings::Bindings(const boost::shared_ptr<Router>& events, const boost::shared_
     known_(known) {
 }
 
-bool Bindings::load(const boost::json::object& document) {
+std::expected<void, v3d::type::Failure> Bindings::load(const boost::json::object& document) {
     const std::optional<boost::json::object> previous = document_;
     document_ = document;
-    if (!build()) {
+    std::expected<void, v3d::type::Failure> built = build();
+    if (!built) {
         document_ = previous;
-        return false;
     }
-    return true;
+    return built;
 }
 
 bool Bindings::rebind(const std::string& command, const std::string& name) {
@@ -51,7 +54,7 @@ bool Bindings::rebind(const std::string& command, const std::string& name) {
     // this override covers every source, so any earlier one of the command would be shadowed
     std::erase_if(overrides_, [&command](const Override& made) { return made.command == command; });
     overrides_.push_back(Override{.command = command, .source = std::string(), .name = name});
-    return announce(build());
+    return announce(build().has_value());
 }
 
 bool Bindings::rebind(const std::string& command, const std::string& source, const std::string& name) {
@@ -62,7 +65,7 @@ bool Bindings::rebind(const std::string& command, const std::string& source, con
         return made.command == command && made.source == source;
     });
     overrides_.push_back(Override{.command = command, .source = source, .name = name});
-    return announce(build());
+    return announce(build().has_value());
 }
 
 bool Bindings::reset(const std::string& command) {
@@ -70,7 +73,7 @@ bool Bindings::reset(const std::string& command) {
         return false;
     }
     std::erase_if(overrides_, [&command](const Override& made) { return made.command == command; });
-    return announce(build());
+    return announce(build().has_value());
 }
 
 bool Bindings::reset() {
@@ -78,7 +81,7 @@ bool Bindings::reset() {
         return false;
     }
     overrides_.clear();
-    return announce(build());
+    return announce(build().has_value());
 }
 
 const std::vector<Bindings::Override>& Bindings::overrides() const noexcept {
@@ -97,7 +100,7 @@ bool Bindings::restore(const std::vector<Override>& overrides) {
             logger_->get()->warn("A saved binding of {} names a source the bindings no longer have, so it is dropped", made.command);
         }
     }
-    return announce(build());
+    return announce(build().has_value());
 }
 
 void Bindings::changed(const Changed& callback) {
@@ -144,31 +147,36 @@ std::vector<std::string> Bindings::bound(std::string_view name) const {
     return found;
 }
 
-bool Bindings::build() {
+std::expected<void, v3d::type::Failure> Bindings::build() {
     // read every member through the checked reads in api/asset/Json.h. Each returns nothing for
-    // a member that is missing or of the wrong type. A malformed document returns false here,
+    // a member that is missing or of the wrong type. A malformed document is a failure here,
     // and never throws.
     const boost::json::object& doc = *document_;
     const boost::json::array* mappings = v3d::asset::readArray(doc, "mappings");
     if (mappings == nullptr) {
-        logger_->get()->error("Missing mappings in config");
-        return false;
+        return v3d::type::fail("the bindings have no \"mappings\" array");
     }
 
     const boost::shared_ptr<Mapper> mapper = boost::make_shared<Mapper>("global");
     std::vector<std::pair<std::string, std::string>> declared;
     std::vector<std::pair<Event, Event>> installed;
-    for (const boost::json::value& item : *mappings) {
+    for (std::size_t index = 0; index < mappings->size(); ++index) {
+        const std::string entry = "mapping " + std::to_string(index + 1) + " of the bindings";
+        const boost::json::value& item = (*mappings)[index];
         if (!item.is_object()) {
-            logger_->get()->error("Unrecognized mapping");
-            return false;
+            return v3d::type::fail(entry + " is not an object");
         }
         const boost::json::object& mapping = item.as_object();
-        Event source;
-        Event destination;
-        if (!readSource(mapping, &source) || !readDestination(mapping, &destination)) {
-            return false;
+        std::expected<Event, v3d::type::Failure> read = readSource(mapping, entry);
+        if (!read) {
+            return std::unexpected(std::move(read.error()));
         }
+        Event source = *read;
+        const std::expected<Event, v3d::type::Failure> sent = readDestination(mapping, entry);
+        if (!sent) {
+            return std::unexpected(sent.error());
+        }
+        const Event& destination = *sent;
         const std::string command = destination.str();
         declared.emplace_back(command, std::string(source.name()));
         source = rebound(source, command);
@@ -184,7 +192,7 @@ bool Bindings::build() {
     events_->addMapper(mapper);
     mapper_ = mapper;
     declared_ = std::move(declared);
-    return true;
+    return {};
 }
 
 void Bindings::install(std::vector<std::pair<Event, Event>>* installed, const Event& source, const Event& destination) {
@@ -228,59 +236,52 @@ Event Bindings::rebound(const Event& source, std::string_view command) const {
     return replacement;
 }
 
-bool Bindings::readSource(const boost::json::object& mapping, Event* event) {
+std::expected<Event, v3d::type::Failure> Bindings::readSource(const boost::json::object& mapping, const std::string& entry) const {
     const boost::json::object* source = v3d::asset::readObject(mapping, "source");
     if (source == nullptr) {
-        logger_->get()->error("Missing mapping source");
-        return false;
+        return v3d::type::fail(entry + " has no source");
     }
     if (!source->contains("name") || !source->contains("context")) {
-        logger_->get()->error("Mapping source needs both a name and a context");
-        return false;
+        return v3d::type::fail(entry + " has a source without both a name and a context");
     }
     const std::optional<std::string> name = v3d::asset::readString(*source, "name");
     const std::optional<std::string> context = v3d::asset::readString(*source, "context");
     if (!name || !context) {
-        logger_->get()->error("Mapping source needs a name and a context that are strings");
-        return false;
+        return v3d::type::fail(entry + " has a source whose name or context is not a string");
     }
-    *event = Event(*name, events_->resolveContext(*context));
-    event->type(Type::Source);
+    Event event(*name, events_->resolveContext(*context));
+    event.type(Type::Source);
     // an optional "state" binds one edge only - "pressed"/"down" or "released"/"up". Without
     // it the binding matches both, as most actions need.
     if (source->contains("state")) {
         const std::optional<std::string> state = v3d::asset::readString(*source, "state");
         if (!state) {
-            logger_->get()->error("Mapping source state for [{}] is not a string", *name);
-            return false;
+            return v3d::type::fail(entry + " has a source state that is not a string");
         }
-        event->state(stringToState(*state));
+        event.state(stringToState(*state));
     }
-    return true;
+    return event;
 }
 
-bool Bindings::readDestination(const boost::json::object& mapping, Event* event) {
+std::expected<Event, v3d::type::Failure> Bindings::readDestination(const boost::json::object& mapping, const std::string& entry) const {
     const boost::json::object* destination = v3d::asset::readObject(mapping, "destination");
     if (destination == nullptr) {
-        logger_->get()->error("Missing mapping destination");
-        return false;
+        return v3d::type::fail(entry + " has no destination");
     }
     if (!destination->contains("name") || !destination->contains("context")) {
-        logger_->get()->error("Mapping destination needs both a name and a context");
-        return false;
+        return v3d::type::fail(entry + " has a destination without both a name and a context");
     }
     const std::optional<std::string> name = v3d::asset::readString(*destination, "name");
     const std::optional<std::string> context = v3d::asset::readString(*destination, "context");
     if (!name || !context) {
-        logger_->get()->error("Mapping destination needs a name and a context that are strings");
-        return false;
+        return v3d::type::fail(entry + " has a destination whose name or context is not a string");
     }
-    *event = Event(*name, events_->resolveContext(*context));
-    event->type(Type::Destination);
+    Event event(*name, events_->resolveContext(*context));
+    event.type(Type::Destination);
     // an optional "param" becomes the destination event's data. Several bindings can then drive
     // one command with different values. A menu item's value arrives the same way.
     if (!destination->contains("param")) {
-        return true;
+        return event;
     }
     const boost::json::value& param = destination->at("param");
     const std::optional<std::string> text = v3d::asset::readString(*destination, "param");
@@ -288,19 +289,17 @@ bool Bindings::readDestination(const boost::json::object& mapping, Event* event)
         // an integer an int cannot hold would arrive as a different number
         const std::optional<int> number = v3d::asset::readInt(*destination, "param");
         if (!number) {
-            logger_->get()->error("The binding param for [{}] is beyond the range of an int", *name);
-            return false;
+            return v3d::type::fail(entry + " has a param beyond the range of an int");
         }
-        event->data(*number);
+        event.data(*number);
     } else if (param.is_bool()) {
-        event->data(param.as_bool());
+        event.data(param.as_bool());
     } else if (text) {
-        event->data(*text);
+        event.data(*text);
     } else {
-        logger_->get()->error("Unsupported binding param type for [{}]", *name);
-        return false;
+        return v3d::type::fail(entry + " has a param that is not a whole number, a bool or a string");
     }
-    return true;
+    return event;
 }
 
 };  // namespace v3d::event

@@ -1,11 +1,10 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "FullScreen.h"
 
-#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/Material.h>
@@ -16,6 +15,7 @@
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstdint>
 #include <sstream>
@@ -40,9 +40,9 @@ const uint32_t vertexShader[] =
 
 /**
  **/
-FullScreen::FullScreen(const DeviceContext& context, const Spec& spec) :
-    device_(context.device()),
-    resources_(context.resources()),
+FullScreen::FullScreen(const Services& services, const Spec& spec) :
+    device_(services.device),
+    resources_(services.resources),
     count_(spec.sources) {
     if (count_ == 0) {
         std::stringstream msg;
@@ -57,7 +57,7 @@ FullScreen::FullScreen(const DeviceContext& context, const Spec& spec) :
         bindings[binding].descriptorCount = 1;
         bindings[binding].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     }
-    sources_ = boost::make_shared<vulkan::pipeline::DescriptorPool>(device_, context.ring(), bindings, setsPerPool, spec.name);
+    sources_ = boost::make_shared<vulkan::pipeline::DescriptorPool>(device_, services.ring, bindings, setsPerPool, spec.name);
 
     vulkan::pipeline::Builder builder(device_);
     builder.name(spec.name)
@@ -67,11 +67,17 @@ FullScreen::FullScreen(const DeviceContext& context, const Spec& spec) :
         .depth(false, false)
         // every pixel is written once, from what is read, so nothing under it needs blending
         .blend(false)
-        .set(context.frameUniforms()->layout())
+        .set(services.frameUniforms->layout())
         .set(sources_->layout())
         .colourFormat(spec.colour)
         .depthFormat(spec.depth);
-    pipeline_ = resources_->add(builder.build(context.pipelineCache()));
+    pipeline_ = resources_->add(builder.build(services.pipelineCache));
+}
+
+/**
+ **/
+FullScreen::~FullScreen() {
+    resources_->release(pipeline_);
 }
 
 /**

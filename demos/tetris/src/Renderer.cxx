@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Renderer.h"
 
@@ -10,57 +10,75 @@
 #include <api/image/Image.h>
 #include <api/image/TextureAtlas.h>
 #include <api/log/Logger.h>
-#include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/type/geometry/Bound2D.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
+#include <api/render/realtime/renderer/Quad.h>
 
 #include "GameBoard.h"
 #include "Piece.h"
 #include "Tetrad.h"
 
 #include <algorithm>
+#include <expected>
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <boost/lexical_cast.hpp>
 #include <boost/make_shared.hpp>
 
 /**
  **/
-TetrisRenderer::TetrisRenderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assetManager, v3d::shell::Shell* shell) :
+TetrisRenderer::TetrisRenderer(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::shell::Shell* shell) :
     shell_(shell), logger_(logger), engine_(logger) {
-    engine_.initialize(window);
-    engine_.clearColour(backgroundColour);
-
-    loadPieces(assetManager, logger);
-
-    // after the engine is initialized, because the screen's atlas is uploaded through it
-    shell_->present(&engine_, v3d::shell::Shell::game());
-    screen_ = shell_->screen();
 }
 
 /**
  **/
-void TetrisRenderer::loadPieces(const boost::shared_ptr<v3d::asset::Manager>& assetManager, const boost::shared_ptr<v3d::log::Logger>& logger) {
+std::expected<void, v3d::type::Failure> TetrisRenderer::start(const boost::shared_ptr<v3d::window::Window>& window,
+    const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
+    engine_.clearColour(backgroundColour);
+
+    if (std::expected<void, v3d::type::Failure> loaded = loadPieces(assetManager, logger_); !loaded) {
+        return loaded;
+    }
+
+    // after the engine is initialized, because the screen's atlas is uploaded through it
+    shell_->present(&engine_, v3d::shell::Shell::game());
+    screen_ = shell_->screen();
+    return {};
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> TetrisRenderer::loadPieces(const boost::shared_ptr<v3d::asset::Manager>& assetManager, const boost::shared_ptr<v3d::log::Logger>& logger) {
     // pack the block textures into one atlas. Every block in the well then samples the same
     // texture, so the whole board is one batch and not one per colour
     v3d::image::TextureAtlas atlas(atlasSize, atlasSize, 3, logger);
 
     for (const char* const colour : colours) {
         const std::string name = std::string("pieces/") + colour + ".tga";
-        const boost::shared_ptr<v3d::asset::media::kind::Image> asset =
+        const std::expected<boost::shared_ptr<v3d::asset::media::kind::Image>, v3d::type::Failure> asset =
             assetManager->load<v3d::asset::media::kind::Image>(name);
-        if (!asset || !asset->image()) {
-            logger_->get()->error("unable to load the piece texture {}", name);
+        if (!asset) {
+            logger_->get()->error("unable to load the piece texture {}: {}", name, asset.error().reason);
             continue;
         }
-        const boost::shared_ptr<v3d::image::Image> image = asset->image();
+        const boost::shared_ptr<v3d::image::Image> image = (*asset)->image();
+        if (!image) {
+            logger_->get()->error("unable to load the piece texture {}: it holds no image", name);
+            continue;
+        }
         if (image->format() != v3d::image::Image::Format::RGB) {
             logger_->get()->error("the piece texture {} is not 24 bit, which is what the atlas packs", name);
             continue;
@@ -82,7 +100,12 @@ void TetrisRenderer::loadPieces(const boost::shared_ptr<v3d::asset::Manager>& as
         sprites_[colour] = sprite;
     }
 
-    pieces_ = engine_.textures()->texture(atlas.image());
+    std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> pieces = engine_.textures()->texture(atlas.image());
+    if (!pieces) {
+        return std::unexpected(std::move(pieces.error()));
+    }
+    pieces_ = *pieces;
+    return {};
 }
 
 /**
@@ -124,13 +147,13 @@ TetrisRenderer::Layout TetrisRenderer::layout() const {
 
 /**
  **/
-void TetrisRenderer::draw() {
+std::expected<void, v3d::type::Failure> TetrisRenderer::draw() {
     if (!scene_) {
-        return;
+        return {};
     }
 
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     if (screen_->resized()) {
         resize(static_cast<int>(screen_->canvas().width()), static_cast<int>(screen_->canvas().height()));
@@ -142,13 +165,7 @@ void TetrisRenderer::draw() {
     drawFalling(metrics);
     drawPanel(metrics);
 
-    shell_->draw();
-
-    const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass =
-        engine_.frame()->pass(v3d::render::realtime::WindowRenderer::colourPass);
-    engine_.quads()->submit(screen_->canvas(), pass.get());
-
-    engine_.renderFrame();
+    return shell_->end();
 }
 
 /**

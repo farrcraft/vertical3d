@@ -1,12 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/event/Event.h>
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/Interface.h>
 #include <api/ui/paint/TextRenderer.h>
 #include <api/ui/shell/Screen.h>
@@ -14,6 +15,7 @@
 #include <api/ui/style/Theme.h>
 #include <api/window/Window.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/json/parse.hpp>
@@ -24,6 +26,16 @@
 #include <glm/vec2.hpp>
 
 namespace {
+
+/**
+ * Begin a frame on a screen whose frame cannot fail, since it has no renderer or draws into
+ * another window, and say whether there is a frame.
+ **/
+bool begun(v3d::ui::shell::Screen* screen, const v3d::ui::Interface* ui) {
+    const std::expected<bool, v3d::type::Failure> result = screen->begin(ui);
+    BOOST_REQUIRE(result);
+    return *result;
+}
 
 /**
  * A screen with no renderer behind it. Its text has no font, since there is no device to
@@ -46,7 +58,7 @@ boost::shared_ptr<v3d::ui::Interface> themed() {
     const boost::shared_ptr<entt::dispatcher> dispatcher = boost::make_shared<entt::dispatcher>();
     const boost::shared_ptr<v3d::ui::Interface> ui = boost::make_shared<v3d::ui::Interface>(
         boost::make_shared<v3d::event::Router>(dispatcher), dispatcher, boost::make_shared<v3d::log::Logger>());
-    const bool loaded = ui->load(boost::json::parse(R"({
+    const std::expected<void, v3d::type::Failure> loaded = ui->load(boost::json::parse(R"({
         "themes": [
             { "name": "dark" },
             { "name": "light", "styles": [ { "class": "tools", "name": "default",
@@ -79,7 +91,7 @@ BOOST_AUTO_TEST_CASE(a_screen_draws_any_character) {
 BOOST_AUTO_TEST_CASE(a_screen_with_no_renderer_begins_no_frame) {
     v3d::ui::shell::Screen screen(nullptr, nowhere(), boost::make_shared<v3d::log::Logger>(), sized(20.0F));
 
-    BOOST_CHECK(!screen.begin(nullptr));
+    BOOST_CHECK(!begun(&screen, nullptr));
     BOOST_CHECK(!screen.resized());
     BOOST_CHECK_EQUAL(screen.canvas().width(), 0U);
     BOOST_CHECK(screen.text());
@@ -136,17 +148,17 @@ BOOST_AUTO_TEST_CASE(a_frame_is_drawn_with_the_uis_active_theme) {
     const boost::shared_ptr<v3d::ui::Interface> ui = themed();
     const float lineHeight = screen.immediate()->dressing().lineHeight;
 
-    BOOST_CHECK(!screen.begin(ui.get()));
+    BOOST_CHECK(!begun(&screen, ui.get()));
     BOOST_CHECK(screen.components().theme() == ui->theme("dark"));
     BOOST_CHECK_CLOSE(screen.immediate()->dressing().lineHeight, lineHeight, 0.001F);
 
     BOOST_REQUIRE(ui->activeTheme("light"));
-    screen.begin(ui.get());
+    begun(&screen, ui.get());
     BOOST_CHECK(screen.components().theme() == ui->theme("light"));
     BOOST_CHECK_CLOSE(screen.immediate()->dressing().lineHeight, 9.0F, 0.001F);
 
     // no ui keeps the theme drawn with
-    screen.begin(nullptr);
+    begun(&screen, nullptr);
     BOOST_CHECK(screen.components().theme() == ui->theme("light"));
 }
 
@@ -161,7 +173,7 @@ BOOST_AUTO_TEST_CASE(a_rescale_rebuilds_what_closes_over_the_size) {
     options.immediate = true;
     v3d::ui::shell::Screen screen(nullptr, nowhere(), boost::make_shared<v3d::log::Logger>(), options);
     const boost::shared_ptr<v3d::ui::Interface> ui = themed();
-    screen.begin(ui.get());
+    begun(&screen, ui.get());
     const boost::shared_ptr<v3d::ui::style::Theme> theme = ui->activeTheme();
     const boost::shared_ptr<v3d::ui::shell::StatisticsOverlay> overlay = screen.statistics();
     overlay->toggle();
@@ -275,12 +287,12 @@ BOOST_AUTO_TEST_CASE(a_screen_for_another_window_takes_its_size) {
     options.statistics = false;
     options.window = window;
     v3d::ui::shell::Screen screen(nullptr, nowhere(), boost::make_shared<v3d::log::Logger>(), options);
-    BOOST_REQUIRE(screen.begin(nullptr));
+    BOOST_REQUIRE(begun(&screen, nullptr));
     BOOST_CHECK_EQUAL(screen.canvas().width(), 300U);
     BOOST_CHECK_EQUAL(screen.canvas().height(), 200U);
 
     window->resize(glm::ivec2(0, 200));
-    BOOST_CHECK(!screen.begin(nullptr));
+    BOOST_CHECK(!begun(&screen, nullptr));
 }
 
 /**

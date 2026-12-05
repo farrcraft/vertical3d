@@ -1,16 +1,18 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "FrameUniforms.h"
 
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
+#include <api/render/realtime/vulkan/memory/BufferSpec.h>
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 
 #include "Ring.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -37,8 +39,7 @@ set(VK_NULL_HANDLE) {
  **/
 FrameUniforms::FrameUniforms(const boost::shared_ptr<device::Device>& device, const boost::shared_ptr<Ring>& ring) :
     device_(device),
-    frame_(0),
-    cursor_(0) {
+    slots_(ring) {
     VkDescriptorSetLayoutBinding camera{};
     camera.binding = 0;
     camera.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -48,8 +49,6 @@ FrameUniforms::FrameUniforms(const boost::shared_ptr<device::Device>& device, co
     camera.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     pool_ = boost::make_shared<pipeline::DescriptorPool>(device_, ring, std::vector<VkDescriptorSetLayoutBinding>{camera},
         poolSize, "per frame");
-
-    slots_.resize(ring->framesInFlight() > 0 ? ring->framesInFlight() : 1);
 }
 
 /**
@@ -87,28 +86,16 @@ VkDescriptorSetLayout FrameUniforms::layout() const noexcept {
 
 /**
  **/
-void FrameUniforms::begin(uint32_t frame) noexcept {
-    frame_ = frame;
-    cursor_ = 0;
+VkDescriptorSet FrameUniforms::write(const Camera& camera) {
+    const Slot& slot = slots_.next([this]() { return addSlot(); });
+    slot.buffer->write(&camera, sizeof(camera));
+    return slot.set;
 }
 
 /**
  **/
-VkDescriptorSet FrameUniforms::write(const Camera& camera) {
-    if (frame_ >= slots_.size()) {
-        return VK_NULL_HANDLE;
-    }
-
-    std::vector<Slot>& ring = slots_[frame_];
-    if (cursor_ >= ring.size()) {
-        ring.push_back(addSlot());
-    }
-
-    const Slot& slot = ring[cursor_];
-    cursor_++;
-
-    slot.buffer->write(&camera, sizeof(camera));
-    return slot.set;
+std::size_t FrameUniforms::held() const noexcept {
+    return slots_.held();
 }
 
 };  // namespace v3d::render::realtime::vulkan::frame

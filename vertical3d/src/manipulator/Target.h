@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -19,29 +19,14 @@
 #include <utility>
 #include <vector>
 
+#include "Motion.h"
+
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::manipulator {
-
-/**
- * One motion event's worth of a manipulator's drag, about a pivot.
- *
- * A point moves by stretching along the frame's axes about the pivot, then turning about the
- * pivot, then moving by the offset. Each manipulator sets only its own part and leaves the
- * others at rest.
- **/
-struct Motion {
-    glm::vec3 offset{0.0F, 0.0F, 0.0F};
-    glm::quat turn{1.0F, 0.0F, 0.0F, 0.0F};
-    /**
-     * How much to stretch along each axis of the frame. An object's own scale is
-     * multiplied by it in the object's own axes.
-     **/
-    glm::vec3 stretch{1.0F, 1.0F, 1.0F};
-};
 
 /**
  * What a manipulator moves, and where its pivot is.
@@ -115,9 +100,10 @@ class Target final {
     /**
      * The parts the selected components of one kind move, in every mesh and curve of the set.
      * An edge brings its two vertices and a face every vertex of its loop. A vertex shared by
-     * two selected components is in the target once. The Vertex mask brings a curve's selected
-     * control points, and the Handle mask its selected handles. Items of other kinds bring
-     * nothing.
+     * two selected components is in the target once. A vertex that two meshes on one geometry
+     * both select is in it once too, and moves as the first of them places it. The Vertex mask
+     * brings a curve's selected control points, and the Handle mask its selected handles. Items
+     * of other kinds bring nothing.
      *
      * @param components which parts of each item are selected
      * @param evaluation where the items are

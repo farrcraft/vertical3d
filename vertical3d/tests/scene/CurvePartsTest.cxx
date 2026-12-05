@@ -1,12 +1,18 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/Index.h>
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
+#include <api/curve/Nurbs.h>
+#include <api/curve/Poly.h>
+#include <vertical3d/src/scene/item/CurveHandle.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
+#include <vertical3d/src/scene/item/CurvePoint.h>
 
 #include <optional>
 #include <utility>
@@ -26,16 +32,16 @@ namespace {
  **/
 v3d::curve::Curves mixed() {
     v3d::curve::Curves curves;
-    BOOST_REQUIRE(curves.add({ .shape = v3d::curve::Poly{ { { 0.0F, 0.0F, 0.0F }, { 1.0F, 0.0F, 0.0F }, { 2.0F, 0.0F, 0.0F } } } }).empty());
+    BOOST_REQUIRE(curves.add({ .shape = v3d::curve::Poly{ { { 0.0F, 0.0F, 0.0F }, { 1.0F, 0.0F, 0.0F }, { 2.0F, 0.0F, 0.0F } } } }).has_value());
     v3d::curve::Bezier bezier;
     for (const float x : { 0.0F, 1.0F }) {
         bezier.points.push_back({ .position = { x, 1.0F, 0.0F }, .left = { x - 0.25F, 1.0F, 0.0F },
             .right = { x + 0.25F, 1.0F, 0.0F }, .leftType = v3d::curve::Handle::Free, .rightType = v3d::curve::Handle::Free });
     }
-    BOOST_REQUIRE(curves.add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves.add({ .shape = bezier }).has_value());
     v3d::curve::Nurbs nurbs;
     nurbs.points = { { 0.0F, 2.0F, 0.0F }, { 1.0F, 3.0F, 0.0F }, { 2.0F, 3.0F, 0.0F }, { 3.0F, 2.0F, 0.0F } };
-    BOOST_REQUIRE(curves.add({ .shape = nurbs }).empty());
+    BOOST_REQUIRE(curves.add({ .shape = nurbs }).has_value());
     return curves;
 }
 

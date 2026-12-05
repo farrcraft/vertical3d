@@ -1,30 +1,24 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Area.h"
 
-#include <api/asset/Json.h>
 #include <api/event/Event.h>
 #include <api/ui/Component.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
 #include <api/ui/Layout.h>
 #include <api/ui/Length.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/geometry/Bound2D.h>
 #include <api/ui/component/Button.h>
 #include <api/ui/component/menu/Bar.h>
 #include <api/ui/component/menu/Item.h>
 #include <api/ui/component/menu/Menu.h>
-#include <vertical3d/src/control/ConsoleEditor.h>
-#include <vertical3d/src/control/GraphEditor.h>
-#include <vertical3d/src/control/Outliner.h>
-#include <vertical3d/src/control/PropertiesEditor.h>
-#include <vertical3d/src/control/RenderSettingsEditor.h>
-#include <vertical3d/src/control/RenderView.h>
-#include <vertical3d/src/control/TimelineEditor.h>
+#include <vertical3d/src/control/Panels.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -38,9 +32,11 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
@@ -100,11 +96,13 @@ std::string Area::capital(const std::string& kind) {
  **/
 boost::json::object Area::maskMenu(selection::SelectMask mask, std::size_t area) {
     boost::json::array items;
-    for (const Masked& each : MASKS) {
-        if (each.rule) {
+    // a separator parts the masks that select whole items from those that select their parts
+    const std::span<const selection::NamedMask> masks = selection::selectMasks();
+    for (std::size_t each = 0; each < masks.size(); ++each) {
+        if (each > 0 && selectsItems(masks[each].mask) != selectsItems(masks[each - 1].mask)) {
             items.emplace_back(boost::json::object{ { "type", "separator" } });
         }
-        const std::string name = selectMaskName(each.mask);
+        const std::string name = masks[each].name;
         items.emplace_back(boost::json::object{ { "label", capital(name) }, { "type", "radio" }, { "context", "select" },
             { "command", "mask::" + name }, { "data", static_cast<std::int64_t>(area) } });
     }
@@ -134,6 +132,7 @@ boost::json::array Area::viewMenus(const view::ViewPort& view, std::size_t area,
     boost::json::array shading = {
         mark("Flat", "radio", "shade::flat", area),
         mark("Smooth", "radio", "shade::smooth", area),
+        mark("Rendered", "radio", "shade::rendered", area),
         boost::json::object{ { "type", "separator" } },
         choices("Front Facing", "rendermode::front::", FILLS, area),
         choices("Back Facing", "rendermode::back::", FILLS, area),
@@ -197,8 +196,10 @@ std::string Area::name(std::size_t area) {
 /**
  **/
 std::string Area::label(const view::AreaLayout::Editor& editor) {
-    if (const std::optional<std::string> camera = v3d::asset::readString(editor.state, "camera")) {
-        return *camera == view::SCENE_CAMERA ? std::string(SCENE_CAMERA_LABEL) : *camera;
+    if (editor.kind == view::AreaViews::KIND) {
+        if (const std::string camera = view::AreaViews::State::of(editor.state).camera; !camera.empty()) {
+            return camera == view::SCENE_CAMERA ? std::string(SCENE_CAMERA_LABEL) : camera;
+        }
     }
     return capital(editor.kind);
 }
@@ -206,8 +207,8 @@ std::string Area::label(const view::AreaLayout::Editor& editor) {
 /**
  **/
 std::string Area::kindLabel(const std::string& kind) {
-    const std::vector<Kind>& each = kinds();
-    const auto found = std::ranges::find(each, kind, &Kind::kind);
+    const std::vector<Panels::Kind>& each = Panels::kinds();
+    const auto found = std::ranges::find(each, kind, &Panels::Kind::kind);
     return found == each.end() ? capital(kind) : found->label;
 }
 
@@ -254,6 +255,10 @@ const std::vector<Area::FixedView>& Area::fixedViews() {
 /**
  **/
 std::string Area::shading(const view::ViewPort::Display& display) {
+    // a rendered view shows moya's picture whatever its fill
+    if (display.shading == view::Shading::Rendered) {
+        return "Rendered";
+    }
     switch (display.front) {
         case view::ViewPort::Fill::Points:
             return "Points";
@@ -278,6 +283,7 @@ std::vector<std::pair<std::string, bool>> Area::marks(const view::ViewPort& view
     const view::ViewPort::Display& shown = view.display();
     made.emplace_back("view::shade::flat", shown.shading == view::Shading::Flat);
     made.emplace_back("view::shade::smooth", shown.shading == view::Shading::Smooth);
+    made.emplace_back("view::shade::rendered", shown.shading == view::Shading::Rendered);
     for (std::size_t index = 0; index < std::size(CULLS); index++) {
         made.emplace_back(std::string("view::cull::") + CULLS[index].command, shown.cull == CULLED[index]);
     }
@@ -298,25 +304,9 @@ std::vector<std::pair<std::string, bool>> Area::marks(const view::ViewPort& view
 
 /**
  **/
-const std::vector<Area::Kind>& Area::kinds() {
-    static const std::vector<Kind> each{
-        { .kind = std::string(view::AreaViews::KIND), .label = "Viewport" },
-        { .kind = std::string(Outliner::KIND), .label = "Outliner" },
-        { .kind = std::string(PropertiesEditor::KIND), .label = "Properties" },
-        { .kind = std::string(TimelineEditor::KIND), .label = "Timeline" },
-        { .kind = std::string(GraphEditor::KIND), .label = "Graph Editor" },
-        { .kind = std::string(ConsoleEditor::KIND), .label = "Console" },
-        { .kind = std::string(RenderView::KIND), .label = "Render View" },
-        { .kind = std::string(RenderSettingsEditor::KIND), .label = "Render Settings" },
-    };
-    return each;
-}
-
-/**
- **/
 std::vector<std::pair<std::string, bool>> Area::marks(const view::AreaLayout::Editor& editor) {
     std::vector<std::pair<std::string, bool>> made;
-    for (const Kind& kind : kinds()) {
+    for (const Panels::Kind& kind : Panels::kinds()) {
         made.emplace_back("area::editor::" + kind.kind, kind.kind == editor.kind);
     }
     return made;
@@ -326,8 +316,8 @@ std::vector<std::pair<std::string, bool>> Area::marks(const view::AreaLayout::Ed
  **/
 std::vector<std::pair<std::string, bool>> Area::marks(selection::SelectMask mask) {
     std::vector<std::pair<std::string, bool>> made;
-    for (const Masked& each : MASKS) {
-        made.emplace_back(std::string("select::mask::") + selectMaskName(each.mask), each.mask == mask);
+    for (const selection::NamedMask& each : selection::selectMasks()) {
+        made.emplace_back(std::string("select::mask::") + each.name, each.mask == mask);
     }
     return made;
 }
@@ -364,7 +354,7 @@ boost::json::object Area::document(const view::AreaViews& views, selection::Sele
         const view::AreaLayout::Area& area = layout.areas()[index];
         const std::size_t id = area.id;
         boost::json::array kinds;
-        for (const Kind& kind : Area::kinds()) {
+        for (const Panels::Kind& kind : Panels::kinds()) {
             kinds.emplace_back(boost::json::object{ { "label", kind.label }, { "type", "radio" }, { "context", CONTEXT },
                 { "command", "editor::" + kind.kind }, { "data", static_cast<std::int64_t>(id) } });
         }
@@ -429,7 +419,7 @@ boost::json::array Area::strip(const view::AreaLayout::Area& area, boost::json::
             { "command", "tab::choose" }, { "data", static_cast<std::int64_t>(editor.id) } });
     }
     boost::json::array adds;
-    for (const Kind& kind : Area::kinds()) {
+    for (const Panels::Kind& kind : Panels::kinds()) {
         adds.emplace_back(item(kind.label, "tab::add::" + kind.kind, id));
     }
     return boost::json::array{
@@ -452,13 +442,15 @@ void Area::sync(const view::AreaViews& views, selection::SelectMask mask, float 
         }
         held_.clear();
         signature_ = now;
-        if (ui_->add(document(views, mask, cameras_), before_)) {
-            for (const view::AreaLayout::Area& area : layout.areas()) {
-                held_.push_back(name(area.id));
-                if (resolve_) {
-                    for (const boost::shared_ptr<v3d::ui::Component>& component : ui_->container(held_.back())->components()) {
-                        resolve_(component);
-                    }
+        // the document is built here, so a refusal is a bug in what builds it
+        if (const std::expected<void, v3d::type::Failure> added = ui_->add(document(views, mask, cameras_), before_); !added) {
+            throw std::logic_error("the areas' headers do not read: " + added.error().reason);
+        }
+        for (const view::AreaLayout::Area& area : layout.areas()) {
+            held_.push_back(name(area.id));
+            if (resolve_) {
+                for (const boost::shared_ptr<v3d::ui::Component>& component : ui_->container(held_.back())->components()) {
+                    resolve_(component);
                 }
             }
         }

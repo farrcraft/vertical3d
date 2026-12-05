@@ -1,13 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <map>
 #include <optional>
@@ -79,11 +81,12 @@ class Workspaces final {
 
     /**
      * Read the set the editor ships with, and start from it. A layout that cannot be read, or
-     * that has no name or the name of one before it, is left out.
+     * that has no name or the name of one before it, is left out, and the log says why.
      *
-     * @return whether at least one workspace was read
+     * @return nothing, or why no workspace was read: the set holds none, or the reason the first
+     *         was left out
      **/
-    bool load(const boost::json::object& shipped);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object& shipped);
 
     /**
      * Take what the settings hold. Anything of the wrong shape is left out.
@@ -104,9 +107,9 @@ class Workspaces final {
      * Keep a layout as a workspace of its name, replacing one of that name or adding one. The
      * user has a set of their own from then on.
      *
-     * @return whether the layout has a name and could be read
+     * @return nothing, or why it was not kept: it has no name, or cannot be read
      **/
-    bool keep(const boost::json::object& layout);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> keep(const boost::json::object& layout);
 
     /**
      * Put a workspace back as the editor ships it, when it ships one of that name.
@@ -152,9 +155,10 @@ class Workspaces final {
 
     /**
      * Keep each workspace a file holds, as keep() does.
-     * @return the names of the workspaces kept, in the file's order
+     * @return the names of the workspaces kept, in the file's order, or why none was: the file
+     *         holds none, or the reason the first was left out
      **/
-    std::vector<std::string> imported(const boost::json::object& file);
+    [[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> imported(const boost::json::object& file);
 
  private:
     /**
@@ -163,14 +167,27 @@ class Workspaces final {
     static std::string nameOf(const boost::json::object& layout);
 
     /**
-     * @return the workspaces a set holds that can be read and have names of their own
+     * What a set of workspaces holds.
      **/
-    std::vector<boost::json::object> read(const boost::json::value& set) const;
+    struct Found final {
+        std::vector<boost::json::object> workspaces;    /**< those that can be read and have names of their own **/
+        std::vector<v3d::type::Failure> leftOut;         /**< why each of the others was left out, in the set's order **/
+    };
 
     /**
-     * @return whether a layout can be read and has a name
+     * @return the workspaces a set holds, and why each it left out was
      **/
-    bool readable(const boost::json::object& layout) const;
+    static Found read(const boost::json::value& set);
+
+    /**
+     * Log why each workspace a set left out was, since the rest of the set is still used.
+     **/
+    void note(const Found& found) const;
+
+    /**
+     * @return nothing, or why a layout is not a workspace: it has no name, or cannot be read
+     **/
+    static std::expected<void, v3d::type::Failure> readable(const boost::json::object& layout);
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     std::vector<boost::json::object> shipped_;

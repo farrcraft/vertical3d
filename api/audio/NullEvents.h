@@ -1,10 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,7 +26,7 @@ namespace v3d::audio {
  **/
 class NullEvents final : public Events {
  public:
-    bool bank(const std::string& path) override;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> bank(const std::string& path) override;
     bool play(std::string_view event) override;
     Instance start(std::string_view event) override;
     bool play(std::string_view event, const glm::vec3& position) override;

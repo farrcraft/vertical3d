@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/event/Context.h>
 #include <api/event/Router.h>
@@ -11,8 +11,10 @@
 #include <api/ui/Component.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
+#include <api/ui/component/Taken.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/menu/Bar.h>
+#include <api/ui/input/Command.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/paint/Dressing.h>
 #include <api/ui/tests/Typeset.h>
@@ -80,11 +82,23 @@ struct Fixture final {
      **/
     boost::shared_ptr<v3d::ui::component::Toolbar> bar(v3d::ui::component::Toolbar::Edge edge) {
         boost::shared_ptr<v3d::ui::component::Toolbar> made =
-            boost::make_shared<v3d::ui::component::Toolbar>(dispatcher, edge);
+            boost::make_shared<v3d::ui::component::Toolbar>(edge);
         made->add(button({.label = "Object", .name = "object", .toggle = true}));
         made->add(button({.label = "Translate", .name = "translate", .toggle = true}));
         made->add(button({.label = "Go", .name = "", .toggle = false}));
         return made;
+    }
+
+    /**
+     * Press a strip as input::Cursor does. The strip chooses a button, and the button's
+     * command is sent by the rule every component's is.
+     *
+     * @return whether the strip took the press
+     **/
+    bool press(const boost::shared_ptr<v3d::ui::component::Toolbar>& strip, const glm::vec2& point) const {
+        const v3d::ui::component::Taken taken = strip->press(point);
+        v3d::ui::input::send(dispatcher.get(), v3d::ui::input::command(taken.chosen));
+        return taken.taken;
     }
 
     /**
@@ -161,7 +175,7 @@ BOOST_AUTO_TEST_CASE(toolbar_column_layout) {
 BOOST_AUTO_TEST_CASE(toolbar_column_of_icons_is_square) {
     Fixture fixture;
     const boost::shared_ptr<v3d::ui::component::Toolbar> bar =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Left);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Left);
     for (const char* name : { "move", "rotate" }) {
         const boost::shared_ptr<v3d::ui::component::Button> button = fixture.button({.label = name, .name = name, .toggle = true});
         button->icon(std::string("icon:") + name);
@@ -191,16 +205,16 @@ BOOST_AUTO_TEST_CASE(toolbar_press_sends_its_command) {
         fixture.bar(v3d::ui::component::Toolbar::Edge::Top);
     fixture.renderer.draw(&fixture.canvas, bar, glm::vec2(0.0F, 0.0F));
 
-    BOOST_TEST(bar->press(Fixture::centre(*bar->button(1))));
+    BOOST_TEST(fixture.press(bar, Fixture::centre(*bar->button(1))));
     BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1U);
     BOOST_TEST(fixture.sent.front() == "test::translate");
 
     // past the last button, which is the strip's own empty run
     const v3d::ui::Component& last = *bar->button(2);
-    BOOST_TEST(bar->press(glm::vec2(last.position().x + last.size().x + 4.0F, last.position().y + 2.0F)));
+    BOOST_TEST(fixture.press(bar, glm::vec2(last.position().x + last.size().x + 4.0F, last.position().y + 2.0F)));
     BOOST_TEST(fixture.sent.size() == 1U);
 
-    BOOST_TEST(!bar->press(glm::vec2(10.0F, 400.0F)));
+    BOOST_TEST(!fixture.press(bar, glm::vec2(10.0F, 400.0F)));
     BOOST_TEST(fixture.sent.size() == 1U);
 }
 
@@ -214,7 +228,7 @@ BOOST_AUTO_TEST_CASE(toolbar_unbound_button_sends_nothing) {
         fixture.bar(v3d::ui::component::Toolbar::Edge::Top);
     fixture.renderer.draw(&fixture.canvas, bar, glm::vec2(0.0F, 0.0F));
 
-    BOOST_TEST(bar->press(Fixture::centre(*bar->button(2))));
+    BOOST_TEST(fixture.press(bar, Fixture::centre(*bar->button(2))));
     BOOST_TEST(fixture.sent.empty());
 }
 
@@ -251,12 +265,12 @@ BOOST_AUTO_TEST_CASE(toolbar_press_holds_until_release) {
     fixture.renderer.draw(&fixture.canvas, bar, glm::vec2(0.0F, 0.0F));
 
     const glm::vec2 on = Fixture::centre(*bar->button(2));
-    BOOST_TEST(bar->press(on));
+    BOOST_TEST(fixture.press(bar, on));
     BOOST_TEST((bar->button(2)->state() == v3d::ui::component::Button::STATE_PRESS));
     bar->release(on);
     BOOST_TEST((bar->button(2)->state() == v3d::ui::component::Button::STATE_HOVER));
 
-    BOOST_TEST(bar->press(on));
+    BOOST_TEST(fixture.press(bar, on));
     bar->release(glm::vec2(10.0F, 400.0F));
     BOOST_TEST((bar->button(2)->state() == v3d::ui::component::Button::STATE_NORMAL));
 }
@@ -366,7 +380,7 @@ BOOST_AUTO_TEST_CASE(a_disabled_strip_disables_its_buttons) {
     bar->enabled(false);
     BOOST_TEST(!v3d::ui::usable(*bar->button(1)));
 
-    bar->press(Fixture::centre(*bar->button(1)));
+    fixture.press(bar, Fixture::centre(*bar->button(1)));
     BOOST_TEST(fixture.sent.empty());
 }
 
@@ -383,7 +397,7 @@ BOOST_AUTO_TEST_CASE(a_hidden_button_takes_no_room_and_no_press) {
 
     BOOST_TEST(bar->button(1)->position().x == 0.0F);
 
-    BOOST_TEST(bar->press(glm::vec2(5.0F, 5.0F)));
+    BOOST_TEST(fixture.press(bar, glm::vec2(5.0F, 5.0F)));
     BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1U);
     BOOST_TEST(fixture.sent.front() == "test::translate");
 }

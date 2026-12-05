@@ -1,24 +1,29 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Index.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Primitives.h>
-#include <api/curve/Curve.h>
+#include <api/curve/Bezier.h>
 #include <api/curve/Curves.h>
 #include <api/render/realtime/canvas/Line.h>
+#include <vertical3d/src/scene/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/view/Glyphs.h>
+#include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/src/view/WireframeVisitor.h>
 
 #include <cmath>
@@ -40,7 +45,7 @@ boost::shared_ptr<v3d::editor::scene::item::Mesh> quad() {
     points.push_back(glm::vec3(1.0F, 0.0F, 0.0F));
     points.push_back(glm::vec3(1.0F, 1.0F, 0.0F));
     points.push_back(glm::vec3(0.0F, 1.0F, 0.0F));
-    mesh->geometry()->addFace(points, glm::vec3(0.0F, 0.0F, 1.0F));
+    mesh->geometry()->restore(v3d::brep::build(v3d::brep::Polygons::of({ points }), v3d::brep::BuildOptions{}).value().mesh->snapshot());
     return mesh;
 }
 
@@ -117,7 +122,7 @@ BOOST_AUTO_TEST_CASE(wireframe_selection_colour_test) {
     mesh->selected(false);
     v3d::editor::scene::item::Components picked;
     picked.select(mesh->id(), v3d::editor::scene::item::Component::Edge, 0, true);
-    v3d::editor::view::WireframeVisitor selecting(&canvas, v3d::editor::view::WireframeVisitor::Shown{}, &picked);
+    v3d::editor::view::WireframeVisitor selecting(&canvas, v3d::editor::view::ViewPort::Visible{}, &picked);
     selecting.visit(mesh, at(mesh));
 
     // one edge selected out of four, and the other three keep the unselected colour
@@ -137,7 +142,7 @@ BOOST_AUTO_TEST_CASE(wireframe_selection_colour_test) {
 BOOST_AUTO_TEST_CASE(wireframe_selected_face_is_outlined_test) {
     v3d::render::realtime::canvas::Line canvas;
     v3d::editor::scene::item::Components picked;
-    v3d::editor::view::WireframeVisitor wireframe(&canvas, v3d::editor::view::WireframeVisitor::Shown{}, &picked);
+    v3d::editor::view::WireframeVisitor wireframe(&canvas, v3d::editor::view::ViewPort::Visible{}, &picked);
 
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
     wireframe.visit(cube, at(cube));
@@ -215,7 +220,7 @@ BOOST_AUTO_TEST_CASE(wireframe_shown_kinds_test) {
     scene.add(boost::make_shared<v3d::editor::scene::item::Light>());
 
     // a quad of four segments, a camera of eleven, a point light of three
-    const auto drawn = [&scene](const v3d::editor::view::WireframeVisitor::Shown& shown) {
+    const auto drawn = [&scene](const v3d::editor::view::ViewPort::Visible& shown) {
         v3d::render::realtime::canvas::Line canvas;
         v3d::editor::view::WireframeVisitor wireframe(&canvas, shown);
         scene.accept(&wireframe);
@@ -295,7 +300,7 @@ BOOST_AUTO_TEST_CASE(wireframe_curve_controls_test) {
     bezier.points.push_back({ .position = { 0.0F, 0.0F, 0.0F } });
     bezier.points.push_back({ .position = { 1.0F, 0.0F, 0.0F } });
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
     const boost::shared_ptr<v3d::editor::scene::item::Curve> curve = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     const std::size_t line = std::size_t{ 2 } * v3d::curve::Curves::DEFAULT_RESOLUTION;
     // a box is drawn in twelve lines

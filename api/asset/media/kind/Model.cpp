@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Model.h"
 
@@ -18,10 +18,11 @@ namespace v3d::asset::media::kind {
 /**
  **/
 Model::Model(const std::string& name, const boost::shared_ptr<v3d::model::Model>& model,
-    const std::vector<boost::shared_ptr<v3d::image::Image>>& baseColours) :
+    const std::vector<boost::shared_ptr<v3d::image::Image>>& baseColours, const std::vector<std::string>& notes) :
     Asset(name),
     model_(model),
-    baseColours_(baseColours) {
+    baseColours_(baseColours),
+    notes_(notes) {
 }
 
 /**
@@ -37,6 +38,12 @@ boost::shared_ptr<v3d::image::Image> Model::baseColourImage(std::size_t material
         return boost::shared_ptr<v3d::image::Image>();
     }
     return baseColours_[material];
+}
+
+/**
+ **/
+const std::vector<std::string>& Model::notes() const {
+    return notes_;
 }
 
 };  // namespace v3d::asset::media::kind

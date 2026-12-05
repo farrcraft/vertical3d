@@ -1,4 +1,4 @@
-v3d_add_api_library(audio "AudioClip.h" "AudioClip.cpp" "Player.h" "Player.cpp" "Play.h" "Play.cpp"
+v3d_add_api_library(audio "AudioClip.h" "AudioClip.cpp" "Player.h" "Player.cpp" "Play.h" "Play.cpp" "Stereo.h" "Stereo.cpp"
 	"Listener.h" "Listener.cpp"
 	"Loaders.h" "Loaders.cpp" "kind/Sound.h" "kind/Sound.cpp" "loader/Wav.h" "loader/Wav.cpp"
 	"Events.h" "Events.cpp" "NullEvents.h" "NullEvents.cpp")
@@ -46,6 +46,9 @@ target_link_libraries(v3dlib_audio PRIVATE SDL3_mixer::SDL3_mixer)
 # v3dlib_asset: the wav loader and the sound it builds are an asset::Loader and an
 # asset::Asset. This library depends on the asset core, and not the other way round.
 target_link_libraries(v3dlib_audio PUBLIC v3dlib_event v3dlib_asset Boost::json)
+
+# a clip, a bank, a device or a sound config that does not load returns a v3d::type::Failure.
+target_link_libraries(v3dlib_audio PUBLIC v3dlib_type)
 
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")

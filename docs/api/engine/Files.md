@@ -37,7 +37,9 @@ test. Use it like this:
 ```cpp
 double volume = settings()->number("volume", 0.8);     // the fallback if unset
 settings()->set("volume", 0.5);
-settings()->save();                                     // save on every change
+if (const auto saved = settings()->save(); !saved) {    // save on every change
+    logger()->get()->warn("{}", saved.error().describe());
+}
 ```
 
 - The typed reads are `text()`, `number()`, `integer()` and `flag()`. Each returns the fallback
@@ -49,11 +51,16 @@ settings()->save();                                     // save on every change
   [Input.md](Input.md#bindings) has the rules.
 - **Call `save()` when a setting changes, not when the app exits.** No exit path is guaranteed
   to run, and a crash should not lose a change.
+- **`load()` returns a `std::expected<bool, type::Failure>`**: whether a document was read, or
+  why the one there could not be, naming it. A missing document is not a failure. The engine
+  logs a failure, and the app runs on defaults.
 - The document is versioned (`Settings::VERSION`). An older document is upgraded as it is read.
   A document with no version, or a version that is not a whole number, is refused and the app
   runs on defaults.
-- A document from a newer build is read-only: `writable()` is false and `save()` does nothing.
-  A player who runs an older build therefore keeps the settings the newer one wrote.
+- A document from a newer build is read-only: `writable()` is false, and `save()` fails without
+  writing. A player who runs an older build therefore keeps the settings the newer one wrote.
+- **`save()` returns a `std::expected<void, type::Failure>`.** Its failure says the platform
+  gave no place for a user's files, a newer build wrote the document, or the write failed.
 - Saving is atomic. See [Writing files](#writing-files).
 
 The meaning of every other key is the app's. `Settings` stores keys and values, and applying
@@ -86,6 +93,6 @@ Background: [ADR-0089](../../adr/engine/0089-paths-narrow-strings-are-utf-8-unde
 [Assets.md](../Assets.md#writing-documents). In short:
 
 - **Every write is atomic.** The new contents go to a temporary file beside the target, which is
-  then renamed over it. A failed write leaves the previous file intact.
+  then renamed over it. A failed write leaves the previous file intact, and returns why.
 - **A versioned JSON document is read forward one version at a time** with
   `asset::readForward()`. See [Assets.md](../Assets.md#reading-old-documents-forward).

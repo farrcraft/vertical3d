@@ -1,45 +1,48 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "SelectMask.h"
 
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 
+#include <algorithm>
+#include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace v3d::editor::selection {
 
+namespace {
+
+constexpr NamedMask NAMED[] = {
+    { .mask = SelectMask::Object, .name = "object" }, { .mask = SelectMask::Mesh, .name = "mesh" },
+    { .mask = SelectMask::Curve, .name = "curve" }, { .mask = SelectMask::Camera, .name = "camera" },
+    { .mask = SelectMask::Light, .name = "light" }, { .mask = SelectMask::Vertex, .name = "vertex" },
+    { .mask = SelectMask::Edge, .name = "edge" }, { .mask = SelectMask::Face, .name = "face" },
+    { .mask = SelectMask::Handle, .name = "handle" },
+};
+
+};  // namespace
+
+/**
+ **/
+std::span<const NamedMask> selectMasks() {
+    return NAMED;
+}
+
 /**
  **/
 bool selectMask(const std::string& name, SelectMask* mask) {
-    SelectMask found;
-    if (name == "object") {
-        found = SelectMask::Object;
-    } else if (name == "vertex") {
-        found = SelectMask::Vertex;
-    } else if (name == "edge") {
-        found = SelectMask::Edge;
-    } else if (name == "face") {
-        found = SelectMask::Face;
-    } else if (name == "mesh") {
-        found = SelectMask::Mesh;
-    } else if (name == "light") {
-        found = SelectMask::Light;
-    } else if (name == "camera") {
-        found = SelectMask::Camera;
-    } else if (name == "curve") {
-        found = SelectMask::Curve;
-    } else if (name == "handle") {
-        found = SelectMask::Handle;
-    } else {
+    const NamedMask* found = std::ranges::find_if(NAMED, [&name](const NamedMask& each) { return name == each.name; });
+    if (found == std::end(NAMED)) {
         return false;
     }
     if (mask != nullptr) {
-        *mask = found;
+        *mask = found->mask;
     }
     return true;
 }
@@ -47,25 +50,10 @@ bool selectMask(const std::string& name, SelectMask* mask) {
 /**
  **/
 const char* selectMaskName(SelectMask mask) {
-    switch (mask) {
-    case SelectMask::Vertex:
-        return "vertex";
-    case SelectMask::Edge:
-        return "edge";
-    case SelectMask::Face:
-        return "face";
-    case SelectMask::Mesh:
-        return "mesh";
-    case SelectMask::Light:
-        return "light";
-    case SelectMask::Camera:
-        return "camera";
-    case SelectMask::Curve:
-        return "curve";
-    case SelectMask::Handle:
-        return "handle";
-    case SelectMask::Object:
-        break;
+    for (const NamedMask& each : NAMED) {
+        if (each.mask == mask) {
+            return each.name;
+        }
     }
     return "object";
 }

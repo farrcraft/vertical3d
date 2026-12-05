@@ -1,19 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Select.h"
 
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
-#include <api/curve/Curves.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/scene/item/Components.h>
-#include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/item/Parts.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -22,7 +17,6 @@
 
 #include <cmath>
 #include <optional>
-#include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -31,59 +25,16 @@ namespace v3d::editor::tool {
 
 /**
  **/
-bool Select::holds(const v3d::brep::BRep& mesh, scene::item::Component kind, v3d::brep::Index index) {
-    switch (kind) {
-        case scene::item::Component::Vertex:
-            return index < mesh.vertexCount();
-        case scene::item::Component::Edge:
-            return index < mesh.edgeCount();
-        case scene::item::Component::Face:
-            return index < mesh.faceCount();
-        case scene::item::Component::Handle:
-            break;
-    }
-    return false;
-}
-
-/**
- **/
-bool Select::holds(const v3d::curve::Curves& curves, scene::item::Component kind, v3d::brep::Index index) {
-    switch (kind) {
-        case scene::item::Component::Vertex:
-            return scene::item::pointAt(curves, index).has_value();
-        case scene::item::Component::Handle:
-            return scene::item::handleAt(curves, index).has_value();
-        case scene::item::Component::Edge:
-        case scene::item::Component::Face:
-            break;
-    }
-    return false;
-}
-
-/**
- **/
-bool Select::holds(const boost::shared_ptr<scene::item::Item>& item, scene::item::Component kind, v3d::brep::Index index) {
-    if (const boost::shared_ptr<scene::item::Mesh> mesh = as<scene::item::Mesh>(item)) {
-        return holds(*mesh->geometry(), kind, index);
-    }
-    if (const boost::shared_ptr<scene::item::Curve> curve = as<scene::item::Curve>(item)) {
-        return holds(*curve->geometry(), kind, index);
-    }
-    return false;
-}
-
-/**
- **/
 bool Select::componentSelected(const scene::item::Components& components, const boost::shared_ptr<scene::item::Item>& item, const Picker::Hit& hit) {
     const std::optional<scene::item::Component> kind = componentOf(hit.kind);
-    return kind && holds(item, *kind, hit.component) && components.selected(item->id(), *kind, hit.component);
+    return kind && scene::item::holds(*item, *kind, hit.component) && components.selected(item->id(), *kind, hit.component);
 }
 
 /**
  **/
 void Select::markComponent(scene::item::Components* components, const boost::shared_ptr<scene::item::Item>& item, const Picker::Hit& hit, bool wanted) {
     const std::optional<scene::item::Component> kind = componentOf(hit.kind);
-    if (kind && holds(item, *kind, hit.component)) {
+    if (kind && scene::item::holds(*item, *kind, hit.component)) {
         components->select(item->id(), *kind, hit.component, wanted);
     }
 }
@@ -98,20 +49,6 @@ Select::Select(const boost::shared_ptr<scene::Scene>& scene, const boost::shared
     cursor_(0.0F, 0.0F),
     held_(false),
     anchor_(0.0F, 0.0F) {
-}
-
-/**
- **/
-void Select::activate(const std::string& name) {
-    selection::SelectMask wanted = mask_;
-    if (selectMask(name, &wanted)) {
-        mask(wanted);
-    }
-}
-
-/**
- **/
-void Select::deactivate(const std::string& /* name */) {
 }
 
 /**

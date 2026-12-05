@@ -1,28 +1,25 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Jpeg.h"
 
 #include <api/image/Image.h>
 #include <api/image/Reader.h>
 #include <api/image/format/JpegError.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <csetjmp>
 #include <cstddef>
+#include <string>
 
 namespace v3d::image::reader {
 /**
  **/
-Jpeg::Jpeg(const boost::shared_ptr<v3d::log::Logger>& logger) : Reader(logger) {
-}
-
-boost::shared_ptr<Image> Jpeg::read(const unsigned char* encoded, std::size_t size) {
-    boost::shared_ptr<Image> empty_ptr;
+Decoded Jpeg::read(const unsigned char* encoded, std::size_t size) {
     if (encoded == nullptr || size == 0) {
-        return empty_ptr;
+        return v3d::type::fail("there are no bytes to decode");
     }
 
     struct jpeg_decompress_struct cinfo;
@@ -47,7 +44,7 @@ boost::shared_ptr<Image> Jpeg::read(const unsigned char* encoded, std::size_t si
             * The input is the caller's buffer, so there is no file to close.
             */
         jpeg_destroy_decompress(&cinfo);
-        return empty_ptr;
+        return v3d::type::fail(jerr.message[0] == 0 ? std::string("the jpeg does not decode") : std::string(jerr.message));
     }
 #ifdef _MSC_VER
 #pragma warning(pop)

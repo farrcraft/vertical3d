@@ -1,12 +1,12 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Component.h"
 
 #include <api/type/geometry/Bound2D.h>
-#include <api/ui/Transition.h>
+#include <api/ui/Motion.h>
 #include <api/ui/component/Type.h>
 
 #include "Layout.h"
@@ -184,6 +184,15 @@ component::Type Component::type() const {
 bool usable(const Component& component) noexcept {
     for (const Component* each = &component; each != nullptr; each = each->parent()) {
         if (!each->enabled()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool accepts(const Component& component) noexcept {
+    for (const Component* each = &component; each != nullptr; each = each->parent()) {
+        if (!each->visible() || !each->enabled()) {
             return false;
         }
     }

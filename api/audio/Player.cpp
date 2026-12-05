@@ -1,23 +1,28 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
-**/
+ */
 
 #include "Player.h"
 
 #include <api/asset/Json.h>
 #include <api/asset/Manager.h>
+#include <api/audio/Loaders.h>
 #include <api/audio/kind/Sound.h>
 #include <api/event/kind/Sound.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "AudioClip.h"
 #include "Events.h"
 #include "Listener.h"
 #include "Play.h"
+#include "Stereo.h"
 
 #include <SDL3_mixer/SDL_mixer.h>
 
+#include <cstddef>
+#include <expected>
 #include <map>
 #include <optional>
 #include <string>
@@ -38,6 +43,17 @@ Player::Player(const boost::shared_ptr<v3d::log::Logger> & logger, const boost::
 
 Player::~Player() {
     shutdown();
+}
+
+std::expected<void, v3d::type::Failure> Player::open(v3d::asset::Manager& assets, const boost::json::object* document) {
+    registerLoaders(assets, logger_);
+    if (std::expected<void, v3d::type::Failure> opened = initialize(); !opened) {
+        return opened;
+    }
+    if (document == nullptr) {
+        return {};
+    }
+    return load(*document, assets);
 }
 
 void Player::shutdown() {
@@ -63,29 +79,33 @@ void Player::shutdown() {
     }
 }
 
-bool Player::initialize() {
+std::expected<void, v3d::type::Failure> Player::initialize() {
     // the mixer opens a device from SDL's audio subsystem. The game engine initializes only
     // video, so this starts audio. The subsystem is reference counted, and this call pairs
     // with the SDL_QuitSubSystem in shutdown().
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        logger_->get()->error("could not initialize SDL audio: {}", SDL_GetError());
-        return false;
+        return v3d::type::fail(std::string("SDL's audio did not start: ") + SDL_GetError());
     }
     if (!MIX_Init()) {
-        logger_->get()->error("could not initialize the mixer: {}", SDL_GetError());
+        std::string reason = std::string("the mixer did not start: ") + SDL_GetError();
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        return false;
+        return v3d::type::fail(std::move(reason));
     }
     // the default playback device, in whatever format it prefers
     mixer_ = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
+    std::string unopened;
     if (mixer_ == nullptr) {
-        logger_->get()->error("could not open an audio device: {}", SDL_GetError());
+        unopened = std::string("no audio device opened: ") + SDL_GetError();
         MIX_Quit();
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
 
+    // connected without a device too, so a sound event is still taken and plays nothing
     sound_ = dispatcher_->sink<v3d::event::kind::Sound>().connect<&Player::soundEvent>(*this);
-    return mixer_ != nullptr;
+    if (mixer_ == nullptr) {
+        return v3d::type::fail(std::move(unopened));
+    }
+    return {};
 }
 
 void Player::soundEvent(const v3d::event::kind::Sound& sound) {
@@ -97,49 +117,58 @@ void Player::soundEvent(const v3d::event::kind::Sound& sound) {
     }
 }
 
-bool Player::load(const boost::json::object& doc, const Resolve& resolve) {
+std::expected<void, v3d::type::Failure> Player::load(const boost::json::object& doc, const Resolve& resolve) {
     // every lookup is guarded, because boost::json::object::at throws for a key it does
-    // not hold and a rejected config has to reach the caller as a false return
+    // not hold and a rejected config has to reach the caller as a failure
     if (!doc.contains("sounds") || !doc.at("sounds").is_array()) {
-        logger_->get()->error("Missing sounds in audio config");
-        return false;
+        return v3d::type::fail("the sound config has no \"sounds\" array");
     }
     auto const items = doc.at("sounds").as_array();
-    const auto* it = items.begin();
-    bool loaded = true;
-    for (; it != items.end(); ++it) {
-        if (!it->is_object()) {
-            logger_->get()->error("Unrecognized sound config");
-            return false;
+    std::vector<std::string> unloaded;
+    for (std::size_t index = 0; index < items.size(); ++index) {
+        const std::string entry = "sound " + std::to_string(index + 1) + " of the sound config";
+        if (!items[index].is_object()) {
+            return v3d::type::fail(entry + " is not an object");
         }
-        auto const sound = it->as_object();
+        auto const sound = items[index].as_object();
         if (!sound.contains("clip_id") || !sound.contains("file")) {
-            logger_->get()->error("Sound config names no clip_id or no file");
-            return false;
+            return v3d::type::fail(entry + " names no clip_id or no file");
         }
         const std::optional<std::string> clip = v3d::asset::readString(sound, "clip_id");
         const std::optional<std::string> file = v3d::asset::readString(sound, "file");
         if (!clip || !file) {
-            logger_->get()->error("Sound config gives a clip_id or a file that is not a string");
-            return false;
+            return v3d::type::fail(entry + " gives a clip_id or a file that is not a string");
         }
-        const std::string& clipId = *clip;
-        const std::string& fileName = *file;
         // a clip that will not load does not stop the rest of the document from loading.
         // One missing wav does not leave the app without any of its sounds
-        if (!resolve || !addClip(resolve(fileName), clipId)) {
-            logger_->get()->error("unable to load audio clip [{}] from [{}]", clipId, fileName);
-            loaded = false;
+        if (!resolve) {
+            unloaded.push_back("the clip " + *clip + " is not loaded, because nothing resolves its file " + *file);
+            continue;
+        }
+        const std::expected<boost::shared_ptr<AudioClip>, v3d::type::Failure> resolved = resolve(*file);
+        if (!resolved) {
+            unloaded.push_back("the clip " + *clip + " is not loaded: " + resolved.error().describe());
+        } else if (!addClip(*resolved, *clip)) {
+            unloaded.push_back("the clip " + *clip + " is not loaded, because " + *file + " gave it no audio");
         }
     }
-
-    return loaded;
+    if (unloaded.empty()) {
+        return {};
+    }
+    std::string reason = unloaded.front();
+    for (std::size_t line = 1; line < unloaded.size(); ++line) {
+        reason += "\n" + unloaded[line];
+    }
+    return v3d::type::fail(std::move(reason));
 }
 
-bool Player::load(const boost::json::object& config, v3d::asset::Manager& assets) {
-    return load(config, [&assets](const std::string& source) -> boost::shared_ptr<AudioClip> {
-        const boost::shared_ptr<kind::Sound> sound = assets.load<kind::Sound>(source);
-        return sound ? sound->clip() : boost::shared_ptr<AudioClip>();
+std::expected<void, v3d::type::Failure> Player::load(const boost::json::object& config, v3d::asset::Manager& assets) {
+    return load(config, [&assets](const std::string& source) -> std::expected<boost::shared_ptr<AudioClip>, v3d::type::Failure> {
+        std::expected<boost::shared_ptr<kind::Sound>, v3d::type::Failure> sound = assets.load<kind::Sound>(source);
+        if (!sound) {
+            return std::unexpected(std::move(sound.error()));
+        }
+        return (*sound)->clip();
     });
 }
 

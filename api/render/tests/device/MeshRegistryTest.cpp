@@ -1,9 +1,8 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
-#include <api/asset/Asset.h>
 #include <api/asset/Manager.h>
 #include <api/asset/Loader.h>
 #include <api/asset/Worker.h>
@@ -26,6 +25,7 @@
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/model/Model.h>
+#include <api/type/Failure.h>
 #include <spdlog/sinks/ringbuffer_sink.h>
 
 #include <algorithm>
@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -87,7 +88,7 @@ class CountingPng final : public v3d::asset::Loader {
         png_(logger) {
     }
 
-    boost::shared_ptr<v3d::asset::Asset> load(std::string_view name) override {
+    v3d::asset::Loaded load(std::string_view name) override {
         loads_++;
         return png_.load(name);
     }
@@ -110,7 +111,7 @@ class Partless final : public v3d::asset::Loader {
         Loader(typeid(v3d::asset::media::kind::Model), logger) {
     }
 
-    boost::shared_ptr<v3d::asset::Asset> load(std::string_view name) override {
+    v3d::asset::Loaded load(std::string_view name) override {
         const boost::shared_ptr<v3d::model::Model> model = boost::make_shared<v3d::model::Model>();
         model->vertices().resize(3);
         model->indices() = { 0, 1, 2 };
@@ -206,8 +207,8 @@ BOOST_AUTO_TEST_CASE(a_path_loaded_twice_is_one_upload) {
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
 
-    const MeshHandle first = meshes->load("three_primitives.glb");
-    const MeshHandle second = meshes->load("three_primitives.glb");
+    const MeshHandle first = meshes->load("three_primitives.glb").value().handle;
+    const MeshHandle second = meshes->load("three_primitives.glb").value().handle;
 
     BOOST_CHECK(first == second);
     BOOST_CHECK_EQUAL(meshes->count(), 1U);
@@ -221,13 +222,46 @@ BOOST_AUTO_TEST_CASE(a_path_loaded_twice_is_one_upload) {
 }
 
 /**
+ * An albedo drawn white is named in the notes load() returns, with why. A model loaded before
+ * is not read again, and has no notes.
+ **/
+BOOST_AUTO_TEST_CASE(an_albedo_drawn_white_is_in_the_notes) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
+
+    const std::expected<MeshRegistry::Loaded, v3d::type::Failure> first = meshes->load("three_primitives.glb");
+    BOOST_REQUIRE(first);
+    BOOST_REQUIRE_EQUAL(first->notes.size(), 1U);
+    BOOST_CHECK(first->notes[0].starts_with("The albedo albedo.png is drawn white: "));
+
+    const std::expected<MeshRegistry::Loaded, v3d::type::Failure> again = meshes->load("three_primitives.glb");
+    BOOST_REQUIRE(again);
+    BOOST_CHECK(again->notes.empty());
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * A path that is not a model is refused with why, and nothing is registered under it.
+ **/
+BOOST_AUTO_TEST_CASE(a_path_that_is_not_a_model_is_refused) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
+
+    const std::expected<MeshRegistry::Loaded, v3d::type::Failure> loaded = meshes->load("no_such_model.glb");
+    BOOST_REQUIRE(!loaded);
+    BOOST_CHECK(loaded.error().reason.starts_with("Unable to load a model from no_such_model.glb: "));
+    BOOST_CHECK_EQUAL(meshes->count(), 0U);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
  * An image a .glb carries in its own buffer is uploaded as the entry's albedo.
  **/
 BOOST_AUTO_TEST_CASE(an_embedded_albedo_is_uploaded) {
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
 
-    const MeshRegistry::Entry* entry = meshes->resolve(meshes->load("embedded_texture.glb"));
+    const MeshRegistry::Entry* entry = meshes->resolve(meshes->load("embedded_texture.glb").value().handle);
     BOOST_REQUIRE(entry != nullptr);
     BOOST_REQUIRE_EQUAL(entry->parts.size(), 1U);
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = headless.context->textures();
@@ -280,7 +314,7 @@ BOOST_AUTO_TEST_CASE(two_models_naming_one_image_share_its_texture) {
 BOOST_AUTO_TEST_CASE(a_context_that_draws_nothing_still_loads_textures) {
     v3d::test::Headless headless(VK_FORMAT_UNDEFINED, width, height);
     const unsigned char pixel[4] = {0x10, 0x20, 0x30, 0xFF};
-    const v3d::render::realtime::resource::TextureHandle texture = headless.context->textures()->texture(pixel, 1, 1, 4);
+    const v3d::render::realtime::resource::TextureHandle texture = headless.context->textures()->texture(pixel, 1, 1, 4).value();
     BOOST_CHECK(headless.context->resources()->texture(texture) != nullptr);
     BOOST_CHECK(headless.context->textures()->slot(texture) != headless.context->textures()->slot(headless.context->textures()->white()));
 
@@ -300,7 +334,7 @@ BOOST_AUTO_TEST_CASE(a_file_in_parts_is_an_entry_in_parts) {
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
 
-    const MeshRegistry::Entry* entry = meshes->resolve(meshes->load("two_surfaces.glb"));
+    const MeshRegistry::Entry* entry = meshes->resolve(meshes->load("two_surfaces.glb").value().handle);
     BOOST_REQUIRE(entry != nullptr);
     BOOST_REQUIRE_EQUAL(entry->parts.size(), 2U);
     BOOST_CHECK_EQUAL(entry->parts[0].firstIndex, 0U);
@@ -365,13 +399,13 @@ BOOST_AUTO_TEST_CASE(a_decoded_model_is_uploaded_once) {
     v3d::asset::media::registerLoaders(*assets, headless.logger);
     MeshRegistry meshes(headless.logger, headless.context, assets);
 
-    const v3d::render::realtime::resource::DecodedModel decoded = v3d::render::realtime::resource::decodeModel(*assets, "embedded_texture.glb");
+    const v3d::render::realtime::resource::DecodedModel decoded = v3d::render::realtime::resource::decodeModel(*assets, "embedded_texture.glb").value();
     const MeshHandle first = meshes.add(decoded);
     const MeshHandle second = meshes.add(decoded);
 
     BOOST_CHECK(first == second);
     BOOST_CHECK_EQUAL(meshes.count(), 1U);
-    BOOST_CHECK(meshes.load("embedded_texture.glb") == first);
+    BOOST_CHECK(meshes.load("embedded_texture.glb").value().handle == first);
     const MeshRegistry::Entry* entry = meshes.resolve(first);
     BOOST_REQUIRE(entry != nullptr);
     BOOST_REQUIRE(!entry->parts.empty());
@@ -626,8 +660,8 @@ BOOST_AUTO_TEST_CASE(a_textured_mesh_released_after_its_items_are_queued_draws_i
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/mesh_released_after_queueing.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/mesh_released_after_queueing.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/mesh_released_after_queueing.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     const unsigned char* pixels = picture->data();
     for (uint32_t texel = 0; texel < width * height; texel++) {
@@ -667,7 +701,7 @@ BOOST_AUTO_TEST_CASE(a_requested_mesh_resolves_once_polled) {
     BOOST_CHECK(!meshes->pending(handle));
     BOOST_CHECK_EQUAL(meshes->count(), 1U);
     BOOST_CHECK_EQUAL(meshes->pending(), 0U);
-    BOOST_CHECK(meshes->load("embedded_texture.glb") == handle);
+    BOOST_CHECK(meshes->load("embedded_texture.glb").value().handle == handle);
     BOOST_CHECK(headless.silent());
 }
 
@@ -681,7 +715,7 @@ BOOST_AUTO_TEST_CASE(loading_a_requested_path_completes_it_at_once) {
     const boost::shared_ptr<MeshRegistry> meshes = requesting(&headless, &worker);
 
     const MeshHandle requested = meshes->request("three_primitives.glb");
-    const MeshHandle loaded = meshes->load("three_primitives.glb");
+    const MeshHandle loaded = meshes->load("three_primitives.glb").value().handle;
 
     BOOST_CHECK(loaded == requested);
     BOOST_CHECK(meshes->resolve(loaded) != nullptr);

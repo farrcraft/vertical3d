@@ -34,18 +34,22 @@ Every relative name an app loads resolves under the roots, not against the worki
 
 ```cpp
 auto doc = assets()->load<v3d::asset::kind::Json>("level.json");
+if (!doc) {
+    logger()->get()->error("the level is not loaded: {}", doc.error().reason);
+}
 auto png = assets()->load<v3d::asset::media::kind::Image>("units.png");
 auto model = assets()->load<v3d::asset::media::kind::Model>("knight.glb");
 ```
 
 - `load<T>(name)` picks the loader from the file's extension, which is matched in lower case,
-  and returns the asset as `T`. A file whose extension no loader reads, or that has none, is
-  loaded by the loader registered for `T`.
-- `load(name)` returns the asset as an `asset::Asset`, and needs an extension a loader reads.
+  and returns `std::expected<boost::shared_ptr<T>, v3d::type::Failure>`. A file whose extension
+  no loader reads, or that has none, is loaded by the loader registered for `T`.
+- `load(name)` returns `asset::Loaded`, the asset as an `asset::Asset` or the failure, and needs
+  an extension a loader reads.
 - `path(name)` returns the full path a name resolves to, for code that opens the file itself.
-- **Every failure gives a null pointer and a line in the log.** A missing file, a file that does
+- **Every failure returns its reason, and nothing is logged.** A missing file, a file that does
   not decode, an extension nothing is registered for, and a file of a different kind than `T`
-  all fail the same way. Check the one pointer.
+  all fail the same way, and the reason says which. An asset returned is never null.
 - The manager does not cache. Each call reads the file again, so keep what you load.
 - **One manager can load on several threads at once.** Its loaders are only read after they are
   registered, and each load decodes with its own state. Register every loader before the first
@@ -105,12 +109,16 @@ for the class of asset it produces, its kind, and a list of extensions.
 | | `.gltf`, `.glb` | `asset::media::kind::Model` |
 | `audio::registerLoaders()` (`v3d::audio`) | `.wav` | `audio::kind::Sound` |
 
-- **The game engine registers the media loaders on the manager it builds.** It does not register
-  the audio loader; an app that plays sound calls `audio::registerLoaders()` itself. See
+- **An app registers the loaders for each kind it reads,** in its `start()`, on the manager the
+  engine builds. Neither the engine nor the shell registers one for it, so an app links only
+  the decoders it uses. An app that reads pictures or models calls
+  `asset::media::registerLoaders()` and links `v3d::asset_media`. An app that plays sound
+  opens an `audio::Player`, which registers the audio loader. See
   [engine/Audio.md](engine/Audio.md#audio).
-- **A manager you build yourself**, in a test or a tool, has only the JSON and text loaders.
-  Call `registerLoaders()` for the others. Forgetting is a failed load at run time, not a link
-  error.
+- **A manager you build yourself**, in a test or a tool, has only the JSON and text loaders in
+  the same way.
+- **Forgetting a loader is a failed load at run time, not a link error.** The failure names the
+  extension no loader is registered for.
 - **A typeface is not an asset.** The size a face is rasterized at belongs to the caller, so
   `ui::paint::TextRenderer` opens the face itself at the path `Manager::path()` gives.
 
@@ -127,7 +135,8 @@ manager.registerLoader(boost::make_shared<MyLoader>(logger), {".lvl"});
   loader.
 - **A second loader of one kind** keeps the extensions it was registered with, and takes over the
   files whose extension no loader reads. The first keeps its own extensions.
-- **`load()` returns null and logs on failure. It never throws.**
+- **`load()` returns `asset::Loaded`: the asset, never null, or a `v3d::type::Failure` whose
+  reason names the file. It never throws.** A loader may log what it does, but not a failure.
 - **A loader holds no state between calls.** One instance serves everything that loads through
   the manager, possibly on several threads at once, so a setting left on it by one caller would
   be seen by the next.
@@ -137,7 +146,8 @@ documents needs only the JSON loader, so it does not pull in libpng, libjpeg or 
 app that links `audio` pulls in SDL3_mixer.
 
 Background: [ADR-0079](../adr/engine/0079-assets-loaders-are-registered.md),
-[ADR-0118](../adr/engine/0118-assets-a-loader-is-keyed-by-the-kind-it-produces.md)
+[ADR-0118](../adr/engine/0118-assets-a-loader-is-keyed-by-the-kind-it-produces.md),
+[ADR-0263](../adr/engine/0263-assets-an-app-registers-the-loaders-it-uses.md)
 
 ## JSON documents
 
@@ -193,13 +203,15 @@ The write functions are in [api/asset/Writer.h](../../api/asset/Writer.h).
 | `serializeDocument(value)` | Returns the readable text without writing it, with no trailing newline. |
 
 **Every write is atomic.** The bytes go to a temporary file beside the target, which is then
-renamed over it. If anything fails before the rename, the old file is untouched, the
-temporary is removed, and the function returns false.
+renamed over it. If anything fails before the rename, the old file is untouched and the
+temporary is removed. Both functions return `std::expected<void, Failure>`, and the failure says
+which step failed: the temporary could not be opened or could not take every byte, or it could
+not replace the target, with the platform's reason.
 
 - The process needs permission to create files in the target's directory, not only to write the
   target.
-- On Windows, renaming over a file that another process holds open fails. The function returns
-  false; report it so the player can close whatever holds the file.
+- On Windows, renaming over a file that another process holds open fails. Report the failure so
+  the player can close whatever holds the file.
 - The write is not flushed to disk. It is safe against a crash, not against power loss: after a
   power cut the player finds either the old document or the new one, never half of one.
 - A temporary left by a process killed during a write is not cleaned up, but the next successful
@@ -210,8 +222,8 @@ temporary is removed, and the function returns false.
 objects of those stay on one line. Everything else is indented two spaces per level. A double
 that a float holds exactly prints as that float, so `0.1F` prints as `0.1` rather than
 `0.10000000149011612`. Any other double prints as a double, so `1e-50` and `123456789.123` keep
-their values. JSON has no form for infinity or NaN, so `writeDocument()` returns false for a
-document holding one and leaves the file untouched. Call `asset::serializeDocument()` by its full
+their values. JSON has no form for infinity or NaN, so `writeDocument()` refuses a document
+holding one and leaves the file untouched. Call `asset::serializeDocument()` by its full
 name. An unqualified `serialize()` on a `boost::json::value` finds `boost::json::serialize` by
 argument-dependent lookup, and that writes the whole document on one line.
 

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -33,5 +33,17 @@ inline constexpr float WIDGET_BASELINE = 0.7F;
  * is room for descenders.
  **/
 inline constexpr float LINE_BASELINE = 0.75F;
+
+/**
+ * The baseline of one line of text set in a box: a quarter of a line below the box's middle.
+ * In a box one line tall that is three quarters of the way down, and a font with ordinary
+ * descenders looks centred there. The immediate ui sets every line by it, and the text box
+ * sets its line by it.
+ *
+ * @param top the top of the box
+ * @param height the height of the box
+ * @param lineHeight the height of a line of the text set in it
+ **/
+float baseline(float top, float height, float lineHeight) noexcept;
 
 };  // namespace v3d::ui::paint

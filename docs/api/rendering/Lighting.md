@@ -15,10 +15,11 @@ auto context = renderer_->context();
 scene_ = boost::make_shared<lighting::LitScene>(*context, lighting::LitScene::Spec{.width = width, .height = height,
     .output = context->colourFormat(), .shadowTexels = 2048, .cascades = 3});
 
-void MyApp::tick(unsigned int delta) {
+std::expected<void, v3d::type::Failure> MyApp::render() {
     glm::ivec2 size;
-    if (!renderer_->beginFrame(&size)) {
-        return;
+    const std::expected<bool, v3d::type::Failure> begun = renderer_->beginFrame(&size);
+    if (!begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     const auto cascades = lighting::fitCascades(camera.projection() * camera.view(),
         lighting::splitView(near, 120.0F, 3, 0.75F), settings.light, {.texels = 2048});
@@ -32,14 +33,16 @@ void MyApp::tick(unsigned int delta) {
         .shadows = shadows, .alpha = alpha(), .poses = entity::poses(registry(), alpha(), *meshes_)});
     worldQuads_->submit(effects, lit);  // a World built against scene_->target()'s formats
     // anything else drawn into the colour pass goes after the grade, such as the ui
-    renderer_->renderFrame();
+    return renderer_->renderFrame();
 }
 ```
 
 - **`Shot::shadows` is what the shadows are drawn through.** `std::monostate` draws none. A
   `glm::mat4` from `lighting::shadowLight()` is one map, and every caster is drawn into it. A
   `lighting::Cascades` from `fitCascades()` draws a shadow pass for each cascade, and leaves out
-  a static caster that cannot reach it.
+  a static caster that cannot reach it. A shadow pass of a cascade the shot does not draw is
+  removed from the frame, so a frame drawn with fewer cascades than the last records no pass for
+  the rest.
 - **`draw()` builds the passes in an order that records correctly.** Each cascade's shadow pass
   draws into its layer of the map. The lit pass reads the map, and the pass the grade goes into
   reads the scene target, so the frame records shadow, lit, then the app's pass, whatever order
@@ -83,7 +86,7 @@ auto map = boost::make_shared<frame::RenderTarget>(*context,
     frame::RenderTarget::Spec{.width = mapSize, .height = mapSize, .colour = VK_FORMAT_UNDEFINED, .depth = true, .sampledDepth = true,
         .images = 1, .layers = cascades});  // a layer per cascade
 
-renderer::Lit lit(*context, {.colour = scene->format(), .depth = scene->depthFormat(), .shadow = map->depthFormat()});
+renderer::Lit lit(context->services(), {.colour = scene->format(), .depth = scene->depthFormat(), .shadow = map->depthFormat()});
 ```
 
 Pass `VK_FORMAT_UNDEFINED` as the last format for a scene with no shadows. A shadow map of one
@@ -94,7 +97,7 @@ hand mirrors the image, which reverses the winding of every face on screen. `Lit
 clockwise front face unless told otherwise, which is right for the default hand:
 
 ```cpp
-renderer::Lit lit(*context,
+renderer::Lit lit(context->services(),
     renderer::Lit::Spec{.colour = scene->format(), .depth = scene->depthFormat(), .shadow = map->depthFormat(),
         .front = VK_FRONT_FACE_COUNTER_CLOCKWISE});
 ```
@@ -192,14 +195,25 @@ Rules:
 
 ### Fitting the shadow map
 
-`lighting::fitShadow(registry, alsoCover, {.margin, .alpha})` returns a sphere around every shadow
-caster: the mean of their positions, and the farthest of them plus `margin`. The margin has to
-cover a caster's size and the length of its shadow. Things that cast nothing, such as the
-ground, stay out of the fit. `alsoCover` adds points that must be inside the map, such as where
-a character is walking to. `fitShadow` returns nothing when no entity casts. The radius is never
-below `lighting::minimumShadowRadius` (0.01), so one caster with no margin still gives a usable
-matrix. Each caster is read where it is drawn, `alpha` of the way from its previous step, as the
-lit pass draws it. Pass `engine::Engine::alpha()`; the default of one reads the current step.
+`lighting::fitShadow(registry, alsoCover, {.margin, .alpha, .meshes})` returns a sphere around
+every shadow caster.
+
+- **Pass the mesh registry as `meshes`.** Each caster is then the sphere around its model
+  (`MeshRegistry::Entry::bound`), moved by its transform and grown by its largest scale, as
+  `lighting::placed(bound, model)` gives it. Without a registry, or while a caster's mesh does
+  not resolve, a caster is its position alone.
+- The centre is the mean of the casters' centres. The radius reaches the far side of the
+  farthest caster, plus `margin`.
+- **The margin covers the length of a shadow.** Without a registry it has to cover each
+  caster's size as well. A skinned caster's sphere is its bind pose, so the margin also covers
+  how far a pose reaches past it.
+- Things that cast nothing, such as the ground, stay out of the fit. `alsoCover` adds points
+  that must be inside the map, such as where a character is walking to.
+- `fitShadow` returns nothing when no entity casts. The radius is never below
+  `lighting::minimumShadowRadius` (0.01), so one point with no margin still gives a usable
+  matrix.
+- Each caster is read where it is drawn, `alpha` of the way from its previous step, as the lit
+  pass draws it. Pass `engine::Engine::alpha()`; the default of one reads the current step.
 
 `lighting::fitShadowToView(viewProjection, distance, towards, texels)` fits the map to what the
 camera sees instead, for a world larger than one view. Call it every frame with the camera's
@@ -324,7 +338,7 @@ models and graded with them. `WindowRenderer::worldQuads()` is built for the win
 cannot draw into an sRGB scene target. Build a `World` against the target's formats:
 
 ```cpp
-renderer::World litQuads(*context, renderer::World::Spec{.colour = scene->format(), .depth = scene->depthFormat()});
+renderer::World litQuads(context->services(), renderer::World::Spec{.colour = scene->format(), .depth = scene->depthFormat()});
 // ... after meshes():
 litQuads.submit(worldCanvas, pass.get());
 ```
@@ -340,7 +354,7 @@ the constructor:
 ```cpp
 renderer::Lit::Shaders shaders = renderer::Lit::Shaders::embedded();
 shaders.cel = loadSpirv("shaders/my_cel.frag.spv");
-renderer::Lit lit(*context,
+renderer::Lit lit(context->services(),
     {.colour = scene->format(), .depth = scene->depthFormat(), .shadow = map->depthFormat(), .shaders = shaders});
 ```
 

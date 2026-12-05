@@ -1,16 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "World.h"
 
-#include "Quad.h"
-
-#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/renderer/internal/TextModes.h>
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/canvas/World.h>
@@ -18,6 +16,8 @@
 #include <api/render/realtime/vulkan/frame/StreamRing.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
+#include <api/render/realtime/vulkan/pipeline/Pipeline.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -51,24 +51,17 @@ const uint32_t encodedFragmentShader[] =
 #include "shaders/encoded_world.frag.inc"
 ;  // NOLINT(whitespace/semicolon)
 
-/**
- * How world.frag draws a batch, as its push constants name it.
- **/
-constexpr uint32_t PICTURE = 0;
-constexpr uint32_t CURVES = 1;
-constexpr uint32_t DISTANCE = 2;
-
 };  // namespace
 
 /**
  **/
-World::World(const DeviceContext& context, const Spec& spec) :
-    device_(context.device()),
-    cache_(context.pipelineCache()),
-    resources_(context.resources()),
-    ring_(context.ring()),
-    uniforms_(context.frameUniforms()),
-    textures_(context.textures()) {
+World::World(const Services& services, const Spec& spec) :
+    device_(services.device),
+    cache_(services.pipelineCache),
+    resources_(services.resources),
+    ring_(services.ring),
+    uniforms_(services.frameUniforms),
+    textures_(services.textures) {
     stream_ = boost::make_shared<vulkan::frame::StreamRing>(device_, ring_, vulkan::frame::StreamRing::Sizes{.vertexBytes = initialVertexBytes, .indexBytes = initialIndexBytes});
     createPipelines({.colour = spec.colour, .depth = spec.depth});
 }
@@ -84,18 +77,20 @@ World::~World() {
  **/
 void World::createPipelines(const vulkan::pipeline::Formats & formats) {
     const vulkan::pipeline::Formats flat{.colour = formats.colour};
-    pipeline_ = createPipeline("world", flat, Blend::Alpha);
-    depthPipeline_ = createPipeline("world-depth", formats, Blend::Alpha);
-    additivePipeline_ = createPipeline("world-additive", flat, Blend::Additive);
-    additiveDepthPipeline_ = createPipeline("world-additive-depth", formats, Blend::Additive);
+    const std::vector<Variant> variants{{.depth = false, .blend = Blend::Alpha}, {.depth = true, .blend = Blend::Alpha},
+        {.depth = false, .blend = Blend::Additive}, {.depth = true, .blend = Blend::Additive}};
+    pipelines_.emplace(resources_, variants, [this, &flat, &formats](const Variant& variant) {
+        const std::string name = std::string(variant.blend == Blend::Additive ? "world-additive" : "world") + (variant.depth ? "-depth" : "");
+        return createPipeline(name, variant.depth ? formats : flat, variant.blend);
+    });
 }
 
 /**
  **/
-resource::PipelineHandle World::createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend) {
+vulkan::pipeline::Pipeline World::createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend) {
     const VkFormat colour = formats.colour;
     const VkFormat depth = formats.depth;
-    const bool encoded = Quad::linearises(colour);
+    const bool encoded = vulkan::pipeline::encodesSrgb(colour);
     vulkan::pipeline::Builder builder(device_);
     builder.name(name)
         .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
@@ -131,7 +126,7 @@ resource::PipelineHandle World::createPipeline(const std::string& name, const vu
     if (depth != VK_FORMAT_UNDEFINED) {
         builder.depth(true, false).depthWriteDynamic(true).depthFormat(depth);
     }
-    return resources_->add(builder.build(cache_));
+    return builder.build(cache_);
 }
 
 /**
@@ -149,10 +144,7 @@ void World::submit(const canvas::World& canvas, frame::Pass* pass, uint16_t laye
 
     // dynamic rendering matches a pipeline to the pass's attachments, so which of the two
     // is drawn with follows from whether the pass has a depth buffer
-    resource::PipelineHandle handle = pass->depth() ? depthPipeline_ : pipeline_;
-    if (blend == Blend::Additive) {
-        handle = pass->depth() ? additiveDepthPipeline_ : additivePipeline_;
-    }
+    const resource::PipelineHandle handle = pipelines_ ? pipelines_->pick({.depth = pass->depth(), .blend = blend}) : resource::PipelineHandle();
 
     for (const canvas::World::Batch& batch : canvas.batches()) {
         if (batch.indices == 0) {
@@ -160,9 +152,9 @@ void World::submit(const canvas::World& canvas, frame::Pass* pass, uint16_t laye
         }
         // an unset texture is the untextured case, drawn against white
         // a run with bands draws curves, and the shader takes the curves from its texture
-        uint32_t mode = batch.bands.valid() ? CURVES : PICTURE;
+        uint32_t mode = batch.bands.valid() ? internal::CURVES : internal::PICTURE;
         if (batch.field) {
-            mode = DISTANCE;
+            mode = internal::DISTANCE;
         }
         const Push constants{.tint = tint, .texture = textures_->slot(batch.texture), .bands = batch.bands.valid() ? textures_->slot(batch.bands) : 0U,
             .mode = mode};

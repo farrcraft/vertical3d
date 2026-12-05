@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "ViewPort.h"
 
@@ -9,6 +9,7 @@
 #include <api/type/Checked.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 
@@ -157,6 +158,15 @@ bool ViewPort::shows(VisibleFilter filter) const noexcept {
 
 /**
  **/
+ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
+    // a curve's control points are shown while they can be picked
+    const bool controls = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle;
+    return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .controls = controls,
+        .handles = controls && shows(SHOW_HANDLE), .manipulator = shows(SHOW_HANDLE), .through = looking_ };
+}
+
+/**
+ **/
 const ViewPort::Display& ViewPort::display() const noexcept {
     return display_;
 }
@@ -190,14 +200,25 @@ void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Li
         grid_.draw(*camera_, canvas);
     }
 
-    // a curve's control points are shown while they can be picked
-    const bool controls = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle;
-    const WireframeVisitor::Shown shown{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA),
-        .lights = shows(SHOW_LIGHT), .controls = controls, .handles = controls && shows(SHOW_HANDLE), .through = looking_ };
-    if (shown.meshes || shown.cameras || shown.lights) {
-        WireframeVisitor wireframe(canvas, shown, &scene.components());
-        scene.accept(&wireframe, scene::Scene::Showing::Views);
+    WireframeVisitor wireframe(canvas, visible(mask), &scene.components());
+    scene.accept(&wireframe, scene::Scene::Showing::Views);
+}
+
+/**
+ **/
+bool ViewPort::Visible::item(const scene::item::Item& item) const noexcept {
+    switch (item.kind()) {
+    case scene::item::Item::Kind::Mesh:
+        return meshes;
+    case scene::item::Item::Kind::Camera:
+        return cameras && (through == 0 || item.documentId() != through);
+    case scene::item::Item::Kind::Light:
+        return lights;
+    case scene::item::Item::Kind::Group:
+    case scene::item::Item::Kind::Curve:
+        return true;
     }
+    return false;
 }
 
 };  // namespace v3d::editor::view

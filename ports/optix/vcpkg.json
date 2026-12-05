@@ -1,0 +1,8 @@
+{
+  "name": "optix",
+  "version": "9.1.0",
+  "description": "NVIDIA's OptiX headers, which moya's CUDA back end compiles its programs and its library against. OptiX itself is in NVIDIA's driver, and nothing is built",
+  "homepage": "https://github.com/NVIDIA/optix-dev",
+  "license": null,
+  "supports": "x64 & (windows | linux) & !uwp"
+}

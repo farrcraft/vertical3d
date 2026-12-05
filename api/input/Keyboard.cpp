@@ -1,11 +1,11 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Keyboard.h"
 
-#include <api/event/Chord.h>
+#include <api/event/Modifiers.h>
 #include <api/event/Source.h>
 #include <api/event/State.h>
 #include <api/event/kind/KeyDown.h>
@@ -144,6 +144,12 @@ v3d::event::Modifiers modifiers(SDL_Keymod held) noexcept {
         .ctrl = (held & SDL_KMOD_CTRL) != 0,
         .shift = (held & SDL_KMOD_SHIFT) != 0,
         .alt = (held & SDL_KMOD_ALT) != 0};
+}
+
+/**
+ **/
+bool Keyboard::holds(const SDL_Event& event) const {
+    return event.type == SDL_EVENT_KEY_UP && state_.held(keyName(event.key.key));
 }
 
 /**

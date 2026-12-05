@@ -1,15 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Manager.h"
 
 #include <api/asset/loader/Json.h>
 #include <api/asset/loader/Text.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
-#include "Asset.h"
 #include "Loader.h"
 
 #include <algorithm>
@@ -26,6 +26,32 @@
 #include <boost/system/error_code.hpp>
 
 namespace v3d::asset {
+
+namespace {
+
+/**
+ * A name's extension as the loaders are registered under it: with the dot, in lower case.
+ * A name with no extension gives an empty string.
+ **/
+std::string extensionOf(std::string_view name) {
+    std::string ext = boost::filesystem::path(std::string(name)).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+        [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+    return ext;
+}
+
+/**
+ * Why nothing loads a name: the extension no loader is registered for, or that it has none.
+ **/
+std::string unread(std::string_view name) {
+    const std::string ext = extensionOf(name);
+    if (ext.empty()) {
+        return std::string(name) + " has no extension";
+    }
+    return "no loader is registered for the extension \"" + ext + "\" of " + std::string(name);
+}
+
+};  // namespace
 
 /**
  **/
@@ -84,10 +110,7 @@ std::string Manager::path(std::string_view name) const {
 /**
  **/
 boost::shared_ptr<Loader> Manager::forExtension(std::string_view name) const {
-    std::string ext = boost::filesystem::path(static_cast<std::string>(name)).extension().string();
-    std::transform(ext.begin(), ext.end(), ext.begin(),
-        [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
-    auto found = extensions_.find(ext);
+    auto found = extensions_.find(extensionOf(name));
     if (found == extensions_.end()) {
         return boost::shared_ptr<Loader>();
     }
@@ -96,25 +119,23 @@ boost::shared_ptr<Loader> Manager::forExtension(std::string_view name) const {
 
 /**
  **/
-boost::shared_ptr<Asset> Manager::load(std::string_view name) {
+Loaded Manager::load(std::string_view name) {
     const boost::shared_ptr<Loader> loader = forExtension(name);
     if (!loader) {
-        logger_->get()->error("Nothing is registered to load the extension of {}, so it is not loaded", name);
-        return boost::shared_ptr<Asset>();
+        return v3d::type::fail(unread(name));
     }
     return loader->load(path(name));
 }
 
 /**
  **/
-boost::shared_ptr<Asset> Manager::load(std::string_view name, std::type_index kind) {
+Loaded Manager::load(std::string_view name, std::type_index kind) {
     boost::shared_ptr<Loader> loader = forExtension(name);
     if (!loader) {
         loader = resolveLoader(kind);
     }
     if (!loader) {
-        logger_->get()->error("Nothing is registered to load {} as a {}", name, kind.name());
-        return boost::shared_ptr<Asset>();
+        return v3d::type::fail(unread(name) + ", and none for the kind " + kind.name());
     }
     return loader->load(path(name));
 }

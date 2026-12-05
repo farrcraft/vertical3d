@@ -17,6 +17,13 @@ A key drives one number. Every property a curve can drive has a path:
 
 `properties(kind)` in `src/scene/Properties.h` lists them, and `declares(kind, path)` checks one.
 
+**What a kind adds to its placement is one table.** `added(kind)` gives a camera's lens and a
+light's emission as `Pose::Property` entries. Each holds its path, the field and element a
+document stores the number at, and how to read it from a `Pose` and write it into one.
+`properties()`, `values()`, `posed()` and the camera's and the light's codecs all read the table,
+so a new number is one entry. A field of one number is stored as that number, and a field of
+several, such as a lens's `clipping`, as an array.
+
 **A rotation is keyed as three Euler angles, in degrees,** turned about x first, then y, then z.
 An item holds its rotation as a quaternion, which more than one set of angles gives. A key takes
 the set closest to the curves' values at that frame, adding whole turns where they bring it
@@ -55,6 +62,9 @@ own values, and playback moves no revision.
   from one, so it never changes the frame the user is on.
 - A keyed property takes its curve's value at the frame. Every other property takes its item's
   value.
+- A lens and an emission are then moved into their ranges, as `Lens::valid()` and
+  `Emission::valid()` state them. Each key is valid, but curves keyed at different frames can
+  cross between their keys, such as a far distance that passes inside the near one.
 
 **An edit to a keyed property is pending until the frame is set.** A keyed property whose value
 in its item has changed since the frame was last set, or since the item was added, shows that
@@ -137,10 +147,12 @@ immediate layer.
   along by whole frames, drawn where it will land, and moves them when it is let go. The move is
   one change, `move keys`, which `Document::moveKeys()` makes. A moved key keeps its value,
   interpolation and slopes, and replaces a key it lands on.
-- **Delete Keys** deletes the chosen keys through `Document::deleteKeys()`, as one change,
-  `delete keys`. A curve left with no keys is removed.
-- The chosen keys are shared by every timeline editor. A key stops being chosen when its item
-  stops being selected or its frame is no longer keyed.
+- **Delete Keys** deletes the chosen keys, or those a script names, through
+  `Document::deleteKeys()`, as one change, `delete keys`. A curve left with no keys is removed,
+  and a deleted key stops being chosen.
+- The chosen keys are a `selection::ChosenKeys`, which every timeline editor and Delete Keys
+  share. A key stops being chosen when its item stops being selected or its frame is no longer
+  keyed.
 
 ## The graph editor
 

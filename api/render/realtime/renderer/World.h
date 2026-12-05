@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -18,21 +18,22 @@
 #include <api/render/realtime/vulkan/pipeline/Cache.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Variants.h>
+#include <api/render/realtime/vulkan/pipeline/Pipeline.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
+#include <compare>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
 
 #include <glm/vec4.hpp>
-
-namespace v3d::render::realtime {
-class DeviceContext;
-};  // namespace v3d::render::realtime
 
 namespace v3d::render::realtime::renderer {
 
@@ -84,13 +85,13 @@ class World final {
     };
 
     /**
-     * @param context the device, pipeline cache, resources, ring, frame uniforms and textures
+     * @param services the device, pipeline cache, resources, ring, frame uniforms and textures
      *        the quads are built on and drawn through. Every pipeline reads set 0. A world
      *        canvas is in world space, so the pass's camera is its only transform
      * @param spec the colour and depth formats the pipelines are built against
      * @throw std::runtime_error if the pipelines cannot be created
      **/
-    World(const DeviceContext& context, const Spec& spec);
+    World(const Services& services, const Spec& spec);
 
     /**
      **/
@@ -153,7 +154,18 @@ class World final {
      * @param formats the attachment formats. A depth format of VK_FORMAT_UNDEFINED is for a
      *        pass without depth, and anything else is tested against.
      **/
-    resource::PipelineHandle createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend);
+    vulkan::pipeline::Pipeline createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend);
+
+    /**
+     * What tells the world quad pipelines apart: whether the pass has a depth attachment, which
+     * one with depth tests against without writing, and how a quad is put on what is there.
+     **/
+    struct Variant final {
+        bool depth = false;
+        Blend blend = Blend::Alpha;
+
+        auto operator<=>(const Variant&) const = default;
+    };
 
     boost::shared_ptr<vulkan::device::Device> device_;
     boost::shared_ptr<vulkan::pipeline::Cache> cache_;
@@ -162,10 +174,7 @@ class World final {
     boost::shared_ptr<vulkan::frame::FrameUniforms> uniforms_;
     boost::shared_ptr<resource::Textures> textures_;
 
-    resource::PipelineHandle pipeline_;               /**< for a pass with no depth attachment **/
-    resource::PipelineHandle depthPipeline_;          /**< for a pass with one, and it tests without writing **/
-    resource::PipelineHandle additivePipeline_;       /**< the same two, adding rather than blending over **/
-    resource::PipelineHandle additiveDepthPipeline_;
+    std::optional<resource::Variants<Variant>> pipelines_;
 
     boost::shared_ptr<vulkan::frame::StreamRing> stream_;  /**< what a frame's geometry is streamed through **/
 };

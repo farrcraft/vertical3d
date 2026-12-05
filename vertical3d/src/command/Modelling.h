@@ -1,14 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
-
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/Scene.h>
 
-#include <string>
+#include <expected>
 
 #include "Topology.h"
 
@@ -17,13 +17,19 @@
 namespace v3d::editor::command {
 
 /**
+ * A modelling operation's change, already made, or why there is none. The change is never an
+ * empty pointer.
+ **/
+using Modelled = std::expected<boost::shared_ptr<Topology>, v3d::type::Failure>;
+
+/**
  * Split every selected edge of every selected mesh at its middle.
  *
  * The two parts of each split edge are selected after it, so the operation can be repeated.
  *
- * @return the change, already made, or an empty pointer when no edge is selected
+ * @return the change, or why there is none: no edge is selected
  **/
-boost::shared_ptr<Topology> splitEdges(const boost::shared_ptr<scene::Scene>& scene);
+[[nodiscard]] Modelled splitEdges(const boost::shared_ptr<scene::Scene>& scene);
 
 /**
  * Split a face in two with a new edge between the two selected vertices.
@@ -31,10 +37,9 @@ boost::shared_ptr<Topology> splitEdges(const boost::shared_ptr<scene::Scene>& sc
  * Exactly two vertices must be selected, in one mesh, and they must be corners of one face
  * that are not next to each other on it. The two vertices stay selected.
  *
- * @param problem why nothing was split, when nothing was
- * @return the change, already made, or an empty pointer when nothing was split
+ * @return the change, or why nothing was split
  **/
-boost::shared_ptr<Topology> splitFace(const boost::shared_ptr<scene::Scene>& scene, std::string* problem);
+[[nodiscard]] Modelled splitFace(const boost::shared_ptr<scene::Scene>& scene);
 
 /**
  * Extrude the selected faces of every selected mesh. Faces that share an edge extrude as one
@@ -42,9 +47,9 @@ boost::shared_ptr<Topology> splitFace(const boost::shared_ptr<scene::Scene>& sce
  *
  * The faces stay selected and have not moved, so a manipulator can pull them out.
  *
- * @return the change, already made, or an empty pointer when no face is selected
+ * @return the change, or why there is none: no face is selected
  **/
-boost::shared_ptr<Topology> extrudeFaces(const boost::shared_ptr<scene::Scene>& scene);
+[[nodiscard]] Modelled extrudeFaces(const boost::shared_ptr<scene::Scene>& scene);
 
 /**
  * How far an inset moves each corner of a face toward the face's centre.
@@ -57,9 +62,9 @@ constexpr float insetFraction = 0.25F;
  * The smaller faces stay selected. The handles pivot at a face's centre, so the scale
  * manipulator changes how far it is inset.
  *
- * @return the change, already made, or an empty pointer when no face is selected
+ * @return the change, or why there is none: no face is selected
  **/
-boost::shared_ptr<Topology> insetFaces(const boost::shared_ptr<scene::Scene>& scene);
+[[nodiscard]] Modelled insetFaces(const boost::shared_ptr<scene::Scene>& scene);
 
 /**
  * Merge the selected vertices into one at their centre.
@@ -68,9 +73,8 @@ boost::shared_ptr<Topology> insetFaces(const boost::shared_ptr<scene::Scene>& sc
  * vertex stays selected. A merge that would leave an edge shared by more than two faces, or a
  * face that meets itself, is refused.
  *
- * @param problem why nothing was merged, when nothing was
- * @return the change, already made, or an empty pointer when nothing was merged
+ * @return the change, or why nothing was merged
  **/
-boost::shared_ptr<Topology> mergeVertices(const boost::shared_ptr<scene::Scene>& scene, std::string* problem);
+[[nodiscard]] Modelled mergeVertices(const boost::shared_ptr<scene::Scene>& scene);
 
 };  // namespace v3d::editor::command

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Headless.h"
 
@@ -115,8 +115,8 @@ boost::shared_ptr<image::Image> Headless::picture(const render::realtime::frame:
     if (!capture.write(path)) {
         return boost::shared_ptr<image::Image>();
     }
-    image::reader::Png png(logger);
-    return png.read(path);
+    image::reader::Png png;
+    return png.read(path).value_or(nullptr);
 }
 
 /**

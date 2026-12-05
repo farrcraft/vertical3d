@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "WindowContext.h"
 
@@ -10,6 +10,7 @@
 #include <api/render/realtime/SharedInstance.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/device/Instance.h>
+#include <api/render/realtime/vulkan/device/Result.h>
 #include <api/render/realtime/vulkan/device/Surface.h>
 #include <api/render/realtime/vulkan/frame/Presenter.h>
 #include <api/render/realtime/vulkan/frame/Swapchain.h>
@@ -18,6 +19,7 @@
 
 #include "DeviceContext.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
@@ -42,11 +44,11 @@ boost::shared_ptr<vulkan::device::Device> WindowContext::deviceFor(const boost::
 WindowContext::WindowContext(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::shared_ptr<v3d::window::Window>& window,
     VkFormat preferred, vulkan::memory::Allocator::Kind allocations, frame::Present present) :
     DeviceContext(logger, deviceFor(logger, window, allocations)),
-    window_(window) {
-    swapchain_ = boost::make_shared<vulkan::frame::Swapchain>(logger, device(), static_cast<uint32_t>(window_->width()),
-        static_cast<uint32_t>(window_->height()), preferred, frame::presentModes(present));
-    presenter_ = boost::make_shared<vulkan::frame::Presenter>(logger, swapchain_, ring());
-    describe(swapchain_->format(), swapchain_->extent());
+    presenter_(boost::make_shared<vulkan::frame::Presenter>(logger, ring())) {
+    const boost::shared_ptr<vulkan::frame::Swapchain> swapchain = boost::make_shared<vulkan::frame::Swapchain>(logger, device(),
+        static_cast<uint32_t>(window->width()), static_cast<uint32_t>(window->height()), preferred, frame::presentModes(present));
+    own_ = join(window, swapchain);
+    describe(swapchain->format(), swapchain->extent());
 }
 
 /**
@@ -59,8 +61,14 @@ WindowContext::~WindowContext() {
 
 /**
  **/
+boost::shared_ptr<WindowContext::Attached> WindowContext::own() const noexcept {
+    return own_;
+}
+
+/**
+ **/
 boost::shared_ptr<vulkan::frame::Swapchain> WindowContext::swapchain() const {
-    return swapchain_;
+    return own_->swapchain_;
 }
 
 /**
@@ -71,21 +79,10 @@ boost::shared_ptr<vulkan::frame::Presenter> WindowContext::presenter() const {
 
 /**
  **/
-void WindowContext::resize() {
-    swapchain_->recreate(static_cast<uint32_t>(window_->width()), static_cast<uint32_t>(window_->height()));
-    // a new swapchain can hold a different number of images, and the Presenter keeps a
-    // semaphore per image
-    presenter_->reset();
-    // the swapchain's extent, not the window's. The surface may require an extent other than
-    // the one requested, and everything sized against the swapchain has to match it
-    describe(swapchain_->format(), swapchain_->extent());
-}
-
-/**
- **/
 void WindowContext::present(frame::Present present) {
-    swapchain_->request(frame::presentModes(present));
-    resize();
+    own_->swapchain_->request(frame::presentModes(present));
+    own_->chain_->outdate();
+    refresh(own_);
 }
 
 /**
@@ -102,6 +99,23 @@ boost::shared_ptr<vulkan::frame::Swapchain> WindowContext::Attached::swapchain()
 
 /**
  **/
+boost::shared_ptr<vulkan::frame::Presenter::Chain> WindowContext::Attached::chain() const noexcept {
+    return chain_;
+}
+
+/**
+ **/
+boost::shared_ptr<WindowContext::Attached> WindowContext::join(const boost::shared_ptr<v3d::window::Window>& window,
+    const boost::shared_ptr<vulkan::frame::Swapchain>& swapchain) {
+    const boost::shared_ptr<Attached> attached = boost::make_shared<Attached>();
+    attached->window_ = window;
+    attached->swapchain_ = swapchain;
+    attached->chain_ = presenter_->join(swapchain);
+    return attached;
+}
+
+/**
+ **/
 boost::shared_ptr<WindowContext::Attached> WindowContext::attach(const boost::shared_ptr<v3d::window::Window>& window) {
     if (!window || window->sdl() == nullptr) {
         throw std::runtime_error("A window is presented to only once it has been created");
@@ -109,21 +123,17 @@ boost::shared_ptr<WindowContext::Attached> WindowContext::attach(const boost::sh
     const boost::shared_ptr<vulkan::device::Surface> surface =
         boost::make_shared<vulkan::device::Surface>(sharedInstance(logger()), window->sdl());
     if (!device()->presents(*surface)) {
-        logger()->get()->error("The device cannot present to another window's surface");
-        return nullptr;
+        throw vulkan::device::Refused("The device cannot present to another window's surface");
     }
     // every pipeline is built against the context's format, so the window has to take it
+    const boost::shared_ptr<vulkan::frame::Swapchain>& mine = own_->swapchain_;
     const boost::shared_ptr<vulkan::frame::Swapchain> swapchain = boost::make_shared<vulkan::frame::Swapchain>(logger(), device(),
-        static_cast<uint32_t>(window->width()), static_cast<uint32_t>(window->height()), swapchain_->format(),
-        std::vector<VkPresentModeKHR>{ swapchain_->presenting() }, surface);
-    if (swapchain->valid() && swapchain->format() != swapchain_->format()) {
-        logger()->get()->error("Another window's surface does not offer the format the context draws in");
-        return nullptr;
+        static_cast<uint32_t>(window->width()), static_cast<uint32_t>(window->height()), mine->format(),
+        std::vector<VkPresentModeKHR>{ mine->presenting() }, surface);
+    if (swapchain->valid() && swapchain->format() != mine->format()) {
+        throw vulkan::device::Refused("Another window's surface does not offer the format the context draws in");
     }
-    const boost::shared_ptr<Attached> attached = boost::make_shared<Attached>();
-    attached->window_ = window;
-    attached->swapchain_ = swapchain;
-    attached->joined_ = presenter_->join(swapchain);
+    const boost::shared_ptr<Attached> attached = join(window, swapchain);
     attached_.push_back(attached);
     return attached;
 }
@@ -131,26 +141,41 @@ boost::shared_ptr<WindowContext::Attached> WindowContext::attach(const boost::sh
 /**
  **/
 void WindowContext::detach(const boost::shared_ptr<Attached>& attached) {
-    if (!attached) {
+    if (!attached || attached == own_) {
         return;
     }
-    presenter_->leave(attached->joined_);
+    presenter_->leave(attached->chain_);
     std::erase(attached_, attached);
 }
 
 /**
  **/
 void WindowContext::refresh(const boost::shared_ptr<Attached>& attached) {
-    const int width = attached->window_->width();
-    const int height = attached->window_->height();
-    const bool regained = !attached->swapchain_->valid() && width > 0 && height > 0;
-    if (!attached->joined_->stale() && !regained) {
+    if (attached->chain_->holding()) {
         return;
     }
-    // a swapchain is recreated only once the device has finished with its images
-    ring()->waitIdle();
-    attached->swapchain_->recreate(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
-    attached->joined_->reset();
+    const auto width = static_cast<uint32_t>(std::max(attached->window_->width(), 0));
+    const auto height = static_cast<uint32_t>(std::max(attached->window_->height(), 0));
+    if (!attached->chain_->stale() && (attached->swapchain_->valid() || !attached->swapchain_->roomFor(width, height))) {
+        return;
+    }
+    // recreate() waits for the device, so no frame in flight still uses the old images
+    attached->swapchain_->recreate(width, height);
+    attached->chain_->reset();
+    if (attached == own_) {
+        // the swapchain's extent, not the window's. The surface may require an extent other
+        // than the one requested, and everything sized against the swapchain has to match it
+        describe(attached->swapchain_->format(), attached->swapchain_->extent());
+    }
+}
+
+/**
+ **/
+void WindowContext::refresh() {
+    refresh(own_);
+    for (const boost::shared_ptr<Attached>& attached : attached_) {
+        refresh(attached);
+    }
 }
 
 };  // namespace v3d::render::realtime

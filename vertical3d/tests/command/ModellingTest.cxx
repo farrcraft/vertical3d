@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
 #include <api/brep/Face.h>
@@ -14,6 +14,7 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/command/Vertex.h>
+#include <vertical3d/src/manipulator/Motion.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -37,6 +38,20 @@ namespace {
 using v3d::editor::manipulator::Target;
 using v3d::editor::scene::item::Mesh;
 using v3d::editor::selection::SelectMask;
+
+/**
+ * A modelling operation's change, or an empty pointer when it refused.
+ **/
+boost::shared_ptr<v3d::editor::command::Topology> changed(const v3d::editor::command::Modelled& modelled) {
+    return modelled.value_or(nullptr);
+}
+
+/**
+ * Why a modelling operation refused, or nothing when it did not.
+ **/
+std::string refusal(const v3d::editor::command::Modelled& modelled) {
+    return modelled ? std::string() : modelled.error().reason;
+}
 
 /**
  * Whether two snapshots hold the same mesh, index for index.
@@ -95,8 +110,8 @@ v3d::brep::Index at(const v3d::brep::BRep& mesh, const glm::vec3& point) {
  * Whether the mesh passes the strict check, reporting why when it does not.
  **/
 void sound(const v3d::brep::BRep& mesh) {
-    std::string problem;
-    BOOST_CHECK_MESSAGE(mesh.validateStrict(&problem), problem);
+    const auto checked = mesh.validateStrict();
+    BOOST_CHECK_MESSAGE(checked.has_value(), (checked ? std::string() : checked.error().reason));
 }
 
 /**
@@ -137,11 +152,11 @@ BOOST_AUTO_TEST_CASE(modelling_split_edges_test) {
     scene->add(cube);
 
     // nothing selected is nothing to split
-    BOOST_CHECK(!v3d::editor::command::splitEdges(scene));
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::splitEdges(scene)), "no edge is selected");
 
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Edge, 0, true);
     const v3d::brep::BRep::Snapshot before = cube->geometry()->snapshot();
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::splitEdges(scene);
+    const boost::shared_ptr<v3d::editor::command::Topology> command = changed(v3d::editor::command::splitEdges(scene));
     BOOST_REQUIRE(command);
     BOOST_CHECK_EQUAL(command->name(), "split edge");
     sound(*cube->geometry());
@@ -169,7 +184,7 @@ BOOST_AUTO_TEST_CASE(modelling_split_boundary_edges_test) {
     const v3d::brep::BRep::Snapshot planeBefore = plane->geometry()->snapshot();
     const v3d::brep::BRep::Snapshot cubeBefore = cube->geometry()->snapshot();
 
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::splitEdges(scene);
+    const boost::shared_ptr<v3d::editor::command::Topology> command = changed(v3d::editor::command::splitEdges(scene));
     BOOST_REQUIRE(command);
     sound(*plane->geometry());
     sound(*cube->geometry());
@@ -193,9 +208,9 @@ BOOST_AUTO_TEST_CASE(modelling_split_face_test) {
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, second, true);
     const v3d::brep::BRep::Snapshot before = cube->geometry()->snapshot();
 
-    std::string problem;
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::splitFace(scene, &problem);
-    BOOST_REQUIRE_MESSAGE(command, problem);
+    const v3d::editor::command::Modelled split = v3d::editor::command::splitFace(scene);
+    BOOST_REQUIRE_MESSAGE(split, refusal(split));
+    const boost::shared_ptr<v3d::editor::command::Topology>& command = *split;
     BOOST_CHECK_EQUAL(command->name(), "split face");
     sound(*cube->geometry());
     BOOST_CHECK_EQUAL(cube->geometry()->faceCount(), 7U);
@@ -222,7 +237,7 @@ BOOST_AUTO_TEST_CASE(modelling_shared_mesh_test) {
     scene->components().select(second->id(), v3d::editor::scene::item::Component::Edge, 0, true);
     scene->components().select(second->id(), v3d::editor::scene::item::Component::Vertex, 3, true);
 
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::splitEdges(scene);
+    const boost::shared_ptr<v3d::editor::command::Topology> command = changed(v3d::editor::command::splitEdges(scene));
     BOOST_REQUIRE(command);
     // one split, not two, though both items have the edge selected
     BOOST_CHECK_EQUAL(shared->vertexCount(), 9U);
@@ -244,31 +259,26 @@ BOOST_AUTO_TEST_CASE(modelling_split_face_refused_test) {
     scene->add(cube);
     scene->add(other);
     const v3d::brep::BRep::Snapshot before = cube->geometry()->snapshot();
-    std::string problem;
 
     // one vertex is not two
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, at(*cube->geometry(), glm::vec3(-0.5F, -0.5F, -0.5F)), true);
-    BOOST_CHECK(!v3d::editor::command::splitFace(scene, &problem));
-    BOOST_CHECK_EQUAL(problem, "it needs exactly two vertices selected, and 1 are");
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::splitFace(scene)), "it needs exactly two vertices selected, and 1 are");
 
     // corners next to each other are already joined on every face they share
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, at(*cube->geometry(), glm::vec3(0.5F, -0.5F, -0.5F)), true);
-    BOOST_CHECK(!v3d::editor::command::splitFace(scene, &problem));
-    BOOST_CHECK_EQUAL(problem, "the two vertices are next to each other on every face they share");
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::splitFace(scene)), "the two vertices are next to each other on every face they share");
 
     // opposite corners of the cube share no face
     scene->components().clear(cube->id());
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, at(*cube->geometry(), glm::vec3(-0.5F, -0.5F, -0.5F)), true);
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, at(*cube->geometry(), glm::vec3(0.5F, 0.5F, 0.5F)), true);
-    BOOST_CHECK(!v3d::editor::command::splitFace(scene, &problem));
-    BOOST_CHECK_EQUAL(problem, "the two vertices are not corners of one face");
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::splitFace(scene)), "the two vertices are not corners of one face");
 
     // and a vertex in each of two meshes is not a pair in one
     scene->components().clear(cube->id());
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, 0, true);
     scene->components().select(other->id(), v3d::editor::scene::item::Component::Vertex, 2, true);
-    BOOST_CHECK(!v3d::editor::command::splitFace(scene, &problem));
-    BOOST_CHECK_EQUAL(problem, "the two vertices are in different meshes");
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::splitFace(scene)), "the two vertices are in different meshes");
 
     BOOST_CHECK(same(cube->geometry()->snapshot(), before));
 }
@@ -295,7 +305,7 @@ BOOST_AUTO_TEST_CASE(modelling_history_keeps_indices_test) {
 
     scene->components().clear(cube->id());
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Edge, 0, true);
-    history.push(v3d::editor::command::splitEdges(scene));
+    history.push(changed(v3d::editor::command::splitEdges(scene)));
 
     history.undo();
     history.undo();
@@ -309,13 +319,13 @@ BOOST_AUTO_TEST_CASE(modelling_extrude_faces_test) {
     scene->add(cube);
 
     // nothing selected is nothing to extrude
-    BOOST_CHECK(!v3d::editor::command::extrudeFaces(scene));
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::extrudeFaces(scene)), "no face is selected");
 
     const v3d::brep::Index top = facing(*cube->geometry(), glm::vec3(0.0F, 1.0F, 0.0F));
     BOOST_REQUIRE(top != v3d::brep::INVALID_ID);
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Face, top, true);
     const v3d::brep::BRep::Snapshot before = cube->geometry()->snapshot();
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::extrudeFaces(scene);
+    const boost::shared_ptr<v3d::editor::command::Topology> command = changed(v3d::editor::command::extrudeFaces(scene));
     BOOST_REQUIRE(command);
     BOOST_CHECK_EQUAL(command->name(), "extrude face");
     sound(*cube->geometry());
@@ -352,7 +362,7 @@ BOOST_AUTO_TEST_CASE(modelling_extrude_region_test) {
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Face, right, true);
     const v3d::brep::BRep::Snapshot before = cube->geometry()->snapshot();
 
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::extrudeFaces(scene);
+    const boost::shared_ptr<v3d::editor::command::Topology> command = changed(v3d::editor::command::extrudeFaces(scene));
     BOOST_REQUIRE(command);
     sound(*cube->geometry());
     BOOST_CHECK_EQUAL(cube->geometry()->faceCount(), 12U);
@@ -371,7 +381,7 @@ BOOST_AUTO_TEST_CASE(modelling_extrude_open_boundary_test) {
     const std::size_t faces = cylinder->geometry()->faceCount();
     const v3d::brep::BRep::Snapshot before = cylinder->geometry()->snapshot();
 
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::extrudeFaces(scene);
+    const boost::shared_ptr<v3d::editor::command::Topology> command = changed(v3d::editor::command::extrudeFaces(scene));
     BOOST_REQUIRE(command);
     sound(*cylinder->geometry());
     BOOST_CHECK_EQUAL(cylinder->geometry()->faceCount(), faces + 4);
@@ -384,7 +394,7 @@ BOOST_AUTO_TEST_CASE(modelling_inset_faces_test) {
     const boost::shared_ptr<Mesh> cube = boost::make_shared<Mesh>(v3d::brep::cube());
     cube->selected(true);
     scene->add(cube);
-    BOOST_CHECK(!v3d::editor::command::insetFaces(scene));
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::insetFaces(scene)), "no face is selected");
 
     const v3d::brep::Index top = facing(*cube->geometry(), glm::vec3(0.0F, 1.0F, 0.0F));
     const v3d::brep::Index right = facing(*cube->geometry(), glm::vec3(1.0F, 0.0F, 0.0F));
@@ -393,7 +403,7 @@ BOOST_AUTO_TEST_CASE(modelling_inset_faces_test) {
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Face, right, true);
     const v3d::brep::BRep::Snapshot before = cube->geometry()->snapshot();
 
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::insetFaces(scene);
+    const boost::shared_ptr<v3d::editor::command::Topology> command = changed(v3d::editor::command::insetFaces(scene));
     BOOST_REQUIRE(command);
     BOOST_CHECK_EQUAL(command->name(), "inset face");
     sound(*cube->geometry());
@@ -423,9 +433,9 @@ BOOST_AUTO_TEST_CASE(modelling_merge_vertices_test) {
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, at(*cube->geometry(), glm::vec3(0.5F, -0.5F, -0.5F)), true);
     const v3d::brep::BRep::Snapshot before = cube->geometry()->snapshot();
 
-    std::string problem;
-    const boost::shared_ptr<v3d::editor::command::Topology> command = v3d::editor::command::mergeVertices(scene, &problem);
-    BOOST_REQUIRE_MESSAGE(command, problem);
+    const v3d::editor::command::Modelled merge = v3d::editor::command::mergeVertices(scene);
+    BOOST_REQUIRE_MESSAGE(merge, refusal(merge));
+    const boost::shared_ptr<v3d::editor::command::Topology>& command = *merge;
     BOOST_CHECK_EQUAL(command->name(), "merge vertices");
     sound(*cube->geometry());
     BOOST_CHECK_EQUAL(cube->geometry()->vertexCount(), 7U);
@@ -449,25 +459,21 @@ BOOST_AUTO_TEST_CASE(modelling_merge_vertices_refused_test) {
     scene->add(cube);
     scene->add(other);
     const v3d::brep::BRep::Snapshot before = cube->geometry()->snapshot();
-    std::string problem;
 
     // one vertex is not enough
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, at(*cube->geometry(), glm::vec3(-0.5F, -0.5F, -0.5F)), true);
-    BOOST_CHECK(!v3d::editor::command::mergeVertices(scene, &problem));
-    BOOST_CHECK_EQUAL(problem, "it needs at least two vertices selected, and 1 are");
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::mergeVertices(scene)), "it needs at least two vertices selected, and 1 are");
 
     // opposite corners of one face would fold the face onto itself
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, at(*cube->geometry(), glm::vec3(0.5F, 0.5F, -0.5F)), true);
-    BOOST_CHECK(!v3d::editor::command::mergeVertices(scene, &problem));
-    BOOST_CHECK_EQUAL(problem, "it would leave an edge shared by more than two faces, or a face that meets itself");
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::mergeVertices(scene)), "it would leave an edge shared by more than two faces");
     BOOST_CHECK(same(cube->geometry()->snapshot(), before));
 
     // and a vertex in each of two meshes cannot be merged
     scene->components().clear(cube->id());
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, 0, true);
     scene->components().select(other->id(), v3d::editor::scene::item::Component::Vertex, 1, true);
-    BOOST_CHECK(!v3d::editor::command::mergeVertices(scene, &problem));
-    BOOST_CHECK_EQUAL(problem, "the vertices are in different meshes");
+    BOOST_CHECK_EQUAL(refusal(v3d::editor::command::mergeVertices(scene)), "the vertices are in different meshes");
 }
 
 BOOST_AUTO_TEST_CASE(modelling_merge_history_keeps_indices_test) {
@@ -496,9 +502,9 @@ BOOST_AUTO_TEST_CASE(modelling_merge_history_keeps_indices_test) {
     const v3d::brep::Index second = cube->geometry()->edge(cube->geometry()->edge(cube->geometry()->face(0)->edge())->next())->vertex();
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, first, true);
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, second, true);
-    std::string problem;
-    const boost::shared_ptr<v3d::editor::command::Topology> merge = v3d::editor::command::mergeVertices(scene, &problem);
-    BOOST_REQUIRE_MESSAGE(merge, problem);
+    const v3d::editor::command::Modelled merged = v3d::editor::command::mergeVertices(scene);
+    BOOST_REQUIRE_MESSAGE(merged, refusal(merged));
+    const boost::shared_ptr<v3d::editor::command::Topology>& merge = *merged;
     history.push(merge);
     BOOST_CHECK_EQUAL(cube->geometry()->vertexCount(), 7U);
 

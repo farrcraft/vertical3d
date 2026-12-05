@@ -132,7 +132,15 @@ Notes on individual components:
   separators and wrapping. The right arrow opens the chosen item's submenu at once, or the next
   menu when it has none. The left arrow closes the deepest submenu, or opens the previous menu
   from the first panel. A menu opened from the keys chooses its first item. Return and space act
-  on the chosen item as a press would, and escape closes the deepest submenu, or the bar.
+  on the chosen item as a press would, and escape closes the deepest submenu, or the bar. The
+  keys step over a disabled or hidden item, as the cursor does. A bar hidden or disabled while it
+  is open takes no key.
+- **An input item in a menu bar captures its value**, as one in a game menu does. Choosing it
+  leaves the bar open and shows `...` where the item's shortcut goes. What is typed is added to
+  a text or a numeric input's value, and a key input takes the next key's name. Return or space
+  sends the item's command with its value, and a key input sends as soon as it has its key.
+  Escape, a press, or opening another menu ends the capture without sending it. Once it holds a
+  value, an input item shows it in place of its shortcut.
 - **A closed menu bar takes a press only on a label.** A press on the rest of its band is not
   taken, and neither is the cursor resting there. A container listed after the bar's can put
   buttons beside the labels, which take their presses, their hover and their tooltips.

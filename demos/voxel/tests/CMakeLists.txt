@@ -21,7 +21,6 @@ v3d_add_test(voxel
 	"../src/engine/ChunkMeshBuilder.cxx"
 	"../src/engine/MortonCode.cxx"
 	"../src/engine/Nanoseconds.cxx"
-	"../src/game/GameState.cxx"
 	"../src/game/Item.cxx"
 	"../src/game/Player.cxx"
 	"../src/voxel/Chunk.cxx"

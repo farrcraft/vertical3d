@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -79,6 +79,12 @@ class Stack final {
     void clear() noexcept;
 
     /**
+     * @return how many times the history has been cleared. A change begun before a clear was made
+     *         to the scene the clear replaced, and is not pushed
+     **/
+    std::size_t clears() const noexcept;
+
+    /**
      * Record that the document now matches the stack's present position, as a save does.
      **/
     void markSaved() noexcept;
@@ -101,6 +107,7 @@ class Stack final {
     // how many commands were done when the document was saved, or nothing once that
     // position cannot be reached again
     std::optional<std::size_t> saved_;
+    std::size_t clears_ = 0;
 };
 
 };  // namespace v3d::editor::command

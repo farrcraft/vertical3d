@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Menu.h"
 
@@ -251,20 +251,20 @@ boost::shared_ptr<Item>& Menu::operator[](size_t index) {
     return items_[index];
 }
 
+boost::shared_ptr<Item> Menu::item(std::size_t index) const {
+    assert(index < items_.size());
+    return items_[index];
+}
+
 /**
  **/
 bool Menu::dispatch(const boost::shared_ptr<Item>& item) const {
-    v3d::event::Event event = item->event();
-    // an item is bound to an event only when its config gave both a command and a context.
-    // A disabled item sends nothing
-    if (!usable(*item)) {
-        return false;
-    }
-    boost::optional<v3d::event::EventData> value = item->value();
-    if (value) {
-        event.data(value.get());
-    }
-    return v3d::ui::input::send(dispatcher_.get(), event);
+    // input::command() is what any item sends, with its value, and nothing for a disabled one
+    return v3d::ui::input::send(dispatcher_.get(), v3d::ui::input::command(item));
+}
+
+void Menu::listen(const boost::shared_ptr<Item>& item) {
+    capture_ = item;
 }
 
 bool Menu::capturing() const {
@@ -366,10 +366,8 @@ void Menu::activate() {
             item->itemType() == menu::ItemType::Check ||
             item->itemType() == menu::ItemType::Radio) {  // menu item represents a command so send the bound event
             dispatch(item);
-        } else if (item->itemType() == menu::ItemType::Input ||
-            item->itemType() == menu::ItemType::NumericInput ||
-            item->itemType() == menu::ItemType::KeyInput) {
-            capture_ = item;
+        } else if (captures(item->itemType())) {
+            listen(item);
         }
     }
 }

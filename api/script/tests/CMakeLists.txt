@@ -5,5 +5,5 @@ v3d_add_test(script
 	"RuntimeTest.cxx"
 	"StripTest.cxx")
 
-target_link_libraries(v3dtest_script PRIVATE v3dlib_script)
+target_link_libraries(v3dtest_script PRIVATE v3dlib_script v3dlib_type)
 

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -21,6 +21,10 @@
 
 #include <boost/shared_ptr.hpp>
 
+/**
+ * What draw items name by handle, such as meshes, materials, textures and pipelines, and the
+ * registries that own them.
+ **/
 namespace v3d::render::realtime::resource {
 
 /**
@@ -51,7 +55,7 @@ class Resources final {
     Resources& operator=(const Resources&) = delete;
 
     /**
-     * Take ownership of a pipeline and its layout.
+     * Take ownership of a pipeline, and of its layout when the pipeline owns it.
      **/
     PipelineHandle add(const vulkan::pipeline::Pipeline& pipeline);
 
@@ -62,9 +66,19 @@ class Resources final {
     MaterialHandle add(const Material& material);
 
     /**
-     * Take ownership of a texture and everything backing it.
+     * Stop addressing a pipeline, and destroy it once no frame can draw with it.
+     *
+     * Draw items queued before the release may name it, and are recorded into the frame
+     * Ring::recording() names. The handle goes on resolving until that frame is submitted, and
+     * resolves to nothing after. The pipeline, and its layout when it owns one, are destroyed
+     * once that frame has finished.
+     *
+     * A release that cannot be queued leaves the pipeline registered, to be destroyed with the
+     * Resources, and returns false.
+     *
+     * @return whether the handle referred to a pipeline not already released
      **/
-    TextureHandle add(const vulkan::pipeline::Texture& texture);
+    bool release(const PipelineHandle& handle) noexcept;
 
     /**
      * Stop addressing a material.
@@ -94,17 +108,8 @@ class Resources final {
     bool release(const TextureHandle& handle);
 
     /**
-     * Put another texture behind a handle, which goes on naming it.
-     *
-     * Draw items queued before now may read what the handle named, so that is destroyed once
-     * the frame Ring::recording() names has finished.
-     *
-     * @return whether the handle referred to a texture not released
-     **/
-    bool replace(const TextureHandle& handle, const vulkan::pipeline::Texture& texture);
-
-    /**
-     * @return the pipeline the handle refers to, or nullptr
+     * @return the pipeline the handle refers to, or nullptr. A released pipeline resolves
+     *         until the frame its release was queued into is submitted.
      **/
     const vulkan::pipeline::Pipeline* pipeline(const PipelineHandle& handle) const;
 
@@ -120,6 +125,12 @@ class Resources final {
     const vulkan::pipeline::Texture* texture(const TextureHandle& handle) const;
 
     /**
+     * @return how many pipelines are held. A released pipeline is counted until it is destroyed,
+     *         once the frames that may draw with it have finished.
+     **/
+    std::size_t pipelineCount() const noexcept;
+
+    /**
      * @return how many textures are held. A released texture is counted until it is destroyed,
      *         once the frames that may read it have finished.
      **/
@@ -127,20 +138,43 @@ class Resources final {
 
  private:
     /**
+     * Textures is the one way a texture is registered, so that every texture a draw reads by
+     * slot has one.
+     **/
+    friend class Textures;
+
+    /**
+     * Take ownership of a texture and everything backing it.
+     **/
+    TextureHandle add(const vulkan::pipeline::Texture& texture);
+
+    /**
+     * Put another texture behind a handle, which goes on naming it.
+     *
+     * Draw items queued before now may read what the handle named, so that is destroyed once
+     * the frame Ring::recording() names has finished.
+     *
+     * @return whether the handle referred to a texture not released
+     **/
+    bool replace(const TextureHandle& handle, const vulkan::pipeline::Texture& texture);
+
+    /**
      * The registries a release's callback updates. The Ring may run the callback after the
      * Resources is destroyed, so each callback shares ownership of Held.
      **/
     struct Held final {
+        Registry<PipelineTag, vulkan::pipeline::Pipeline> pipelines;
         Registry<MaterialTag, Material> materials;
         Registry<TextureTag, vulkan::pipeline::Texture> textures;
         /**< each released material, and the last frame it may be recorded into **/
         std::map<MaterialHandle, uint64_t> retiringMaterials;
+        /**< each released pipeline, and the last frame it may be recorded into **/
+        std::map<PipelineHandle, uint64_t> retiringPipelines;
         std::set<TextureHandle> retiringTextures;
     };
 
     boost::shared_ptr<vulkan::device::Device> device_;
     boost::shared_ptr<vulkan::frame::Ring> ring_;
-    Registry<PipelineTag, vulkan::pipeline::Pipeline> pipelines_;
     boost::shared_ptr<Held> held_;
 };
 

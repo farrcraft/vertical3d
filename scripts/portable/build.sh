@@ -1,52 +1,223 @@
 #!/usr/bin/env bash
-# Builds and tests the api libraries that need neither a window nor a device, with Clang on
-# Linux and under the sanitizers, then fuzzes the fuzz targets. It runs inside the image the
-# Dockerfile in this directory defines, in CI and locally.
+# Builds and tests the api libraries that need neither a window nor a device, and moya, with
+# Clang on Linux and under the sanitizers, and fuzzes the fuzz targets. It runs inside the image
+# the Dockerfile in this directory defines, in CI and locally.
+#
+# One argument names the stage to run, so CI runs each stage in a job of its own:
+#
+#   libraries   the api libraries, built and their suites run
+#   moya        moya, built and its suite run
+#   rgb         moya's RGB build, built and its suite run
+#   fuzz        the fuzz targets, built alone and each one fuzzed
+#   hip         moya's HIP back end, built and its suite run, with no GPU
+#   cuda        moya's CUDA back end, built and its suite run, with no GPU
+#   hip-packages, cuda-packages
+#               the toolkit and the vcpkg packages of the hip or cuda stage, installed by
+#               configuring, with nothing built
+#
+# With no argument every stage but those of the GPU back ends runs, one after another. hip.yml runs
+# the hip stages, cuda.yml the cuda stages, and portable.yml the others.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
-# vcpkg checkout, the binary cache, the build directory and the fuzzing corpus.
+# vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
 # VCPKG_DEFAULT_BINARY_CACHE moves the binary cache somewhere else, so CI can keep it on the
 # runner between runs.
 set -euo pipefail
 
 src=/src
 work=/work
+stage="${1:-all}"
 
 # shellcheck source=vcpkg.sh
 source /usr/local/bin/v3d-vcpkg
 
-# The libraries whose closure names neither SDL3, Vulkan nor OpenUSD
-libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;log;render_offline;type"
-
 "$CXX" --version
 
-# The manifest's default features are the window, the device, the audio and OpenUSD, which
-# these libraries do not use, so they are left out and never built. The tree is built under
-# AddressSanitizer and the undefined behaviour sanitizer, so every test runs under both, and
-# instrumented for libFuzzer, so the fuzz targets can run below.
-cmake -S "$src" -B "$work/build" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Debug \
-    -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
-    -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON \
-    -DV3D_BUILD_APPS=OFF \
-    -DV3D_BUILD_TESTS=ON \
-    -DV3D_SANITIZE=ON \
-    -DV3D_FUZZ=ON \
-    "-DV3D_LIBRARIES=$libraries"
-cmake --build "$work/build"
-ctest --test-dir "$work/build" --output-on-failure
+# Configures a build directory under the sanitizers. The manifest's default features are moya's
+# packages, the window, the device, the audio and OpenUSD. Only moya's are used here, so the rest
+# are left out and never built. The tree is built under AddressSanitizer and the undefined
+# behaviour sanitizer, so every test and fuzz target runs under both.
+#
+# @param 1 the build directory
+# @param ... the options that set the stage apart
+configure() {
+    local build="$1"
+    shift
+    cmake -S "$src" -B "$build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
+        -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON \
+        -DVCPKG_MANIFEST_FEATURES=moya \
+        -DV3D_BUILD_APPS=OFF \
+        -DV3D_BUILD_TESTS=ON \
+        -DV3D_SANITIZE=ON \
+        "$@"
+}
 
-# Each fuzz target runs for FUZZ_SECONDS, starting from its fixtures. What it finds that reaches
-# new code is kept under $work/corpus, so a local run carries on from the last one. A failure
-# stops the script, and libFuzzer prints the input that caused it, which belongs in the
-# library's tests once the fault is fixed.
-fuzz_seconds="${FUZZ_SECONDS:-60}"
-while IFS= read -r -d '' target; do
-    name=$(basename "$target")
-    seeds=$(ctest --test-dir "$work/build" -R "^fuzz_${name#v3dfuzz_}\$" --show-only=json-v1 \
-        | jq -r '.tests[0].command[2:][]')
-    mkdir -p "$work/corpus/$name" "$work/crashes"
-    # shellcheck disable=SC2086
-    "$target" -max_total_time="$fuzz_seconds" -print_final_stats=1 \
-        -artifact_prefix="$work/crashes/$name-" "$work/corpus/$name" $seeds
-done < <(find "$work/build" -type f -name 'v3dfuzz_*' -perm -u+x -print0 | sort -z)
+# The libraries whose closure names neither SDL3, Vulkan nor OpenUSD. ctest runs as many suites
+# at once as the machine has cores.
+stage_libraries() {
+    local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;log;rib;type"
+    configure "$work/build" -DV3D_BUILD_MOYA=OFF "-DV3D_LIBRARIES=$libraries"
+    cmake --build "$work/build"
+    ctest --test-dir "$work/build" --output-on-failure -j "$(nproc)"
+}
+
+# Builds everything under moya/ and runs moya's suite. The configure adds the api libraries moya
+# links, whose own suites the libraries stage runs.
+#
+# @param 1 the build directory
+# @param ... the options that set the build apart
+build_moya() {
+    local build="$1"
+    shift
+    configure "$build" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" "$@"
+    cmake --build "$build" --target moya/all
+    ctest --test-dir "$build/moya" --output-on-failure -j "$(nproc)"
+}
+
+stage_moya() {
+    build_moya "$work/moya"
+}
+
+# moya's RGB build, whose colour is ACEScg's three channels rather than four wavelengths, so that
+# both colour types keep building and moya's suite passes in each.
+stage_rgb() {
+    build_moya "$work/rgb" -DV3D_MOYA_RGB=ON
+}
+
+# The fuzz targets are built alone, instrumented for libFuzzer, from the libraries that declare
+# one. Each target runs for FUZZ_SECONDS, starting from its fixtures. What it finds that reaches
+# new code is kept under $work/corpus, so a local run carries on from the last one. A target that
+# fails leaves the input that caused it under $work/crashes, and the others are still fuzzed. The
+# stage then fails and names each target that did. The input belongs in the library's tests once
+# the fault is fixed.
+stage_fuzz() {
+    configure "$work/fuzz" -DV3D_BUILD_MOYA=OFF -DV3D_FUZZ=ON "-DV3D_LIBRARIES=image;rib"
+    # Each ctest entry fuzz_<name> runs the target v3dfuzz_<name> over its corpus. ctest names
+    # a target's program only once it is built.
+    local names
+    mapfile -t names < <(ctest --test-dir "$work/fuzz" -L '^fuzz$' --show-only=json-v1 \
+        | jq -r '.tests[].name | ltrimstr("fuzz_")')
+    cmake --build "$work/fuzz" --target "${names[@]/#/v3dfuzz_}"
+
+    local fuzz_seconds="${FUZZ_SECONDS:-60}"
+    local name command failed=()
+    for name in "${names[@]}"; do
+        # the program, then -runs=0, then the corpus directories
+        mapfile -t command < <(ctest --test-dir "$work/fuzz" -R "^fuzz_${name}\$" --show-only=json-v1 \
+            | jq -r '.tests[0].command[]')
+        mkdir -p "$work/corpus/v3dfuzz_$name" "$work/crashes"
+        if ! "${command[0]}" -max_total_time="$fuzz_seconds" -print_final_stats=1 \
+            -artifact_prefix="$work/crashes/v3dfuzz_$name-" "$work/corpus/v3dfuzz_$name" "${command[@]:2}"; then
+            failed+=("$name")
+        fi
+    done
+    if [ "${#failed[@]}" -gt 0 ]; then
+        echo "These fuzz targets failed, and left their inputs under $work/crashes: ${failed[*]}" >&2
+        exit 1
+    fi
+}
+
+# Installs ROCm from AMD's Python wheels, at ROCM_VERSION, under $work the first time, and
+# configures the HIP build directory, which installs its vcpkg packages. OIDN's HIP device is one of
+# them, and it builds with ROCm's clang.
+configure_hip() {
+    local version="${ROCM_VERSION:-10.2.0}"
+    local index="${ROCM_INDEX:-https://stable.repo.amd.com/rocm/whl-next/}"
+    local venv="$work/rocm-$version"
+    if [ ! -x "$venv/bin/rocm-sdk" ]; then
+        rm -rf "$venv"
+        python3 -m venv "$venv"
+        "$venv/bin/pip" install --no-cache-dir --disable-pip-version-check --index-url "$index" "rocm[devel]==$version"
+    fi
+    local rocm
+    rocm=$("$venv/bin/rocm-sdk" path --root)
+    "$rocm/lib/llvm/bin/clang++" --version
+
+    configure "$work/hip" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" -DV3D_MOYA_HIP=ON "-DV3D_HIP_PATH=$rocm"
+}
+
+# moya's HIP back end, built with Clang for the host and with ROCm's clang for the GPU's kernels. No
+# GPU is present, so the HIP suite has to skip and say why, and moya asked for the GPU renders on
+# the CPU. A suite that exits anything but 77 or zero has failed.
+stage_hip() {
+    local build="$work/hip"
+    configure_hip
+    cmake --build "$build" --target moya/all
+
+    local skipped=0
+    (cd "$build/moya/tests" && ./v3dtest_moya_hip) || skipped=$?
+    if [ "$skipped" -ne 77 ] && [ "$skipped" -ne 0 ]; then
+        echo "The HIP suite exited $skipped" >&2
+        exit 1
+    fi
+    (cd "$build/moya" && ./moya --file data/moya/raytrace-scene.rib --output "$build/moya.png" --device gpu)
+    test -f "$build/moya.png"
+}
+
+# Installs the CUDA toolkit and configures the CUDA build directory, which installs its vcpkg
+# packages. OIDN's CUDA device is one of them, and it builds with nvcc. The toolkit comes from
+# NVIDIA's redistributable archives: those of CUDA_COMPONENTS, at the release CUDA_RELEASE names,
+# each checked against the sha256 its release's manifest gives. They are unpacked into one
+# directory under $work the first time.
+configure_cuda() {
+    local release="${CUDA_RELEASE:-13.5.0}"
+    local components="${CUDA_COMPONENTS:-cuda_nvcc cuda_cudart cuda_crt libnvvm cccl}"
+    local redist=https://developer.download.nvidia.com/compute/cuda/redist
+    local cuda="$work/cuda-toolkit"
+    if [ "$(cat "$cuda/installed.txt" 2>/dev/null)" != "$release $components" ]; then
+        rm -rf "$cuda"
+        mkdir -p "$cuda"
+        local manifest component path sum
+        manifest=$(curl -fsSL "$redist/redistrib_$release.json")
+        for component in $components; do
+            path=$(jq -er --arg c "$component" '.[$c]["linux-x86_64"].relative_path' <<< "$manifest")
+            sum=$(jq -er --arg c "$component" '.[$c]["linux-x86_64"].sha256' <<< "$manifest")
+            curl -fsSL -o "$work/cuda-archive.tar.xz" "$redist/$path"
+            echo "$sum  $work/cuda-archive.tar.xz" | sha256sum --check --quiet
+            tar -xJf "$work/cuda-archive.tar.xz" -C "$cuda" --strip-components=1
+        done
+        rm -f "$work/cuda-archive.tar.xz"
+        # nvcc links from lib64, which NVIDIA's installer makes a link to lib and the archives lack
+        ln -s lib "$cuda/lib64"
+        echo "$release $components" > "$cuda/installed.txt"
+    fi
+    "$cuda/bin/nvcc" --version
+
+    configure "$work/cuda" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" -DV3D_MOYA_CUDA=ON "-DV3D_CUDA_PATH=$cuda"
+}
+
+# moya's CUDA back end, built with Clang for the host and with nvcc for the GPU's programs. No GPU
+# is present, so the CUDA suite has to skip and say why, and moya asked for the GPU renders on the
+# CPU. A suite that exits anything but 77 or zero has failed.
+stage_cuda() {
+    local build="$work/cuda"
+    configure_cuda
+    cmake --build "$build" --target moya/all
+
+    local skipped=0
+    (cd "$build/moya/tests" && ./v3dtest_moya_cuda) || skipped=$?
+    if [ "$skipped" -ne 77 ] && [ "$skipped" -ne 0 ]; then
+        echo "The CUDA suite exited $skipped" >&2
+        exit 1
+    fi
+    (cd "$build/moya" && ./moya --file data/moya/raytrace-scene.rib --output "$build/moya.png" --device gpu)
+    test -f "$build/moya.png"
+}
+
+case "$stage" in
+    libraries | moya | rgb | fuzz | hip | cuda) "stage_$stage" ;;
+    hip-packages) configure_hip ;;
+    cuda-packages) configure_cuda ;;
+    all)
+        stage_libraries
+        stage_moya
+        stage_rgb
+        stage_fuzz
+        ;;
+    *)
+        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip, cuda, hip-packages, cuda-packages or nothing" >&2
+        exit 2
+        ;;
+esac

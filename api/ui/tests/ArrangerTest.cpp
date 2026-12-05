@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/type/geometry/Bound2D.h>
 #include <api/ui/Arranger.h>
@@ -13,8 +13,15 @@
 #include <api/ui/component/Panel.h>
 #include <api/ui/component/Scrollbar.h>
 #include <api/ui/component/SelectList.h>
+#include <api/ui/component/TabBar.h>
+#include <api/ui/component/TabPage.h>
 #include <api/ui/component/VerticalBox.h>
+#include <api/ui/component/menu/Bar.h>
+#include <api/ui/component/menu/Menu.h>
+#include <api/ui/paint/Dressing.h>
+#include <api/ui/paint/Text.h>
 #include <api/ui/style/Resolver.h>
+#include <api/ui/style/Selector.h>
 #include <api/ui/style/Style.h>
 #include <api/ui/style/Theme.h>
 #include <api/ui/style/property/Number.h>
@@ -29,6 +36,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <boost/make_shared.hpp>
+#include <entt/entt.hpp>
 
 namespace {
 
@@ -483,6 +491,69 @@ BOOST_AUTO_TEST_CASE(the_safe_area_keeps_clear_of_the_edges) {
     BOOST_CHECK_CLOSE(area.position().y, 20.0F, 0.001F);
     BOOST_CHECK_CLOSE(area.size().x, 900.0F, 0.001F);
     BOOST_CHECK_CLOSE(area.size().y, 460.0F, 0.001F);
+}
+
+/**
+ * A layout pass places a tab bar's tabs with no canvas and no paint, so a tab can be pressed
+ * before the bar has been drawn. The tabs run from the bar's corner, each as wide as its label
+ * set in the title weight and the padding.
+ **/
+BOOST_AUTO_TEST_CASE(a_layout_pass_places_the_tabs) {
+    const v3d::ui::style::Resolver styles;
+    const v3d::ui::Arranger arranger(measure(), styles);
+    const boost::shared_ptr<v3d::ui::component::TabBar> bar = boost::make_shared<v3d::ui::component::TabBar>();
+    bar->layout().x = v3d::ui::Length(30.0F, v3d::ui::Length::Unit::Pixels);
+    bar->layout().y = v3d::ui::Length(40.0F, v3d::ui::Length::Unit::Pixels);
+    bar->layout().width = v3d::ui::Length(300.0F, v3d::ui::Length::Unit::Pixels);
+    bar->layout().height = v3d::ui::Length(150.0F, v3d::ui::Length::Unit::Pixels);
+    for (const std::string& name : {std::string("Turn"), std::string("Entities")}) {
+        const boost::shared_ptr<v3d::ui::component::TabPage> page = boost::make_shared<v3d::ui::component::TabPage>();
+        page->label(name);
+        bar->add(page);
+    }
+
+    arranger.walk(nullptr, bar, bar->layout().resolve(canvasArea(800.0F, 600.0F), arranger.natural(*bar, canvasArea(800.0F, 600.0F))),
+        v3d::ui::Arranger::Paint());
+
+    const v3d::ui::paint::Dressing& dress = styles.resolve(v3d::ui::style::Resolver::Class::Tabs, bar->style());
+    const v3d::ui::paint::Type strong = measure().in(v3d::ui::paint::weight(dress.titleWeight));
+    const std::vector<v3d::type::geometry::Bound2D>& tabs = bar->tabs();
+    BOOST_REQUIRE_EQUAL(tabs.size(), 2U);
+    BOOST_CHECK_CLOSE(tabs[0].position().x, 30.0F, 0.001F);
+    BOOST_CHECK_CLOSE(tabs[0].position().y, 40.0F, 0.001F);
+    BOOST_CHECK_CLOSE(tabs[0].size().x, strong.width("Turn") + dress.padding, 0.001F);
+    BOOST_CHECK_CLOSE(tabs[0].size().y, dress.barHeight, 0.001F);
+    BOOST_CHECK_CLOSE(tabs[1].position().x, 30.0F + tabs[0].size().x, 0.001F);
+    BOOST_CHECK_CLOSE(tabs[1].size().x, strong.width("Entities") + dress.padding, 0.001F);
+}
+
+/**
+ * A menu bar and its titles are placed with no canvas. A docked bar runs the width of the room,
+ * a strip high, and its titles follow one another from half a padding in. A note after them
+ * starts half a padding past the last.
+ **/
+BOOST_AUTO_TEST_CASE(a_menu_bar_is_placed_without_being_drawn) {
+    const v3d::ui::style::Resolver styles;
+    const v3d::ui::Arranger arranger(measure(), styles);
+    const boost::shared_ptr<entt::dispatcher> dispatcher = boost::make_shared<entt::dispatcher>();
+    const boost::shared_ptr<v3d::ui::component::menu::Bar> bar = boost::make_shared<v3d::ui::component::menu::Bar>();
+    const boost::shared_ptr<v3d::ui::component::menu::Menu> file = boost::make_shared<v3d::ui::component::menu::Menu>(dispatcher);
+    const boost::shared_ptr<v3d::ui::component::menu::Menu> edit = boost::make_shared<v3d::ui::component::menu::Menu>(dispatcher);
+    bar->add("File", file);
+    bar->add("Edit", edit);
+
+    const float note = arranger.bar(*bar, glm::vec2(800.0F, 600.0F));
+
+    const v3d::ui::paint::Dressing& base = styles.base();
+    BOOST_CHECK(bar->position() == glm::vec2(0.0F, 0.0F));
+    BOOST_CHECK(bar->size() == glm::vec2(800.0F, base.barHeight));
+    const float first = arranger.title(*file, "File", base.barHeight).extent;
+    const float second = arranger.title(*edit, "Edit", base.barHeight).extent;
+    BOOST_CHECK_CLOSE(first, measure().width("File") + base.padding, 0.001F);
+    BOOST_CHECK_CLOSE(bar->bound(0).position().x, base.padding * 0.5F, 0.001F);
+    BOOST_CHECK_CLOSE(bar->bound(0).size().x, first, 0.001F);
+    BOOST_CHECK_CLOSE(bar->bound(1).position().x, (base.padding * 0.5F) + first, 0.001F);
+    BOOST_CHECK_CLOSE(note, base.padding + first + second, 0.001F);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

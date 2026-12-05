@@ -68,10 +68,8 @@ to `ui::Engine::onFocus()` rather than checking per event. Key names come from
   - A key release is never consumed, so `input::KeyState` never sees a key stuck down.
 - **Costs**:
   - `v3dlib_ui` links `v3dlib_input`, for the key name table.
-  - `onFocus()` holds one listener, and the last caller replaces the others.
   - The mouse is still the app's, so an app holds a `Cursor` and a `Keyboard`.
   - An app that overrides its event handler must remember to pass events to the adapter, or the
     ui cannot be typed into, with no error.
   - Only components whose type is marked as taking text receive characters.
-- **Revisit when**: a second listener needs `onFocus()`, or an app needs the keyboard path
-  without SDL.
+- **Revisit when**: an app needs the keyboard path without SDL.

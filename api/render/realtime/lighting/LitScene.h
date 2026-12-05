@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -15,7 +15,7 @@
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/entity/Poses.h>
 #include <api/render/realtime/lighting/Settings.h>
-#include <api/render/realtime/lighting/Shadow.h>
+#include <api/render/realtime/lighting/Cascades.h>
 #include <api/render/realtime/renderer/Lit.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 
@@ -39,6 +39,9 @@ namespace v3d::render::realtime::frame {
 class Frame;
 };  // namespace v3d::render::realtime::frame
 
+/**
+ * Lit scenes: the light, the cel bands, the outline and the shadow map.
+ **/
 namespace v3d::render::realtime::lighting {
 
 /**
@@ -137,7 +140,8 @@ class LitScene final {
      * the frame is submitted would add its draws to the first call's passes, and rewrite the
      * scene those draws name, so it throws.
      *
-     * @param frame the frame being built, which the shadow and lit passes are added to
+     * @param frame the frame being built, which the shadow and lit passes are added to. A shadow
+     *        pass of a cascade the shot does not draw is removed from it
      * @param into the pass the graded scene is drawn into, such as the window's colour pass. It
      *        is the caller's, and draws into something of the output format
      * @param registry the entities whose meshes are drawn
@@ -186,7 +190,7 @@ class LitScene final {
     boost::shared_ptr<log::Logger> logger_;
     boost::shared_ptr<resource::Textures> textures_;
     boost::shared_ptr<vulkan::frame::Ring> ring_;
-    /** the ring's recording() when the scene was last drawn, which a second draw is refused at **/
+    /** the ring's frame turn when the scene was last drawn, which a second draw is refused at **/
     std::optional<uint64_t> drawn_;
     boost::shared_ptr<frame::RenderTarget> scene_;
     boost::shared_ptr<frame::RenderTarget> map_;  /**< null for a scene with no shadow **/

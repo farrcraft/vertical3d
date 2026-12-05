@@ -8,4 +8,4 @@ v3d_add_test(grid
 	"OverlayTest.cpp"
 	"PictureTest.cpp")
 
-target_link_libraries(v3dtest_grid PRIVATE v3dlib_grid)
+target_link_libraries(v3dtest_grid PRIVATE v3dlib_grid v3dlib_type)

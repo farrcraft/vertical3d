@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2021 Joshua Farr(josh@farrcraft.com)
-**/
+ */
 
 #include "CameraControl.h"
 
@@ -45,27 +45,24 @@ CameraControl::CameraMode CameraControl::named(const std::string& name) {
 
 /**
  **/
-void CameraControl::activate(const std::string& name) {
-    const CameraMode mode = named(name);
-    if (mode != CAMERA_MODE_NONE) {
-        mode_ = mode;
+void CameraControl::hold(CameraMode move) noexcept {
+    if (move != CAMERA_MODE_NONE) {
+        mode_ = move;
     }
 }
 
 /**
  **/
-void CameraControl::deactivate(const std::string& name) {
-    // releasing a move that is not the one going leaves the one going alone
-    if (named(name) == mode_) {
+void CameraControl::release(CameraMode move) noexcept {
+    if (move == mode_) {
         mode_ = CAMERA_MODE_NONE;
     }
 }
 
 /**
  **/
-void CameraControl::latch(const std::string& name) {
-    const CameraMode mode = named(name);
-    latched_ = mode == latched_ ? CAMERA_MODE_NONE : mode;
+void CameraControl::latch(CameraMode move) noexcept {
+    latched_ = move == latched_ ? CAMERA_MODE_NONE : move;
 }
 
 /**

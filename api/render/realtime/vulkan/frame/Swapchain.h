@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -84,6 +84,13 @@ class Swapchain final {
      * @return whether there is a swapchain to draw into
      **/
     bool valid() const noexcept;
+
+    /**
+     * @return whether a swapchain built now at the size given would have an area. A minimized
+     *         window's surface has none, whatever size the window last reported
+     * @throw std::runtime_error if the surface cannot be read
+     **/
+    bool roomFor(uint32_t width, uint32_t height) const;
 
     /**
      * @return the underlying swapchain handle

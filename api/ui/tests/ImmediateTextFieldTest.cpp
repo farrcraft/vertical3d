@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
@@ -12,10 +12,21 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <entt/signal/sigh.hpp>
+
 #include "Layer.h"
 
 namespace v3d::ui::layer {
 namespace {
+
+/** Records each change of typing() it is told of. **/
+struct Told final {
+    void changed(bool typing) {
+        told.push_back(typing);
+    }
+
+    std::vector<bool> told;
+};
 
 BOOST_AUTO_TEST_SUITE(immediate_input_test)
 
@@ -191,8 +202,9 @@ BOOST_AUTO_TEST_CASE(a_field_that_is_not_drawn_gives_the_keyboard_up) {
     v3d::render::realtime::canvas::Canvas canvas;
     canvas.resize(glm::uvec2(400, 300));
     v3d::ui::Immediate ui = build();
-    std::vector<bool> told;
-    ui.onTyping([&told](bool typing) { told.push_back(typing); });
+    Told listener;
+    const entt::scoped_connection listening = ui.onTyping().connect<&Told::changed>(listener);
+    const std::vector<bool>& told = listener.told;
     std::string name;
     const auto panel = [&]() { ui.textField("Name", &name); };
 

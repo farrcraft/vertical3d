@@ -1,7 +1,7 @@
-/**
+/*
  * The Untitled Adventure / Odyssey
  * Copyright (c) 2026 Joshua Farr (josh@farrcraft.com)
- **/
+ */
 
 #include "Map.h"
 
@@ -11,11 +11,12 @@
 #include <api/grid/TileCoord.h>
 #include <api/grid/TileGrid.h>
 #include <api/grid/Unknown.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "Tile.h"
 
 #include <cstddef>
+#include <expected>
 #include <map>
 #include <optional>
 #include <string>
@@ -85,56 +86,44 @@ std::map<char, v3d::grid::Terrain> legend() {
 
 /**
  **/
-Map::Map(const boost::shared_ptr<v3d::log::Logger>& logger) :
-    logger_(logger) {
-}
-
-/**
- **/
-bool Map::load(const boost::shared_ptr<v3d::asset::kind::Json>& document, const std::optional<glm::vec3>& corner) {
+std::expected<void, v3d::type::Failure> Map::load(const boost::shared_ptr<v3d::asset::kind::Json>& document, const std::optional<glm::vec3>& corner) {
     if (!document) {
-        logger_->get()->error("there is no map document to read");
-        return false;
+        return v3d::type::fail("there is no map document to read");
     }
     auto const doc = document->document();
     if (!doc.contains("tiles") || !doc.at("tiles").is_array()) {
-        logger_->get()->error("the map has no tiles array");
-        return false;
+        return v3d::type::fail("the map has no tiles array");
     }
     const boost::json::array& rows = doc.at("tiles").as_array();
     if (rows.empty()) {
-        logger_->get()->error("the map has no rows");
-        return false;
+        return v3d::type::fail("the map has no rows");
     }
 
     std::vector<std::string> lines;
     for (auto const& row : rows) {
         if (!row.is_string()) {
-            logger_->get()->error("a map row is not a string");
-            return false;
+            return v3d::type::fail("a map row is not a string");
         }
         lines.emplace_back(row.as_string());
     }
 
-    v3d::grid::Picture picture = v3d::grid::fromPicture(lines, legend(), TILE_SIZE, corner);
-    if (!picture.grid) {
-        logger_->get()->error("the map cannot be read: {}", picture.error);
-        return false;
+    auto picture = v3d::grid::fromPicture(lines, legend(), TILE_SIZE, corner);
+    if (!picture) {
+        return std::unexpected(picture.error());
     }
 
     // read the whole document before touching this map's own state, so a rejected one
     // leaves whatever was loaded before intact
     v3d::grid::TileCoord start{-1, -1};
-    for (const v3d::grid::Unknown& unknown : picture.unknown) {
+    for (const v3d::grid::Unknown& unknown : picture->unknown) {
         if (unknown.glyph != startGlyph) {
-            logger_->get()->error("the map has an unknown tile '{}' at {}, {}", unknown.glyph,
-                unknown.tiles.front().x, unknown.tiles.front().y);
-            return false;
+            return v3d::type::fail("the map has an unknown tile '" + std::string(1, unknown.glyph) + "' at " +
+                std::to_string(unknown.tiles.front().x) + ", " + std::to_string(unknown.tiles.front().y));
         }
         // a start tile is floor. When the document has more than one '@', the last is the start
         for (const v3d::grid::TileCoord& tile : unknown.tiles) {
-            picture.grid->setPassable(tile, passable(Kind::Floor));
-            picture.grid->setCover(tile, cover(Kind::Floor));
+            picture->grid.setPassable(tile, passable(Kind::Floor));
+            picture->grid.setCover(tile, cover(Kind::Floor));
         }
         start = unknown.tiles.back();
     }
@@ -148,21 +137,20 @@ bool Map::load(const boost::shared_ptr<v3d::asset::kind::Json>& document, const 
         }
     }
 
-    auto grid = boost::make_shared<v3d::grid::TileGrid>(std::move(*picture.grid));
+    auto grid = boost::make_shared<v3d::grid::TileGrid>(std::move(picture->grid));
     for (std::size_t i = 0; start.x < 0 && i < kinds.size(); i++) {
         if (passable(kinds[i])) {
             start = v3d::grid::TileCoord{static_cast<int>(i % width), static_cast<int>(i / width)};
         }
     }
     if (start.x < 0) {
-        logger_->get()->error("the map has nowhere to stand");
-        return false;
+        return v3d::type::fail("the map has nowhere to stand");
     }
 
     grid_ = grid;
     kinds_ = kinds;
     start_ = start;
-    return true;
+    return {};
 }
 
 /**

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Png.h"
 
@@ -9,13 +9,12 @@
 #include <api/image/Writer.h>
 #include <api/image/writer/internal/Picture.h>
 #include <api/image/writer/internal/Reporting.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <png.h>
 
 #include <csetjmp>
 #include <cstddef>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,17 +22,21 @@ namespace v3d::image::writer {
 
 namespace {
 
-void warned(png_structp png, png_const_charp message) {
-    const internal::Reporting* reporting = static_cast<const internal::Reporting*>(png_get_error_ptr(png));
-    reporting->logger->get()->warn("libpng, encoding: {}", message);
+/**
+ * A warning does not stop the encode, and the encode reports only what stops it.
+ **/
+void warned(png_structp /* png */, png_const_charp /* message */) {
 }
 
 /**
- * Reports the error and returns, and libpng then longjmps to the png_jmpbuf that compress() set.
+ * Keeps the error's message, then longjmps to the png_jmpbuf that compress() set.
  **/
 void failed(png_structp png, png_const_charp message) {
-    const internal::Reporting* reporting = static_cast<const internal::Reporting*>(png_get_error_ptr(png));
-    reporting->logger->get()->error("libpng, encoding: {}", message);
+    auto* reporting = static_cast<internal::Reporting*>(png_get_error_ptr(png));
+    if (reporting != nullptr && message != nullptr) {
+        reporting->message = message;
+    }
+    png_longjmp(png, 1);
 }
 
 /**
@@ -82,14 +85,9 @@ bool compress(png_structp png, png_infop info, internal::Picture* picture) {
 
 /**
  **/
-Png::Png(const boost::shared_ptr<v3d::log::Logger>& logger) : Writer(logger) {
-}
-
-/**
- **/
-std::optional<std::string> Png::encode(const boost::shared_ptr<Image>& img) {
+Encoded Png::encode(const boost::shared_ptr<Image>& img) {
     if (!img) {
-        return std::nullopt;
+        return v3d::type::fail("there is no image to encode");
     }
 
     // png_set_sBIT reads whichever members the colour type covers, so the ones this writer does
@@ -122,7 +120,7 @@ std::optional<std::string> Png::encode(const boost::shared_ptr<Image>& img) {
     }
     picture.rows = rows.data();
 
-    internal::Reporting reporting{.logger = logger().get()};
+    internal::Reporting reporting;
     std::string encoded;
     png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, &reporting, failed, warned);
     png_infop info = png == nullptr ? nullptr : png_create_info_struct(png);
@@ -133,7 +131,7 @@ std::optional<std::string> Png::encode(const boost::shared_ptr<Image>& img) {
     }
     png_destroy_write_struct(&png, &info);
     if (!written) {
-        return std::nullopt;
+        return v3d::type::fail(reporting.message.empty() ? std::string("libpng could not encode the image") : "libpng: " + reporting.message);
     }
     return encoded;
 }

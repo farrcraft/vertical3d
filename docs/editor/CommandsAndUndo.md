@@ -10,17 +10,21 @@ made and recorded so it can be undone, and how the mouse reaches the tools.
 them. It is in `src/document/`.
 
 **Every change a user can ask for is an operation on the document.** An operation applies
-itself, records itself in the history, and returns an `Outcome`: whether it did what it was
-asked, and a message to show. An operation that cannot run changes nothing, records nothing,
-and says why.
+itself, records itself in the history, and returns an `Outcome`. That is a `std::expected` of
+`Done`, which holds the message to show and whether undo takes the change back, or of the
+`type::Failure` whose reason says why it refused. An operation that cannot run changes nothing
+and records nothing.
+A message counts things through `document::counted()`, which writes the word singular for
+one: `1 item`, `3 keys`. The status bar counts the same way.
 
 - **What an operation acts on is in its arguments or its name.** `group(items)` and
   `key(items, frame)` take the items. `createCamera(at, projection)` takes the view's camera
   profile. The modelling operations act on the scene's selected parts, as `splitEdges()` says.
   None of them reads the select tool, the active view or the pane under the cursor.
 - **The command table supplies the arguments.** Each handler reads the selection, the frame or
-  the active view from the `Context` and passes them in. The select mask is a rule of the
-  ui, not of the document, so the handler checks it before a modelling operation runs.
+  the active view from the parts of the editor its class was given, and passes them in. The
+  select mask is a rule of the ui, not of the document, so the handler checks it before a
+  modelling operation runs.
 - **A gesture is not an operation.** A tool changes the document while the cursor moves, and
   records the gesture in `Document::history()` when it ends.
 - **A frame is not a change.** `Document::goTo()` moves the current frame, which drops every
@@ -59,7 +63,10 @@ The rules:
 
 - **The first do goes through `redo()`** where the change is not interactive.
   `Document::create()` builds a `command::Create`, calls `redo()` to add the item, and then pushes
-  it. Creating and redoing use the same code. A `command::Create` takes an item of any kind.
+  it. Creating and redoing use the same code. A `command::Create` takes an item of any kind. Every
+  operation but a modelling one does the change and records it through `Document::commit()`. A
+  modelling operation has changed the mesh by the time it hands back its command, and
+  `Document::record()` only pushes it.
 - **A command puts back what a removal takes.** Removing an item takes its links and its curves
   with it. A `command::Import` therefore holds the imported items' parents and curves, and sets
   them again each time it is redone. Undoing it removes the items at the top of the import,
@@ -118,8 +125,22 @@ returns.
 runs the handler each command names. The engine requires every command to be registered in the
 app's constructor, before `start()` builds what the handlers act on. Each part of the editor
 has a class in `src/app/` that registers that part's commands from the constructor, through a
-`CommandTable`. A handler reads what it acts on from the `Context` when it runs, and the
-controller fills the context in at start.
+`CommandTable`.
+
+**Each class takes the parts it reads.** Its constructor takes a `Parts` struct of references
+to what the controller holds, and names only what its commands read. The parts are these:
+
+- `app::Reporter` says what a command did: the log, a notice, and the journal.
+- `app::Places` holds the windows and their areas. Its `placeOf()` finds the area a command acts
+  on, and its `activeView()` the view the pointer last chose.
+- `app::Tools` holds the camera, select and transform tools, and chooses the select mask for
+  both of the last two.
+- The document, the playback, the keys chosen in the timeline, the camera profiles, the render
+  view and the dialogs are each the controller's own.
+
+A handler reads its parts when it runs, so the controller can make them in `start()`, after
+every command is registered. `app/Subjects.h` holds what several classes read from a script's
+arguments: the items, the parts, the keys and a view.
 
 | Class | Commands |
 |---|---|
@@ -149,9 +170,12 @@ The table registers a handler in one of three ways:
   context. `script(name, handler)` registers one that takes nothing. The journal lists every
   run of one, as [Scripting.md](Scripting.md) describes.
 
-A command registered with `press()`, `hold()` or `script()` is followed by `syncUi()`. That
-sets the check marks on menu items and toolbar toggles from the editor's state: the active
-view's show flags, the select mask and the transform mode.
+A command that sets a state the editor holds is registered with a check. `check(name, on)`
+registers one command's, and `checks(group)` a group whose states one thing holds, such as the
+active view's show flags and shading. The part that registers the command registers its check beside
+it. A command registered with `press()`, `hold()` or `script()` is followed by `syncUi()`, which
+reads every check and sets the check marks on the menu items and toolbar toggles that send each
+command.
 
 **How a command arrives.** Three sources produce the same `event::Event`, so all three reach
 the same handler:
@@ -199,14 +223,17 @@ Mouse motion and window resizes reach the editor as `event::kind::MouseMotion` a
    itself and returns an `Outcome`.
 2. Register a handler in the `registerCommands()` of the part's class in `src/app/`, with
    `script()` when a script should be able to run it, and `press()` or `hold()` otherwise. A
-   command that acts on items, parts or a frame declares a parameter for each, and fills it from
-   the context when it is left out. A handler that runs an operation passes it what it acts on,
-   and reports its `Outcome`. `Context::report()` logs the message and shows it as a notice, and
-   `Context::refuse()` does the same for a request the handler turns down itself. A command for
-   a part with no class yet gets a class of its own.
+   command that acts on items, parts, keys, a frame or a view declares a parameter for each, and
+   fills it from the editor's state when it is left out. A handler that runs an operation passes
+   it what it acts on, and reports its `Outcome`. `Reporter::report()` logs the message and shows
+   it as a notice, and `Reporter::refuse()` does the same for a request the handler turns down
+   itself. Both return
+   the refusal, and a handler registered with `script()` returns it in turn, as `Ran`. A
+   command that cannot refuse returns nothing. A command for a part with no class yet gets a
+   class of its own.
 3. Bind it in `data/mappings.json`, add it to a menu or toolbar in `data/vgui.json`, or both,
    with the same context and name. A command on a menu can be searched for.
-4. If it describes on/off state, mark it in `syncUi()`.
+4. If it sets a state the editor holds, register its check beside it.
 
 Playback, the Render menu and the mouse each have a controller: `Playback` and `RenderView` in
 `src/control/`, and `Pointer` in `src/control/chrome/`. A command for one of them calls it.
@@ -217,11 +244,12 @@ F3 (`search::open`) puts up a panel over the views: a field the query is typed i
 of the commands that match it. `CommandSearch` in `src/control/` drives the `search` container
 of `data/vgui.json`.
 
-- **What it searches.** Every item of the editor's menu bar and of the active area's header that
-  sends a command, under its menu path, such as `Create > Poly > Cube`. A command on two menus is
-  listed once, from the menu bar. A held command, such as a camera move's modifier, and a dialog's
-  own buttons are on no menu and are not searched. Each row ends with the command's shortcut, the
-  one its menu item shows.
+- **What it searches.** Every item of the editor's menu bar, and of the header of the area a key
+  acts on, that sends a command, under its menu path, such as `Create > Poly > Cube`. A command
+  on two menus with the same data is listed once, from the menu bar. Items that send one
+  command with different data, such as the View menu's scene cameras, are each listed. A held
+  command, such as a camera move's modifier, and a dialog's own buttons are on no menu and are
+  not searched. Each row ends with the command's shortcut, the one its menu item shows.
 - **Matching.** The query is words, matched without regard to case, and each has to be in the
   path. Commands whose own label begins with the first word come first, then those where every
   word begins a word of the path, then the rest, each in menu order. An empty query lists every
@@ -230,15 +258,19 @@ of `data/vgui.json`.
   choice, wrapping at either end. Enter, or a click on a row, takes the search down and runs the
   command (`search::run`). Escape takes it down and runs nothing.
 
-A command run from the search carries no data, so an area's command acts on the active area,
-as a key's does.
+A command run from the search carries its menu item's data, as a click on the item would. The
+only area header searched is that of the area a key acts on: the active area of the window the
+keyboard is in. An area's command found there acts on that area.
 
 ## Tools
 
 `v3d::editor::tool::Tool` is the interface for something that holds a gesture of the mouse open
-across events: `activate(name)` and `deactivate(name)`, `view(view)`, `takes(position)`,
-`dragging()`, `motion(position)` and `button(button, pressed, position)`. `tool::CameraControl`,
-`tool::Select` and `tool::Transform` implement it. `Tool` lives in the editor because no other app
+across events: `view(view)`, `takes(position)`, `dragging()`, `motion(position)` and
+`button(button, pressed, position)`. `tool::CameraControl`, `tool::Select` and `tool::Transform`
+implement it. What a drag does is each tool's own typed mode, which the commands set: the camera
+move held or latched, the select mask, and the transform mode. `tool::transformModes()` names each
+transform mode, as `selection::selectMasks()` names each mask, and `ToolCommands` registers a
+command for each. `Tool` lives in the editor because no other app
 holds a gesture open across events.
 
 **`tool::Router` gives the primary button to one tool at a time.** A press is offered to each tool

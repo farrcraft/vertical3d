@@ -1,13 +1,16 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -44,7 +47,7 @@ namespace v3d::editor::control {
  * frame is set, as a manipulator's is. A lens, an emission or a style an edit would make invalid
  * is not written.
  **/
-class PropertiesEditor final {
+class PropertiesEditor final : public Panel {
  public:
     /**
      * The kind of a properties editor.
@@ -66,9 +69,17 @@ class PropertiesEditor final {
     static Field field(const std::string& path);
 
     /**
-     * @param history where an edit is recorded when it ends
+     * What an operation on the document did, for the editor to log and show.
      **/
-    explicit PropertiesEditor(const boost::shared_ptr<command::Stack>& history);
+    using Report = std::function<void(const document::Outcome& outcome)>;
+
+    /**
+     * @param document what is shown and changed. An edit of a value is recorded in its history
+     *        when it ends, and a change of a parent, of what renders or of the unit is one of
+     *        its operations
+     * @param report what is told what an operation did
+     **/
+    PropertiesEditor(const boost::shared_ptr<document::Document>& document, const Report& report);
 
     /**
      * @return what a property path's value is shown with. A distance takes the scene's unit of
@@ -92,7 +103,17 @@ class PropertiesEditor final {
      *
      * @param editor the editor's id, which keeps its widgets apart from another's
      **/
-    void draw(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::Scene>& scene, std::size_t editor, const glm::vec4& region);
+    void draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::vec4& region);
+
+    /**
+     * Draw one properties editor into the region its area gives it.
+     **/
+    void draw(const Drawn& drawn) override;
+
+    /**
+     * Drop which headings an editor has folded.
+     **/
+    void forget(std::size_t editor) override;
 
  private:
     /**
@@ -114,13 +135,15 @@ class PropertiesEditor final {
     static bool valid(const scene::item::Item& item, const command::Edit::Values& values);
 
     /**
-     * An edit that has begun and not ended: the item, and its values when it began.
+     * An edit that has begun and not ended: the item, its values when it began, and how many
+     * times the history had been cleared then.
      **/
     struct Pending final {
         boost::shared_ptr<scene::Scene> scene;  /**< the scene the item is in, where auto key sets its key **/
         boost::shared_ptr<scene::item::Item> item;
         command::Edit::Values before;
         std::string what;   /**< the name of the change, such as "rename" **/
+        std::size_t clears = 0;
     };
 
     /**
@@ -187,10 +210,19 @@ class PropertiesEditor final {
     void begin(const boost::shared_ptr<scene::item::Item>& item, const std::string& what);
 
     /**
-     * Record the edit that has ended, if it changed anything.
+     * Record the edit that has ended, if it changed anything. An edit begun before the history
+     * was cleared, as opening a project clears it, was made to the scene that was replaced, and
+     * is dropped.
      **/
     void finish();
 
+    /**
+     * Run an operation the editor asked the document for, and report what it did.
+     **/
+    void run(const document::Outcome& outcome) const;
+
+    boost::shared_ptr<document::Document> document_;
+    Report report_;
     boost::shared_ptr<command::Stack> history_;
     // the scene last drawn, which a new edit is made in
     boost::shared_ptr<scene::Scene> scene_;

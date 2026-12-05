@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -18,12 +18,15 @@
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/vulkan/pipeline/Sampler.h>
 #include <api/render/realtime/vulkan/pipeline/TextureArray.h>
+#include <api/type/Failure.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
+#include <set>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -45,8 +48,9 @@ namespace v3d::render::realtime::resource {
  * so a context that draws no quads, such as a headless one or one loading meshes, can still
  * register textures.
  *
- * What is registered belongs to Resources. The white texture lives as long as the
- * context. Any other texture lives until it is released here, along with its slot.
+ * Every texture is registered here, never in Resources directly. What is registered belongs to
+ * Resources. The white texture lives as long as the context. Any other texture lives until it
+ * is released here, along with its slot.
  **/
 class Textures final {
  public:
@@ -83,8 +87,10 @@ class Textures final {
      * @param encoding how a shader reads it back: as authored, unless the texture is lit
      * @param sampler how a shader reads the image. The default is linear and clamped to the
      *        edge. A surface meant to tile names a repeating address mode
+     * @return the texture, or why the device refused it, as when memory runs out or every slot
+     *         of the texture array is taken
      **/
-    TextureHandle texture(const boost::shared_ptr<v3d::image::Image>& image,
+    [[nodiscard]] std::expected<TextureHandle, v3d::type::Failure> texture(const boost::shared_ptr<v3d::image::Image>& image,
         vulkan::memory::TextureFactory::Encoding encoding = vulkan::memory::TextureFactory::Encoding::Display,
         const vulkan::pipeline::Sampler::Spec& sampler = vulkan::pipeline::Sampler::Spec());
 
@@ -94,8 +100,9 @@ class Textures final {
      * @param height the image's height in pixels
      * @param channels 1 for a coverage mask or a glyph atlas, 3 or 4 for colour
      * @param sampler how a shader reads the image, as above
+     * @return the texture, or why the device refused it, as above
      **/
-    TextureHandle texture(const unsigned char* pixels, uint32_t width, uint32_t height, uint32_t channels,
+    [[nodiscard]] std::expected<TextureHandle, v3d::type::Failure> texture(const unsigned char* pixels, uint32_t width, uint32_t height, uint32_t channels,
         const vulkan::pipeline::Sampler::Spec& sampler = vulkan::pipeline::Sampler::Spec());
 
     /**
@@ -119,8 +126,10 @@ class Textures final {
     /**
      * Upload floats and register them, so a draw can fetch them: four 32 bit floats a texel,
      * read as they are stored. The curves text is drawn from are kept this way.
+     *
+     * @return the texture, or why the device refused it, as above
      **/
-    TextureHandle texture(const vulkan::memory::TextureFactory::Texels& texels);
+    [[nodiscard]] std::expected<TextureHandle, v3d::type::Failure> texture(const vulkan::memory::TextureFactory::Texels& texels);
 
     /**
      * Copy floats into a region of a texture made from floats, which frames may be reading, as
@@ -216,12 +225,22 @@ class Textures final {
     MaterialHandle material() const noexcept;
 
     /**
+     * Register a texture that a renderer binds through a set of its own, not through the array.
+     * That is a volume, which the array cannot hold, or an image sampled with a sampler of the
+     * renderer's. It takes no slot. release() releases it as it does any other.
+     *
+     * @param texture what is registered, which Resources then owns
+     **/
+    TextureHandle unslotted(const vulkan::pipeline::Texture& texture);
+
+    /**
      * Where a texture sits in the array, for a draw to read it by.
      *
      * Read it when the draw is submitted, not once and kept, because a texture filled or
      * replaced later moves to another slot.
      *
      * @return the texture's slot, or the white texture's for an unset handle or one released
+     * @throw std::logic_error for a texture registered by unslotted(), which has no slot
      **/
     uint32_t slot(const TextureHandle& handle) const;
 
@@ -257,6 +276,7 @@ class Textures final {
     MaterialHandle material_;  /**< what binds array_ **/
     TextureHandle white_;
     std::map<TextureHandle, uint32_t> slots_;  /**< keyed by the whole handle, so a slot reused after a release never finds the old one **/
+    std::set<TextureHandle> unslotted_;        /**< the textures held with no slot, which slot() refuses **/
     /**
      * The handle each registered render target image has, by its view. A view cannot be reused
      * while its entry is here, because the registered texture keeps the image alive until it is
@@ -274,7 +294,7 @@ class Textures final {
      * A slot for a texture just made. A texture that has none is retired through the ring, not
      * destroyed, because its upload may still be running.
      *
-     * @throw std::runtime_error if every slot is taken
+     * @throw vulkan::device::Refused if every slot is taken
      **/
     uint32_t place(const vulkan::pipeline::Texture& texture);
 

@@ -1,35 +1,29 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
-#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "Parameter.h"
+
 #include <boost/json.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::script {
 
 /**
- * What a parameter of a command takes. An integer is one an int holds, and a frame is one. An
- * item is named by its name, and a part by the text form Part describes.
+ * @return the double that a float's shortest decimal reads as. A value filled from a float is
+ *         kept as this, so its line lists the float as it would be typed, and reads back as the
+ *         same float
  **/
-enum class Type : std::uint8_t { Boolean, Number, Integer, Text, Item, Items, Parts };
-
-/**
- * One argument a command takes from a script, by name. Every parameter may be left out, and the
- * command then fills it from the editor's state, as it does for a menu or a key.
- **/
-struct Parameter final {
-    std::string name;
-    Type type = Type::Boolean;
-};
+double decimal(float value);
 
 /**
  * The arguments one run of a command had: those a script gave, and those the command filled
@@ -60,7 +54,13 @@ class Arguments final {
     std::string text(std::string_view name, const std::function<std::string()>& fill);
 
     /**
-     * The names given for a parameter of items or parts, or those fill makes.
+     * The vector given for a parameter, or the one fill makes. Each number is kept as the
+     * shortest decimal that reads back as the same float.
+     **/
+    glm::vec3 vector(std::string_view name, const std::function<glm::vec3()>& fill);
+
+    /**
+     * The names given for a parameter of items, parts or keys, or those fill makes.
      **/
     std::vector<std::string> names(std::string_view name, const std::function<std::vector<std::string>()>& fill);
 

@@ -1,30 +1,35 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/log/Logger.h>
-#include <vertical3d/src/app/Context.h>
+#include <api/ui/shell/FileChooser.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/document/Document.h>
 
 #include <vector>
 
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
 namespace {
 
 /**
- * A switcher over a context with no project, recording the windows it asks to be opened and
+ * A switcher with no project, recording the windows it asks to be opened and
  * keeping the windows it is told are open.
  **/
 struct Switched {
     Switched() :
-        switcher(&context) {
-        context.logger = boost::make_shared<v3d::log::Logger>();
-        context.keptWindows = [this]() { return open; };
-        context.reopen = [this](const boost::json::array& windows) { reopened.push_back(windows); };
+        switcher({ .reporter = reporter, .places = places, .document = document, .chooser = chooser }) {
+        reporter.logger = boost::make_shared<v3d::log::Logger>();
+        places.logger = reporter.logger;
+        places.keptWindows = [this]() { return open; };
+        places.reopen = [this](const boost::json::array& windows) { reopened.push_back(windows); };
     }
 
     /**
@@ -35,7 +40,10 @@ struct Switched {
             { "layout", boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})") } };
     }
 
-    v3d::editor::app::Context context;
+    v3d::editor::app::Reporter reporter;
+    v3d::editor::app::Places places;
+    boost::shared_ptr<v3d::editor::document::Document> document;
+    boost::shared_ptr<v3d::ui::shell::FileChooser> chooser;
     v3d::editor::app::WorkspaceSwitcher switcher;
     boost::json::array open;
     std::vector<boost::json::array> reopened;

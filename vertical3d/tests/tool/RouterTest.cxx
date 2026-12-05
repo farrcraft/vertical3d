@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <vertical3d/src/tool/Router.h>
 #include <vertical3d/src/tool/Tool.h>
@@ -24,10 +24,6 @@ class Recording final : public v3d::editor::tool::Tool {
     explicit Recording(bool takes) : taking(takes) {
     }
 
-    void activate(const std::string& /* name */) override {
-    }
-    void deactivate(const std::string& /* name */) override {
-    }
     void view(const boost::shared_ptr<v3d::editor::view::ViewPort>& /* view */) override {
         heard.emplace_back("view");
     }

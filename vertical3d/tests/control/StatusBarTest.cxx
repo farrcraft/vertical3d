@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
@@ -9,7 +9,9 @@
 #include <api/log/Logger.h>
 #include <api/ui/paint/Type.h>
 #include <api/ui/tests/Typeset.h>
+#include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
+#include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -73,9 +75,9 @@ BOOST_FIXTURE_TEST_CASE(the_left_button_selects_or_moves, Tools) {
     select.adding(true);
     BOOST_CHECK_EQUAL(left(), "Add or remove");
     select.adding(false);
-    handles.activate("rotate");
+    handles.mode(v3d::editor::tool::Transform::Mode::Rotate);
     BOOST_CHECK_EQUAL(left(), "Select, or drag a handle to rotate");
-    handles.activate("translate");
+    handles.mode(v3d::editor::tool::Transform::Mode::Translate);
     BOOST_CHECK_EQUAL(left(), "Select, or drag a handle to move");
 }
 
@@ -83,14 +85,14 @@ BOOST_FIXTURE_TEST_CASE(the_left_button_selects_or_moves, Tools) {
  * A camera move held or latched takes the left button, and a held one wins over a latched one.
  **/
 BOOST_FIXTURE_TEST_CASE(a_camera_move_takes_the_left_button, Tools) {
-    camera.latch("dolly");
+    camera.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     BOOST_CHECK_EQUAL(left(), "Dolly");
-    camera.activate("truck");
+    camera.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     BOOST_CHECK_EQUAL(left(), "Truck");
-    camera.deactivate("truck");
+    camera.release(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     BOOST_CHECK_EQUAL(left(), "Dolly");
     camera.unlatch();
-    camera.activate("pan");
+    camera.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_PAN);
     BOOST_CHECK_EQUAL(left(), "Orbit");
 }
 
@@ -127,7 +129,7 @@ BOOST_FIXTURE_TEST_CASE(the_keys_held_with_the_left_button_follow_it, Tools) {
     select.adding(true);
     BOOST_CHECK_EQUAL(StatusBar::buttons(camera, handles, select, false).size(), 1U);
     select.adding(false);
-    camera.latch("dolly");
+    camera.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     BOOST_CHECK_EQUAL(StatusBar::buttons(camera, handles, select, false).size(), 1U);
 }
 
@@ -193,8 +195,8 @@ BOOST_FIXTURE_TEST_CASE(the_selection_is_counted_under_the_mask, Tools) {
  * A count names one thing in the singular, and the frame rate is rounded to a whole number.
  **/
 BOOST_AUTO_TEST_CASE(counts_and_rates_read_plainly) {
-    BOOST_CHECK_EQUAL(StatusBar::count(1, "vertex", "vertices"), "1 vertex");
-    BOOST_CHECK_EQUAL(StatusBar::count(0, "vertex", "vertices"), "0 vertices");
+    BOOST_CHECK_EQUAL(v3d::editor::document::counted(1, "vertex", "vertices"), "1 vertex");
+    BOOST_CHECK_EQUAL(v3d::editor::document::counted(0, "vertex", "vertices"), "0 vertices");
     BOOST_CHECK_EQUAL(StatusBar::rate(16'666'667), "60 fps");
     BOOST_CHECK_EQUAL(StatusBar::rate(0), "");
 }

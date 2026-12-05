@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Asset.h>
 #include <api/asset/Loader.h>
@@ -9,10 +9,12 @@
 #include <api/asset/kind/Json.h>
 #include <api/asset/kind/Text.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <typeinfo>
 #include <vector>
 
@@ -25,7 +27,7 @@
 namespace {
 
 /**
- * A loader of text that records the name it was asked for and returns nothing, so a case can
+ * A loader of text that records the name it was asked for and loads nothing, so a case can
  * see which of two loaders of one kind a load reached.
  **/
 class Probe final : public v3d::asset::Loader {
@@ -33,9 +35,9 @@ class Probe final : public v3d::asset::Loader {
     explicit Probe(const boost::shared_ptr<v3d::log::Logger>& logger) :
         Loader(typeid(v3d::asset::kind::Text), logger) {
     }
-    boost::shared_ptr<v3d::asset::Asset> load(std::string_view name) override {
+    v3d::asset::Loaded load(std::string_view name) override {
         asked_ = std::string(name);
-        return boost::shared_ptr<v3d::asset::Asset>();
+        return v3d::type::fail("a probe loads nothing");
     }
     std::string asked_;
 };
@@ -74,10 +76,10 @@ BOOST_AUTO_TEST_CASE(manager_kind_from_extension_test) {
     auto assets = manager();
 
     auto document = assets->load("document.json");
-    BOOST_TEST(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::kind::Json>(document)));
+    BOOST_TEST(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::kind::Json>(document.value_or(nullptr))));
 
     auto text = assets->load("plain.txt");
-    BOOST_TEST(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::kind::Text>(text)));
+    BOOST_TEST(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::kind::Text>(text.value_or(nullptr))));
 }
 
 /**
@@ -91,7 +93,7 @@ BOOST_AUTO_TEST_CASE(manager_register_loader_test) {
     assets->registerLoader(probe, {".log", ".md"});
 
     BOOST_TEST((assets->resolveLoader<v3d::asset::kind::Text>() == probe));
-    assets->load("picture.MD");
+    std::ignore = assets->load("picture.MD");
     BOOST_TEST(probe->asked_.find("picture.MD") != std::string::npos);
 }
 
@@ -107,22 +109,42 @@ BOOST_AUTO_TEST_CASE(manager_two_loaders_of_one_kind_test) {
 
     auto text = assets->load<v3d::asset::kind::Text>("plain.txt");
     BOOST_REQUIRE(text);
-    BOOST_TEST(text->content() == "one\ntwo\n");
+    BOOST_TEST((*text)->content() == "one\ntwo\n");
     BOOST_TEST(probe->asked_.empty());
 
-    assets->load<v3d::asset::kind::Text>("notes");
+    std::ignore = assets->load<v3d::asset::kind::Text>("notes");
     BOOST_TEST(probe->asked_.find("notes") != std::string::npos);
 }
 
 /**
- * An extension nothing registered is no asset, the same as a missing file, when the caller
- * names no kind.
+ * An extension nothing registered is refused, as a missing file is, when the caller names no
+ * kind.
  **/
 BOOST_AUTO_TEST_CASE(manager_unknown_extension_test) {
     auto assets = manager();
 
     BOOST_TEST(!assets->load("plain.qwe"));
     BOOST_TEST(!assets->load("notes"));
+}
+
+/**
+ * A refusal for an extension no loader reads names the extension, so an app that did not
+ * register the loaders for a kind learns which extension it is missing.
+ **/
+BOOST_AUTO_TEST_CASE(manager_unknown_extension_named_test) {
+    auto assets = manager();
+
+    const v3d::asset::Loaded untyped = assets->load("units.PNG");
+    BOOST_REQUIRE(!untyped.has_value());
+    BOOST_TEST(untyped.error().reason.find("\".png\"") != std::string::npos);
+
+    const auto typed = assets->load<v3d::asset::Asset>("knight.glb");
+    BOOST_REQUIRE(!typed.has_value());
+    BOOST_TEST(typed.error().reason.find("\".glb\"") != std::string::npos);
+
+    const v3d::asset::Loaded bare = assets->load("notes");
+    BOOST_REQUIRE(!bare.has_value());
+    BOOST_TEST(bare.error().reason.find("no extension") != std::string::npos);
 }
 
 /**
@@ -134,19 +156,19 @@ BOOST_AUTO_TEST_CASE(manager_kind_without_extension_test) {
 
     auto notes = assets->load<v3d::asset::kind::Text>("notes");
     BOOST_REQUIRE(notes);
-    BOOST_TEST(notes->content() == "no extension\n");
+    BOOST_TEST((*notes)->content() == "no extension\n");
 }
 
 /**
- * A typed load returns null for a file of another kind rather than the wrong object, and logs
- * the mismatch so it does not look like a missing file. The extension wins over the kind.
+ * A typed load refuses a file of another kind rather than return the wrong object, and says so,
+ * so the refusal does not look like a missing file. The extension wins over the kind.
  **/
 BOOST_AUTO_TEST_CASE(manager_typed_load_test) {
     auto assets = manager();
 
     auto document = assets->load<v3d::asset::kind::Json>("document.json");
     BOOST_REQUIRE(document);
-    BOOST_TEST(document->name().find("document.json") != std::string::npos);
+    BOOST_TEST((*document)->name().find("document.json") != std::string::npos);
 
     BOOST_TEST(!assets->load<v3d::asset::kind::Text>("document.json"));
     BOOST_TEST(!assets->load<v3d::asset::kind::Json>("absent.json"));
@@ -209,8 +231,8 @@ BOOST_AUTO_TEST_CASE(manager_without_a_root_test) {
 }
 
 /**
- * A file that is not there is a null asset, not a throw. The manifest and every consumer
- * that checks the pointer rely on this.
+ * A file that is not there is a failure returned, not a throw. The manifest and every consumer
+ * that checks the result rely on this.
  **/
 BOOST_AUTO_TEST_CASE(manager_missing_asset_test) {
     auto assets = manager();

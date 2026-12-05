@@ -12,13 +12,22 @@ a container unloaded mid-press is not kept alive.
 
 `press(point)`:
 
-1. Clears the focus.
-2. Offers the point to each visible container in document order, stopping at the first that
-   takes it. Within a container:
+1. Offers the point to an open menu bar first, in whichever container holds it, and then to
+   each visible container in document order, stopping at the first that takes it. Within a
+   container:
    - each menu bar's `press()`, then each toolbar's `press()`
    - then `Container::pick()`
-3. On a picked component: holds it, gives it the focus through `Interface::focus()` (which
-   ignores a component that is not focusable), and calls `act()`.
+
+   A strip is offered the point only when `accepts()` takes it and it is pickable. The menu
+   bars and the toolbars are each offered it in the reverse of the order they are drawn, so
+   the strip drawn on top takes it. A strip sends nothing. Its `press()` returns a
+   `component::Taken`: whether it took the press, and the button or item it chose.
+   `chosen()` sends that item's command through `dispatch()`.
+2. Moves the focus once, through `Interface::focus()`: to the picked component, or to nothing
+   when a strip took the press or nothing did. `focus()` ignores a component that is not
+   focusable. The new focus is worked out before the focus moves, so a press from one text box
+   to another never passes through nothing, and text input stays on.
+3. On a picked component: holds it and calls `act()`.
 
 `act()` is a switch on the component type:
 
@@ -31,6 +40,11 @@ a container unloaded mid-press is not kept alive.
 - every other type: dispatches.
 
 `dispatch()` asks `input::command()` for the event and sends it through `input::send()`.
+
+`input::command()` is the one rule for what any component sends. It covers a tree component the
+cursor or a key activated, a toolbar's button, and a menu's item, from a menu bar or a game
+menu. A component that is not `usable()` sends nothing. A menu item sends its event
+carrying the value it holds. `menu::Menu::dispatch()` sends through it too.
 
 `motion(point)`: if a press is held, calls `follow()` and returns true. `follow()` is a switch
 naming the components a press drags: a scrollbar, a slider (dispatching when the value
@@ -46,15 +60,19 @@ nothing.
 
 `input::Keys::press(key, shifted, controlled)`:
 
-1. Returns false when nothing is focused.
-2. Clears the focus and returns false when the focused component is `usable()` but not
+1. Hands the key to an open menu bar, when a shown container holds one that `accepts()` takes.
+   `opened()` finds it. The bar's `key()` returns a `component::Taken`, and the chosen
+   item's command is sent through `input::command()`. A bar hidden or disabled while open is
+   passed over, so a return never sends an item no one can see.
+2. Returns false when nothing is focused.
+3. Clears the focus and returns false when the focused component is `usable()` but not
    `Interface::reachable()`: it was hidden or removed while it held the focus, so the key goes on
    to the app.
-3. `tab` calls `Interface::focusNext(!shifted)` and returns true.
-4. `escape` clears the focus and returns true.
-5. Returns false when the focused component is not `usable()`. Tab and escape are handled
+4. `tab` calls `Interface::focusNext(!shifted)` and returns true.
+5. `escape` clears the focus and returns true.
+6. Returns false when the focused component is not `usable()`. Tab and escape are handled
    first, so the focus can always leave a disabled component.
-6. Calls `act()`, a switch on the focused component's type:
+7. Calls `act()`, a switch on the focused component's type:
    - `TextBox` goes to `edit()`.
    - `SelectList` to `choose()`, `TabBar` to `turn()`, `Scrollbar` to `nudge()`, `Slider`
      to `slide()`.
@@ -67,7 +85,9 @@ takes a key that composes text. It recognises such a key by its name being one c
 long, because `api/input` names a key one character wide when it types a character and with
 a word when it does not.
 
-`Keys::text(utf8)` inserts into the focused component only when `traits(type).text` is set and
+`Keys::text(utf8)` goes first to an open menu bar capturing into a text or a numeric input
+item, whose `type()` appends it to the item's value. Otherwise it inserts into the focused
+component only when `traits(type).text` is set and
 the component is usable. A usable component that is not reachable gives up the focus, as in
 `press()`. It returns true even when the insert was refused.
 
@@ -77,26 +97,46 @@ Every other key reaching a `TextBox` goes to `input::edit()` on the box's `LineE
 the same function `Immediate::press()` calls. The editing rules therefore have one
 implementation for both ui models.
 
+## Menu bars
+
+`menu::Bar` chooses and never sends. `choosable()` is the one test of an item the cursor or a
+key can land on: it is there, it is not a separator, and `accepts()` takes it. `itemAt()` and
+`step()` both ask it, so the arrows skip what the cursor skips.
+
+`choose()` decides what choosing an item does once its submenu, if it has one, is handled. An
+item whose type `menu::captures()` names starts a capture, through `Menu::listen()` on the
+menu the bar opened. The bar stays open, and `capturing()` returns the item. Any other item
+closes the bar and is returned as chosen. While a capture is under way, `key()` passes every
+key to `finish()`. There escape cancels, and return or space returns the item as chosen. A key
+input takes the key's name as its value and is returned at once. `open()` cancels a capture on the
+menu it replaces, so closing the bar or opening another menu ends it, and a press ends it first.
+
+`MenuRenderer::trailer()` writes the capture mark where the captured item's shortcut goes,
+and an input item's value once it has one.
+
 ## Focus
 
 `Interface::focus(component)` writes `Component::focused()` on the old and new components, then
-calls the `onFocus()` listener if the focus changed. The flag lives on the component so that
-painting a component reads only the component. The engine holds the focused component as a
-weak pointer.
+publishes the move to the listeners on `onFocus()` if the focus changed. The flag lives on the
+component so that painting a component reads only the component. The engine holds the focused
+component as a weak pointer.
 
 `Interface::tabOrder()` builds the list that `focusFirst()` and `focusNext()` move through, by
-walking every visible container with `forEachDrawn()` and collecting usable, focusable
-components. Strips' buttons and menu items are not children, so they are not in it.
+walking every visible container with `forEachDrawn()` and collecting the focusable components
+`accepts()` takes. `forEachDrawn()` visits no held item, so a strip's buttons and a menu's items
+are not in it.
 
 ## Shell keyboard
 
 `shell::Keyboard` turns `SDL_EVENT_KEY_DOWN` into `Keys::press()` with the name from
 `input::keyName()` and the modifiers from the event, and `SDL_EVENT_TEXT_INPUT` into
-`Keys::text()`. It registers `follow()` with `Interface::onFocus()`, and `follow()` turns
-`Window::textInput()` on exactly while the focused component's traits say it takes text, or
-the immediate layer it was offered has a field with the keyboard. It listens to the layer
-through `Immediate::onTyping()`. It gives both listeners back in its destructor. A second
-text-taking component type needs only its `traits().text` flag set.
+`Keys::text()`. It connects `follow()` to `Interface::onFocus()`. `follow()` turns
+`Window::textInput()` on exactly while the focused component's traits say it takes text, a menu
+bar's capture does as `Keys::typing()` says, or the immediate layer has a field with the
+keyboard. A capture moves no focus, so `follow()` also runs after each key down. It listens to
+the layer through `Immediate::onTyping()`. Both connections are scoped, so the adapter releases
+its own two as it goes and leaves every other listener connected. A second text-taking component
+type needs only its `traits().text` flag set.
 
 The retained ui is offered each key first, through `Keys`, and the immediate layer gets only
 what `Keys` returned false for. With no `ui::Interface`, `Keys` takes nothing, so every key goes to

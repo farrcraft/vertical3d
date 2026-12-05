@@ -1,12 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "GameMenu.h"
 
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
+#include <api/ui/Component.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
 #include <api/ui/component/menu/Item.h>
@@ -39,19 +40,19 @@ GameMenu::GameMenu(const boost::shared_ptr<Interface>& engine, const Suspend& su
 /**
  **/
 void GameMenu::declare(v3d::event::Commands& commands, const boost::shared_ptr<GameMenu>& menu) {
-    // a press handler ignores a held key's repeats, which would otherwise open and close the
-    // menu at the repeat rate
+    // a press handler ignores a held key's repeats. They would otherwise open and close the menu
+    // at the repeat rate. The menu is up while the game is paused, so its commands run then
     commands.addPress(std::string("ui::") + toggleCommand, [&menu]() {
         if (menu) {
             menu->toggle();
         }
-    });
+    }, v3d::event::Commands::Paused::Runs);
     for (const char* const name : { "menuPrevious", "menuNext", "selectMenu", "menuLess", "menuMore" }) {
         commands.addPress(std::string("ui::") + name, [&menu, name]() {
             if (menu) {
                 menu->navigate(name);
             }
-        });
+        }, v3d::event::Commands::Paused::Runs);
     }
 }
 
@@ -144,8 +145,9 @@ bool GameMenu::navigate(const std::string_view& command) {
     if (!visible()) {
         return false;
     }
+    // a menu hidden or disabled in a shown container takes no keys, as it takes no press
     const boost::shared_ptr<component::menu::Menu> active = menu();
-    if (!active) {
+    if (!active || !accepts(*active)) {
         return false;
     }
 

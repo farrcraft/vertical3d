@@ -1,16 +1,17 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "AreaLayout.h"
 
 #include <api/asset/Json.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -54,34 +55,31 @@ const AreaLayout::Editor& AreaLayout::Area::editor() const {
 
 /**
  **/
-AreaLayout::AreaLayout(const boost::shared_ptr<v3d::log::Logger>& logger, std::size_t first) :
-    logger_(logger),
+AreaLayout::AreaLayout(std::size_t first) :
     nextArea_(first),
     nextEditor_(first) {
 }
 
 /**
  **/
-bool AreaLayout::load(const boost::json::object& layout) {
+std::expected<void, v3d::type::Failure> AreaLayout::load(const boost::json::object& layout) {
     std::string name;
     if (layout.contains("name")) {
         const std::optional<std::string> named = v3d::asset::readString(layout, "name");
         if (!named) {
-            logger_->get()->error("A layout's name is a string");
-            return false;
+            return v3d::type::fail("a layout's name is a string");
         }
         name = *named;
     }
     const boost::json::object* root = v3d::asset::readObject(layout, "root");
     if (root == nullptr) {
-        logger_->get()->error("A layout needs a root node");
-        return false;
+        return v3d::type::fail("a layout needs a root node");
     }
 
     Node tree;
     std::vector<Area> areas;
-    if (!loadNode(*root, &tree, &areas)) {
-        return false;
+    if (const std::expected<void, v3d::type::Failure> read = loadNode(*root, "root", &tree, &areas); !read) {
+        return read;
     }
     release();
     maximised_.reset();
@@ -89,17 +87,17 @@ bool AreaLayout::load(const boost::json::object& layout) {
     root_ = std::move(tree);
     areas_ = std::move(areas);
     place();
-    return true;
+    return {};
 }
 
 /**
  **/
-bool AreaLayout::loadNode(const boost::json::object& entry, Node* into, std::vector<Area>* areas) {
+std::expected<void, v3d::type::Failure> AreaLayout::loadNode(const boost::json::object& entry, const std::string& where, Node* into,
+    std::vector<Area>* areas) {
     if (entry.contains("share")) {
         const std::optional<double> share = v3d::asset::readNumber(entry, "share");
         if (!share || !std::isfinite(*share) || *share <= 0.0) {
-            logger_->get()->error("A layout node's share is a number above zero");
-            return false;
+            return v3d::type::fail(where + ": a node's share is a number above zero");
         }
         into->share = static_cast<float>(*share);
     }
@@ -107,73 +105,68 @@ bool AreaLayout::loadNode(const boost::json::object& entry, Node* into, std::vec
     // an area lists its editors; anything else is a split
     if (entry.contains("editors")) {
         Area area;
-        if (!loadArea(entry, &area)) {
-            return false;
+        if (const std::expected<void, v3d::type::Failure> read = loadArea(entry, where, &area); !read) {
+            return read;
         }
         into->area = areas->size();
         areas->push_back(std::move(area));
-        return true;
+        return {};
     }
 
     const boost::json::array* children = v3d::asset::readArray(entry, "children");
     if (children == nullptr) {
-        logger_->get()->error("A layout node is either an area or a split with children");
-        return false;
+        return v3d::type::fail(where + ": a node is either an area or a split with children");
     }
     // place() treats a node with no children as an area, so an empty split would take one
     if (children->empty()) {
-        logger_->get()->error("A layout split has no children");
-        return false;
+        return v3d::type::fail(where + ": a split has no children");
     }
     // horizontal puts its children side by side; vertical stacks them
     const std::optional<std::string> split = v3d::asset::readString(entry, "split");
     if (entry.contains("split") && !split) {
-        logger_->get()->error("A layout node's split is horizontal or vertical");
-        return false;
+        return v3d::type::fail(where + ": a node's split is horizontal or vertical");
     }
     into->vertical = (split.value_or("vertical") != "horizontal");
 
-    for (const boost::json::value& child : *children) {
-        if (!child.is_object()) {
-            logger_->get()->error("Unrecognized layout node");
-            return false;
+    for (std::size_t index = 0; index < children->size(); index++) {
+        const std::string child = where + ".children[" + std::to_string(index) + "]";
+        if (!(*children)[index].is_object()) {
+            return v3d::type::fail(child + ": a node is an object");
         }
         Node node;
-        if (!loadNode(child.as_object(), &node, areas)) {
-            return false;
+        if (const std::expected<void, v3d::type::Failure> read = loadNode((*children)[index].as_object(), child, &node, areas); !read) {
+            return read;
         }
         into->children.push_back(std::move(node));
     }
-    return true;
+    return {};
 }
 
 /**
  **/
-bool AreaLayout::loadArea(const boost::json::object& entry, Area* into) {
+std::expected<void, v3d::type::Failure> AreaLayout::loadArea(const boost::json::object& entry, const std::string& where, Area* into) {
     const boost::json::array* editors = v3d::asset::readArray(entry, "editors");
     if (editors == nullptr || editors->empty()) {
-        logger_->get()->error("A layout area holds a list of one or more editors");
-        return false;
+        return v3d::type::fail(where + ": an area holds a list of one or more editors");
     }
     into->id = nextArea_++;
-    for (const boost::json::value& value : *editors) {
+    for (std::size_t index = 0; index < editors->size(); index++) {
+        const boost::json::value& value = (*editors)[index];
         const std::optional<std::string> kind = value.is_object() ?
             v3d::asset::readString(value.as_object(), "kind") : std::nullopt;
         if (!kind || kind->empty()) {
-            logger_->get()->error("A layout editor is an object that names its kind");
-            return false;
+            return v3d::type::fail(where + ".editors[" + std::to_string(index) + "]: an editor is an object that names its kind");
         }
         into->editors.push_back({ .id = nextEditor_++, .kind = *kind, .state = value.as_object() });
     }
     if (entry.contains("chosen")) {
         const std::optional<int> chosen = v3d::asset::readInt(entry, "chosen");
         if (!chosen || *chosen < 0 || static_cast<std::size_t>(*chosen) >= into->editors.size()) {
-            logger_->get()->error("A layout area's chosen editor is one of its editors");
-            return false;
+            return v3d::type::fail(where + ": an area's chosen editor is one of its editors");
         }
         into->chosen = static_cast<std::size_t>(*chosen);
     }
-    return true;
+    return {};
 }
 
 /**

@@ -1,8 +1,8 @@
 # Types and maths
 
 This page is for someone writing an app against the api. It covers `api/type`: geometry
-queries, random numbers, checked conversions, typed flags and transforms. Terms are defined in
-the [glossary](README.md#glossary).
+queries, random numbers, checked conversions, failures, typed flags and transforms. Terms are
+defined in the [glossary](README.md#glossary).
 
 The cameras in `api/type/camera` are in [Cameras.md](Cameras.md). The libraries beside this one
 have pages of their own: models in [Models.md](Models.md), and skeletons, animation and particle
@@ -11,6 +11,8 @@ effects in [Animation.md](Animation.md).
 - [What the library is](#what-the-library-is)
 - [Geometry queries](#geometry-queries)
 - [Random numbers](#random-numbers)
+- [Checked conversions](#checked-conversions)
+- [Failures](#failures)
 - [Flags](#flags)
 - [Transform](#transform)
 
@@ -143,6 +145,26 @@ largest float below 2^32.
 
 A conversion that clamps, wraps or rounds to nearest has a different rule and does not use
 these functions. Examples are the scissor rectangle, the noise lattice and the sample count.
+
+## Failures
+
+A call that can fail on good use returns `std::expected<T, Failure>`, from
+[api/type/Failure.h](../../api/type/Failure.h), and is `[[nodiscard]]`. Good use is a correct
+caller meeting input it does not control: a malformed file, a missing file, a full disk, or a
+device or process that refuses. A broken precondition is a bug in the caller, and throws instead.
+
+- `Failure::reason` says what failed and why, in words a person can read.
+- `Failure::place` is set when the failure has a place in the input. A `Place`, from
+  [api/type/Place.h](../../api/type/Place.h), holds the `source`, which is the file or other
+  named input, the `line` from 1, and the `column` from 1 in bytes. A part that is not known is
+  empty or 0.
+- `describe()` gives the failure as one line for a person: `a.rib:12:4: reason`. A part of the
+  place that is not known is left out. With no source the place is written
+  `line 12, column 4: reason`, and a column is written only with its line.
+- `fail(reason)` and `fail(reason, place)` make the `std::unexpected` a call returns.
+
+A caller that cannot handle a failure returns it to its own caller. A caller that knows more of
+the place, such as the name of the file a reader was given, fills it in on the way up.
 
 ## Flags
 

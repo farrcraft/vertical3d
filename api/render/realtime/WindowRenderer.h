@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright (c) 2023 Joshua Farr (josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -13,10 +13,14 @@
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
 #include <api/render/realtime/vulkan/frame/Presenter.h>
 #include <api/render/realtime/vulkan/memory/Allocator.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
+
+#include <SDL3/SDL.h>
 
 #include "WindowContext.h"
 
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,6 +29,10 @@
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+/**
+ * The Vulkan realtime renderer: the renderer an app draws into a window with, and the device and
+ * window contexts under it. Its library is linked as `v3d::render`.
+ **/
 namespace v3d::render::realtime {
 /**
  * The renderer an app draws into a window with. It owns the window's device context and the
@@ -35,9 +43,19 @@ namespace v3d::render::realtime {
  * device, so anything uploaded can be drawn in any of them. Each window has a frame of its own,
  * recorded and presented in the same renderFrame() as the renderer's own window. Each also has a
  * depth buffer of its own, made the first frame one of its passes tests depth.
+ *
+ * A call that the driver, the device or the platform can refuse, such as one that runs out of
+ * memory or finds the device lost, returns why in a std::expected. A call made in the wrong
+ * state throws.
  **/
 class WindowRenderer final {
  public:
+    /**
+     * The flags a window has to be made with for the renderer to present to it. SDL loads the
+     * Vulkan loader when a window with them is made, and makes a Vulkan surface only for one.
+     **/
+    static constexpr SDL_WindowFlags WINDOW_FLAGS = SDL_WINDOW_VULKAN;
+
     /**
      * Another window the renderer draws to, and the frame being built for it.
      **/
@@ -86,9 +104,11 @@ class WindowRenderer final {
     /**
      * Build the device context for a created window, and the frame with its colour pass.
      *
-     * @throw std::runtime_error if the window is not created, or no device can present to it
+     * @return why there is no context: there is no Vulkan loader, no device can present to the
+     *         window, or the device refused what the context needs
+     * @throw std::runtime_error if the window is not created
      **/
-    void initialize(const boost::shared_ptr<v3d::window::Window>& window);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> initialize(const boost::shared_ptr<v3d::window::Window>& window);
 
     /**
      * Wait for everything in flight before the device and the window go away. Every window
@@ -99,11 +119,12 @@ class WindowRenderer final {
     /**
      * Draw to another window too, from the next renderFrame().
      *
-     * @return what is drawn to the window, or null before initialize() and when the device cannot
-     *         present to it in the renderer's format
-     * @throw std::runtime_error if the window has not been created, or the device fails
+     * @return what is drawn to the window, or why not: the device cannot present to it in the
+     *         renderer's format, or the device refused what the window needs
+     * @throw std::logic_error before initialize()
+     * @throw std::runtime_error if the window has not been created
      **/
-    boost::shared_ptr<Output> open(const boost::shared_ptr<v3d::window::Window>& window);
+    [[nodiscard]] std::expected<boost::shared_ptr<Output>, v3d::type::Failure> open(const boost::shared_ptr<v3d::window::Window>& window);
 
     /**
      * Stop drawing to a window open() opened. It waits for the device, so the window can be
@@ -115,8 +136,12 @@ class WindowRenderer final {
      * Record the frame that has been built up, present it, and empty it ready for the
      * next one. Rebuilds the swapchain when the window has changed size underneath it,
      * and draws nothing at all while the window has no area.
+     *
+     * @return why the frame failed: the device refused it, as when it is lost or out of
+     *         memory, or a capture asked for could not be taken or written. A frame refused
+     *         after it took its images can be followed by another, which draws into them
      **/
-    void renderFrame();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> renderFrame();
 
     /**
      * Write the next frame that is presented to a png.
@@ -124,17 +149,18 @@ class WindowRenderer final {
      * The frame is copied after it is recorded and before it is presented, so the file holds
      * exactly what reached the window. A frame that is skipped, because the window has no area
      * or the swapchain is being recreated, keeps the request for the next one that presents.
-     * Once a frame has tried to write the file the request is cleared, so a path that cannot
-     * be written fails once and is reported in the log.
+     * Once a frame has tried to write the file the request is cleared, and the renderFrame()
+     * that tried returns why a write failed.
      *
      * The frame waits for the device to go idle before it reads the copy back, so a frame that
      * is captured does not overlap the next one.
      *
      * @param path where the png is written
-     * @return false, and nothing is requested, before initialize() or when the swapchain's
-     *         images cannot be copied out of because the surface does not allow it
+     * @return why nothing is requested: the swapchain's images cannot be copied out of because
+     *         the surface does not allow it
+     * @throw std::logic_error before initialize()
      **/
-    bool capture(std::string_view path);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> capture(std::string_view path);
 
     /**
      * Ask for how the window's images are presented, which is a settings screen's vsync.
@@ -163,9 +189,10 @@ class WindowRenderer final {
      * window it is drawing into has changed size.
      *
      * @param size where the window's size in pixels is written, when there is a frame
-     * @return false when the frame was skipped
+     * @return false when the frame was skipped, or why the empty frame renderFrame() presented
+     *         failed
      **/
-    bool beginFrame(glm::ivec2* size);
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> beginFrame(glm::ivec2* size);
 
     /**
      * The frame being built for the next present. Passes and draw items are added to
@@ -224,15 +251,20 @@ class WindowRenderer final {
     static constexpr glm::vec4 DEFAULT_CLEAR_COLOUR{0.06F, 0.07F, 0.10F, 1.0F};
 
     /**
-     * Record each other window's frame into the image it gave the frame, with the frame's
+     * Record the frame of the window that gave an image into that image, with the frame's
      * commands.
      **/
-    void recordOutputs(const vulkan::frame::Presenter::Acquisition& acquisition, vulkan::frame::FrameUniforms* uniforms);
+    void record(VkCommandBuffer commands, const vulkan::frame::Presenter::Taken& taken, vulkan::frame::FrameUniforms* uniforms);
 
     /**
      * Drop what the frame collected, whether or not the frame was recorded.
      **/
     void endFrame();
+
+    /**
+     * Record and present the frame, as renderFrame() does, letting a refusal escape.
+     **/
+    std::expected<void, v3d::type::Failure> drawFrame();
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     /**< declared before the context, so the context and the surface it holds go first **/

@@ -14,7 +14,7 @@ and says where to read next. It ends with a glossary of the terms the other api 
 Each directory under `api/` is one library. Its CMake target is `v3dlib_<name>`, and a project
 outside the tree links it as `v3d::<name>`. Its namespace follows its path, so `api/type/camera`
 is `v3d::type::camera`. Two libraries sit inside another library's directory: `asset_media` in
-`api/asset/media` and `render_offline` in `api/render/offline`.
+`api/asset/media` and `interchange_usd` in `api/interchange/usd`.
 
 | Library | What it is for |
 |---|---|
@@ -37,7 +37,7 @@ is `v3d::type::camera`. Two libraries sit inside another library's directory: `a
 | [`log`](../../api/log/) | The process log, a thin wrapper over spdlog. |
 | [`model`](../../api/model/) | The geometry, materials, skeleton and clips a model file gives. |
 | [`render`](../../api/render/) | The Vulkan realtime renderer: the surface it presents to, frames, passes, draw items, canvases, sprites, meshes and lighting. |
-| [`render_offline`](../../api/render/offline/) | What the offline renderer moya is built on: RIB, the shading language, sampling, the film and the ray tracer. It uses no Vulkan and no SDL. |
+| [`rib`](../../api/rib/) | RIB, the RenderMan Interface Bytestream: its reader, writer and recorder, and the requests a handler takes. moya reads it and the editor writes it. It uses no Vulkan and no SDL. |
 | [`script`](../../api/script/) | TypeScript run on QuickJS: a runtime that strips a script's types and runs it, with the functions a host binds into it. See [Scripting.md](Scripting.md). |
 | [`shell`](../../api/shell/) | What every app builds around its own code: the ui and its document, the screen, the pause menu and the statistics overlay. See [engine/Shell.md](engine/Shell.md). |
 | [`type`](../../api/type/) | Value types and maths: cameras, geometry queries, transforms and random numbers. |
@@ -48,48 +48,47 @@ is `v3d::type::camera`. Two libraries sit inside another library's directory: `a
 ## How they depend on each other
 
 Each library links the libraries and packages it uses, so an app names only the `v3d::`
-targets it calls into. The list below is the dependency manifest in
-[cmake/v3dApiLibraries.cmake](../../cmake/v3dApiLibraries.cmake). Every library also links
-Boost.
+targets it calls into. The table below states the dependency manifest in
+[cmake/v3dApiLibraries.cmake](../../cmake/v3dApiLibraries.cmake), and each row comes after the
+rows of the libraries it links. Every library also links Boost.
 
 | Library | Api libraries it links | Third-party packages |
 |---|---|---|
 | `log` | none | spdlog |
 | `version` | none | (Boost only) |
 | `type` | none | glm |
-| `animation` | none | glm |
-| `grid` | none | glm |
-| `image` | log | libpng, libjpeg, glm |
-| `asset` | log | (Boost only) |
-| `event` | log, asset | glm, EnTT |
+| `animation` | type | glm |
+| `grid` | type | glm |
+| `image` | log, type | libpng, libjpeg, NanoSVG, glm |
+| `asset` | log, type | (Boost only) |
+| `event` | log, asset, type | glm, EnTT |
 | `database` | none | SQLite |
 | `ecs` | animation, type | glm, EnTT |
 | `brep` | type | glm |
-| `curve` | none | glm |
+| `curve` | type | glm |
 | `model` | animation | glm |
-| `font` | log, image | FreeType, glm |
+| `font` | log, image, type | FreeType, HarfBuzz, ICU, ThorVG, glm |
 | `input` | event, type | **SDL3**, glm, EnTT |
 | `interchange` | asset, curve, type | cgltf, glm |
 | `interchange_usd` | interchange, curve, type | **OpenUSD**, glm |
-| `asset_media` | log, animation, asset, image, interchange, model | glm |
-| `audio` | log, event, asset | **SDL3_mixer**, EnTT, glm |
-| `render_offline` | log, image, type | glm |
-| `script` | none | QuickJS-ng |
-| `window` | log | **SDL3**, glm |
+| `asset_media` | log, animation, asset, image, interchange, model, type | cgltf, glm |
+| `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |
+| `rib` | log, type | glm |
+| `script` | type | QuickJS-ng |
+| `window` | log, type | **SDL3**, glm |
 | `render` | log, animation, asset, asset_media, ecs, image, model, type, version, window | **Vulkan**, VulkanMemoryAllocator, **SDL3**, glm, EnTT |
-| `ui` | log, render, asset, event, font, image, input, type, window | **SDL3**, glm, EnTT |
-| `engine` | log, asset, asset_media, ecs, event, input, type, version, window | **SDL3**, EnTT, glm |
-| `shell` | engine, event, ui, asset, render, window | EnTT |
+| `ui` | log, render, asset, event, font, input, type, window | **SDL3**, glm, EnTT |
+| `engine` | log, asset, ecs, event, image, input, type, version, window | **SDL3**, EnTT, glm |
+| `shell` | engine, event, ui, asset, render, type, window | EnTT |
 
 The same picture as layers, lowest first. A library uses only libraries in the rows above it.
 
 ```
-log   type   animation   grid   database   curve   script   version   no device, no window
-image  asset  ecs  brep  model
-interchange
+log   type   database   version             no device, no window
+image  asset  animation  brep  curve  grid  rib  script
+ecs  model  interchange
 interchange_usd                            OpenUSD
 font   asset_media  event
-render_offline                             offline renderer, no Vulkan or SDL
 input  window                              SDL3
 audio                                      SDL3_mixer
 engine                                     SDL3, no Vulkan
@@ -101,8 +100,9 @@ shell                                      joins engine and ui
 Three consequences matter when choosing what to link:
 
 - **Anything that links `render` needs the Vulkan SDK to configure**, because the renderer's
-  shaders are compiled at build time. That includes `ui`. `engine` does not link `render`, so
-  a tool that runs the engine with no window needs no Vulkan.
+  shaders are compiled at build time. That includes `ui`. `engine` does not link `render`, and
+  opens a window for Vulkan only when the renderer's flags are named to it, so a tool that runs
+  the engine with no renderer needs no Vulkan.
 - **Only `audio` needs SDL3_mixer.** The engine does not link it, so an app that plays sound
   links `v3d::audio` itself and registers its loader. [engine/Audio.md](engine/Audio.md#audio)
   shows how.
@@ -135,7 +135,7 @@ variable. [UsingTheApi.md](UsingTheApi.md) covers that.
 | Lay out text with a font | [Fonts.md](Fonts.md) |
 | Change the realtime renderer itself | [../internals/realtime/](../internals/realtime/README.md) |
 | Change the ui library itself | [../internals/ui/](../internals/ui/README.md) |
-| Work on moya or `render_offline` | [../offline/](../offline/README.md) |
+| Work on moya or `rib` | [../offline/](../offline/README.md) |
 | See a complete small app | [examples/starter](../../examples/starter/) |
 
 ## Glossary
@@ -287,8 +287,8 @@ Terms are grouped by subject. Each entry links to the document that covers it.
   The **in-flight ring** (`vulkan::frame::Ring`) holds each one's buffers and fences, and frees
   released resources once no frame in flight uses them. See
   [internals/realtime/](../internals/realtime/README.md).
-- **Presenter** — `vulkan::frame::Presenter`, which acquires a swapchain image, submits the recorded
-  frame and presents it. See [internals/realtime/](../internals/realtime/README.md).
+- **Presenter** — `vulkan::frame::Presenter`, which acquires an image of each window's swapchain,
+  submits the recorded frame and presents every image. See [internals/realtime/](../internals/realtime/README.md).
 - **Recorder** — the code that turns a pass's draw items into Vulkan commands, binding a
   pipeline, set or buffer only when it changes. See
   [internals/realtime/](../internals/realtime/README.md).
@@ -315,6 +315,6 @@ Terms are grouped by subject. Each entry links to the document that covers it.
 
 - **RIB** — the RenderMan Interface Bytestream, the scene file format moya reads. See
   [offline/](../offline/README.md).
-- **Hider** — the part of moya that decides which surfaces the camera sees: the Reyes hider or
-  the ray tracing hider. A scene picks one with `Hider`. See
-  [offline/](../offline/README.md).
+- **Path tracing** — how moya renders: it estimates the light at each pixel by following random
+  paths from the camera, each bouncing until it reaches a light or ends. See
+  [offline/Integrator.md](../offline/Integrator.md).

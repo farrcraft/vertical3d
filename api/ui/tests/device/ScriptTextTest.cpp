@@ -1,13 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/font/text/Paragraph.h>
-#include <api/font/text/ShapedGlyph.h>
+#include <api/font/text/shaping/Glyph.h>
 #include <api/image/Image.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -83,7 +84,7 @@ BOOST_AUTO_TEST_CASE(each_script_is_drawn_from_the_shared_faces) {
     v3d::test::Headless headless(VK_FORMAT_R8G8B8A8_UNORM, kWidth, kHeight);
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = headless.context->textures();
     v3d::ui::paint::GlyphPages pages(
-        [textures](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels) { return textures->texture(pixels, side, side, channels); },
+        [textures](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels) { return textures->texture(pixels, side, side, channels).value(); },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
             std::uint32_t channels) {
             textures->update(page, at, { .data = pixels, .width = size.x, .height = size.y, .channels = channels });
@@ -100,9 +101,9 @@ BOOST_AUTO_TEST_CASE(each_script_is_drawn_from_the_shared_faces) {
     for (std::size_t line = 0; line < kLines.size(); line++) {
         const v3d::font::text::Paragraph paragraph(text.shaping(), std::string(kLines[line]), text.style(kSize));
         BOOST_TEST_CONTEXT("line " << line) {
-            for (const v3d::font::text::Line& shown : paragraph.lines()) {
-                for (const v3d::font::text::LineRun& run : shown.runs) {
-                    for (const v3d::font::text::ShapedGlyph& glyph : run.glyphs) {
+            for (const v3d::font::text::Paragraph::Line& shown : paragraph.lines()) {
+                for (const v3d::font::text::Paragraph::LineRun& run : shown.runs) {
+                    for (const v3d::font::text::shaping::Glyph& glyph : run.glyphs) {
                         BOOST_CHECK_NE(glyph.index, 0U);
                     }
                 }

@@ -1,10 +1,12 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Image.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
+#include <api/render/realtime/renderer/World.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -51,7 +53,7 @@ TextureHandle ramp(v3d::test::Headless* headless) {
             pixels[(static_cast<std::size_t>(y) * kSize) + x] = static_cast<unsigned char>((x * 255) / (kSize - 1));
         }
     }
-    return headless->context->textures()->texture(pixels.data(), kSize, kSize, 1);
+    return headless->context->textures()->texture(pixels.data(), kSize, kSize, 1).value();
 }
 
 /**

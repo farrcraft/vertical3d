@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -17,18 +17,17 @@
 #include <api/render/realtime/vulkan/pipeline/Cache.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Variants.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
-
-namespace v3d::render::realtime {
-class DeviceContext;
-};  // namespace v3d::render::realtime
 
 namespace v3d::render::realtime::renderer {
 
@@ -63,13 +62,13 @@ class Line final {
     };
 
     /**
-     * @param context the device, pipeline cache, resources, ring and frame uniforms the lines
+     * @param services the device, pipeline cache, resources, ring and frame uniforms the lines
      *        are built on and drawn through. Both pipelines read set 0. A line canvas is in
      *        world space, so the pass's camera is its only transform
      * @param spec the colour and depth formats the pipelines are built against
      * @throw std::runtime_error if the pipelines cannot be created
      **/
-    Line(const DeviceContext& context, const Spec& spec);
+    Line(const Services& services, const Spec& spec);
 
     /**
      **/
@@ -116,8 +115,7 @@ class Line final {
     boost::shared_ptr<vulkan::frame::Ring> ring_;
     boost::shared_ptr<vulkan::frame::FrameUniforms> uniforms_;
 
-    resource::PipelineHandle pipeline_;       /**< for a pass with no depth attachment **/
-    resource::PipelineHandle depthPipeline_;  /**< for a pass with one, and it tests against it **/
+    std::optional<resource::Variants<bool>> pipelines_;  /**< keyed by whether the pass has a depth attachment, which one with depth tests against **/
 
     boost::shared_ptr<vulkan::frame::StreamRing> stream_;  /**< what a frame's geometry is streamed through **/
 };

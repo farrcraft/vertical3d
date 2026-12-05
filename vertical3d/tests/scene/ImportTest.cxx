@@ -1,11 +1,18 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/animation/Curve.h>
-#include <api/curve/Curve.h>
+#include <api/curve/CatmullRom.h>
 #include <api/curve/Curves.h>
+#include <api/curve/Poly.h>
+#include <api/interchange/Camera.h>
+#include <api/interchange/Channel.h>
+#include <api/interchange/Curves.h>
+#include <api/interchange/Light.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -332,6 +339,31 @@ BOOST_AUTO_TEST_CASE(curves_become_a_curve_item_that_renders) {
     const boost::shared_ptr<v3d::editor::scene::item::Curve> wire = v3d::editor::scene::item::as<v3d::editor::scene::item::Curve>(imported.items[1]);
     BOOST_REQUIRE(wire);
     BOOST_CHECK_EQUAL(wire->style().width, v3d::editor::scene::item::Curve::defaultWidth);
+}
+
+/**
+ * A curve the editor cannot draw is left out of its item, and a note names the curves and says
+ * why.
+ **/
+BOOST_AUTO_TEST_CASE(a_curve_that_cannot_be_drawn_is_left_out_with_a_note) {
+    Scene scene;
+    v3d::interchange::Curves read;
+    read.name = "strands";
+    read.curves.push_back({ .shape = v3d::curve::Poly{ { glm::vec3(0, 0, 0), glm::vec3(1, 0, 0) } } });
+    read.curves.push_back({ .shape = v3d::curve::Poly{ { glm::vec3(0, 0, 0) } } });
+    scene.curves.push_back(read);
+    scene.nodes.push_back(node("hair", std::nullopt));
+    scene.nodes.back().curves = 0;
+
+    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+
+    BOOST_REQUIRE_EQUAL(imported.items.size(), 1U);
+    const boost::shared_ptr<v3d::editor::scene::item::Curve> hair = v3d::editor::scene::item::as<v3d::editor::scene::item::Curve>(imported.items[0]);
+    BOOST_REQUIRE(hair);
+    BOOST_CHECK_EQUAL(hair->geometry()->size(), 1U);
+    BOOST_REQUIRE_EQUAL(imported.notes.size(), 1U);
+    BOOST_CHECK_NE(imported.notes[0].find("strands"), std::string::npos);
+    BOOST_CHECK_NE(imported.notes[0].find("a poly curve needs two points"), std::string::npos);
 }
 
 /**

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Asset.h>
 #include <api/asset/Manager.h>
@@ -12,6 +12,7 @@
 #include <api/image/Compare.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
+#include <api/image/Writer.h>
 #include <api/log/Logger.h>
 #include <api/model/Model.h>
 
@@ -63,10 +64,10 @@ boost::shared_ptr<v3d::asset::Manager> prepare(const std::vector<std::string>& m
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
     boost::filesystem::create_directories(ROOT);
 
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
     const boost::shared_ptr<v3d::image::Image> picture = gradient();
     for (const char* name : {"gradient.png", "gradient.jpg"}) {
-        const std::optional<std::string> encoded = factory.encode(picture, v3d::image::Factory::kind(name));
+        const v3d::image::Encoded encoded = factory.encode(picture, v3d::image::Factory::kind(name));
         BOOST_REQUIRE(encoded);
         BOOST_REQUIRE(v3d::asset::writeFile(boost::filesystem::path(ROOT) / name, *encoded));
     }
@@ -132,7 +133,7 @@ BOOST_AUTO_TEST_CASE(thread_one_manager_loads_on_many_threads_test) {
 
     std::vector<boost::shared_ptr<v3d::asset::Asset>> expected;
     for (const std::string& name : names) {
-        expected.push_back(assets->load(name));
+        expected.push_back(assets->load(name).value_or(nullptr));
         BOOST_REQUIRE_MESSAGE(expected.back(), name << " loads on one thread");
     }
 
@@ -148,7 +149,7 @@ BOOST_AUTO_TEST_CASE(thread_one_manager_loads_on_many_threads_test) {
             for (std::size_t round = 0; round < rounds; round++) {
                 // each thread starts at a different file, so different decoders run at once
                 const std::size_t which = (worker + round) % names.size();
-                if (!same(expected[which], assets->load(names[which]))) {
+                if (!same(expected[which], assets->load(names[which]).value_or(nullptr))) {
                     mismatches++;
                 }
             }

@@ -12,7 +12,7 @@
 # Every api library, by the name that follows v3dlib_ and v3d::.
 set(V3D_API_LIBRARIES
 	animation asset asset_media audio brep curve database ecs engine event font grid image input
-	interchange interchange_usd log model render render_offline script shell type ui version window)
+	interchange interchange_usd log model render rib script shell type ui version window)
 
 # PATH is the directory under api/ holding the library, which is the name except where a
 # library sits under another one's directory. REQUIRES is the api libraries it links;
@@ -23,21 +23,21 @@ set(V3D_API_LIBRARIES
 # unconditionally.
 
 set(V3D_API_animation_PATH "animation")
-set(V3D_API_animation_REQUIRES)
+set(V3D_API_animation_REQUIRES type)
 set(V3D_API_animation_PACKAGES glm)
 
 set(V3D_API_asset_PATH "asset")
-set(V3D_API_asset_REQUIRES log)
+set(V3D_API_asset_REQUIRES log type)
 set(V3D_API_asset_PACKAGES)
 
 # Under api/asset but a separate library: the loaders for formats that have to be decoded
 # rather than read. A selection that only reads documents does not pull in their packages.
 set(V3D_API_asset_media_PATH "asset/media")
-set(V3D_API_asset_media_REQUIRES log animation asset image interchange model)
+set(V3D_API_asset_media_REQUIRES log animation asset image interchange model type)
 set(V3D_API_asset_media_PACKAGES cgltf glm)
 
 set(V3D_API_audio_PATH "audio")
-set(V3D_API_audio_REQUIRES log event asset)
+set(V3D_API_audio_REQUIRES log event asset type)
 set(V3D_API_audio_PACKAGES SDL3_mixer EnTT glm)
 
 set(V3D_API_brep_PATH "brep")
@@ -45,7 +45,7 @@ set(V3D_API_brep_REQUIRES type)
 set(V3D_API_brep_PACKAGES glm)
 
 set(V3D_API_curve_PATH "curve")
-set(V3D_API_curve_REQUIRES)
+set(V3D_API_curve_REQUIRES type)
 set(V3D_API_curve_PACKAGES glm)
 
 # SQLite, for documents that are saved incrementally. No header includes it.
@@ -58,23 +58,26 @@ set(V3D_API_ecs_REQUIRES animation type)
 set(V3D_API_ecs_PACKAGES glm EnTT)
 
 set(V3D_API_engine_PATH "engine")
-set(V3D_API_engine_REQUIRES log asset asset_media ecs event image input type version window)
+set(V3D_API_engine_REQUIRES log asset ecs event image input type version window)
 set(V3D_API_engine_PACKAGES SDL3 EnTT glm)
 
+# asset only for its checked JSON reads, which the bindings document is read through. A leaf
+# library holding the reads would save event only Boost.Filesystem, which asset adds to log and
+# type, and every app that dispatches events links it through engine.
 set(V3D_API_event_PATH "event")
-set(V3D_API_event_REQUIRES log asset)
+set(V3D_API_event_REQUIRES log asset type)
 set(V3D_API_event_PACKAGES glm EnTT)
 
 set(V3D_API_font_PATH "font")
-set(V3D_API_font_REQUIRES log image)
+set(V3D_API_font_REQUIRES log image type)
 set(V3D_API_font_PACKAGES Freetype harfbuzz ICU glm thorvg)
 
 set(V3D_API_grid_PATH "grid")
-set(V3D_API_grid_REQUIRES)
+set(V3D_API_grid_REQUIRES type)
 set(V3D_API_grid_PACKAGES glm)
 
 set(V3D_API_image_PATH "image")
-set(V3D_API_image_REQUIRES log)
+set(V3D_API_image_REQUIRES log type)
 set(V3D_API_image_PACKAGES PNG JPEG NanoSVG glm)
 
 set(V3D_API_input_PATH "input")
@@ -82,6 +85,9 @@ set(V3D_API_input_REQUIRES event type)
 set(V3D_API_input_PACKAGES SDL3 glm EnTT)
 
 # Scenes read from interchange formats, in no format's terms. It owns cgltf's implementation.
+# asset only for readFile, which every file the api reads goes through, so that one function
+# decides how a file is opened. A leaf library holding it would save interchange only log and
+# Boost.Filesystem.
 set(V3D_API_interchange_PATH "interchange")
 set(V3D_API_interchange_REQUIRES asset curve type)
 set(V3D_API_interchange_PACKAGES cgltf glm)
@@ -104,21 +110,20 @@ set(V3D_API_render_PATH "render")
 set(V3D_API_render_REQUIRES log animation asset asset_media ecs image model type version window)
 set(V3D_API_render_PACKAGES Vulkan VulkanMemoryAllocator SDL3 glm EnTT)
 
-# Under api/render but a separate library: the offline renderer is built on it. It names
-# neither Vulkan nor SDL, so it can be selected without them.
-set(V3D_API_render_offline_PATH "render/offline")
-set(V3D_API_render_offline_REQUIRES log image type)
-set(V3D_API_render_offline_PACKAGES glm)
+# RIB, which moya reads and the editor writes. It names neither Vulkan nor SDL.
+set(V3D_API_rib_PATH "rib")
+set(V3D_API_rib_REQUIRES log type)
+set(V3D_API_rib_PACKAGES glm)
 
 # TypeScript run on QuickJS. It names no window and no device.
 set(V3D_API_script_PATH "script")
-set(V3D_API_script_REQUIRES)
+set(V3D_API_script_REQUIRES type)
 set(V3D_API_script_PACKAGES qjs)
 
 # What every app builds around its own code: the ui, the screen, the menu and the statistics
 # overlay. It joins engine and ui, which do not depend on each other.
 set(V3D_API_shell_PATH "shell")
-set(V3D_API_shell_REQUIRES engine event ui asset render window)
+set(V3D_API_shell_REQUIRES engine event ui asset render type window)
 set(V3D_API_shell_PACKAGES EnTT)
 
 # The tree's version, which every app shows and every library may read. It names nothing.
@@ -137,7 +142,7 @@ set(V3D_API_ui_PACKAGES SDL3 glm EnTT)
 # The OS window and its platform calls. It names no graphics API, so a selection that needs a
 # window but no renderer does not need the Vulkan SDK.
 set(V3D_API_window_PATH "window")
-set(V3D_API_window_REQUIRES log)
+set(V3D_API_window_REQUIRES log type)
 set(V3D_API_window_PACKAGES SDL3 glm)
 
 # The imported target each package provides. The verification below recognises a package in
@@ -285,7 +290,7 @@ function(v3d_api_verify_manifest)
 endfunction()
 
 # Which api library owns a path under api/: the one whose PATH is the longest prefix of it, so
-# render/offline/film/Film.h is render_offline's and render/realtime/canvas/Canvas.h is render's.
+# interchange/usd/Usd.h is interchange_usd's and interchange/Scene.h is interchange's.
 # Sets out_var to the library, or to nothing for a path no library owns.
 function(v3d_api_owner relative out_var)
 	set(owner)

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -13,8 +13,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
+#include "PerFrame.h"
 #include "Ring.h"
 
 #include <boost/shared_ptr.hpp>
@@ -37,7 +37,8 @@ namespace v3d::render::realtime::vulkan::frame {
  * frames.
  *
  * A slot is written during recording, after the frame's fence has been waited on, so the
- * device is not reading it.
+ * device is not reading it. The first write after the Ring's frame turn changes starts again
+ * from the frame's first slot, so nothing has to say when a frame starts.
  **/
 class FrameUniforms final {
  public:
@@ -71,17 +72,18 @@ class FrameUniforms final {
     VkDescriptorSetLayout layout() const noexcept;
 
     /**
-     * Start writing into a frame's slots, from the first one.
-     * @param frame which frame in flight is being recorded
-     **/
-    void begin(uint32_t frame) noexcept;
-
-    /**
-     * Write a pass's camera into the next slot of the frame begin() named.
-     * @return the set to bind at 0 for that pass, or null if there is no such frame
+     * Write a pass's camera into the next slot of the frame being recorded.
+     * @return the set to bind at 0 for that pass
      * @throw std::runtime_error if a slot cannot be allocated
      **/
     VkDescriptorSet write(const Camera& camera);
+
+    /**
+     * @return how many slots are held across every frame in flight. Each frame holds as many
+     *         as its busiest frame wrote, and the count does not grow with the number of frames
+     *         run.
+     **/
+    std::size_t held() const noexcept;
 
  private:
     /**
@@ -107,9 +109,7 @@ class FrameUniforms final {
 
     boost::shared_ptr<device::Device> device_;
     boost::shared_ptr<pipeline::DescriptorPool> pool_;
-    std::vector<std::vector<Slot>> slots_;   /**< a list of slots per frame in flight **/
-    uint32_t frame_;                         /**< the frame whose slots write() fills **/
-    std::size_t cursor_;                     /**< the next slot write() fills **/
+    PerFrame<Slot> slots_;  /**< the slots of each frame in flight, a pass's camera in each **/
 };
 
 };  // namespace v3d::render::realtime::vulkan::frame

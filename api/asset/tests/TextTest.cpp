@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/File.h>
 #include <api/asset/Manager.h>
@@ -25,15 +25,14 @@ boost::shared_ptr<v3d::asset::Manager> manager() {
  * is on disk.
  **/
 BOOST_AUTO_TEST_CASE(text_content_test) {
-    auto asset = boost::dynamic_pointer_cast<v3d::asset::kind::Text>(
-        manager()->load<v3d::asset::kind::Text>("plain.txt"));
+    auto asset = manager()->load<v3d::asset::kind::Text>("plain.txt").value_or(nullptr);
 
     BOOST_TEST(static_cast<bool>(asset));
     BOOST_TEST(asset->content() == "one\ntwo\n");
 }
 
 /**
- * A missing file is no asset, the same as every other loader.
+ * A missing file is refused, the same as by every other loader.
  **/
 BOOST_AUTO_TEST_CASE(text_missing_file_test) {
     BOOST_TEST(!manager()->load<v3d::asset::kind::Text>("absent.txt"));

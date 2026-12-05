@@ -22,7 +22,10 @@
       "name": "x64-Debug",
       "displayName": "Debug",
       "description": "The everyday build: every library, app and test suite",
-      "inherits": "windows"
+      "inherits": "windows",
+      "cacheVariables": {
+        "V3D_DYNAMIC_DEBUGGING": "ON"
+      }
     },
     {
       "name": "x64-Release",
@@ -86,6 +89,34 @@
       "description": "The Windows CI job's Release build",
       "inherits": "ci",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "ci-hip",
+      "displayName": "CI HIP",
+      "description": "The Windows CI job that compiles moya's HIP back end: moya alone, with ROCm at HIP_PATH",
+      "inherits": "ci",
+      "cacheVariables": {
+        "V3D_BUILD_APPS": "OFF",
+        "V3D_BUILD_MOYA": "ON",
+        "V3D_LIBRARIES": "log",
+        "V3D_MOYA_HIP": "ON",
+        "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
+        "VCPKG_MANIFEST_FEATURES": "moya"
+      }
+    },
+    {
+      "name": "ci-cuda",
+      "displayName": "CI CUDA",
+      "description": "The Windows CI job that compiles moya's CUDA back end: moya alone, with the CUDA toolkit at CUDA_PATH",
+      "inherits": "ci",
+      "cacheVariables": {
+        "V3D_BUILD_APPS": "OFF",
+        "V3D_BUILD_MOYA": "ON",
+        "V3D_LIBRARIES": "log",
+        "V3D_MOYA_CUDA": "ON",
+        "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
+        "VCPKG_MANIFEST_FEATURES": "moya"
+      }
     }
   ],
   "buildPresets": [

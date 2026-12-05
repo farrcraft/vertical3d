@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Screen.h"
 
@@ -11,9 +11,10 @@
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/WindowRenderer.h>
+#include <api/type/Failure.h>
 #include <api/ui/Component.h>
 #include <api/ui/Interface.h>
-#include <api/ui/Transition.h>
+#include <api/ui/Clock.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/input/Command.h>
 #include <api/ui/paint/ComponentRenderer.h>
@@ -29,10 +30,13 @@
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include <boost/make_shared.hpp>
+#include <boost/weak_ptr.hpp>
 #include <glm/vec2.hpp>
 
 namespace v3d::ui::shell {
@@ -52,21 +56,31 @@ Screen::Screen(v3d::render::realtime::WindowRenderer* engine, const boost::share
     }
 
     // the glyph pages are textures on the device, and these three are the only lines here that
-    // need one
-    const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = engine != nullptr ? engine->textures() : nullptr;
+    // need one. They hold the textures weakly, because an app may keep the text renderer past
+    // the renderer's shutdown, and the textures hold the device and the window's surface. Once
+    // the device is gone, a page is neither made, written nor released
+    boost::weak_ptr<v3d::render::realtime::resource::Textures> textures;
+    if (engine != nullptr) {
+        textures = engine->textures();
+    }
     paint::GlyphPages pages(
-        [textures](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels) {
-            return textures ? textures->texture(pixels, side, side, channels) : v3d::render::realtime::resource::TextureHandle();
+        [textures](const unsigned char* pixels, std::uint32_t side, std::uint32_t channels)
+            -> std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> {
+            const boost::shared_ptr<v3d::render::realtime::resource::Textures> held = textures.lock();
+            if (!held) {
+                return v3d::render::realtime::resource::TextureHandle();
+            }
+            return held->texture(pixels, side, side, channels);
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
             std::uint32_t channels) {
-            if (textures) {
-                textures->update(page, at, { .data = pixels, .width = size.x, .height = size.y, .channels = channels });
+            if (const boost::shared_ptr<v3d::render::realtime::resource::Textures> held = textures.lock()) {
+                held->update(page, at, { .data = pixels, .width = size.x, .height = size.y, .channels = channels });
             }
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page) {
-            if (textures) {
-                textures->release(page);
+            if (const boost::shared_ptr<v3d::render::realtime::resource::Textures> held = textures.lock()) {
+                held->release(page);
             }
         });
     text_ = options_.text ? options_.text : boost::make_shared<paint::TextRenderer>(assets, logger, std::move(pages));
@@ -120,7 +134,15 @@ void Screen::build() {
 
 /**
  **/
-bool Screen::begin(const Interface* ui) {
+std::expected<bool, v3d::type::Failure> Screen::begin(const Interface* ui) {
+    // a page is made while text is drawn, so one the device refused is told here, a frame later.
+    // A shared text renderer is told by the screen that owns it
+    if (!options_.text) {
+        if (std::optional<v3d::type::Failure> refused = text_->refused()) {
+            refused->reason += ", so a page of glyphs could not be made";
+            return std::unexpected(std::move(*refused));
+        }
+    }
     if (ui != nullptr && ui->activeTheme() != components_->theme()) {
         theme(ui->activeTheme());
     }
@@ -132,8 +154,10 @@ bool Screen::begin(const Interface* ui) {
         if (frame.x <= 0 || frame.y <= 0) {
             return false;
         }
-    } else if (engine_ == nullptr || !engine_->beginFrame(&frame)) {
+    } else if (engine_ == nullptr) {
         return false;
+    } else if (const std::expected<bool, v3d::type::Failure> begun = engine_->beginFrame(&frame); !begun || !*begun) {
+        return begun;
     }
     const auto width = static_cast<std::uint32_t>(frame.x);
     const auto height = static_cast<std::uint32_t>(frame.y);

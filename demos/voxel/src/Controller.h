@@ -1,17 +1,19 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/engine/Engine.h>
 #include <api/event/Event.h>
 #include <api/event/kind/MouseMotion.h>
+#include <api/type/Failure.h>
 #include <api/ui/Interface.h>
 #include <api/ui/Immediate.h>
 #include <api/shell/Shell.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -41,7 +43,7 @@ class Controller final : public v3d::engine::Engine {
          * Draw the current frame
          * @return bool
          **/
-        bool render() override;
+        std::expected<void, v3d::type::Failure> render() override;
 
         /**
          * What to hand the immediate layer this frame.
@@ -62,9 +64,9 @@ class Controller final : public v3d::engine::Engine {
         /**
           * Load the ui, and build the scene and the renderer.
           *
-          * @return false when the ui document cannot be loaded
+          * @return why not, when the ui document cannot be loaded
           **/
-        bool start() override;
+        std::expected<void, v3d::type::Failure> start() override;
 
         /**
          * @return bool
@@ -78,7 +80,7 @@ class Controller final : public v3d::engine::Engine {
         static constexpr const char* primaryButton = "left";
 
         /**
-         * Pause the world while the menu is over it, and give the pointer back.
+         * Give the pointer back while the menu is over the world, which the engine pauses.
          *
          * Relative mode is off while the menu is open. Relative mode hides the cursor, and the
          * menu needs one to be clicked.

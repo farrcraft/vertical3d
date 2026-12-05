@@ -1,7 +1,7 @@
-/**
+/*
  * The Untitled Adventure / Odyssey
  * Copyright (c) 2026 Joshua Farr (josh@farrcraft.com)
- **/
+ */
 
 #include "Renderer.h"
 
@@ -11,9 +11,10 @@
 #include <api/grid/TileCoord.h>
 #include <api/grid/TileGrid.h>
 #include <api/log/Logger.h>
-#include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/resource/Handle.h>
 #include <api/shell/Shell.h>
 #include <api/ui/shell/Screen.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
 #include <demos/odyssey/src/engine/Player.h>
 #include <demos/odyssey/src/engine/Unit.h>
@@ -22,6 +23,7 @@
 #include <demos/odyssey/src/tile/World.h>
 
 #include <cstddef>
+#include <expected>
 #include <string>
 
 #include <glm/vec2.hpp>
@@ -43,29 +45,42 @@ glm::vec4 Renderer::tileColour(odyssey::tile::Kind kind) {
 
 /**
  **/
-Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assetManager, entt::registry* registry, v3d::shell::Shell* shell) :
+Renderer::Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, entt::registry* registry, v3d::shell::Shell* shell) :
     logger_(logger),
     registry_(registry),
     shell_(shell),
     engine_(logger) {
-    engine_.initialize(window);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<v3d::window::Window>& window,
+    const boost::shared_ptr<v3d::asset::Manager>& assetManager) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
     engine_.clearColour(clearColour);
 
     // after the engine is initialized, because the screen's atlas is uploaded through it
     shell_->present(&engine_, v3d::shell::Shell::game());
     screen_ = shell_->screen();
 
-    const boost::shared_ptr<v3d::asset::media::kind::Image> asset =
+    const std::expected<boost::shared_ptr<v3d::asset::media::kind::Image>, v3d::type::Failure> asset =
         assetManager->load<v3d::asset::media::kind::Image>(spriteName);
-    if (!asset || !asset->image()) {
-        // the loader has already logged which file it could not read. sprite_ stays unset, and
-        // an unset handle draws with the renderer's white texture, so the player is drawn as a
-        // plain white square
-        logger_->get()->error("the player sprite is missing, so it is drawn untextured");
-        return;
+    if (!asset || !(*asset)->image()) {
+        // sprite_ stays unset, and an unset handle draws with the renderer's white texture, so the
+        // player is drawn as a plain white square
+        logger_->get()->warn("the player sprite is missing, so it is drawn untextured: {}",
+            asset ? "it holds no image" : asset.error().reason);
+        return {};
     }
-    sprite_ = engine_.textures()->texture(asset->image());
+    const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> sprite = engine_.textures()->texture((*asset)->image());
+    if (!sprite) {
+        logger_->get()->warn("the player sprite is drawn untextured: {}", sprite.error().describe());
+        return {};
+    }
+    sprite_ = *sprite;
+    return {};
 }
 
 /**
@@ -88,22 +103,16 @@ void Renderer::shutdown() {
 
 /**
  **/
-void Renderer::draw() {
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+std::expected<void, v3d::type::Failure> Renderer::draw() {
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
 
     const v3d::grid::TileCoord topLeft = view();
     drawWorld(topLeft);
     drawPlayer(topLeft);
 
-    shell_->draw();
-
-    const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass =
-        engine_.frame()->pass(v3d::render::realtime::WindowRenderer::colourPass);
-    engine_.quads()->submit(screen_->canvas(), pass.get());
-
-    engine_.renderFrame();
+    return shell_->end();
 }
 
 /**

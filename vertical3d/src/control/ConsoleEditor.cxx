@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "ConsoleEditor.h"
 
@@ -77,6 +77,21 @@ void ConsoleEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::
     }
     ui->popId();
     ui->endRegion();
+}
+
+/**
+ **/
+void ConsoleEditor::draw(const Drawn& drawn) {
+    draw(drawn.ui, drawn.editor->id, drawn.region);
+}
+
+/**
+ **/
+void ConsoleEditor::forget(std::size_t editor) {
+    states_.erase(editor);
+    if (typing_ == editor) {
+        typing_.reset();
+    }
 }
 
 /**

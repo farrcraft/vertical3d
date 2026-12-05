@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "ComponentRenderer.h"
 
@@ -13,7 +13,7 @@
 #include <api/ui/Interface.h>
 #include <api/ui/Image.h>
 #include <api/ui/Length.h>
-#include <api/ui/Transition.h>
+#include <api/ui/Clock.h>
 #include <api/ui/component/Bar.h>
 #include <api/ui/component/Button.h>
 #include <api/ui/component/CheckBox.h>
@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "Dressing.h"
+#include "Emphasis.h"
 #include "Painter.h"
 #include "Text.h"
 #include "Type.h"
@@ -718,38 +719,15 @@ void ComponentRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, cons
         // the placeholder says what the box is for. It is shown only while the box is empty
         // and does not have the focus
         box->pen(low.x);
-        type_.draw(canvas, box->placeholder(), glm::vec2(low.x, min.y + (size.y * WIDGET_BASELINE)), dress.placeholder);
+        type_.draw(canvas, box->placeholder(), glm::vec2(low.x, baseline(low.y, high.y - low.y, dress.lineHeight)), dress.placeholder);
         canvas->unclip();
         return;
     }
 
-    // where the caret falls in the line, which is also how far the line has to slide left
-    // for the caret to stay inside the box
     const input::LineEdit::Layout laid = box->line()->layout(type_);
-    const float caret = laid.caret;
-    const float room = high.x - low.x;
-    const float slid = caret > room ? caret - room : 0.0F;
-
-    const glm::vec2 pen(low.x - slid, min.y + (size.y * WIDGET_BASELINE));
-    // left on the box so that a press can find the character under it, the way a list is
-    // left holding the height of a row
-    box->pen(pen.x);
-
-    // the highlight goes behind the line, which is drawn whole in one colour
-    for (const glm::vec2& run : laid.selected) {
-        fillBox(canvas, glm::vec2(pen.x + run.x, low.y), glm::vec2(pen.x + run.y, high.y), 0.0F, dress.highlight);
-    }
-    const glm::vec4 inked = ink(*box, dress, dress.text);
-    type_.draw(canvas, laid.text, pen, inked);
-
-    const float stem = std::max(width, 1.0F);
-    // a composition is underlined where it stands in the line
-    for (const glm::vec2& run : laid.composed) {
-        canvas->rect(glm::vec2(pen.x + run.x, pen.y + stem), glm::vec2(pen.x + run.y, pen.y + (stem * 2.0F)), inked);
-    }
-    if (box->focused() && usable(*box)) {
-        canvas->rect(glm::vec2(pen.x + caret, low.y), glm::vec2(pen.x + caret + stem, high.y), dress.caret);
-    }
+    // the pen is left on the box so that a press can find the character under it, the way a
+    // list is left holding the height of a row
+    box->pen(drawLine(canvas, type_, laid, low, high, dress, ink(*box, dress, dress.text), box->focused() && usable(*box)));
 
     canvas->unclip();
 }
@@ -767,37 +745,27 @@ void ComponentRenderer::draw(v3d::render::realtime::canvas::Canvas* canvas, cons
     const Dressing& dress = styles_.resolve(style::Resolver::Class::Tabs, bar->style());
     const float height = dress.barHeight;
 
-    const std::vector<boost::shared_ptr<component::TabPage>> pages = bar->pages();
-    std::vector<v3d::type::geometry::Bound2D> boxes;
-    boxes.reserve(pages.size());
-
     // the strip is a recess, reaching down over the seam above the page, and the chosen tab is
     // in the page's colour, so the two read as one surface. The tab is marked as the place
-    // shown, with a line under it, not filled as a toggle that is on would be. Every label is
-    // measured semibold, as the chosen one is set, so choosing a tab moves none of them
+    // shown, with a line under it, not filled as a toggle that is on would be. The tabs are
+    // where the layout pass put them
     canvas->rect(min, glm::vec2(min.x + size.x, min.y + height + Arranger::ruleWidth), dress.tab);
     const paint::Type strong = type_.in(paint::weight(dress.titleWeight));
-    float pen = min.x;
-    for (std::size_t index = 0; index < pages.size(); index++) {
+    const std::vector<boost::shared_ptr<component::TabPage>> pages = bar->pages();
+    const std::vector<v3d::type::geometry::Bound2D>& boxes = bar->tabs();
+    for (std::size_t index = 0; index < std::min(pages.size(), boxes.size()); index++) {
         const std::string label(pages[index]->label());
-        const float width = strong.width(label) + dress.padding;
-        const glm::vec2 corner(pen, min.y);
-        const glm::vec2 extent(width, height);
-        boxes.push_back(v3d::type::geometry::Bound2D({.position = corner, .size = extent}));
-
-        const bool picked = static_cast<int>(index) == bar->selected();
-        const glm::vec2 baseline(corner.x + (dress.padding * 0.5F), corner.y + (height * WIDGET_BASELINE));
-        if (picked) {
+        const glm::vec2 corner = boxes[index].position();
+        const glm::vec2 extent = boxes[index].size();
+        const glm::vec2 baseline(corner.x + (dress.padding * 0.5F), corner.y + (extent.y * WIDGET_BASELINE));
+        if (static_cast<int>(index) == bar->selected()) {
             canvas->rect(corner, corner + extent, dress.panel);
-            canvas->rect(glm::vec2(corner.x, corner.y + height - dress.focusWidth), corner + extent, dress.mark);
+            canvas->rect(glm::vec2(corner.x, corner.y + extent.y - dress.focusWidth), corner + extent, dress.mark);
             strong.draw(canvas, label, baseline, ink(*bar, dress, dress.activeText));
         } else {
             type_.draw(canvas, label, baseline, ink(*bar, dress, dress.text));
         }
-        pen += width;
     }
-    // where each tab ended up, for the cursor to be tested against
-    bar->tabs(boxes);
 
     if (!bar->page()) {
         return;

@@ -1,28 +1,41 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Json.h>
+#include <api/brep/Index.h>
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/PlaybackCommands.h>
+#include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/Tools.h>
+#include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
+#include <vertical3d/src/script/Parameter.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Select.h>
+#include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <optional>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -31,10 +44,14 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
+#include <boost/pointer_cast.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
+using v3d::editor::app::Ran;
 using v3d::editor::script::Journal;
 using v3d::editor::script::Type;
 
@@ -71,13 +88,14 @@ struct Edits : Table {
         project(boost::filesystem::temp_directory_path() / "v3d_command_table"),
         logger(boost::make_shared<v3d::log::Logger>()) {
         boost::filesystem::remove_all(project);
-        context.logger = logger;
-        context.document = boost::make_shared<v3d::editor::document::Document>(logger, project);
-        context.selectTool = boost::make_shared<v3d::editor::tool::Select>(context.document->scene(), logger);
-        context.journal = table.journal();
-        v3d::editor::app::EditCommands(context).registerCommands(&table);
-        context.document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
-        cube = context.document->scene()->named("Cube");
+        reporter.logger = logger;
+        reporter.journal = table.journal();
+        document = boost::make_shared<v3d::editor::document::Document>(logger, project);
+        tools.select = boost::make_shared<v3d::editor::tool::Select>(document->scene(), logger);
+        tools.transform = boost::make_shared<v3d::editor::tool::Transform>(document->scene(), logger);
+        v3d::editor::app::EditCommands({ .reporter = reporter, .places = places, .tools = tools, .document = document, .keys = keys }).registerCommands(&table);
+        std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+        cube = document->scene()->named("Cube");
         BOOST_REQUIRE(cube);
     }
 
@@ -91,9 +109,21 @@ struct Edits : Table {
 
     boost::filesystem::path project;
     boost::shared_ptr<v3d::log::Logger> logger;
-    v3d::editor::app::Context context;
+    v3d::editor::app::Reporter reporter;
+    v3d::editor::app::Places places;
+    v3d::editor::app::Tools tools;
+    boost::shared_ptr<v3d::editor::document::Document> document;
+    boost::shared_ptr<v3d::editor::selection::ChosenKeys> keys = boost::make_shared<v3d::editor::selection::ChosenKeys>();
+    boost::shared_ptr<v3d::editor::control::Playback> playback;
     boost::shared_ptr<v3d::editor::scene::item::Item> cube;
 };
+
+/**
+ * Why a command refused, or nothing when it did not.
+ **/
+std::string refusal(const Ran& ran) {
+    return ran ? std::string() : ran.error().reason;
+}
 
 BOOST_AUTO_TEST_SUITE(command_table_test)
 
@@ -103,9 +133,10 @@ BOOST_AUTO_TEST_SUITE(command_table_test)
  **/
 BOOST_FIXTURE_TEST_CASE(a_key_runs_a_command_and_lists_its_line, Table) {
     int ran = 0;
-    table.script("timeline::set", { { "items", Type::Items }, { "frame", Type::Integer } }, [&ran](v3d::editor::script::Arguments* arguments) {
+    table.script("timeline::set", { { "items", Type::Items }, { "frame", Type::Integer } }, [&ran](v3d::editor::script::Arguments* arguments) -> Ran {
         arguments->integer("frame", []() { return 24; });
         ran++;
+        return {};
     });
     BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::set")));
     BOOST_CHECK_EQUAL(ran, 1);
@@ -120,23 +151,35 @@ BOOST_FIXTURE_TEST_CASE(a_key_runs_a_command_and_lists_its_line, Table) {
  **/
 BOOST_FIXTURE_TEST_CASE(a_script_runs_a_command_with_its_arguments, Table) {
     std::optional<int> frame;
-    table.script("timeline::set", { { "frame", Type::Integer } }, [&frame](v3d::editor::script::Arguments* arguments) {
+    table.script("timeline::set", { { "frame", Type::Integer } }, [&frame](v3d::editor::script::Arguments* arguments) -> Ran {
         frame = arguments->integer("frame", []() { return 1; });
+        return {};
     });
     table.press("search::open", []() {});
 
-    BOOST_CHECK(!table.run("timeline::set", boost::json::parse(R"({"frame": 7})").as_object()));
+    BOOST_CHECK(table.run("timeline::set", boost::json::parse(R"({"frame": 7})").as_object()));
     BOOST_CHECK_EQUAL(frame.value_or(0), 7);
     BOOST_CHECK_EQUAL(after, 1);
 
     frame.reset();
-    BOOST_CHECK_EQUAL(table.run("timeline::set", boost::json::parse(R"({"frame": "7"})").as_object()).value_or(""),
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::set", boost::json::parse(R"({"frame": "7"})").as_object())),
         "timeline.set: frame is a whole number");
-    BOOST_CHECK_EQUAL(table.run("search::open", {}).value_or(""), "no command a script can run is called search.open");
-    BOOST_CHECK_EQUAL(table.run("nothing::here", {}).value_or(""), "no command a script can run is called nothing.here");
+    BOOST_CHECK_EQUAL(refusal(table.run("search::open", {})), "no command a script can run is called search.open");
+    BOOST_CHECK_EQUAL(refusal(table.run("nothing::here", {})), "no command a script can run is called nothing.here");
     BOOST_CHECK(!frame);
     BOOST_CHECK_EQUAL(after, 1);
     BOOST_CHECK(journal() == std::vector<std::string>{ "timeline.set({ frame: 7 })" });
+}
+
+/**
+ * What a command returns is what a script is told, whatever the journal lists: a refusal it
+ * did not say in a notice is still a refusal.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_command_s_refusal_is_the_script_s, Table) {
+    table.script("edit::undo", []() -> Ran { return v3d::type::fail("nothing to undo"); });
+    BOOST_CHECK_EQUAL(refusal(table.run("edit::undo", {})), "nothing to undo");
+    BOOST_CHECK(journal() == std::vector<std::string>{ "edit.undo()" });
+    BOOST_CHECK_EQUAL(after, 1);
 }
 
 /**
@@ -144,14 +187,52 @@ BOOST_FIXTURE_TEST_CASE(a_script_runs_a_command_with_its_arguments, Table) {
  **/
 BOOST_FIXTURE_TEST_CASE(a_second_script_of_a_name_is_refused, Table) {
     int first = 0;
-    table.script("edit::undo", [&first]() { first++; });
-    table.script("edit::undo", []() { BOOST_ERROR("the second handler ran"); });
+    table.script("edit::undo", [&first]() -> Ran {
+        first++;
+        return {};
+    });
+    table.script("edit::undo", []() -> Ran {
+        BOOST_ERROR("the second handler ran");
+        return {};
+    });
     table.press("edit::redo", []() {});
-    table.script("edit::redo", []() {});
+    table.script("edit::redo", []() -> Ran { return {}; });
     BOOST_CHECK(table.refused() == (std::vector<std::string>{ "edit::undo", "edit::redo" }));
-    BOOST_CHECK(!table.run("edit::undo", {}));
+    BOOST_CHECK(table.run("edit::undo", {}));
     BOOST_CHECK_EQUAL(first, 1);
     BOOST_CHECK(!table.scripted().contains("edit::redo"));
+}
+
+/**
+ * Each check is read when the checks are asked for, so it says what the editor holds then, and a
+ * group's checks come in the group's order.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_check_reads_the_state_it_names, Table) {
+    bool on = false;
+    table.check("view::show::grid", [&on]() { return on; });
+    table.checks([&on]() { return std::vector<std::pair<std::string, bool>>{ { "transform::select", !on }, { "transform::scale", on } }; });
+    BOOST_CHECK(table.checked() == (std::vector<std::pair<std::string, bool>>{ { "view::show::grid", false }, { "transform::select", true },
+        { "transform::scale", false } }));
+    on = true;
+    BOOST_CHECK(table.checked() == (std::vector<std::pair<std::string, bool>>{ { "view::show::grid", true }, { "transform::select", false },
+        { "transform::scale", true } }));
+}
+
+/**
+ * Auto key is checked while the document keys as it changes.
+ **/
+BOOST_FIXTURE_TEST_CASE(auto_key_is_checked_while_it_is_on, Edits) {
+    const auto checked = [this]() {
+        for (const auto& [command, on] : table.checked()) {
+            if (command == "timeline::auto_key") {
+                return std::optional<bool>(on);
+            }
+        }
+        return std::optional<bool>();
+    };
+    BOOST_CHECK(checked() == std::optional<bool>(document->scene()->timeline().autoKey));
+    BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::auto_key")));
+    BOOST_CHECK(checked() == std::optional<bool>(document->scene()->timeline().autoKey));
 }
 
 /**
@@ -167,15 +248,67 @@ BOOST_FIXTURE_TEST_CASE(set_key_takes_its_items_and_frame, Edits) {
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Done);
 
     cube->selected(false);
-    BOOST_CHECK(!table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 24})").as_object()));
-    const std::vector<float> frames = context.document->scene()->keyedFrames({ cube });
+    BOOST_CHECK(table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 24})").as_object()));
+    const std::vector<float> frames = document->scene()->keyedFrames({ cube });
     BOOST_CHECK(frames == (std::vector<float>{ 1.0F, 24.0F }));
 
     // a refusal in a notice is the run's refusal too
-    BOOST_CHECK_EQUAL(table.run("timeline::set", boost::json::parse(R"({"items": ["Sphere"]})").as_object()).value_or(""),
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::set", boost::json::parse(R"({"items": ["Sphere"]})").as_object())),
         "set key: there is no item called Sphere");
     BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "set key: there is no item called Sphere");
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Refused);
+}
+
+/**
+ * Delete Keys from a key deletes the chosen keys, and is listed with them, so its line deletes
+ * the same keys again. From a script it deletes the keys it names, chosen or not. A deleted key
+ * stops being chosen.
+ **/
+BOOST_FIXTURE_TEST_CASE(delete_keys_takes_its_keys, Edits) {
+    BOOST_REQUIRE(table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 1})").as_object()));
+    BOOST_REQUIRE(table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 24})").as_object()));
+    keys->choose({ .item = cube->id(), .frame = 24.0F });
+    BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::delete_keys")));
+    const std::vector<std::string> deleted = journal();
+    BOOST_REQUIRE_GE(deleted.size(), 2U);
+    BOOST_CHECK_EQUAL(deleted[deleted.size() - 2], R"(timeline.delete_keys({ keys: ["Cube@24"] }))");
+    BOOST_CHECK(document->scene()->keyedFrames({ cube }) == (std::vector<float>{ 1.0F }));
+    BOOST_CHECK(keys->all().empty());
+
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::delete_keys", boost::json::parse(R"({"keys": ["Cube@5"]})").as_object())),
+        "delete keys: Cube has no key on frame 5");
+    BOOST_CHECK(table.run("timeline::delete_keys", boost::json::parse(R"({"keys": ["Cube@1"]})").as_object()));
+    BOOST_CHECK(document->scene()->keyedFrames({ cube }).empty());
+}
+
+/**
+ * A camera or a light made from a script is made where its line says, and a camera with the lens
+ * it says, without an active view. From a key with no active view there is nowhere to make one.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_camera_and_a_light_are_made_where_the_line_says, Edits) {
+    BOOST_CHECK(commands.invoke(v3d::event::Event("create::perspective::camera")));
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "a camera is made at a view, and there is no active view");
+
+    BOOST_REQUIRE(table.run("create::perspective::camera", boost::json::parse(
+        R"({"translation": [1, 2, 3], "rotation": [0, 90, 0], "fov": 40, "extent": 2, "near": 0.5, "far": 50})").as_object()));
+    const std::vector<boost::shared_ptr<v3d::editor::scene::item::Camera>> cameras = document->scene()->selected<v3d::editor::scene::item::Camera>();
+    BOOST_REQUIRE_EQUAL(cameras.size(), 1U);
+    BOOST_CHECK(cameras[0]->translation() == glm::vec3(1.0F, 2.0F, 3.0F));
+    BOOST_CHECK_CLOSE(cameras[0]->lens().fov, 40.0F, 0.001F);
+    BOOST_CHECK_CLOSE(cameras[0]->lens().extent, 2.0F, 0.001F);
+    BOOST_CHECK(cameras[0]->lens().clipping == glm::vec2(0.5F, 50.0F));
+    // a quarter turn about y faces the camera's z along the world's x
+    const glm::vec3 facing = cameras[0]->rotation() * glm::vec3(0.0F, 0.0F, 1.0F);
+    BOOST_CHECK_SMALL(facing.x - 1.0F, 0.0001F);
+    BOOST_CHECK_SMALL(facing.z, 0.0001F);
+
+    BOOST_CHECK_EQUAL(refusal(table.run("create::light::spot", boost::json::parse(R"({"translation": [4, 5, 6]})").as_object())),
+        "a light is made at a view, and there is no active view");
+    BOOST_REQUIRE(table.run("create::light::spot", boost::json::parse(R"({"translation": [4, 5, 6], "rotation": [0, 0, 0]})").as_object()));
+    const std::vector<boost::shared_ptr<v3d::editor::scene::item::Light>> lights = document->scene()->selected<v3d::editor::scene::item::Light>();
+    BOOST_REQUIRE_EQUAL(lights.size(), 1U);
+    BOOST_CHECK(lights[0]->translation() == glm::vec3(4.0F, 5.0F, 6.0F));
+    BOOST_CHECK(lights[0]->emission().type == v3d::editor::scene::item::Light::Type::Spot);
 }
 
 /**
@@ -183,39 +316,79 @@ BOOST_FIXTURE_TEST_CASE(set_key_takes_its_items_and_frame, Edits) {
  * the line again sets it rather than flipping it.
  **/
 BOOST_FIXTURE_TEST_CASE(auto_key_is_listed_with_its_state, Edits) {
-    const bool was = context.document->scene()->timeline().autoKey;
+    const bool was = document->scene()->timeline().autoKey;
     BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::auto_key")));
-    BOOST_CHECK_EQUAL(context.document->scene()->timeline().autoKey, !was);
+    BOOST_CHECK_EQUAL(document->scene()->timeline().autoKey, !was);
     const std::string line = std::string("timeline.auto_key({ on: ") + (was ? "false" : "true") + " })";
     BOOST_CHECK_EQUAL(table.journal()->entries().front().text, line);
 
-    BOOST_CHECK_EQUAL(table.run("timeline::auto_key", boost::json::parse(was ? R"({"on": false})" : R"({"on": true})").as_object()).value_or(""),
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::auto_key", boost::json::parse(was ? R"({"on": false})" : R"({"on": true})").as_object())),
         was ? "auto key is already off" : "auto key is already on");
-    BOOST_CHECK_EQUAL(context.document->scene()->timeline().autoKey, !was);
+    BOOST_CHECK_EQUAL(document->scene()->timeline().autoKey, !was);
+}
+
+/**
+ * A move to a key from a key is listed with the selected items whose keys it went to. A play
+ * toggle is listed with the way it turned. Each line then does the same again, whatever is
+ * selected or playing.
+ **/
+BOOST_FIXTURE_TEST_CASE(playback_is_listed_with_what_it_read, Edits) {
+    playback = boost::make_shared<v3d::editor::control::Playback>(document);
+    v3d::editor::app::PlaybackCommands({ .reporter = reporter, .document = document, .playback = playback }).registerCommands(&table);
+    cube->selected(true);
+    BOOST_CHECK(table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 12})").as_object()));
+    BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::playback::next_key")));
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, R"(timeline.playback.next_key({ items: ["Cube"] }))");
+    BOOST_CHECK_EQUAL(document->scene()->timeline().frame, 12);
+
+    // a script's items are the ones it names, whatever is selected
+    cube->selected(false);
+    document->goTo(1);
+    BOOST_CHECK(table.run("timeline::playback::last_key", boost::json::parse(R"({"items": ["Cube"]})").as_object()));
+    BOOST_CHECK_EQUAL(document->scene()->timeline().frame, 12);
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::playback::first_key", boost::json::parse(R"({"items": ["Sphere"]})").as_object())),
+        "first key: there is no item called Sphere");
+
+    BOOST_CHECK(commands.invoke(v3d::event::Event("timeline::playback::toggle")));
+    BOOST_CHECK(playback->playing());
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "timeline.playback.toggle({ on: true })");
+    BOOST_CHECK(table.run("timeline::playback::toggle", boost::json::parse(R"({"on": true})").as_object()));
+    BOOST_CHECK(playback->playing());
 }
 
 /**
  * A modelling operation from a key needs its select mask, and is listed with the parts it
- * worked on. From a script it selects the parts it names first, whatever the mask.
+ * worked on. From a script it chooses its mask and selects the parts it names first, which must
+ * all be of the kind it works on.
  **/
 BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
-    BOOST_REQUIRE(context.selectTool->mask() != v3d::editor::selection::SelectMask::Face);
+    BOOST_REQUIRE(tools.select->mask() != v3d::editor::selection::SelectMask::Face);
     BOOST_CHECK(commands.invoke(v3d::event::Event("transform::poly::inset_face")));
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Refused);
     BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, "transform.poly.inset_face()");
 
-    BOOST_CHECK(!table.run("transform::poly::inset_face", boost::json::parse(R"({"parts": ["Cube.f[0]"]})").as_object()));
+    BOOST_CHECK(table.run("transform::poly::inset_face", boost::json::parse(R"({"parts": ["Cube.f[0]"]})").as_object()));
     BOOST_CHECK(table.journal()->entries().back().kind == Journal::Kind::Done);
     BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, R"(transform.poly.inset_face({ parts: ["Cube.f[0]"] }))");
     BOOST_CHECK(cube->selected());
+    BOOST_CHECK(tools.select->mask() == v3d::editor::selection::SelectMask::Face);
+
+    // parts of another kind are refused, and the mask and the selection stay as they were
+    tools.selectMask(v3d::editor::selection::SelectMask::Edge);
+    document->scene()->components().select(cube->id(), v3d::editor::scene::item::Component::Edge, 1, true);
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::inset_face", boost::json::parse(R"({"parts": ["Cube.f[0]", "Cube.v[0]"]})").as_object())),
+        "inset face: Cube.v[0] is not of the kind of part written .f");
+    BOOST_CHECK(tools.select->mask() == v3d::editor::selection::SelectMask::Edge);
+    BOOST_CHECK(document->scene()->components().of(cube->id(), v3d::editor::scene::item::Component::Edge) == (std::vector<v3d::brep::Index>{ 1 }));
+    BOOST_CHECK(document->scene()->components().of(cube->id(), v3d::editor::scene::item::Component::Vertex).empty());
 
     // a change of mask clears the parts, so the face is chosen again under the new one
-    context.selectTool->mask(v3d::editor::selection::SelectMask::Face);
-    context.document->scene()->components().select(cube->id(), v3d::editor::scene::item::Component::Face, 0, true);
+    tools.select->mask(v3d::editor::selection::SelectMask::Face);
+    document->scene()->components().select(cube->id(), v3d::editor::scene::item::Component::Face, 0, true);
     BOOST_CHECK(commands.invoke(v3d::event::Event("transform::poly::extrude_face")));
     BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, R"(transform.poly.extrude_face({ parts: ["Cube.f[0]"] }))");
 
-    BOOST_CHECK_EQUAL(table.run("transform::poly::extrude_face", boost::json::parse(R"({"parts": ["Cube.f[99]"]})").as_object()).value_or(""),
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::extrude_face", boost::json::parse(R"({"parts": ["Cube.f[99]"]})").as_object())),
         "extrude face: Cube has no part 99 of the kind Cube.f[99] names");
     BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "extrude face: Cube has no part 99 of the kind Cube.f[99] names");
 }
@@ -226,14 +399,14 @@ BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
  **/
 BOOST_FIXTURE_TEST_CASE(a_tab_of_a_kind_is_added_to_an_area, Table) {
     const boost::shared_ptr<v3d::editor::view::AreaLayout> layout =
-        boost::make_shared<v3d::editor::view::AreaLayout>(boost::make_shared<v3d::log::Logger>());
+        boost::make_shared<v3d::editor::view::AreaLayout>();
     BOOST_REQUIRE(layout->load(boost::json::parse(R"({"root": {"editors": [{"kind": "timeline"}]}})").as_object()));
-    v3d::editor::app::Context context;
-    context.layout = layout;
+    v3d::editor::app::Places places;
+    places.layout = layout;
     int changes = 0;
-    context.areasChanged = [&changes]() { changes++; };
+    places.areasChanged = [&changes]() { changes++; };
     // the commands it registers call back into it, so it outlives them, as the editor's own does
-    const v3d::editor::app::AreaCommands areas(context);
+    const v3d::editor::app::AreaCommands areas(places);
     areas.registerCommands(&table);
 
     v3d::event::Event add("area::tab::add::graph");

@@ -1,12 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Camera.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 
@@ -22,7 +23,6 @@
 #include <glm/vec4.hpp>
 
 namespace v3d::editor::view {
-
 
 /**
  * One view of the scene: a camera, the region of the window it draws into, and what it
@@ -70,6 +70,44 @@ class ViewPort final {
         Cull cull = Cull::Back;
         Fill front = Fill::Fill;
         Fill back = Fill::Fill;
+        /** The side of the square of the view's pixels each pixel of a rendered picture covers. **/
+        unsigned int pixelSize = 1;
+    };
+
+    /**
+     * What one view draws, and therefore what a click in it can pick. Drawing, the picker and
+     * the transform tool all ask it, so an item a view does not draw is never picked there.
+     *
+     * Groups and curves are always drawn. An item the scene hides from the views is left out
+     * before this is asked.
+     **/
+    struct Visible final {
+        bool meshes = true;
+        bool cameras = true;
+        bool lights = true;
+        /**
+         * Whether a selected curve shows its control points, which it does under the Vertex and
+         * Handle masks.
+         **/
+        bool controls = false;
+        /**
+         * Whether a selected curve that shows its control points shows its Bezier handles too.
+         **/
+        bool handles = false;
+        /**
+         * Whether the transform tool's handles are drawn over the selection.
+         **/
+        bool manipulator = true;
+        /**
+         * The document id of the scene camera the view looks through, or 0 for none. The view
+         * does not draw it, because it would see the camera's glyph from inside.
+         **/
+        std::int64_t through = 0;
+
+        /**
+         * @return whether the view draws the item, by its kind and whether it is looked through
+         **/
+        bool item(const scene::item::Item& item) const noexcept;
     };
 
     /**
@@ -182,6 +220,12 @@ class ViewPort final {
     bool shows(VisibleFilter filter) const noexcept;
 
     /**
+     * What the view draws under a select mask, from its decorations and the camera it looks
+     * through. A click in the view picks only what this says is drawn.
+     **/
+    Visible visible(selection::SelectMask mask = selection::SelectMask::Object) const noexcept;
+
+    /**
      * How the view shades the meshes it shows. Each view has its own.
      **/
     const Display& display() const noexcept;
@@ -202,7 +246,7 @@ class ViewPort final {
      * Every view that shows meshes draws the scene into its own canvas, through its own
      * camera. The camera's matrices are rebuilt first, so whatever else draws through the
      * camera this frame, such as the handles, sees the same view. An item the views do not show
-     * is not drawn, and nor is the scene camera the view looks through.
+     * is not drawn, and nor is one visible() leaves out.
      *
      * @param scene what to draw, which the controller owns
      * @param canvas where the view's geometry goes

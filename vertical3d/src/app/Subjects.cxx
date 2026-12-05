@@ -1,0 +1,142 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "Subjects.h"
+
+#include <api/type/Failure.h>
+#include <api/type/camera/Camera.h>
+#include <api/type/camera/Profile.h>
+#include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/Tools.h>
+#include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/FrameKey.h>
+#include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/CreateItem.h>
+#include <vertical3d/src/scene/Properties.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/script/Arguments.h>
+#include <vertical3d/src/script/Parameter.h>
+#include <vertical3d/src/script/Text.h>
+#include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/view/ViewPort.h>
+
+#include <algorithm>
+#include <expected>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <vector>
+
+#include <boost/shared_ptr.hpp>
+#include <glm/ext/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
+
+namespace v3d::editor::app {
+
+/**
+ **/
+std::expected<scene::Items, v3d::type::Failure> items(const scene::Scene& scene, script::Arguments* arguments,
+    std::string_view parameter, const std::string& what) {
+    scene::Items found;
+    const std::vector<std::string> named = arguments->names(parameter, [&scene]() { return script::names(scene.selection()); });
+    if (const std::optional<std::string> problem = script::resolve(scene, named, &found)) {
+        return v3d::type::fail(what + ": " + *problem);
+    }
+    return found;
+}
+
+/**
+ **/
+Ran masked(const Reporter& reporter, const Tools& tools, scene::Scene* scene, script::Arguments* arguments,
+    selection::SelectMask mask, const std::string& name, const std::function<document::Outcome()>& operation) {
+    const std::optional<scene::item::Component> kind = selection::componentOf(mask);
+    if (!kind) {
+        return reporter.refuse(name + " works on no kind of part");
+    }
+    if (arguments->has("parts")) {
+        // the mask changes before the parts are selected, since a change of mask deselects
+        // every part. A refusal changes neither.
+        const std::vector<std::string> parts = arguments->names("parts", {});
+        if (const std::optional<std::string> problem = script::refusal(*scene, parts, *kind)) {
+            return reporter.refuse(name + ": " + *problem);
+        }
+        tools.selectMask(mask);
+        std::ignore = script::select(scene, parts, *kind);
+    } else {
+        if (tools.select->mask() != mask) {
+            return reporter.refuse(name + " needs the " + selectMaskName(mask) + " select mask");
+        }
+        arguments->names("parts", [scene]() { return script::selectedParts(*scene, scene->selection()); });
+    }
+    return reporter.report(operation());
+}
+
+/**
+ **/
+std::expected<std::vector<scene::FrameKey>, v3d::type::Failure> keys(const scene::Scene& scene, script::Arguments* arguments,
+    const std::function<std::vector<scene::FrameKey>()>& fill, const std::string& what) {
+    std::vector<scene::FrameKey> found;
+    const std::vector<std::string> named = arguments->names("keys", [&scene, &fill]() { return script::keyNames(scene, fill()); });
+    if (const std::optional<std::string> problem = script::resolveKeys(scene, named, &found)) {
+        return v3d::type::fail(what + ": " + *problem);
+    }
+    return found;
+}
+
+/**
+ **/
+std::vector<script::Parameter> viewed(Seen seen) {
+    std::vector<script::Parameter> taken{ { "translation", script::Type::Vector }, { "rotation", script::Type::Vector } };
+    if (seen != Seen::Placement) {
+        taken.insert(taken.end(), { { "fov", script::Type::Number }, { "extent", script::Type::Number }, { "near", script::Type::Number },
+            { "far", script::Type::Number } });
+    }
+    if (seen == Seen::Projection) {
+        taken.push_back({ "orthographic", script::Type::Boolean });
+    }
+    return taken;
+}
+
+/**
+ **/
+std::expected<v3d::type::camera::Profile, v3d::type::Failure> viewpoint(const Places& places, script::Arguments* arguments,
+    Seen seen, const std::string& what) {
+    const std::vector<script::Parameter> taken = viewed(seen);
+    const boost::shared_ptr<view::ViewPort> view = places.activeView();
+    const bool active = view && view->camera();
+    const bool given = std::ranges::all_of(taken, [arguments](const script::Parameter& each) { return arguments->has(each.name); });
+    if (!active && !given) {
+        return v3d::type::fail(what + " at a view, and there is no active view");
+    }
+    const v3d::type::camera::Profile own = active ? view->camera()->profile() : v3d::type::camera::Profile("view");
+    const glm::vec3 translation = arguments->vector("translation", [&own]() { return own.eye(); });
+    const glm::vec3 rotation = arguments->vector("rotation", [&own]() { return scene::eulerNear(scene::item::facing(own), glm::vec3(0.0F)); });
+    scene::item::Camera::Lens lens;
+    lens.projection = own.orthographic() ? scene::item::Camera::Projection::Orthographic : scene::item::Camera::Projection::Perspective;
+    lens.fov = own.fov();
+    lens.extent = own.orthoZoom();
+    lens.clipping = own.clipping();
+    if (seen != Seen::Placement) {
+        lens.fov = static_cast<float>(arguments->number("fov", [&own]() { return script::decimal(own.fov()); }));
+        lens.extent = static_cast<float>(arguments->number("extent", [&own]() { return script::decimal(own.orthoZoom()); }));
+        lens.clipping.x = static_cast<float>(arguments->number("near", [&own]() { return script::decimal(own.clipping().x); }));
+        lens.clipping.y = static_cast<float>(arguments->number("far", [&own]() { return script::decimal(own.clipping().y); }));
+    }
+    if (seen == Seen::Projection) {
+        const bool orthographic = arguments->boolean("orthographic", [&own]() { return own.orthographic(); });
+        lens.projection = orthographic ? scene::item::Camera::Projection::Orthographic : scene::item::Camera::Projection::Perspective;
+    }
+    const glm::mat4 world = glm::translate(glm::mat4(1.0F), translation) * glm::mat4_cast(scene::fromEuler(rotation));
+    return scene::item::profile_of(lens, world, own);
+}
+
+};  // namespace v3d::editor::app

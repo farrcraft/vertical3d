@@ -1,17 +1,24 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Index.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
-#include <api/curve/Curve.h>
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
 #include <api/curve/Curves.h>
+#include <api/curve/Poly.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
@@ -24,6 +31,8 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -252,6 +261,35 @@ BOOST_AUTO_TEST_CASE(picker_face_test) {
     BOOST_CHECK_LT(found.value_or(v3d::brep::Segment()).from[2], 0.0F);
 }
 
+BOOST_AUTO_TEST_CASE(picker_concave_face_test) {
+    // a dart facing the front view, whose corner at the middle points in. The notch between its
+    // two back corners is outside the face, though a fan from either back corner covers it. The
+    // face is built from each of its corners in turn, so its loop starts at each
+    const std::vector<glm::vec3> corners{ glm::vec3(-0.5F, 0.5F, 0.0F), glm::vec3(0.5F, 0.0F, 0.0F), glm::vec3(-0.5F, -0.5F, 0.0F),
+        glm::vec3(0.0F, 0.0F, 0.0F) };
+    const boost::shared_ptr<v3d::editor::view::ViewPort> view = frontView();
+    for (std::uint32_t first = 0; first < corners.size(); ++first) {
+        BOOST_TEST_CONTEXT("from corner " << first) {
+            v3d::brep::Polygons dart;
+            dart.points = corners;
+            dart.counts = { 4 };
+            for (std::uint32_t corner = 0; corner < corners.size(); ++corner) {
+                dart.indices.push_back((first + corner) % 4);
+            }
+            const std::expected<v3d::brep::Built, v3d::type::Failure> built = v3d::brep::build(dart, v3d::brep::BuildOptions{});
+            BOOST_REQUIRE(built.has_value());
+            v3d::editor::scene::Scene scene;
+            const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = boost::make_shared<v3d::editor::scene::item::Mesh>(built->mesh);
+            mesh->selected(true);
+            scene.add(mesh);
+
+            v3d::editor::tool::Picker picker;
+            BOOST_CHECK(picker.pick(scene, *view, screen(view, glm::vec3(0.2F, 0.0F, 0.0F)), v3d::editor::selection::SelectMask::Face).valid);
+            BOOST_CHECK(!picker.pick(scene, *view, screen(view, glm::vec3(-0.3F, 0.0F, 0.0F)), v3d::editor::selection::SelectMask::Face).valid);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(picker_component_needs_an_object_test) {
     v3d::editor::scene::Scene scene;
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
@@ -472,10 +510,68 @@ BOOST_FIXTURE_TEST_CASE(picker_inside_glyph_test, Lit) {
     BOOST_CHECK_EQUAL(picker.inside(scene, *view, glm::vec2(0.0F), glm::vec2(400.0F), v3d::editor::selection::SelectMask::Mesh).size(), 1U);
 }
 
+/**
+ * A mesh and a glyph under one click are told apart by one measure of depth: the nearer wins,
+ * in an orthographic view and a perspective one.
+ **/
+BOOST_FIXTURE_TEST_CASE(picker_glyph_against_mesh_test, Lit) {
+    v3d::editor::tool::Picker picker;
+
+    // behind the cube in the front view, the light is hidden by it
+    light->translation(glm::vec3(0.0F, 0.0F, 1.0F));
+    const glm::vec2 behind = screen(view, light->translation() + glm::vec3(0.1F, 0.0F, 0.0F));
+    BOOST_CHECK_EQUAL(picker.pick(scene, *view, behind, v3d::editor::selection::SelectMask::Object).item, cube->id());
+
+    // a perspective eye just in front of the cube, with the light between them
+    v3d::type::camera::Profile close("close", { .eye = glm::vec3(0.0F, 0.0F, -1.3F) });
+    close.orthographic(false);
+    const boost::shared_ptr<v3d::editor::view::ViewPort> perspective = boost::make_shared<v3d::editor::view::ViewPort>("close", close);
+    perspective->resize(glm::vec4(0.0F, 0.0F, 400.0F, 400.0F));
+    light->translation(glm::vec3(0.0F, 0.0F, -1.0F));
+    const glm::vec2 before = screen(perspective, light->translation() + glm::vec3(0.1F, 0.0F, 0.0F));
+    const v3d::editor::tool::Picker::Hit hit = picker.pick(scene, *perspective, before, v3d::editor::selection::SelectMask::Object);
+    BOOST_CHECK(hit.valid);
+    BOOST_CHECK_EQUAL(hit.item, light->id());
+}
+
+/**
+ * What a view does not draw it does not pick: a kind the view hides, and the camera it looks
+ * through.
+ **/
+BOOST_FIXTURE_TEST_CASE(picker_what_the_view_shows_test, Lit) {
+    v3d::editor::tool::Picker picker;
+    const glm::vec2 middle(200.0F, 200.0F);
+    const glm::vec2 onLight = screen(view, light->translation() + glm::vec3(0.1F, 0.0F, 0.0F));
+    const glm::vec2 onCamera = screen(view, camera->translation());
+    const auto everything = [&]() {
+        return picker.inside(scene, *view, glm::vec2(0.0F), glm::vec2(400.0F), v3d::editor::selection::SelectMask::Object).size();
+    };
+
+    view->show(v3d::editor::view::ViewPort::SHOW_LIGHT, false);
+    BOOST_CHECK(!picker.pick(scene, *view, onLight, v3d::editor::selection::SelectMask::Light).valid);
+    BOOST_CHECK_EQUAL(everything(), 2U);
+    view->show(v3d::editor::view::ViewPort::SHOW_LIGHT, true);
+
+    view->show(v3d::editor::view::ViewPort::SHOW_CAMERA, false);
+    BOOST_CHECK(!picker.pick(scene, *view, onCamera, v3d::editor::selection::SelectMask::Camera).valid);
+    view->show(v3d::editor::view::ViewPort::SHOW_CAMERA, true);
+
+    view->show(v3d::editor::view::ViewPort::SHOW_MESH, false);
+    BOOST_CHECK(!picker.pick(scene, *view, middle, v3d::editor::selection::SelectMask::Object).valid);
+    cube->selected(true);
+    BOOST_CHECK(!picker.pick(scene, *view, middle, v3d::editor::selection::SelectMask::Face).valid);
+    view->show(v3d::editor::view::ViewPort::SHOW_MESH, true);
+    BOOST_CHECK(picker.pick(scene, *view, middle, v3d::editor::selection::SelectMask::Face).valid);
+
+    view->looking(camera->documentId());
+    BOOST_CHECK(!picker.pick(scene, *view, onCamera, v3d::editor::selection::SelectMask::Camera).valid);
+    BOOST_CHECK_EQUAL(everything(), 2U);
+}
+
 BOOST_AUTO_TEST_CASE(picker_curve_test) {
     // a curve across the view, from the middle of its left half to the middle of its right
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { -0.5F, 0.0F, 0.0F }, { 0.5F, 0.0F, 0.0F } } } }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { -0.5F, 0.0F, 0.0F }, { 0.5F, 0.0F, 0.0F } } } }).has_value());
     v3d::editor::scene::Scene scene;
     const unsigned int id = scene.add(boost::make_shared<v3d::editor::scene::item::Curve>(curves));
     const boost::shared_ptr<v3d::editor::view::ViewPort> view = frontView();
@@ -498,13 +594,13 @@ BOOST_AUTO_TEST_CASE(picker_curve_parts_test) {
     // a poly curve, then a Bezier curve whose two points have handles a quarter unit to either
     // side of them along y
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { -0.5F, 0.5F, 0.0F }, { 0.5F, 0.5F, 0.0F } } } }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = v3d::curve::Poly{ { { -0.5F, 0.5F, 0.0F }, { 0.5F, 0.5F, 0.0F } } } }).has_value());
     v3d::curve::Bezier bezier;
     for (const float x : { -0.5F, 0.5F }) {
         bezier.points.push_back({ .position = { x, -0.5F, 0.0F }, .left = { x, -0.75F, 0.0F }, .right = { x, -0.25F, 0.0F },
             .leftType = v3d::curve::Handle::Free, .rightType = v3d::curve::Handle::Free });
     }
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
     v3d::editor::scene::Scene scene;
     const boost::shared_ptr<v3d::editor::scene::item::Curve> curve = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     const unsigned int id = scene.add(curve);
@@ -530,6 +626,10 @@ BOOST_AUTO_TEST_CASE(picker_curve_parts_test) {
     const v3d::editor::tool::Picker::Hit right = picker.pick(scene, *view, handle, v3d::editor::selection::SelectMask::Handle);
     BOOST_CHECK(right.valid);
     BOOST_CHECK_EQUAL(right.component, 7U);
+    // a view that hides handles does not pick one
+    view->show(v3d::editor::view::ViewPort::SHOW_HANDLE, false);
+    BOOST_CHECK(!picker.pick(scene, *view, handle, v3d::editor::selection::SelectMask::Handle).valid);
+    view->show(v3d::editor::view::ViewPort::SHOW_HANDLE, true);
     // the poly curve's points have no handles to find
     BOOST_CHECK(!picker.pick(scene, *view, screen(view, glm::vec3(-0.5F, 0.5F, 0.0F)), v3d::editor::selection::SelectMask::Handle).valid);
 

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -9,7 +9,9 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 
 #include "PongScene.h"
@@ -32,13 +34,20 @@ class PongRenderer final {
      * @param shell the app's shell, which builds its screen over this renderer's engine. It
      *        outlives the renderer
      **/
-    PongRenderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-        v3d::shell::Shell* shell);
+    PongRenderer(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::shell::Shell* shell);
+
+    /**
+     * Build the engine for the window, and the shell's screen over it.
+     *
+     * @return why the engine could not be built
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::shared_ptr<v3d::window::Window>& window);
 
     /**
      * @param alpha how far the frame is between the last simulation step and the next
+     * @return why the frame could not be drawn
      **/
-    void draw(float alpha);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> draw(float alpha);
 
     void scene(const boost::shared_ptr<PongScene>& scene);
 

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -9,6 +9,10 @@
 
 #include <vector>
 
+/**
+ * Graphics pipelines and what they bind: the pipeline builder and cache, descriptor pools, samplers
+ * and textures.
+ **/
 namespace v3d::render::realtime::vulkan::pipeline {
 
 /**
@@ -20,6 +24,11 @@ struct Pipeline final {
 
     VkPipeline pipeline;
     VkPipelineLayout layout;
+    /**
+     * Whether the layout was built with the pipeline, and goes with it. A layout the caller
+     * gave the builder is the caller's, and serves other pipelines too.
+     **/
+    bool ownsLayout;
     VkShaderStageFlags pushStages;  /**< which stages the layout declared push constants for **/
     bool scene;                     /**< whether the layout declares a set 2, where a pass binds its scene **/
     bool biased;                    /**< whether depth bias is dynamic state, set per pass **/

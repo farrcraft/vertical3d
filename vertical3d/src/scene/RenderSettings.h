@@ -1,11 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 #include <glm/vec2.hpp>
 
@@ -13,13 +15,14 @@ namespace v3d::editor::scene {
 
 /**
  * How a document's pictures are rendered: their size, how many samples each pixel takes along
- * each axis, and which hider decides what is seen.
+ * each axis, and the device that renders them.
  **/
 struct RenderSettings final {
-    enum class Hider : std::uint8_t {
-        Hidden,    /**< reyes: dice into micropolygons and hide them per bucket **/
-        RayTrace   /**< trace rays from the camera through each pixel **/
-    };
+    /**
+     * The device that renders: the CPU, or whichever GPU the machine has. A render asked of a GPU
+     * on a machine with none renders on the CPU.
+     **/
+    enum class Device : std::uint8_t { Cpu, Gpu };
 
     static constexpr unsigned int DEFAULT_WIDTH = 640;
     static constexpr unsigned int DEFAULT_HEIGHT = 480;
@@ -30,7 +33,7 @@ struct RenderSettings final {
 
     glm::uvec2 size{ DEFAULT_WIDTH, DEFAULT_HEIGHT };
     unsigned int samples = 2;
-    Hider hider = Hider::Hidden;
+    Device device = Device::Cpu;
 
     /**
      * @return whether both sides are between 1 and LARGEST_SIDE, and the samples between 1
@@ -43,5 +46,25 @@ struct RenderSettings final {
 
     bool operator==(const RenderSettings& other) const = default;
 };
+
+/**
+ * The name of a device, as a document stores it and a RIB export names it: `cpu` or `gpu`.
+ **/
+constexpr std::string_view deviceName(RenderSettings::Device device) noexcept {
+    return device == RenderSettings::Device::Gpu ? "gpu" : "cpu";
+}
+
+/**
+ * The device a name gives, or nothing for a name that is neither `cpu` nor `gpu`.
+ **/
+constexpr std::optional<RenderSettings::Device> deviceNamed(std::string_view name) noexcept {
+    if (name == "cpu") {
+        return RenderSettings::Device::Cpu;
+    }
+    if (name == "gpu") {
+        return RenderSettings::Device::Gpu;
+    }
+    return std::nullopt;
+}
 
 };  // namespace v3d::editor::scene

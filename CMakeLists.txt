@@ -5,6 +5,31 @@ set(CMAKE_VERBOSE_MAKEFILE ON)
 cmake_minimum_required (VERSION 3.21)
 cmake_policy(SET CMP0079 NEW)
 
+# vcpkg installs the manifest's features when the project is declared, before the options below
+# are, so a feature an option needs is asked for here from the option's cached value.
+if(V3D_MOYA_HIP)
+	list(APPEND VCPKG_MANIFEST_FEATURES "hip")
+	# OIDN's port compiles its HIP device with the ROCm that compiles moya's kernels. vcpkg gives a
+	# port only the environment variables it is told to keep, and keeps this one untracked.
+	if(V3D_HIP_PATH)
+		set(ENV{V3D_HIP_PATH} "${V3D_HIP_PATH}")
+	else()
+		set(ENV{V3D_HIP_PATH} "$ENV{HIP_PATH}")
+	endif()
+	set(ENV{VCPKG_KEEP_ENV_VARS} "V3D_HIP_PATH;$ENV{VCPKG_KEEP_ENV_VARS}")
+endif()
+if(V3D_MOYA_CUDA)
+	list(APPEND VCPKG_MANIFEST_FEATURES "cuda")
+	# OIDN's port compiles its CUDA device with the toolkit that compiles moya's programs, passed
+	# untracked as ROCm is for the HIP device.
+	if(V3D_CUDA_PATH)
+		set(ENV{V3D_CUDA_PATH} "${V3D_CUDA_PATH}")
+	else()
+		set(ENV{V3D_CUDA_PATH} "$ENV{CUDA_PATH}")
+	endif()
+	set(ENV{VCPKG_KEEP_ENV_VARS} "V3D_CUDA_PATH;$ENV{VCPKG_KEEP_ENV_VARS}")
+endif()
+
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
 project ("vertical3d" VERSION 0.1.0)
@@ -18,6 +43,18 @@ set(V3D_ROOT "${CMAKE_CURRENT_LIST_DIR}" CACHE INTERNAL "The root of the vertica
 # this repository and off for one that has nested it.
 option(V3D_BUILD_APPS "Build the applications as well as the api libraries" ${PROJECT_IS_TOP_LEVEL})
 option(V3D_BUILD_TESTS "Build the Boost.Test suites and register them with ctest" ${PROJECT_IS_TOP_LEVEL})
+# moya needs neither a window nor a device, so a build of the api libraries alone can add it.
+option(V3D_BUILD_MOYA "Build moya and its suite, also when the other apps are off" OFF)
+# moya carries light as four sampled wavelengths. An RGB build carries three ACEScg channels
+# instead, so that a picture can be compared with the spectral one.
+option(V3D_MOYA_RGB "Build moya's colour as three ACEScg channels rather than four wavelengths" OFF)
+# moya renders on AMD GPUs through HIP when this is on. The build then needs ROCm, whose clang
+# compiles the GPU's kernels, at V3D_HIP_PATH, which is HIP_PATH unless it is set.
+option(V3D_MOYA_HIP "Build moya's HIP back end, which renders on AMD GPUs" OFF)
+# moya renders on NVIDIA GPUs through CUDA and OptiX when this is on. The build then needs the
+# CUDA toolkit, whose nvcc compiles the GPU's programs, at V3D_CUDA_PATH, which is CUDA_PATH unless
+# it is set.
+option(V3D_MOYA_CUDA "Build moya's CUDA back end, which renders on NVIDIA GPUs" OFF)
 
 # A release build shows the bare version. Any other build adds the commit it was built from, so
 # a bug report names it.
@@ -49,6 +86,14 @@ if(MSVC)
 	# names two warning levels, so the default has to come out before /W4 goes in.
 	string(REGEX REPLACE "/W[0-4]" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 	add_compile_options("/W4")
+
+	# CMake seeds CMAKE_CXX_FLAGS with /GR and /EHsc too. moya's kernel target compiles without
+	# exceptions or RTTI, and turning a seeded flag off draws D9025, so both come out here. RTTI
+	# is MSVC's default without /GR. /EHsc goes back on every target but one that sets
+	# V3D_KERNEL.
+	string(REGEX REPLACE "/GR( |$)" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+	string(REGEX REPLACE "/EHsc( |$)" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+	add_compile_options("$<$<NOT:$<BOOL:$<TARGET_PROPERTY:V3D_KERNEL>>>:/EHsc>")
 
 	# C4062 (an enumerator a switch does not handle) is off at /W4, so turn it on. A switch
 	# over an enum lists every enumerator and has no default label. When an enumerator is
@@ -125,13 +170,49 @@ if(V3D_CLANG_TIDY)
 endif()
 
 # The sanitizers check what the code does when it runs, where the analysers above read it.
+# Under MSVC a Debug build is optimised. moya's suite renders pictures, and unoptimised code
+# runs it about ten times slower than Release. The Debug runtime, the iterator checks and the
+# asserts stay. /RTC1 comes out, because the compiler refuses it beside /O2.
+#
+# A Debug link is not incremental. An incremental link against a static library that was just
+# rebuilt can fail with LNK1235 or LNK1163 although the library is sound, and a consumer it does
+# link can keep running the library's old code.
+if(MSVC)
+	foreach(lang C CXX)
+		string(REGEX REPLACE "/Od( |$)" "/O2\\1" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
+		string(REGEX REPLACE "/Ob0( |$)" "/Ob2\\1" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
+		string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_${lang}_FLAGS_DEBUG "${CMAKE_${lang}_FLAGS_DEBUG}")
+	endforeach()
+	foreach(kind EXE SHARED MODULE)
+		string(REGEX REPLACE "/INCREMENTAL( |$)" "/INCREMENTAL:NO\\1" CMAKE_${kind}_LINKER_FLAGS_DEBUG "${CMAKE_${kind}_LINKER_FLAGS_DEBUG}")
+	endforeach()
+endif()
+
+# MSVC's dynamic debugging compiles an unoptimised copy of each function beside the optimised
+# one. Visual Studio's debugger runs the copy of a function it steps into, so optimised code
+# steps like unoptimised code. The compiler, the librarian and the linker each take the flag.
+# It needs incremental linking off, as every Debug link already is. Only cl.exe has it, so
+# clang-cl and the analysis builds leave it off.
+option(V3D_DYNAMIC_DEBUGGING "Build with MSVC's dynamic debugging, so the debugger steps through optimised code as unoptimised" OFF)
+
+if(V3D_DYNAMIC_DEBUGGING)
+	if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+		message(FATAL_ERROR "V3D_DYNAMIC_DEBUGGING is MSVC's /dynamicdeopt, which only cl.exe has. Leave it off.")
+	endif()
+	add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:/dynamicdeopt>")
+	foreach(kind EXE SHARED MODULE)
+		string(APPEND CMAKE_${kind}_LINKER_FLAGS_DEBUG " /DYNAMICDEOPT")
+	endforeach()
+	string(APPEND CMAKE_STATIC_LINKER_FLAGS_DEBUG " /DYNAMICDEOPT")
+endif()
+
 # AddressSanitizer reports an out of bounds access, a use after free and a leak, and on Clang
 # and GCC the undefined behaviour sanitizer reports overflow, misalignment and bad shifts. A
 # report fails the program, so a test that triggers one fails. Only the tree is instrumented,
 # not the vcpkg packages.
 #
 # MSVC has AddressSanitizer alone. It does not work with the run-time checks or incremental
-# linking, which CMake's Debug flags turn on, so both come out of them.
+# linking, and the Debug flags above already leave both out.
 option(V3D_SANITIZE "Build with AddressSanitizer, and the undefined behaviour sanitizer where the compiler has one" OFF)
 # libFuzzer drives each fuzz target with generated input, guided by the coverage this
 # instrumentation records. It needs Clang. Without it a fuzz target still builds, and runs the
@@ -140,11 +221,6 @@ option(V3D_FUZZ "Build the fuzz targets with libFuzzer, and instrument the tree 
 
 if(V3D_SANITIZE)
 	if(MSVC)
-		string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-		string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
-		foreach(kind EXE SHARED MODULE)
-			string(REPLACE "/INCREMENTAL" "/INCREMENTAL:NO" CMAKE_${kind}_LINKER_FLAGS_DEBUG "${CMAKE_${kind}_LINKER_FLAGS_DEBUG}")
-		endforeach()
 		add_compile_options("/fsanitize=address")
 		# The standard library marks the unused capacity of a string or a vector so that a read
 		# of it is reported. The vcpkg packages are not instrumented, so a string that one of
@@ -155,6 +231,10 @@ if(V3D_SANITIZE)
 		# RTTI, so a class of its that this tree derives from or casts has no type information to
 		# link against.
 		add_compile_options("-fsanitize=address,undefined" "-fno-sanitize=vptr" "-fno-sanitize-recover=undefined" "-fno-omit-frame-pointer")
+		# Unoptimised code under both sanitizers runs about four times slower than a Debug build,
+		# so a Debug build is optimised a little. -O1 keeps every check, and the frame pointer
+		# keeps each report's stack whole.
+		add_compile_options("$<$<CONFIG:Debug>:-O1>")
 		add_link_options("-fsanitize=address,undefined")
 	endif()
 endif()
@@ -187,6 +267,12 @@ if(V3D_LIBRARIES STREQUAL "all")
 	set(V3D_LIBRARIES ${V3D_API_LIBRARIES})
 endif()
 
+# The api libraries moya and its suite link, added to a narrowed selection that builds moya.
+if(V3D_BUILD_MOYA)
+	list(APPEND V3D_LIBRARIES asset image log rib type version)
+	list(REMOVE_DUPLICATES V3D_LIBRARIES)
+endif()
+
 v3d_api_closure()
 v3d_find_packages(${V3D_API_PACKAGES})
 list(JOIN V3D_API_BUILD " " v3d_summary)
@@ -201,8 +287,11 @@ endif()
 # Include sub-projects
 add_subdirectory("api")
 
-if(V3D_BUILD_APPS)
+if(V3D_BUILD_APPS OR V3D_BUILD_MOYA)
 	add_subdirectory("moya")
+endif()
+
+if(V3D_BUILD_APPS)
 	add_subdirectory("demos")
 	add_subdirectory("vertical3d")
 	add_subdirectory("imagetool")

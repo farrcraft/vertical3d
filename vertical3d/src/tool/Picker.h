@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -37,7 +37,11 @@ namespace v3d::editor::tool {
  * A mesh or a face is hit when the ray meets a triangle of the mesh. A vertex, an edge, a curve,
  * a curve's control point or handle, or a camera's, light's or group's glyph is hit when it is
  * drawn within a few pixels of the cursor. Everything is tested where the scene's evaluation
- * puts it. An item the views do not show is never hit.
+ * puts it. An item the views do not show is never hit, and nor is one the view clicked in does
+ * not draw, as its view::ViewPort::Visible says.
+ *
+ * Of everything a click hits, the nearest wins. Every candidate is measured by its depth in the
+ * view, so a mesh and a glyph are compared fairly in a perspective view and an orthographic one.
  *
  * A mask that selects whole items considers only the kinds it takes. A component mask
  * considers only meshes and curves that are already selected: an object has to be selected
@@ -145,7 +149,7 @@ class Picker final : public scene::Visitor {
     void points(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& parts);
 
     /**
-     * Ray against every triangle of the mesh, nearest along the ray winning.
+     * Ray against every triangle of the mesh, the nearest hit winning.
      **/
     void surface(const boost::shared_ptr<v3d::brep::BRep>& mesh);
 
@@ -188,7 +192,7 @@ class Picker final : public scene::Visitor {
 
     /**
      * Where a point of the mesh lands on the screen, and whether it is in front of the
-     * camera at all.
+     * camera at all. The depth is the view's, from 0 at the near plane to 1 at the far one.
      **/
     bool screen(const glm::vec3& point, glm::vec2* position, float* depth) const;
 
@@ -198,13 +202,12 @@ class Picker final : public scene::Visitor {
     bool encloses(const glm::vec3& point) const;
 
     /**
-     * A mesh, a component of it, and how far away the pick found it: along the ray, or the
-     * depth for a screen space pick.
+     * An item, a component of it, and its depth in the view where the pick found it.
      **/
     struct Candidate {
         unsigned int item = 0;
         unsigned int component = 0;
-        float distance = 0.0F;
+        float depth = 0.0F;
     };
 
     /**
@@ -216,6 +219,7 @@ class Picker final : public scene::Visitor {
 
     // the state of one pick, valid only while the scene is being traversed
     selection::SelectMask mask_;
+    view::ViewPort::Visible visible_;
     v3d::type::geometry::Ray ray_;
     v3d::type::camera::Camera* camera_;
     int viewport_[4];

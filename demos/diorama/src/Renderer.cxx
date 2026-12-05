@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Renderer.h"
 
@@ -12,8 +12,9 @@
 #include <api/font/face/FallbackChain.h>
 #include <api/font/face/Library.h>
 #include <api/font/text/Paragraph.h>
-#include <api/font/text/ShapingCache.h>
-#include <api/font/text/Style.h>
+#include <api/font/text/shaping/Cache.h>
+#include <api/font/text/style/Style.h>
+#include <api/font/text/style/Effect.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/Frame.h>
@@ -24,11 +25,11 @@
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/component/Mesh.h>
-#include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/lighting/Shadow.h>
 #include <api/render/realtime/canvas/World.h>
 #include <api/render/realtime/renderer/World.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Isometric.h>
 #include <api/ui/paint/CurvePages.h>
@@ -39,9 +40,12 @@
 #include <demos/diorama/src/Layout.h>
 
 #include <cstdint>
+#include <expected>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -56,13 +60,20 @@ namespace diorama {
 
 /**
  **/
-Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assets, v3d::shell::Shell* shell) :
+Renderer::Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::shell::Shell* shell) :
     logger_(logger),
     shell_(shell),
     engine_(logger) {
-    engine_.initialize(window);
-    meshes_ = boost::make_shared<v3d::render::realtime::resource::MeshRegistry>(logger, engine_.context(), assets);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<v3d::window::Window>& window,
+    const boost::shared_ptr<v3d::asset::Manager>& assets) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
+    meshes_ = boost::make_shared<v3d::render::realtime::resource::MeshRegistry>(logger_, engine_.context(), assets);
     camera_.profile().clipping(CLIPPING);
 
     // after the engine is initialized, because the screen's atlas is uploaded through it
@@ -70,57 +81,63 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window, const b
     screen_ = shell_->screen();
 
     // the sign's face, opened through a library of its own and held by the paragraph's style
-    const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>("sign");
-    family->add(v3d::font::face::Face::open(boost::make_shared<v3d::font::face::Library>(), assets->path(SIGN_FONT), logger));
-    if (family->empty()) {
-        logger->get()->warn("{} could not be opened, so the well has no sign", SIGN_FONT);
-        return;
+    const std::expected<boost::shared_ptr<v3d::font::face::Face>, v3d::type::Failure> face =
+        v3d::font::face::Face::open(boost::make_shared<v3d::font::face::Library>(), assets->path(SIGN_FONT));
+    if (!face) {
+        logger_->get()->warn("{}, so the well has no sign", face.error().describe());
+        return {};
     }
-    v3d::font::text::Style style;
+    const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>("sign");
+    family->add(*face);
+    v3d::font::text::style::Style style;
     style.fonts = boost::make_shared<v3d::font::face::FallbackChain>();
     style.fonts->add(family);
     style.size = SIGN_SIZE;
     style.colour = SIGN_COLOUR;
     // a shadow beneath an outline, so the sign reads against the grass and the sky alike
     style.effects = {
-        v3d::font::text::Effect{.colour = SIGN_SHADOW_COLOUR, .width = SIGN_OUTLINE_WIDTH, .softness = SIGN_SHADOW_SOFTNESS, .offset = SIGN_SHADOW_OFFSET},
-        v3d::font::text::Effect{.colour = SIGN_OUTLINE_COLOUR, .width = SIGN_OUTLINE_WIDTH}};
-    shaping_ = boost::make_shared<v3d::font::text::ShapingCache>("", logger);
+        v3d::font::text::style::Effect{.colour = SIGN_SHADOW_COLOUR, .width = SIGN_OUTLINE_WIDTH, .softness = SIGN_SHADOW_SOFTNESS, .offset = SIGN_SHADOW_OFFSET},
+        v3d::font::text::style::Effect{.colour = SIGN_OUTLINE_COLOUR, .width = SIGN_OUTLINE_WIDTH}};
+    shaping_ = boost::make_shared<v3d::font::text::shaping::Cache>("", logger_);
     sign_.emplace(shaping_, SIGN, style);
 
     // the sign's curves, and the fields its effects are drawn from, are textures on the device
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = engine_.textures();
     signText_ = boost::make_shared<v3d::ui::paint::CurveText>(v3d::ui::paint::CurvePages(
-        [textures](const float* texels, uint32_t width, uint32_t height) { return textures->texture({.data = texels, .width = width, .height = height}); },
+        [textures](const float* texels, uint32_t width, uint32_t height) {
+            return textures->texture({.data = texels, .width = width, .height = height});
+        },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const float* texels, const glm::uvec2& size) {
             textures->update(page, at, {.data = texels, .width = size.x, .height = size.y});
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page) { textures->release(page); }),
         v3d::ui::paint::GlyphPages(
-        [textures](const unsigned char* pixels, uint32_t side, uint32_t channels) { return textures->texture(pixels, side, side, channels); },
+        [textures](const unsigned char* pixels, uint32_t side, uint32_t channels) {
+            return textures->texture(pixels, side, side, channels);
+        },
         [textures](const v3d::render::realtime::resource::TextureHandle& page, const glm::uvec2& at, const unsigned char* pixels, const glm::uvec2& size,
             uint32_t channels) {
             textures->update(page, at, {.data = pixels, .width = size.x, .height = size.y, .channels = channels});
         },
         [textures](const v3d::render::realtime::resource::TextureHandle& page) { textures->release(page); }));
+    return {};
 }
 
 /**
  **/
-bool Renderer::place(entt::registry* registry, const std::vector<Placement>& placements) {
+std::expected<void, v3d::type::Failure> Renderer::place(entt::registry* registry, const std::vector<Placement>& placements) {
     std::map<std::string, v3d::render::realtime::resource::MeshHandle> loaded;
     for (const Placement& placement : placements) {
         if (!loaded.contains(placement.model)) {
-            try {
-                loaded[placement.model] = meshes_->load(placement.model);
-            } catch (const std::runtime_error& error) {
-                logger_->get()->error("unable to load the model {}: {}", placement.model, error.what());
-                return false;
+            std::expected<v3d::render::realtime::resource::MeshRegistry::Loaded, v3d::type::Failure> model = meshes_->load(placement.model);
+            if (!model) {
+                return std::unexpected(std::move(model.error()));
             }
-            if (meshes_->resolve(loaded[placement.model]) == nullptr) {
-                logger_->get()->error("unable to load the model {}", placement.model);
-                return false;
+            // a model drawn without part of its file is a wrong picture, and the scene goes on
+            for (const std::string& note : model->notes) {
+                logger_->get()->warn("The model {}: {}", placement.model, note);
             }
+            loaded[placement.model] = model->handle;
         }
         const entt::entity entity = registry->create();
         v3d::ecs::component::Transform transform;
@@ -130,8 +147,8 @@ bool Renderer::place(entt::registry* registry, const std::vector<Placement>& pla
         registry->emplace<v3d::render::realtime::component::Mesh>(entity,
             v3d::render::realtime::component::Mesh{loaded[placement.model], placement.castsShadow});
     }
-    bounds_ = v3d::render::realtime::lighting::fitShadow(*registry, {}, {.margin = SHADOW_MARGIN});
-    return true;
+    bounds_ = v3d::render::realtime::lighting::fitShadow(*registry, {}, {.margin = SHADOW_MARGIN, .meshes = meshes_.get()});
+    return {};
 }
 
 /**
@@ -143,7 +160,7 @@ void Renderer::resize(uint32_t width, uint32_t height) {
             .width = width, .height = height, .output = context->colourFormat(), .shadowTexels = SHADOW_TEXELS,
             .clearColour = SKY});
         // the sign is drawn into the lit pass, so its quads are built for that pass's target
-        signs_ = boost::make_shared<v3d::render::realtime::renderer::World>(*context, v3d::render::realtime::renderer::World::Spec{
+        signs_ = boost::make_shared<v3d::render::realtime::renderer::World>(context->services(), v3d::render::realtime::renderer::World::Spec{
             .colour = scene_->target().format(), .depth = scene_->target().depthFormat()});
     } else {
         scene_->resize(width, height);
@@ -153,10 +170,16 @@ void Renderer::resize(uint32_t width, uint32_t height) {
 
 /**
  **/
-void Renderer::draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& light, float alpha,
+std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& light, float alpha,
     const entt::registry& registry) {
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+    // the sign's textures are made while it is drawn, so one the device refused is told here, a
+    // frame later
+    if (std::optional<v3d::type::Failure> refused = signText_ ? signText_->refused() : std::nullopt) {
+        refused->reason += ", so the sign's text could not be drawn";
+        return std::unexpected(std::move(*refused));
+    }
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     if (screen_->resized()) {
         resize(screen_->canvas().width(), screen_->canvas().height());
@@ -180,10 +203,7 @@ void Renderer::draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& 
     v3d::render::realtime::frame::Pass* lit = scene_->draw(frame.get(), colour.get(), registry, *meshes_, shot);
     drawSign(lit);
 
-    shell_->draw();
-    engine_.quads()->submit(screen_->canvas(), colour.get());
-
-    engine_.renderFrame();
+    return shell_->end(colour.get(), 0, shell_->sample());
 }
 
 /**
@@ -218,12 +238,8 @@ const v3d::type::camera::Camera& Renderer::camera() const noexcept {
 /**
  **/
 void Renderer::shutdown() {
-    // the scene's targets and the models' buffers may still be read by a frame in flight, so
-    // the device finishes every frame before they are released
-    const boost::shared_ptr<v3d::render::realtime::DeviceContext> context = engine_.context();
-    if (context) {
-        context->ring()->waitIdleNoThrow();
-    }
+    // the shell has waited for the device to finish every frame, so the scene's targets and the
+    // models' buffers are released at once
     scene_.reset();
     signs_.reset();
     signText_.reset();

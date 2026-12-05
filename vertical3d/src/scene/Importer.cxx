@@ -1,16 +1,25 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Importer.h"
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
+#include <api/brep/BuildOptions.h>
 #include <api/brep/Builder.h>
+#include <api/brep/Built.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
+#include <api/interchange/Camera.h>
+#include <api/interchange/Channel.h>
+#include <api/interchange/Curves.h>
+#include <api/interchange/Light.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/type/Failure.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -25,8 +34,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -187,7 +196,10 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
 boost::shared_ptr<v3d::editor::scene::item::Curve> Importer::curves(const interchange::Curves& read) {
     const boost::shared_ptr<v3d::curve::Curves> geometry = boost::make_shared<v3d::curve::Curves>();
     for (const v3d::curve::Curve& each : read.curves) {
-        geometry->add(each);
+        const auto added = geometry->add(each);
+        if (!added) {
+            import_.notes.push_back("a curve of " + read.name + " is left out, because " + added.error().reason);
+        }
     }
     const boost::shared_ptr<v3d::editor::scene::item::Curve> item = boost::make_shared<v3d::editor::scene::item::Curve>(geometry);
     v3d::editor::scene::item::Curve::Style style{ .renders = true };
@@ -225,15 +237,17 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
         v3d::brep::BuildOptions options;
         options.winding = v3d::brep::Winding::CounterClockwise;
         options.joinTriangles = source.triangulated;
-        const v3d::brep::Built built = v3d::brep::build({ source.points, source.counts, source.indices }, options);
-        if (!built.mesh) {
-            import_.notes.push_back("mesh " + source.name + " could not be built, because " + built.problem +
+        const auto built = v3d::brep::build({ source.points, source.counts, source.indices }, options);
+        if (!built) {
+            import_.notes.push_back("mesh " + source.name + " could not be built, because " + built.error().reason +
                 ", so its node is a group");
-        } else if (built.skipped > 0) {
-            import_.notes.push_back("mesh " + source.name + " has " + std::to_string(built.skipped) +
-                " faces with no area, which are left out");
+        } else {
+            if (built->skipped > 0) {
+                import_.notes.push_back("mesh " + source.name + " has " + std::to_string(built->skipped) +
+                    " faces with no area, which are left out");
+            }
+            meshes_[index] = built->mesh;
         }
-        meshes_[index] = built.mesh;
     }
     return meshes_[index];
 }
@@ -294,12 +308,11 @@ void Importer::addChannel(const interchange::Channel& channel, std::size_t item)
         if (keys[axis].empty()) {
             continue;
         }
-        try {
-            import_.curves[item][std::string(part) + AXES[axis]] = v3d::animation::Curve(keys[axis]);
-        } catch (const std::invalid_argument&) {
-            import_.notes.push_back("node " + scene_.nodes[channel.node].name + " has keys out of order, which are left out");
+        if (const std::expected<void, v3d::type::Failure> valid = v3d::animation::Curve::validate(keys[axis]); !valid) {
+            import_.notes.push_back("the keys of node " + scene_.nodes[channel.node].name + " are left out, because " + valid.error().reason);
             return;
         }
+        import_.curves[item][std::string(part) + AXES[axis]] = v3d::animation::Curve(keys[axis]);
     }
 }
 

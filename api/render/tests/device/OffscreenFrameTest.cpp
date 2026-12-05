@@ -1,11 +1,10 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
-#include <api/log/Logger.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/frame/Frame.h>
@@ -14,6 +13,7 @@
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/memory/Allocator.h>
+#include <api/render/realtime/renderer/Quad.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -60,9 +60,9 @@ Recorder::Target describe(const boost::shared_ptr<RenderTarget>& target) {
  * makes the same round trip, so a case that checks a colour by hand and one that checks a
  * picture read the same bytes.
  **/
-boost::shared_ptr<v3d::image::Image> written(const boost::shared_ptr<v3d::log::Logger>& logger, const std::string& path) {
-    v3d::image::reader::Png png(logger);
-    return png.read(path);
+boost::shared_ptr<v3d::image::Image> written(const std::string& path) {
+    v3d::image::reader::Png png;
+    return png.read(path).value_or(nullptr);
 }
 
 /**
@@ -118,7 +118,7 @@ std::vector<unsigned char> greyQuad(VkFormat format, const std::string& path) {
 
     BOOST_CHECK(headless.silent());
     BOOST_REQUIRE(capture.write(path));
-    const boost::shared_ptr<v3d::image::Image> picture = written(headless.logger, path);
+    const boost::shared_ptr<v3d::image::Image> picture = written(path);
     BOOST_REQUIRE(picture);
     return texel(picture, width / 2, height / 2);
 }
@@ -167,7 +167,7 @@ BOOST_AUTO_TEST_CASE(a_cleared_pass_is_silent_and_is_the_colour_it_cleared_to) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/offscreen_cleared.png"));
-    const boost::shared_ptr<v3d::image::Image> picture = written(headless.logger, "data_out/offscreen_cleared.png");
+    const boost::shared_ptr<v3d::image::Image> picture = written("data_out/offscreen_cleared.png");
     BOOST_REQUIRE(picture);
     BOOST_CHECK_EQUAL(picture->width(), width);
     BOOST_CHECK_EQUAL(picture->height(), height);
@@ -230,7 +230,7 @@ BOOST_AUTO_TEST_CASE(a_drawn_quad_is_silent_and_is_the_committed_picture) {
 
     // every texel rather than a few spot checks, so a quad drawn at the wrong scale, flipped in
     // y or off by a pixel fails wherever a texel differs from the reference
-    v3d::test::checkReference(headless.logger, &capture, "quad");
+    v3d::test::checkReference(&capture, "quad");
 }
 
 
@@ -270,7 +270,7 @@ BOOST_AUTO_TEST_CASE(a_textured_quad_is_the_texture_that_was_uploaded) {
         }
     }
     const v3d::render::realtime::resource::TextureHandle uploaded =
-        headless.context->textures()->texture(texels.data(), textureWidth, textureHeight, 4);
+        headless.context->textures()->texture(texels.data(), textureWidth, textureHeight, 4).value();
     BOOST_REQUIRE(uploaded.valid());
 
     Canvas canvas;
@@ -303,7 +303,7 @@ BOOST_AUTO_TEST_CASE(a_textured_quad_is_the_texture_that_was_uploaded) {
 
     BOOST_CHECK(headless.silent());
 
-    v3d::test::checkReference(headless.logger, &capture, "textured_quad");
+    v3d::test::checkReference(&capture, "textured_quad");
 }
 
 /**
@@ -349,7 +349,7 @@ BOOST_AUTO_TEST_CASE(a_directly_allocated_device_clears_the_same_way) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/offscreen_suballocated.png"));
-    const boost::shared_ptr<v3d::image::Image> picture = written(headless.logger, "data_out/offscreen_suballocated.png");
+    const boost::shared_ptr<v3d::image::Image> picture = written("data_out/offscreen_suballocated.png");
     BOOST_REQUIRE(picture);
     for (uint32_t y = 0; y < height; y++) {
         for (uint32_t x = 0; x < width; x++) {
@@ -409,7 +409,7 @@ BOOST_AUTO_TEST_CASE(a_clip_is_cut_to_the_pass_viewport) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/offscreen_clipped_viewport.png"));
-    const boost::shared_ptr<v3d::image::Image> picture = written(headless.logger, "data_out/offscreen_clipped_viewport.png");
+    const boost::shared_ptr<v3d::image::Image> picture = written("data_out/offscreen_clipped_viewport.png");
     BOOST_REQUIRE(picture);
     for (uint32_t y = regionY; y < regionY + regionHeight; y++) {
         for (uint32_t x = regionX; x < regionX + regionWidth; x++) {

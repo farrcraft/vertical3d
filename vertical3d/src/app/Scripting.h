@@ -1,15 +1,17 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/engine/Launch.h>
 #include <api/log/Logger.h>
 #include <api/script/Runtime.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
 
+#include <expected>
 #include <string>
 
 namespace v3d::editor::app {
@@ -46,12 +48,11 @@ class Scripting final {
      * console's lines share. A command line with no `--script` runs nothing.
      *
      * @param launch what the command line asked for
-     * @param logger where a file that cannot be read, or a script that stops on a problem, is
-     *        reported
-     * @return false when `--script` names no file, the file cannot be read, or the script stops
-     *         on a problem
+     * @param logger where a script that ran is noted
+     * @return nothing, or why the script did not run to its end: `--script` names no file, the
+     *         file cannot be read, or the script stops on a problem
      **/
-    bool startup(const v3d::engine::Launch& launch, const v3d::log::Logger& logger);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> startup(const v3d::engine::Launch& launch, const v3d::log::Logger& logger);
 
     /**
      * @return the declarations of the commands a script can run, as data/scripts/editor.d.ts

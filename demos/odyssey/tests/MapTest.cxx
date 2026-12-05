@@ -1,16 +1,18 @@
-/**
+/*
  * The Untitled Adventure / Odyssey
  * Copyright (c) 2026 Joshua Farr (josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/kind/Json.h>
 #include <api/grid/Pathfinding.h>
 #include <api/grid/TileCoord.h>
 #include <api/grid/TileGrid.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
+#include <api/type/Place.h>
 #include <demos/odyssey/src/tile/Map.h>
 #include <demos/odyssey/src/tile/Tile.h>
 
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -38,7 +40,7 @@ boost::shared_ptr<v3d::asset::kind::Json> document(const std::string& text) {
 }
 
 boost::shared_ptr<odyssey::tile::Map> map() {
-    return boost::make_shared<odyssey::tile::Map>(boost::make_shared<v3d::log::Logger>());
+    return boost::make_shared<odyssey::tile::Map>();
 }
 
 /**
@@ -135,6 +137,21 @@ BOOST_AUTO_TEST_CASE(map_rejects_test) {
     // the room is still the loaded map
     BOOST_CHECK_EQUAL(board->grid()->width(), 5);
     BOOST_CHECK(board->start() == v3d::grid::TileCoord({1, 1}));
+}
+
+/**
+ * A rejected document says why, and a picture that is not a rectangle names its row.
+ **/
+BOOST_AUTO_TEST_CASE(map_says_why_it_rejects_test) {
+    const boost::shared_ptr<odyssey::tile::Map> board = map();
+
+    const std::expected<void, v3d::type::Failure> unknown = board->load(document("{\"tiles\": [\"#?#\"]}"));
+    BOOST_REQUIRE(!unknown);
+    BOOST_CHECK_NE(unknown.error().reason.find("unknown tile '?'"), std::string::npos);
+
+    const std::expected<void, v3d::type::Failure> ragged = board->load(document("{\"tiles\": [\"##\", \"###\"]}"));
+    BOOST_REQUIRE(!ragged);
+    BOOST_CHECK_EQUAL(ragged.error().place.value_or(v3d::type::Place{}).line, 2U);
 }
 
 /**

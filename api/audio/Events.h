@@ -1,13 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -57,9 +59,9 @@ class Events {
      * Load a bank, after which the events in it can be played.
      *
      * @param path the bank's file, as the platform opens it
-     * @return whether the bank loaded
+     * @return why the bank did not load, naming its file
      **/
-    virtual bool bank(const std::string& path) = 0;
+    [[nodiscard]] virtual std::expected<void, v3d::type::Failure> bank(const std::string& path) = 0;
 
     /**
      * Start an event as a one shot: it plays to its end and is released.

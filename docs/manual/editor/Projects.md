@@ -41,6 +41,8 @@ window, goes away.
 To save under a new name, choose **File > Save As**, as above. The project you were in keeps
 what it held at its last save.
 
+If a save fails, a notice says why, and the ` *` stays.
+
 A project directory holds:
 
 | Path | What it holds |
@@ -62,6 +64,8 @@ A project does not save what is selected, or how the areas are arranged.
 
 The scene replaces the one you had. The history is cleared, so the open cannot be undone. The
 project shows the workspace it was last shown in.
+
+If the project cannot be opened, a notice says why, and the scene you had stays open.
 
 ## Answer the prompt about unsaved changes
 

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/asset/Worker.h>
@@ -10,6 +10,7 @@
 #include <api/image/reader/Png.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -119,8 +120,8 @@ std::vector<unsigned char> drawn(v3d::test::Headless* headless, const TextureHan
     headless->submitAndWait(commands);
 
     BOOST_REQUIRE(capture.write(path));
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture);
     const std::size_t centre = ((static_cast<std::size_t>(height / 2) * width) + (width / 2)) * 4;
     const unsigned char* at = picture->data() + centre;

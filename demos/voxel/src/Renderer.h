@@ -1,16 +1,18 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/vulkan/memory/DeviceBuffer.h>
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/shell/Screen.h>
 #include <api/ui/shell/StatisticsOverlay.h>
@@ -19,6 +21,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <limits>
 #include <string>
 #include <vector>
@@ -45,10 +48,8 @@ class Renderer {
     /**
      * @param shell the app's shell, which builds its screen over this renderer's engine. It
      *        outlives the renderer
-     * @throw std::runtime_error if the pipeline or its uniforms cannot be built
      **/
-    Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_ptr<v3d::window::Window>& window,
-        const boost::shared_ptr<v3d::log::Logger> & logger, v3d::shell::Shell* shell);
+    Renderer(const boost::shared_ptr<Scene> & scene, const boost::shared_ptr<v3d::log::Logger> & logger, v3d::shell::Shell* shell);
 
     /**
      **/
@@ -63,12 +64,22 @@ class Renderer {
     const std::vector<v3d::render::realtime::vulkan::frame::Timings::Timing>& timings() const;
 
     /**
+     * Build the engine for the window, the terrain's pipeline and uniforms, and the shell's
+     * screen over the engine.
+     *
+     * @return why the engine could not be built
+     * @throw std::runtime_error if the pipeline or its uniforms cannot be built
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::shared_ptr<v3d::window::Window>& window);
+
+    /**
      * Draw the frame.
      * @param statistics what the loop measured about its own pacing and the device's pass
      *        times, which the debug window reads
      * @param tools what the cursor did, for the immediate layer - Controller::tools()
+     * @return why the frame could not be drawn
      **/
-    void draw(const v3d::ui::shell::StatisticsOverlay::Sample& statistics,
+    [[nodiscard]] std::expected<void, v3d::type::Failure> draw(const v3d::ui::shell::StatisticsOverlay::Sample& statistics,
         const v3d::ui::Immediate::Input& tools);
     /**
      * Give the camera's projection the aspect of a frame this size.
@@ -80,7 +91,9 @@ class Renderer {
     void debug(bool status);
 
     /**
-     * Wait for everything in flight, before the window the device draws to goes away.
+     * Release everything that holds the device, then the window renderer, which waits for
+     * everything in flight. The device holds the window's surface, so it has to be gone before
+     * the window and SDL are.
      **/
     void shutdown();
 
@@ -135,18 +148,18 @@ class Renderer {
      * Create the descriptor pool and layout for set 1: the light and the block palette, which
      * every chunk draws with.
      **/
-    void createLayout();
+    void createLayout(const v3d::render::realtime::DeviceContext& context);
 
     /**
      * Fill the palette and upload it, once. Nothing in the world changes a material.
      **/
-    void createUniforms();
+    void createUniforms(const v3d::render::realtime::DeviceContext& context);
 
     /**
      * Compile the terrain pipeline against the pass it draws into: a colour attachment and
      * a depth one. Dynamic rendering needs both named at compile time.
      **/
-    void createPipeline();
+    void createPipeline(const v3d::render::realtime::DeviceContext& context);
 
     /**
      * One draw item per meshed chunk in the camera's view, submitted to the terrain pass.
@@ -167,7 +180,6 @@ class Renderer {
     // context that owns the device is
     v3d::render::realtime::WindowRenderer engine_;
 
-    boost::shared_ptr<v3d::render::realtime::DeviceContext> context_;
     boost::shared_ptr<v3d::render::realtime::vulkan::pipeline::DescriptorPool> scenePool_;
     boost::shared_ptr<v3d::render::realtime::vulkan::memory::DeviceBuffer> uniforms_;
     v3d::render::realtime::resource::PipelineHandle pipeline_;

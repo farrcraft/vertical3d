@@ -1,11 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
+#include <api/brep/Builder.h>
+#include <api/brep/BuildOptions.h>
+#include <api/brep/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/Index.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
@@ -74,9 +78,7 @@ boost::shared_ptr<v3d::brep::BRep> facing() {
             for (const v3d::brep::Index edge : v3d::brep::faceLoop(*cube, face)) {
                 points.push_back(cube->vertex(cube->edge(edge)->vertex())->point());
             }
-            const boost::shared_ptr<v3d::brep::BRep> quad = boost::make_shared<v3d::brep::BRep>();
-            quad->addFace(points, cube->face(face)->normal());
-            return quad;
+            return v3d::brep::build(v3d::brep::Polygons::of({ points }), v3d::brep::BuildOptions{}).value().mesh;
         }
     }
     return nullptr;
@@ -126,8 +128,8 @@ glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* s
 
     const std::string path = "data_out/" + name + ".png";
     BOOST_REQUIRE(capture.write(path));
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture != nullptr);
     const std::size_t centre = ((static_cast<std::size_t>(size / 2) * size) + (size / 2)) * 4;
     const unsigned char* texel = picture->data() + centre;

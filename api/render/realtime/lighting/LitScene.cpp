@@ -1,9 +1,11 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "LitScene.h"
+
+#include "Cascades.h"
 
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/Frame.h>
@@ -14,7 +16,6 @@
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/entity/Meshes.h>
 #include <api/render/realtime/lighting/SceneUniforms.h>
-#include <api/render/realtime/lighting/Shadow.h>
 #include <api/render/realtime/renderer/Lit.h>
 
 #include <cstdint>
@@ -68,8 +69,8 @@ LitScene::LitScene(const DeviceContext& context, const Spec& spec) :
     ring_(context.ring()),
     scene_(sceneTarget(context, spec)),
     map_(shadowMap(context, spec)),
-    lit_(context, litSpec(spec, *scene_, map_)),
-    grade_(context, renderer::Grade::Spec{.colour = spec.output, .depth = spec.outputDepth, .strip = spec.grade}) {
+    lit_(context.services(), litSpec(spec, *scene_, map_)),
+    grade_(context.services(), renderer::Grade::Spec{.colour = spec.output, .depth = spec.outputDepth, .strip = spec.grade}) {
     if (map_) {
         mapTexture_ = textures_->depthTexture(*map_);
     }
@@ -123,10 +124,10 @@ frame::Pass* LitScene::draw(frame::Frame* frame, frame::Pass* into, const entt::
         throw std::runtime_error("The lit scene " + name_ + " has a shadow map of " + std::to_string(map_->layers()) +
             " layers, and a frame named " + std::to_string(cascades->count) + " cascades");
     }
-    if (drawn_ == ring_->recording()) {
+    if (drawn_ == ring_->turns()) {
         throw std::runtime_error("The lit scene " + name_ + " was drawn into this frame already");
     }
-    drawn_ = ring_->recording();
+    drawn_ = ring_->turns();
 
     // the scene is written first, because every draw below adds its object to it
     const float texel = map_ ? 1.0F / static_cast<float>(map_->extent().width) : 1.0F;
@@ -153,6 +154,12 @@ frame::Pass* LitScene::draw(frame::Frame* frame, frame::Pass* into, const entt::
             casts.towards = shot.settings.light;
         }
         entity::casters(registry, shot.alpha, meshes, &lit_, casting.get(), shot.poses, casts);
+    }
+    // a frame keeps its passes from one frame to the next, so a cascade drawn last frame and
+    // not this one would still clear its layer and be timed
+    const uint32_t layers = map_ ? map_->layers() : 0U;
+    for (uint32_t cascade = passes; cascade < layers; cascade++) {
+        frame->remove(name_ + " shadow " + std::to_string(cascade));
     }
 
     const boost::shared_ptr<frame::Pass> drawn = frame->pass(name_);

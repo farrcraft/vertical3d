@@ -1,9 +1,8 @@
-/**
+/*
  * The Untitled Adventure / Odyssey
  * Copyright (c) 2026 Joshua Farr (josh@farrcraft.com)
- **/
+ */
 
-#include <api/asset/Asset.h>
 #include <api/asset/Loader.h>
 #include <api/asset/Manager.h>
 #include <api/asset/Worker.h>
@@ -12,12 +11,14 @@
 #include <api/grid/TileCoord.h>
 #include <api/grid/TileGrid.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <demos/odyssey/src/tile/World.h>
 #include <spdlog/sinks/ringbuffer_sink.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <expected>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -103,7 +104,7 @@ struct Fixture final {
 };
 
 /**
- * A loader that throws, where every loader is meant to log and return nothing.
+ * A loader that throws, where every loader is meant to return its reason.
  **/
 class Throwing final : public v3d::asset::Loader {
  public:
@@ -111,7 +112,7 @@ class Throwing final : public v3d::asset::Loader {
         Loader(typeid(v3d::asset::kind::Json), logger) {
     }
 
-    boost::shared_ptr<v3d::asset::Asset> load(std::string_view /* name */) override {
+    v3d::asset::Loaded load(std::string_view /* name */) override {
         throw std::runtime_error("the disk caught fire");
     }
 };
@@ -399,6 +400,25 @@ BOOST_AUTO_TEST_CASE(a_world_that_cannot_be_read_is_refused) {
             BOOST_CHECK(!fixture.world->load(document(text)));
         }
     }
+}
+
+/**
+ * A refused world says why, so the reason reaches the app's start() and the log.
+ **/
+BOOST_AUTO_TEST_CASE(a_refused_world_says_why) {
+    const Fixture fixture("world_reasons");
+    const std::expected<void, v3d::type::Failure> overlapping = fixture.world->load(document(
+        "{\"regions\": ["
+        "{\"file\": \"west.json\", \"corner\": {\"x\": 0, \"y\": 0}, \"size\": {\"x\": 6, \"y\": 4}},"
+        "{\"file\": \"east.json\", \"corner\": {\"x\": 5, \"y\": 0}, \"size\": {\"x\": 6, \"y\": 4}}"
+        "], \"start\": 0}"));
+    BOOST_REQUIRE(!overlapping);
+    BOOST_CHECK_EQUAL(overlapping.error().reason, "region 1 overlaps region 0");
+
+    const std::expected<void, v3d::type::Failure> mismatched = fixture.world->load(document(
+        "{\"regions\": [{\"file\": \"west.json\", \"corner\": {\"x\": 0, \"y\": 0}, \"size\": {\"x\": 7, \"y\": 4}}], \"start\": 0}"));
+    BOOST_REQUIRE(!mismatched);
+    BOOST_CHECK_EQUAL(mismatched.error().reason, "the region west.json is 6 x 4 tiles, and the world says 7 x 4");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

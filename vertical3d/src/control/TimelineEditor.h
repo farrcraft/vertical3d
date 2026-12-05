@@ -1,15 +1,17 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/scene/FrameKey.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 
 #include <array>
 #include <cstddef>
@@ -49,7 +51,7 @@ namespace v3d::editor::control {
  * a drag moves every chosen key along by whole frames when it is let go. The chosen keys are
  * kept while their items are selected.
  **/
-class TimelineEditor final {
+class TimelineEditor final : public Panel {
  public:
     /**
      * The kind of a timeline editor.
@@ -82,7 +84,11 @@ class TimelineEditor final {
         float frame(float x) const;
     };
 
-    TimelineEditor(const boost::shared_ptr<document::Document>& document, const boost::shared_ptr<Playback>& playback, const Report& report);
+    /**
+     * @param keys the keys chosen, which every timeline editor shares with the commands
+     **/
+    TimelineEditor(const boost::shared_ptr<document::Document>& document, const boost::shared_ptr<Playback>& playback,
+        const boost::shared_ptr<selection::ChosenKeys>& keys, const Report& report);
 
     /**
      * What gives the image an icon's source resolves to.
@@ -140,14 +146,14 @@ class TimelineEditor final {
     void draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::vec4& region);
 
     /**
-     * @return the chosen keys
+     * Draw one timeline into the region its area gives it.
      **/
-    const std::vector<scene::FrameKey>& chosen() const noexcept;
+    void draw(const Drawn& drawn) override;
 
     /**
-     * Delete the chosen keys, and choose none.
+     * Drop an editor's range fields and its drag. The chosen keys are every timeline's, and stay.
      **/
-    void deleteChosen();
+    void forget(std::size_t editor) override;
 
  private:
     /**
@@ -287,20 +293,10 @@ class TimelineEditor final {
      **/
     Span span(const v3d::ui::Immediate::Surface& surface, float line) const;
 
-    /**
-     * @return whether a key is chosen
-     **/
-    bool isChosen(const scene::FrameKey& key) const;
-
-    /**
-     * Forget the chosen keys of items no longer selected, and of frames no longer keyed.
-     **/
-    void prune();
-
     boost::shared_ptr<document::Document> document_;
     boost::shared_ptr<Playback> playback_;
     Report report_;
-    std::vector<scene::FrameKey> chosen_;
+    boost::shared_ptr<selection::ChosenKeys> chosen_;
     std::map<std::size_t, State> states_;
     Icons icons_;
     Shortcuts shortcuts_;

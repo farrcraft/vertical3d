@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -9,9 +9,10 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
-#include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/memory/Uploader.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
@@ -21,10 +22,6 @@
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
-
-namespace v3d::render::realtime {
-class DeviceContext;
-};  // namespace v3d::render::realtime
 
 namespace v3d::render::realtime::frame {
 class RenderTarget;
@@ -69,12 +66,12 @@ class Grade final {
     };
 
     /**
-     * @param context the device, resources, ring and frame uniforms the grade is built on, and
+     * @param services the device, resources, ring and frame uniforms the grade is built on, and
      *        the logger a failed release is reported through
      * @param spec the formats the grade draws into, and its starting table
      * @throw std::runtime_error if the pipeline or the table cannot be made
      **/
-    Grade(const DeviceContext& context, const Spec& spec);
+    Grade(const Services& services, const Spec& spec);
 
     /**
      * Release the table, and every source not yet released, through the Ring, so a frame in
@@ -172,7 +169,7 @@ class Grade final {
 
     boost::shared_ptr<log::Logger> logger_;
     boost::shared_ptr<vulkan::device::Device> device_;
-    boost::shared_ptr<resource::Resources> resources_;
+    boost::shared_ptr<resource::Textures> textures_;
     boost::shared_ptr<vulkan::memory::Uploader> uploader_;
     boost::shared_ptr<renderer::FullScreen> shown_;     /**< for a scene that holds display values **/
     boost::shared_ptr<renderer::FullScreen> decoded_;   /**< for an _SRGB scene, read as linear **/

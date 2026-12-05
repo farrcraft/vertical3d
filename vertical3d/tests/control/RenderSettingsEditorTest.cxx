@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
@@ -9,6 +9,7 @@
 #include <api/ui/tests/Typeset.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -81,6 +82,21 @@ struct Panel {
         frame(hover(to));
     }
 
+    /**
+     * Press and let go at a point.
+     **/
+    void click(const glm::vec2& at) {
+        frame(hover(at));
+        v3d::ui::Immediate::Input input = hover(at);
+        input.down = true;
+        input.pressed = true;
+        frame(input);
+        input = hover(at);
+        input.released = true;
+        frame(input);
+        frame(hover(at));
+    }
+
     const RenderSettings& settings() const {
         return document->scene()->renderSettings();
     }
@@ -135,18 +151,46 @@ BOOST_AUTO_TEST_CASE(samples_out_of_range_are_refused) {
     BOOST_CHECK_EQUAL(panel.settings().samples, RenderSettings().samples);
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK(!panel.reported.back().done);
+    BOOST_CHECK(!panel.reported.back().has_value());
 }
 
 /**
- * A choice of hider is taken as it is made.
+ * The device is the CPU until the GPU is chosen from its list, which is one change.
  **/
-BOOST_AUTO_TEST_CASE(a_hider_is_chosen) {
+BOOST_AUTO_TEST_CASE(a_chosen_device_is_one_change) {
     Panel panel;
-    panel.drag(panel.on("Reyes"), panel.on("Reyes"));
-    panel.drag(panel.on("Ray trace"), panel.on("Ray trace"));
-    BOOST_CHECK(panel.settings().hider == RenderSettings::Hider::RayTrace);
+    BOOST_CHECK(panel.settings().device == RenderSettings::Device::Cpu);
+    panel.click(panel.on("Device"));
+    panel.click(panel.on("GPU"));
+    BOOST_CHECK(panel.settings().device == RenderSettings::Device::Gpu);
+    BOOST_CHECK_EQUAL(panel.settings().size.x, RenderSettings::DEFAULT_WIDTH);
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 1U);
+    BOOST_REQUIRE(!panel.reported.empty());
+    BOOST_CHECK(panel.reported.back().has_value());
+}
+
+/**
+ * A render settings editor that closes while a number is dragged drops the drag, and changes
+ * nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_closed_render_settings_editor_is_forgotten) {
+    Panel panel;
+    const glm::vec2 from = panel.on("Width");
+    panel.frame(Panel::hover(from));
+    v3d::ui::Immediate::Input input = Panel::hover(from);
+    input.down = true;
+    input.pressed = true;
+    panel.frame(input);
+    input = Panel::hover(from + glm::vec2(40.0F, 0.0F));
+    input.down = true;
+    panel.frame(input);
+
+    panel.editor.forget(1);
+    input.down = false;
+    input.released = true;
+    panel.frame(input);
+    BOOST_CHECK_EQUAL(panel.settings().size.x, RenderSettings::DEFAULT_WIDTH);
+    BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 0U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

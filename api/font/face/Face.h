@@ -1,18 +1,20 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
-#include <api/font/glyph/ColourGlyph.h>
-#include <api/log/Logger.h>
+#include <api/font/glyph/colour/Tables.h>
+#include <api/type/Failure.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "Axis.h"
 #include "Metrics.h"
 #include "Style.h"
 #include "Variation.h"
@@ -23,19 +25,13 @@ namespace v3d::font::internal {
 class FaceHandle;
 };  // namespace v3d::font::internal
 
+/**
+ * Typefaces opened through FreeType: a face, the family it belongs to, the fallback chain for text
+ * that mixes scripts, and the axes of a variable font.
+ **/
 namespace v3d::font::face {
 
 class Library;
-
-/**
- * One axis of a variable font, in the units its values are given in.
- **/
-struct Axis final {
-    std::string tag;           /**< its four letter name, such as "wght" **/
-    float min = 0.0F;
-    float initial = 0.0F;      /**< the value the face is drawn at when none is given **/
-    float max = 0.0F;
-};
 
 /**
  * One font file, held open from open() until the last holder lets it go.
@@ -55,11 +51,12 @@ class Face final {
  public:
     /**
      * Open a font file through a library.
-     * @return the face, or null when the file does not open or has no Unicode character map,
-     *         which is logged
+     * @return the face, which is never null, or why it did not open. The reason names the file,
+     *         and says whether the library did not start, the file could not be read, FreeType
+     *         does not read it as a font, or it has no Unicode character map
      **/
-    static boost::shared_ptr<Face> open(const boost::shared_ptr<Library>& library, const std::string& filename,
-        const boost::shared_ptr<v3d::log::Logger>& logger);
+    [[nodiscard]] static std::expected<boost::shared_ptr<Face>, v3d::type::Failure> open(const boost::shared_ptr<Library>& library,
+        const std::string& filename);
 
     const std::string& filename() const noexcept;
     const std::string& family() const noexcept;
@@ -107,7 +104,7 @@ class Face final {
     /**
      * @return the colour tables the face holds
      **/
-    glyph::ColourTables colour() const;
+    glyph::colour::Tables colour() const;
 
     /**
      * @return whether a glyph is drawn in colour, from any of the face's colour tables

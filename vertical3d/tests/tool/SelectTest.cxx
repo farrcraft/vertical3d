@@ -1,11 +1,12 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/Index.h>
 #include <api/brep/Primitives.h>
-#include <api/curve/Curve.h>
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
 #include <api/curve/Curves.h>
 #include <api/log/Logger.h>
 #include <api/type/camera/Camera.h>
@@ -22,6 +23,8 @@
 
 #include <cstddef>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -213,7 +216,7 @@ BOOST_AUTO_TEST_CASE(select_tool_add_component_test) {
     cubes.left->selected(true);
     cubes.right->selected(true);
 
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
     select->button(1, true, cubes.leftCube);
     select->adding(true);
     select->button(1, true, cubes.rightCube);
@@ -242,7 +245,7 @@ BOOST_AUTO_TEST_CASE(select_tool_add_component_test) {
     select->adding(true);
     select->button(1, true, cubes.rightCube);
     BOOST_CHECK_EQUAL(selectedComponents(*cubes.scene, cubes.right), 1U);
-    select->activate("vertex");
+    select->mask(v3d::editor::selection::SelectMask::Vertex);
     BOOST_CHECK_EQUAL(selectedComponents(*cubes.scene, cubes.left), 0U);
     BOOST_CHECK_EQUAL(selectedComponents(*cubes.scene, cubes.right), 0U);
     BOOST_CHECK_EQUAL(cubes.scene->selection().size(), 2U);
@@ -282,7 +285,7 @@ BOOST_AUTO_TEST_CASE(select_tool_band_component_test) {
     const TwoSmallCubes cubes;
     const boost::shared_ptr<v3d::editor::tool::Select> select = tool(cubes.scene);
     cubes.left->selected(true);
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
 
     // only the selected object's faces are found, and every one of them is inside
     drag(select.get(), glm::vec2(10.0F, 10.0F), glm::vec2(390.0F, 390.0F));
@@ -342,18 +345,18 @@ BOOST_AUTO_TEST_CASE(select_tool_component_test) {
     scene->add(cube);
 
     const boost::shared_ptr<v3d::editor::tool::Select> select = tool(scene);
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
     BOOST_CHECK(select->mask() == v3d::editor::selection::SelectMask::Face);
 
     // nothing is selected, so there is no object to pick a component of
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK_EQUAL(selectedComponents(*scene, cube), 0U);
 
-    select->activate("object");
+    select->mask(v3d::editor::selection::SelectMask::Object);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK_EQUAL(cube->selected(), true);
 
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK_EQUAL(selectedComponents(*scene, cube), 1U);
     // the object stays selected while its components are being worked on
@@ -377,20 +380,16 @@ BOOST_AUTO_TEST_CASE(select_tool_mask_change_test) {
 
     const boost::shared_ptr<v3d::editor::tool::Select> select = tool(scene);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
-    select->activate("face");
+    select->mask(v3d::editor::selection::SelectMask::Face);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK_EQUAL(selectedComponents(*scene, cube), 1U);
 
     // changing the mask clears the components: a face selection means nothing to an
     // operation working on edges, and leaving it set would let two kinds be selected at once
-    select->activate("edge");
+    select->mask(v3d::editor::selection::SelectMask::Edge);
     BOOST_CHECK(select->mask() == v3d::editor::selection::SelectMask::Edge);
     BOOST_CHECK_EQUAL(selectedComponents(*scene, cube), 0U);
     BOOST_CHECK_EQUAL(cube->selected(), true);
-
-    // a name that is not a mask leaves the tool alone
-    select->activate("spline");
-    BOOST_CHECK(select->mask() == v3d::editor::selection::SelectMask::Edge);
 }
 
 BOOST_AUTO_TEST_CASE(select_tool_no_view_test) {
@@ -407,15 +406,22 @@ BOOST_AUTO_TEST_CASE(select_tool_no_view_test) {
 }
 
 BOOST_AUTO_TEST_CASE(select_mask_kinds_test) {
-    // every mask's name reads back as that mask
-    for (const v3d::editor::selection::SelectMask mask : { v3d::editor::selection::SelectMask::Object, v3d::editor::selection::SelectMask::Vertex,
-        v3d::editor::selection::SelectMask::Edge, v3d::editor::selection::SelectMask::Face, v3d::editor::selection::SelectMask::Mesh,
-        v3d::editor::selection::SelectMask::Light, v3d::editor::selection::SelectMask::Camera, v3d::editor::selection::SelectMask::Curve,
-        v3d::editor::selection::SelectMask::Handle }) {
+    // every mask's name reads back as that mask, and no two masks share a name
+    std::set<std::string> names;
+    for (const v3d::editor::selection::NamedMask& each : v3d::editor::selection::selectMasks()) {
         v3d::editor::selection::SelectMask read = v3d::editor::selection::SelectMask::Face;
-        BOOST_CHECK(v3d::editor::selection::selectMask(v3d::editor::selection::selectMaskName(mask), &read));
-        BOOST_CHECK(read == mask);
+        BOOST_CHECK(v3d::editor::selection::selectMask(each.name, &read));
+        BOOST_CHECK(read == each.mask);
+        BOOST_CHECK_EQUAL(v3d::editor::selection::selectMaskName(each.mask), std::string(each.name));
+        names.insert(each.name);
     }
+    BOOST_CHECK_EQUAL(names.size(), v3d::editor::selection::selectMasks().size());
+    BOOST_CHECK_EQUAL(names.size(), 9U);
+
+    // the masks selecting whole items come first, as the mask menu lists them
+    BOOST_CHECK(v3d::editor::selection::selectMasks().front().mask == v3d::editor::selection::SelectMask::Object);
+    BOOST_CHECK(!v3d::editor::selection::selectsItems(v3d::editor::selection::selectMasks()[5].mask));
+    BOOST_CHECK(v3d::editor::selection::selectsItems(v3d::editor::selection::selectMasks()[4].mask));
 
     // the whole item masks take their own kind, and object takes every kind
     BOOST_CHECK(v3d::editor::selection::selectsItems(v3d::editor::selection::SelectMask::Light));
@@ -445,7 +451,7 @@ BOOST_AUTO_TEST_CASE(select_tool_curve_parts_test) {
         bezier.points.push_back({ .position = { x, 0.0F, 0.0F }, .left = { x, -0.25F, 0.0F }, .right = { x, 0.25F, 0.0F },
             .leftType = v3d::curve::Handle::Free, .rightType = v3d::curve::Handle::Free });
     }
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     const boost::shared_ptr<v3d::editor::scene::item::Curve> curve = boost::make_shared<v3d::editor::scene::item::Curve>(curves);
     scene->add(curve);
@@ -462,13 +468,13 @@ BOOST_AUTO_TEST_CASE(select_tool_curve_parts_test) {
     };
 
     // under the vertex mask a click on the second point selects it, and the curve stays selected
-    select->activate("vertex");
+    select->mask(v3d::editor::selection::SelectMask::Vertex);
     select->button(1, true, at(glm::vec3(0.5F, 0.0F, 0.0F)));
     BOOST_CHECK(scene->components().of(curve->id(), v3d::editor::scene::item::Component::Vertex) == std::vector<v3d::brep::Index>{ 1 });
     BOOST_CHECK(curve->selected());
 
     // under the handle mask a click on the first point's right handle selects that handle alone
-    select->activate("handle");
+    select->mask(v3d::editor::selection::SelectMask::Handle);
     BOOST_CHECK(!scene->components().any(curve->id()));
     select->button(1, true, at(glm::vec3(-0.5F, 0.25F, 0.0F)));
     BOOST_CHECK(scene->components().of(curve->id(), v3d::editor::scene::item::Component::Handle) == std::vector<v3d::brep::Index>{ 1 });
@@ -486,7 +492,7 @@ BOOST_AUTO_TEST_CASE(select_tool_light_mask_test) {
 
     // under the light mask a click selects the light whole, through the cube in front of the
     // view's middle, which that mask does not take
-    select->activate("light");
+    select->mask(v3d::editor::selection::SelectMask::Light);
     select->button(1, true, glm::vec2(200.0F, 200.0F));
     BOOST_CHECK(light->selected());
     BOOST_CHECK(!cube->selected());

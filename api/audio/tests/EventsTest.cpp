@@ -1,11 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/audio/Events.h>
 #include <api/audio/Listener.h>
 #include <api/audio/NullEvents.h>
+#include <api/type/Failure.h>
+
+#include <expected>
 
 #include <boost/test/unit_test.hpp>
 
@@ -22,7 +25,9 @@ BOOST_AUTO_TEST_SUITE(events_test)
  **/
 BOOST_AUTO_TEST_CASE(the_null_backend_plays_nothing_and_says_so) {
     v3d::audio::NullEvents events;
-    BOOST_TEST(!events.bank("Master.bank"));
+    const std::expected<void, v3d::type::Failure> bank = events.bank("Master.bank");
+    BOOST_REQUIRE(!bank);
+    BOOST_CHECK_EQUAL(bank.error().reason, "the bank Master.bank is not loaded, because audio events are not played");
     BOOST_TEST(!events.play("event:/UI/Cancel"));
     BOOST_TEST(!events.parameter("Intensity", 0.5F));
 

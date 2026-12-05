@@ -1,21 +1,25 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "CommandTable.h"
 
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
+#include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/script/Text.h>
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -66,7 +70,8 @@ void CommandTable::add(const std::string& name, const v3d::event::Commands::Hand
 /**
  **/
 void CommandTable::script(const std::string& name, const std::vector<script::Parameter>& parameters, const Scripted& handler) {
-    const auto run = [this, name]() { execute(name, scripts_.at(name), script::Arguments()); };
+    // a key or a menu has no one to give a refusal to, and its notice has said it
+    const auto run = [this, name]() { std::ignore = execute(name, scripts_.at(name), script::Arguments()); };
     if (scripts_.contains(name) || !commands_->addPress(name, run)) {
         refused_.push_back(name);
         return;
@@ -76,29 +81,21 @@ void CommandTable::script(const std::string& name, const std::vector<script::Par
 
 /**
  **/
-void CommandTable::script(const std::string& name, const v3d::event::Commands::PressHandler& handler) {
-    script(name, {}, [handler](script::Arguments*) { handler(); });
+void CommandTable::script(const std::string& name, const std::function<Ran()>& handler) {
+    script(name, {}, [handler](script::Arguments*) { return handler(); });
 }
 
 /**
  **/
-std::optional<std::string> CommandTable::run(const std::string& name, const boost::json::object& given) {
+Ran CommandTable::run(const std::string& name, const boost::json::object& given) {
     const auto found = scripts_.find(name);
     if (found == scripts_.end()) {
-        return "no command a script can run is called " + script::path(name);
+        return v3d::type::fail("no command a script can run is called " + script::path(name));
     }
     if (const std::optional<std::string> problem = script::Arguments::check(given, found->second.parameters)) {
-        return script::path(name) + ": " + *problem;
+        return v3d::type::fail(script::path(name) + ": " + *problem);
     }
-    const std::uint64_t before = journal_->last();
-    execute(name, found->second, script::Arguments(given));
-    // a command that refuses says so in a notice, which is the script's refusal too
-    for (const script::Journal::Entry& entry : journal_->entries()) {
-        if (entry.number > before && entry.kind == script::Journal::Kind::Refused) {
-            return entry.text;
-        }
-    }
-    return std::nullopt;
+    return execute(name, found->second, script::Arguments(given));
 }
 
 /**
@@ -119,19 +116,44 @@ const boost::shared_ptr<script::Journal>& CommandTable::journal() const noexcept
 
 /**
  **/
-void CommandTable::execute(const std::string& name, const Script& command, script::Arguments arguments) {
+Ran CommandTable::execute(const std::string& name, const Script& command, script::Arguments arguments) {
     // the line goes in before the command runs, so what it says follows it, and is written
     // again with the arguments it filled once it has run
     const std::uint64_t entry = journal_->add(script::Journal::Kind::Command, script::line(name, command.parameters, arguments.values()));
-    command.handler(&arguments);
+    const Ran ran = command.handler(&arguments);
     journal_->rewrite(entry, script::line(name, command.parameters, arguments.values()));
     after_();
+    return ran;
 }
 
 /**
  **/
 const std::vector<std::string>& CommandTable::refused() const noexcept {
     return refused_;
+}
+
+/**
+ **/
+void CommandTable::check(const std::string& name, const std::function<bool()>& on) {
+    checks_.emplace_back([name, on]() { return std::vector<std::pair<std::string, bool>>{ { name, on() } }; });
+}
+
+/**
+ **/
+void CommandTable::checks(const Checks& group) {
+    checks_.push_back(group);
+}
+
+/**
+ **/
+std::vector<std::pair<std::string, bool>> CommandTable::checked() const {
+    std::vector<std::pair<std::string, bool>> made;
+    for (const Checks& group : checks_) {
+        for (std::pair<std::string, bool>& each : group()) {
+            made.push_back(std::move(each));
+        }
+    }
+    return made;
 }
 
 };  // namespace v3d::editor::app

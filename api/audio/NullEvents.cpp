@@ -1,10 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "NullEvents.h"
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,8 +21,8 @@ namespace v3d::audio {
 
 /**
  **/
-bool NullEvents::bank(const std::string& /* path */) {
-    return false;
+std::expected<void, v3d::type::Failure> NullEvents::bank(const std::string& path) {
+    return v3d::type::fail("the bank " + path + " is not loaded, because audio events are not played");
 }
 
 /**

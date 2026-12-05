@@ -1,11 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Arguments.h"
 
+#include "Parameter.h"
+
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -13,10 +17,12 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 #include <boost/json.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::script {
 
@@ -52,6 +58,8 @@ std::string_view described(Type type) {
             return "a number";
         case Type::Integer:
             return "a whole number";
+        case Type::Vector:
+            return "a list of three numbers";
         case Type::Text:
             return "text";
         case Type::Item:
@@ -60,6 +68,8 @@ std::string_view described(Type type) {
             return "a list of item names";
         case Type::Parts:
             return "a list of parts";
+        case Type::Keys:
+            return "a list of keys";
     }
     return "";
 }
@@ -75,17 +85,34 @@ bool fits(const boost::json::value& value, Type type) {
             return value.is_number() && std::isfinite(value.to_number<double>());
         case Type::Integer:
             return whole(value);
+        case Type::Vector:
+            return value.is_array() && value.as_array().size() == 3 && std::all_of(value.as_array().begin(), value.as_array().end(),
+                [](const boost::json::value& each) { return each.is_number() && std::isfinite(each.to_number<double>()); });
         case Type::Text:
         case Type::Item:
             return value.is_string();
         case Type::Items:
         case Type::Parts:
+        case Type::Keys:
             return strings(value);
     }
     return false;
 }
 
 };  // namespace
+
+/**
+ **/
+double decimal(float value) {
+    std::array<char, 32> digits{};
+    const std::to_chars_result written = std::to_chars(digits.data(), digits.data() + digits.size(), value);
+    if (written.ec != std::errc()) {
+        return value;
+    }
+    double read = 0.0;
+    const std::from_chars_result parsed = std::from_chars(digits.data(), written.ptr, read);
+    return parsed.ec == std::errc() ? read : static_cast<double>(value);
+}
 
 /**
  **/
@@ -150,6 +177,18 @@ std::string Arguments::text(std::string_view name, const std::function<std::stri
     }
     std::string filled = fill();
     values_[name] = boost::json::string(filled);
+    return filled;
+}
+
+/**
+ **/
+glm::vec3 Arguments::vector(std::string_view name, const std::function<glm::vec3()>& fill) {
+    if (const boost::json::value* value = values_.if_contains(name)) {
+        const boost::json::array& given = value->as_array();
+        return { given[0].to_number<float>(), given[1].to_number<float>(), given[2].to_number<float>() };
+    }
+    const glm::vec3 filled = fill();
+    values_[name] = boost::json::array{ decimal(filled.x), decimal(filled.y), decimal(filled.z) };
     return filled;
 }
 

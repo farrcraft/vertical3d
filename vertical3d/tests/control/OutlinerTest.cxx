@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/Primitives.h>
 #include <api/render/realtime/resource/Handle.h>
@@ -341,7 +341,7 @@ BOOST_FIXTURE_TEST_CASE(each_outliner_keeps_its_own_folds, Drawn) {
     frame({}, false, 2);
     BOOST_CHECK(at("Arm"));
 
-    outliner.keep({ 2 });
+    outliner.forget(1);
     frame({}, false, 1);
     BOOST_CHECK(at("Arm"));
 }

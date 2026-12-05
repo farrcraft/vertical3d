@@ -1,12 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <optional>
 #include <string>
 
@@ -49,15 +51,16 @@ class Settings final {
      * Read the document, replacing whatever is held.
      *
      * A missing file is the common case and not a failure: nothing is held, and every read
-     * gives its caller's default. A document this build cannot read is treated the same way.
+     * gives its caller's default. A document this build cannot read is a failure, and nothing is
+     * held then either.
      *
      * A document from a later version also makes this read-only. A player who downgrades then
      * keeps the settings the newer build wrote. An older document is migrated through
      * asset::readForward(). A document with no version this build can read is refused.
      *
-     * @return whether a document was read
+     * @return whether a document was read, or why the one there could not be, naming it
      **/
-    bool load();
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> load();
 
     /**
      * Write what is held, whole or not at all.
@@ -65,10 +68,10 @@ class Settings final {
      * Call this when something changes rather than when the app exits: there is no exit path
      * that reliably runs, and a crash after a rebinding should not lose the rebinding.
      *
-     * @return whether the document was written, which is false when load() found one from a
-     *         later version
+     * @return why the document was not written: the platform gave no place for it, load()
+     *         found one from a later version, or the write failed
      **/
-    bool save();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> save();
 
     /**
      * @return the document this reads and writes, whether or not it exists, or an empty

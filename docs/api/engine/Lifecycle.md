@@ -16,11 +16,11 @@ class AppEngine : public v3d::engine::Engine {
     explicit AppEngine(const std::string& appPath) : Engine(appPath) {}
     bool tick(unsigned int delta) override;    // per-frame work, milliseconds
     bool simulate(float step) override;        // simulation, seconds
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;   // why a frame failed
 
  protected:
-    bool start() override;                     // build the renderer and the scene
-    bool release() override;                   // release the renderer
+    std::expected<void, v3d::type::Failure> start() override;  // build the renderer and the scene
+    bool release() override;                                   // release the renderer
 };
 
 // main.cxx
@@ -43,7 +43,8 @@ translation unit. An app does not include `SDL_main.h` itself.
 in order:
 
 1. Reads the command line into an `engine::Launch`, as [The command line](#the-command-line)
-   describes. A command line it refuses is logged, and the app does not start.
+   describes. `Launch::parse()` returns a `std::expected`, and a command line it refuses is
+   logged with the reason, and the app does not start.
 2. Works out the app path, the directory the executable is in, from `argv[0]`, and opens the
    log, as [Logging](README.md#logging) describes.
 3. Constructs `T` with the app path, followed by any extra `args` you passed. Use those for
@@ -51,9 +52,12 @@ in order:
 4. Gives the engine the `Launch`, and the app's `engine::Identity`: the organization and the
    application the player's files are kept under.
    [Files.md](Files.md#settings-and-the-players-files) says how to choose them.
-5. Calls `initialize()` and then `eventLoop()` inside a `try` block. An exception is written to
-   the log as `"<application> failed: <message>"`. A windowed app has no console, so the log is the
-   only place an error is readable.
+5. Calls `initialize()` and then `eventLoop()` inside a `try` block. Each returns a
+   `std::expected`. A startup that stops is written to the log as
+   `"<application> cannot start: <reason>"`, and a loop that stops early as
+   `"<application> stopped: <reason>"`. An exception is written to the log as
+   `"<application> failed: <message>"`. A windowed app has no console, so the log is the only
+   place an error is readable.
 6. Calls `shutdown()` after the `try` block, so it runs whether the loop ended normally or by
    throwing. A throw from `release()`, such as a lost device, is caught and logged the same
    way. The window and SDL are then left to the engine's destructor, which runs after the app's
@@ -81,7 +85,10 @@ none may call it.
 - **Whatever presents to the window takes the capture.** `shell::Shell::present()` hands the
   engine its renderer through `Engine::capturer()`, and `Shell::release()` takes it back. An app
   that presents without the shell names a capturer itself.
-- **A capture nothing can take fails the loop**, and the app exits with `EXIT_FAILURE`. A
+- **A capture that cannot be taken or written fails the loop**, and the app exits with
+  `EXIT_FAILURE`. A capturer returns `std::expected`, with why it cannot take the capture, and a
+  write that fails comes back from the frame's `render()`. The log names the frame and the
+  reason. A
   command line that names no file after `--capture`, or a `--capture-after` that is not a whole
   number from 1 up, stops the app before it starts.
 - **`--version` writes to standard output.** A windowed app on Windows has none of its own, so
@@ -108,6 +115,11 @@ Background: [ADR-0163](../../adr/engine/0163-apps-a-picture-is-taken-by-the-app-
 6. With `Feature::Window`: SDL video and the window. The window takes its size from the window
    document if there is one, and its own default size otherwise.
 
+A part that cannot be built stops startup, and `initialize()` returns why. The config or the
+bindings it lists may not load, SDL's video may not start, the window document may give no size
+an `int` can hold, or the window may not be made. An app's `start()` that returns a failure
+stops it too, and `initialize()` returns that failure.
+
 `features()` says which of the four features the engine builds. The default is all four, so an
 app overrides it only to ask for fewer:
 
@@ -118,7 +130,9 @@ v3d::engine::Features features() const override {
 ```
 
 `start()` runs once everything above exists. It is where an app builds its renderer, its ui
-and its scene. Returning false stops startup, and `run<T>` reports a failed run.
+and its scene. It returns a `std::expected<void, type::Failure>`. A failure stops startup, and
+`run<T>` logs its reason and reports a failed run. An app passes on the failure of a load it
+cannot run without, as odyssey does when its world document is refused.
 
 ### Shutdown
 
@@ -129,8 +143,9 @@ and its scene. Returning false stops startup, and `run<T>` reports a failed run.
 
 `release()` is where an app releases its renderer and anything else that presents to the
 window. The renderer's context owns the Vulkan device, and the device keeps the window's
-surface alive. `Window::destroy()` unloads the Vulkan library. A surface still held after
-that is never destroyed, and the Vulkan instance reports it as leaked.
+surface alive. `Window::destroy()` unloads the Vulkan library that a window made for Vulkan
+loaded. A surface still held after that is never destroyed, and the Vulkan instance reports it as
+leaked.
 
 The engine's destructor destroys the window and SDL if `shutdown()` never ran, for example in a
 test or after a failed start. It cannot call the app's `release()`, because the app's members

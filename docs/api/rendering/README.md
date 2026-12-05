@@ -20,7 +20,13 @@ All names are in `v3d::render::realtime` unless a namespace is given. `vulkan::`
 ## The objects an app touches
 
 An app creates one `WindowRenderer` in its `start()` and calls `initialize(window())` on it. That
-builds everything else.
+builds everything else. It returns `std::expected<void, type::Failure>`, with why there is no
+device to draw with: no Vulkan loader, no device that can present to the window, or a device
+that refused what the renderer needs. The app returns that from its `start()`.
+
+**A call the driver, the device or the platform can refuse returns why.** `initialize()`,
+`open()`, `beginFrame()`, `renderFrame()` and `capture()` return `std::expected`. A call made in
+the wrong state, such as `open()` before `initialize()`, throws.
 
 The constructor takes two optional choices after the logger. The first is the colour
 format to present through, covered in [ColourAndPost.md](ColourAndPost.md). The second is how the
@@ -56,7 +62,9 @@ renderer_->textures();    // Textures - uploads images and makes them drawable
 ```
 
 `lines()` and `worldQuads()` are built on their first call, so an app that never asks for one
-pays nothing for it. `quads()` and `textures()` are null before `initialize()`.
+pays nothing for it. `quads()` and `textures()` are null before `initialize()`. A file that
+draws through one of the three includes its header, such as `api/render/realtime/renderer/Quad.h`.
+The renderer and its context name them without including them.
 
 ## Cameras
 

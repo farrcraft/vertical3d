@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
@@ -40,7 +40,7 @@ BOOST_AUTO_TEST_CASE(every_placed_model_decodes) {
     BOOST_REQUIRE_EQUAL(models.size(), 4U);
     for (const std::string& model : models) {
         BOOST_TEST_CONTEXT(model) {
-            const v3d::render::realtime::resource::DecodedModel decoded = v3d::render::realtime::resource::decodeModel(assets, model);
+            const v3d::render::realtime::resource::DecodedModel decoded = v3d::render::realtime::resource::decodeModel(assets, model).value();
             BOOST_REQUIRE(decoded.model);
             BOOST_TEST(!decoded.model->parts().empty());
             BOOST_TEST(decoded.albedos.size() == decoded.model->materials().size());

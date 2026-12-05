@@ -1,7 +1,7 @@
-/**
+/*
  * The Untitled Adventure / Odyssey
  * Copyright (c) 2021 Joshua Farr (josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -14,10 +14,12 @@
 #include <api/input/Devices.h>
 #include <api/log/Logger.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <demos/odyssey/src/render/Renderer.h>
 #include <demos/odyssey/src/system/Movement.h>
 #include <demos/odyssey/src/tile/World.h>
 
+#include <expected>
 #include <string>
 
 #include "Player.h"
@@ -31,7 +33,7 @@ namespace odyssey::engine {
  * player each simulation step. The api's game loop calls it.
  *
  * The menu pauses the game. While it is up, no command moves the player and a walk in
- * progress stands still, then carries on when the menu closes.
+ * progress stands still, then carries on when the menu closes. The engine holds the pause.
  **/
 class Engine final : public v3d::engine::Engine {
  public:
@@ -59,15 +61,15 @@ class Engine final : public v3d::engine::Engine {
      * Draw the current frame
      * @return bool
      **/
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
  protected:
     /**
      * Load the world, place the player on its start tile, and build the renderer.
      *
-     * @return false when the world cannot be loaded
+     * @return why not, when the world or the ui document cannot be loaded
      **/
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
 
     /**
      * @return bool
@@ -111,7 +113,6 @@ class Engine final : public v3d::engine::Engine {
     entt::scoped_connection motion_;
     // the ui, the menu, the screen and the statistics overlay
     v3d::shell::Shell shell_;
-    bool paused_ = false;
 };
 
 };  // namespace odyssey::engine

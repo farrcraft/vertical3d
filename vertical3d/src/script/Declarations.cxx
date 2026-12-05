@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Declarations.h"
 
@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-#include "Arguments.h"
+#include "Parameter.h"
 #include "Text.h"
 
 namespace v3d::editor::script {
@@ -28,11 +28,14 @@ std::string_view typed(Type type) {
         case Type::Number:
         case Type::Integer:
             return "number";
+        case Type::Vector:
+            return "[number, number, number]";
         case Type::Text:
         case Type::Item:
             return "string";
         case Type::Items:
         case Type::Parts:
+        case Type::Keys:
             return "string[]";
     }
     return "unknown";

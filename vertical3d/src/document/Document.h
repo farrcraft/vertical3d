@@ -1,13 +1,16 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
-**/
+ */
 
 #pragma once
 
 #include <api/animation/Curve.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -16,27 +19,24 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <functional>
 #include <string>
 #include <vector>
+
+#include "Outcome.h"
 
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::document {
-
-/**
- * What an operation did, for whoever asked for it to say.
- **/
-struct Outcome final {
-    bool done = false;    /**< whether it did what it was asked, rather than refusing **/
-    std::string message;  /**< what to tell the user, whether it changed or not **/
-    bool undoable = false;  /**< whether it is a change undo takes back **/
-};
 
 /**
  * The document the editor edits: the scene, its history, and the project it is kept in, with
@@ -46,6 +46,9 @@ struct Outcome final {
  * itself in the history, and says what it did. What it acts on is named in its arguments or
  * in its name, so a menu, a binding and a console that call one get the same change. An
  * operation that cannot run changes nothing and says why.
+ *
+ * Opening, saving and recovering are not recorded in the history, so they are not operations.
+ * Each returns why it could not, which names the file, and changes nothing when it cannot.
  *
  * A gesture is not an operation, because it changes the document as the cursor moves. A tool
  * records a gesture in history() when it ends.
@@ -159,6 +162,23 @@ class Document final {
     Outcome settings(const scene::RenderSettings& settings);
 
     /**
+     * Put an item beneath another, or beneath none. It keeps its place in the world. An item
+     * cannot go beneath itself or what is beneath it, and one already there changes nothing.
+     * @param parent what it goes beneath, or empty for none
+     **/
+    Outcome reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent);
+
+    /**
+     * Show items in renders or leave them out, as one change, leaving what the views show alone.
+     **/
+    Outcome renders(const scene::Items& items, bool shown);
+
+    /**
+     * Take a new unit of length for the scene. The unit it has changes nothing.
+     **/
+    Outcome units(scene::Length unit);
+
+    /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their
      * middles, split a face between its two selected vertices, merge the selected vertices,
      * and extrude or inset the selected faces.
@@ -187,16 +207,17 @@ class Document final {
      * cleared, and the new document counts as saved.
      * @param manifest the project's manifest
      **/
-    bool open(const boost::filesystem::path& manifest);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> open(const boost::filesystem::path& manifest);
 
     /**
      * Write the document to its project, or to a new one it is then kept in.
      **/
-    bool save();
-    bool saveAs(const boost::filesystem::path& directory);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> save();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> saveAs(const boost::filesystem::path& directory);
 
     /**
-     * Autosave the document while it has changes, once every autosaveInterval milliseconds.
+     * Autosave the document while it has changes, once every autosaveInterval milliseconds. An
+     * autosave that fails is logged as a warning, and the next one tries again.
      * @param delta milliseconds since the last call
      **/
     void tick(unsigned int delta);
@@ -215,7 +236,7 @@ class Document final {
      * Read the autosave over the document. What it holds is not what the project holds, so the
      * document is dirty after it.
      **/
-    bool recover();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> recover();
 
     /**
      * Throw the autosave away, so it is not offered again.
@@ -237,12 +258,12 @@ class Document final {
 
  private:
     /**
-     * What a modelling operation says when it changed the mesh, and when there was nothing to
-     * change.
+     * What an operation is called, which begins what it says when there was nothing to change,
+     * and what it says when it made the change.
      **/
     struct Said final {
+        std::string name;
         std::string done;
-        std::string refused;
     };
 
     /**
@@ -262,10 +283,30 @@ class Document final {
     static std::string titled(const std::string& kind);
 
     /**
+     * Show items in the views or hide them there, leaving what they render alone.
+     * @param said what the operation is called, which begins a refusal, and what it says done
+     * @param unchanged why it refused when no item given changes
+     **/
+    Outcome inViews(const scene::Items& items, bool shown, const Said& said, const std::string& unchanged);
+
+    /**
+     * Do a change and record it in the history, as every operation but a modelling one does.
+     * @param said what it says it did, worked out once the change is done, as a count of the
+     *        scene's items is
+     **/
+    Outcome commit(const boost::shared_ptr<command::Command>& command, const std::function<std::string()>& said);
+
+    /**
+     * Do a change and record it in the history.
+     * @param said what it says it did
+     **/
+    Outcome commit(const boost::shared_ptr<command::Command>& command, const std::string& said);
+
+    /**
      * Record a modelling operation's change, or say why there was none. A modelling operation has
      * changed the mesh by the time it hands its record back.
      **/
-    static Outcome record(command::Stack* history, const boost::shared_ptr<command::Topology>& command, const Said& said);
+    static Outcome record(command::Stack* history, const command::Modelled& modelled, const Said& said);
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<scene::Scene> scene_;

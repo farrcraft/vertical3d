@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
@@ -16,6 +16,7 @@
 #include <api/render/realtime/resource/Material.h>
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/renderer/FullScreen.h>
+#include <api/render/realtime/renderer/Quad.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -101,9 +102,9 @@ boost::shared_ptr<v3d::image::Image> grade(v3d::test::Headless* headless, const 
         RenderTarget::Spec{.width = size, .height = size, .colour = sceneFormat});
     const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(*headless->context,
         RenderTarget::Spec{.width = size, .height = size, .colour = outputFormat});
-    const TextureHandle uploaded = headless->context->textures()->texture(texels.data(), size, size, 4);
+    const TextureHandle uploaded = headless->context->textures()->texture(texels.data(), size, size, 4).value();
 
-    Grade graded(*headless->context, Grade::Spec{.colour = outputFormat, .strip = strip});
+    Grade graded(headless->context->services(), Grade::Spec{.colour = outputFormat, .strip = strip});
     const MaterialHandle source = graded.source(*scene);
 
     Canvas canvas;
@@ -131,8 +132,8 @@ boost::shared_ptr<v3d::image::Image> grade(v3d::test::Headless* headless, const 
     if (!capture.write(path)) {
         return boost::shared_ptr<v3d::image::Image>();
     }
-    v3d::image::reader::Png png(headless->logger);
-    return png.read(path);
+    v3d::image::reader::Png png;
+    return png.read(path).value_or(nullptr);
 }
 
 /**
@@ -218,7 +219,7 @@ BOOST_AUTO_TEST_CASE(a_copying_pass_is_the_identity) {
     spec.name = "copy";
     spec.fragment.assign(std::begin(copyShader), std::end(copyShader));
     spec.colour = colourFormat;
-    FullScreen copy(*headless.context, spec);
+    FullScreen copy(headless.context->services(), spec);
     const MaterialHandle source = copy.source({headless.context->textures()->texture(*scene)});
 
     // the quad case's canvas, whose picture the reference holds
@@ -243,7 +244,7 @@ BOOST_AUTO_TEST_CASE(a_copying_pass_is_the_identity) {
     BOOST_CHECK(copy.release(source));
 
     BOOST_CHECK(headless.silent());
-    v3d::test::checkReference(headless.logger, &capture, "quad");
+    v3d::test::checkReference(&capture, "quad");
 }
 
 /**
@@ -266,7 +267,7 @@ BOOST_AUTO_TEST_CASE(a_source_released_twice_hands_its_set_back_once) {
     spec.name = "copy";
     spec.fragment.assign(std::begin(copyShader), std::end(copyShader));
     spec.colour = colourFormat;
-    FullScreen copy(*headless.context, spec);
+    FullScreen copy(headless.context->services(), spec);
     const TextureHandle texture = headless.context->textures()->texture(*scene);
 
     const MaterialHandle source = copy.source({texture});
@@ -303,13 +304,13 @@ BOOST_AUTO_TEST_CASE(a_pass_destroyed_after_its_source_is_queued_draws_it) {
     for (uint32_t texel = 0; texel < size * size; texel++) {
         texels.insert(texels.end(), {0x00, 0xFF, 0xFF, 0xFF});
     }
-    const TextureHandle texture = headless.context->textures()->texture(texels.data(), size, size, 4);
+    const TextureHandle texture = headless.context->textures()->texture(texels.data(), size, size, 4).value();
 
     FullScreen::Spec spec;
     spec.name = "copy";
     spec.fragment.assign(std::begin(copyShader), std::end(copyShader));
     spec.colour = colourFormat;
-    boost::shared_ptr<FullScreen> copy = boost::make_shared<FullScreen>(*headless.context, spec);
+    boost::shared_ptr<FullScreen> copy = boost::make_shared<FullScreen>(headless.context->services(), spec);
     const MaterialHandle source = copy->source({texture});
 
     Frame frame;
@@ -324,8 +325,8 @@ BOOST_AUTO_TEST_CASE(a_pass_destroyed_after_its_source_is_queued_draws_it) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/post_destroyed_after_queueing.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/post_destroyed_after_queueing.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/post_destroyed_after_queueing.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     const unsigned char* pixels = picture->data();
     for (uint32_t texel = 0; texel < size * size; texel++) {
@@ -438,9 +439,9 @@ BOOST_AUTO_TEST_CASE(a_replaced_table_regrades_its_sources) {
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
     const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(*headless.context,
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
-    const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4);
+    const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4).value();
 
-    Grade graded(*headless.context, Grade::Spec{.colour = colourFormat});
+    Grade graded(headless.context->services(), Grade::Spec{.colour = colourFormat});
     const MaterialHandle source = graded.source(*scene);
     BOOST_CHECK(!graded.replace(std::vector<uint8_t>(16)));
     BOOST_REQUIRE(graded.replace(Grade::table(invertingStrip())));
@@ -451,8 +452,8 @@ BOOST_AUTO_TEST_CASE(a_replaced_table_regrades_its_sources) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/grade_replaced.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/grade_replaced.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/grade_replaced.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     const int most = largest(picture, complement(texels));
     BOOST_TEST_MESSAGE("the replaced grade missed the complement by at most " << most);
@@ -475,9 +476,9 @@ BOOST_AUTO_TEST_CASE(a_table_replaced_after_a_submit_keeps_the_frame_silent) {
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
     const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(*headless.context,
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat});
-    const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4);
+    const TextureHandle uploaded = headless.context->textures()->texture(texels.data(), size, size, 4).value();
 
-    Grade graded(*headless.context, Grade::Spec{.colour = colourFormat});
+    Grade graded(headless.context->services(), Grade::Spec{.colour = colourFormat});
     const MaterialHandle source = graded.source(*scene);
 
     Capture before(headless.device, headless.context->ring(), headless.logger);
@@ -495,8 +496,8 @@ BOOST_AUTO_TEST_CASE(a_table_replaced_after_a_submit_keeps_the_frame_silent) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(after.write("data_out/grade_replaced_in_flight.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/grade_replaced_in_flight.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/grade_replaced_in_flight.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     BOOST_CHECK_LE(largest(picture, complement(texels)), 1);
 }
@@ -514,7 +515,7 @@ BOOST_AUTO_TEST_CASE(a_destroyed_grade_releases_its_table_and_sources) {
     const std::size_t before = headless.context->resources()->textureCount();
 
     {
-        Grade graded(*headless.context, Grade::Spec{.colour = colourFormat});
+        Grade graded(headless.context->services(), Grade::Spec{.colour = colourFormat});
         BOOST_CHECK_EQUAL(headless.context->resources()->textureCount(), before + 1);
         BOOST_CHECK(graded.source(*scene).valid());
         BOOST_CHECK_EQUAL(headless.context->resources()->textureCount(), before + 2);

@@ -1,15 +1,16 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstddef>
+#include <expected>
 #include <string>
 
 #include <boost/json/parse.hpp>
@@ -28,18 +29,18 @@ using v3d::editor::view::AreaViews;
  **/
 struct Row {
     explicit Row(const char* third = "Top") :
-        layout(boost::make_shared<AreaLayout>(boost::make_shared<v3d::log::Logger>())) {
+        layout(boost::make_shared<AreaLayout>()) {
         const std::string text = std::string(R"({"root": {"split": "horizontal", "children": [)")
             + R"({"editors": [{"kind": "viewport", "camera": "Front"}]},)"
             + R"({"editors": [{"kind": "outliner"}]},)"
             + R"({"editors": [{"kind": "viewport", "camera": ")" + third + R"("}]}]}})";
         BOOST_REQUIRE(layout->load(boost::json::parse(text).as_object()));
         layout->resize(glm::vec4(0.0F, 0.0F, 600.0F, 400.0F));
-        views = boost::make_shared<AreaViews>(layout, [this](const AreaLayout::Editor& editor) -> boost::shared_ptr<v3d::editor::view::ViewPort> {
+        views = boost::make_shared<AreaViews>(layout, [this](const AreaLayout::Editor& editor) -> AreaViews::Made {
             made++;
             const std::string camera(editor.state.at("camera").as_string());
             if (camera == "Missing") {
-                return nullptr;
+                return v3d::type::fail("there is no camera called Missing");
             }
             return boost::make_shared<v3d::editor::view::ViewPort>(camera, v3d::type::camera::Profile(camera));
         });
@@ -122,7 +123,9 @@ BOOST_FIXTURE_TEST_CASE(a_maximised_area_shows_its_view_alone, Row) {
  **/
 BOOST_AUTO_TEST_CASE(a_refused_viewport_fails_the_sync) {
     const Row row("Missing");
-    BOOST_CHECK(!row.views->sync());
+    const std::expected<void, v3d::type::Failure> synced = row.views->sync();
+    BOOST_REQUIRE(!synced);
+    BOOST_CHECK_EQUAL(synced.error().reason, "the viewport editor " + std::to_string(row.layout->areas()[2].editor().id) + " has no view: there is no camera called Missing");
     BOOST_CHECK_EQUAL(row.views->shown().size(), 1U);
     BOOST_CHECK(!row.views->of(2));
 }

@@ -11,7 +11,10 @@ An app on the game engine has its `shell::Shell` build the screen, through
 `present(renderer, options)`. [engine/Shell.md](../engine/Shell.md) covers it. A `Screen`
 builds:
 
-- the `TextRenderer`, whose glyph pages reach the device through the `WindowRenderer`'s textures
+- the `TextRenderer`, whose glyph pages reach the device through the `WindowRenderer`'s textures.
+  The pages hold the textures weakly, so an app may keep the text renderer, or a `paint::Type`
+  over it, past the renderer's `shutdown()` without keeping the device and the window's surface.
+  Once the device is gone, no page is made, written or released
 - the `ComponentRenderer` over that text
 - a `StatisticsOverlay`, unless `Options::statistics` is false
 - an `Immediate` layer, if `Options::immediate` is true
@@ -25,7 +28,7 @@ shell_->present(&engine_, options);   // or build a Screen directly, without the
 screen_ = shell_->screen();
 ```
 
-Each frame:
+Each frame, for an app that draws through a screen without the shell's `begin()` and `end()`:
 
 ```cpp
 if (!screen_->begin(shell_->ui().get())) {
@@ -42,7 +45,9 @@ engine_.quads()->submit(screen_->canvas(), pass.get());
 - `begin(ui)` dresses the component renderer and the immediate layer from the ui's active theme
   when it has changed, then begins the frame through `WindowRenderer::beginFrame`, sizes the
   canvas to the frame, and clears it. It returns false when the window is minimised or there is
-  no renderer. A null ui keeps the theme drawn with. The theme is applied before anything draws,
+  no renderer. It returns a failure when the frame cannot begin, and when the device refused a
+  page of glyphs the frame before drew, as [Glyph pages](README.md#glyph-pages) says. A null ui
+  keeps the theme drawn with. The theme is applied before anything draws,
   so a theme change shows in full on the next frame.
 - `draw(ui, statistics)` draws the ui, then the statistics, then the tooltip of what the cursor
   rests on over both. See [Tooltips](Components.md#tooltips).
@@ -140,15 +145,20 @@ in `Shell::start()`. Without the game engine, build and load it directly:
 
 ```cpp
 vgui_ = boost::make_shared<v3d::ui::Interface>(events, dispatcher, logger);
-if (!vgui_->load(document)) {
-    return false;
+if (std::expected<void, v3d::type::Failure> loaded = vgui_->load(document); !loaded) {
+    return loaded;
 }
-vgui_->resolveImages(resolver);   // once the renderer exists; see Images
+const v3d::ui::Images::Pass pass = v3d::ui::Images(resolver).resolve(*vgui_);   // once the renderer exists; see Images
 ```
 
-`Interface::load()` reads the themes and containers. It returns false and logs the reason when
-the document is malformed. `container(name)` returns a loaded container, and
-`Container::get(name)` finds a component anywhere inside it.
+`Interface::load()` reads the themes and containers. It returns a failure when the document is
+malformed, or when it names two containers alike, and the ui is left as it was. The reason
+names each part the refusal is inside, from the outermost, as in
+`the container "hud": the component "menus": the menu "File": a menu item needs a string "label"`.
+`activeTheme(name)` returns a failure for a name no loaded theme has. `container(name)` returns a
+loaded container, and `Container::get(name)` finds a component anywhere inside it. That
+includes the items a strip or a menu holds outside its children: a toolbar's buttons, a menu
+bar's menus, which are named by their labels, and a menu's items.
 
 An app that builds part of its ui as it runs adds containers to a loaded ui:
 
@@ -156,10 +166,10 @@ An app that builds part of its ui as it runs adds containers to a loaded ui:
   before the container named `before`, or after every container when `before` is empty or not
   held. Containers draw in the order they are held, so what is added before a container draws
   under it. They draw in the active theme. A document that does not read, or that names a
-  container already held, adds nothing. Resolve the images of what was added with
-  `resolveComponentImages()`.
+  container already held, adds nothing, and `add()` returns why. Resolve the images of what was
+  added with `Images::resolve(component)`.
 - `Interface::remove(name)` takes a container out. A component in it that held the focus or the
-  cursor's rest stops holding it.
+  cursor's rest stops holding it, a toolbar's button included.
 
 ### The keyboard adapter
 
@@ -188,7 +198,9 @@ The adapter does four things:
   `input::Keys` directly can pass it the same pair.
 - It turns platform text input on while a `TextBox` has the focus and off when the focus
   leaves. It follows `Interface::onFocus()`, so a box clicked and typed into in the same frame
-  does not lose its first character.
+  does not lose its first character. Text input is also on while an open menu bar captures a
+  value into a text or a numeric input item. That is checked after each key, so a capture a
+  press starts takes text from the key after the first.
 - `immediate(layer)` offers an immediate layer the keys and characters the retained ui did
   not take, and gives it the SDL clipboard. Text input is then also on while the layer's
   `textField()` has the keyboard, which the adapter follows through `Immediate::onTyping()`.
@@ -201,15 +213,16 @@ Rules the adapter follows:
   `input::KeyState` never holds a key down that the ui took.
 - A key that `api/input` has no name for is never taken.
 - The key name comes from `input::keyName()`, the same table the bindings use.
-- `Interface::onFocus()` holds one listener, and the last caller wins. The adapter sets it. An
-  app that wants its own listener sets it after building the adapter and clears it before
-  the adapter is destroyed.
+- `Interface::onFocus()` is an entt sink, and any number of listeners connect to it. Each keeps
+  the connection it is given, and releasing it removes that listener and no other. The adapter
+  connects one when it is built and releases it when it is destroyed, so an app can build a new
+  adapter over the same ui, or listen itself, in either order.
 - Only a component whose type takes typed text (a `TextBox`) turns text input on, or an
   immediate layer's field that has the keyboard.
 - The retained ui is offered a key first. An immediate layer sees only what it did not take.
 - The layer must outlive the adapter, or be taken off it with `immediate(nullptr)` first,
-  because the adapter holds a callback on the layer and clears it when it is destroyed.
-- `Immediate::onTyping()` holds one listener, as `Interface::onFocus()` does, and the adapter sets
-  it.
+  because the adapter holds a connection to the layer and releases it when it is destroyed.
+- `Immediate::onTyping()` is a sink as `Interface::onFocus()` is, and the adapter connects one
+  listener to it.
 
 The mouse is not routed by the adapter. See [The mouse](Mouse.md#the-mouse).

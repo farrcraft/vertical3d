@@ -1,13 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/event/Event.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <api/engine/CameraProfiles.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstddef>
@@ -16,6 +18,8 @@
 #include <optional>
 #include <string>
 #include <utility>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
@@ -26,7 +30,18 @@ namespace v3d::editor::app {
  **/
 class ViewCommands final {
  public:
-    explicit ViewCommands(const Context& context);
+    /**
+     * What the commands read. Each is read when a command runs, so it may be made after the
+     * commands are registered.
+     **/
+    struct Parts final {
+        const Reporter& reporter;
+        const Places& places;
+        // the camera profiles a view can show
+        const boost::shared_ptr<v3d::engine::CameraProfiles>& profiles;
+    };
+
+    explicit ViewCommands(const Parts& parts);
 
     /**
      * Register every command.
@@ -37,7 +52,7 @@ class ViewCommands final {
     /**
      * Register a command that changes the view of the area it acts on, on a press.
      **/
-    void display(CommandTable* table, const std::string& name, const std::function<void(const Context::Placed& at, view::ViewPort* view)>& change) const;
+    void display(CommandTable* table, const std::string& name, const std::function<void(const Places::Placed& at, view::ViewPort* view)>& change) const;
 
     /**
      * Show a camera profile in an area's view, keeping the view's region.
@@ -45,7 +60,7 @@ class ViewCommands final {
      * @param at the area, and the layout of the window it is in
      * @param view the view the area shows
      **/
-    void look(const Context::Placed& at, view::ViewPort* view, const std::string& profile) const;
+    void look(const Places::Placed& at, view::ViewPort* view, const std::string& profile) const;
 
     /**
      * Switch a view between perspective and orthographic.
@@ -56,13 +71,13 @@ class ViewCommands final {
      * Have an area's view look through a scene camera, from the next frame on, and keep it in the
      * editor's state.
      **/
-    void lookThrough(const Context::Placed& at, view::ViewPort* view, std::int64_t camera) const;
+    void lookThrough(const Places::Placed& at, view::ViewPort* view, std::int64_t camera) const;
 
     /**
      * Lock or unlock a view's camera to the view: while it is locked, navigating the view moves
      * the scene camera it looks through.
      **/
-    static void toggleLock(const Context::Placed& at, view::ViewPort* view);
+    static void toggleLock(const Places::Placed& at, view::ViewPort* view);
 
     /**
      * @return the scene camera and the area a command to look through a camera names, from its
@@ -71,7 +86,7 @@ class ViewCommands final {
      **/
     static std::optional<std::pair<std::int64_t, std::optional<int>>> named(const v3d::event::Event& event);
 
-    const Context& context_;
+    Parts parts_;
 };
 
 };  // namespace v3d::editor::app

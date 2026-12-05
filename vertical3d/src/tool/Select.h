@@ -1,13 +1,10 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
-#include <api/curve/Curves.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -16,7 +13,6 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <optional>
-#include <string>
 
 #include "Picker.h"
 #include "Tool.h"
@@ -30,7 +26,8 @@ namespace v3d::editor::tool {
  * Selecting by clicking, and by dragging a rubber band.
  *
  * A press casts a pick into the view the cursor is over and writes what it found into
- * the scene's selection flags. The mask lives here rather than on a view, because it
+ * the scene's selection. Object mode sets an item's own flag, and a component mode the
+ * scene's Components. The mask lives here rather than on a view, because it
  * decides what a click looks for and not what a view draws.
  *
  * A plain click replaces the selection with what it hit. A miss in object mode clears the
@@ -69,8 +66,6 @@ class Select final : public Tool {
     Select(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<v3d::log::Logger>& logger);
 
     // tool overrides
-    void activate(const std::string& name) override;
-    void deactivate(const std::string& name) override;
     void motion(const glm::vec2& position) override;
     void button(unsigned int button, bool pressed, const glm::vec2& position) override;
 
@@ -126,18 +121,6 @@ class Select final : public Tool {
 
  private:
     /**
-     * Whether the mesh holds the component a hit names.
-     **/
-    static bool holds(const v3d::brep::BRep& mesh, scene::item::Component kind, v3d::brep::Index index);
-    /**
-     * Whether the curves hold the component a hit names.
-     **/
-    static bool holds(const v3d::curve::Curves& curves, scene::item::Component kind, v3d::brep::Index index);
-    /**
-     * Whether the item holds the component a hit names. Only a mesh and a curve have components.
-     **/
-    static bool holds(const boost::shared_ptr<scene::item::Item>& item, scene::item::Component kind, v3d::brep::Index index);
-    /**
      * Whether the component a hit names is selected. A component that is not there is not.
      **/
     static bool componentSelected(const scene::item::Components& components, const boost::shared_ptr<scene::item::Item>& item, const Picker::Hit& hit);
@@ -147,7 +130,7 @@ class Select final : public Tool {
     static void markComponent(scene::item::Components* components, const boost::shared_ptr<scene::item::Item>& item, const Picker::Hit& hit, bool wanted);
 
     /**
-     * Write a pick into the scene's selection flags.
+     * Write a pick into the scene's selection.
      **/
     void apply(const Picker::Hit& hit);
 

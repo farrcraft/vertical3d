@@ -1,17 +1,19 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/log/Logger.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
+#include <api/type/Failure.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <expected>
 #include <string_view>
 #include <vector>
 
@@ -108,10 +110,12 @@ class Capture final {
      * Write what the last record() copied as a png.
      *
      * @pre the submit carrying that record() has completed
-     * @return whether a file was written, which is false if nothing has been recorded or
-     *         the writer could not open the path
+     * @return why no file was written: the copy could not be encoded, or the file could not be
+     *         written
+     * @throw std::logic_error when nothing has been recorded, or the last record() was of a
+     *        depth source, which depth() reads instead
      **/
-    bool write(std::string_view filename);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> write(std::string_view filename);
 
     /**
      * What the last record() of a depth source copied, one float per pixel in row order.

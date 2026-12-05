@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
@@ -114,8 +114,8 @@ std::string drawCoincident(v3d::test::Headless* headless, Drawn drawn, std::opti
     if (!capture.write(path)) {
         return "nothing written";
     }
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     if (!picture) {
         return "nothing read";
     }

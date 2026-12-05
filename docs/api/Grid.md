@@ -39,7 +39,8 @@ on the `y = 0` plane, centred on the world origin unless it is placed by its cor
 
 - `TileGrid(width, height, tileSize)` throws `std::invalid_argument` if a dimension is not
   positive, the tile size is not a finite positive number, or the tile size makes a side too long
-  to hold in a float. `TileGrid::refusal()` gives the same reason without throwing. The default
+  to hold in a float. `TileGrid::validate()` returns the same reason in a `v3d::type::Failure`
+  without throwing. The default
   tile size, `TileGrid::DEFAULT_TILE_SIZE`, is 1.5 world units, which suits a figure about 1.8
   units tall.
 - `TileGrid(width, height, tileSize, corner)` places the grid's minimum corner, the outer corner
@@ -89,7 +90,7 @@ a search treats as one board in world tiles. `findPath`, `reachableTiles`, `Dist
 ```cpp
 v3d::grid::GridSet loaded;
 for (const TileGrid& region : regionsLoadedNow) {
-    loaded.add(region);   // throws std::invalid_argument with refusal()'s reason
+    loaded.add(region);   // throws std::invalid_argument with validate()'s reason
 }
 std::vector<TileCoord> route = v3d::grid::findPath(loaded, playerTile, goalTile);
 ```
@@ -103,9 +104,10 @@ std::vector<TileCoord> route = v3d::grid::findPath(loaded, playerTile, goalTile)
 - **The rules are one grid's.** A diagonal step between two blocked tiles is refused when they
   lie in different grids, and sight is symmetric across a seam. A route may leave a region and
   come back into it, which two routes joined at the seam cannot find.
-- **A grid joins only when it fits.** `refusal(grid)` says why one cannot. The reasons are a tile
-  size other than the set's, a corner that is not a whole number of tiles from the world's
-  origin, or a tile a grid already in the set holds.
+- **A grid joins only when it fits.** `validate(grid)` returns why one cannot, as a
+  `std::expected<void, v3d::type::Failure>`. The reasons are a tile size other than the set's, a
+  corner that is not a whole number of tiles from the world's origin, or a tile a grid already in
+  the set holds. `add()` is for a grid that fits, and throws `std::invalid_argument` otherwise.
 - **A set holds references.** Build it from what is loaded when a search is made, and do not keep
   it past a release. A `DistanceField` keeps where the grids lie and reads none of them after it
   is built, so it may outlive them.
@@ -213,11 +215,11 @@ std::map<char, v3d::grid::Terrain> legend{
     {'#', {false, v3d::grid::Cover::Full}},
     {'o', {false, v3d::grid::Cover::Half}},
 };
-v3d::grid::Picture picture = v3d::grid::fromPicture({"#####", "#.@o#", "#####"}, legend);
-if (!picture.grid) {
-    logger->get()->error("bad map: {}", picture.error);
+auto picture = v3d::grid::fromPicture({"#####", "#.@o#", "#####"}, legend);
+if (!picture) {
+    return v3d::type::fail("bad map: " + picture.error().describe());
 }
-for (const v3d::grid::Unknown& unknown : picture.unknown) {
+for (const v3d::grid::Unknown& unknown : picture->unknown) {
     // unknown.glyph is '@', and unknown.tiles lists where it stands
 }
 ```
@@ -228,9 +230,11 @@ for (const v3d::grid::Unknown& unknown : picture.unknown) {
   one in the order it first appears, with every tile it stands on. Those tiles are left
   impassable with no cover, for the game to set. A game that treats an unknown glyph as an error
   checks the list itself.
-- The picture is refused, with no grid and a reason in `error`, when the tile size is not
-  positive, there are no rows, a row is empty, or rows differ in length. None of these throws.
-  Pad a ragged map before the call.
+- `fromPicture()` returns a `std::expected` of `Picture`, which holds the `grid` and the unknown
+  glyphs. The picture is refused, and the `v3d::type::Failure` says why, when `TileGrid::validate()`
+  refuses the grid, there are no rows, the first row is empty, or rows differ in length. A row of
+  the wrong length is placed at its line, row 0 being line 1. None of these throws. Pad a ragged
+  map before the call.
 
 **The grid parses terrain only.** The file the rows came from, its format, and everything else
 a map means belong to the game: props, spawns, items, objectives and the start position. A

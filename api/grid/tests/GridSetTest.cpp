@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/grid/DistanceField.h>
 #include <api/grid/GridSet.h>
@@ -11,9 +11,11 @@
 #include <api/grid/Sight.h>
 #include <api/grid/TileCoord.h>
 #include <api/grid/TileGrid.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -88,8 +90,8 @@ bool passesThrough(const std::vector<TileCoord>& path, TileCoord tile) {
 /**
  * Whether a refusal was given, and says what it should.
  **/
-bool refusedFor(const std::optional<std::string>& refusal, const std::string& reason) {
-    return refusal && refusal->find(reason) != std::string::npos;
+bool refusedFor(const std::expected<void, v3d::type::Failure>& checked, const std::string& reason) {
+    return !checked && checked.error().reason.find(reason) != std::string::npos;
 }
 
 /**
@@ -273,7 +275,7 @@ BOOST_AUTO_TEST_CASE(sight_sees_across_a_seam) {
 
 /**
  * A grid joins a set only when it shares the set's tile size, lies on the world's tile lattice
- * and overlaps no grid already there. Each refusal says why, and add() throws it.
+ * and overlaps no grid already there. validate() says why, and add() throws the same reason.
  **/
 BOOST_AUTO_TEST_CASE(a_grid_that_does_not_fit_the_set_is_refused) {
     const TileGrid west = board(westRows(), at(0, 0));
@@ -281,17 +283,17 @@ BOOST_AUTO_TEST_CASE(a_grid_that_does_not_fit_the_set_is_refused) {
     set.add(west);
 
     const TileGrid larger(4, 3, 2.0F, glm::vec3(8.0F, 0.0F, 0.0F));
-    BOOST_CHECK(refusedFor(set.refusal(larger), "tiles 2 across cannot join a set of tiles 1 across"));
+    BOOST_CHECK(refusedFor(set.validate(larger), "tiles 2 across cannot join a set of tiles 1 across"));
 
     const TileGrid shifted(4, 3, 1.0F, glm::vec3(4.5F, 0.0F, 0.0F));
-    BOOST_CHECK(refusedFor(set.refusal(shifted), "not a whole number of tiles"));
+    BOOST_CHECK(refusedFor(set.validate(shifted), "not a whole number of tiles"));
 
     const TileGrid overlapping(4, 3, 1.0F, glm::vec3(2.0F, 0.0F, 1.0F));
-    BOOST_CHECK(refusedFor(set.refusal(overlapping), "overlaps"));
+    BOOST_CHECK(refusedFor(set.validate(overlapping), "overlaps"));
     BOOST_CHECK_THROW(set.add(overlapping), std::invalid_argument);
 
     const TileGrid beside = board(eastRows(), at(4, 0));
-    BOOST_CHECK(!set.refusal(beside));
+    BOOST_CHECK(set.validate(beside).has_value());
     BOOST_CHECK(set.origin(west) == at(0, 0));
     set.add(beside);
     BOOST_CHECK(set.origin(beside) == at(4, 0));

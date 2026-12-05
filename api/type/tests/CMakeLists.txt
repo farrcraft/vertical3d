@@ -5,6 +5,7 @@ v3d_add_test(type
 	"Bound2DTest.cxx"
 	"CameraTest.cxx"
 	"CheckedTest.cxx"
+	"FailureTest.cxx"
 	"FlagsTest.cxx"
 	"FrustumTest.cxx"
 	"ProfileTest.cxx"

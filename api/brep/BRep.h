@@ -1,14 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
-**/
+ */
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <api/type/geometry/AABBox.h>
 
 #include <cstdint>
-#include <string>
+#include <expected>
 #include <vector>
 
 #include "Vertex.h"
@@ -17,6 +18,10 @@
 
 #include <boost/shared_ptr.hpp>
 
+/**
+ * Boundary representation meshes: faces, half-edges and vertices with their topology, and the
+ * operations the editor models with.
+ **/
 namespace v3d::brep {
 
 /**
@@ -55,9 +60,9 @@ class BRep {
          * may also be INVALID_ID. A next chain that does not close is allowed: an unfinished
          * modelling operation leaves one, and faceLoop() stops on it.
          *
-         * @param problem what is wrong, for a caller to report, when anything is
+         * @return nothing, or what is wrong, for a caller to report
          **/
-        bool validate(std::string * problem) const;
+        [[nodiscard]] std::expected<void, v3d::type::Failure> validate(void) const;
 
         /**
          * Whether the mesh is sound enough for an operation that changes its topology to be
@@ -66,9 +71,9 @@ class BRep {
          * must name that face, and no two half edges of one face may run between the same two
          * vertices. An edge with no pair is allowed, because an open mesh has a boundary.
          *
-         * @param problem what is wrong, naming the part, when anything is
+         * @return nothing, or what is wrong, naming the part
          **/
-        bool validateStrict(std::string * problem) const;
+        [[nodiscard]] std::expected<void, v3d::type::Failure> validateStrict(void) const;
 
         v3d::type::geometry::AABBox bound(void) const;
 
@@ -90,8 +95,6 @@ class BRep {
          **/
         void restore(const Snapshot & snapshot);
 
-        void addFace(const std::vector<glm::vec3> & vertices, const glm::vec3 & normal);
-
         /**
          * @return how many times the mesh has been changed. It never goes down
          **/
@@ -110,11 +113,6 @@ class BRep {
         Index addEdge(const HalfEdge & newEdge);
         Index addFace(const Face & newFace);
 
- protected:
-        Index addVertex(const glm::vec3 & v);
-        Index addEdge(Index vertex);
-        Index findPair(Index edge, Index prevEdge);
-
  private:
         /**
          * Whether a reference is to something there are this many of, or is the sentinel where one
@@ -123,22 +121,16 @@ class BRep {
         static bool refers(Index reference, std::size_t count, bool optional);
 
         /**
-         * Report a problem, for a check that has found one.
-         * @return false, so a check can return what this returns
-         **/
-        static bool fail(std::string * problem, const std::string & what);
-
-        /**
          * Whether every half edge that has a pair is that pair's pair, and not its own.
          **/
-        static bool pairsMutual(const BRep & mesh, std::string * problem);
+        static std::expected<void, v3d::type::Failure> pairsMutual(const BRep & mesh);
 
         /**
          * Whether a face's next chain closes, every half edge on it names the face, and no two of
          * them run between the same two vertices. The mesh has passed validate(), so every index it
          * holds is in range or INVALID_ID.
          **/
-        static bool loopSound(const BRep & mesh, Index face, std::string * problem);
+        static std::expected<void, v3d::type::Failure> loopSound(const BRep & mesh, Index face);
 
         std::vector<Vertex> vertices_;
         std::vector<Face> faces_;

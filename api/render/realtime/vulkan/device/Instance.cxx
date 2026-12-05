@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Instance.h"
 
@@ -294,7 +294,7 @@ void Instance::requireExtensions(const std::vector<const char*>& extensions) {
     if (missingCount > 0) {
         std::stringstream msg;
         msg << "The vulkan loader is missing required instance extension(s) - " << missing.str();
-        throw std::runtime_error(msg.str());
+        throw Refused(msg.str());
     }
 }
 

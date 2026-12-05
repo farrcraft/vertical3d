@@ -1,14 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Tga.h"
 
 #include <api/image/Channels.h>
 #include <api/image/Image.h>
 #include <api/image/Reader.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -19,29 +19,23 @@ namespace v3d::image::reader {
 
 /**
  **/
-Tga::Tga(const boost::shared_ptr<v3d::log::Logger>& logger) : Reader(logger) {
-}
-
-/**
- **/
-boost::shared_ptr<Image> Tga::read(const unsigned char* data, std::size_t size) {
+Decoded Tga::read(const unsigned char* data, std::size_t size) {
     // 2 = uncompressed rgb
     // 3 = uncompressed b&w
     const unsigned char rgbTGAheader[12] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0 };  // Uncompressed TGA Header
     const unsigned char bwTGAheader[12] = { 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };  // Uncompressed TGA Header
 
-    boost::shared_ptr<Image> empty_ptr;
     if (data == nullptr) {
-        return empty_ptr;
+        return v3d::type::fail("there are no bytes to decode");
     }
 
     const std::size_t headerSize = sizeof(rgbTGAheader) + 6;
     if (size < headerSize) {
-        return empty_ptr;
+        return v3d::type::fail("the tga is shorter than its header");
     }
 
     if (memcmp(rgbTGAheader, data, sizeof(rgbTGAheader)) != 0 && memcmp(bwTGAheader, data, sizeof(bwTGAheader)) != 0) {
-        return empty_ptr;
+        return v3d::type::fail("the tga is not uncompressed colour or greyscale, the kinds this reader takes");
     }
 
     // the six useful bytes after the signature
@@ -54,13 +48,13 @@ boost::shared_ptr<Image> Tga::read(const unsigned char* data, std::size_t size) 
     if (width == 0 ||  // Is The Width Zero
         height == 0 ||  // Is The Height Zero
         (header[4] != 24 && header[4] != 32 && header[4] != 8)) {  // 8/24/32 bit?
-        return empty_ptr;
+        return v3d::type::fail("the tga has no pixels, or is not 8, 24 or 32 bits a pixel");
     }
 
     const unsigned int bytespp = bpp / 8;
     const std::size_t pixels = static_cast<std::size_t>(width) * height * bytespp;
     if (size - headerSize < pixels) {
-        return empty_ptr;
+        return v3d::type::fail("the tga ends before its pixels do");
     }
 
     boost::shared_ptr<Image> img(new Image(glm::uvec2(width, height), static_cast<uint8_t>(bpp)));

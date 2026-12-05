@@ -1,12 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/animation/Curve.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/document/Document.h>
 
 #include <cstddef>
@@ -43,7 +44,7 @@ namespace v3d::editor::control {
  * cursor, a notch away from the reader showing less. Frame All fits the view to the selected
  * items' curves, as a new editor is fitted when it is first drawn.
  **/
-class GraphEditor final {
+class GraphEditor final : public Panel {
  public:
     /**
      * The kind of a graph editor.
@@ -117,6 +118,27 @@ class GraphEditor final {
      * @param navigate the camera move held or latched, which a drag on the graph performs
      **/
     void draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::vec4& region, Navigate navigate);
+
+    /**
+     * What gives the camera move in force, as a drag on the graph performs it.
+     **/
+    using Navigation = std::function<Navigate()>;
+
+    /**
+     * Read the camera move in force through this when a graph is drawn into its area. With none,
+     * a drag moves a key.
+     **/
+    void navigation(const Navigation& navigation);
+
+    /**
+     * Draw one graph editor into the region its area gives it.
+     **/
+    void draw(const Drawn& drawn) override;
+
+    /**
+     * Drop an editor's view and its drag.
+     **/
+    void forget(std::size_t editor) override;
 
     /**
      * @return where an editor last drew its frames and values, or nothing before it is drawn
@@ -237,6 +259,7 @@ class GraphEditor final {
 
     boost::shared_ptr<document::Document> document_;
     Report report_;
+    Navigation navigation_;
     std::optional<CurveKey> chosen_;
     std::map<std::size_t, State> states_;
 };

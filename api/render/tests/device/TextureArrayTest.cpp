@@ -1,12 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
+#include <api/render/realtime/vulkan/memory/TextureFactory.h>
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 #include <api/render/realtime/vulkan/pipeline/TextureArray.h>
@@ -38,7 +39,7 @@ const uint32_t height = 16;
  **/
 TextureHandle flat(v3d::test::Headless* headless, unsigned char red) {
     const unsigned char pixel[4] = {red, 0x00, 0x00, 0xFF};
-    return headless->context->textures()->texture(pixel, 1, 1, 4);
+    return headless->context->textures()->texture(pixel, 1, 1, 4).value();
 }
 
 /**
@@ -70,6 +71,29 @@ BOOST_AUTO_TEST_CASE(every_texture_has_a_slot_of_its_own) {
     BOOST_CHECK(textures->release(red));
     BOOST_CHECK_EQUAL(textures->slot(red), textures->slot(textures->white()));
     BOOST_CHECK(!textures->release(textures->white()));
+
+    headless.context->ring()->waitIdle();
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * A texture bound through a set of its own, such as a volume the array cannot hold, is held
+ * without a slot. Asking for its slot is refused, rather than answered with the white
+ * texture's, which would draw white with no word of why.
+ **/
+BOOST_AUTO_TEST_CASE(a_texture_held_without_a_slot_has_none_to_give) {
+    const v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<Textures> textures = headless.context->textures();
+    const v3d::render::realtime::vulkan::memory::TextureFactory factory(headless.device, headless.context->uploader());
+    const unsigned char texels[8 * 4] = {};
+
+    const TextureHandle volume = textures->unslotted(factory.volume(texels, 2, 2, 2));
+    BOOST_CHECK(headless.context->resources()->texture(volume) != nullptr);
+    BOOST_CHECK_THROW(static_cast<void>(textures->slot(volume)), std::logic_error);
+
+    BOOST_CHECK(textures->release(volume));
+    BOOST_CHECK(headless.context->resources()->texture(volume) == nullptr);
+    BOOST_CHECK_EQUAL(textures->slot(volume), textures->slot(textures->white()));
 
     headless.context->ring()->waitIdle();
     BOOST_CHECK(headless.silent());

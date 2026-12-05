@@ -1,21 +1,22 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/asset/Manager.h>
 #include <api/font/text/Paragraph.h>
-#include <api/font/text/ShapingCache.h>
+#include <api/font/text/shaping/Cache.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/lighting/LitScene.h>
 #include <api/render/realtime/resource/MeshRegistry.h>
 #include <api/render/realtime/WindowRenderer.h>
 #include <api/render/realtime/lighting/Settings.h>
-#include <api/render/realtime/lighting/Shadow.h>
+#include <api/render/realtime/lighting/ShadowBounds.h>
 #include <api/render/realtime/renderer/World.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Isometric.h>
 #include <api/ui/paint/CurveText.h>
@@ -24,6 +25,7 @@
 #include <demos/diorama/src/Layout.h>
 
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <vector>
 
@@ -53,21 +55,28 @@ class Renderer final {
     /**
      * @param shell the app's shell, which builds its screen over this renderer's engine. It
      *        outlives the renderer
-     * @throw std::runtime_error if the device or the swapchain cannot be built
      **/
-    Renderer(const boost::shared_ptr<v3d::window::Window>& window, const boost::shared_ptr<v3d::log::Logger>& logger,
-        const boost::shared_ptr<v3d::asset::Manager>& assets, v3d::shell::Shell* shell);
+    Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::shell::Shell* shell);
 
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
     /**
+     * Build the engine for the window, the shell's screen over it, and the sign.
+     *
+     * @return why the engine could not be built
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::shared_ptr<v3d::window::Window>& window,
+        const boost::shared_ptr<v3d::asset::Manager>& assets);
+
+    /**
      * Load each placement's model and stand an entity for it in the registry, then fit the
      * shadow map around the ones that cast. A model several placements name is loaded once.
      *
-     * @return false when a model cannot be loaded, which is logged
+     * @return why a model could not be loaded. A model drawn without part of its file is
+     *         loaded, and its notes are logged as warnings
      **/
-    bool place(entt::registry* registry, const std::vector<Placement>& placements);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> place(entt::registry* registry, const std::vector<Placement>& placements);
 
     /**
      * Build the frame and present it.
@@ -75,8 +84,10 @@ class Renderer final {
      * @param orbit where the camera is, which is written onto the camera this draws through
      * @param light the direction towards the sun
      * @param alpha engine::Engine::alpha()
+     * @return why the frame could not be drawn
      **/
-    void draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& light, float alpha, const entt::registry& registry);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> draw(const v3d::type::camera::Isometric& orbit, const glm::vec3& light, float alpha,
+        const entt::registry& registry);
 
     /**
      * @return the camera the last frame was drawn through, which the listener follows
@@ -84,8 +95,8 @@ class Renderer final {
     const v3d::type::camera::Camera& camera() const noexcept;
 
     /**
-     * Release the scene and the models, and wait for everything in flight, before the window
-     * the device draws to goes away.
+     * Release the scene, the models and the window renderer, before the window the device draws
+     * to goes away. Called after the shell's release(), which waits for every frame in flight.
      **/
     void shutdown();
 
@@ -97,8 +108,8 @@ class Renderer final {
     static constexpr uint32_t SHADOW_TEXELS = 2048;
 
     /**
-     * How far past the casters the shadow map reaches, for the height of a tree and the length of
-     * its shadow, in world units.
+     * How far past the casters' models the shadow map reaches, for the length of a tree's shadow,
+     * in world units.
      **/
     static constexpr float SHADOW_MARGIN = 3.0F;
 
@@ -156,7 +167,7 @@ class Renderer final {
     v3d::ui::shell::Screen* screen_ = nullptr;
     // the sign over the well: its words laid out once, drawn from their curves, and the world
     // quads they become, built for the lit scene's target
-    boost::shared_ptr<v3d::font::text::ShapingCache> shaping_;
+    boost::shared_ptr<v3d::font::text::shaping::Cache> shaping_;
     std::optional<v3d::font::text::Paragraph> sign_;
     boost::shared_ptr<v3d::ui::paint::CurveText> signText_;
     boost::shared_ptr<v3d::render::realtime::renderer::World> signs_;

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Devices.h"
 
@@ -60,6 +60,17 @@ bool Devices::filterEvent(const SDL_Event& event) {
     for (auto it = devices_.begin(); it != devices_.end(); it++) {
         if ((*it)->handleEvent(event)) {
             return true;
+        }
+    }
+    return false;
+}
+
+/**
+ **/
+bool Devices::release(const SDL_Event& event) {
+    for (const auto& device : devices_) {
+        if (device->holds(event)) {
+            return device->handleEvent(event);
         }
     }
     return false;

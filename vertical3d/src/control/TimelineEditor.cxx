@@ -1,19 +1,22 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "TimelineEditor.h"
 
-#include <api/animation/Curve.h>
 #include <api/type/Checked.h>
+#include <api/type/Failure.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/paint/Dressing.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 
 #include <algorithm>
 #include <array>
@@ -109,10 +112,11 @@ float TimelineEditor::Span::frame(float x) const {
 /**
  **/
 TimelineEditor::TimelineEditor(const boost::shared_ptr<document::Document>& document, const boost::shared_ptr<Playback>& playback,
-    const Report& report) :
+    const boost::shared_ptr<selection::ChosenKeys>& keys, const Report& report) :
     document_(document),
     playback_(playback),
-    report_(report) {
+    report_(report),
+    chosen_(keys) {
 }
 
 /**
@@ -121,7 +125,7 @@ void TimelineEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const glm:
     const std::string id = "timeline " + std::to_string(editor);
     ui->region(id, { .position = glm::vec2(region.x, region.y), .size = glm::vec2(region.z, region.w) }, 1.0F);
     ui->pushId(id);
-    prune();
+    chosen_->prune(*document_->scene());
     State& state = states_[editor];
     Flow flow{ .room = ui->rowWidth(), .used = 0.0F };
     transport(ui, &flow);
@@ -140,24 +144,6 @@ void TimelineEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const glm:
     }
     ui->popId();
     ui->endRegion();
-}
-
-/**
- **/
-const std::vector<scene::FrameKey>& TimelineEditor::chosen() const noexcept {
-    return chosen_;
-}
-
-/**
- **/
-void TimelineEditor::deleteChosen() {
-    const document::Outcome outcome = document_->deleteKeys(chosen_);
-    if (outcome.done) {
-        chosen_.clear();
-    }
-    if (report_) {
-        report_(outcome);
-    }
 }
 
 /**
@@ -279,7 +265,7 @@ void TimelineEditor::fields(v3d::ui::Immediate* ui, State* state, Flow* flow) {
         const std::optional<int> start = whole(state->start);
         const std::optional<int> end = whole(state->end);
         const document::Outcome outcome = start && end ? document_->timing(timeline.rate, *start, *end)
-            : document::Outcome{ .done = false, .message = "a frame is a whole number within a million of 0" };
+            : document::Outcome(v3d::type::fail("a frame is a whole number within a million of 0"));
         if (report_) {
             report_(outcome);
         }
@@ -348,7 +334,7 @@ v3d::ui::Immediate::Surface TimelineEditor::ruler(v3d::ui::Immediate* ui, State*
     }
 
     if (rule.pressed) {
-        chosen_.clear();
+        chosen_->clear();
         state->drag = Drag::Scrub;
     }
     if (rule.held) {
@@ -370,7 +356,7 @@ v3d::ui::Immediate::Surface TimelineEditor::row(v3d::ui::Immediate* ui, State* s
     const float middle = (track.min.y + track.max.y) * 0.5F;
     const std::vector<float> frames = document_->scene()->keyedFrames({ item });
     for (const float frame : frames) {
-        const bool chosen = isChosen({ .item = item->id(), .frame = frame });
+        const bool chosen = chosen_->has({ .item = item->id(), .frame = frame });
         const float shown = frame + (chosen && state->drag == Drag::Move ? static_cast<float>(state->offset) : 0.0F);
         const float x = across.at(shown);
         if (x >= across.left && x <= across.right) {
@@ -395,14 +381,12 @@ v3d::ui::Immediate::Surface TimelineEditor::row(v3d::ui::Immediate* ui, State* s
  **/
 void TimelineEditor::press(unsigned int item, const std::optional<float>& hit, State* state) {
     if (!hit) {
-        chosen_.clear();
+        chosen_->clear();
         state->drag = Drag::Scrub;
         return;
     }
     const scene::FrameKey key{ .item = item, .frame = *hit };
-    if (!isChosen(key)) {
-        chosen_ = { key };
-    }
+    chosen_->choose(key);
     state->drag = Drag::Move;
 }
 
@@ -420,11 +404,9 @@ void TimelineEditor::follow(const v3d::ui::Immediate::Surface& surface, const Sp
         return;
     }
     if (state->drag == Drag::Move && state->offset != 0) {
-        const document::Outcome outcome = document_->moveKeys(chosen_, state->offset);
-        if (outcome.done) {
-            for (scene::FrameKey& key : chosen_) {
-                key.frame += static_cast<float>(state->offset);
-            }
+        const document::Outcome outcome = document_->moveKeys(chosen_->all(), state->offset);
+        if (outcome) {
+            chosen_->moved(state->offset);
         }
         if (report_) {
             report_(outcome);
@@ -453,26 +435,14 @@ TimelineEditor::Span TimelineEditor::span(const v3d::ui::Immediate::Surface& sur
 
 /**
  **/
-bool TimelineEditor::isChosen(const scene::FrameKey& key) const {
-    return std::any_of(chosen_.begin(), chosen_.end(), [&key](const scene::FrameKey& each) {
-        return each.item == key.item && std::fabs(each.frame - key.frame) <= v3d::animation::Curve::SAME_FRAME;
-    });
+void TimelineEditor::draw(const Drawn& drawn) {
+    draw(drawn.ui, drawn.editor->id, drawn.region);
 }
 
 /**
  **/
-void TimelineEditor::prune() {
-    const scene::Scene& scene = *document_->scene();
-    std::erase_if(chosen_, [&scene](const scene::FrameKey& key) {
-        const boost::shared_ptr<scene::item::Item> item = scene.item(key.item);
-        if (!item || !item->selected()) {
-            return true;
-        }
-        const std::vector<float> frames = scene.keyedFrames({ item });
-        return std::none_of(frames.begin(), frames.end(), [&key](float frame) {
-            return std::fabs(frame - key.frame) <= v3d::animation::Curve::SAME_FRAME;
-        });
-    });
+void TimelineEditor::forget(std::size_t editor) {
+    states_.erase(editor);
 }
 
 };  // namespace v3d::editor::control

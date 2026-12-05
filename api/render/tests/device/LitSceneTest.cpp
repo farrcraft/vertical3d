@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
@@ -10,6 +10,8 @@
 #include <api/image/Compare.h>
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
+#include <api/render/realtime/lighting/Cascades.h>
+#include <api/render/realtime/lighting/ShadowBounds.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/canvas/DepthOrder.h>
 #include <api/render/realtime/frame/Frame.h>
@@ -26,6 +28,7 @@
 #include <api/render/realtime/component/Particles.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/vulkan/frame/DepthBuffer.h>
+#include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/renderer/Lit.h>
@@ -48,6 +51,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 #include <entt/entt.hpp>
+#include <glm/geometric.hpp>
 
 #include "Headless.h"
 #include "Shapes.h"
@@ -197,7 +201,7 @@ boost::shared_ptr<v3d::image::Image> drawShadowed(v3d::test::Headless* headless,
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
     const MeshHandle ground = meshes.add("ground", cube(glm::vec4(1.0F)));
 
-    Lit lit(*headless->context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
+    Lit lit(headless->context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
 
     entt::registry registry;
     place(&registry, crate, glm::vec3(0.0F, 0.5F, 0.0F), glm::vec3(1.0F), true);
@@ -225,10 +229,11 @@ boost::shared_ptr<v3d::image::Image> drawShadowed(v3d::test::Headless* headless,
         return boost::shared_ptr<v3d::image::Image>();
     }
     const glm::mat4 light = lighting::shadowLight(settings.light, *bounds);
-    VkDescriptorSet scene = lit.scene(lighting::pack(settings, light, 1.0F / mapSize),
-        headless->context->textures()->depthTexture(*map));
 
     for (int drawn = 1; ; drawn++) {
+        // each frame writes its own scene, which its objects are added to
+        VkDescriptorSet scene = lit.scene(lighting::pack(settings, light, 1.0F / mapSize),
+            headless->context->textures()->depthTexture(*map));
         // the lit pass is made first, as an engine's colour pass is, and reads the map, so the
         // frame records the shadow pass ahead of it
         Frame frame;
@@ -281,7 +286,7 @@ void drawLitCube(v3d::test::Headless* headless, v3d::type::camera::Profile::Hand
     MeshRegistry meshes(headless->logger, headless->context, assets);
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
 
-    Lit lit(*headless->context,
+    Lit lit(headless->context->services(),
         Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED, .front = front});
 
     entt::registry registry;
@@ -327,8 +332,8 @@ void drawLitCube(v3d::test::Headless* headless, v3d::type::camera::Profile::Hand
     BOOST_CHECK(headless->silent());
     BOOST_REQUIRE(capture.write(path));
 
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture);
     const unsigned char* centre = picture->data() + (((static_cast<std::size_t>(height / 2) * width) + (width / 2)) * 4);
     BOOST_TEST_MESSAGE("centre " << int(centre[0]) << "," << int(centre[1]) << "," << int(centre[2]));
@@ -378,7 +383,7 @@ void checkCasterDepths(v3d::type::camera::Profile::Hand hand, VkFrontFace front)
     v3d::asset::media::registerLoaders(*assets, headless.logger);
     MeshRegistry meshes(headless.logger, headless.context, assets);
     const MeshHandle block = meshes.add("block", cube(glm::vec4(1.0F)));
-    Lit lit(*headless.context,
+    Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat,
             .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
             .shadow = map->depthFormat(), .front = front});
@@ -472,7 +477,7 @@ BOOST_AUTO_TEST_CASE(lit_pipelines_are_created_without_a_warning) {
     const uint32_t before = headless.instance->warnings();
 
     const VkFormat depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical());
-    const Lit lit(*headless.context,
+    const Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat, .depth = depth, .shadow = depth, .front = VK_FRONT_FACE_CLOCKWISE});
 
     BOOST_CHECK_EQUAL(headless.instance->warnings() - before, 0U);
@@ -500,7 +505,7 @@ BOOST_AUTO_TEST_CASE(a_pass_without_depth_writes_leaves_lit_writing) {
     const MeshHandle red = meshes.add("red", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
     const MeshHandle green = meshes.add("green", cube(glm::vec4(0.0F, 1.0F, 0.0F, 1.0F)));
 
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
 
     v3d::type::camera::Isometric orbit;
     orbit.target(glm::vec3(0.0F));
@@ -551,7 +556,7 @@ BOOST_AUTO_TEST_CASE(a_released_mesh_is_not_walked) {
     const boost::shared_ptr<v3d::asset::Manager> assets = boost::make_shared<v3d::asset::Manager>(V3D_ASSET_FIXTURES, headless.logger);
     v3d::asset::media::registerLoaders(*assets, headless.logger);
     MeshRegistry meshes(headless.logger, headless.context, assets);
-    Lit lit(*headless.context,
+    Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat,
             .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
             .shadow = VK_FORMAT_UNDEFINED});
@@ -631,6 +636,37 @@ BOOST_AUTO_TEST_CASE(a_shadow_falls_on_the_ground) {
 }
 
 /**
+ * With the registry given, the fit covers each caster's whole model, not its origin. A unit
+ * cube's sphere has a radius of sqrt(3) / 2, and a tower four times as tall has four times that.
+ * A caster whose mesh does not resolve is fitted at its position, as with no registry.
+ **/
+BOOST_AUTO_TEST_CASE(the_fit_covers_each_casters_model) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    Stage stage(&headless);
+    const MeshHandle tower = stage.meshes.add("tower", cube(glm::vec4(1.0F)));
+    place(&stage.registry, tower, glm::vec3(3.0F, 2.0F, 0.0F), glm::vec3(1.0F, 4.0F, 1.0F), true);
+
+    const std::optional<lighting::ShadowBounds> origins = lighting::fitShadow(stage.registry, {}, {.margin = 1.0F});
+    const std::optional<lighting::ShadowBounds> models = lighting::fitShadow(stage.registry, {}, {.margin = 1.0F, .meshes = &stage.meshes});
+    BOOST_REQUIRE(stage.meshes.release(tower));
+    const std::optional<lighting::ShadowBounds> released =
+        lighting::fitShadow(stage.registry, {}, {.margin = 1.0F, .meshes = &stage.meshes});
+    if (!origins || !models || !released) {
+        BOOST_ERROR("two casters gave no fit");
+        return;
+    }
+
+    // the crate stands at (0, 0.5, 0) and the tower at (3, 2, 0), so the centre is between them
+    const float apart = glm::length(glm::vec3(1.5F, 0.75F, 0.0F));
+    const float unit = std::sqrt(3.0F) / 2.0F;
+    BOOST_CHECK_CLOSE(models->centre.x, 1.5F, 1e-3F);
+    BOOST_CHECK_CLOSE(models->centre.y, 1.25F, 1e-3F);
+    BOOST_CHECK_CLOSE(origins->radius, apart + 1.0F, 1e-3F);
+    BOOST_CHECK_CLOSE(models->radius, apart + (4.0F * unit) + 1.0F, 1e-3F);
+    BOOST_CHECK_CLOSE(released->radius, apart + unit + 1.0F, 1e-3F);
+}
+
+/**
  * A full-size lit game scene built from the asset suite's fixtures. It holds a ground that casts
  * nothing, two upright figures and ten props at set yaws, under one key light at the defaults of
  * lighting::Settings. It is seen through an orthographic camera at 45 degrees at 1280 by 720.
@@ -662,8 +698,8 @@ BOOST_AUTO_TEST_CASE(full_lit_scene_is_drawn_and_silent) {
     const MeshHandle ground = meshes.add("ground", cube(glm::vec4(0.55F, 0.6F, 0.5F, 1.0F)));
     const MeshHandle figure = meshes.add("figure", cube(glm::vec4(0.8F, 0.3F, 0.2F, 1.0F)));
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(0.6F, 0.45F, 0.3F, 1.0F)));
-    const MeshHandle primitives = meshes.load("three_primitives.glb");
-    const MeshHandle textured = meshes.load("embedded_texture.glb");
+    const MeshHandle primitives = meshes.load("three_primitives.glb").value().handle;
+    const MeshHandle textured = meshes.load("embedded_texture.glb").value().handle;
     BOOST_REQUIRE(meshes.resolve(primitives) != nullptr);
     BOOST_REQUIRE(meshes.resolve(textured) != nullptr);
 
@@ -756,7 +792,7 @@ BOOST_AUTO_TEST_CASE(a_model_is_drawn_a_part_at_a_time) {
     MeshRegistry meshes(headless.logger, headless.context, assets);
     const MeshHandle pair = meshes.add("pair", twoCubes());
 
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
 
     entt::registry registry;
     place(&registry, pair, glm::vec3(0.0F), glm::vec3(1.0F), false);
@@ -824,8 +860,8 @@ BOOST_AUTO_TEST_CASE(world_quads_are_hidden_by_a_lit_scene) {
     MeshRegistry meshes(headless.logger, headless.context, assets);
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
 
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
-    World world(*headless.context, World::Spec{.colour = colourFormat, .depth = target->depthFormat()});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    World world(headless.context->services(), World::Spec{.colour = colourFormat, .depth = target->depthFormat()});
 
     entt::registry registry;
     place(&registry, crate, glm::vec3(0.0F), glm::vec3(1.0F), false);
@@ -901,7 +937,7 @@ BOOST_AUTO_TEST_CASE(the_light_has_a_colour) {
     for (const glm::vec3& colour : {glm::vec3(1.0F), glm::vec3(1.0F, 0.0F, 0.0F)}) {
         const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
             RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
-        Lit lit(*headless.context,
+        Lit lit(headless.context->services(),
             Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
 
         lighting::Settings settings;
@@ -993,9 +1029,9 @@ BOOST_AUTO_TEST_CASE(rain_falls_in_a_lit_scene) {
 
         const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
             RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
-        Lit lit(*headless.context,
+        Lit lit(headless.context->services(),
             Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
-        World world(*headless.context, World::Spec{.colour = colourFormat, .depth = target->depthFormat()});
+        World world(headless.context->services(), World::Spec{.colour = colourFormat, .depth = target->depthFormat()});
 
         v3d::render::realtime::canvas::DepthOrder order;
         const glm::vec3 forward = camera.profile().direction();
@@ -1066,6 +1102,41 @@ BOOST_AUTO_TEST_CASE(a_lit_scene_draws_a_shadow_pass_per_cascade) {
 }
 
 /**
+ * A frame drawn again with fewer cascades, or with none, records no shadow pass it no longer
+ * draws. The frame keeps its passes across a reset, so the scene removes the ones it left.
+ **/
+BOOST_AUTO_TEST_CASE(a_lit_scene_drops_the_shadow_passes_it_no_longer_draws) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const Stage stage(&headless);
+    LitScene scene(*headless.context, LitScene::Spec{.width = width, .height = height, .output = colourFormat,
+        .shadowTexels = 256, .cascades = 3});
+
+    const std::vector<float> splits = lighting::splitView(0.1F, 60.0F, 3, 0.75F);
+    const std::optional<lighting::Cascades> cascades = lighting::fitCascades(
+        stage.camera.projection() * stage.camera.view(), splits, lighting::Settings().light, {.texels = 256});
+    BOOST_REQUIRE(cascades);
+
+    Frame frame;
+    const boost::shared_ptr<Pass> into = frame.pass("grade");
+    into->target(stage.output);
+    scene.draw(&frame, into.get(), stage.registry, stage.meshes, stage.shot(*cascades));
+    BOOST_REQUIRE(headless.picture(frame, *stage.output, "data_out/lit_scene_three_cascades.png"));
+    frame.reset();
+
+    lighting::Cascades two = *cascades;
+    two.count = 2;
+    scene.draw(&frame, into.get(), stage.registry, stage.meshes, stage.shot(two));
+    BOOST_CHECK((recorded(frame) == std::vector<std::string>{"lit shadow 0", "lit shadow 1", "lit", "grade"}));
+    BOOST_REQUIRE(headless.picture(frame, *stage.output, "data_out/lit_scene_two_cascades.png"));
+    frame.reset();
+
+    scene.draw(&frame, into.get(), stage.registry, stage.meshes, stage.shot(std::monostate()));
+    BOOST_CHECK((recorded(frame) == std::vector<std::string>{"lit", "grade"}));
+    BOOST_REQUIRE(headless.picture(frame, *stage.output, "data_out/lit_scene_no_longer_shadowed.png"));
+    BOOST_CHECK(headless.silent());
+}
+
+/**
  * A second draw of one scene into a frame not yet submitted is refused. It would add its draws
  * to the first draw's passes and rewrite the scene they name. After the frame is drawn, the
  * scene can be drawn into the next one.
@@ -1089,6 +1160,30 @@ BOOST_AUTO_TEST_CASE(a_lit_scene_is_drawn_once_a_frame) {
     again->target(stage.output);
     BOOST_CHECK_NO_THROW(scene.draw(&next, again.get(), stage.registry, stage.meshes, stage.shot(std::monostate())));
     BOOST_REQUIRE(headless.picture(next, *stage.output, "data_out/lit_scene_next.png"));
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * A frame that is skipped, because there was no image to draw into, is never begun. The scene
+ * drawn into it can be drawn into the next frame, as when a window is restored from minimised.
+ **/
+BOOST_AUTO_TEST_CASE(a_lit_scene_is_drawn_after_a_skipped_frame) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const Stage stage(&headless);
+    LitScene scene(*headless.context, LitScene::Spec{.width = width, .height = height, .output = colourFormat,
+        .shadowTexels = 0});
+
+    Frame skipped;
+    const boost::shared_ptr<Pass> into = skipped.pass("grade");
+    into->target(stage.output);
+    scene.draw(&skipped, into.get(), stage.registry, stage.meshes, stage.shot(std::monostate()));
+    headless.context->ring()->skip();
+
+    Frame next;
+    const boost::shared_ptr<Pass> again = next.pass("grade");
+    again->target(stage.output);
+    BOOST_CHECK_NO_THROW(scene.draw(&next, again.get(), stage.registry, stage.meshes, stage.shot(std::monostate())));
+    BOOST_REQUIRE(headless.picture(next, *stage.output, "data_out/lit_scene_after_skip.png"));
     BOOST_CHECK(headless.silent());
 }
 

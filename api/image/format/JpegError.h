@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -28,18 +28,19 @@ namespace v3d::image::format {
 struct JpegError {
     struct jpeg_error_mgr pub;  // first, so a j_common_ptr's err is also one of these
     jmp_buf setjmp_buffer;
+    char message[JMSG_LENGTH_MAX] = {};  // what libjpeg said went wrong, once error_exit has run
 };
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
 
 /**
- * The error_exit a JpegError installs: log through libjpeg's own message routine, then
- * return to the caller's setjmp.
+ * The error_exit a JpegError installs: keep libjpeg's message in the JpegError, then return to
+ * the caller's setjmp.
  **/
 inline void jpegErrorExit(j_common_ptr cinfo) {
     JpegError* error = reinterpret_cast<JpegError*>(cinfo->err);
-    (*cinfo->err->output_message)(cinfo);
+    (*cinfo->err->format_message)(cinfo, error->message);
     longjmp(error->setjmp_buffer, 1);
 }
 

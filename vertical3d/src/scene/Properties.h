@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -10,8 +10,10 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 
+#include <cstddef>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -42,10 +44,32 @@ bool declares(item::Item::Kind kind, const std::string& path);
  * light's emission. A kind that has no lens or no emission leaves that one at its default.
  **/
 struct Pose {
+    /**
+     * One number a kind adds to its placement, which a curve can drive: one of a camera's lens
+     * or a light's emission.
+     *
+     * path names it, as properties() lists it. A document stores it in its kind's field of that
+     * name, at element, which is 0 for a field of one number. read takes it from a pose, and
+     * write puts it into one.
+     **/
+    struct Property final {
+        const char* path;
+        const char* field;
+        std::size_t element;
+        float (*read)(const Pose& pose);
+        void (*write)(Pose* pose, float value);
+    };
+
     v3d::type::Transform placement;
     item::Camera::Lens lens;
     item::Light::Emission emission;
 };
+
+/**
+ * @return the numbers a kind adds to its placement, in the order properties() lists them. A
+ *         mesh, a group and a curve add none
+ **/
+std::span<const Pose::Property> added(item::Item::Kind kind);
 
 /**
  * @return the item's values as it holds them
@@ -75,7 +99,7 @@ std::set<std::string> changed(const std::map<std::string, float>& first, const s
 /**
  * A pose with some of its properties set. A property that is not named keeps its value, and a
  * path the kind does not declare is ignored. A rotation is set whole, from its named angles and
- * the angles closest to zero for the rest.
+ * the angles closest to zero for the rest. The values are not checked against their ranges.
  **/
 Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>& values);
 

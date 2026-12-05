@@ -41,8 +41,9 @@ nothing is lost by saving one, and each converts to a basis curve for rendering.
     worked out: uniform and clamped on an open curve, so it starts and ends on its end points, and
     uniform on a closed one. A closed curve cannot be given knots of its own.
 
-`problem(curve)` says why a curve cannot be evaluated, or gives an empty string. Every type needs
-two points, a NURBS curve as many as its order, and every point and handle finite.
+`validate(curve)` returns a `std::expected<void, v3d::type::Failure>`, whose reason says why a
+curve cannot be evaluated. Every type needs two points, a NURBS curve as many as its order, and
+every point and handle finite.
 
 ## Bezier handles
 
@@ -78,8 +79,8 @@ A `Handle` type says how a handle is placed:
 `Curves` ([api/curve/Curves.h](../../api/curve/Curves.h)) is any number of curves, each of its own
 type, as one piece of geometry. A curve item in the editor holds one.
 
-- `add(curve)` and `set(index, curve)` refuse a curve that `problem()` finds fault with, and
-  return why. A Bezier curve's handles are settled as it is stored.
+- `add(curve)` and `set(index, curve)` refuse a curve that `validate()` refuses, and return its
+  failure. A refused curve changes nothing. A Bezier curve's handles are settled as it is stored.
 - `evaluated(index)` gives a curve's points at the geometry's `resolution()`, which is 12 by
   default. They are worked out when first asked for and kept until the curve or the resolution
   changes. Asking changes what is kept, so two threads must not read one `Curves` at once.

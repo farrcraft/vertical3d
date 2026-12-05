@@ -1,18 +1,20 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/resource/Handle.h>
+#include <api/type/Failure.h>
 #include <api/ui/Image.h>
 #include <api/ui/Interface.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/tests/Typeset.h>
 
+#include <expected>
 #include <map>
 #include <string>
 #include <string_view>
@@ -113,8 +115,18 @@ inline boost::shared_ptr<v3d::ui::Interface> load(const std::string& document, b
         dispatcher,
         boost::make_shared<v3d::log::Logger>());
 
-    *loaded = ui->load(boost::json::parse(document).as_object());
+    *loaded = ui->load(boost::json::parse(document).as_object()).has_value();
     return ui;
+}
+
+/**
+ * Why a document written inline does not load, or empty when it loads.
+ **/
+inline std::string refusal(const std::string& document) {
+    const boost::shared_ptr<entt::dispatcher> dispatcher = boost::make_shared<entt::dispatcher>();
+    v3d::ui::Interface ui(boost::make_shared<v3d::event::Router>(dispatcher), dispatcher, boost::make_shared<v3d::log::Logger>());
+    const std::expected<void, v3d::type::Failure> loaded = ui.load(boost::json::parse(document).as_object());
+    return loaded.has_value() ? std::string() : loaded.error().reason;
 }
 
 /**

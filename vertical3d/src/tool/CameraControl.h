@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -57,15 +57,22 @@ class CameraControl final : public Tool {
     static constexpr float narrowest = 1.0F;
     static constexpr float widest = 170.0F;
 
-    // tool overrides: the held move, by name
-    void activate(const std::string& name) override;
-    void deactivate(const std::string& name) override;
+    /**
+     * Hold a move while its modifier is down. CAMERA_MODE_NONE holds nothing.
+     **/
+    void hold(CameraMode move) noexcept;
 
     /**
-     * Latch a move by name, or release it when it is the move already latched, as choosing a
-     * checked menu item again unchecks it.
+     * Let a held move go. Letting go of a move other than the one held leaves the held move
+     * alone.
      **/
-    void latch(const std::string& name);
+    void release(CameraMode move) noexcept;
+
+    /**
+     * Latch a move, or release it when it is the move already latched, as choosing a checked
+     * menu item again unchecks it.
+     **/
+    void latch(CameraMode move) noexcept;
 
     /**
      * Release the latched move, if there is one.
@@ -76,6 +83,12 @@ class CameraControl final : public Tool {
      * @return the move latched, which is CAMERA_MODE_NONE when there is none
      **/
     CameraMode latched() const noexcept;
+
+    /**
+     * @return the move a command names, such as "truck", or CAMERA_MODE_NONE for a name that
+     *         is no move
+     **/
+    static CameraMode named(const std::string& name);
     void motion(const glm::vec2& position) override;
     void button(unsigned int button, bool pressed, const glm::vec2& position) override;
 
@@ -147,9 +160,6 @@ class CameraControl final : public Tool {
      * How far a pitch turns the camera, in radians for each pixel of the drag.
      **/
     static constexpr float pitchFactor = 0.005F;
-
-    /** The move a command names, or none. **/
-    static CameraMode named(const std::string& name);
 
     /**
      * Where the cursor is within the view. The arcball and the deltas are measured from

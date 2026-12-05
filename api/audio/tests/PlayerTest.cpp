@@ -1,8 +1,9 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
+#include <api/asset/Manager.h>
 #include <api/audio/AudioClip.h>
 #include <api/audio/Player.h>
 #include <api/audio/Events.h>
@@ -10,13 +11,17 @@
 #include <api/audio/Play.h>
 #include <api/event/kind/Sound.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <SDL3/SDL_hints.h>
 
+#include <expected>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -32,15 +37,15 @@ namespace {
 
 /**
  * Stands in for the app's asset manager: records what it was asked for and reads the file
- * the way the Wav loader does, so a source that resolves to nothing comes back as no clip.
+ * the way the Wav loader does, so a source that does not read comes back with the reason.
  **/
 struct Resolver {
-    boost::shared_ptr<v3d::audio::AudioClip> operator()(const std::string& source) {
+    std::expected<boost::shared_ptr<v3d::audio::AudioClip>, v3d::type::Failure> operator()(const std::string& source) {
         asked_.push_back(source);
         boost::shared_ptr<v3d::audio::AudioClip> clip =
             boost::make_shared<v3d::audio::AudioClip>();
-        if (!clip->load(source)) {
-            return boost::shared_ptr<v3d::audio::AudioClip>();
+        if (std::expected<void, v3d::type::Failure> read = clip->load(source); !read) {
+            return std::unexpected(std::move(read.error()));
         }
         return clip;
     }
@@ -57,7 +62,7 @@ struct DummyDevice {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
         v3dtest::writeWav("bed.wav", 44100);
         clip = boost::make_shared<v3d::audio::AudioClip>();
-        clip->load("bed.wav");
+        BOOST_REQUIRE(clip->load("bed.wav"));
     }
     ~DummyDevice() {
         SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
@@ -84,7 +89,7 @@ struct DummyDevice {
  **/
 class Recorder final : public v3d::audio::Events {
  public:
-    bool bank(const std::string& /* path */) override { return false; }
+    std::expected<void, v3d::type::Failure> bank(const std::string& /* path */) override { return v3d::type::fail("recorded"); }
     bool play(std::string_view /* event */) override { return false; }
     v3d::audio::Instance start(std::string_view /* event */) override { return v3d::audio::Instance::None; }
     bool play(std::string_view /* event */, const glm::vec3& /* position */) override { return false; }
@@ -133,7 +138,7 @@ BOOST_AUTO_TEST_CASE(audio_engine_load_test) {
     BOOST_TEST(sound->load(config(R"({"sounds": [
         {"clip_id": "hit", "file": "hit.wav"},
         {"clip_id": "score", "file": "score.wav"}
-    ]})"), std::ref(resolve)));
+    ]})"), std::ref(resolve)).has_value());
 
     // every source the document named reached the resolver, in the order it listed them
     BOOST_REQUIRE_EQUAL(resolve.asked_.size(), 2U);
@@ -150,15 +155,51 @@ BOOST_AUTO_TEST_CASE(audio_engine_load_missing_clip_test) {
 
     Resolver resolve;
     auto sound = engine();
-    BOOST_TEST(!sound->load(config(R"({"sounds": [
+    const std::expected<void, v3d::type::Failure> loaded = sound->load(config(R"({"sounds": [
         {"clip_id": "hit", "file": "hit.wav"},
         {"clip_id": "gone", "file": "nowhere.wav"}
-    ]})"), std::ref(resolve)));
+    ]})"), std::ref(resolve));
+    BOOST_TEST(!loaded);
 
     BOOST_CHECK_EQUAL(resolve.asked_.size(), 2U);
     // the clip that resolved was filed, and the one that did not was never filed
     BOOST_TEST(sound->has("hit"));
     BOOST_TEST(!sound->has("gone"));
+}
+
+/**
+ * Each clip that does not load is named with the resolver's reason, one to a line, so an app
+ * that shows the failure says which sound is missing and why.
+ **/
+BOOST_AUTO_TEST_CASE(a_clip_that_does_not_load_gives_its_reason) {
+    Resolver resolve;
+    auto sound = engine();
+    const std::expected<void, v3d::type::Failure> loaded = sound->load(config(R"({"sounds": [
+        {"clip_id": "gone", "file": "nowhere.wav"},
+        {"clip_id": "lost", "file": "lost.wav"}
+    ]})"), std::ref(resolve));
+    BOOST_REQUIRE(!loaded);
+    const std::string& reason = loaded.error().reason;
+    const std::string first = "the clip gone is not loaded: nowhere.wav could not be read: ";
+    BOOST_TEST(reason.starts_with(first));
+    BOOST_TEST(reason.find("\nthe clip lost is not loaded: lost.wav could not be read: ") != std::string::npos);
+}
+
+/**
+ * A malformed document says what is wrong with it, naming the entry.
+ **/
+BOOST_AUTO_TEST_CASE(a_malformed_sound_config_says_why) {
+    Resolver resolve;
+    const std::expected<void, v3d::type::Failure> none = engine()->load(config(R"({"clips": []})"), std::ref(resolve));
+    BOOST_REQUIRE(!none);
+    BOOST_CHECK_EQUAL(none.error().reason, "the sound config has no \"sounds\" array");
+
+    const std::expected<void, v3d::type::Failure> second = engine()->load(config(R"({"sounds": [
+        {"clip_id": "hit", "file": "hit.wav"},
+        {"clip_id": "score"}
+    ]})"), std::ref(resolve));
+    BOOST_REQUIRE(!second);
+    BOOST_CHECK_EQUAL(second.error().reason, "sound 2 of the sound config names no clip_id or no file");
 }
 
 /**
@@ -218,7 +259,7 @@ BOOST_AUTO_TEST_CASE(audio_engine_entry_value_not_a_string_test) {
  **/
 BOOST_AUTO_TEST_CASE(audio_engine_empty_sounds_test) {
     Resolver resolve;
-    BOOST_TEST(engine()->load(config(R"({"sounds": []})"), std::ref(resolve)));
+    BOOST_TEST(engine()->load(config(R"({"sounds": []})"), std::ref(resolve)).has_value());
 }
 
 /**
@@ -316,10 +357,43 @@ BOOST_AUTO_TEST_CASE(audio_engine_bus_level_is_kept_without_a_device_test) {
     BOOST_TEST(!sound->busGain("", 0.5F));
     BOOST_CHECK_EQUAL(sound->busGain(""), 1.0F);
 
-    // a level outlasts the device, so one set before initialize() is still there after it
-    sound->initialize();
+    // a level outlasts the device, so one set before initialize() is still there after it,
+    // whether or not a device opened
+    std::ignore = sound->initialize();
     sound->shutdown();
     BOOST_CHECK_EQUAL(sound->busGain("music"), 0.5F);
+}
+
+/**
+ * open() registers the sound loader with the manager, opens the device, and loads the clips the
+ * document names through the manager. Without open() the manager has no loader for a wav, and
+ * the clip does not load.
+ **/
+BOOST_FIXTURE_TEST_CASE(audio_engine_open_starts_the_player_as_a_game_does_test, DummyDevice) {
+    v3dtest::writeWav("opened.wav");
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    v3d::asset::Manager assets("", logger);
+    const boost::json::object document = config(R"({"sounds": [{"clip_id": "opened", "file": "opened.wav"}]})");
+
+    auto sound = engine();
+    BOOST_REQUIRE(sound->open(assets, &document).has_value());
+    BOOST_TEST(sound->has("opened"));
+    BOOST_CHECK(sound->play("opened", bed("ambience", 1.0F)) != v3d::audio::Voice::None);
+}
+
+/**
+ * A game with no sound document still gets a device, and a document that does not load says
+ * why.
+ **/
+BOOST_FIXTURE_TEST_CASE(audio_engine_open_says_why_a_document_did_not_load_test, DummyDevice) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    v3d::asset::Manager assets("", logger);
+    const boost::json::object missing = config(R"({"sounds": [{"clip_id": "gone", "file": "no-such-file.wav"}]})");
+
+    BOOST_TEST(engine()->open(assets, nullptr).has_value());
+    const std::expected<void, v3d::type::Failure> opened = engine()->open(assets, &missing);
+    BOOST_REQUIRE(!opened.has_value());
+    BOOST_TEST(opened.error().reason.find("no-such-file.wav") != std::string::npos);
 }
 
 /**
@@ -406,14 +480,14 @@ BOOST_AUTO_TEST_CASE(audio_engine_lets_the_dispatcher_go_test) {
     const boost::shared_ptr<entt::dispatcher> dispatcher = boost::make_shared<entt::dispatcher>();
     {
         v3d::audio::Player sound(boost::make_shared<v3d::log::Logger>(), dispatcher);
-        sound.initialize();
+        std::ignore = sound.initialize();
         BOOST_CHECK(!dispatcher->sink<v3d::event::kind::Sound>().empty());
     }
     BOOST_CHECK(dispatcher->sink<v3d::event::kind::Sound>().empty());
 
     // and shutdown() lets it go too, since a silent engine should not be asked to play
     v3d::audio::Player sound(boost::make_shared<v3d::log::Logger>(), dispatcher);
-    sound.initialize();
+    std::ignore = sound.initialize();
     sound.shutdown();
     BOOST_CHECK(dispatcher->sink<v3d::event::kind::Sound>().empty());
 }

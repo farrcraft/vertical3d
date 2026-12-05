@@ -1,9 +1,11 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Target.h"
+
+#include "Motion.h"
 
 #include <api/brep/BRep.h>
 #include <api/brep/Face.h>
@@ -11,13 +13,17 @@
 #include <api/brep/Index.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/CurveHandle.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/item/CurvePoint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -27,6 +33,7 @@
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -155,6 +162,8 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
     Target target;
     target.components_ = true;
     scene::Items curves;
+    // the vertices already taken from each geometry, which another mesh on it must not move again
+    std::map<const v3d::brep::BRep*, std::vector<v3d::brep::Index>> taken;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
         const boost::shared_ptr<scene::item::Mesh> mesh = as<scene::item::Mesh>(item);
         if (!mesh) {
@@ -164,6 +173,10 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
             continue;
         }
         std::vector<v3d::brep::Index> vertices = selectedVertices(*mesh, kind, components);
+        std::vector<v3d::brep::Index>& before = taken[mesh->geometry().get()];
+        std::erase_if(vertices, [&before](v3d::brep::Index vertex) { return std::binary_search(before.begin(), before.end(), vertex); });
+        before.insert(before.end(), vertices.begin(), vertices.end());
+        std::sort(before.begin(), before.end());
         if (vertices.empty()) {
             continue;
         }
@@ -367,7 +380,7 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         // a curve the move left unusable, such as one with a point gone to infinity, is refused
         // and keeps its shape
         for (auto& [index, curve] : changed) {
-            static_cast<void>(geometry.set(index, std::move(curve)));
+            std::ignore = geometry.set(index, std::move(curve));
         }
     }
 }

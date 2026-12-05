@@ -1,12 +1,17 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
+#include <api/interchange/Camera.h>
+#include <api/interchange/Channel.h>
+#include <api/interchange/Curves.h>
+#include <api/interchange/Light.h>
+#include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -59,9 +64,10 @@ class Importer final {
 
     /**
      * A curve item holding a node's curves. Curves a file holds are ones its tool draws, so the
-     * item renders, at the file's width when it gives one that is valid.
+     * item renders, at the file's width when it gives one that is valid. A curve the editor cannot
+     * draw is left out, and a note says why.
      **/
-    static boost::shared_ptr<v3d::editor::scene::item::Curve> curves(const v3d::interchange::Curves& read);
+    boost::shared_ptr<v3d::editor::scene::item::Curve> curves(const v3d::interchange::Curves& read);
 
     static bool turned(const item::Item& item);
 

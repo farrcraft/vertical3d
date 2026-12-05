@@ -1,16 +1,21 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "LightCodec.h"
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/Properties.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "Codec.h"
 #include "Payload.h"
@@ -18,7 +23,6 @@
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
-#include <glm/vec3.hpp>
 
 namespace v3d::editor::store {
 
@@ -56,20 +60,20 @@ boost::json::object LightCodec::payload(const scene::item::Item& item) const {
             payload["type"] = "spot";
             break;
     }
-    payload["colour"] = vector(emission.colour);
-    payload["intensity"] = emission.intensity;
-    payload["cone"] = emission.cone;
-    payload["delta"] = emission.delta;
+    writeNumbers(kind(), scene::Pose{ .emission = emission }, &payload);
     return payload;
 }
 
 /**
  **/
-boost::shared_ptr<scene::item::Item> LightCodec::read(const boost::json::object& payload, const Blobs& /*blobs*/, std::string* problem) const {
-    if (!exactly(payload, { "type", "colour", "intensity", "cone", "delta" }, problem)) {
-        return nullptr;
+Decoded LightCodec::read(const boost::json::object& payload, const Blobs& /*blobs*/) const {
+    std::vector<std::string> keys = numberFields(kind());
+    keys.insert(keys.begin(), "type");
+    if (auto fields = exactly(payload, keys); !fields) {
+        return std::unexpected(std::move(fields.error()));
     }
-    scene::item::Light::Emission emission;
+    scene::Pose pose;
+    scene::item::Light::Emission& emission = pose.emission;
     const std::string_view type = word(payload.at("type"));
     if (type == "point") {
         emission.type = scene::item::Light::Type::Point;
@@ -78,21 +82,15 @@ boost::shared_ptr<scene::item::Item> LightCodec::read(const boost::json::object&
     } else if (type == "spot") {
         emission.type = scene::item::Light::Type::Spot;
     } else {
-        *problem = "its type is not point, distant or spot";
-        return nullptr;
+        return v3d::type::fail("its type is not point, distant or spot");
     }
-    float colour[3] = { 0.0F, 0.0F, 0.0F };
-    if (!numbers(payload.at("colour"), 3, colour) || !numbers(payload.at("intensity"), 1, &emission.intensity) ||
-        !numbers(payload.at("cone"), 1, &emission.cone) || !numbers(payload.at("delta"), 1, &emission.delta)) {
-        *problem = "a field of its emission is not a finite number";
-        return nullptr;
+    if (!readNumbers(kind(), payload, &pose)) {
+        return v3d::type::fail("a field of its emission is not a finite number");
     }
-    emission.colour = glm::vec3(colour[0], colour[1], colour[2]);
     if (!emission.valid()) {
-        *problem = "its emission is out of range";
-        return nullptr;
+        return v3d::type::fail("its emission is out of range");
     }
-    const boost::shared_ptr<scene::item::Light> light = boost::make_shared<scene::item::Light>();
+    boost::shared_ptr<scene::item::Light> light = boost::make_shared<scene::item::Light>();
     light->emission(emission);
     return light;
 }

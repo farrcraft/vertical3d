@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
-**/
+ */
 
 #include "Pointer.h"
 
@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -294,7 +295,9 @@ const boost::shared_ptr<view::ViewPort>& Pointer::activeView() const noexcept {
 }
 
 void Pointer::place() {
-    views_->sync();
+    // a layout's views were made when it was first shown, and a viewport an area gains takes a
+    // camera profile that exists, so there is nothing new to refuse
+    std::ignore = views_->sync();
     const std::vector<boost::shared_ptr<view::ViewPort>>& shown = views_->shown();
     if (std::ranges::find(shown, activeView_) == shown.end()) {
         // the first view shown is where the pointer starts, which is not a move

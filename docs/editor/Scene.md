@@ -29,16 +29,12 @@ reverses each face's loop. Background:
 reference to nothing, such as the `pair` of an edge on an open boundary. **Do not change
 `INVALID_ID`.** Scene documents store it, so a new value breaks every saved project.
 
-**Building.** `BRep::addFace(points, normal)` adds a face from a list of points. It reuses an
-existing vertex at the same position and pairs each new half edge with an existing one by
-search. Because of that search, rebuilding a mesh through `addFace` can number its parts
-differently. The lower-level `addVertex`, `addEdge` and `addFace` overloads that take a
-`Vertex`, `HalfEdge` or `Face` append exactly what they are given.
-
-**Building from a file's faces.** `brep::build()` in `api/brep/Builder.h` makes a whole mesh
-from `Polygons`: a list of points, and each face as a run of indices into it. Use it for
-anything larger than a primitive, because `addFace` searches the mesh for each vertex and pair,
-and `build()` finds them through hash tables.
+**Building.** `brep::build()` in `api/brep/Builder.h` makes a whole mesh from `Polygons`: a
+list of points, and each face as a run of indices into it. It is the one way to build a mesh from
+faces. The primitives, the importers and the tests build through it. It finds shared vertices and
+pairs through hash tables, and finds each face's normal from its points. The lower-level
+`addVertex`, `addEdge` and `addFace` overloads that take a `Vertex`, `HalfEdge` or `Face`
+append exactly what they are given, which an operation on a mesh uses.
 
 - Points at exactly the same position become one vertex, and -0 counts as 0.
 - `BuildOptions::winding` says which way the input's faces run seen from outside. A
@@ -49,17 +45,18 @@ and `build()` finds them through hash tables.
   neighbours, the flatter pair is joined first. A flat grid of triangulated squares gives back
   its squares, never one large face.
 - A face with fewer than three distinct corners is left out and counted in `Built::skipped`.
-- The input is refused, and `Built::problem` says why, in four cases. An index or a count is
-  out of range, a point is not finite, a face visits one vertex twice, or two faces run along
+- `build()` returns a `std::expected` of `Built`, whose `mesh` is never null. The input is
+  refused, and the `v3d::type::Failure` says why, in four cases. An index or a count is out of
+  range, a point is not finite, a face visits one vertex twice, or two faces run along
   one edge in the same direction. The last happens where three or more faces meet at an edge, or
   where neighbouring faces disagree about which side is outside.
 
-**Validation.** `BRep::validate(&problem)` checks that every reference points at a part the
+**Validation.** `BRep::validate()` checks that every reference points at a part the
 mesh holds: a half edge's vertex always, its face, pair and next unless they are `INVALID_ID`,
 and a face's edge always. A `next` chain that does not close is allowed, because an unfinished
 modelling operation can leave one. A scene document is read against this rule.
 
-**Strict validation.** `BRep::validateStrict(&problem)` is the check a topology change is tested
+**Strict validation.** `BRep::validateStrict()` is the check a topology change is tested
 against. It runs `validate()` first, then requires that:
 
 - every pair is mutual, and no half edge is its own pair
@@ -67,9 +64,9 @@ against. It runs `validate()` first, then requires that:
 - every half edge in a face's loop names that face
 - no two half edges of one face run between the same two vertices
 
-An edge with no pair passes, because an open mesh has a boundary. The problem names the edge or
-face at fault. Every primitive the editor creates passes it. It does not check that a surface is
-manifold at a vertex.
+Both return a `std::expected<void, v3d::type::Failure>`, whose reason names the edge or face at
+fault. An edge with no pair passes, because an open mesh has a boundary. Every primitive the
+editor creates passes it. It does not check that a surface is manifold at a vertex.
 
 **Walking a mesh.** Use the functions in `api/brep/Topology.h` instead of following `next()`
 yourself:
@@ -99,9 +96,9 @@ returns, is not seen by the mesh, so the code that changes it calls `BRep::touch
 component move (`Target::move`) and a vertex command's undo and redo do.
 
 **Changing topology.** The functions in `api/brep/Operations.h` change which parts a mesh holds.
-Each leaves a mesh that passes `validateStrict()`. Each appends its new parts, so no existing
-index changes, apart from `mergeVertices`. It compacts the arrays, so every part after a removed
-one is renumbered.
+Each leaves a mesh that passes `validateStrict()`. Each returns `std::expected`, and a refusal
+says why and changes nothing. Each appends its new parts, so no existing index changes, apart from
+`mergeVertices`. It compacts the arrays, so every part after a removed one is renumbered.
 
 | Function | Does |
 |---|---|
@@ -140,7 +137,8 @@ saying why.
 - **Merge Vertices** (`transform::poly::merge_vertices`, the J key) works under the vertex mask.
   At least two vertices must be selected, in one mesh. They become one at their centre, which
   stays selected. A merge that would leave an edge shared by more than two faces, or a face that
-  meets itself, is refused. Merging the two corners across a face is refused for both reasons.
+  meets itself, is refused. Merging the two corners across a face would do both, and the notice
+  gives the shared edge as the reason.
 
 The functions that do the work are in `src/command/Modelling.h`, apart from the controller, so they
 can be tested without it.
@@ -181,7 +179,7 @@ five kinds:
   finds an item by its name.
   - A new item is named for its kind, with each word begun in capitals, such as `Cube`,
     `Point Light` or `Group`. An imported item takes its node's name, and a document saved with
-    two items of one name reads with a suffix on the later one.
+    two items of one name reads with a suffix on the later one. The next save writes that name.
   - A name typed into the properties editor may match another item's while it is typed, and is
     made unique when the edit ends. The rename and the suffix are one change in the history.
   - The document saves the name, so a rename moves the revision.
@@ -219,6 +217,14 @@ five kinds:
   `Curves::changes()`. A setter that writes what is already there counts too. Each count only
   goes up, so the sum moves exactly when one of them does. A change of selection does not move
   it. A save writes an item again only when its revision has moved.
+- **The scene's revision.** `Scene::revision()` moves whenever anything the scene shows changes.
+  It is two counts. The first is the scene's own, which an item added or removed, a link, a
+  curve, the frame, the timeline, the render settings, the unit and the next document id each
+  move. It is taken from one count every scene shares, so no two scenes have the same revision.
+  The second is the sum of its items' revisions. Between two of the scene's own changes it holds
+  the same items, and each of their counts only goes up, so the sum moves with every change to
+  one. A reader that keeps what it made from the scene compares revisions to know whether to
+  make it again.
 - **Kinds.** `Item::kind()` names an item's class, and `as<T>(item)` casts to that class, or
   gives an empty pointer for any other kind. `Scene::mesh(id)` is the typed lookup for a mesh,
   and `Scene::item(id)` finds any kind.
@@ -270,6 +276,12 @@ share one `BRep`.
   each item's `Placed`: the parent's world matrix, the local matrix and the world matrix. It
   also gives each item's `Pose`: its placement, and a camera's lens or a light's emission. It is
   a copy, so an edit made after it shows only in a later evaluation.
+- **The scene keeps its latest evaluation.** It is kept with its frame, whether it shows the
+  pending edits, and the revision it was made at. An evaluation of the same frame, the same way,
+  at the same revision is that one again, so the views, the passes and the tools of one frame
+  evaluate the scene once. The scene is read and changed on one thread.
+- **The scene finds an item by its id or its document id in a table.** `item(id)`, `parent(id)`
+  and the evaluation's walk up to each parent each look up a table rather than search the items.
 - **Every reader takes placement from an evaluation.** The wireframe, the shaded pass, the
   picker, the manipulators, the RIB export and `profile_of()` all do. None of them reads an
   item's own matrix as where it is, or a camera's or a light's own lens or emission. A visitor
@@ -292,9 +304,10 @@ share one `BRep`.
   space. An item taken from beneath a sheared parent loses the shear. Undo moves the items back
   to their parents and placements, removes the group, and leaves the items selected.
 - **Reparenting.** The properties editor's Parent combo moves one item beneath another, or out
-  from under its parent, through a `command::Parent`. The item's placement changes so that it
-  stays where it was in the world, and loses any shear its world matrix holds. An item cannot go
-  beneath itself or anything beneath it. Undo gives it back its parent and its placement.
+  from under its parent, through `Document::reparent()` and a `command::Parent`. The item's
+  placement changes so that it stays where it was in the world, and loses any shear its world
+  matrix holds. An item cannot go beneath itself or anything beneath it. Undo gives it back its
+  parent and its placement.
 
 Background: [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md)
 
@@ -330,10 +343,13 @@ vertical and horizontal splits whose leaves are areas. A layout reads like this:
 - An area lists at least one editor. Each editor is an object that names its `kind`, and the
   whole object is the editor's state. A viewport's state names the camera profile it starts
   from, or `scene-camera` for a view that follows the scene's camera. It may name its `shading`,
-  `flat` or `smooth`, which is flat when it is missing. `through` is the document id of a scene
+  `flat`, `smooth` or `rendered`, which is flat when it is missing. It may name its
+  `pixelSize`: the side of the square of the view's pixels that each pixel of a rendered picture
+  covers. That is 1 to 16, and 1 when it is missing. `through` is the document id of a scene
   camera it looks through, and `locked` whether navigation moves that camera. The fixed views,
-  the scene's cameras, the lock, and the Flat and Smooth items of the view's header write these
-  back to the state.
+  the scene's cameras, the lock, and the shading items of the view's header write these back to
+  the state. `view::AreaViews::State` is the one reader and writer of these entries. A view is
+  made from it, and a change to the view writes every entry back through it.
   `chosen` is the index of the editor the area shows, and is 0 when it is missing.
 - `load()` refuses a layout without a root, a split with no children, and a node that is
   neither. It refuses an area with no editors, an editor with no kind, and a chosen editor the
@@ -349,7 +365,8 @@ profile its state names, and drops the viewport when its editor goes. A viewport
 change of tab, so it keeps its camera and display while its area shows another editor. Each
 viewport's pass is named for its profile and its editor's id, so two views of one profile draw
 apart. The views drawn are the viewports their areas show. A viewport that names no profile the
-editor holds stops the editor at startup.
+editor holds has no view. `sync()` makes the rest and returns which editor has none and why. At
+startup that stops the editor with the reason, and a window that would hold one does not open.
 
 **Shares and gaps.** A split divides its room between its children by their shares. A node's
 `share` is a number above zero, a weight against the other children of its split, and a node with
@@ -434,9 +451,9 @@ built as the editor runs and put before the editor's own container so its menus 
     cameras, then Orthographic, and Lock Camera to View while the view looks through a scene
     camera. While the area is active, its name is set on a pill.
   - one named for how the view shades the scene: Points or Wireframe when the front of each
-    triangle is drawn as its corners or its edges, and otherwise Flat or Smooth. It holds Flat
-    and Smooth, then Front Facing and Back Facing, each with Points, Lines and Fill, and Cull,
-    with None, Front, Back and Both.
+    triangle is drawn as its corners or its edges, and otherwise Flat or Smooth. A rendered view
+    is named Rendered whatever its fill. It holds Flat, Smooth and Rendered, then Front Facing
+    and Back Facing, each with Points, Lines and Fill, and Cull, with None, Front, Back and Both.
   - one named for the select mask, such as Object, holding the nine masks. The mask is the
     editor's, not the view's, so every header names the same one.
   - Overlays, shown as its icon, which toggles the grid, the meshes, the cameras, the lights and
@@ -499,7 +516,10 @@ A workspace is a named layout. `Workspaces` holds them, and the project's arrang
 
 **Where they come from.** `data/layout.json` holds the workspaces a new user starts with, as an
 array of named layouts under `workspaces`. A layout with no name, one that cannot be read, or a
-second of one name is left out, and the editor stops at startup when none is left.
+second of one name is left out, and the log says why. The editor stops at startup when none is
+left, giving the reason the first was left out. `AreaLayout::load()` names the member it cannot
+read by its path from the root, as `root.children[1].editors[0]`. An import that keeps no
+workspace, and a save that cannot keep one, show the reason as a notice.
 
 | Workspace | Areas |
 |---|---|
@@ -589,7 +609,9 @@ removed too, and is made again after the new view's, so the ui is always drawn l
 **Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT` and
 `SHOW_HANDLE` all start on. The show commands (`view::show::grid`, `mesh`, `camera`, `light` and
 `handle`) toggle them on the *active view*, which is the view under the cursor. `SHOW_HANDLE`
-covers both the manipulator's handles and a selected curve's Bezier handles.
+covers both the manipulator's handles and a selected curve's Bezier handles. Groups and curves
+are always drawn. `ViewPort::visible()` turns the flags into a `ViewPort::Visible`, which says what
+the view draws and so what a click in it can pick.
 
 **Glyphs.** A camera or a light is drawn in lines, in its own space, on the scene canvas. A glyph
 is placed by its item's translation and rotation, and not its scale. It is `GLYPH_LENGTH` (one
@@ -714,7 +736,7 @@ with a `hairline` along its top. `StatusBar` in `src/control/chrome/` says what 
 area, 16 pixels above its edge and centred. The message starts with a capital, on a plate in the
 theme's `panel` and `border`, with a menu's shadow. A green check before it says the operation
 was done, and a red cross that it was refused. A change undo takes back, the operation's
-`Outcome::undoable`, ends with the undo key, as in "Ctrl+Z to undo", in secondary text. Undo and
+`Done::undoable`, ends with the undo key, as in "Ctrl+Z to undo", in secondary text. Undo and
 redo say the name of what they undid or redid, and a redo can itself be undone. A notice shows
 for 2.5 seconds on the ui's clock, from the first frame it is drawn, and fades in and out over
 0.15 seconds of that. A new notice replaces the one showing. `Notices` in
@@ -730,14 +752,15 @@ The editor can open windows beside its own, each a tree of areas as the main win
 opens one when no area holds a render view. Each window has its own ui, its own `AreaLayout`, its
 own headers from a `chrome::Area`, and its own `chrome::Pointer`, so a divider, a tab or a menu in
 it acts on its areas. It is drawn by the editor's device in the same frames as the main window,
-through a screen of its own that shares the main screen's text, scale and theme.
+through a screen of its own that shares the main screen's text, scale and theme. `Windows` in
+`src/` opens them, keeps them with a workspace, opens them again and closes them.
 
 - **Its areas show any kind of editor,** viewports among them. Its views are drawn into its own
   frame with a depth buffer of its own, and the tools act in them as in the main window's.
 - **Ids are unique across windows.** Each window's layout starts its area and editor ids a
   million past the last, so a command carrying an id acts on the layout that holds it.
-  `Context::placeOf()` finds it, and a command carrying none acts on the main window's active
-  area.
+  `Places::placeOf()` finds it, and a command carrying none acts on the active area of the
+  window the keyboard is in.
 - **The mouse and the keyboard act on the window they are in.** Every mouse event names its
   window, and the pointer of that window takes it. A key or text goes to the ui of the window it
   was typed in, so a field there takes typing, and a binding that names no area acts on that
@@ -752,8 +775,20 @@ Background: [ADR-0156](../adr/ui/0156-ui-each-window-has-a-retained-interface-of
 An area can show an editor other than a viewport. Such an editor is a panel, drawn with the
 immediate layer from the scene every frame, under the area's header, so what it shows is never
 stale. The header, the tabs and a panel's menus are retained, as every area's are.
-[api/ui/ImmediateMode.md](../api/ui/ImmediateMode.md) describes the layer, and
-`Controller::drawPanels()` draws each panel.
+[api/ui/ImmediateMode.md](../api/ui/ImmediateMode.md) describes the layer.
+
+- **One table holds the kinds.** `control::Panels::kinds()` lists every kind of editor an area
+  can show, with what the Editor menu calls it, in the menu's order. The Editor menu, the + on a
+  tabbed area's strip and the `area::editor::` and `area::tab::add::` commands all read it, so
+  the commands exist before any panel is made.
+- **Each panel is a `control::Panel`.** One panel draws every editor of its kind, through
+  `draw()`, and keeps what it holds of each by the editor's id. The editor gives each kind but a
+  viewport its panel at start, and logs a kind left without one, whose editors then draw nothing.
+- **A closed editor is forgotten.** Each frame the table is given every editor the windows'
+  layouts hold, and each panel's `forget()` drops what it held of one that has gone. An editor in
+  a tab that is not chosen is still held, and keeps its state.
+- **A new kind** is a class that implements `Panel`, a row in `kinds()`, and the line that gives
+  the table its panel.
 
 - A panel fills its area in the theme's `panel`, and the frame's corners and lines are drawn
   over it.
@@ -824,6 +859,9 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   changed are keyed at the current frame in the same change. Otherwise an edit to a keyed number
   is pending until the frame is set, as a manipulator's is.
 - A value that would make a lens, an emission or a curve item's style invalid is not written.
+- A change of parent, of what renders or of the unit of length is one of the document's
+  operations: `Document::reparent()`, `renders()` and `units()`. The editor reports what each
+  said, as it does for the timeline's and the graph's.
 
 **The timeline** (`timeline`) plays the frames and shows the selected items' keys along them.
 `TimelineEditor` in `src/control/` draws it, and [Animation.md](Animation.md#the-timeline-editor)
@@ -856,6 +894,9 @@ outside, the reverse of the face's loop.
   the average of the normals of the faces around it.
 - A face whose stored normal is zero, as an extrude's ring is until it is moved, takes its
   normal from its points, and +z when those have no area.
+- **A rendered view** shades its meshes flat until it has a picture. It then draws them filled,
+  with nothing culled, for their depth alone, as [Rendering.md](Rendering.md#a-rendered-view)
+  says.
 
 **Uploads.** A mesh is uploaded once for each shading a view draws it in. It is uploaded again
 only when its `BRep::changes()` has moved, so a move of the item uploads nothing: its placement
@@ -869,7 +910,7 @@ on keeps 30% of it. Either side of a surface is lit alike, so a back face is not
 
 | Command | Sets | Default |
 |---|---|---|
-| `view::shade::flat`, `smooth` | The shading | Flat |
+| `view::shade::flat`, `smooth`, `rendered` | The shading | Flat |
 | `view::cull::none`, `front`, `back`, `both` | Which side of the triangles is left out | Back |
 | `view::rendermode::front::points`, `lines`, `fill` | How the front of a triangle is drawn | Fill |
 | `view::rendermode::back::points`, `lines`, `fill` | How the back of a triangle is drawn | Fill |

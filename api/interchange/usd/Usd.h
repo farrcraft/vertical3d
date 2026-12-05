@@ -1,14 +1,18 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
-#include <api/interchange/Scene.h>
+#include <api/interchange/Imported.h>
 
 #include <string>
 
+/**
+ * The USD reader, which fills the same scene as the glTF reader. This is a library of its own,
+ * linked as `v3d::interchange_usd`, and the one that links OpenUSD.
+ **/
 namespace v3d::interchange::usd {
 
 /**
@@ -37,8 +41,8 @@ namespace v3d::interchange::usd {
  * Left out, each with a note: a light of any other kind, a mesh whose points are keyed, and a
  * prim that discards its parent's placement, which is placed beneath its parent anyway.
  *
- * @return the scene, or a problem when the stage cannot be opened
+ * @return the scene, or why the stage cannot be opened, with what OpenUSD said of it
  **/
-Imported read(const std::string& path);
+[[nodiscard]] Read read(const std::string& path);
 
 };  // namespace v3d::interchange::usd

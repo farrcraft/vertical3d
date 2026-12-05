@@ -1,10 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <vector>
 
 #include "Clock.h"
@@ -34,9 +37,16 @@ class SpriteClip final {
     };
 
     /**
+     * Whether frames make a clip, for a caller holding frames it did not make, such as a file's.
+     *
+     * @return nothing, or why not: there are no frames, or a frame is never shown
+     **/
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> validate(const std::vector<Frame>& frames);
+
+    /**
      * @param frames in the order they are shown
      * @param loops whether the clip starts again after its last frame, or holds it
-     * @throw std::invalid_argument for no frames, or a frame that is never shown
+     * @throw std::invalid_argument for frames validate() refuses
      **/
     SpriteClip(const std::vector<Frame>& frames, bool loops);
 
@@ -59,7 +69,7 @@ class SpriteClip final {
  private:
     /**
      * @return the summed length of the frames
-     * @throw std::invalid_argument for no frames, or a frame whose duration is not positive
+     * @throw std::invalid_argument for frames validate() refuses
      **/
     static float total(const std::vector<Frame>& frames);
 

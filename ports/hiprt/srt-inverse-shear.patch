@@ -1,0 +1,13 @@
+diff --git a/hiprt/impl/Transform.h b/hiprt/impl/Transform.h
+index ebee054..dc957e7 100644
+--- a/hiprt/impl/Transform.h
++++ b/hiprt/impl/Transform.h
+@@ -225,7 +225,7 @@ struct alignas( 64 ) SRTFrame
+ 		result -= m_translation;
+ 		result = qtInvRotate( m_rotation, result );
+ 		result /= m_scale;
+-		result.y -= p.z * m_shear.z / m_scale.y;
++		result.y -= result.z * m_shear.z / m_scale.y;
+ 		result.x -= ( m_shear.x * result.y + m_shear.y * result.z ) / m_scale.x;
+ 		return result;
+ 	}

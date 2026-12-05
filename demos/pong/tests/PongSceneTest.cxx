@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/ecs/Previous.h>
 #include <api/event/kind/Sound.h>
@@ -111,19 +111,6 @@ BOOST_AUTO_TEST_CASE(pong_scene_tick_moves_the_ball_test) {
     fixture.scene_.tick(STEP);
 
     BOOST_TEST(near(fixture.scene_.ball().position(), glm::vec2(399.0F, 300.0F)));
-    BOOST_TEST(fixture.sounds_.clips_.empty());
-}
-
-/**
- * A paused scene does nothing at all. The game is paused while the menu is open.
- **/
-BOOST_AUTO_TEST_CASE(pong_scene_paused_test) {
-    Fixture fixture;
-    fixture.scene_.state().pause(true);
-
-    fixture.scene_.tick(STEP);
-
-    BOOST_TEST((fixture.scene_.ball().position() == glm::vec2(400.0F, 300.0F)));
     BOOST_TEST(fixture.sounds_.clips_.empty());
 }
 
@@ -656,20 +643,19 @@ BOOST_AUTO_TEST_CASE(pong_scene_is_frame_rate_independent_test) {
 }
 
 /**
- * A paddle key let go while the game is paused stops the paddle, so the paddle does not run on
- * by itself when the menu closes. A key pressed while paused does nothing.
+ * A paddle key held moves its paddle and one let go stops it, so a key let go behind the menu
+ * stops its paddle on the first step after. A command that is not a paddle's is refused.
+ *
+ * Passes before the change: it is the case that steered a paused scene, with the pause the engine
+ * now holds taken out.
  **/
-BOOST_AUTO_TEST_CASE(pong_scene_a_release_while_paused_stops_the_paddle_test) {
+BOOST_AUTO_TEST_CASE(pong_scene_a_key_let_go_stops_the_paddle_test) {
     Fixture fixture;
 
     BOOST_TEST(fixture.scene_.steer("leftPaddleUp", true));
     BOOST_TEST(fixture.scene_.left().up());
-    fixture.scene_.state().pause(true);
     BOOST_TEST(fixture.scene_.steer("leftPaddleUp", false));
     BOOST_TEST(!fixture.scene_.left().up());
-
-    BOOST_TEST(fixture.scene_.steer("leftPaddleDown", true));
-    BOOST_TEST(!fixture.scene_.left().down());
     BOOST_TEST(!fixture.scene_.steer("showGameMenu", true));
 }
 
@@ -690,17 +676,6 @@ BOOST_AUTO_TEST_CASE(pong_scene_coop_stops_the_computer_paddle_test) {
     fixture.scene_.reset();
     BOOST_TEST(!fixture.scene_.right().up());
     BOOST_TEST(!fixture.scene_.right().down());
-}
-
-/**
- * A reset starts a new round and leaves a paused game paused, so a mode chosen from the open
- * menu does not set the ball moving behind it.
- **/
-BOOST_AUTO_TEST_CASE(pong_scene_reset_keeps_the_pause_test) {
-    Fixture fixture;
-    fixture.scene_.state().pause(true);
-    fixture.scene_.reset();
-    BOOST_TEST(fixture.scene_.state().paused());
 }
 
 /**

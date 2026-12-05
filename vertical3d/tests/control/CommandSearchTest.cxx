@@ -1,8 +1,9 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
+#include <api/event/Event.h>
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
 #include <api/ui/Container.h>
@@ -10,11 +11,15 @@
 #include <api/ui/component/SelectList.h>
 #include <api/ui/component/TextBox.h>
 #include <api/ui/component/menu/Bar.h>
+#include <api/ui/component/menu/Item.h>
+#include <api/ui/component/menu/Menu.h>
+#include <api/ui/component/menu/Type.h>
 #include <vertical3d/src/control/CommandSearch.h>
 
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <boost/json/parse.hpp>
@@ -78,9 +83,17 @@ std::vector<CommandSearch::Entry> entries(const std::vector<std::string>& paths)
     std::vector<CommandSearch::Entry> made;
     made.reserve(paths.size());
     for (std::size_t index = 0; index < paths.size(); index++) {
-        made.push_back({ .command = "test::" + std::to_string(index), .path = paths[index], .shortcut = {} });
+        made.push_back({ .command = v3d::event::Event("test::" + std::to_string(index)), .path = paths[index], .shortcut = {} });
     }
     return made;
+}
+
+/**
+ * @return the "context::name" of the search's chosen command, or empty when nothing is chosen
+ **/
+std::string chosen(const CommandSearch& search) {
+    const std::optional<v3d::event::Event> command = search.chosen();
+    return command ? command->str() : std::string();
 }
 
 BOOST_AUTO_TEST_SUITE(command_search_test)
@@ -92,11 +105,11 @@ BOOST_AUTO_TEST_SUITE(command_search_test)
 BOOST_FIXTURE_TEST_CASE(the_catalogue_is_the_menus_commands, Searching) {
     const std::vector<CommandSearch::Entry> found = CommandSearch::catalogue({ bar, nullptr });
     BOOST_REQUIRE_EQUAL(found.size(), 4U);
-    BOOST_CHECK_EQUAL(found[0].command, "create::poly::cube");
+    BOOST_CHECK_EQUAL(found[0].command.str(), "create::poly::cube");
     BOOST_CHECK_EQUAL(found[0].path, "Create > Poly > Cube");
     BOOST_CHECK_EQUAL(found[1].path, "Create > Poly > Cone");
     BOOST_CHECK_EQUAL(found[2].path, "Create > Group");
-    BOOST_CHECK_EQUAL(found[3].command, "view::show::grid");
+    BOOST_CHECK_EQUAL(found[3].command.str(), "view::show::grid");
     BOOST_CHECK_EQUAL(found[3].path, "View > Grid");
 }
 
@@ -121,8 +134,8 @@ BOOST_AUTO_TEST_CASE(matches_are_ranked) {
  * A row is the path, and the shortcut after a gap when there is one.
  **/
 BOOST_AUTO_TEST_CASE(a_row_shows_the_shortcut) {
-    BOOST_CHECK_EQUAL(CommandSearch::row({ .command = "edit::undo", .path = "Edit > Undo", .shortcut = {} }), "Edit > Undo");
-    const std::string row = CommandSearch::row({ .command = "edit::undo", .path = "Edit > Undo", .shortcut = "Ctrl+Z" });
+    BOOST_CHECK_EQUAL(CommandSearch::row({ .command = v3d::event::Event("edit::undo"), .path = "Edit > Undo", .shortcut = {} }), "Edit > Undo");
+    const std::string row = CommandSearch::row({ .command = v3d::event::Event("edit::undo"), .path = "Edit > Undo", .shortcut = "Ctrl+Z" });
     BOOST_CHECK(row.starts_with("Edit > Undo "));
     BOOST_CHECK(row.ends_with(" Ctrl+Z"));
 }
@@ -140,14 +153,14 @@ BOOST_FIXTURE_TEST_CASE(typing_lists_what_matches, Searching) {
     BOOST_CHECK(field()->text().empty());
     BOOST_CHECK_EQUAL(list()->items().size(), 4U);
     BOOST_CHECK_EQUAL(list()->selected(), 0);
-    BOOST_CHECK(search.chosen() == std::optional<std::string>("create::poly::cube"));
+    BOOST_CHECK(chosen(search) == "create::poly::cube");
 
     field()->text("gro");
     search.sync();
     BOOST_CHECK_EQUAL(search.query(), "gro");
     BOOST_REQUIRE_EQUAL(list()->items().size(), 1U);
     BOOST_CHECK_EQUAL(list()->items()[0], "Create > Group");
-    BOOST_CHECK(search.chosen() == std::optional<std::string>("create::group"));
+    BOOST_CHECK(chosen(search) == "create::group");
 
     field()->text("nothing like it");
     search.sync();
@@ -166,17 +179,45 @@ BOOST_FIXTURE_TEST_CASE(typing_lists_what_matches, Searching) {
 BOOST_FIXTURE_TEST_CASE(the_choice_moves_and_wraps, Searching) {
     search.open(CommandSearch::catalogue({ bar }));
     search.step(1);
-    BOOST_CHECK(search.chosen() == std::optional<std::string>("create::poly::cone"));
+    BOOST_CHECK(chosen(search) == "create::poly::cone");
     BOOST_CHECK_EQUAL(list()->selected(), 1);
     search.step(-2);
-    BOOST_CHECK(search.chosen() == std::optional<std::string>("view::show::grid"));
+    BOOST_CHECK(chosen(search) == "view::show::grid");
     search.step(1);
-    BOOST_CHECK(search.chosen() == std::optional<std::string>("create::poly::cube"));
+    BOOST_CHECK(chosen(search) == "create::poly::cube");
 
     list()->selected(2);
-    BOOST_CHECK(search.chosen() == std::optional<std::string>("create::group"));
+    BOOST_CHECK(chosen(search) == "create::group");
     search.step(1);
-    BOOST_CHECK(search.chosen() == std::optional<std::string>("view::show::grid"));
+    BOOST_CHECK(chosen(search) == "view::show::grid");
+}
+
+/**
+ * Items that send one command with different data are each listed, and each runs with its own
+ * data. The view menu's scene cameras are such items.
+ **/
+BOOST_FIXTURE_TEST_CASE(each_item_keeps_its_data, Searching) {
+    const boost::shared_ptr<v3d::ui::component::menu::Menu> view = bar->menu(1);
+    BOOST_REQUIRE(view);
+    for (const char* camera : { "7", "9" }) {
+        const boost::shared_ptr<v3d::ui::component::menu::Item> item =
+            boost::make_shared<v3d::ui::component::menu::Item>(v3d::ui::component::menu::ItemType::Radio, std::string("Camera ") + camera);
+        item->menu(view);
+        v3d::event::Event event("camera::scene", view->item(0)->event().context());
+        event.data(std::string(camera));
+        item->event(event);
+        view->addItem(item);
+    }
+    search.open(CommandSearch::catalogue({ bar }));
+    search.query("camera");
+    BOOST_REQUIRE_EQUAL(search.matches().size(), 2U);
+    for (const char* camera : { "7", "9" }) {
+        const v3d::event::Event sent = search.chosen().value_or(v3d::event::Event(std::string()));
+        BOOST_CHECK_EQUAL(sent.str(), "view::camera::scene");
+        BOOST_REQUIRE(sent.data());
+        BOOST_CHECK(sent.data().value() == v3d::event::EventData(std::string(camera)));
+        search.step(1);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

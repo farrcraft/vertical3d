@@ -1,23 +1,26 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Controller.h"
 
 #include <api/engine/Engine.h>
 #include <api/engine/Statistics.h>
+#include <api/event/Commands.h>
 #include <api/event/kind/MouseMotion.h>
 #include <api/input/MouseState.h>
 #include <api/render/realtime/vulkan/frame/Timings.h>
+#include <api/type/Failure.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/shell/GameMenu.h>
 #include <api/ui/shell/StatisticsOverlay.h>
 #include <api/window/Window.h>
 #include <demos/voxel/src/engine/Nanoseconds.h>
-#include <demos/voxel/src/game/GameState.h>
 #include <demos/voxel/src/game/Player.h>
 
+#include <expected>
+#include <random>
 #include <string>
 #include <utility>
 
@@ -50,33 +53,38 @@ Controller::Controller(const std::string& appPath) :
     commands().addPress("voxel::debug", [this]() {
         debug_ = !debug_;
         renderer_->debug(debug_);
-    });
+    }, v3d::event::Commands::Paused::Runs);
 }
 
 
-bool Controller::start() {
+std::expected<void, v3d::type::Failure> Controller::start() {
     window()->caption("Voxel");
 
     // mouselook reads how far the mouse moved. Relative mode reports motion even with the
     // pointer at the window's edge
     window()->relativeMouse(true);
 
-    const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { suspend(suspended); };
-    if (!shell_.start(pause)) {
-        return false;
+    const v3d::ui::shell::GameMenu::Suspend pointer = [this](bool suspended) { suspend(suspended); };
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(pointer); !started) {
+        return started;
     }
 
     motion_ = dispatcher()->sink<v3d::event::kind::MouseMotion>().connect<&Controller::handleMotion>(*this);
 
-    scene_ = boost::make_shared<Scene>();
+    // each world draws its block types from a seed of its own
+    std::random_device entropy;
+    scene_ = boost::make_shared<Scene>(entropy());
 
     const boost::shared_ptr<v3d::window::Window> win = window();
-    renderer_ = boost::make_shared<Renderer>(scene_, win, logger(), &shell_);
+    renderer_ = boost::make_shared<Renderer>(scene_, logger(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(win); !started) {
+        return started;
+    }
 
     // give the camera's projection the window's aspect
     renderer_->resize(glm::ivec2(window()->width(), window()->height()));
 
-    return true;
+    return {};
 }
 
 /**
@@ -98,27 +106,24 @@ bool Controller::simulate(float step) {
     if (!v3d::engine::Engine::simulate(step)) {
         return false;
     }
-    if (!scene_->state()->paused()) {
-        // movement follows the keys held now rather than counting presses, so a key let go
-        // while the menu was up is not still moving the player when the menu closes
-        for (const auto& [command, direction] : MOVES) {
-            scene_->player()->move(direction, held(command));
-        }
-        scene_->tick(step);
+    // movement follows the keys held now rather than counting presses, so a key let go while
+    // the menu was up is not still moving the player when the menu closes
+    for (const auto& [command, direction] : MOVES) {
+        scene_->player()->move(direction, held(command));
     }
+    scene_->tick(step);
     return true;
 }
 
 /**
  **/
-bool Controller::render() {
+std::expected<void, v3d::type::Failure> Controller::render() {
     v3d::ui::shell::StatisticsOverlay::Sample sample = shell_.sample();
     // the device's own times, for the passes it drew a few frames ago
     for (const v3d::render::realtime::vulkan::frame::Timings::Timing& pass : renderer_->timings()) {
         sample.spans.push_back({ "gpu " + pass.name, nanoseconds(pass.milliseconds) });
     }
-    renderer_->draw(sample, tools());
-    return true;
+    return renderer_->draw(sample, tools());
 }
 
 /**
@@ -144,7 +149,7 @@ v3d::ui::Immediate::Input Controller::tools() const {
 /**
  **/
 bool Controller::release() {
-    // the screen draws through the renderer, so it goes first
+    // the shell waits for the device, and the screen draws through the renderer, so it goes first
     shell_.release();
     if (renderer_) {
         // the device has to be idle before the window it presents to is destroyed
@@ -156,7 +161,6 @@ bool Controller::release() {
 /**
  **/
 void Controller::suspend(bool suspended) {
-    scene_->state()->pause(suspended);
     // the menu needs a pointer, and leaving relative mode shows one
     window()->relativeMouse(!suspended);
 }
@@ -165,8 +169,8 @@ void Controller::handleMotion(const v3d::event::kind::MouseMotion& event) {
     if (!window()->focused()) {
         return;
     }
-    // the mouse does not turn the player while the menu is open
-    if (shell_.menu()->visible()) {
+    // motion is read here rather than through a command, so the pause is checked here
+    if (paused()) {
         return;
     }
     const glm::vec2 moved = event.motion();

@@ -1,16 +1,24 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
+#include <api/engine/Settings.h>
+#include <api/type/Failure.h>
+#include <api/ui/shell/FileChooser.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/control/Workspaces.h>
+#include <vertical3d/src/document/Document.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/json.hpp>
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
@@ -21,7 +29,20 @@ namespace v3d::editor::app {
  **/
 class WorkspaceSwitcher final {
  public:
-    explicit WorkspaceSwitcher(Context* context);
+    /**
+     * What the switcher reads and changes. The document and the chooser are read when a command
+     * runs, so they may be made after the commands are registered.
+     **/
+    struct Parts final {
+        const Reporter& reporter;
+        // the layout of the editor's own window, which start() makes, and the windows it opened
+        Places& places;
+        // the project, whose own arrangement is kept
+        const boost::shared_ptr<document::Document>& document;
+        const boost::shared_ptr<v3d::ui::shell::FileChooser>& chooser;
+    };
+
+    explicit WorkspaceSwitcher(const Parts& parts);
 
     /**
      * Register the commands that show, keep, reset, export and import the workspaces. Each one
@@ -35,9 +56,12 @@ class WorkspaceSwitcher final {
      * first.
      *
      * @param shipped the workspace document the editor ships with, or nothing when it has none
-     * @return whether a workspace could be shown
+     * @param settings the player's settings, which keep the workspaces. Without them the
+     *        workspaces last only until the editor quits
+     * @return nothing, or why no workspace could be shown
      **/
-    bool start(const boost::json::object* shipped);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const boost::json::object* shipped,
+        const boost::shared_ptr<v3d::engine::Settings>& settings = nullptr);
 
     /**
      * Show a workspace: the current project's own arrangement of it, or the workspace as it is
@@ -62,6 +86,11 @@ class WorkspaceSwitcher final {
      * @return the name of the workspace shown
      **/
     const std::string& shown() const noexcept;
+
+    /**
+     * @return the workspaces kept, which start() reads
+     **/
+    const boost::shared_ptr<control::Workspaces>& workspaces() const noexcept;
 
  private:
     /**
@@ -95,7 +124,14 @@ class WorkspaceSwitcher final {
      **/
     void importChosen();
 
-    Context* context_;
+    /**
+     * @return the current project's directory, as its record in the settings is keyed
+     **/
+    std::string projectKey() const;
+
+    Parts parts_;
+    boost::shared_ptr<v3d::engine::Settings> settings_;
+    boost::shared_ptr<control::Workspaces> workspaces_;
     std::string shown_;
 };
 

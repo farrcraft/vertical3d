@@ -74,8 +74,9 @@ with.
   destructor calls `Ring::drain()`, which waits for the device and runs every pending
   retirement. A retired object may hold the ring itself, as a mesh does through its uploader, so
   the ring cannot be left to run them in its own destructor.
-- `WindowContext` declares the `Presenter` last, so it is destroyed first. Nothing else may go while
-  a frame it submitted is in flight.
+- `WindowContext` waits for the device in its destructor, and declares the `Presenter` before the
+  windows it presents to. The presenter is then the last to hold each window's chain, and its
+  destructor waits for the device again before the chains' semaphores go.
 - `Device` resets its `memory::Allocator` explicitly in its destructor body, before
   `vkDestroyDevice`. A suballocator frees its blocks against the device, which must still exist.
 
@@ -102,9 +103,9 @@ Background: [ADR-0003](../../adr/rendering/0003-rendering-one-engine-for-2d-and-
   except in a lit pipeline, which reads it from the scene's object buffer by instance index.
 - **Never write a barrier inline.** Use or add a function in `memory/Barriers.h`.
 - **Never destroy a GPU object a frame may still use.** Retire it through `Ring::retire()`. This
-  covers materials, textures, sets, descriptor pools, outgrown stream and readback buffers,
-  target images and the window's depth buffer. Only `Swapchain::recreate()` waits for the device
-  instead.
+  covers pipelines, materials, textures, sets, descriptor pools, outgrown stream and readback
+  buffers, target images and the window's depth buffer. Only `Swapchain::recreate()` waits for
+  the device instead.
 - **Never share one stream buffer between two submissions.** The second submission's writes land
   while the device may still be reading the first's.
 - **Write per-frame data after `Ring::waitFrame()`** and before the ring begins the frame.

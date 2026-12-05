@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Device.h"
 
@@ -302,7 +302,7 @@ void Device::selectPhysical() {
     VkResult result = vkEnumeratePhysicalDevices(instance_->handle(), &count, nullptr);
     check(result, "Unable to count the physical vulkan devices", VK_INCOMPLETE);
     if (count == 0) {
-        throw std::runtime_error("No physical vulkan devices are available");
+        throw Refused("No physical vulkan devices are available");
     }
 
     std::vector<VkPhysicalDevice> devices(count);
@@ -358,7 +358,7 @@ void Device::selectPhysical() {
         msg << "No physical vulkan device supports " << VK_API_VERSION_MAJOR(requiredApiVersion) << "." << VK_API_VERSION_MINOR(requiredApiVersion)
             << " with dynamic rendering and synchronization2, and can render"
             << (presenting() ? " to and present to the window" : "");
-        throw std::runtime_error(msg.str());
+        throw Refused(msg.str());
     }
 
     timestampPeriod_ = selectedProperties.limits.timestampPeriod;

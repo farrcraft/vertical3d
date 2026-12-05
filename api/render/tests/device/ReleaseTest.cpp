@@ -1,11 +1,12 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/Mesh.h>
 #include <api/render/realtime/canvas/Canvas.h>
@@ -13,14 +14,20 @@
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/vulkan/frame/DepthBuffer.h>
+#include <api/render/realtime/vulkan/frame/FrameUniforms.h>
+#include <api/render/realtime/vulkan/frame/Growing.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/frame/StreamRing.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/renderer/FullScreen.h>
+#include <api/render/realtime/renderer/World.h>
+#include <api/render/realtime/vulkan/memory/Buffer.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <span>
 #include <string>
 #include <vector>
@@ -45,6 +52,10 @@ const VkFormat colourFormat = VK_FORMAT_R8G8B8A8_UNORM;
 const uint32_t width = 16;
 const uint32_t height = 16;
 
+const uint32_t copyFragment[] =
+#include "shaders/copy.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
 /**
  * A texture that is one flat colour, so that wherever and however it is sampled what reaches
  * the target is that colour exactly, on any conformant driver.
@@ -54,7 +65,7 @@ TextureHandle flat(v3d::test::Headless* headless, unsigned char red, unsigned ch
     for (int texel = 0; texel < 4 * 4; texel++) {
         pixels.insert(pixels.end(), {red, green, blue, 0xFF});
     }
-    return headless->context->textures()->texture(pixels.data(), 4, 4, 4);
+    return headless->context->textures()->texture(pixels.data(), 4, 4, 4).value();
 }
 
 /**
@@ -183,8 +194,8 @@ BOOST_AUTO_TEST_CASE(a_sprite_whose_texture_is_released_after_it_is_queued_draws
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/release_sprite_after_queueing.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/release_sprite_after_queueing.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/release_sprite_after_queueing.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     const unsigned char* pixels = picture->data();
     for (uint32_t texel = 0; texel < width * height; texel++) {
@@ -235,6 +246,63 @@ BOOST_AUTO_TEST_CASE(a_released_handle_is_held_until_its_frame_finishes) {
 }
 
 /**
+ * A pipeline released goes on resolving until the frame queued at its release is submitted, as
+ * a material does, and is destroyed once that frame has finished. A full-screen pass releases
+ * the pipeline it built when it goes, so a second release finds nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_released_pipeline_is_held_until_its_frame_finishes) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::render::realtime::resource::Resources> resources = headless.context->resources();
+    idle(&headless);
+    const std::size_t before = resources->pipelineCount();
+
+    v3d::render::realtime::resource::PipelineHandle pipeline;
+    {
+        const v3d::render::realtime::renderer::FullScreen copying(headless.context->services(), {.name = "copy",
+            .fragment = std::vector<uint32_t>(std::begin(copyFragment), std::end(copyFragment)), .colour = colourFormat});
+        pipeline = copying.pipeline();
+        BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 1);
+    }
+    BOOST_CHECK(!resources->release(pipeline));
+
+    VkCommandBuffer commands = headless.context->ring()->begin();
+    BOOST_CHECK(resources->pipeline(pipeline) != nullptr);
+    headless.submit(commands);
+    BOOST_CHECK(resources->pipeline(pipeline) == nullptr);
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 1);
+
+    for (uint32_t turn = 0; turn < headless.context->ring()->framesInFlight(); turn++) {
+        idle(&headless);
+    }
+    headless.context->ring()->waitIdle();
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * A renderer releases every variant of its pipelines when it goes, so building and dropping
+ * one leaves Resources holding what it held before.
+ **/
+BOOST_AUTO_TEST_CASE(a_renderer_releases_the_pipelines_it_built) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::render::realtime::resource::Resources> resources = headless.context->resources();
+    idle(&headless);
+    const std::size_t before = resources->pipelineCount();
+
+    boost::shared_ptr<v3d::render::realtime::renderer::World> world = boost::make_shared<v3d::render::realtime::renderer::World>(
+        headless.context->services(), v3d::render::realtime::renderer::World::Spec{.colour = colourFormat, .depth = headless.context->depthFormat()});
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 4);
+    world.reset();
+
+    for (uint32_t turn = 0; turn <= headless.context->ring()->framesInFlight(); turn++) {
+        idle(&headless);
+    }
+    headless.context->ring()->waitIdle();
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
  * A texture registered once a released one's frames have finished reuses the released slot, and
  * draws as itself rather than as the texture that was in the slot before. A material looked up
  * by slot alone would hand back the old descriptor set, naming an image that has been destroyed.
@@ -261,8 +329,8 @@ BOOST_AUTO_TEST_CASE(a_reused_slot_draws_its_new_texture) {
     BOOST_CHECK(headless.silent());
 
     BOOST_REQUIRE(capture.write("data_out/release_reused_slot.png"));
-    v3d::image::reader::Png png(headless.logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/release_reused_slot.png");
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read("data_out/release_reused_slot.png").value_or(nullptr);
     BOOST_REQUIRE(picture);
     const unsigned char* pixels = picture->data();
     for (uint32_t texel = 0; texel < width * height; texel++) {
@@ -419,6 +487,33 @@ BOOST_AUTO_TEST_CASE(a_stream_holds_what_one_frame_asked_for) {
 }
 
 /**
+ * A grown buffer starts with what the frame already wrote into the old one, as far as it was
+ * asked to keep, and the old one is retired rather than destroyed. A buffer that already holds
+ * enough is left alone.
+ **/
+BOOST_AUTO_TEST_CASE(a_grown_buffer_keeps_what_was_written) {
+    const v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::render::realtime::vulkan::frame::Ring> ring = headless.context->ring();
+    v3d::render::realtime::vulkan::frame::Growing growing(headless.device, ring,
+        {.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, .bytes = 16});
+    const std::vector<uint32_t> written{1, 2, 3, 4};
+    growing.buffer()->write(written.data(), 16);
+    const boost::shared_ptr<v3d::render::realtime::vulkan::memory::Buffer> first = growing.buffer();
+    const std::size_t retiring = ring->retiring();
+
+    BOOST_CHECK(!growing.reserve({.bytes = 16}));
+    BOOST_CHECK(growing.reserve({.bytes = 40, .kept = 16}));
+    BOOST_CHECK(growing.buffer() != first);
+    BOOST_CHECK_EQUAL(growing.buffer()->size(), 64U);
+    BOOST_CHECK_EQUAL(ring->retiring(), retiring + 1);
+
+    std::vector<uint32_t> kept(4, 0);
+    growing.buffer()->read(kept.data(), 16);
+    BOOST_CHECK(kept == written);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
  * Registering a target's image again gives back the handle it already has, so registering it
  * every frame does not grow the registry. Once that handle is released, registering it again
  * gives a new one.
@@ -506,6 +601,27 @@ BOOST_AUTO_TEST_CASE(a_claim_on_the_next_slot_starts_from_its_front) {
     BOOST_CHECK(next.vertices != nullptr);
     BOOST_CHECK_EQUAL(stream.held(), 2U);
     headless.context->ring()->waitIdle();
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * Each pass of a frame writes its camera into a slot of its own. A test or a tool records frames
+ * without a window. Each of those frames starts again from its first slot, as a window's frame
+ * does, so the slots held do not grow with the number of frames recorded.
+ **/
+BOOST_AUTO_TEST_CASE(camera_slots_do_not_grow_with_frames_recorded) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::render::realtime::vulkan::frame::FrameUniforms> uniforms = headless.context->frameUniforms();
+    const v3d::render::realtime::vulkan::frame::FrameUniforms::Camera camera;
+
+    for (int frame = 0; frame < 12; ++frame) {
+        VkCommandBuffer commands = headless.context->ring()->begin();
+        BOOST_REQUIRE(uniforms->write(camera) != VK_NULL_HANDLE);
+        BOOST_REQUIRE(uniforms->write(camera) != VK_NULL_HANDLE);
+        headless.submit(commands);
+    }
+    headless.context->ring()->waitIdle();
+    BOOST_CHECK_EQUAL(uniforms->held(), 2U * headless.context->ring()->framesInFlight());
     BOOST_CHECK(headless.silent());
 }
 

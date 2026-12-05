@@ -1,44 +1,256 @@
+# The suite runs as parts, grouped by what they cover, since in Debug it takes most of an hour as
+# one test. A part that renders scenes through the integrator is labelled renders; the others
+# check one piece of moya at a time. A new case's name starts with its file's prefix, which
+# puts it in that file's part.
+v3d_test_parts(moya
+	PART scattering CASES moya_bsdf_* moya_conductor_* moya_dielectric_* moya_fuzz_* moya_hair_* moya_layering_* moya_thin_* moya_geometric_*
+	PART lights RENDERS CASES moya_lights_*
+	PART paths RENDERS CASES moya_paths_*
+	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
+		moya_deep_* moya_denoise_* moya_denoiser_* moya_denoisefeatures_* moya_firsthit_* moya_compositing_*
+	PART volumes RENDERS CASES moya_volume_* moya_media_* moya_subsurface_*
+	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_session* moya_kept_* moya_assembler_*
+		moya_events_*
+	PART geometry CASES moya_builder_* moya_traversal_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
+		moya_subdivision_* moya_displacement_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
+	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_*
+	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
+		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_checkpoint_*
+	PART tools RENDERS CASES moya_bench_* moya_command_*)
+
 # Moya is an offline renderer and links nothing from the realtime stack. Its suite needs
 # neither a window nor a device.
 v3d_add_test(moya
 	"TestMain.cxx"
-	"FootprintTest.cxx"
-	"BucketsTest.cxx"
-	"GridShaderTest.cxx"
-	"MicroPolygonGridTest.cxx"
-	"PolygonClipTest.cxx"
-	"PolygonTest.cxx"
-	"ProjectedSpaceTest.cxx"
-	"RayHiderTest.cxx"
-	"Reference.cxx"
-	"ReyesReferenceTest.cxx"
-	"SurfaceReferenceTest.cxx"
-	"TracedReferenceTest.cxx"
-	"RenderContextTest.cxx"
-	"RIBCameraTest.cxx"
-	"RIBGeometryTest.cxx"
-	"RIBCurvesTest.cxx"
-	"RIBHandlerTest.cxx"
-	"RIBOutputTest.cxx"
-	"RIBStateTest.cxx"
-	"RenderManTest.cxx"
-	"RendererTest.cxx"
-	"ReyesPrimitiveTest.cxx"
-	"SamplesTest.cxx"
-	"VertexTest.cxx")
+	"FoundationTest.cxx"
+	"AssemblerTest.cxx"
+	"Benched.h" "Benched.cxx"
+	"BenchTest.cxx"
+	"BsdfTest.cxx"
+	"BuilderTest.cxx"
+	"ColourTest.cxx"
+	"ConeTest.cxx"
+	"CheckpointTest.cxx"
+	"CommandLineTest.cxx"
+	"CompositingReferenceTest.cxx"
+	"CompareTest.cxx"
+	"CryptomatteTest.cxx"
+	"CudaLayoutsTest.cxx"
+	"ConductorTest.cxx"
+	"DielectricTest.cxx"
+	"DisplacementTest.cxx"
+	"FuzzTest.cxx"
+	"GeometricNodesTest.cxx"
+	"GridTest.cxx"
+	"HairTest.cxx"
+	"KeptTest.cxx"
+	"LayeringTest.cxx"
+	"ThinFilmTest.cxx"
+	"CurvesTest.cxx"
+	"DeepTest.cxx"
+	"DenoiseTest.cxx"
+	"DenoiserTest.cxx"
+	"DeviceTest.cxx"
+	"ExrTest.cxx"
+	"FilmCombineTest.cxx"
+	"DenoiseFeaturesTest.cxx"
+	"EventsTest.cxx"
+	"FirstHitTest.cxx"
+	"FilmTest.cxx"
+	"HitTest.cxx"
+	"HitViewTest.cxx"
+	"InstancesTest.cxx"
+	"LightSamplingTest.cxx"
+	"LightPathsTest.cxx"
+	"LightsKeptTest.cxx"
+	"LightsTest.cxx"
+	"LpeTest.cxx"
+	"MaterialCompileTest.cxx"
+	"MaterialLibraryTest.cxx"
+	"MediaTest.cxx"
+	"MotionTest.cxx"
+	"NormalMapTest.cxx"
+	"OpacityTest.cxx"
+	"OutputsTest.cxx"
+	"PathsReferenceTest.cxx"
+	"PathsTest.cxx"
+	"ProgramTest.cxx"
+	"TriangulateTest.cxx"
+	"TraversalTest.cxx"
+	"RgbTest.cxx"
+	"SceneClientTest.cxx"
+	"SessionTest.cxx"
+	"Denoising.h" "Denoising.cxx"
+	"References.h" "References.cxx"
+	"Sessions.h" "Sessions.cxx"
+	"SceneBuildersTest.cxx"
+	"SceneDescriptionTest.cxx"
+	"SceneGeometryTest.cxx"
+	"SceneHitsTest.cxx"
+	"SceneKindsTest.cxx"
+	"SceneMaterialsTest.cxx"
+	"SceneShadingTest.cxx"
+	"SceneTest.cxx"
+	"SceneWorldTest.cxx"
+	"ShapesTest.cxx"
+	"SpectrumTest.cxx"
+	"SubdivisionTest.cxx"
+	"SubsurfaceTest.cxx"
+	"SurfaceShadersTest.cxx"
+	"SurfacesTest.cxx"
+	"TextureCacheTest.cxx"
+	"TextureLookupTest.cxx"
+	"TextureMakerTest.cxx"
+	"VolumeTest.cxx"
+	"VolumeLightsTest.cxx"
+	"VolumeOutputsTest.cxx"
+	"VolumeShaderTest.cxx"
+	"ZSobolTest.cxx")
 
 # The suite names the libraries it includes. It compares pictures through api/image and writes
-# what it rendered through api/asset, reads RIB through api/render/offline, and builds loggers
-# and reads what they wrote through api/log and the spdlog it carries. glm and Boost::filesystem
-# come through the api libraries, as a package does.
-target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_asset v3dlib_image v3dlib_log v3dlib_render_offline
-	v3dlib_type)
+# what it rendered through api/asset, reads RIB through api/rib, and builds loggers
+# and reads what they wrote through api/log and the spdlog it carries. It reads the CPU's node
+# layout and instruction sets through v3dlib_moya_cpu, and the GPU layer's device, which the HIP
+# device derives from, through v3dlib_moya_gpu. glm and Boost::filesystem
+# come through the api libraries, as a package does. It launches kernel code on the CPU device,
+# and its main waits for TBB's threads, which libmoya links PRIVATE. It reads back the EXR files
+# libmoya writes through OpenEXR and Imath, and checks colour conversions against OpenColorIO's own,
+# which libmoya links PRIVATE too. It flattens MaterialX documents through MaterialX itself, to
+# check the materials libmoya flattens against MaterialX's own. It denoises through OIDN, which
+# libmoya links PRIVATE. It writes and reads grids through OpenVDB, which libmoya links PRIVATE
+# too, and converts them with NanoVDB's tools, which build from OpenVDB's grids only when told to.
+target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
+	Imath::Imath MaterialXCore MaterialXFormat OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenImageDenoise OpenVDB::openvdb TBB::tbb)
+target_compile_definitions(v3dtest_moya PRIVATE NANOVDB_USE_OPENVDB)
+
+# The command line cases run the moya executable itself, and the benchmark's case runs
+# moya_bench, each by its path in the build tree, so both are built before the suite.
+add_dependencies(v3dtest_moya moya moya_bench)
+target_compile_definitions(v3dtest_moya PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>" V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
 
 # The reference image is resolved against the working directory. v3d_add_test sets that to the
 # directory of the executable, so the fixtures are copied beside it.
-add_custom_command(TARGET v3dtest_moya POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_directory
-		"${CMAKE_CURRENT_SOURCE_DIR}/data"
-		"$<TARGET_FILE_DIR:v3dtest_moya>/data"
-	COMMENT "Copying moya test fixtures"
-	VERBATIM)
+v3d_copy_directory(v3dtest_moya fixtures "${CMAKE_CURRENT_SOURCE_DIR}/data" "data")
+
+# The suite traces through the CPU device, which loads its libraries from beside the executable.
+v3d_moya_cpu_libraries(v3dtest_moya)
+
+# The suite reads MaterialX's standard libraries from beside the executable, as moya does.
+v3d_moya_materialx_libraries(v3dtest_moya)
+
+# Cases that run kernel code on an AMD GPU through the HIP device, built when the HIP back end is
+# on. Where no HIP device opens, because ROCm's runtime does not load or finds no GPU, the binary
+# exits with 77, which ctest reports as skipped. The kernels its cases launch are compiled by ROCm's
+# clang for every GPU target, and the device loads the first code object the GPU runs.
+if(V3D_MOYA_HIP)
+	v3d_add_test(moya_hip
+		"hip/TestMain.cxx"
+		"hip/BenchTest.cxx"
+		"GpuBench.h" "GpuBench.cxx"
+		"hip/ChoosingTest.cxx"
+		"hip/Filtered.h"
+		"hip/Hip.h" "hip/Hip.cxx"
+		"GpuCases.h" "GpuCases.cxx"
+		"GpuChoosing.h" "GpuChoosing.cxx"
+		"GpuLookups.h" "GpuLookups.cxx"
+		"GpuPaths.h" "GpuPaths.cxx"
+		"GpuRecords.h" "GpuRecords.cxx"
+		"GpuTracing.h" "GpuTracing.cxx"
+		"Launches.h"
+		"Lookups.h"
+		"Tracing.h"
+		"Values.h"
+		"Benched.h" "Benched.cxx"
+		"Denoising.h" "Denoising.cxx"
+		"Sessions.h" "Sessions.cxx"
+		"hip/DenoiserTest.cxx"
+		"hip/DeviceTest.cxx"
+		"hip/PathsTest.cxx"
+		"hip/RecordsTest.cxx"
+		"hip/SessionTest.cxx"
+		"References.h" "References.cxx"
+		"hip/TexturesTest.cxx"
+		"hip/TracingTest.cxx"
+		"hip/ValuesTest.cxx")
+	v3d_moya_hip_kernels(moya_hip_values "${CMAKE_CURRENT_SOURCE_DIR}/hip/ValuesKernel.cxx" values)
+	v3d_moya_hip_kernels(moya_hip_launches "${CMAKE_CURRENT_SOURCE_DIR}/hip/LaunchesKernel.cxx" launches)
+	v3d_moya_hip_kernels(moya_hip_filtered "${CMAKE_CURRENT_SOURCE_DIR}/hip/FilteredKernel.cxx" filtered HIPRT)
+	v3d_moya_hip_kernels(moya_hip_lookups "${CMAKE_CURRENT_SOURCE_DIR}/hip/LookupsKernel.cxx" lookups)
+	add_custom_target(v3dtest_moya_hip_kernels DEPENDS ${values} ${launches} ${filtered} ${lookups})
+	# the filter cases' kernel links HIP RT's device code, which the HIP device's kernels build
+	add_dependencies(v3dtest_moya_hip_kernels moya_hip_kernels)
+	add_dependencies(v3dtest_moya_hip v3dtest_moya_hip_kernels)
+	string(REPLACE ";" "|" values "${values}")
+	string(REPLACE ";" "|" launches "${launches}")
+	string(REPLACE ";" "|" filtered "${filtered}")
+	string(REPLACE ";" "|" lookups "${lookups}")
+	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_HIP_VALUES="${values}" V3D_MOYA_HIP_LAUNCHES="${launches}" V3D_MOYA_HIP_FILTERED="${filtered}"
+		V3D_MOYA_HIP_LOOKUPS="${lookups}")
+	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
+		Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
+	v3d_moya_hip_libraries(v3dtest_moya_hip)
+	# the cases that choose the device run moya.exe, which loads the HIP library beside itself, and
+	# the benchmark's cases run moya_bench, which times the GPU after the CPU
+	add_dependencies(v3dtest_moya_hip moya moya_bench)
+	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>" V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
+	# the cases that compare the GPU's traversal with the CPU's trace on the CPU too
+	v3d_moya_cpu_libraries(v3dtest_moya_hip)
+	set_tests_properties(moya_hip PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
+# Cases that run kernel code on an NVIDIA GPU through the CUDA device, built when the CUDA back end
+# is on. Where no CUDA device opens, because CUDA's driver or OptiX does not load or finds no GPU,
+# the binary exits with 77, which ctest reports as skipped. nvcc compiles each source of the
+# programs its cases launch to a module of OptiX-IR, so the build fails on kernel code nvcc cannot
+# compile for the device.
+if(V3D_MOYA_CUDA)
+	v3d_add_test(moya_cuda
+		"cuda/TestMain.cxx"
+		"cuda/BenchTest.cxx"
+		"cuda/ChoosingTest.cxx"
+		"cuda/Cuda.h" "cuda/Cuda.cxx"
+		"cuda/Filtered.h"
+		"Benched.h" "Benched.cxx"
+		"Denoising.h" "Denoising.cxx"
+		"cuda/DenoiserTest.cxx"
+		"GpuBench.h" "GpuBench.cxx"
+		"GpuCases.h" "GpuCases.cxx"
+		"GpuChoosing.h" "GpuChoosing.cxx"
+		"GpuLookups.h" "GpuLookups.cxx"
+		"GpuPaths.h" "GpuPaths.cxx"
+		"GpuRecords.h" "GpuRecords.cxx"
+		"GpuTracing.h" "GpuTracing.cxx"
+		"Launches.h"
+		"Lookups.h"
+		"Tracing.h"
+		"Values.h"
+		"Sessions.h" "Sessions.cxx"
+		"cuda/DeviceTest.cxx"
+		"cuda/PathsTest.cxx"
+		"cuda/RecordsTest.cxx"
+		"cuda/SessionTest.cxx"
+		"References.h" "References.cxx"
+		"cuda/TexturesTest.cxx"
+		"cuda/TracingTest.cxx"
+		"cuda/ValuesTest.cxx")
+	v3d_moya_cuda_programs(moya_cuda_values "${CMAKE_CURRENT_SOURCE_DIR}/cuda/ValuesKernel.cxx" values)
+	v3d_moya_cuda_programs(moya_cuda_launches "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LaunchesKernel.cxx" launches)
+	v3d_moya_cuda_programs(moya_cuda_filtered "${CMAKE_CURRENT_SOURCE_DIR}/cuda/FilteredKernel.cxx" filtered)
+	v3d_moya_cuda_programs(moya_cuda_lookups "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LookupsKernel.cxx" lookups)
+	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches} ${filtered} ${lookups})
+	add_dependencies(v3dtest_moya_cuda v3dtest_moya_cuda_programs)
+	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_CUDA_VALUES="${values}" V3D_MOYA_CUDA_LAUNCHES="${launches}"
+		V3D_MOYA_CUDA_FILTERED="${filtered}" V3D_MOYA_CUDA_LOOKUPS="${lookups}")
+	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger.
+	# The pass cases read the reference scenes' RIB, and their committed renders through OpenEXR
+	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_rib
+		v3dlib_type Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
+	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
+	# the cases that choose the device run moya.exe, which loads the CUDA library beside itself, and
+	# the benchmark's cases run moya_bench, which times the GPU after the CPU
+	add_dependencies(v3dtest_moya_cuda moya moya_bench)
+	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>" V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
+	# host work runs on the CPU device, which loads its libraries from beside the executable
+	v3d_moya_cpu_libraries(v3dtest_moya_cuda)
+	set_tests_properties(moya_cuda PROPERTIES SKIP_RETURN_CODE 77)
+endif()

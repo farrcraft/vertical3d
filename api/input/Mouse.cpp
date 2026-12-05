@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Mouse.h"
 
@@ -53,6 +53,12 @@ bool isButtonName(std::string_view name) {
     return std::ranges::any_of(buttons, [name](unsigned int button) { return buttonEvent(button) == name; });
 }
 
+bool Mouse::holds(const SDL_Event& event) const {
+    return event.type == SDL_EVENT_MOUSE_BUTTON_UP && state_.held(buttonEvent(event.button.button));
+}
+
+/**
+ **/
 bool Mouse::handleEvent(const SDL_Event& event) {
     std::string buttonName;
     bool pressed = true;

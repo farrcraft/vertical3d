@@ -1,13 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "RenderSettingsEditor.h"
 
 #include <api/type/Checked.h>
+#include <api/type/Failure.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 
 #include <cmath>
@@ -54,12 +56,13 @@ void RenderSettingsEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, cons
         state.editing = false;
         take(state);
     }
-
-    int hider = held.hider == scene::RenderSettings::Hider::RayTrace ? 1 : 0;
-    if (ui->combo("Hider", &hider, { "Reyes", "Ray trace" })) {
-        scene::RenderSettings chosen = held;
-        chosen.hider = hider == 1 ? scene::RenderSettings::Hider::RayTrace : scene::RenderSettings::Hider::Hidden;
-        apply(chosen);
+    int device = static_cast<int>(held.device);
+    if (ui->combo("Device", &device, { "CPU", "GPU" }) && (device == 0 || device == 1)) {
+        scene::RenderSettings settings = document_->scene()->renderSettings();
+        settings.device = device == 1 ? scene::RenderSettings::Device::Gpu : scene::RenderSettings::Device::Cpu;
+        if (settings != document_->scene()->renderSettings()) {
+            apply(settings);
+        }
     }
     ui->popId();
     ui->endRegion();
@@ -75,8 +78,8 @@ void RenderSettingsEditor::take(const State& state) const {
     const std::optional<int> samples = v3d::type::toInteger(std::round(state.samples), { .minimum = 1, .maximum = most });
     if (!width || !height || !samples) {
         if (report_) {
-            report_({ .done = false, .message = "the render settings need a width and a height of 1 to " + std::to_string(largest) +
-                " and samples of 1 to " + std::to_string(most) });
+            report_(v3d::type::fail("the render settings need a width and a height of 1 to " + std::to_string(largest) +
+                " and samples of 1 to " + std::to_string(most)));
         }
         return;
     }
@@ -93,6 +96,18 @@ void RenderSettingsEditor::apply(const scene::RenderSettings& settings) const {
     if (report_) {
         report_(outcome);
     }
+}
+
+/**
+ **/
+void RenderSettingsEditor::draw(const Drawn& drawn) {
+    draw(drawn.ui, drawn.editor->id, drawn.region);
+}
+
+/**
+ **/
+void RenderSettingsEditor::forget(std::size_t editor) {
+    states_.erase(editor);
 }
 
 };  // namespace v3d::editor::control

@@ -1,14 +1,19 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Controller.h"
 
+#include <api/asset/media/Loaders.h>
 #include <api/engine/Engine.h>
+#include <api/event/Commands.h>
 #include <api/event/Event.h>
+#include <api/type/Failure.h>
 #include <api/ui/shell/GameMenu.h>
 
+#include <expected>
+#include <random>
 #include <string>
 
 #include "Tetrad.h"
@@ -26,10 +31,10 @@ Controller::Controller(const std::string& path) :
     });
 
     // a play command acts on a held key's repeats too, so a piece keeps sliding while its key
-    // is down. Play commands do nothing while the game is paused or over
+    // is down. Play commands do nothing once the game is over
     auto play = [this](const std::string& name, const v3d::event::Commands::Handler& action) {
         commands().add(name, [this, action](const v3d::event::Event& event) {
-            if (!scene_->paused() && !scene_->board()->over()) {
+            if (!scene_->board()->over()) {
                 action(event);
             }
         });
@@ -42,28 +47,33 @@ Controller::Controller(const std::string& path) :
         scene_->board()->dropTetrad(event.repeat());
     });
 
-    // what the menu's items send
+    // what the menu's items send, which run while the menu has the game paused
     commands().addPress("ui::newGame", [this]() {
         scene_->reset();
         shell_.menu()->toggle();
-    });
+    }, v3d::event::Commands::Paused::Runs);
 }
 
-bool Controller::start() {
+std::expected<void, v3d::type::Failure> Controller::start() {
     window()->caption("Tetris!");
+    v3d::asset::media::registerLoaders(*assets(), logger());
 
-    const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { scene_->pause(suspended); };
-    if (!shell_.start(pause)) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
+        return started;
     }
 
-    scene_ = boost::make_shared<TetrisScene>(logger());
-    if (!scene_->load(assets())) {
-        return false;
+    // each game draws its pieces from a seed of its own
+    std::random_device entropy;
+    scene_ = boost::make_shared<TetrisScene>(logger(), entropy());
+    if (std::expected<void, v3d::type::Failure> loaded = scene_->load(assets()); !loaded) {
+        return loaded;
     }
 
     const boost::shared_ptr<v3d::window::Window> win = window();
-    renderer_ = boost::make_shared<TetrisRenderer>(win, logger(), assets(), &shell_);
+    renderer_ = boost::make_shared<TetrisRenderer>(logger(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(win, assets()); !started) {
+        return started;
+    }
     renderer_->scene(scene_);
 
     // TetrisScene::resize() ignores the size. TetrisRenderer::layout() places the well from the
@@ -72,7 +82,7 @@ bool Controller::start() {
 
     scene_->reset();
 
-    return true;
+    return {};
 }
 
 /**
@@ -85,15 +95,14 @@ bool Controller::simulate(float step) {
     return true;
 }
 
-bool Controller::render() {
-    renderer_->draw();
-    return true;
+std::expected<void, v3d::type::Failure> Controller::render() {
+    return renderer_->draw();
 }
 
 /**
  **/
 bool Controller::release() {
-    // the screen draws through the renderer, so it goes first
+    // the shell waits for the device, and the screen draws through the renderer, so it goes first
     shell_.release();
     if (renderer_) {
         // the device has to be idle before the window it presents to is destroyed

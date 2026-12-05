@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -21,9 +21,13 @@ namespace v3d::ui::input {
 /**
  * The command a component sends when it is activated.
  *
- * input::Cursor calls this for a press, and input::Keys for a return or a space. Both use
- * this one list of which components carry a command, so a press and a key activate the
- * same components.
+ * input::Cursor calls this for a press, and input::Keys for a return or a space. A toolbar
+ * button and a menu item a strip chose, and a menu's item, are sent through it too. They all
+ * use this one list of which components carry a command, so a press and a key activate the
+ * same components and send the same event.
+ *
+ * A component that is not usable sends nothing. A menu item sends its event carrying the
+ * value it holds, if it holds one.
  *
  * A component does not own the state it shows. Activating one sends its command and marks
  * nothing, and whatever handles the command sets checked(). A list and a tab bar are the

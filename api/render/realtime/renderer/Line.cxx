@@ -1,22 +1,22 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Line.h"
 
 #include "Clip.h"
 
-#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/frame/Pass.h>
-#include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
 #include <api/render/realtime/vulkan/frame/StreamRing.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -45,12 +45,12 @@ const uint32_t fragmentShader[] =
 
 /**
  **/
-Line::Line(const DeviceContext& context, const Spec& spec) :
-    device_(context.device()),
-    cache_(context.pipelineCache()),
-    resources_(context.resources()),
-    ring_(context.ring()),
-    uniforms_(context.frameUniforms()) {
+Line::Line(const Services& services, const Spec& spec) :
+    device_(services.device),
+    cache_(services.pipelineCache),
+    resources_(services.resources),
+    ring_(services.ring),
+    uniforms_(services.frameUniforms) {
     stream_ = boost::make_shared<vulkan::frame::StreamRing>(device_, ring_, vulkan::frame::StreamRing::Sizes{.vertexBytes = initialVertexBytes, .indexBytes = 0});
     createPipelines({.colour = spec.colour, .depth = spec.depth});
 }
@@ -58,8 +58,8 @@ Line::Line(const DeviceContext& context, const Spec& spec) :
 /**
  **/
 Line::~Line() {
-    // the pipelines and their layouts belong to Resources, and the buffers go with the
-    // shared pointers holding them
+    // the pipelines are released with their variants, and the buffers go with the shared
+    // pointers holding them
 }
 
 /**
@@ -67,24 +67,25 @@ Line::~Line() {
 void Line::createPipelines(const vulkan::pipeline::Formats & formats) {
     const VkFormat colour = formats.colour;
     const VkFormat depth = formats.depth;
-    vulkan::pipeline::Builder builder(device_);
-    builder.name("line")
-        .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
-        .shader(VK_SHADER_STAGE_FRAGMENT_BIT, fragmentShader, sizeof(fragmentShader))
-        .vertexBinding({.binding = 0, .stride = sizeof(canvas::Line::Vertex)})
-        .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::Line::Vertex, position)})
-        .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = offsetof(canvas::Line::Vertex, colour)})
-        .topology(VK_PRIMITIVE_TOPOLOGY_LINE_LIST)
-        // a line has no facing to cull by
-        .cull(VK_CULL_MODE_NONE)
-        .set(uniforms_->layout())
-        .colourFormat(colour);
-
-    pipeline_ = resources_->add(builder.build(cache_));
-
-    // writes depth unless the pass says otherwise, so a near wireframe hides a far one
-    builder.name("line-depth").depth(true, true).depthWriteDynamic(true).depthFormat(depth);
-    depthPipeline_ = resources_->add(builder.build(cache_));
+    pipelines_.emplace(resources_, std::vector<bool>{false, true}, [&](bool depthed) {
+        vulkan::pipeline::Builder builder(device_);
+        builder.name(depthed ? "line-depth" : "line")
+            .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
+            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, fragmentShader, sizeof(fragmentShader))
+            .vertexBinding({.binding = 0, .stride = sizeof(canvas::Line::Vertex)})
+            .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::Line::Vertex, position)})
+            .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = offsetof(canvas::Line::Vertex, colour)})
+            .topology(VK_PRIMITIVE_TOPOLOGY_LINE_LIST)
+            // a line has no facing to cull by
+            .cull(VK_CULL_MODE_NONE)
+            .set(uniforms_->layout())
+            .colourFormat(colour);
+        if (depthed) {
+            // writes depth unless the pass says otherwise, so a near wireframe hides a far one
+            builder.depth(true, true).depthWriteDynamic(true).depthFormat(depth);
+        }
+        return builder.build(cache_);
+    });
 }
 
 /**
@@ -100,7 +101,7 @@ void Line::submit(const canvas::Line& canvas, frame::Pass* pass, uint16_t layer)
 
     // dynamic rendering matches a pipeline to the pass's attachments, so which of the two
     // is drawn with follows from whether the pass has a depth buffer
-    const resource::PipelineHandle handle = pass->depth() ? depthPipeline_ : pipeline_;
+    const resource::PipelineHandle handle = pipelines_ ? pipelines_->pick(pass->depth()) : resource::PipelineHandle();
 
     for (const canvas::Line::Batch& batch : canvas.batches()) {
         if (batch.vertices == 0) {

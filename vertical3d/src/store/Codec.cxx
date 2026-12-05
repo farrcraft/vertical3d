@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Codec.h"
 
@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
+#include "Buffer.h"
 #include "CameraCodec.h"
 #include "CurveCodec.h"
 #include "GroupCodec.h"
@@ -18,6 +20,37 @@
 #include "MeshCodec.h"
 
 namespace v3d::editor::store {
+
+namespace {
+
+using Number = std::underlying_type_t<scene::item::Item::Kind>;
+
+/**
+ * @return the codec of the kind numbered `number`, or null for a number past the last kind. The
+ *         kinds are numbered from zero without a gap, so a walk up from zero meets every one
+ **/
+const Codec* codecNumbered(Number number) {
+    static const MeshCodec mesh;
+    static const CameraCodec camera;
+    static const LightCodec light;
+    static const GroupCodec group;
+    static const CurveCodec curve;
+    switch (static_cast<scene::item::Item::Kind>(number)) {
+        case scene::item::Item::Kind::Mesh:
+            return &mesh;
+        case scene::item::Item::Kind::Camera:
+            return &camera;
+        case scene::item::Item::Kind::Light:
+            return &light;
+        case scene::item::Item::Kind::Group:
+            return &group;
+        case scene::item::Item::Kind::Curve:
+            return &curve;
+    }
+    return nullptr;
+}
+
+};  // namespace
 
 /**
  **/
@@ -34,31 +67,19 @@ std::vector<Buffer> Codec::buffers(const scene::item::Item& /*item*/) const {
 /**
  **/
 const Codec& codecOf(scene::item::Item::Kind kind) {
-    static const MeshCodec mesh;
-    static const CameraCodec camera;
-    static const LightCodec light;
-    static const GroupCodec group;
-    static const CurveCodec curve;
-    switch (kind) {
-        case scene::item::Item::Kind::Mesh:
-            return mesh;
-        case scene::item::Item::Kind::Camera:
-            return camera;
-        case scene::item::Item::Kind::Light:
-            return light;
-        case scene::item::Item::Kind::Curve:
-            return curve;
-        case scene::item::Item::Kind::Group:
-            break;
-    }
-    return group;
+    return *codecNumbered(static_cast<Number>(kind));
 }
 
 /**
  **/
 const std::vector<const Codec*>& codecs() {
-    static const std::vector<const Codec*> all{ &codecOf(scene::item::Item::Kind::Mesh), &codecOf(scene::item::Item::Kind::Camera),
-        &codecOf(scene::item::Item::Kind::Light), &codecOf(scene::item::Item::Kind::Group), &codecOf(scene::item::Item::Kind::Curve) };
+    static const std::vector<const Codec*> all = [] {
+        std::vector<const Codec*> found;
+        for (Number number = 0; const Codec* codec = codecNumbered(number); ++number) {
+            found.push_back(codec);
+        }
+        return found;
+    }();
     return all;
 }
 

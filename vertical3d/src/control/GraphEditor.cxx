@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "GraphEditor.h"
 
@@ -10,10 +10,11 @@
 #include <api/ui/Immediate.h>
 #include <api/ui/paint/Dressing.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
-#include <vertical3d/src/view/ViewOverlay.h>
+#include <vertical3d/src/view/OverlayLook.h>
 
 #include <algorithm>
 #include <array>
@@ -612,7 +613,7 @@ void GraphEditor::reshape(const v3d::ui::Immediate::Surface& plot, State* state)
 void GraphEditor::commit(State* state) {
     if (state->draft && chosen_ && *state->draft != state->original) {
         const document::Outcome outcome = document_->reshape(chosen_->item, chosen_->path, *state->draft);
-        if (outcome.done && state->drag == Drag::Key) {
+        if (outcome && state->drag == Drag::Key) {
             chosen_->frame = state->landing;
         }
         if (report_) {
@@ -693,6 +694,24 @@ void GraphEditor::prune() {
     if (!item || !item->selected() || !curve || !indexOf(*curve, chosen_->frame)) {
         chosen_.reset();
     }
+}
+
+/**
+ **/
+void GraphEditor::navigation(const Navigation& navigation) {
+    navigation_ = navigation;
+}
+
+/**
+ **/
+void GraphEditor::draw(const Drawn& drawn) {
+    draw(drawn.ui, drawn.editor->id, drawn.region, navigation_ ? navigation_() : Navigate::None);
+}
+
+/**
+ **/
+void GraphEditor::forget(std::size_t editor) {
+    states_.erase(editor);
 }
 
 };  // namespace v3d::editor::control

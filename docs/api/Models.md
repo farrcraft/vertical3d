@@ -79,14 +79,17 @@ file as a scene that keeps its nodes, cameras and lights apart, use
   where it does not.
 - A primitive with no indices gets a sequential run, so the model is always indexed.
 - Triangle strips and fans become triangle lists, wound as glTF winds them. A primitive of
-  points or lines is left out with a warning, because a model holds triangles.
-- A file that does not read or parse gives no asset and a log line.
+  points or lines is left out with a note, because a model holds triangles.
+- A file that does not read or parse is refused, and the reason says which.
 - **The file and every buffer it names are read through `asset::readFile`**, as any other asset
   is. A buffer's uri is resolved beside the file, with its percent-escapes decoded, so
   `external%20buffer.bin` is the file `external buffer.bin` next to the `.gltf`.
-- **A file that fails validation gives no asset and a log line.** The loader validates before it
+- **A file that fails validation is refused with that reason.** The loader validates before it
   reads an accessor, so an accessor that runs past its buffer view, or an index past the last
   vertex, rejects the whole file.
+- **What the file holds that the model cannot is noted.** `kind::Model::notes()` lists it, a
+  line each with the reason, and the loader logs each line as a warning. It is empty when the
+  model holds the whole file.
 
 ### Materials and textures
 
@@ -103,19 +106,19 @@ file as a scene that keeps its nodes, cameras and lights apart, use
   decodes it and `kind::Model::baseColourImage(material)` returns it. It is null for a named
   texture or no texture.
 - An embedded image in a format glTF does not allow, one that does not decode, or one with
-  neither a buffer view nor a uri, costs the model that texture, with a log line. The model
-  still loads.
+  neither a buffer view nor a uri, costs the model that texture. The note names the material
+  and the reason, and the model still loads.
 
 ### Skins and animation
 
 - **The first skin** any mesh in the scene is bound to becomes the model's skeleton. Its joints
   are reordered so that every parent comes before its children.
-- **A skin with fewer inverse bind matrices than joints gives no asset** and a log line, and so
-  does one whose inverse bind matrices are not 4x4 matrices. A skin with no inverse bind
+- **A skin with fewer inverse bind matrices than joints is refused** with a reason, and so is
+  one whose inverse bind matrices are not 4x4 matrices. A skin with no inverse bind
   matrices binds each joint by the identity.
 - Every vertex gets an influence. **Four influences per vertex are read**, and a second set of
   joints and weights is dropped.
-- **A weight given to a joint the skin does not have is left out**, with a warning. The
+- **A weight given to a joint the skin does not have is left out**, with a note. The
   vertex's other weights are scaled to sum to one. A vertex left with no weight follows the
   first root.
 - **A skinned mesh is placed by its joints, not by its node.**

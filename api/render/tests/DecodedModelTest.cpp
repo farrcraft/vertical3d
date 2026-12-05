@@ -1,16 +1,19 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/asset/Writer.h>
 #include <api/asset/media/Loaders.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
+#include <api/image/Writer.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/resource/DecodedModel.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <stdexcept>
 #include <optional>
 #include <string>
@@ -39,10 +42,12 @@ boost::shared_ptr<v3d::asset::Manager> root(const std::string& name, bool withAl
         directory / "models" / "three_primitives.glb");
     boost::filesystem::copy_file(boost::filesystem::path(V3D_ASSET_FIXTURES) / "embedded_texture.glb",
         directory / "embedded_texture.glb");
+    boost::filesystem::copy_file(boost::filesystem::path(V3D_ASSET_FIXTURES) / "image_without_source.gltf",
+        directory / "image_without_source.gltf");
     if (withAlbedo) {
         const boost::shared_ptr<v3d::image::Image> pixel = boost::make_shared<v3d::image::Image>(glm::uvec2(2, 2), 24);
-        v3d::image::Factory factory(logger);
-        const std::optional<std::string> encoded = factory.encode(pixel, "png");
+        v3d::image::Factory factory;
+        const v3d::image::Encoded encoded = factory.encode(pixel, "png");
         BOOST_REQUIRE(encoded);
         BOOST_REQUIRE(v3d::asset::writeFile(directory / "models" / "albedo.png", *encoded));
     }
@@ -58,7 +63,7 @@ boost::shared_ptr<v3d::asset::Manager> root(const std::string& name, bool withAl
 BOOST_AUTO_TEST_CASE(a_named_albedo_is_decoded_beside_its_model) {
     const boost::shared_ptr<v3d::asset::Manager> assets = root("decoded_named", true);
 
-    const DecodedModel decoded = decodeModel(*assets, "models/three_primitives.glb");
+    const DecodedModel decoded = decodeModel(*assets, "models/three_primitives.glb").value();
 
     BOOST_CHECK_EQUAL(decoded.path, "models/three_primitives.glb");
     BOOST_REQUIRE(decoded.model);
@@ -74,7 +79,7 @@ BOOST_AUTO_TEST_CASE(a_named_albedo_is_decoded_beside_its_model) {
 BOOST_AUTO_TEST_CASE(an_embedded_albedo_keeps_its_pixels) {
     const boost::shared_ptr<v3d::asset::Manager> assets = root("decoded_embedded", false);
 
-    const DecodedModel decoded = decodeModel(*assets, "embedded_texture.glb");
+    const DecodedModel decoded = decodeModel(*assets, "embedded_texture.glb").value();
 
     BOOST_REQUIRE(!decoded.albedos.empty());
     BOOST_CHECK_EQUAL(decoded.albedos[0].key, "embedded_texture.glb#albedo0");
@@ -87,11 +92,39 @@ BOOST_AUTO_TEST_CASE(an_embedded_albedo_keeps_its_pixels) {
 BOOST_AUTO_TEST_CASE(a_missing_albedo_has_a_key_and_no_pixels) {
     const boost::shared_ptr<v3d::asset::Manager> assets = root("decoded_missing", false);
 
-    const DecodedModel decoded = decodeModel(*assets, "models/three_primitives.glb");
+    const DecodedModel decoded = decodeModel(*assets, "models/three_primitives.glb").value();
 
     BOOST_REQUIRE(!decoded.albedos.empty());
     BOOST_CHECK_EQUAL(decoded.albedos[0].key, "models/albedo.png");
     BOOST_CHECK(!decoded.albedos[0].pixels);
+}
+
+/**
+ * A named texture that is not there says why, and the model's notes name it as drawn white.
+ **/
+BOOST_AUTO_TEST_CASE(a_missing_albedo_is_noted_with_its_reason) {
+    const boost::shared_ptr<v3d::asset::Manager> assets = root("decoded_missing_noted", false);
+
+    const std::expected<DecodedModel, v3d::type::Failure> decoded = decodeModel(*assets, "models/three_primitives.glb");
+
+    BOOST_REQUIRE(decoded);
+    BOOST_REQUIRE(!decoded->albedos.empty());
+    BOOST_CHECK(!decoded->albedos[0].missing.empty());
+    BOOST_REQUIRE_EQUAL(decoded->notes.size(), 1U);
+    BOOST_CHECK_EQUAL(decoded->notes[0], "The albedo models/albedo.png is drawn white: " + decoded->albedos[0].missing);
+}
+
+/**
+ * What the model's loader left out of the file reaches the decoded model's notes.
+ **/
+BOOST_AUTO_TEST_CASE(the_loaders_notes_reach_the_decoded_model) {
+    const boost::shared_ptr<v3d::asset::Manager> assets = root("decoded_loader_notes", false);
+
+    const std::expected<DecodedModel, v3d::type::Failure> decoded = decodeModel(*assets, "image_without_source.gltf");
+
+    BOOST_REQUIRE(decoded);
+    BOOST_REQUIRE_EQUAL(decoded->notes.size(), 1U);
+    BOOST_CHECK_EQUAL(decoded->notes[0], "the base colour texture of material 0 is left out, because it has neither a buffer view nor a uri");
 }
 
 /**
@@ -101,7 +134,7 @@ BOOST_AUTO_TEST_CASE(an_uploaded_albedo_is_not_decoded) {
     const boost::shared_ptr<v3d::asset::Manager> assets = root("decoded_uploaded", true);
 
     const DecodedModel decoded = decodeModel(*assets, "models/three_primitives.glb",
-        [](const std::string& key) { return key == "models/albedo.png"; });
+        [](const std::string& key) { return key == "models/albedo.png"; }).value();
 
     BOOST_REQUIRE(!decoded.albedos.empty());
     BOOST_CHECK_EQUAL(decoded.albedos[0].key, "models/albedo.png");
@@ -129,7 +162,9 @@ BOOST_AUTO_TEST_CASE(two_albedos_with_one_key_share_one_image) {
 BOOST_AUTO_TEST_CASE(a_file_that_is_not_a_model_is_refused) {
     const boost::shared_ptr<v3d::asset::Manager> assets = root("decoded_refused", true);
 
-    BOOST_CHECK_THROW(decodeModel(*assets, "models/albedo.png"), std::runtime_error);
+    const std::expected<DecodedModel, v3d::type::Failure> decoded = decodeModel(*assets, "models/albedo.png");
+    BOOST_REQUIRE(!decoded);
+    BOOST_CHECK(decoded.error().reason.starts_with("Unable to load a model from models/albedo.png: "));
 }
 
 };  // namespace

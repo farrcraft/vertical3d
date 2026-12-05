@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/event/Context.h>
 #include <api/event/Event.h>
@@ -17,13 +17,17 @@
 #include <api/ui/component/menu/Bar.h>
 #include <api/ui/component/menu/Item.h>
 #include <api/ui/component/menu/Type.h>
+#include <api/ui/component/Taken.h>
+#include <api/ui/input/Command.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/paint/Dressing.h>
 #include <api/ui/paint/Text.h>
+#include <api/ui/paint/Emphasis.h>
 #include <api/ui/paint/Type.h>
 #include <api/ui/tests/Typeset.h>
 
 #include <algorithm>
+#include <variant>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -35,6 +39,7 @@
 #include <entt/entt.hpp>
 
 #include <boost/make_shared.hpp>
+#include <boost/optional.hpp>
 
 namespace {
 
@@ -64,6 +69,8 @@ struct Fixture final {
 
     void receive(const v3d::event::Event& event) {
         sent.push_back(event.str());
+        const boost::optional<v3d::event::EventData> data = event.data();
+        carried.push_back(data && std::holds_alternative<std::string>(*data) ? std::get<std::string>(*data) : std::string());
     }
 
     /**
@@ -98,6 +105,25 @@ struct Fixture final {
     }
 
     /**
+     * Press the bar as input::Cursor does, and send a key to it as input::Keys does. The bar
+     * chooses an item, and the item's command is sent by the rule every component's is.
+     *
+     * @return whether the bar took the press or the key
+     **/
+    bool press(const glm::vec2& point) const {
+        return routed(bar->press(point));
+    }
+
+    bool key(std::string_view name) const {
+        return routed(bar->key(name));
+    }
+
+    bool routed(const v3d::ui::component::Taken& taken) const {
+        v3d::ui::input::send(dispatcher.get(), v3d::ui::input::command(taken.chosen));
+        return taken.taken;
+    }
+
+    /**
      * The middle of a component. A test clicks a component there.
      **/
     static glm::vec2 centre(const v3d::ui::Component& component) {
@@ -118,6 +144,7 @@ struct Fixture final {
     v3d::render::realtime::canvas::Canvas canvas;
     std::vector<Written> written;
     std::vector<std::string> sent;
+    std::vector<std::string> carried;  // the text each event sent carried, or empty
     v3d::ui::paint::ComponentRenderer renderer;
 };
 
@@ -340,8 +367,8 @@ BOOST_AUTO_TEST_CASE(an_undocked_bar_sits_where_its_layout_puts_it) {
     BOOST_REQUIRE_EQUAL(fixture.written.size(), 2U);
     BOOST_CHECK_GT(fixture.written[0].pen.y, 200.0F);
 
-    BOOST_CHECK(!fixture.bar->press(glm::vec2(20.0F, 10.0F)));
-    BOOST_REQUIRE(fixture.bar->press(fixture.label(0)));
+    BOOST_CHECK(!fixture.press(glm::vec2(20.0F, 10.0F)));
+    BOOST_REQUIRE(fixture.press(fixture.label(0)));
     fixture.draw();
     BOOST_REQUIRE_EQUAL(fixture.bar->panels().size(), 1U);
     BOOST_CHECK_GE(fixture.bar->panels()[0]->position().y, 228.0F);
@@ -355,7 +382,7 @@ BOOST_AUTO_TEST_CASE(a_bar_that_has_not_been_drawn_takes_no_press) {
     Fixture fixture;
     build(&fixture);
 
-    BOOST_CHECK(!fixture.bar->press(glm::vec2(20.0F, 10.0F)));
+    BOOST_CHECK(!fixture.press(glm::vec2(20.0F, 10.0F)));
     BOOST_CHECK(!fixture.bar->active());
 }
 
@@ -371,9 +398,9 @@ BOOST_AUTO_TEST_CASE(a_closed_bar_takes_a_press_only_on_a_label) {
     const glm::vec2 beside = fixture.bar->position() + glm::vec2(fixture.bar->size().x - 2.0F, fixture.bar->size().y / 2.0F);
     const v3d::type::geometry::Bound2D last = fixture.bar->bound(fixture.bar->count() - 1);
     BOOST_REQUIRE_GT(beside.x, last.position().x + last.size().x);
-    BOOST_CHECK(!fixture.bar->press(beside));
-    BOOST_CHECK(fixture.bar->press(fixture.label(0)));
-    BOOST_CHECK(fixture.bar->press(beside));
+    BOOST_CHECK(!fixture.press(beside));
+    BOOST_CHECK(fixture.press(fixture.label(0)));
+    BOOST_CHECK(fixture.press(beside));
 }
 
 /**
@@ -385,7 +412,7 @@ BOOST_AUTO_TEST_CASE(a_press_on_a_label_opens_and_closes_the_menu) {
     fixture.draw();
 
     const glm::vec2 file = fixture.label(0);
-    BOOST_CHECK(fixture.bar->press(file));
+    BOOST_CHECK(fixture.press(file));
     BOOST_CHECK_EQUAL(fixture.bar->open(), 0);
     BOOST_REQUIRE_EQUAL(fixture.bar->panels().size(), 1);
 
@@ -394,7 +421,7 @@ BOOST_AUTO_TEST_CASE(a_press_on_a_label_opens_and_closes_the_menu) {
     BOOST_CHECK_EQUAL(fixture.written[2].text, "Open");
     BOOST_CHECK_EQUAL(fixture.written[3].text, "Grid");
 
-    BOOST_CHECK(fixture.bar->press(file));
+    BOOST_CHECK(fixture.press(file));
     BOOST_CHECK_EQUAL(fixture.bar->open(), -1);
     BOOST_CHECK(fixture.bar->panels().empty());
 }
@@ -407,7 +434,7 @@ BOOST_AUTO_TEST_CASE(the_cursor_slides_between_open_menus) {
     build(&fixture);
     fixture.draw();
 
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
     BOOST_CHECK_EQUAL(fixture.bar->open(), 0);
 
     fixture.draw();
@@ -431,11 +458,11 @@ BOOST_AUTO_TEST_CASE(a_press_on_an_item_sends_its_command_and_closes) {
     build(&fixture);
     fixture.draw();
 
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
     fixture.draw();
 
     const boost::shared_ptr<v3d::ui::component::menu::Menu> panel = fixture.bar->panels().front();
-    BOOST_CHECK(fixture.bar->press(Fixture::centre(*(*panel)[0])));
+    BOOST_CHECK(fixture.press(Fixture::centre(*(*panel)[0])));
 
     BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1);
     BOOST_CHECK_EQUAL(fixture.sent[0], "test::open");
@@ -451,7 +478,7 @@ BOOST_AUTO_TEST_CASE(the_cursor_opens_a_flyout_from_a_submenu_item) {
     build(&fixture);
     fixture.draw();
 
-    fixture.bar->press(fixture.label(1));
+    fixture.press(fixture.label(1));
     fixture.draw();
 
     const boost::shared_ptr<v3d::ui::component::menu::Menu> panel = fixture.bar->panels().front();
@@ -466,7 +493,7 @@ BOOST_AUTO_TEST_CASE(the_cursor_opens_a_flyout_from_a_submenu_item) {
     BOOST_CHECK_CLOSE(flyout->position().y, shading->position().y, 0.01F);
 
     // the item in the flyout is drawn, and a press on it sends its command
-    BOOST_CHECK(fixture.bar->press(Fixture::centre(*(*flyout)[0])));
+    BOOST_CHECK(fixture.press(Fixture::centre(*(*flyout)[0])));
     BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1);
     BOOST_CHECK_EQUAL(fixture.sent[0], "test::flat");
 }
@@ -484,7 +511,7 @@ BOOST_AUTO_TEST_CASE(a_submenu_waits_for_the_cursor_to_rest) {
         fixture.draw();
     };
     drawAt(0.0F, 1);
-    fixture.bar->press(fixture.label(1));
+    fixture.press(fixture.label(1));
     drawAt(0.0F, 2);
 
     const boost::shared_ptr<v3d::ui::component::menu::Menu> panel = fixture.bar->panels().front();
@@ -506,11 +533,11 @@ BOOST_AUTO_TEST_CASE(a_press_opens_a_submenu_at_once) {
     fixture.renderer.dressing().submenuDelay = 0.2F;
     fixture.renderer.clock({.now = 0.0F, .frame = 1});
     fixture.draw();
-    fixture.bar->press(fixture.label(1));
+    fixture.press(fixture.label(1));
     fixture.draw();
 
     const boost::shared_ptr<v3d::ui::component::menu::Menu> panel = fixture.bar->panels().front();
-    fixture.bar->press(Fixture::centre(*(*panel)[0]));
+    fixture.press(Fixture::centre(*(*panel)[0]));
     BOOST_CHECK_EQUAL(fixture.bar->panels().size(), 2U);
 }
 
@@ -526,7 +553,7 @@ BOOST_AUTO_TEST_CASE(a_separator_is_a_rule_nothing_can_choose) {
     file->addItem(fixture.item(v3d::ui::component::menu::ItemType::Action, {.label = "Quit", .name = "quit"}));
     fixture.bar->add("File", file);
     fixture.draw();
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
     fixture.draw();
 
     const float line = fixture.renderer.dressing().lineHeight;
@@ -539,7 +566,7 @@ BOOST_AUTO_TEST_CASE(a_separator_is_a_rule_nothing_can_choose) {
 
     fixture.bar->motion(Fixture::centre(*rule));
     BOOST_CHECK(!file->active());
-    BOOST_CHECK(fixture.bar->press(Fixture::centre(*rule)));
+    BOOST_CHECK(fixture.press(Fixture::centre(*rule)));
     BOOST_CHECK(fixture.sent.empty());
 }
 
@@ -574,7 +601,7 @@ BOOST_AUTO_TEST_CASE(an_item_shows_its_shortcut) {
     Fixture fixture;
     build(&fixture);
     fixture.draw();
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
     fixture.draw();
     const boost::shared_ptr<v3d::ui::component::menu::Menu> file = fixture.bar->panels().front();
     const float narrow = static_cast<const v3d::ui::Component&>(*file).size().x;
@@ -611,7 +638,7 @@ BOOST_AUTO_TEST_CASE(leaving_a_submenu_item_closes_its_flyout) {
     build(&fixture);
     fixture.draw();
 
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
     fixture.draw();
     const boost::shared_ptr<v3d::ui::component::menu::Menu> file = fixture.bar->panels().front();
 
@@ -619,7 +646,7 @@ BOOST_AUTO_TEST_CASE(leaving_a_submenu_item_closes_its_flyout) {
     fixture.bar->motion(Fixture::centre(*(*file)[0]));
     BOOST_CHECK_EQUAL(fixture.bar->panels().size(), 1);
 
-    fixture.bar->press(fixture.label(1));
+    fixture.press(fixture.label(1));
     fixture.draw();
     const boost::shared_ptr<v3d::ui::component::menu::Menu> view = fixture.bar->panels().front();
     fixture.bar->motion(Fixture::centre(*(*view)[0]));
@@ -641,11 +668,11 @@ BOOST_AUTO_TEST_CASE(a_press_elsewhere_dismisses_an_open_bar_and_nothing_more) {
     fixture.draw();
 
     const glm::vec2 elsewhere(400.0F, 400.0F);
-    BOOST_CHECK(!fixture.bar->press(elsewhere));
+    BOOST_CHECK(!fixture.press(elsewhere));
 
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
     fixture.draw();
-    BOOST_CHECK(fixture.bar->press(elsewhere));
+    BOOST_CHECK(fixture.press(elsewhere));
     BOOST_CHECK(!fixture.bar->active());
     BOOST_CHECK(fixture.sent.empty());
 }
@@ -658,7 +685,7 @@ BOOST_AUTO_TEST_CASE(a_check_item_draws_a_mark_only_when_it_is_checked) {
     Fixture fixture;
     build(&fixture);
     fixture.draw();
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
 
     fixture.draw();
     const std::size_t unchecked = v3d::ui::typeset::shapeVertices(fixture.canvas).size();
@@ -673,7 +700,7 @@ BOOST_AUTO_TEST_CASE(a_check_item_draws_a_mark_only_when_it_is_checked) {
 
     // activating it sends the command and leaves the mark where it was
     const boost::shared_ptr<v3d::ui::component::menu::Menu> panel = fixture.bar->panels().front();
-    fixture.bar->press(Fixture::centre(*(*panel)[1]));
+    fixture.press(Fixture::centre(*(*panel)[1]));
     BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1);
     BOOST_CHECK_EQUAL(fixture.sent[0], "test::grid");
     BOOST_CHECK(grid->checked());
@@ -686,7 +713,7 @@ BOOST_AUTO_TEST_CASE(an_action_item_draws_no_mark) {
     Fixture fixture;
     build(&fixture);
     fixture.draw();
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
 
     fixture.draw();
     const std::size_t unmarked = v3d::ui::typeset::shapeVertices(fixture.canvas).size();
@@ -722,12 +749,12 @@ BOOST_AUTO_TEST_CASE(a_disabled_item_sends_nothing) {
     build(&fixture);
     fixture.draw();
 
-    fixture.bar->press(fixture.label(0));
+    fixture.press(fixture.label(0));
     fixture.draw();
 
     const boost::shared_ptr<v3d::ui::component::menu::Menu> panel = fixture.bar->panels().front();
     (*panel)[0]->enabled(false);
-    fixture.bar->press(Fixture::centre(*(*panel)[0]));
+    fixture.press(Fixture::centre(*(*panel)[0]));
     BOOST_CHECK(fixture.sent.empty());
 }
 
@@ -772,7 +799,7 @@ BOOST_AUTO_TEST_CASE(a_null_menu_is_not_added) {
     BOOST_CHECK_EQUAL(fixture.bar->label(0), "File");
     fixture.draw();
 
-    BOOST_CHECK(fixture.bar->press(fixture.label(0)));
+    BOOST_CHECK(fixture.press(fixture.label(0)));
     BOOST_CHECK_EQUAL(fixture.bar->open(), 0);
     BOOST_REQUIRE_EQUAL(fixture.bar->panels().size(), 1U);
     BOOST_CHECK(fixture.bar->panels().front() == fixture.bar->menu(0));
@@ -830,34 +857,34 @@ BOOST_AUTO_TEST_CASE(the_arrows_walk_an_open_bar) {
     file->addItem(fixture.item(v3d::ui::component::menu::ItemType::Separator, {.label = "", .name = ""}));
     file->addItem(fixture.item(v3d::ui::component::menu::ItemType::Action, {.label = "Quit", .name = "quit"}));
     fixture.draw();
-    BOOST_CHECK(!fixture.bar->key("arrow_down"));
+    BOOST_CHECK(!fixture.key("arrow_down"));
 
-    BOOST_REQUIRE(fixture.bar->press(fixture.label(0)));
-    BOOST_CHECK(fixture.bar->key("arrow_down"));
+    BOOST_REQUIRE(fixture.press(fixture.label(0)));
+    BOOST_CHECK(fixture.key("arrow_down"));
     BOOST_CHECK_EQUAL(file->active()->label(), "Open");
-    fixture.bar->key("arrow_down");
-    fixture.bar->key("arrow_down");
+    fixture.key("arrow_down");
+    fixture.key("arrow_down");
     BOOST_CHECK_EQUAL(file->active()->label(), "Quit");
-    fixture.bar->key("arrow_down");
+    fixture.key("arrow_down");
     BOOST_CHECK_EQUAL(file->active()->label(), "Open");
-    fixture.bar->key("arrow_up");
+    fixture.key("arrow_up");
     BOOST_CHECK_EQUAL(file->active()->label(), "Quit");
 
     // Quit has no submenu, so the right arrow moves to View and chooses its first item
-    BOOST_CHECK(fixture.bar->key("arrow_right"));
+    BOOST_CHECK(fixture.key("arrow_right"));
     BOOST_CHECK_EQUAL(fixture.bar->open(), 1);
     BOOST_REQUIRE_EQUAL(fixture.bar->panels().size(), 1U);
     BOOST_CHECK_EQUAL(fixture.bar->panels()[0]->active()->label(), "Shading");
-    fixture.bar->key("arrow_right");
+    fixture.key("arrow_right");
     BOOST_REQUIRE_EQUAL(fixture.bar->panels().size(), 2U);
     BOOST_CHECK_EQUAL(fixture.bar->panels()[1]->active()->label(), "Flat");
-    fixture.bar->key("arrow_left");
+    fixture.key("arrow_left");
     BOOST_CHECK_EQUAL(fixture.bar->panels().size(), 1U);
-    fixture.bar->key("arrow_left");
+    fixture.key("arrow_left");
     BOOST_CHECK_EQUAL(fixture.bar->open(), 0);
     BOOST_CHECK_EQUAL(file->active()->label(), "Open");
 
-    BOOST_CHECK(fixture.bar->key("return"));
+    BOOST_CHECK(fixture.key("return"));
     BOOST_CHECK(!fixture.bar->active());
     BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1U);
     BOOST_CHECK_EQUAL(fixture.sent[0], "test::open");
@@ -870,16 +897,104 @@ BOOST_AUTO_TEST_CASE(escape_backs_out_of_an_open_bar) {
     Fixture fixture;
     build(&fixture);
     fixture.draw();
-    BOOST_REQUIRE(fixture.bar->press(fixture.label(1)));
-    fixture.bar->key("arrow_down");
-    fixture.bar->key("return");
+    BOOST_REQUIRE(fixture.press(fixture.label(1)));
+    fixture.key("arrow_down");
+    fixture.key("return");
     BOOST_REQUIRE_EQUAL(fixture.bar->panels().size(), 2U);
-    BOOST_CHECK(!fixture.bar->key("a"));
-    BOOST_CHECK(fixture.bar->key("escape"));
+    BOOST_CHECK(!fixture.key("a"));
+    BOOST_CHECK(fixture.key("escape"));
     BOOST_CHECK_EQUAL(fixture.bar->panels().size(), 1U);
-    BOOST_CHECK(fixture.bar->key("escape"));
+    BOOST_CHECK(fixture.key("escape"));
     BOOST_CHECK(!fixture.bar->active());
     BOOST_CHECK(fixture.sent.empty());
+}
+
+/**
+ * The arrows step over a disabled item, as the cursor does, so return never lands on one.
+ **/
+BOOST_AUTO_TEST_CASE(the_arrows_step_over_a_disabled_item) {
+    Fixture fixture;
+    build(&fixture);
+    const boost::shared_ptr<v3d::ui::component::menu::Menu> file = fixture.bar->menu(0);
+    file->addItem(fixture.item(v3d::ui::component::menu::ItemType::Action, {.label = "Quit", .name = "quit"}));
+    (*file)[1]->enabled(false);
+    fixture.draw();
+
+    BOOST_REQUIRE(fixture.press(fixture.label(0)));
+    fixture.key("arrow_down");
+    BOOST_CHECK_EQUAL(file->active()->label(), "Open");
+    fixture.key("arrow_down");
+    BOOST_CHECK_EQUAL(file->active()->label(), "Quit");
+    fixture.key("arrow_up");
+    BOOST_CHECK_EQUAL(file->active()->label(), "Open");
+    fixture.key("return");
+    BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1U);
+    BOOST_CHECK_EQUAL(fixture.sent[0], "test::open");
+}
+
+/**
+ * An input item chosen in a bar captures its value, as one chosen in a menu does, rather than
+ * sending its command at once. The bar stays open, shows that the item waits, and takes what is
+ * typed. Return sends the command with the value, and escape ends the capture unsent.
+ **/
+BOOST_AUTO_TEST_CASE(an_input_item_in_a_bar_captures_its_value) {
+    Fixture fixture;
+    build(&fixture);
+    const boost::shared_ptr<v3d::ui::component::menu::Menu> file = fixture.bar->menu(0);
+    const boost::shared_ptr<v3d::ui::component::menu::Item> rename =
+        fixture.item(v3d::ui::component::menu::ItemType::Input, {.label = "Rename", .name = "rename"});
+    file->addItem(rename);
+    fixture.draw();
+
+    BOOST_REQUIRE(fixture.press(fixture.label(0)));
+    fixture.draw();
+    BOOST_REQUIRE(fixture.press(Fixture::centre(*rename)));
+    BOOST_CHECK(fixture.sent.empty());
+    BOOST_CHECK(fixture.bar->active());
+    BOOST_CHECK(fixture.bar->capturing() == rename);
+    fixture.draw();
+    BOOST_CHECK(std::ranges::any_of(fixture.written, [](const Written& line) { return line.text == "..."; }));
+
+    BOOST_CHECK(fixture.bar->type("ab"));
+    BOOST_CHECK(fixture.bar->type("c"));
+    BOOST_CHECK(fixture.key("x"));
+    BOOST_CHECK(fixture.sent.empty());
+    BOOST_CHECK(fixture.key("return"));
+    BOOST_CHECK(!fixture.bar->active());
+    BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1U);
+    BOOST_CHECK_EQUAL(fixture.sent[0], "test::rename");
+    BOOST_CHECK_EQUAL(fixture.carried[0], "abc");
+
+    BOOST_REQUIRE(fixture.press(fixture.label(0)));
+    fixture.draw();
+    BOOST_REQUIRE(fixture.press(Fixture::centre(*rename)));
+    BOOST_CHECK(fixture.key("escape"));
+    BOOST_CHECK(!fixture.bar->capturing());
+    BOOST_CHECK(fixture.bar->active());
+    BOOST_CHECK(!fixture.bar->type("d"));
+    BOOST_CHECK_EQUAL(fixture.sent.size(), 1U);
+}
+
+/**
+ * A key input item in a bar takes the next key's name as its value, and sends it with that.
+ **/
+BOOST_AUTO_TEST_CASE(a_key_input_item_in_a_bar_takes_the_next_key) {
+    Fixture fixture;
+    build(&fixture);
+    const boost::shared_ptr<v3d::ui::component::menu::Menu> file = fixture.bar->menu(0);
+    file->addItem(fixture.item(v3d::ui::component::menu::ItemType::KeyInput, {.label = "Jump", .name = "bind"}));
+    fixture.draw();
+
+    BOOST_REQUIRE(fixture.press(fixture.label(0)));
+    fixture.key("arrow_up");
+    BOOST_CHECK_EQUAL(file->active()->label(), "Jump");
+    BOOST_CHECK(fixture.key("return"));
+    BOOST_CHECK(fixture.sent.empty());
+    BOOST_CHECK(fixture.key("w"));
+    BOOST_CHECK(!fixture.bar->active());
+    BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1U);
+    BOOST_CHECK_EQUAL(fixture.sent[0], "test::bind");
+    BOOST_CHECK_EQUAL(fixture.carried[0], "w");
 }
 
 /**

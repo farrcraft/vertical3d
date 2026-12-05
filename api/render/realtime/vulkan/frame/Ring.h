@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -20,6 +20,10 @@
 
 #include <boost/shared_ptr.hpp>
 
+/**
+ * The frames in flight and the swapchain: command buffers, presentation, the depth buffer, streamed
+ * geometry, delayed destruction, timings and capture.
+ **/
 namespace v3d::render::realtime::vulkan::frame {
 
 /**
@@ -108,15 +112,26 @@ class Ring final {
 
     /**
      * Count a frame that was never begun because there was no image to draw into. skip()
-     * changes turns(), so per-frame state that resets when a frame begins also resets here.
+     * changes turns(), so per-frame state written for the skipped frame is written again from
+     * the start for the next one.
      **/
     void skip() noexcept;
 
     /**
-     * @return a count that changes every time a frame is begun, begun again after being
-     *         abandoned, or skipped. Per-frame state that restarts when a frame begins
-     *         compares against it. Unlike begun(), it counts a slot begun again, because the
-     *         state recorded for the abandoned attempt was never drawn.
+     * The frame turn: a count that changes when a frame is begun, begun again after being
+     * abandoned, submitted, or skipped.
+     *
+     * Every holder of per-frame state compares the turn with the one it last wrote at, and
+     * starts again from the front when the two differ. Nothing has to tell it that a frame
+     * ended, so a frame that was skipped, or abandoned and begun again, cannot leave stale
+     * state behind. Unlike begun(), it counts a slot begun again, because the state written
+     * for the abandoned attempt was never drawn.
+     *
+     * begin() changes the turn, so a holder writes all of one frame's state on one side of it:
+     * while the frame is built, before begin(), or while it is recorded, after begin() and
+     * before the submit.
+     *
+     * @return the frame turn
      **/
     uint64_t turns() const noexcept;
 
@@ -158,9 +173,8 @@ class Ring final {
      * this way is not counted a second time. Once a new frame is begun, whatever was retired
      * framesInFlight frames ago is destroyed.
      *
-     * Only the Ring recovers this way. A swapchain image already acquired for the abandoned
-     * frame, and the semaphore its acquire signalled, are not given back, so a presenting app
-     * that catches a recording failure cannot keep drawing.
+     * A swapchain image already acquired for the abandoned frame stays held by the Presenter,
+     * which gives it to the frame begun again.
      *
      * @return the buffer to record into
      * @throw std::runtime_error if the fence or the buffer cannot be made ready
@@ -188,8 +202,7 @@ class Ring final {
     uint32_t framesInFlight_;
     uint32_t frame_;
     uint64_t begun_;
-    uint64_t skipped_ = 0;
-    uint64_t starts_ = 0;   /**< every successful begin(), a slot begun again included **/
+    uint64_t turns_ = 0;    /**< every successful begin(), a slot begun again included, every submit and every skip **/
     bool pending_ = false;  /**< whether the current slot was begun and not yet submitted **/
     Retirement retired_;
     boost::shared_ptr<Timings> timings_;

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -11,15 +11,17 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Interface.h>
 #include <api/ui/Immediate.h>
-#include <api/ui/Transition.h>
+#include <api/ui/Clock.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/paint/Dressing.h>
 #include <api/ui/paint/TextRenderer.h>
 #include <api/ui/shell/StatisticsOverlay.h>
 #include <api/ui/shell/Tooltip.h>
+#include <api/type/Failure.h>
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <string>
 
@@ -145,9 +147,11 @@ class Screen final {
      * @param ui the ui whose theme is drawn with, or null to keep the theme drawn with now
      * @return false when there is no frame to draw into, because the window is minimised or
      *         there is no renderer. The app then draws nothing and returns. For a minimised
-     *         window, the empty frame has already been presented
+     *         window, the empty frame has already been presented, and this returns why that
+     *         frame failed when it did. It returns why a page of glyphs the frame before drew
+     *         could not be made, when the device refused one, before any frame is begun
      **/
-    bool begin(const Interface* ui);
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> begin(const Interface* ui);
 
     /**
      * @return whether the last begin() found the frame a different size from the one before,

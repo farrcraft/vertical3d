@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/ecs/component/Emitter.h>
 #include <api/ecs/component/Transform.h>
@@ -23,6 +23,7 @@
 #include <api/animation/Track.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Isometric.h>
+#include <api/render/realtime/renderer/World.h>
 
 #include <algorithm>
 #include <cmath>
@@ -84,7 +85,7 @@ TextureHandle puffs(v3d::test::Headless* headless) {
             at[3] = static_cast<unsigned char>(inside * 255.0F);
         }
     }
-    return headless->context->textures()->texture(pixels.data(), frame * 4, frame, 4);
+    return headless->context->textures()->texture(pixels.data(), frame * 4, frame, 4).value();
 }
 
 /**
@@ -192,8 +193,8 @@ boost::shared_ptr<v3d::image::Image> draw(v3d::test::Headless* headless, const e
     if (!capture.write(path)) {
         return boost::shared_ptr<v3d::image::Image>();
     }
-    v3d::image::reader::Png png(headless->logger);
-    return png.read(path);
+    v3d::image::reader::Png png;
+    return png.read(path).value_or(nullptr);
 }
 
 BOOST_AUTO_TEST_SUITE(effects_test)

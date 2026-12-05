@@ -1,13 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Svg.h"
 
 #include <api/image/Image.h>
 #include <api/image/Reader.h>
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <nanosvg.h>
 #include <nanosvgrast.h>
@@ -54,21 +54,13 @@ Document parse(const unsigned char* encoded, std::size_t size) {
 
 /**
  **/
-Svg::Svg(const boost::shared_ptr<v3d::log::Logger> & logger) :
-    Reader(logger) {
-}
-
-/**
- **/
-boost::shared_ptr<Image> Svg::read(const unsigned char* encoded, std::size_t size) {
+Decoded Svg::read(const unsigned char* encoded, std::size_t size) {
     const Document document = parse(encoded, size);
     if (!document || !(document->width > 0.0F) || !(document->height > 0.0F)) {
-        logger()->get()->error("The SVG document could not be read, or gives itself no size");
-        return nullptr;
+        return v3d::type::fail("the SVG document could not be read, or gives itself no size");
     }
     if (!(document->width <= LARGEST_SIDE) || !(document->height <= LARGEST_SIDE)) {
-        logger()->get()->error("The SVG document gives itself a side longer than {} pixels", LARGEST_SIDE);
-        return nullptr;
+        return v3d::type::fail("the SVG document gives itself a side longer than " + std::to_string(static_cast<int>(LARGEST_SIDE)) + " pixels");
     }
     const glm::uvec2 own(static_cast<unsigned int>(std::ceil(document->width)),  // checked: in (0, LARGEST_SIDE]
         static_cast<unsigned int>(std::ceil(document->height)));  // checked: in (0, LARGEST_SIDE]
@@ -77,20 +69,17 @@ boost::shared_ptr<Image> Svg::read(const unsigned char* encoded, std::size_t siz
 
 /**
  **/
-boost::shared_ptr<Image> Svg::read(const unsigned char* encoded, std::size_t size, const glm::uvec2& into) {
+Decoded Svg::read(const unsigned char* encoded, std::size_t size, const glm::uvec2& into) {
     if (into.x == 0 || into.y == 0) {
-        logger()->get()->error("An SVG document cannot be drawn into an empty image");
-        return nullptr;
+        return v3d::type::fail("an SVG document cannot be drawn into an empty image");
     }
     const Document document = parse(encoded, size);
     if (!document || !(document->width > 0.0F) || !(document->height > 0.0F)) {
-        logger()->get()->error("The SVG document could not be read, or gives itself no size");
-        return nullptr;
+        return v3d::type::fail("the SVG document could not be read, or gives itself no size");
     }
     const Rasteriser rasteriser(nsvgCreateRasterizer(), &nsvgDeleteRasterizer);
     if (!rasteriser) {
-        logger()->get()->error("No rasteriser could be made to draw an SVG document");
-        return nullptr;
+        return v3d::type::fail("no rasteriser could be made to draw an SVG document");
     }
 
     const float scale = std::fmin(static_cast<float>(into.x) / document->width, static_cast<float>(into.y) / document->height);

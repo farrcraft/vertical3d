@@ -1,11 +1,16 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/curve/Curve.h>
+#include <api/interchange/Curves.h>
+#include <api/interchange/Imported.h>
+#include <api/interchange/Light.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/vec3f.h>
@@ -162,7 +167,7 @@ class Reader final {
     /**
      * The curves of a Curves prim, each made from its run of the points by make, and their
      * width, the mean of the prim's widths. A curve make gives nothing for, or one
-     * curve::problem() finds fault with, is left out.
+     * curve::validate() refuses, is left out.
      *
      * @return the curves' index in the scene, or nothing when the prim gave no curve
      **/

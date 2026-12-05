@@ -24,7 +24,7 @@ configured with. Each preset builds into `out/build/<preset name>`:
 
 | Preset | Configured with | For |
 |---|---|---|
-| `x64-Debug` | the defaults | everyday work, and the build every script and document uses |
+| `x64-Debug` | `V3D_DYNAMIC_DEBUGGING=ON` | everyday work, and the build every script and document uses |
 | `x64-Release` | Release, with `x64-Debug`'s vcpkg install | the build a release ships |
 | `analyze` | `V3D_ANALYZE=ON` | MSVC's `/analyze` ([Linting.md](Linting.md#msvc-analyze)) |
 | `tidy` | `V3D_CLANG_TIDY=ON` | clang-tidy ([Linting.md](Linting.md#clang-tidy)) |
@@ -32,11 +32,13 @@ configured with. Each preset builds into `out/build/<preset name>`:
 | `asan` | `V3D_SANITIZE=ON` | AddressSanitizer ([Testing.md](Testing.md#sanitizers)) |
 | `ci` | the vcpkg that `VCPKG_INSTALLATION_ROOT` names, and one link at a time | the Windows CI job |
 | `ci-release` | `ci`, in Release | the Windows CI job's Release build |
+| `ci-hip` | `ci`, with moya alone and `V3D_MOYA_HIP=ON` | the Windows half of the hip CI job |
+| `ci-cuda` | `ci`, with moya alone and `V3D_MOYA_CUDA=ON` | the Windows half of the cuda CI job |
 
 Every preset but `x64-Release` and `ci-release` is Debug. Every one uses the `x64-windows`
 triplet, which holds the Debug and the Release libraries, and generates for Ninja.
 `x64-Release` installs its packages into `x64-Debug`'s `vcpkg_installed` rather than a second
-copy. Every preset but the two `ci` ones uses the vcpkg in `vendor/vcpkg`. The `ci` presets
+copy. Every preset but the three `ci` ones uses the vcpkg in `vendor/vcpkg`. The `ci` presets
 are listed only when `VCPKG_INSTALLATION_ROOT` is set, which the CI job does after it checks
 vcpkg out at the manifest's baseline. Visual Studio and VS Code list the presets when they open
 the folder.
@@ -74,6 +76,18 @@ scripts\test.cmd -R input                 # ctest, with any arguments passed thr
   edition). For any other install, set `V3D_VCVARS` to the full path of `vcvars64.bat`.
 
 Every target in the tree compiles and links.
+
+### What to build while working
+
+While a change is in progress, build the targets it is tested through by name: the suite of the
+library being changed, `v3dtest_<suite>`, and the app being changed, if any. Run that suite with
+`scripts\test.cmd -R <suite>`. Build the whole tree before a commit, so that every app and suite
+that depends on the change compiles too.
+
+A build of the whole tree rebuilds everything that depends on a changed file. After a change to
+a header in `api/`, that is most of the apps and suites. Building only the suite skips them until
+the commit. A change inside moya gains little from this, because moya's suite is most of what
+depends on it.
 
 Background: [ADR-0172](../adr/project/0172-build-each-build-directory-is-a-cmake-preset.md)
 
@@ -117,28 +131,50 @@ project nests this repository with `add_subdirectory`, `CMAKE_SOURCE_DIR` is tha
   without it.
 - `V3D_ANALYZE` is MSVC's `/analyze`, and the configure stops if another compiler is asked for
   it. `V3D_CLANG_TIDY` works with any compiler.
+- **A Debug build is optimised under MSVC.** It compiles with `/O2 /Ob2` in place of CMake's
+  `/Od /Ob0`. MSVC does not accept `/RTC1` beside `/O2`, so the run-time checks are off. The
+  Debug runtime, the iterator checks and the asserts stay on.
+- **A Debug link is not incremental under MSVC**, in any build directory. An incremental link
+  against a static library the same build has just rebuilt can fail with LNK1235 or LNK1163
+  although the library is sound. A consumer it does link can keep running the library's old
+  code, and one can be written with part of its import table zeroed, so that it crashes before
+  `main`. A full link of moya and its suite takes about two seconds longer.
+- **`V3D_DYNAMIC_DEBUGGING` lets the debugger step through optimised code.** It gives
+  `/dynamicdeopt` to the compiler, the librarian and the linker, and `x64-Debug` turns it on.
+  Each source then has a second, unoptimised object beside its own, named `.alt.obj`. Each
+  program has a second executable, named `.alt.exe`. Visual Studio's debugger runs the
+  unoptimised copy of each function it steps into. Another debugger sees the optimised code.
+  Only cl.exe has the flag, so the
+  configure stops if another compiler is asked for it.
+
+Background: [ADR-0272](../adr/project/0272-build-debug-builds-compile-optimised.md)
 
 ### Building off MSVC
 
 The whole tree, every api library and every app, builds and passes its suites on Linux with
 Clang and with GCC. [.github/workflows/portable.yml](../../.github/workflows/portable.yml) checks
 that on every pull request that changes more than documents, so a change can pass every gate on
-Windows and fail there. It has two jobs, which build in the same Ubuntu 26.04 image,
+Windows and fail there. It has two jobs, each a matrix, which build in the same Ubuntu 26.04 image,
 [scripts/portable/Dockerfile](../../scripts/portable/Dockerfile).
 
 - **The `whole` job builds the whole tree, once with Clang and once with GCC.**
   [scripts/portable/whole.sh](../../scripts/portable/whole.sh) configures, builds and runs every
-  suite with the compiler `CC` and `CXX` name. The device suites draw with lavapipe, Mesa's
+  suite with the compiler `CC` and `CXX` name, the build and the suites as a step each. The
+  device suites draw with lavapipe, Mesa's
   software Vulkan driver, with the validation layer on. The window suites open their windows on a
   virtual X display, Xvfb, with the Openbox window manager, which carries out a request to go full
   screen. SDL plays sound into its dummy driver. GCC is the compiler the Flatpak builds with.
-- **The `clang` job builds the libraries that need neither a window nor a device**, under
-  `V3D_SANITIZE` and `V3D_FUZZ`, so their suites run under both sanitizers, and fuzzes each
-  fuzz target after them. See [Testing.md](Testing.md#sanitizers).
+- **The `clang` job builds the libraries that need neither a window nor a device, and moya**,
+  under `V3D_SANITIZE`, so their suites run under both sanitizers. See
+  [Testing.md](Testing.md#sanitizers).
   [scripts/portable/build.sh](../../scripts/portable/build.sh) holds the list: asset,
-  asset_media, brep, curve, database, ecs, event, font, grid, image, interchange, log,
-  render_offline and type. It configures with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which
-  leaves out the manifest's `platform` and `usd` features.
+  asset_media, brep, curve, database, ecs, event, font, grid, image, interchange, log, rib
+  and type. It configures with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which
+  leaves out the manifest's `platform` and `usd` features. The script has four stages, and
+  the job runs each on a runner of its own. `libraries` builds the libraries and runs their
+  suites, `moya` builds moya and runs its suite, `rgb` does the same for moya's RGB build, and
+  `fuzz` builds the fuzz targets alone and fuzzes each. The four install the same packages, and
+  only `libraries` saves them to the cache. [CI.md](CI.md#the-jobs) lists each job's time.
 - **Both build with Clang 20, the oldest Clang the tree supports.** A newer Clang accepts code an
   older one rejects, so the oldest catches a feature that a consumer's compiler lacks. Apple's
   Clang trails the LLVM releases, and Clang 20 is the nearest to it. Clang 18 fails on
@@ -153,9 +189,10 @@ Windows and fail there. It has two jobs, which build in the same Ubuntu 26.04 im
 - **A test that needs a device or a window starts in two ways.** Boost.Test is a DLL on Windows,
   where the suite's `main` probes and then calls `unit_test_main`. On Linux it is static and
   brings its own `main`, and the probe runs in `init_unit_test_suite`, which that `main` calls.
-- **`scriptsportable.cmd` runs a job locally**, with Docker Desktop running: no argument for the
-  `clang` job, `whole` for the whole tree with Clang, and `whole gcc` for GCC. It builds the
-  same image and runs the same script, with the tree mounted read-only. The builds, the vcpkg
+- **`scripts\portable.cmd` runs a job locally**, with Docker Desktop running. With no argument
+  it runs every stage of the `clang` job, and `libraries`, `moya`, `rgb` or `fuzz` runs one.
+  `whole` builds the whole tree with Clang, and `whole gcc` with GCC. It builds the same image
+  and runs the same script, with the tree mounted read-only. The builds, the vcpkg
   checkout and the binary cache live in the Docker volume `v3d-portable`, apart from the Windows
   build, so a second run reuses them. The first run of each compiler builds every dependency from
   source. `docker volume rm v3d-portable` starts again from cold.
@@ -185,10 +222,14 @@ has been added. Two checks run after every library is added, and either one stop
 The checks run at configure time, so a header edited afterwards is checked at the next configure.
 CI configures on every run.
 
-**A library added to the manifest gets a row in the table of libraries** in
-[docs/api/README.md](../api/README.md#the-libraries), in the manifest's order, linking its
-directory. `scripts/librarytable.ts` checks the table against the manifest, and the review gates
-run it.
+**A library added to the manifest gets a row in each of the two tables of libraries** in
+[docs/api/README.md](../api/README.md#the-libraries). The table of libraries is in the
+manifest's order, and each row links the library's directory. The table of dependencies names
+what the manifest's `REQUIRES` and `PACKAGES` list for the library, and each row comes after the
+rows of the libraries it links. A change to either list changes the row too.
+`scripts/librarytable.ts` checks both tables against the manifest, and the review gates run it.
+A package new to the manifest is given the name the table shows it by in the gate's
+`PACKAGE_NAMES`.
 
 `cgltf` is the one manifest entry these checks cannot confirm. It adds an include directory rather
 than an imported target, so it never appears in a link line.
@@ -199,8 +240,13 @@ than an imported target, so it never appears in a link line.
 |---|---|---|
 | `V3D_BUILD_APPS` | top level | Everything outside `api/` |
 | `V3D_BUILD_TESTS` | top level | The Boost.Test suites and their ctest entries |
+| `V3D_BUILD_MOYA` | `OFF` | moya and its suite in a build whose `V3D_BUILD_APPS` is off. See [Kernel.md](../offline/Kernel.md#building-moya-without-the-apps) |
+| `V3D_MOYA_RGB` | `OFF` | moya's colour as three ACEScg channels rather than four wavelengths. See [Spectra.md](../offline/Spectra.md#the-rgb-build) |
+| `V3D_MOYA_HIP` | `OFF` | moya's HIP back end, which needs ROCm at `V3D_HIP_PATH`. See [Devices.md](../offline/Devices.md#the-hip-back-end) |
+| `V3D_MOYA_CUDA` | `OFF` | moya's CUDA back end, which needs the CUDA toolkit at `V3D_CUDA_PATH`. See [Devices.md](../offline/Devices.md#the-cuda-back-end) |
 | `V3D_RELEASE` | `OFF` | A release build, whose version is the bare number. See [api/engine/README.md](../api/engine/README.md#the-version) |
 | `V3D_WARNINGS_AS_ERRORS` | top level | `/WX`, and whether an analyser finding stops the build |
+| `V3D_DYNAMIC_DEBUGGING` | `OFF` | MSVC's dynamic debugging, which `x64-Debug` turns on. See [Compiler settings](#compiler-settings) |
 | `V3D_ANALYZE` | `OFF` | MSVC `/analyze`. See [Linting.md](Linting.md) |
 | `V3D_CLANG_TIDY` | `OFF` | clang-tidy. See [Linting.md](Linting.md) |
 | `V3D_SANITIZE` | `OFF` | AddressSanitizer, and the undefined behaviour sanitizer off MSVC. See [Testing.md](Testing.md#sanitizers) |
@@ -230,6 +276,7 @@ guard has to cover the whole file.
 | `v3d_install_app(<target> <name>)` | Installs an app's executable into the install root, gives it a version resource, and names its Start menu entry. See [The install tree](#the-install-tree) |
 | `v3d_add_app_icon(<target> <svg>)` | On Windows, draws the SVG into an `.ico` with `appicon` and embeds it as the executable's icon. See [App icons](#app-icons) |
 | `v3d_add_test(<lib> <sources>)` | Builds `v3dtest_<lib>` and registers it with ctest. See [Testing.md](Testing.md#writing-a-test) |
+| `v3d_test_parts(<lib> PART <name> [RENDERS] CASES <pattern>... [PART ...])` | Declares, before `v3d_add_test`, the parts a suite runs as, each a ctest entry `<lib>_<name>`, and the entry `<lib>_parts` that checks each case is in one. See [Testing.md](Testing.md#writing-a-test) |
 | `v3d_add_fuzzer(<name> <source> LIBRARIES <target>... CORPUS <directory>...)` | Builds `v3dfuzz_<name>` and registers it with ctest to run its corpus once. See [Testing.md](Testing.md#fuzz-targets) |
 | `v3d_add_shader(<target> <source> [OUTPUT <name>] [DEFINES <define>...])` | Compiles a GLSL shader into the target. See [Shaders](#shaders) |
 
@@ -242,14 +289,19 @@ into `data/`. An app's own assets live in `<app>/data`, and are copied into
 app's directory first and `data/` after it, which is the layout an install has too.
 [Assets.md](../api/Assets.md#the-asset-manager) has the rule.
 
-The two data helpers add a build rule whose inputs are the files in the source directory:
+The two data helpers call `v3d_copy_directory`, which test suites call for their fixtures too.
+It adds a build rule whose inputs are the files in the source directory:
 
 - Editing a file, or adding one, is copied at the next build. The file list is re-globbed at
   build time.
-- **A deleted file is not removed** from the build tree, because the copy merges rather than
-  mirrors. Delete the `data/` directory beside the executable and build again to clear it.
+- **The copy mirrors the source.** A file deleted from the source is removed from the build tree
+  at the next build. The rule keeps a manifest of what it copied, and removes only those files,
+  so a copy made inside another is left alone.
 - An app that calls both helpers gets its own directory copied inside the shared one, in the
   order it calls them.
+- **Deleting a copy does not bring it back** on the next build, because the rule's manifest is
+  still newer than every source file. Delete the manifest too: the `.files` file named for the
+  copy, under the build's `<config>/` directory beside the target's `CMakeLists.txt`.
 - A test suite that needs an app's documents calls `v3d_copy_data(<test> app <directory>)`,
   which copies them into `data/` itself. A test builds its engine with no program name, so it
   reads `data/` alone.
@@ -283,6 +335,7 @@ A release ships the install tree. `cmake --install out/build/x64-Release` writes
   lays it out;
 - one copy of each DLL the apps load, and the MSVC runtime from `InstallRequiredSystemLibraries`;
 - OpenUSD's plugins in `usd/`, beside its DLLs, where it looks for them;
+- MaterialX's standard libraries in `materialx/`, beside moya, where it reads them;
 - `NOTICES.txt`, which [scripts/notices.ts](../../scripts/notices.ts) writes as the tree is
   installed. Installing needs Node on the `PATH` for it.
 
@@ -409,12 +462,12 @@ Specific rules:
   [Files.md](../api/engine/Files.md#paths) states the path rule.
 - **Only an app that plays sound links the mixer.** It names `v3dlib_audio`, which links
   `SDL3_mixer::SDL3_mixer` PRIVATE. That is enough because audio's headers declare the mixer's
-  handles and do not include the mixer. The app calls `audio::registerLoaders()` on its asset
-  manager. No other api library depends on audio.
-- **An asset manager loads only the file types registered on it.** `engine::Engine` registers
-  `v3dlib_asset_media`'s loaders on the manager it builds. A manager built anywhere else,
-  including in a test, starts with JSON and text documents only and must call
-  `asset::media::registerLoaders()` itself.
+  handles and do not include the mixer. Opening an `audio::Player` registers the sound loader
+  on the app's asset manager. No other api library depends on audio.
+- **An asset manager loads only the file types registered on it.** Every manager starts with
+  JSON and text documents only, the one `engine::Engine` builds included. An app or a test
+  that reads pictures or models links `v3dlib_asset_media` and calls
+  `asset::media::registerLoaders()` on its manager.
 - **There is no OpenGL in the tree.** A target that names `OpenGL::GL` or `GLEW::GLEW` fails
   to configure, because no package defines those targets. A target that names `v3dlib_gl`
   configures, because CMake treats a plain name that is not a target as a library file. The
@@ -476,6 +529,12 @@ to a temporary.
 - **Editing `vcpkg.json` re-runs the package install at the next configure.** Adding or removing
   a boost port can rebuild boost. Changing the `sdl3` feature list rebuilds SDL only, which takes
   about five minutes.
+- **A new baseline does not rebuild the tree's objects.** The packages' headers are on an
+  `/external:I` path, and ninja records no dependency on them, so an object compiled against an
+  older package is linked as it stands. A mismatch can then show as LNK2038 between two versions
+  of one package, as EnTT checks its own, or not at all. After the configure that installs the
+  new packages, run `ninja -C out/build/<config> -t clean`, configure again and build. It
+  deletes the build's outputs and leaves `vcpkg_installed/` alone.
 - **cgltf has no CMake config.** It is a single header. `cmake/v3dDependencies.cmake` finds it with
   `find_path(V3D_CGLTF_INCLUDE_DIR ...)`, and `v3dlib_interchange` and `v3dlib_asset_media` each
   add that directory to their own include path. Its implementation is compiled once for every
@@ -484,12 +543,10 @@ to a temporary.
   excluded from both static analysers.
 - **A test fixture or reference image is copied only when its suite relinks.** See
   [Testing.md](Testing.md#traps).
-- **LNK1163 names a corrupt object file**, not a code problem. Delete the `.obj` it names and
-  build again. If the same object fails again at the same section number, the corrupt object is
-  another one that defines the same symbol. Run `dumpbin /headers` on the named object and read
-  the `sym=` line of the section the error names. Then search the build tree's `.obj` files for
-  that symbol's name, and delete every object that defines it. Two builds running in one build
-  directory at once can cause this.
+- **LNK1235 or LNK1163 naming a static library the build has just written** does not mean the
+  library is corrupt. Both came from incremental links, which a Debug build no longer makes. If
+  one appears, the library on disk is still sound: build again before deleting anything, and keep
+  the library and the consumer's files from the failed run, because the cause is then a new one.
 - **`git status` can report files that `git diff` shows as unchanged.** After an edit to many
   files, git's cached file times can go stale, and refreshing the index does not clear them.
   Delete `.git/index` and run `git reset`. The working tree is not changed.
@@ -500,9 +557,3 @@ to a temporary.
   directory under `out/build/` holds its own `vcpkg_installed/`, so most of the tree is not
   source. Name the source directories to the search, or exclude `out/`, `vcpkg_installed/` and
   `vendor/`.
-- **An executable that crashes before `main` can be a corrupt incremental link.** A Debug link is
-  incremental, and it can write an executable whose kernel32 import table is partly zeroed. The
-  loader then binds none of kernel32's imports. The program faults in the C runtime's startup,
-  before even `--help` prints anything, and the faulting module is "unknown". Deleting the
-  `.obj` files does not help, because the relink reuses the `.ilk`. Delete the target's `.exe`,
-  `.ilk` and `.pdb`, and build again.

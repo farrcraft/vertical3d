@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "ComponentReader.h"
 
@@ -9,6 +9,7 @@
 #include <api/event/Event.h>
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/ui/Component.h>
 #include <api/ui/Container.h>
 #include <api/ui/Layout.h>
@@ -40,6 +41,7 @@
 #include <cstddef>
 #include <limits>
 #include <exception>
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>
@@ -62,64 +64,77 @@ ComponentReader::ComponentReader(const boost::shared_ptr<v3d::event::Router>& ro
     dispatcher_(dispatcher) {
 }
 
-bool ComponentReader::read(const boost::json::object& doc) {
-    const boost::json::array* containers = requiredArray(*logger_, doc, "containers", "A ui document");
-    if (containers == nullptr) {
-        return false;
+std::expected<void, v3d::type::Failure> ComponentReader::read(const boost::json::object& doc) {
+    const std::expected<const boost::json::array*, v3d::type::Failure> containers = requiredArray(doc, "containers", "a ui document");
+    if (!containers) {
+        return std::unexpected(containers.error());
     }
-    return std::ranges::all_of(*containers, [this](const boost::json::value& item) {
-        const boost::json::object* container = requiredObject(*logger_, item, "The containers");
-        return container != nullptr && readContainer(*container);
-    });
+    for (const boost::json::value& item : **containers) {
+        const std::expected<const boost::json::object*, v3d::type::Failure> container = requiredObject(item, "the containers");
+        if (!container) {
+            return std::unexpected(container.error());
+        }
+        if (std::expected<void, v3d::type::Failure> read = readContainer(**container); !read) {
+            return read;
+        }
+    }
+    return {};
 }
 
 std::vector<boost::shared_ptr<Container>>& ComponentReader::containers() noexcept {
     return containers_;
 }
 
-bool ComponentReader::readContainer(const boost::json::object& entry) {
-    const std::optional<std::string> named = requiredString(*logger_, entry, "name", "A container");
+std::expected<void, v3d::type::Failure> ComponentReader::readContainer(const boost::json::object& entry) {
+    const std::expected<std::string, v3d::type::Failure> named = requiredString(entry, "name", "a container");
     if (!named) {
-        return false;
+        return std::unexpected(named.error());
     }
+    const std::string where = "the container \"" + *named + "\"";
     const std::optional<bool> visible = v3d::asset::readBool(entry, "visible");
     if (!visible) {
-        logger_->get()->error("The container [{}] needs visible to be true or false", *named);
-        return false;
+        return v3d::type::fail(where + " needs \"visible\" to be true or false");
     }
-    const boost::json::array* components = requiredArray(*logger_, entry, "components", "A container");
-    if (components == nullptr) {
-        return false;
+    const std::expected<const boost::json::array*, v3d::type::Failure> components = requiredArray(entry, "components", where);
+    if (!components) {
+        return std::unexpected(components.error());
+    }
+    // an app reaches a container by its name, so a second of one name could never be reached
+    const auto alike = [&named](const boost::shared_ptr<Container>& held) {
+        return held->name() == *named;
+    };
+    if (std::ranges::any_of(containers_, alike)) {
+        return v3d::type::fail("the document holds two containers named \"" + *named + "\"");
     }
     const boost::shared_ptr<Container> container = boost::make_shared<Container>(*named, *visible);
     container->backdrop(optionalFlag(*logger_, entry, "backdrop", false));
     containers_.push_back(container);
 
-    return std::ranges::all_of(*components, [this, &container](const boost::json::value& item) {
-        const boost::json::object* object = requiredObject(*logger_, item, "A container's components");
-        const boost::shared_ptr<Component> component = object == nullptr ? nullptr : readComponent(*object);
+    for (const boost::json::value& item : **components) {
+        const std::expected<const boost::json::object*, v3d::type::Failure> object = requiredObject(item, "its components");
+        const Read<Component> component = object ? readComponent(**object) : std::unexpected(object.error());
         if (!component) {
-            return false;
+            return within(where, component.error());
         }
-        container->add(component);
-        return true;
-    });
+        container->add(*component);
+    }
+    return {};
 }
 
-boost::shared_ptr<Component> ComponentReader::buildComponent(const std::string& componentType,
+ComponentReader::Read<Component> ComponentReader::buildComponent(const std::string& componentType,
     const boost::json::object& entry) {
     // the document's vocabulary is component::name()'s, so this switches on what a type is
     // rather than on what it was spelled. An exhaustive switch, so a component added to the
     // enum fails the build here until it is given a way to be built
     switch (component::parse(componentType)) {
         case component::Type::Menu: {
-            boost::shared_ptr<component::menu::Menu> menu = readMenu(entry);
+            Read<component::menu::Menu> menu = readMenu(entry);
             if (!menu) {
-                return nullptr;
+                return std::unexpected(menu.error());
             }
             // this is the menu the app navigates, so it starts as its own active level
-            menu->level(menu);
-            return menu;
+            (*menu)->level(*menu);
+            return *menu;
         }
         case component::Type::MenuBar:
             return readMenuBar(entry);
@@ -133,7 +148,7 @@ boost::shared_ptr<Component> ComponentReader::buildComponent(const std::string& 
             return readIcon(entry);
         case component::Type::Panel: {
             // a panel's colours come from its style. It reads only whether it is a recess
-            const boost::shared_ptr<component::Panel> panel = boost::make_shared<component::Panel>();
+            boost::shared_ptr<component::Panel> panel = boost::make_shared<component::Panel>();
             panel->recess(optionalFlag(*logger_, entry, "recess", false));
             return panel;
         }
@@ -167,22 +182,26 @@ boost::shared_ptr<Component> ComponentReader::buildComponent(const std::string& 
         case component::Type::Undefined:
             break;
     }
-    logger_->get()->error("Unrecognized ui component type [{}]", componentType);
-    return nullptr;
+    return v3d::type::fail("there is no ui component of the type \"" + componentType + "\"");
 }
 
-boost::shared_ptr<Component> ComponentReader::readComponent(const boost::json::object& entry) {
-    const std::optional<std::string> typed = requiredString(*logger_, entry, "type", "A component");
-    const std::optional<std::string> named = requiredString(*logger_, entry, "name", "A component");
-    if (!typed || !named) {
-        return nullptr;
+ComponentReader::Read<Component> ComponentReader::readComponent(const boost::json::object& entry) {
+    const std::expected<std::string, v3d::type::Failure> typed = requiredString(entry, "type", "a component");
+    if (!typed) {
+        return std::unexpected(typed.error());
+    }
+    const std::expected<std::string, v3d::type::Failure> named = requiredString(entry, "name", "a component");
+    if (!named) {
+        return std::unexpected(named.error());
     }
     const std::string& componentType = *typed;
+    const std::string where = "the component \"" + *named + "\"";
 
-    boost::shared_ptr<Component> component = buildComponent(componentType, entry);
-    if (!component) {
-        return nullptr;
+    const Read<Component> built = buildComponent(componentType, entry);
+    if (!built) {
+        return within(where, built.error());
     }
+    const boost::shared_ptr<Component>& component = *built;
 
     component->name(*named);
     // the renderer places a menu and a docked menu bar itself, so a layout read onto one would
@@ -194,8 +213,8 @@ boost::shared_ptr<Component> ComponentReader::readComponent(const boost::json::o
         readLayout(entry, &component->layout());
     }
     readAttributes(entry, component);
-    if (!readChildren(entry, component)) {
-        return nullptr;
+    if (const std::expected<void, v3d::type::Failure> children = readChildren(entry, component); !children) {
+        return within(where, children.error());
     }
     // the chosen tab is an index into the pages, so it is read only after the children array
     // has added them
@@ -207,20 +226,21 @@ boost::shared_ptr<Component> ComponentReader::readComponent(const boost::json::o
     return component;
 }
 
-bool ComponentReader::readChildren(const boost::json::object& entry, const boost::shared_ptr<Component>& component) {
+std::expected<void, v3d::type::Failure> ComponentReader::readChildren(const boost::json::object& entry,
+    const boost::shared_ptr<Component>& component) {
     const boost::json::array* children = optionalArray(*logger_, entry, "children");
     if (children == nullptr) {
-        return true;
+        return {};
     }
-    return std::ranges::all_of(*children, [this, &component](const boost::json::value& item) {
-        const boost::json::object* object = requiredObject(*logger_, item, "A component's children");
-        const boost::shared_ptr<Component> child = object == nullptr ? nullptr : readComponent(*object);
+    for (const boost::json::value& item : *children) {
+        const std::expected<const boost::json::object*, v3d::type::Failure> object = requiredObject(item, "its children");
+        const Read<Component> child = object ? readComponent(**object) : std::unexpected(object.error());
         if (!child) {
-            return false;
+            return std::unexpected(child.error());
         }
-        component->add(child);
-        return true;
-    });
+        component->add(*child);
+    }
+    return {};
 }
 
 void ComponentReader::readAttributes(const boost::json::object& entry, const boost::shared_ptr<Component>& component) {
@@ -333,15 +353,14 @@ boost::shared_ptr<component::Scrollbar> ComponentReader::readScrollbar(const boo
     return bar;
 }
 
-boost::shared_ptr<component::SelectList> ComponentReader::readSelectList(const boost::json::object& entry) {
+ComponentReader::Read<component::SelectList> ComponentReader::readSelectList(const boost::json::object& entry) {
     boost::shared_ptr<component::SelectList> list = boost::make_shared<component::SelectList>();
     // the app usually fills a list's rows, so a document may name none
     if (const boost::json::array* items = optionalArray(*logger_, entry, "items")) {
         std::vector<std::string> rows;
         for (const boost::json::value& item : *items) {
             if (!item.is_string()) {
-                logger_->get()->error("A list has an item that is not a string");
-                return nullptr;
+                return v3d::type::fail("a list has an item that is not a string");
             }
             rows.emplace_back(item.as_string().c_str());
         }
@@ -435,7 +454,7 @@ boost::shared_ptr<component::Icon> ComponentReader::readIcon(const boost::json::
     return boost::make_shared<component::Icon>(optionalString(*logger_, entry, "source").value_or(std::string()));
 }
 
-boost::shared_ptr<component::menu::Bar> ComponentReader::readMenuBar(const boost::json::object& entry) {
+ComponentReader::Read<component::menu::Bar> ComponentReader::readMenuBar(const boost::json::object& entry) {
     boost::shared_ptr<component::menu::Bar> bar = boost::make_shared<component::menu::Bar>();
     bar->docked(optionalFlag(*logger_, entry, "docked", true));
     bar->opacity(optionalNumber(*logger_, entry, "opacity").value_or(1.0F));
@@ -443,69 +462,69 @@ boost::shared_ptr<component::menu::Bar> ComponentReader::readMenuBar(const boost
         bar->note(*note);
     }
 
-    const boost::json::array* menus = requiredArray(*logger_, entry, "menus", "A menu bar");
-    if (menus == nullptr) {
-        return nullptr;
+    const std::expected<const boost::json::array*, v3d::type::Failure> menus = requiredArray(entry, "menus", "a menu bar");
+    if (!menus) {
+        return std::unexpected(menus.error());
     }
-    for (const boost::json::value& item : *menus) {
-        const boost::json::object* menuEntry = requiredObject(*logger_, item, "A menu bar's menus");
-        if (menuEntry == nullptr) {
-            return nullptr;
+    for (const boost::json::value& item : **menus) {
+        const std::expected<const boost::json::object*, v3d::type::Failure> menuEntry = requiredObject(item, "its menus");
+        if (!menuEntry) {
+            return std::unexpected(menuEntry.error());
         }
-        const std::optional<std::string> label = requiredString(*logger_, *menuEntry, "label", "A menu");
+        const std::expected<std::string, v3d::type::Failure> label = requiredString(**menuEntry, "label", "a menu");
         if (!label) {
-            return nullptr;
+            return std::unexpected(label.error());
         }
-        const boost::shared_ptr<component::menu::Menu> menu = readMenu(*menuEntry);
-        if (!menu) {
-            return nullptr;
+        const Read<component::menu::Menu> read = readMenu(**menuEntry);
+        if (!read) {
+            return within("the menu \"" + *label + "\"", read.error());
         }
+        const boost::shared_ptr<component::menu::Menu>& menu = *read;
         menu->name(*label);
         // a bar's menus are dropped rather than navigated, so none of them is a level and none
         // starts with an item active
         menu->active(-1);
-        if (const std::optional<std::string> icon = optionalString(*logger_, *menuEntry, "icon")) {
+        if (const std::optional<std::string> icon = optionalString(*logger_, **menuEntry, "icon")) {
             menu->icon(*icon);
         }
-        menu->drop(optionalFlag(*logger_, *menuEntry, "drop", false));
-        menu->emphasis(optionalFlag(*logger_, *menuEntry, "emphasis", false));
-        menu->accent(optionalFlag(*logger_, *menuEntry, "accent", false));
-        menu->named(optionalFlag(*logger_, *menuEntry, "named", false));
+        menu->drop(optionalFlag(*logger_, **menuEntry, "drop", false));
+        menu->emphasis(optionalFlag(*logger_, **menuEntry, "emphasis", false));
+        menu->accent(optionalFlag(*logger_, **menuEntry, "accent", false));
+        menu->named(optionalFlag(*logger_, **menuEntry, "named", false));
         bar->add(*label, menu);
     }
     return bar;
 }
 
-boost::shared_ptr<component::menu::Menu> ComponentReader::readMenu(const boost::json::object& entry) {
+ComponentReader::Read<component::menu::Menu> ComponentReader::readMenu(const boost::json::object& entry) {
     boost::shared_ptr<component::menu::Menu> menu = boost::make_shared<component::menu::Menu>(dispatcher_);
 
-    const boost::json::array* items = requiredArray(*logger_, entry, "items", "A menu");
-    if (items == nullptr) {
-        return nullptr;
+    const std::expected<const boost::json::array*, v3d::type::Failure> items = requiredArray(entry, "items", "a menu");
+    if (!items) {
+        return std::unexpected(items.error());
     }
-    for (const boost::json::value& item : *items) {
-        const boost::json::object* itemEntry = requiredObject(*logger_, item, "A menu's items");
-        if (itemEntry == nullptr) {
-            return nullptr;
+    for (const boost::json::value& item : **items) {
+        const std::expected<const boost::json::object*, v3d::type::Failure> itemEntry = requiredObject(item, "its items");
+        if (!itemEntry) {
+            return std::unexpected(itemEntry.error());
         }
-        const std::optional<std::string> typeName = requiredString(*logger_, *itemEntry, "type", "A menu item");
+        const std::expected<std::string, v3d::type::Failure> typeName = requiredString(**itemEntry, "type", "a menu item");
         if (!typeName) {
-            return nullptr;
+            return std::unexpected(typeName.error());
         }
         const component::menu::ItemType itemType = component::menu::stringToType(*typeName);
         if (itemType == component::menu::ItemType::Unknown) {
-            logger_->get()->error("A menu item has no type [{}]", *typeName);
-            return nullptr;
+            return v3d::type::fail("there is no menu item of the type \"" + *typeName + "\"");
         }
         // a separator shows no text, so it is the one item that needs no label
-        const std::optional<std::string> label = itemType == component::menu::ItemType::Separator
-            ? std::optional<std::string>(optionalString(*logger_, *itemEntry, "label").value_or(std::string()))
-            : requiredString(*logger_, *itemEntry, "label", "A menu item");
+        const std::expected<std::string, v3d::type::Failure> label = itemType == component::menu::ItemType::Separator
+            ? std::expected<std::string, v3d::type::Failure>(optionalString(*logger_, **itemEntry, "label").value_or(std::string()))
+            : requiredString(**itemEntry, "label", "a menu item");
         if (!label) {
-            return nullptr;
+            return std::unexpected(label.error());
         }
 
-        const v3d::event::Event command = readCommand(*itemEntry);
+        const v3d::event::Event command = readCommand(**itemEntry);
 
         const boost::shared_ptr<component::menu::Item> menuItem = boost::make_shared<component::menu::Item>(itemType, *label);
         // the owning menu has to be set before the submenu below, which reads it to find its parent
@@ -513,23 +532,24 @@ boost::shared_ptr<component::menu::Menu> ComponentReader::readMenu(const boost::
         if (command.context()) {
             menuItem->event(command);
         }
-        if (const std::optional<std::string> icon = optionalString(*logger_, *itemEntry, "icon")) {
+        if (const std::optional<std::string> icon = optionalString(*logger_, **itemEntry, "icon")) {
             menuItem->icon(*icon);
         }
-        readSetting(*itemEntry, menuItem.get());
+        readSetting(**itemEntry, menuItem.get());
 
         menu->addItem(menuItem);
 
         if (itemType == component::menu::ItemType::Submenu) {
-            const boost::shared_ptr<component::menu::Menu> submenu = readMenu(*itemEntry);
-            if (!submenu) {  // a submenu that fails to read fails the whole menu
-                return nullptr;
+            // a submenu that fails to read fails the whole menu
+            const Read<component::menu::Menu> submenu = readMenu(**itemEntry);
+            if (!submenu) {
+                return within("the submenu \"" + *label + "\"", submenu.error());
             }
             // a submenu is titled by the item that opens it, unless it names a title of its own
-            if (submenu->title().empty()) {
-                submenu->title(*label);
+            if ((*submenu)->title().empty()) {
+                (*submenu)->title(*label);
             }
-            menuItem->submenu(submenu);
+            menuItem->submenu(*submenu);
         }
     }
     if (const std::optional<std::string> title = optionalString(*logger_, entry, "title")) {
@@ -586,31 +606,31 @@ v3d::event::Event ComponentReader::readCommand(const boost::json::object& entry)
     return event;
 }
 
-boost::shared_ptr<component::Toolbar> ComponentReader::readToolbar(const boost::json::object& entry) {
+ComponentReader::Read<component::Toolbar> ComponentReader::readToolbar(const boost::json::object& entry) {
     const component::Toolbar::Edge edge = optionalChoice(*logger_, entry, "edge", {
         { "top", component::Toolbar::Edge::Top },
         { "left", component::Toolbar::Edge::Left } }, component::Toolbar::Edge::Top);
-    boost::shared_ptr<component::Toolbar> bar = boost::make_shared<component::Toolbar>(dispatcher_, edge);
+    boost::shared_ptr<component::Toolbar> bar = boost::make_shared<component::Toolbar>(edge);
 
-    const boost::json::array* buttons = requiredArray(*logger_, entry, "buttons", "A toolbar");
-    if (buttons == nullptr) {
-        return nullptr;
+    const std::expected<const boost::json::array*, v3d::type::Failure> buttons = requiredArray(entry, "buttons", "a toolbar");
+    if (!buttons) {
+        return std::unexpected(buttons.error());
     }
-    for (const boost::json::value& item : *buttons) {
-        const boost::json::object* buttonEntry = requiredObject(*logger_, item, "A toolbar's buttons");
-        if (buttonEntry == nullptr) {
-            return nullptr;
+    for (const boost::json::value& item : **buttons) {
+        const std::expected<const boost::json::object*, v3d::type::Failure> buttonEntry = requiredObject(item, "its buttons");
+        if (!buttonEntry) {
+            return std::unexpected(buttonEntry.error());
         }
         // a separator is a rule before the next button, as it is between a menu's items
-        if (optionalString(*logger_, *buttonEntry, "type") == std::optional<std::string>("separator")) {
+        if (optionalString(*logger_, **buttonEntry, "type") == std::optional<std::string>("separator")) {
             bar->separate();
             continue;
         }
         // a toolbar button is read the same way as a button in a container, so "enabled",
         // "style", "name" and "visible" on one mean what they mean anywhere else
-        const boost::shared_ptr<component::Button> button = readButton(*buttonEntry);
-        readAttributes(*buttonEntry, button);
-        if (const std::optional<std::string> name = optionalString(*logger_, *buttonEntry, "name")) {
+        const boost::shared_ptr<component::Button> button = readButton(**buttonEntry);
+        readAttributes(**buttonEntry, button);
+        if (const std::optional<std::string> name = optionalString(*logger_, **buttonEntry, "name")) {
             button->name(*name);
         }
         bar->add(button);

@@ -1,17 +1,20 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/engine/Engine.h>
 #include <api/event/kind/DisplayScale.h>
+#include <api/type/Failure.h>
 #include <api/ui/Interface.h>
 #include <api/ui/shell/GameMenu.h>
 #include <api/ui/shell/Screen.h>
 #include <api/ui/shell/StatisticsOverlay.h>
 
+#include <cstdint>
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -21,21 +24,34 @@ namespace v3d::render::realtime {
 class WindowRenderer;
 };  // namespace v3d::render::realtime
 
+namespace v3d::render::realtime::frame {
+class Pass;
+};  // namespace v3d::render::realtime::frame
+
+/**
+ * What every app builds around its own code: the ui and its document, the screen, the pause menu
+ * and the statistics overlay.
+ **/
 namespace v3d::shell {
 
 /**
  * What every app builds around its own code: the ui and its document, the screen its text and
  * ui are drawn on, the pause menu, and the statistics overlay with the command that shows it.
  *
- * An app holds one, built in its constructor, and makes three calls on it:
+ * An app holds one, built in its constructor, and makes these calls on it:
  *
  * - The constructor declares the commands, so it runs in the app's constructor, before the
- *   engine reads the bindings that send them.
+ *   engine reads the bindings that send them. The menu's commands run while the game is paused.
  * - start(), in the app's start(), builds the ui from the "ui" config document and the menu.
+ *   The menu pauses the engine as it opens and resumes it as it closes.
  * - present(), once the app's renderer exists, builds the screen over it.
+ * - begin() and end() open and close each frame the app's renderer draws. Between them the app
+ *   draws its game, and end() draws the ui over it and renders the frame.
+ * - release(), in the app's release(), waits for the device to finish every frame and drops
+ *   what draws through the renderer. It runs before the app releases its renderer, which may
+ *   then release what it drew with at once.
  *
- * release(), in the app's release(), drops what draws through the renderer, so it runs before
- * the renderer is released. Each part is an option, and a part not asked for is not built.
+ * Each part is an option, and a part not asked for is not built.
  *
  * The shell holds the address of its own members in the commands it declares, so it cannot be
  * copied or moved.
@@ -48,7 +64,7 @@ class Shell final {
     struct Options final {
         /**
          * Put up the menu the ui document names under GameMenu's default names, which pauses
-         * the game through the callback start() is given.
+         * the engine while it is up.
          **/
         bool menu { true };
         /** The command that shows and hides the statistics overlay, or empty for none. **/
@@ -88,12 +104,14 @@ class Shell final {
      * Build the ui, load the "ui" config document into it with Options::theme beneath it, and
      * build the menu. An app with no ui document has a ui with nothing in it but that theme.
      *
-     * @param suspend what the menu does to the game as it opens and closes. Unused without the
-     *        menu
-     * @return false when the ui document or the theme beneath it does not load, which is
-     *         logged
+     * The menu pauses the engine as it opens and resumes it as it closes, and calls suspend
+     * after each.
+     *
+     * @param suspend what else the game does as the menu opens and closes, such as handing back
+     *        the pointer or pausing its sound. Unused without the menu
+     * @return why the ui document or the theme beneath it does not load, naming which
      **/
-    bool start(const v3d::ui::shell::GameMenu::Suspend& suspend = v3d::ui::shell::GameMenu::Suspend());
+    [[nodiscard]] std::expected<void, v3d::type::Failure> start(const v3d::ui::shell::GameMenu::Suspend& suspend = v3d::ui::shell::GameMenu::Suspend());
 
     /**
      * Build the screen over the app's renderer, which outlives it until release().
@@ -104,7 +122,30 @@ class Shell final {
     void present(v3d::render::realtime::WindowRenderer* renderer, const v3d::ui::shell::Screen::Options& options);
 
     /**
-     * Drop the screen, the menu and the ui. Called before the renderer is released.
+     * Open a frame on the screen: begin the renderer's frame, and size the canvas to the window.
+     * An app draws its game only when this returns true, and then closes the frame with end().
+     *
+     * @return false when the frame is skipped, as for a minimised window, or when there is no
+     *         screen. Or why the frame could not begin
+     **/
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> begin();
+
+    /**
+     * Close the frame begin() opened: draw the ui, and the statistics over it, into the screen's
+     * canvas, submit the canvas, and render the frame.
+     *
+     * @param pass the pass the canvas is submitted to, or null for the renderer's colour pass
+     * @param layer the layer the canvas is drawn at in a pass that sorts
+     * @param sample what the overlay shows, as draw() takes it
+     * @return why the frame could not be rendered
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> end(v3d::render::realtime::frame::Pass* pass, uint16_t layer,
+        const v3d::ui::shell::StatisticsOverlay::Sample& sample);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> end();
+
+    /**
+     * Wait for the device to finish every frame, then drop the screen, the menu and the ui.
+     * Called before the app releases its renderer.
      **/
     void release();
 
@@ -151,6 +192,8 @@ class Shell final {
 
     v3d::engine::Engine* engine_;
     Options options_;
+    // what present() built the screen over, which outlives the shell until release()
+    v3d::render::realtime::WindowRenderer* renderer_ = nullptr;
     boost::shared_ptr<v3d::ui::Interface> ui_;
     boost::shared_ptr<v3d::ui::shell::GameMenu> menu_;
     boost::shared_ptr<v3d::ui::shell::Screen> screen_;

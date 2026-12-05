@@ -1,47 +1,60 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
-**/
+ */
 
 #pragma once
 
+#include <api/engine/CameraProfiles.h>
 #include <api/engine/Engine.h>
 #include <api/event/kind/MouseButton.h>
 #include <api/event/kind/MouseMotion.h>
 #include <api/event/kind/WindowClose.h>
 #include <api/event/kind/WindowResize.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/menu/Bar.h>
+#include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Keyboard.h>
+#include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/PlaybackCommands.h>
 #include <vertical3d/src/app/ProjectFiles.h>
 #include <vertical3d/src/app/RenderCommands.h>
+#include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
 #include <vertical3d/src/app/ToolCommands.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/app/ViewCommands.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
+#include <vertical3d/src/control/chrome/CameraMenu.h>
 #include <vertical3d/src/control/CommandSearch.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
 #include <vertical3d/src/control/GraphEditor.h>
-#include <vertical3d/src/control/Outliner.h>
+#include <vertical3d/src/control/Playback.h>
+#include <vertical3d/src/control/Panels.h>
 #include <vertical3d/src/control/PropertiesEditor.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/control/chrome/TopBar.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/CameraLock.h>
 #include <vertical3d/src/tool/Router.h>
+#include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/Windows.h>
 
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -72,7 +85,7 @@ class Controller final : public v3d::engine::Engine {
 
     /**
      **/
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
     /**
      * Offer every event to the ui keyboard before the bindings map it. While the command
@@ -125,9 +138,9 @@ class Controller final : public v3d::engine::Engine {
     /**
      * Build the document, the views, the tools, the renderer and the ui from the config the
      * engine read.
-     * @return whether the editor can run
+     * @return why the editor cannot run, when it cannot
      **/
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
 
     /**
      **/
@@ -177,13 +190,13 @@ class Controller final : public v3d::engine::Engine {
      * Make the document and the playback of its timeline, and read the camera profiles.
      * @return whether there are cameras for the views
      **/
-    bool buildDocument();
+    std::expected<void, v3d::type::Failure> buildDocument();
 
     /**
      * Give each viewport editor of the layout a viewport, from the camera profile it names.
-     * @return whether every view could be built
+     * @return nothing, or why a view could not be built
      **/
-    bool buildViews();
+    std::expected<void, v3d::type::Failure> buildViews();
 
     /**
      * Make the camera, select and transform tools, and the router one button drives them
@@ -196,15 +209,23 @@ class Controller final : public v3d::engine::Engine {
     /**
      * Make the renderer, and give it the icons, the views, the scene, the tools and the notices
      * it draws.
+     *
+     * @return why the renderer could not be built
      **/
-    void buildRenderer();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> buildRenderer();
 
     /**
      * Read the ui tree, make the controllers that drive its parts, and find the menu bar and
      * the toolbars in it.
-     * @return whether there is a ui to draw
+     * @return why there is no ui to draw
      **/
-    bool buildUi();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> buildUi();
+
+    /**
+     * Make the panel of each kind of editor an area can show but a viewport, and give it to
+     * the table of panels.
+     **/
+    void buildPanels();
 
     /**
      * Make the pointer, which routes the mouse to the ui, the tabs, a view's gizmo or the tools.
@@ -213,9 +234,9 @@ class Controller final : public v3d::engine::Engine {
 
     /**
      * Find the menu bar and the toolbars in the editor's own container.
-     * @return whether the container and its menu bar are there
+     * @return why not, which is that the container or its menu bar is not there
      **/
-    bool findBars(const boost::shared_ptr<v3d::ui::Interface>& vgui);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> findBars(const boost::shared_ptr<v3d::ui::Interface>& vgui);
 
     /**
      * Log any command registered twice, and how many commands there are.
@@ -258,45 +279,15 @@ class Controller final : public v3d::engine::Engine {
     void drawPanels(v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas);
 
     /**
-     * @return whether any area or opened window shows an editor of a kind
+     * @return the channel of each render view an area or an opened window shows
      **/
-    bool shows(std::string_view kind) const;
+    std::vector<control::RenderView::Channel> renderChannels() const;
 
     /**
-     * Show an editor of a kind in a window of its own: the first an opened window holds, or a
-     * new window holding it in one area.
-     * @return whether it is shown
+     * @return the view a viewport editor shows, from the camera profile its state names, or why
+     *         there is none: it names no profile that exists
      **/
-    bool openWindow(std::string_view kind);
-
-    /**
-     * Open a window beside the editor's own, its areas laid out as a layout says.
-     * @return whether it opened
-     **/
-    bool openWindow(const boost::json::object& layout, const glm::ivec2& size);
-
-    /**
-     * @return the view a viewport editor shows, from the camera profile its state names, or null
-     *         when it names none that exists
-     **/
-    boost::shared_ptr<view::ViewPort> makeView(const view::AreaLayout::Editor& editor) const;
-
-    /**
-     * Close a window the editor opened.
-     **/
-    void closeWindow(std::uint32_t window);
-
-    /**
-     * @return each window the editor opened, as a workspace keeps it: its width, its height and
-     *         its layout
-     **/
-    boost::json::array keptWindows() const;
-
-    /**
-     * Close the windows the editor opened, and open those a workspace kept. Before the ui is
-     * built, they are held and opened once it is.
-     **/
-    void reopenWindows(const boost::json::array& windows);
+    view::AreaViews::Made makeView(const view::AreaLayout::Editor& editor) const;
 
     /**
      * Draw the panels of an opened window's areas, through its screen's layer.
@@ -313,20 +304,20 @@ class Controller final : public v3d::engine::Engine {
      * header. The layer has the mouse while the pointer gives the panels the cursor in the
      * window it is in.
      **/
-    void drawAreas(v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas, const view::AreaLayout& layout,
+    void drawAreas(v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas, view::AreaLayout& layout,
         control::chrome::Pointer* pointer, std::uint32_t window);
-
-    /**
-     * Lay out each opened window's areas in it, and build their headers again where they
-     * changed.
-     **/
-    void syncOpened();
 
     /**
      * Hand the scene's cameras to the areas' camera menus, and list them at the end of the View
      * menu's Camera submenu for the active view, with the one it looks through checked.
      **/
     void syncCameras();
+
+    /**
+     * Turn the view under a point to look down an axis, when the point is on a ball of its gizmo.
+     * @return whether the point was on one
+     **/
+    bool gizmo(const view::AreaViews& views, const glm::vec2& point);
 
     /**
      * Turn a view to look down an axis, as a press on its gizmo asks. A view through a scene
@@ -377,8 +368,21 @@ class Controller final : public v3d::engine::Engine {
      **/
     void layoutViews(int width, int height);
 
-    // what the commands act on, which start() fills in
-    app::Context context_;
+    // the directory relative asset paths are resolved against, which moya.exe is built in
+    std::string path_;
+    // what the commands act on, which start() fills in. Each kind of command takes the parts it
+    // reads, and reads them when it runs
+    app::Reporter reporter_;
+    app::Places places_;
+    app::Tools toolset_;
+    boost::shared_ptr<document::Document> document_;
+    boost::shared_ptr<control::Playback> playback_;
+    // the keys chosen in every timeline editor
+    boost::shared_ptr<selection::ChosenKeys> keys_;
+    boost::shared_ptr<v3d::engine::CameraProfiles> profiles_;
+    boost::shared_ptr<control::RenderView> renderView_;
+    boost::shared_ptr<v3d::ui::shell::FileChooser> chooser_;
+    boost::shared_ptr<v3d::ui::shell::Prompt> prompt_;
     // the ui, the screen and the statistics overlay. The editor's menu is its own menu bar
     v3d::shell::Shell shell_;
     app::CommandTable table_;
@@ -395,66 +399,24 @@ class Controller final : public v3d::engine::Engine {
 
     boost::shared_ptr<v3d::ui::shell::Keyboard> uiKeys_;
     boost::shared_ptr<v3d::ui::component::menu::Bar> menu_;
-    // how many items the View menu's Camera submenu has before the scene's cameras, and the
-    // cameras it lists
-    std::optional<std::size_t> cameraItems_;
     boost::shared_ptr<tool::CameraLock> cameraLock_;
-    std::optional<control::chrome::Area::Cameras> viewCameras_;
+    // the scene's cameras on the View menu, once the menu bar is found
+    std::optional<control::chrome::CameraMenu> cameraMenu_;
     std::vector<boost::shared_ptr<v3d::ui::component::Toolbar>> toolbars_;
     // what the caption was last set to
     std::string caption_;
     // each area's header and tabs
     boost::shared_ptr<control::chrome::Area> chrome_;
     boost::shared_ptr<control::CommandSearch> search_;
-    control::Outliner outliner_;
-    boost::shared_ptr<control::PropertiesEditor> properties_;
-    // every graph editor, which share the chosen key
-    boost::shared_ptr<control::GraphEditor> graph_;
+    // the panel that draws each kind of editor but a viewport
+    control::Panels panels_;
+    // every console, whose line takes the up and down arrows while it holds the keyboard
     boost::shared_ptr<control::ConsoleEditor> console_;
-    boost::shared_ptr<control::RenderSettingsEditor> renderSettings_;
-    // what a render view's buttons asked for in the last frame drawn
-    control::RenderView::Asked asked_ = control::RenderView::Asked::Nothing;
+    // the render session of each view in rendered shading
+    boost::shared_ptr<view::RenderedViews> rendered_;
 
-    /**
-     * A window the editor opened beside its own: its ui, its areas and their headers, and the
-     * pointer over them.
-     **/
-    struct Opened final {
-        boost::shared_ptr<v3d::window::Window> window;
-        boost::shared_ptr<v3d::ui::Interface> ui;
-        boost::shared_ptr<view::AreaLayout> layout;
-        boost::shared_ptr<view::AreaViews> views;
-        boost::shared_ptr<control::chrome::Area> chrome;
-        boost::shared_ptr<control::chrome::Pointer> pointer;
-        // what the keyboard edits while it is in the window
-        boost::shared_ptr<v3d::ui::shell::Keyboard> keys;
-    };
-    std::vector<Opened> opened_;
-    // the window the last key or text event went to, as Window::id() names it
-    std::uint32_t keyWindow_ = 0;
-    // where the next opened window's layout starts giving out ids
-    std::size_t nextOpened_ = OPENED_IDS;
-
-    /**
-     * How far apart each opened window's layout starts its ids, past every one the editor's own
-     * layout gives out.
-     **/
-    static constexpr std::size_t OPENED_IDS = 1000000;
-
-    /**
-     * The size an opened window starts at.
-     **/
-    static constexpr int OPENED_WIDTH = 800;
-    static constexpr int OPENED_HEIGHT = 600;
-
-    /**
-     * The sides a kept window is opened again at, outside which it opens at its first size.
-     **/
-    static constexpr int MIN_OPENED = 64;
-    static constexpr int MAX_OPENED = 16384;
-
-    // the windows a workspace kept, held until there is a ui to open them in
-    boost::json::array pendingWindows_;
+    // the windows the editor opened beside its own
+    Windows windows_;
     // the workspaces, the project and the search, beside the menus
     boost::shared_ptr<control::chrome::TopBar> topBar_;
     boost::shared_ptr<tool::Router> tools_;

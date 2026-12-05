@@ -1,14 +1,18 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
+
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <glm/common.hpp>
@@ -45,26 +49,40 @@ class Track final {
     }
 
     /**
+     * Whether keys and a period make a track, for a caller holding keys it did not make, such as
+     * a file's.
+     *
+     * @return nothing, or why not: there are no keys, the period is negative, the keys do not
+     *         rise in time, or a key lies outside the period
+     **/
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> validate(const std::vector<Key>& keys, float period = 0.0F) {
+        if (keys.empty()) {
+            return v3d::type::fail("a track needs at least one key");
+        }
+        if (period < 0.0F) {
+            return v3d::type::fail("a track's period cannot be negative");
+        }
+        for (std::size_t key = 0; key < keys.size(); key++) {
+            if (key > 0 && !(keys[key - 1].time < keys[key].time)) {
+                return v3d::type::fail("the key at index " + std::to_string(key) + " does not come after the one before it");
+            }
+            if (period > 0.0F && (keys[key].time < 0.0F || keys[key].time >= period)) {
+                return v3d::type::fail("the key at index " + std::to_string(key) + " lies outside the track's period");
+            }
+        }
+        return {};
+    }
+
+    /**
      * @param keys in rising time. With a period, every key lies in [0, period)
      * @param period the length time wraps over, or zero for a track that does not wrap
-     * @throw std::invalid_argument for no keys, keys out of order, or a key outside the period
+     * @throw std::invalid_argument for keys and a period validate() refuses
      **/
     explicit Track(const std::vector<Key>& keys, float period = 0.0F) :
         keys_(keys),
         period_(period) {
-        if (keys_.empty()) {
-            throw std::invalid_argument("a track needs at least one key");
-        }
-        if (period_ < 0.0F) {
-            throw std::invalid_argument("a track's period cannot be negative");
-        }
-        for (std::size_t key = 0; key < keys_.size(); key++) {
-            if (key > 0 && !(keys_[key - 1].time < keys_[key].time)) {
-                throw std::invalid_argument("a track's keys must rise in time");
-            }
-            if (period_ > 0.0F && (keys_[key].time < 0.0F || keys_[key].time >= period_)) {
-                throw std::invalid_argument("a wrapping track's keys must lie within its period");
-            }
+        if (const std::expected<void, v3d::type::Failure> valid = validate(keys_, period_); !valid) {
+            throw std::invalid_argument(valid.error().reason);
         }
     }
 

@@ -1,10 +1,11 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/event/Context.h>
 #include <api/event/Event.h>
+#include <api/type/Failure.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
 #include <api/ui/Length.h>
@@ -16,9 +17,12 @@
 #include <api/ui/component/menu/Item.h>
 #include <api/ui/component/menu/Menu.h>
 #include <api/ui/paint/ComponentRenderer.h>
+#include <api/ui/style/Theme.h>
 
 #include <cstddef>
+#include <expected>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -354,6 +358,66 @@ BOOST_AUTO_TEST_CASE(an_unknown_component_type_is_refused) {
         ] } ]
     })", &loaded);
     BOOST_CHECK(!loaded);
+}
+
+/**
+ * A refused document says why, and names each part the refusal is inside, from the outermost:
+ * the theme and the style, or the container, the components and the menus.
+ **/
+BOOST_AUTO_TEST_CASE(a_refusal_says_why_and_where) {
+    const std::pair<const char*, const char*> refused[] = {
+        { R"({ "containers": [] })", R"(a ui document needs an array "themes")" },
+        { R"({ "themes": [ { "name": "a", "styles": [ { "class": 5, "name": "s" } ] } ], "containers": [] })",
+          R"(the theme "a": a style needs a string "class")" },
+        { R"({ "themes": [ { "name": "a", "styles": [ { "class": "c", "name": "s",
+            "numbers": [ { "name": "gap" } ] } ] } ], "containers": [] })",
+          R"(the theme "a": the style "s": the number "gap" needs a value that is a number)" },
+        { R"({ "themes": [ { "name": "a" } ], "theme": "b", "containers": [] })",
+          R"(the document makes the theme "b" active, and holds no theme of that name)" },
+        { R"({ "themes": [], "containers": [ { "name": "c", "visible": "yes", "components": [] } ] })",
+          R"(the container "c" needs "visible" to be true or false)" },
+        { R"({ "themes": [], "containers": [ { "name": "c", "visible": true, "components": [] },
+            { "name": "c", "visible": true, "components": [] } ] })",
+          R"(the document holds two containers named "c")" },
+        { R"({ "themes": [], "containers": [ { "name": "c", "visible": true, "components": [
+            { "type": "panel", "name": "p", "children": [ { "type": "carousel", "name": "spinner" } ] } ] } ] })",
+          R"(the container "c": the component "p": the component "spinner": there is no ui component of the type "carousel")" },
+        { R"({ "themes": [], "containers": [ { "name": "c", "visible": true, "components": [
+            { "type": "menubar", "name": "bar", "menus": [ { "label": "File", "items": [
+                { "label": "Go", "type": "teleport" } ] } ] } ] } ] })",
+          R"(the container "c": the component "bar": the menu "File": there is no menu item of the type "teleport")" },
+        { R"({ "themes": [], "containers": [ { "name": "c", "visible": true, "components": [
+            { "type": "list", "name": "l", "items": [ "one", 2 ] } ] } ] })",
+          R"(the container "c": the component "l": a list has an item that is not a string)" }
+    };
+    for (const auto& [document, reason] : refused) {
+        BOOST_TEST_CONTEXT(document) {
+            BOOST_CHECK_EQUAL(refusal(document), reason);
+        }
+    }
+}
+
+/**
+ * A container added under a name the ui already holds is refused, and the reason names it.
+ * A theme made active by a name the ui does not hold is refused the same way.
+ **/
+BOOST_AUTO_TEST_CASE(an_added_container_and_an_active_theme_say_why_they_are_refused) {
+    bool loaded = false;
+    const boost::shared_ptr<v3d::ui::Interface> ui = load(R"({
+        "themes": [ { "name": "dark" } ],
+        "containers": [ { "name": "hud", "visible": true, "components": [] } ]
+    })", &loaded);
+    BOOST_REQUIRE(loaded);
+
+    const std::expected<void, v3d::type::Failure> added =
+        ui->add(boost::json::parse(R"({ "containers": [ { "name": "hud", "visible": true, "components": [] } ] })").as_object());
+    BOOST_REQUIRE(!added.has_value());
+    BOOST_CHECK_EQUAL(added.error().reason, R"(the ui already holds a container named "hud")");
+
+    const std::expected<void, v3d::type::Failure> active = ui->activeTheme("light");
+    BOOST_REQUIRE(!active.has_value());
+    BOOST_CHECK_EQUAL(active.error().reason, R"(the ui holds no theme named "light")");
+    BOOST_CHECK_EQUAL(ui->activeTheme()->name(), "dark");
 }
 
 /**

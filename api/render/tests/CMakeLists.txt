@@ -22,7 +22,7 @@ v3d_add_test(render
 	"ShadowTest.cpp"
 	"GradeTest.cpp"
 	"CaptureConvertTest.cpp"
-	"QuadFormatTest.cpp"
+	"FormatsTest.cpp"
 	"ResultTest.cpp"
 	"DecodedModelTest.cpp"
 	"UploadQueueTest.cpp")
@@ -73,12 +73,7 @@ v3d_add_test(render_device
 
 # A committed reference image is opened relative to the working directory. v3d_add_test sets
 # that to the executable's directory, so the references are copied there.
-add_custom_command(TARGET v3dtest_render_device POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_directory
-		"${CMAKE_CURRENT_SOURCE_DIR}/device/data"
-		"$<TARGET_FILE_DIR:v3dtest_render_device>/data"
-	COMMENT "Copying render device references"
-	VERBATIM)
+v3d_copy_directory(v3dtest_render_device references "${CMAKE_CURRENT_SOURCE_DIR}/device/data" "data")
 
 # the case that compiles a depth only pipeline needs a vertex stage of its own, because the
 # renderers' shaders belong to v3dlib_render
@@ -115,7 +110,8 @@ v3d_add_test(render_window
 	"window/AllocationsTest.cpp"
 	"window/PresentTest.cpp"
 	"window/FullscreenTest.cpp"
-	"window/OutputTest.cpp")
+	"window/OutputTest.cpp"
+	"window/SkipTest.cpp")
 
-target_link_libraries(v3dtest_render_window PRIVATE v3dlib_render v3dlib_image v3dlib_log v3dlib_window Boost::filesystem ${SDL3_LIBRARIES} ${Vulkan_LIBRARIES})
+target_link_libraries(v3dtest_render_window PRIVATE v3dlib_render v3dlib_image v3dlib_log v3dlib_window v3dlib_type Boost::filesystem ${SDL3_LIBRARIES} ${Vulkan_LIBRARIES})
 set_tests_properties(render_window PROPERTIES SKIP_RETURN_CODE 77)

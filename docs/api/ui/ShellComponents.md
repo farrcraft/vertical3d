@@ -18,9 +18,9 @@ shell calls `declare()` in its constructor and builds the menu in `start()`:
 // in a constructor
 v3d::ui::shell::GameMenu::declare(commands, menu_);
 
-// once the ui is loaded
+// once the ui is loaded. The shell's callback pauses the engine, then calls the app's own
 menu_ = boost::make_shared<v3d::ui::shell::GameMenu>(ui, [this](bool suspended) {
-    scene_->pause(suspended);
+    engine_->pause(suspended);
 });
 ```
 
@@ -34,7 +34,8 @@ menu_ = boost::make_shared<v3d::ui::shell::GameMenu>(ui, [this](bool suspended) 
   while it is up, and `menuLess` and `menuMore` step the chosen slider. An app calls it from
   its constructor, before the menu exists, and passes the member it will hold the menu in.
   Each command does nothing while that member is empty. An app binds these in its mappings,
-  for example `escape` to `showGameMenu`. These command names cannot be changed.
+  for example `escape` to `showGameMenu`. These command names cannot be changed. Each runs
+  while the game is paused, since the menu is up while it is.
 - `toggle()` opens the menu, or steps back out of a submenu. Closing the top level resumes
   the game.
 - The `Suspend` callback runs with `true` as the menu opens and `false` as it closes. Do

@@ -1,11 +1,10 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Lit.h"
 
-#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/resource/Resources.h>
@@ -13,16 +12,20 @@
 #include <api/render/realtime/lighting/SceneUniforms.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
+#include <api/render/realtime/vulkan/frame/Growing.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
+#include <api/render/realtime/vulkan/memory/BufferSpec.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 #include <api/model/Model.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -125,13 +128,13 @@ Lit::Shaders Lit::Shaders::embedded() {
 
 /**
  **/
-Lit::Lit(const DeviceContext& context, const Spec& spec) :
-    device_(context.device()),
-    cache_(context.pipelineCache()),
-    resources_(context.resources()),
-    ring_(context.ring()),
-    uniforms_(context.frameUniforms()),
-    textures_(context.textures()) {
+Lit::Lit(const Services& services, const Spec& spec) :
+    device_(services.device),
+    cache_(services.pipelineCache),
+    resources_(services.resources),
+    ring_(services.ring),
+    uniforms_(services.frameUniforms),
+    textures_(services.textures) {
     VkDescriptorSetLayoutBinding block{};
     block.binding = 0;
     block.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -165,7 +168,7 @@ Lit::Lit(const DeviceContext& context, const Spec& spec) :
     slots_.resize(ring_->framesInFlight() > 0 ? ring_->framesInFlight() : 1);
 
     // read as an array of layers, as every shadow map is, so the binding has one kind of view
-    unshadowed_ = boost::make_shared<frame::RenderTarget>(context,
+    unshadowed_ = boost::make_shared<frame::RenderTarget>(device_, ring_,
         frame::RenderTarget::Spec{.width = 1, .height = 1, .colour = VK_FORMAT_UNDEFINED, .depth = true, .sampledDepth = true});
     unshadowed_->clear();
     unshadowedTexture_ = unshadowed_->depthTexture();
@@ -178,56 +181,67 @@ Lit::Lit(const DeviceContext& context, const Spec& spec) :
 void Lit::createPipelines(const Shaders& shaders, VkFormat colour, VkFormat depth, VkFormat shadow, VkFrontFace front) {
     const auto bytes = [](const std::vector<uint32_t>& code) { return code.size() * sizeof(uint32_t); };
 
+    std::vector<Variant> variants;
     for (const bool skinned : {false, true}) {
-        const std::vector<uint32_t>& meshVertex = skinned ? shaders.skinnedMesh : shaders.mesh;
-        vulkan::pipeline::Builder cel(device_);
-        cel.name(skinned ? "lit-cel-skinned" : "lit-cel")
-            .shader(VK_SHADER_STAGE_VERTEX_BIT, meshVertex.data(), bytes(meshVertex))
-            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, shaders.cel.data(), bytes(shaders.cel));
-        vertex(&cel, skinned, Reads::Surface);
-        cel.cull(VK_CULL_MODE_BACK_BIT, front)
-            .depth(true, true)
-            // a lit surface is opaque, and blending it would cost bandwidth on every fragment
-            .blend(false)
-            .colourFormat(colour)
-            .depthFormat(depth);
-        declare(&cel, uniforms_->layout(), textures_->layout(), scenes_->layout());
-        (skinned ? skinnedCel_ : cel_) = resources_->add(cel.build(cache_));
-
-        // the back of a slightly larger hull, so the front faces are the ones culled
-        const std::vector<uint32_t>& outlineVertex = skinned ? shaders.skinnedOutline : shaders.outlineVertex;
-        vulkan::pipeline::Builder outline(device_);
-        outline.name(skinned ? "lit-outline-skinned" : "lit-outline")
-            .shader(VK_SHADER_STAGE_VERTEX_BIT, outlineVertex.data(), bytes(outlineVertex))
-            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, shaders.outlineFragment.data(), bytes(shaders.outlineFragment));
-        vertex(&outline, skinned, Reads::Normal);
-        outline.cull(VK_CULL_MODE_FRONT_BIT, front)
-            .depth(true, true)
-            .blend(false)
-            .colourFormat(colour)
-            .depthFormat(depth);
-        declare(&outline, uniforms_->layout(), textures_->layout(), scenes_->layout());
-        (skinned ? skinnedOutline_ : outline_) = resources_->add(outline.build(cache_));
-
-        if (shadow == VK_FORMAT_UNDEFINED) {
-            continue;
+        variants.push_back({.stage = Stage::Cel, .skinned = skinned});
+        variants.push_back({.stage = Stage::Outline, .skinned = skinned});
+        if (shadow != VK_FORMAT_UNDEFINED) {
+            variants.push_back({.stage = Stage::Shadow, .skinned = skinned});
         }
-        // depth alone, so no fragment stage and no colour. Culled as the cel pass is, which
-        // lighting::shadowLight keeps right by winding a face the way a camera does
-        const std::vector<uint32_t>& shadowVertex = skinned ? shaders.skinnedShadow : shaders.shadow;
-        vulkan::pipeline::Builder caster(device_);
-        caster.name(skinned ? "lit-shadow-skinned" : "lit-shadow")
-            .shader(VK_SHADER_STAGE_VERTEX_BIT, shadowVertex.data(), bytes(shadowVertex));
-        vertex(&caster, skinned, Reads::Position);
-        caster.cull(VK_CULL_MODE_BACK_BIT, front)
-            .depth(true, true)
-            .depthBias(true)
-            .colourFormats({})
-            .depthFormat(shadow)
-            .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT, .offset = 0, .size = sizeof(Cascade)});
-        declare(&caster, uniforms_->layout(), textures_->layout(), scenes_->layout());
-        (skinned ? skinnedShadow_ : shadow_) = resources_->add(caster.build(cache_));
     }
+
+    pipelines_.emplace(resources_, variants, [&](const Variant& variant) {
+        const bool skinned = variant.skinned;
+        vulkan::pipeline::Builder builder(device_);
+        switch (variant.stage) {
+            case Stage::Cel: {
+                const std::vector<uint32_t>& meshVertex = skinned ? shaders.skinnedMesh : shaders.mesh;
+                builder.name(skinned ? "lit-cel-skinned" : "lit-cel")
+                    .shader(VK_SHADER_STAGE_VERTEX_BIT, meshVertex.data(), bytes(meshVertex))
+                    .shader(VK_SHADER_STAGE_FRAGMENT_BIT, shaders.cel.data(), bytes(shaders.cel));
+                vertex(&builder, skinned, Reads::Surface);
+                builder.cull(VK_CULL_MODE_BACK_BIT, front)
+                    .depth(true, true)
+                    // a lit surface is opaque, and blending it would cost bandwidth on every
+                    // fragment
+                    .blend(false)
+                    .colourFormat(colour)
+                    .depthFormat(depth);
+                break;
+            }
+            case Stage::Outline: {
+                // the back of a slightly larger hull, so the front faces are the ones culled
+                const std::vector<uint32_t>& outlineVertex = skinned ? shaders.skinnedOutline : shaders.outlineVertex;
+                builder.name(skinned ? "lit-outline-skinned" : "lit-outline")
+                    .shader(VK_SHADER_STAGE_VERTEX_BIT, outlineVertex.data(), bytes(outlineVertex))
+                    .shader(VK_SHADER_STAGE_FRAGMENT_BIT, shaders.outlineFragment.data(), bytes(shaders.outlineFragment));
+                vertex(&builder, skinned, Reads::Normal);
+                builder.cull(VK_CULL_MODE_FRONT_BIT, front)
+                    .depth(true, true)
+                    .blend(false)
+                    .colourFormat(colour)
+                    .depthFormat(depth);
+                break;
+            }
+            case Stage::Shadow: {
+                // depth alone, so no fragment stage and no colour. Culled as the cel pass is, which
+                // lighting::shadowLight keeps right by winding a face the way a camera does
+                const std::vector<uint32_t>& shadowVertex = skinned ? shaders.skinnedShadow : shaders.shadow;
+                builder.name(skinned ? "lit-shadow-skinned" : "lit-shadow")
+                    .shader(VK_SHADER_STAGE_VERTEX_BIT, shadowVertex.data(), bytes(shadowVertex));
+                vertex(&builder, skinned, Reads::Position);
+                builder.cull(VK_CULL_MODE_BACK_BIT, front)
+                    .depth(true, true)
+                    .depthBias(true)
+                    .colourFormats({})
+                    .depthFormat(shadow)
+                    .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT, .offset = 0, .size = sizeof(Cascade)});
+                break;
+            }
+        }
+        declare(&builder, uniforms_->layout(), textures_->layout(), scenes_->layout());
+        return builder.build(cache_);
+    });
 }
 
 /**
@@ -239,37 +253,37 @@ uint32_t Lit::slot(const resource::TextureHandle& texture) const {
 /**
  **/
 resource::PipelineHandle Lit::cel() const noexcept {
-    return cel_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Cel, .skinned = false}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::outline() const noexcept {
-    return outline_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Outline, .skinned = false}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::shadow() const noexcept {
-    return shadow_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Shadow, .skinned = false}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::skinnedCel() const noexcept {
-    return skinnedCel_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Cel, .skinned = true}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::skinnedOutline() const noexcept {
-    return skinnedOutline_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Outline, .skinned = true}) : resource::PipelineHandle();
 }
 
 /**
  **/
 resource::PipelineHandle Lit::skinnedShadow() const noexcept {
-    return skinnedShadow_;
+    return pipelines_ ? pipelines_->pick({.stage = Stage::Shadow, .skinned = true}) : resource::PipelineHandle();
 }
 
 /**
@@ -310,44 +324,28 @@ Lit::Slot& Lit::slot() {
 
 /**
  **/
-void Lit::reserve(Slot* slot, boost::shared_ptr<vulkan::memory::Buffer>* buffer, const Reservation& reservation) {
-    const uint32_t binding = reservation.binding;
-    const VkDeviceSize needed = reservation.needed;
-    const VkDeviceSize kept = reservation.kept;
-    if (*buffer && (*buffer)->size() >= needed) {
-        return;
+vulkan::memory::Buffer& Lit::reserve(Slot* slot, std::optional<vulkan::frame::Growing>* buffer, const Reservation& reservation) {
+    const bool made = !buffer->has_value();
+    vulkan::frame::Growing& growing = made
+        ? buffer->emplace(device_, ring_, vulkan::memory::BufferSpec{.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, .bytes = reservation.needed})
+        : buffer->value();
+    if (!made && !growing.reserve({.bytes = reservation.needed, .kept = reservation.kept})) {
+        return *growing.buffer();
     }
-    VkDeviceSize size = *buffer ? (*buffer)->size() : sizeof(glm::mat4);
-    while (size < needed) {
-        size *= 2;
-    }
-    const boost::shared_ptr<vulkan::memory::Buffer> grown = boost::make_shared<vulkan::memory::Buffer>(device_,
-        vulkan::memory::BufferSpec{.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, .bytes = size});
-    if (*buffer) {
-        if (kept > 0) {
-            std::vector<unsigned char> bytes(static_cast<std::size_t>(kept));
-            (*buffer)->read(bytes.data(), kept);
-            grown->write(bytes.data(), kept);
-        }
-        // the frame that last read it should have finished, because a slot is written only
-        // after waiting for its frame. It is still retired through the Ring, which destroys it
-        // only once no frame in flight can read it
-        ring_->retire([old = *buffer]() mutable { old.reset(); });
-    }
-    *buffer = grown;
 
     VkDescriptorBufferInfo info{};
-    info.buffer = grown->handle();
+    info.buffer = growing.buffer()->handle();
     info.range = VK_WHOLE_SIZE;
 
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     write.dstSet = slot->set;
-    write.dstBinding = binding;
+    write.dstBinding = reservation.binding;
     write.descriptorCount = 1;
     write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     write.pBufferInfo = &info;
     vkUpdateDescriptorSets(device_->handle(), 1, &write, 0, nullptr);
+    return *growing.buffer();
 }
 
 /**
@@ -357,12 +355,12 @@ VkDescriptorSet Lit::scene(const lighting::SceneUniforms& uniforms, const resour
     ring_->waitFrame();
     Slot& written = slot();
     current_ = &written;
+    written_ = ring_->turns();
     written.count = 0;
     written.buffer->write(&uniforms, sizeof(uniforms));
     if (!palette.empty()) {
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(palette.size() * sizeof(glm::mat4));
-        reserve(&written, &written.palette, {.binding = 2, .needed = bytes, .kept = 0});
-        written.palette->write(palette.data(), bytes);
+        reserve(&written, &written.palette, {.binding = 2, .needed = bytes, .kept = 0}).write(palette.data(), bytes);
     }
 
     const vulkan::pipeline::Texture* texture = resources_->texture(shadowMap);
@@ -393,13 +391,12 @@ VkDescriptorSet Lit::scene(const lighting::SceneUniforms& uniforms, const resour
 /**
  **/
 uint32_t Lit::object(const Object& object) {
-    if (current_ == nullptr) {
-        throw std::runtime_error("Lit::object before any scene: a frame writes its scene first");
+    if (current_ == nullptr || written_ != ring_->turns()) {
+        throw std::runtime_error("Lit::object before this frame's scene: a frame writes its scene first");
     }
     const VkDeviceSize offset = static_cast<VkDeviceSize>(current_->count) * sizeof(Object);
     // growing keeps what the frame has added so far, which its draws already name by index
-    reserve(current_, &current_->objects, {.binding = 3, .needed = offset + sizeof(Object), .kept = offset});
-    current_->objects->write(&object, sizeof(Object), offset);
+    reserve(current_, &current_->objects, {.binding = 3, .needed = offset + sizeof(Object), .kept = offset}).write(&object, sizeof(Object), offset);
     return current_->count++;
 }
 

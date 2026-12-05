@@ -1,13 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <optional>
@@ -65,7 +67,7 @@ class FmodEvents final : public Events {
     FmodEvents(const FmodEvents&) = delete;
     FmodEvents& operator=(const FmodEvents&) = delete;
 
-    bool bank(const std::string& path) override;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> bank(const std::string& path) override;
     bool play(std::string_view event) override;
     Instance start(std::string_view event) override;
     bool play(std::string_view event, const glm::vec3& position) override;

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Builder.h"
 
@@ -323,6 +323,7 @@ Pipeline Builder::build(const boost::shared_ptr<Cache>& cache) const {
     const bool ownsLayout = layout_ == VK_NULL_HANDLE;
 
     built.layout = ownsLayout ? createLayout() : layout_;
+    built.ownsLayout = ownsLayout;
 
     VkPipelineVertexInputStateCreateInfo input{};
     input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;

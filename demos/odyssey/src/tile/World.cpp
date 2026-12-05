@@ -1,7 +1,7 @@
-/**
+/*
  * The Untitled Adventure / Odyssey
  * Copyright (c) 2026 Joshua Farr (josh@farrcraft.com)
- **/
+ */
 
 #include "World.h"
 
@@ -15,7 +15,8 @@
 #include <api/grid/TileGrid.h>
 #include <api/log/Logger.h>
 #include <api/type/Checked.h>
-
+#include <api/type/Failure.h>
+#include <demos/odyssey/src/tile/Map.h>
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <exception>
 #include <expected>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -72,16 +74,14 @@ World::World(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::sha
 
 /**
  **/
-bool World::load(const boost::shared_ptr<v3d::asset::kind::Json>& document) {
+std::expected<void, v3d::type::Failure> World::load(const boost::shared_ptr<v3d::asset::kind::Json>& document) {
     if (!document) {
-        logger_->get()->error("there is no world document to read");
-        return false;
+        return v3d::type::fail("there is no world document to read");
     }
     const boost::json::object& root = document->document();
     const boost::json::array* listed = v3d::asset::readArray(root, "regions");
     if (listed == nullptr || listed->empty()) {
-        logger_->get()->error("the world has no regions array");
-        return false;
+        return v3d::type::fail("the world has no regions array");
     }
 
     // read the whole document before touching this world's own state, so a rejected one
@@ -90,20 +90,18 @@ bool World::load(const boost::shared_ptr<v3d::asset::kind::Json>& document) {
     for (std::size_t index = 0; index < listed->size(); index++) {
         const boost::json::value& entry = (*listed)[index];
         if (!entry.is_object()) {
-            logger_->get()->error("region {} is not an object", index);
-            return false;
+            return v3d::type::fail("region " + std::to_string(index) + " is not an object");
         }
         const std::optional<std::string> file = v3d::asset::readString(entry.as_object(), "file");
         const std::optional<v3d::grid::TileCoord> corner = readPair(entry.as_object(), "corner", -largest);
         const std::optional<v3d::grid::TileCoord> size = readPair(entry.as_object(), "size", 1);
         if (!file || !corner || !size) {
-            logger_->get()->error("region {} needs a file, a corner and a size of whole numbers within {}", index, largest);
-            return false;
+            return v3d::type::fail("region " + std::to_string(index) + " needs a file, a corner and a size of whole numbers within " +
+                std::to_string(largest));
         }
         for (std::size_t other = 0; other < regions.size(); other++) {
             if (overlap(*corner, *size, regions[other].corner, regions[other].size)) {
-                logger_->get()->error("region {} overlaps region {}", index, other);
-                return false;
+                return v3d::type::fail("region " + std::to_string(index) + " overlaps region " + std::to_string(other));
             }
         }
         Region region;
@@ -117,14 +115,14 @@ bool World::load(const boost::shared_ptr<v3d::asset::kind::Json>& document) {
     const std::optional<int32_t> first = start && std::isfinite(*start) && std::floor(*start) == *start ?
         v3d::type::toInteger(static_cast<float>(*start), {.minimum = 0, .maximum = static_cast<int32_t>(regions.size()) - 1}) : std::nullopt;
     if (!first) {
-        logger_->get()->error("the world's start is not the index of one of its regions");
-        return false;
+        return v3d::type::fail("the world's start is not the index of one of its regions");
     }
     Region& home = regions[static_cast<std::size_t>(*first)];
-    home.map = read(logger_, assets_, home.file, home.corner, home.size);
-    if (!home.map) {
-        return false;
+    std::expected<boost::shared_ptr<const Map>, v3d::type::Failure> map = read(assets_, home.file, home.corner, home.size);
+    if (!map) {
+        return std::unexpected(std::move(map.error()));
     }
+    home.map = *map;
 
     // replace the vector, not its contents. A completion for an old region holds a weak_ptr
     // to the old vector, which expires here, so it finds nothing to fill
@@ -137,25 +135,27 @@ bool World::load(const boost::shared_ptr<v3d::asset::kind::Json>& document) {
         max_ = v3d::grid::TileCoord{std::max(max_.x, region.corner.x + region.size.x), std::max(max_.y, region.corner.y + region.size.y)};
     }
     look(start_);
-    return true;
+    return {};
 }
 
 /**
  **/
-boost::shared_ptr<const Map> World::read(const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assets, const std::string& file, v3d::grid::TileCoord corner,
-    v3d::grid::TileCoord size) {
-    const boost::shared_ptr<v3d::asset::kind::Json> document = assets->load<v3d::asset::kind::Json>(file);
-    boost::shared_ptr<Map> map = boost::make_shared<Map>(logger);
+std::expected<boost::shared_ptr<const Map>, v3d::type::Failure> World::read(const boost::shared_ptr<v3d::asset::Manager>& assets,
+    const std::string& file, v3d::grid::TileCoord corner, v3d::grid::TileCoord size) {
+    const std::expected<boost::shared_ptr<v3d::asset::kind::Json>, v3d::type::Failure> document =
+        assets->load<v3d::asset::kind::Json>(file);
+    if (!document) {
+        return v3d::type::fail("the region " + file + " could not be read: " + document.error().describe());
+    }
+    boost::shared_ptr<Map> map = boost::make_shared<Map>();
     const glm::vec3 placed(static_cast<float>(corner.x) * Map::TILE_SIZE, 0.0F, static_cast<float>(corner.y) * Map::TILE_SIZE);
-    if (!map->load(document, placed)) {
-        logger->get()->error("the region {} could not be read", file);
-        return nullptr;
+    const auto loaded = map->load(*document, placed);
+    if (!loaded) {
+        return v3d::type::fail("the region " + file + " could not be read: " + loaded.error().describe());
     }
     if (map->grid()->width() != size.x || map->grid()->height() != size.y) {
-        logger->get()->error("the region {} is {} x {} tiles, and the world says {} x {}", file, map->grid()->width(),
-            map->grid()->height(), size.x, size.y);
-        return nullptr;
+        return v3d::type::fail(std::format("the region {} is {} x {} tiles, and the world says {} x {}", file, map->grid()->width(),
+            map->grid()->height(), size.x, size.y));
     }
     return map;
 }
@@ -313,14 +313,17 @@ void World::request(std::size_t index) {
     region.loading = true;
     const unsigned int generation = ++region.generation;
     worker_->post(
-        [logger = logger_, assets = assets_, file = region.file, corner = region.corner, size = region.size]() {
-            return read(logger, assets, file, corner, size);
+        [assets = assets_, file = region.file, corner = region.corner, size = region.size]() {
+            return read(assets, file, corner, size);
         },
         [regions = boost::weak_ptr<std::vector<Region>>(regions_), index, generation, logger = logger_,
-            file = region.file](std::expected<boost::shared_ptr<const Map>, std::exception_ptr> result) {
-            // the logger is held by value, because the world may be gone when this runs
+            file = region.file](std::expected<std::expected<boost::shared_ptr<const Map>, v3d::type::Failure>, std::exception_ptr> result) {
+            // the logger is held by value, because the world may be gone when this runs. A
+            // region read in the background has no caller to return its failure to
             if (!result) {
                 logFailure(logger, file, result.error());
+            } else if (!*result) {
+                logger->get()->warn("{}, so the region stays unloaded", result->error().describe());
             }
             const boost::shared_ptr<std::vector<Region>> held = regions.lock();
             if (!held || index >= held->size() || (*held)[index].generation != generation) {
@@ -329,10 +332,9 @@ void World::request(std::size_t index) {
             Region& arrived = (*held)[index];
             arrived.loading = false;
             // a failed load leaves the region unloaded until the player has gone more than
-            // DEPART tiles away and come back. read() logs a map it cannot read, and an
-            // exception the job threw is logged above
+            // DEPART tiles away and come back. Why is logged above
             if (result && *result) {
-                arrived.map = *result;
+                arrived.map = **result;
             } else {
                 arrived.failed = true;
             }

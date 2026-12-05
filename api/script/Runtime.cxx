@@ -1,15 +1,19 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Runtime.h"
+
+#include <api/type/Failure.h>
+#include <api/type/Place.h>
 
 #include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -22,6 +26,7 @@
 #include <boost/json.hpp>
 #include <quickjs.h>  // NOLINT(build/include_order)
 
+#include "Refused.h"
 #include "Strip.h"
 
 namespace v3d::script {
@@ -86,7 +91,7 @@ std::string shown(JSContext* context, JSValueConst value) {
  *         source, as "name:line:column"
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the stack, then the source it names
-std::optional<std::pair<std::size_t, std::size_t>> place(std::string_view stack, std::string_view name) {
+std::optional<v3d::type::Place> place(std::string_view stack, std::string_view name) {
     const std::string mark = std::string(name) + ":";
     for (std::size_t at = stack.find(mark); at != std::string_view::npos; at = stack.find(mark, at + 1)) {
         const char* const end = stack.data() + stack.size();
@@ -97,7 +102,7 @@ std::optional<std::pair<std::size_t, std::size_t>> place(std::string_view stack,
             continue;
         }
         if (std::from_chars(lineRead.ptr + 1, end, column).ec == std::errc()) {
-            return std::make_pair(line, column);
+            return v3d::type::Place{ .source = std::string(name), .line = line, .column = column };
         }
     }
     return std::nullopt;
@@ -107,31 +112,28 @@ std::optional<std::pair<std::size_t, std::size_t>> place(std::string_view stack,
  * @return what an exception the engine holds says, and where it arose in the named source,
  *         which takes it from the engine
  **/
-Problem caught(JSContext* context, std::string_view name) {
+v3d::type::Failure caught(JSContext* context, std::string_view name) {
     const JSValue exception = JS_GetException(context);
-    Problem problem;
+    v3d::type::Failure failure;
     if (JS_IsError(exception)) {
         const JSValue message = JS_GetPropertyStr(context, exception, "message");
         const JSValue kind = JS_GetPropertyStr(context, exception, "name");
         const JSValue stack = JS_GetPropertyStr(context, exception, "stack");
-        problem.message = text(context, kind) + ": " + text(context, message);
+        failure.reason = text(context, kind) + ": " + text(context, message);
         if (JS_IsString(stack)) {
-            if (const auto at = place(text(context, stack), name)) {
-                problem.line = at->first;
-                problem.column = at->second;
-            }
+            failure.place = place(text(context, stack), name);
         }
         JS_FreeValue(context, stack);
         JS_FreeValue(context, kind);
         JS_FreeValue(context, message);
     } else {
-        problem.message = "uncaught " + shown(context, exception);
+        failure.reason = "uncaught " + shown(context, exception);
     }
     if (JS_IsUncatchableError(exception)) {
-        problem.message = "the script was stopped: it ran past its time, or ran out of memory or stack";
+        failure.reason = "the script was stopped: it ran past its time, or ran out of memory or stack";
     }
     JS_FreeValue(context, exception);
-    return problem;
+    return failure;
 }
 
 /**
@@ -171,12 +173,6 @@ JSValue call(JSContext* context, JSValueConst self, int count, JSValueConst* val
 }
 
 };  // namespace
-
-/**
- **/
-Refused::Refused(const std::string& message) :
-    std::runtime_error(message) {
-}
 
 /**
  **/
@@ -243,20 +239,24 @@ bool Runtime::bind(std::string_view path, Function function) {
 /**
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the source, then what it is called
-Result Runtime::run(std::string_view source, std::string_view name) {
-    const Stripped stripped = strip(source);
-    if (stripped.problem) {
-        return { .value = {}, .problem = stripped.problem };
+std::expected<std::string, v3d::type::Failure> Runtime::run(std::string_view source, std::string_view name) {
+    std::expected<std::string, v3d::type::Failure> stripped = strip(source);
+    if (!stripped) {
+        // the stripper names no source, since it is given none
+        if (std::optional<v3d::type::Place>& place = stripped.error().place) {
+            place->source = std::string(name);
+        }
+        return stripped;
     }
     deadline_ = std::chrono::steady_clock::now() + limit_;
     JS_UpdateStackTop(runtime_);
     const std::string file(name);
-    const JSValue result = JS_Eval(context_, stripped.code.c_str(), stripped.code.size(), file.c_str(), JS_EVAL_TYPE_GLOBAL);
-    Result made;
+    const JSValue result = JS_Eval(context_, stripped->c_str(), stripped->size(), file.c_str(), JS_EVAL_TYPE_GLOBAL);
+    std::expected<std::string, v3d::type::Failure> made;
     if (JS_IsException(result)) {
-        made.problem = caught(context_, name);
+        made = std::unexpected(caught(context_, name));
     } else {
-        made.value = shown(context_, result);
+        made = shown(context_, result);
     }
     JS_FreeValue(context_, result);
     return made;

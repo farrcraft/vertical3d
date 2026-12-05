@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
@@ -10,6 +10,7 @@
 #include <api/image/reader/Png.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/frame/Frame.h>
+#include <api/render/realtime/lighting/Cascades.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/MeshRegistry.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -149,8 +150,8 @@ void drawAndRead(v3d::test::Headless* headless, const Frame& frame, const Render
     headless->submitAndWait(commands);
     drawn->spans = timings.last();
     if (capture.write(path)) {
-        v3d::image::reader::Png png(headless->logger);
-        drawn->picture = png.read(path);
+        v3d::image::reader::Png png;
+        drawn->picture = png.read(path).value_or(nullptr);
     }
 }
 
@@ -197,7 +198,7 @@ Drawn drawLongView(v3d::test::Headless* headless, float strength, const std::str
     MeshRegistry meshes(headless->logger, headless->context, assets);
     const MeshHandle crate = meshes.add("crate", cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
     const MeshHandle ground = meshes.add("ground", cube(glm::vec4(1.0F)));
-    Lit lit(*headless->context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
+    Lit lit(headless->context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
 
     entt::registry registry;
     populate(&registry, crate, ground);

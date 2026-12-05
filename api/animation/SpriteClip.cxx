@@ -1,26 +1,39 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "SpriteClip.h"
 
+#include <api/type/Failure.h>
+
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace v3d::animation {
 
-float SpriteClip::total(const std::vector<Frame>& frames) {
+std::expected<void, v3d::type::Failure> SpriteClip::validate(const std::vector<Frame>& frames) {
     if (frames.empty()) {
-        throw std::invalid_argument("a sprite clip needs at least one frame");
+        return v3d::type::fail("a sprite clip needs at least one frame");
+    }
+    for (std::size_t index = 0; index < frames.size(); index++) {
+        if (!(frames[index].duration > 0.0F)) {
+            return v3d::type::fail("the frame at index " + std::to_string(index) + " is never shown, since its duration is not positive");
+        }
+    }
+    return {};
+}
+
+float SpriteClip::total(const std::vector<Frame>& frames) {
+    if (const std::expected<void, v3d::type::Failure> valid = validate(frames); !valid) {
+        throw std::invalid_argument(valid.error().reason);
     }
     float sum = 0.0F;
     for (const SpriteClip::Frame& frame : frames) {
-        if (!(frame.duration > 0.0F)) {
-            throw std::invalid_argument("a sprite clip's frame must be shown for some time");
-        }
         sum += frame.duration;
     }
     return sum;

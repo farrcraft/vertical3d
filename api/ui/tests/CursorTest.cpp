@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/event/Context.h>
 #include <api/event/Router.h>
@@ -9,6 +9,7 @@
 #include <api/event/Type.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/type/Failure.h>
 #include <api/type/geometry/Bound2D.h>
 #include <api/ui/Container.h>
 #include <api/ui/Interface.h>
@@ -30,6 +31,7 @@
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/tests/Typeset.h>
 
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -60,9 +62,7 @@ struct Fixture final {
         ui = boost::make_shared<v3d::ui::Interface>(
             boost::make_shared<v3d::event::Router>(dispatcher), dispatcher,
             boost::make_shared<v3d::log::Logger>());
-        bool loaded = false;
-        loaded = ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "hud", "visible": true, "components": [] } ] })").as_object());
-        BOOST_REQUIRE(loaded);
+        BOOST_REQUIRE(ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "hud", "visible": true, "components": [] } ] })").as_object()));
         container = ui->container("hud");
         BOOST_REQUIRE(container);
         cursor = boost::make_shared<v3d::ui::input::Cursor>(ui, dispatcher);
@@ -98,6 +98,15 @@ struct Fixture final {
     boost::shared_ptr<v3d::ui::Interface> ui;
     boost::shared_ptr<v3d::ui::Container> container;
     boost::shared_ptr<v3d::ui::input::Cursor> cursor;
+};
+
+/** Records each move of the focus it is told of. **/
+struct Moves final {
+    void moved(const boost::shared_ptr<v3d::ui::Component>& focused) {
+        landed.push_back(focused);
+    }
+
+    std::vector<boost::shared_ptr<v3d::ui::Component>> landed;
 };
 
 BOOST_AUTO_TEST_SUITE(cursor_test)
@@ -553,7 +562,7 @@ BOOST_AUTO_TEST_CASE(a_strip_takes_a_press_before_the_tree) {
     fixture.place(under, glm::vec2(0.0F, 0.0F), glm::vec2(800.0F, 100.0F));
 
     const boost::shared_ptr<v3d::ui::component::Toolbar> strip =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Top);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Top);
     const boost::shared_ptr<v3d::ui::component::Button> go = boost::make_shared<v3d::ui::component::Button>();
     go->label("Go");
     go->event(v3d::event::Event("go", fixture.context));
@@ -616,7 +625,7 @@ BOOST_AUTO_TEST_CASE(a_strip_that_is_not_pickable_lets_a_press_through) {
     fixture.place(under, glm::vec2(0.0F, 0.0F), glm::vec2(800.0F, 100.0F));
 
     const boost::shared_ptr<v3d::ui::component::Toolbar> strip =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Top);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Top);
     const boost::shared_ptr<v3d::ui::component::Button> go = boost::make_shared<v3d::ui::component::Button>();
     go->label("Go");
     go->event(v3d::event::Event("go", fixture.context));
@@ -645,7 +654,7 @@ BOOST_AUTO_TEST_CASE(the_cursor_says_what_it_rests_on) {
     const boost::shared_ptr<v3d::ui::component::Button> under = boost::make_shared<v3d::ui::component::Button>();
     fixture.place(under, glm::vec2(0.0F, 200.0F), glm::vec2(100.0F, 100.0F));
     const boost::shared_ptr<v3d::ui::component::Toolbar> strip =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Top);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Top);
     const boost::shared_ptr<v3d::ui::component::Button> go = boost::make_shared<v3d::ui::component::Button>();
     go->label("Go");
     strip->add(go);
@@ -669,7 +678,7 @@ BOOST_AUTO_TEST_CASE(the_cursor_says_what_it_rests_on) {
 BOOST_AUTO_TEST_CASE(a_disabled_strip_takes_nothing) {
     Fixture fixture;
     const boost::shared_ptr<v3d::ui::component::Toolbar> strip =
-        boost::make_shared<v3d::ui::component::Toolbar>(fixture.dispatcher, v3d::ui::component::Toolbar::Edge::Top);
+        boost::make_shared<v3d::ui::component::Toolbar>(v3d::ui::component::Toolbar::Edge::Top);
     const boost::shared_ptr<v3d::ui::component::Button> go = boost::make_shared<v3d::ui::component::Button>();
     go->label("Go");
     go->event(v3d::event::Event("go", fixture.context));
@@ -693,7 +702,7 @@ BOOST_AUTO_TEST_CASE(a_document_marks_a_strip_as_scenery) {
     const boost::shared_ptr<v3d::ui::Interface> ui = boost::make_shared<v3d::ui::Interface>(
         boost::make_shared<v3d::event::Router>(dispatcher), dispatcher,
         boost::make_shared<v3d::log::Logger>());
-    const bool loaded = ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "hud", "visible": true, "components": [
+    const std::expected<void, v3d::type::Failure> loaded = ui->load(boost::json::parse(R"({ "themes": [], "containers": [ { "name": "hud", "visible": true, "components": [
             { "type": "menubar", "name": "menus", "pickable": false, "menus": [] },
             { "type": "toolbar", "name": "hotbar", "pickable": false, "buttons": [] },
             { "type": "toolbar", "name": "tools", "buttons": [] }
@@ -707,6 +716,63 @@ BOOST_AUTO_TEST_CASE(a_document_marks_a_strip_as_scenery) {
     BOOST_CHECK(!hud->get("hotbar")->pickable());
     BOOST_REQUIRE(hud->get("tools"));
     BOOST_CHECK(hud->get("tools")->pickable());
+}
+
+/**
+ * Strips are offered a press in the reverse of the order they are drawn, so the strip drawn on
+ * top takes it. Of two menu bars laid out over each other, the one with the greater depth is
+ * drawn last and opens, whatever order the two were added in.
+ **/
+BOOST_AUTO_TEST_CASE(the_strip_drawn_on_top_takes_the_press) {
+    Fixture fixture;
+    const auto bar = [&fixture](unsigned int depth) {
+        const boost::shared_ptr<v3d::ui::component::menu::Menu> file =
+            boost::make_shared<v3d::ui::component::menu::Menu>(fixture.dispatcher);
+        file->addItem(boost::make_shared<v3d::ui::component::menu::Item>(v3d::ui::component::menu::ItemType::Action, "Open"));
+        const boost::shared_ptr<v3d::ui::component::menu::Bar> made = boost::make_shared<v3d::ui::component::menu::Bar>();
+        made->add("File", file);
+        made->docked(false);
+        made->layout().x = v3d::ui::Length(100.0F, v3d::ui::Length::Unit::Pixels);
+        made->layout().y = v3d::ui::Length(200.0F, v3d::ui::Length::Unit::Pixels);
+        made->layout().width = v3d::ui::Length(300.0F, v3d::ui::Length::Unit::Pixels);
+        made->layout().height = v3d::ui::Length(28.0F, v3d::ui::Length::Unit::Pixels);
+        made->depth(depth);
+        fixture.container->add(made);
+        return made;
+    };
+    const boost::shared_ptr<v3d::ui::component::menu::Bar> over = bar(1);
+    const boost::shared_ptr<v3d::ui::component::menu::Bar> under = bar(0);
+    fixture.draw();
+    BOOST_REQUIRE(over->bound(0).position() == under->bound(0).position());
+
+    BOOST_CHECK(fixture.cursor->press(over->bound(0).position() + (over->bound(0).size() * 0.5F)));
+    BOOST_CHECK(over->active());
+    BOOST_CHECK(!under->active());
+}
+
+/**
+ * A press from one text box to another moves the focus once, straight to the second. Nothing
+ * is focused in between, so text input is never turned off, and an input method's composition
+ * carries over to the box pressed.
+ **/
+BOOST_AUTO_TEST_CASE(a_press_moves_the_focus_once) {
+    Fixture fixture;
+    const boost::shared_ptr<v3d::ui::component::TextBox> first = boost::make_shared<v3d::ui::component::TextBox>();
+    fixture.place(first, glm::vec2(0.0F, 0.0F), glm::vec2(200.0F, 30.0F));
+    const boost::shared_ptr<v3d::ui::component::TextBox> second = boost::make_shared<v3d::ui::component::TextBox>();
+    fixture.place(second, glm::vec2(0.0F, 100.0F), glm::vec2(200.0F, 30.0F));
+    fixture.draw();
+    BOOST_REQUIRE(fixture.cursor->press(glm::vec2(100.0F, 15.0F)));
+    BOOST_REQUIRE_EQUAL(fixture.ui->focused(), first);
+    fixture.cursor->release(glm::vec2(100.0F, 15.0F));
+
+    Moves moves;
+    const entt::scoped_connection listening = fixture.ui->onFocus().connect<&Moves::moved>(moves);
+    BOOST_REQUIRE(fixture.cursor->press(glm::vec2(100.0F, 115.0F)));
+
+    BOOST_REQUIRE_EQUAL(moves.landed.size(), 1U);
+    BOOST_CHECK_EQUAL(moves.landed.front(), second);
+    BOOST_CHECK_EQUAL(fixture.ui->focused(), second);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

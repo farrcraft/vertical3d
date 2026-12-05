@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
 #include <api/brep/Face.h>
@@ -11,9 +11,12 @@
 #include <api/brep/Topology.h>
 #include <api/animation/Curve.h>
 #include <api/brep/Vertex.h>
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
 #include <vertical3d/src/command/Vertex.h>
+#include <vertical3d/src/manipulator/Motion.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -113,7 +116,7 @@ boost::shared_ptr<v3d::editor::scene::item::Curve> bezierItem(v3d::curve::Handle
             .right = { x + 0.25F, 0.0F, 0.0F }, .leftType = type, .rightType = type });
     }
     const boost::shared_ptr<v3d::curve::Curves> curves = boost::make_shared<v3d::curve::Curves>();
-    BOOST_REQUIRE(curves->add({ .shape = bezier }).empty());
+    BOOST_REQUIRE(curves->add({ .shape = bezier }).has_value());
     return boost::make_shared<v3d::editor::scene::item::Curve>(curves);
 }
 
@@ -461,6 +464,30 @@ BOOST_AUTO_TEST_CASE(target_meshes_and_curves_test) {
     BOOST_CHECK(target.items()[0] == cube);
     BOOST_CHECK_EQUAL(target.parts().size(), 1U);
     BOOST_CHECK_EQUAL(target.curves().size(), 1U);
+}
+
+/**
+ * Two meshes on one geometry, as an import makes of two nodes on one mesh, with the same vertex
+ * selected in each. The vertex moves once, as the first mesh places it.
+ **/
+BOOST_AUTO_TEST_CASE(target_shared_geometry_test) {
+    const boost::shared_ptr<v3d::brep::BRep> geometry = v3d::brep::cube();
+    const boost::shared_ptr<Mesh> first = boost::make_shared<Mesh>(geometry);
+    const boost::shared_ptr<Mesh> second = boost::make_shared<Mesh>(geometry);
+    second->translation(glm::vec3(4.0F, 0.0F, 0.0F));
+    const v3d::brep::Index vertex = corner(*geometry, glm::vec3(0.5F, 0.5F, 0.5F));
+    v3d::editor::scene::item::Components picked;
+    picked.select(first->id(), v3d::editor::scene::item::Component::Vertex, vertex, true);
+    picked.select(second->id(), v3d::editor::scene::item::Component::Vertex, vertex, true);
+
+    Target target = Target::components({first, second}, SelectMask::Vertex, picked, unparented<Mesh>({first, second}));
+    BOOST_CHECK_EQUAL(target.parts().size(), 1U);
+    BOOST_CHECK_SMALL(glm::distance(target.pivot(), glm::vec3(0.5F, 0.5F, 0.5F)), 0.0001F);
+
+    v3d::editor::manipulator::Motion motion;
+    motion.offset = glm::vec3(1.0F, 0.0F, 0.0F);
+    target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    BOOST_CHECK_SMALL(glm::distance(geometry->vertex(vertex)->point(), glm::vec3(1.5F, 0.5F, 0.5F)), 0.0001F);
 }
 
 };  // namespace

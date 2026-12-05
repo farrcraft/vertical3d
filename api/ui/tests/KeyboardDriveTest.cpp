@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/event/Context.h>
 #include <api/event/Router.h>
@@ -425,6 +425,69 @@ BOOST_AUTO_TEST_CASE(an_open_menu_bar_takes_the_keys_first) {
 
     BOOST_CHECK(fixture.keys->press("return"));
     BOOST_REQUIRE_EQUAL(fixture.sent.size(), 2U);
+    BOOST_CHECK_EQUAL(fixture.sent[1], "test::focused");
+}
+
+/**
+ * An input item chosen from an open bar captures what is typed, before the focused text box,
+ * and the ui says it takes typed text while it does. Return sends the item's command with the
+ * text, and the focused box is left as it was.
+ **/
+BOOST_AUTO_TEST_CASE(an_open_bar_capture_takes_what_is_typed) {
+    Fixture fixture;
+    const boost::shared_ptr<v3d::ui::component::TextBox> box = boost::make_shared<v3d::ui::component::TextBox>();
+    fixture.container->add(box);
+    const boost::shared_ptr<v3d::ui::component::menu::Menu> menu = boost::make_shared<v3d::ui::component::menu::Menu>(fixture.dispatcher);
+    const boost::shared_ptr<v3d::ui::component::menu::Item> rename =
+        boost::make_shared<v3d::ui::component::menu::Item>(v3d::ui::component::menu::ItemType::Input, "Rename");
+    rename->event(v3d::event::Event("rename", fixture.context));
+    menu->addItem(rename);
+    const boost::shared_ptr<v3d::ui::component::menu::Bar> bar = boost::make_shared<v3d::ui::component::menu::Bar>();
+    bar->add("File", menu);
+    fixture.container->add(bar);
+
+    bar->open(0);
+    BOOST_CHECK(!fixture.keys->typing());
+    BOOST_CHECK(fixture.keys->press("arrow_down"));
+    BOOST_CHECK(fixture.keys->press("return"));
+    BOOST_CHECK(fixture.sent.empty());
+    BOOST_CHECK(fixture.keys->typing());
+    fixture.ui->focus(box);
+    BOOST_CHECK(fixture.keys->text("hi"));
+    BOOST_CHECK(fixture.keys->press("return"));
+    BOOST_REQUIRE_EQUAL(fixture.sent.size(), 1U);
+    BOOST_CHECK_EQUAL(fixture.sent[0], "test::rename");
+    BOOST_CHECK_EQUAL(rename->shown(), "hi");
+    BOOST_CHECK(box->text().empty());
+}
+
+/**
+ * A menu bar hidden or disabled while it is open takes no key, as the cursor takes it no
+ * press. A return then reaches the focused button, not the item the bar had chosen.
+ **/
+BOOST_AUTO_TEST_CASE(a_hidden_or_disabled_open_bar_takes_no_key) {
+    Fixture fixture;
+    const boost::shared_ptr<v3d::ui::component::Button> focused = button(&fixture, "focused");
+    fixture.container->add(focused);
+    const boost::shared_ptr<v3d::ui::component::menu::Menu> menu = boost::make_shared<v3d::ui::component::menu::Menu>(fixture.dispatcher);
+    const boost::shared_ptr<v3d::ui::component::menu::Item> open =
+        boost::make_shared<v3d::ui::component::menu::Item>(v3d::ui::component::menu::ItemType::Action, "Open");
+    open->event(v3d::event::Event("open", fixture.context));
+    menu->addItem(open);
+    const boost::shared_ptr<v3d::ui::component::menu::Bar> bar = boost::make_shared<v3d::ui::component::menu::Bar>();
+    bar->add("File", menu);
+    fixture.container->add(bar);
+    fixture.ui->focus(focused);
+
+    bar->open(0);
+    menu->active(0);
+    bar->visible(false);
+    BOOST_CHECK(fixture.keys->press("return"));
+    bar->visible(true);
+    bar->enabled(false);
+    BOOST_CHECK(fixture.keys->press("return"));
+    BOOST_REQUIRE_EQUAL(fixture.sent.size(), 2U);
+    BOOST_CHECK_EQUAL(fixture.sent[0], "test::focused");
     BOOST_CHECK_EQUAL(fixture.sent[1], "test::focused");
 }
 

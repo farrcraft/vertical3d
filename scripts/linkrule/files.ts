@@ -2,7 +2,7 @@
  * The files the link rule reads, and the paths it reports them by.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 
 export const SOURCE_SUFFIXES = ['.h', '.hpp', '.inl', '.c', '.cpp', '.cxx'];
@@ -17,8 +17,17 @@ export function read(p: string): string {
     return readFileSync(p, 'utf-8').replace(/^﻿/, '');
 }
 
+// The answer for each path asked about. The tree does not change while the rule runs, and most
+// includes, such as a standard header, are looked for again from every file that names them.
+const files = new Map<string, boolean>();
+
 export function isFile(p: string): boolean {
-    return existsSync(p) && statSync(p).isFile();
+    let found = files.get(p);
+    if (found === undefined) {
+        found = statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
+        files.set(p, found);
+    }
+    return found;
 }
 
 export function endsWithAny(name: string, suffixes: string[]): boolean {

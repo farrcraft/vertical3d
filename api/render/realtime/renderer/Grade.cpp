@@ -1,20 +1,20 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Grade.h"
 
 #include <api/log/Logger.h>
-#include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/memory/TextureFactory.h>
+#include <api/render/realtime/vulkan/pipeline/Formats.h>
 #include <api/render/realtime/vulkan/pipeline/Sampler.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 #include <api/render/realtime/renderer/FullScreen.h>
-#include <api/render/realtime/renderer/Quad.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -63,12 +63,12 @@ std::vector<uint32_t> Grade::words(const uint32_t (&code)[N]) {
 
 /**
  **/
-Grade::Grade(const DeviceContext& context, const Spec& spec) :
-    logger_(context.logger()),
-    device_(context.device()),
-    resources_(context.resources()),
-    uploader_(context.uploader()) {
-    const bool encodes = renderer::Quad::linearises(spec.colour);
+Grade::Grade(const Services& services, const Spec& spec) :
+    logger_(services.logger),
+    device_(services.device),
+    textures_(services.textures),
+    uploader_(services.uploader) {
+    const bool encodes = vulkan::pipeline::encodesSrgb(spec.colour);
     const auto build = [&](const std::string& name, std::vector<uint32_t> fragment) {
         renderer::FullScreen::Spec pipeline;
         pipeline.name = name;
@@ -76,7 +76,7 @@ Grade::Grade(const DeviceContext& context, const Spec& spec) :
         pipeline.sources = 2;
         pipeline.colour = spec.colour;
         pipeline.depth = spec.depth;
-        return boost::make_shared<renderer::FullScreen>(context, pipeline);
+        return boost::make_shared<renderer::FullScreen>(services, pipeline);
     };
     shown_ = build("grade", encodes ? words(gradeLinearTargetShader) : words(gradeShader));
     decoded_ = build("grade-linear-scene", encodes ? words(gradeLinearShader) : words(gradeLinearSceneShader));
@@ -107,10 +107,10 @@ Grade::~Grade() {
     try {
         for (const std::pair<const resource::MaterialHandle, Source>& source : sources_) {
             pass(source.second).release(source.second.current);
-            resources_->release(source.second.scene);
+            textures_->release(source.second.scene);
         }
         sources_.clear();
-        resources_->release(tableTexture_);
+        textures_->release(tableTexture_);
     } catch (const std::exception& error) {
         logger_->get()->error("A grade could not release its table and sources: {}", error.what());
     }
@@ -125,9 +125,9 @@ resource::MaterialHandle Grade::source(const frame::RenderTarget& scene, uint32_
     }
     texture.sampler = nearest_;
     // an _SRGB scene is decoded as it is read, so it is graded by the stage that encodes it again
-    const bool decoded = renderer::Quad::linearises(scene.format());
+    const bool decoded = vulkan::pipeline::encodesSrgb(scene.format());
     renderer::FullScreen& reader = decoded ? *decoded_ : *shown_;
-    const resource::TextureHandle sceneTexture = resources_->add(texture);
+    const resource::TextureHandle sceneTexture = textures_->unslotted(texture);
     resource::MaterialHandle material;
     try {
         material = reader.source({sceneTexture, tableTexture_});
@@ -136,7 +136,7 @@ resource::MaterialHandle Grade::source(const frame::RenderTarget& scene, uint32_
         if (material.valid()) {
             reader.release(material);
         }
-        resources_->release(sceneTexture);
+        textures_->release(sceneTexture);
         throw;
     }
     return material;
@@ -150,7 +150,7 @@ bool Grade::release(const resource::MaterialHandle& source) {
         return false;
     }
     pass(found->second).release(found->second.current);
-    resources_->release(found->second.scene);
+    textures_->release(found->second.scene);
     sources_.erase(found);
     return true;
 }
@@ -179,7 +179,7 @@ bool Grade::replace(const std::vector<uint8_t>& texels) {
             }
             pass(source.second).release(rebound[undone++]);
         }
-        resources_->release(replacement);
+        textures_->release(replacement);
         throw;
     }
 
@@ -188,7 +188,7 @@ bool Grade::replace(const std::vector<uint8_t>& texels) {
         pass(source.second).release(source.second.current);
         source.second.current = rebound[next++];
     }
-    resources_->release(tableTexture_);
+    textures_->release(tableTexture_);
     tableTexture_ = replacement;
     return true;
 }
@@ -218,7 +218,7 @@ resource::TextureHandle Grade::createTable(const std::vector<uint8_t>& texels) {
     // sampled linearly between entries, the factory's default, so sixteen entries an edge are
     // enough
     const vulkan::memory::TextureFactory factory(device_, uploader_);
-    return resources_->add(factory.volume(texels.data(), SIZE, SIZE, SIZE));
+    return textures_->unslotted(factory.volume(texels.data(), SIZE, SIZE, SIZE));
 }
 
 /**

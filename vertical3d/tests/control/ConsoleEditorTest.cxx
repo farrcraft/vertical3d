@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
@@ -220,6 +220,21 @@ BOOST_FIXTURE_TEST_CASE(the_wheel_scrolls_back, Console) {
     frame({});
     BOOST_CHECK(at("row 40"));
     BOOST_CHECK(!at("row 0"));
+}
+
+/**
+ * A console that closes takes its line and its hold on the keyboard with it.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_closed_console_is_forgotten, Console) {
+    focus();
+    BOOST_CHECK(layer.typed("draft"));
+    frame({});
+    BOOST_REQUIRE_EQUAL(console.line(1), "draft");
+    BOOST_REQUIRE(console.typing());
+
+    console.forget(1);
+    BOOST_CHECK(!console.typing());
+    BOOST_CHECK_EQUAL(console.line(1), "");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

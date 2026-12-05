@@ -1,20 +1,26 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Curve.h"
 
 #include <api/curve/internal/Neighbours.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <string>
+#include <expected>
 #include <type_traits>
 #include <variant>
 #include <vector>
 
+#include "Bezier.h"
+#include "BezierPoint.h"
+#include "CatmullRom.h"
+#include "Nurbs.h"
+#include "Poly.h"
 #include "Segment.h"
 #include "Spline.h"
 
@@ -24,6 +30,9 @@
 namespace v3d::curve {
 
 namespace {
+
+using Checked = std::expected<void, v3d::type::Failure>;
+using v3d::type::fail;
 
 constexpr float THIRD = 1.0F / 3.0F;
 
@@ -35,49 +44,55 @@ bool finite(const std::vector<glm::vec3>& points) {
     return std::ranges::all_of(points, [](const glm::vec3& point) { return finite(point); });
 }
 
-std::string problem(const Poly& poly) {
+Checked validate(const Poly& poly) {
     if (poly.points.size() < 2) {
-        return "a poly curve needs two points";
+        return fail("a poly curve needs two points");
     }
-    return finite(poly.points) ? std::string() : "a point is not finite";
+    if (!finite(poly.points)) {
+        return fail("a point is not finite");
+    }
+    return {};
 }
 
-std::string problem(const CatmullRom& catmullRom) {
+Checked validate(const CatmullRom& catmullRom) {
     if (catmullRom.points.size() < 2) {
-        return "a Catmull-Rom curve needs two points";
+        return fail("a Catmull-Rom curve needs two points");
     }
-    return finite(catmullRom.points) ? std::string() : "a point is not finite";
+    if (!finite(catmullRom.points)) {
+        return fail("a point is not finite");
+    }
+    return {};
 }
 
-std::string problem(const Bezier& bezier) {
+Checked validate(const Bezier& bezier) {
     if (bezier.points.size() < 2) {
-        return "a Bezier curve needs two points";
+        return fail("a Bezier curve needs two points");
     }
     for (const BezierPoint& point : bezier.points) {
         if (!finite(point.position) || !finite(point.left) || !finite(point.right)) {
-            return "a point or a handle is not finite";
+            return fail("a point or a handle is not finite");
         }
     }
     return {};
 }
 
-std::string problem(const Nurbs& nurbs, bool closed) {
+Checked validate(const Nurbs& nurbs, bool closed) {
     if (nurbs.order < 2) {
-        return "a NURBS curve's order is at least 2";
+        return fail("a NURBS curve's order is at least 2");
     }
     if (nurbs.points.size() < nurbs.order) {
-        return "a NURBS curve needs as many points as its order";
+        return fail("a NURBS curve needs as many points as its order");
     }
     if (!finite(nurbs.points)) {
-        return "a point is not finite";
+        return fail("a point is not finite");
     }
     if (!nurbs.weights.empty()) {
         if (nurbs.weights.size() != nurbs.points.size()) {
-            return "a NURBS curve needs one weight per point";
+            return fail("a NURBS curve needs one weight per point");
         }
         for (const float weight : nurbs.weights) {
             if (!std::isfinite(weight) || weight <= 0.0F) {
-                return "a weight is not positive";
+                return fail("a weight is not positive");
             }
         }
     }
@@ -85,19 +100,19 @@ std::string problem(const Nurbs& nurbs, bool closed) {
         return {};
     }
     if (closed) {
-        return "a closed NURBS curve has uniform knots";
+        return fail("a closed NURBS curve has uniform knots");
     }
     if (nurbs.knots.size() != nurbs.points.size() + nurbs.order) {
-        return "a NURBS curve needs as many knots as its points and its order";
+        return fail("a NURBS curve needs as many knots as its points and its order");
     }
     for (std::size_t each = 0; each < nurbs.knots.size(); each++) {
         if (!std::isfinite(nurbs.knots[each]) || (each > 0 && nurbs.knots[each] < nurbs.knots[each - 1])) {
-            return "the knots fall";
+            return fail("the knots fall");
         }
     }
     const unsigned int degree = nurbs.order - 1;
     if (!(nurbs.knots[degree] < nurbs.knots[nurbs.points.size()])) {
-        return "the knots leave no domain";
+        return fail("the knots leave no domain");
     }
     return {};
 }
@@ -193,14 +208,14 @@ void place(Handle type, const glm::vec3& position, internal::Neighbours neighbou
 
 };  // namespace
 
-std::string problem(const Curve& curve) {
+Checked validate(const Curve& curve) {
     return std::visit(
         [&](const auto& shape) {
             using Shape = std::decay_t<decltype(shape)>;
             if constexpr (std::is_same_v<Shape, Nurbs>) {
-                return problem(shape, curve.closed);
+                return validate(shape, curve.closed);
             } else {
-                return problem(shape);
+                return validate(shape);
             }
         },
         curve.shape);

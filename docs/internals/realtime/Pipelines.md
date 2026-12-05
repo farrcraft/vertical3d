@@ -65,6 +65,20 @@ so `vkCmdSetDepthBias` does nothing. Test pipeline state through these functions
 pass it draws into, so a pipeline built with no depth format cannot draw into a pass with one.
 Each renderer compiles its pipelines twice and picks by `frame::Pass::depth()`.
 
+**A renderer keeps its pipelines in one `resource::Variants<Key>`.** Its key tells the variants
+apart. `Quad` and `Line` key by whether the pass has depth, `World` by that and the blend, and
+`Lit` by the stage and whether the model is skinned. Every variant is built when the
+set is, by one function of its key, so a variant cannot be added to the list and left out of the
+build. `pick(key)` names the variant, or an unset handle for a key that was not built, as `Lit`'s
+shadow is without a shadow format. The set releases every variant when it goes.
+
+**A pipeline lives as long as whatever built it.** `resource::Resources::release(PipelineHandle)`
+retires it through the ring as a material is retired. The handle resolves until the frame being
+recorded is submitted, and the pipeline and the layout it owns are destroyed once that frame has
+finished. `Variants` releases its pipelines in its destructor, `FullScreen` its one pipeline in
+its own, and an app releases what it registered when it tears down. A pipeline never released is
+destroyed with the `Resources`.
+
 ## Descriptor sets and push constants
 
 Sets are organised by how often their contents change.
@@ -200,7 +214,12 @@ ramp. `text.glsl` applies text's contrast, and in an `_SRGB` target corrects its
 its display space weight. `quad.frag` and `world.frag` include all three.
 
 `srgb.glsl` holds the sRGB decode and encode. `quad.frag` and `grade.frag` include it, so the
-two agree to the bit.
+two agree to the bit. Which formats encode is `vulkan::pipeline::encodesSrgb()` in `Formats.h`,
+and `Quad`, `World` and `Grade` each pick their shader by it.
+
+A number a shader and the C++ both read is stated once, in a header both include.
+`renderer/internal/TextModes.h` is one: its C++ side sits inside `#ifdef __cplusplus`, and the rest
+is written in what the two languages read alike.
 
 The lit shaders share their blocks through includes:
 

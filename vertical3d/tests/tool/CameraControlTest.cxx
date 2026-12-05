@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
@@ -52,13 +52,13 @@ void drag(CameraControl* tool, const glm::vec2& offset) {
  **/
 BOOST_AUTO_TEST_CASE(camera_control_tool_releases_only_its_own_move_test) {
     CameraControl tool;
-    tool.activate("zoom");
-    tool.activate("truck");
+    tool.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_ZOOM);
+    tool.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
 
-    tool.deactivate("zoom");
+    tool.release(v3d::editor::tool::CameraControl::CAMERA_MODE_ZOOM);
     BOOST_CHECK(tool.mode() == CameraControl::CAMERA_MODE_TRUCK);
 
-    tool.deactivate("truck");
+    tool.release(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     BOOST_CHECK(tool.mode() == CameraControl::CAMERA_MODE_NONE);
 }
 
@@ -66,27 +66,27 @@ BOOST_AUTO_TEST_CASE(camera_control_tool_latch_test) {
     CameraControl tool;
 
     // a latched move is in force with nothing held
-    tool.latch("pitch");
+    tool.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_PITCH);
     BOOST_CHECK(tool.latched() == CameraControl::CAMERA_MODE_PITCH);
     BOOST_CHECK(tool.mode() == CameraControl::CAMERA_MODE_PITCH);
 
     // a held move wins while it is held, and letting it go leaves the latch
-    tool.activate("truck");
+    tool.hold(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     BOOST_CHECK(tool.mode() == CameraControl::CAMERA_MODE_TRUCK);
-    tool.deactivate("truck");
+    tool.release(v3d::editor::tool::CameraControl::CAMERA_MODE_TRUCK);
     BOOST_CHECK(tool.mode() == CameraControl::CAMERA_MODE_PITCH);
 
     // and a held release of the latched move's own name does not undo the latch
-    tool.deactivate("pitch");
+    tool.release(v3d::editor::tool::CameraControl::CAMERA_MODE_PITCH);
     BOOST_CHECK(tool.mode() == CameraControl::CAMERA_MODE_PITCH);
 
     // latching another move moves the latch, and latching it again releases it
-    tool.latch("dolly");
+    tool.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     BOOST_CHECK(tool.mode() == CameraControl::CAMERA_MODE_DOLLY);
-    tool.latch("dolly");
+    tool.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     BOOST_CHECK(tool.mode() == CameraControl::CAMERA_MODE_NONE);
 
-    tool.latch("zoom");
+    tool.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_ZOOM);
     tool.unlatch();
     BOOST_CHECK(tool.latched() == CameraControl::CAMERA_MODE_NONE);
 }
@@ -98,7 +98,7 @@ BOOST_AUTO_TEST_CASE(camera_control_tool_perspective_zoom_and_dolly_test) {
     tool.view(perspective);
 
     // a zoom to the right narrows the angle of view and leaves the eye where it was
-    tool.latch("zoom");
+    tool.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_ZOOM);
     drag(&tool, glm::vec2(40.0F, 0.0F));
     BOOST_CHECK_CLOSE(camera->profile().fov(), 50.0F, 0.01F);
     BOOST_CHECK_SMALL(glm::distance(camera->profile().eye(), glm::vec3(0.0F, 0.0F, -10.0F)), 0.0001F);
@@ -108,7 +108,7 @@ BOOST_AUTO_TEST_CASE(camera_control_tool_perspective_zoom_and_dolly_test) {
     BOOST_CHECK_CLOSE(camera->profile().fov(), CameraControl::narrowest, 0.01F);
 
     // a dolly moves the eye along the view and leaves the angle alone
-    tool.latch("dolly");
+    tool.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     drag(&tool, glm::vec2(40.0F, 0.0F));
     BOOST_CHECK_CLOSE(camera->profile().fov(), CameraControl::narrowest, 0.01F);
     BOOST_CHECK_GT(camera->profile().eye().z, -10.0F);
@@ -125,7 +125,7 @@ BOOST_AUTO_TEST_CASE(camera_control_tool_orthographic_zoom_and_dolly_test) {
     for (const std::string move : { "zoom", "dolly" }) {
         BOOST_TEST_CONTEXT(move) {
             const float before = camera->profile().orthoZoom();
-            tool.latch(move);
+            tool.latch(CameraControl::named(move));
             drag(&tool, glm::vec2(40.0F, 0.0F));
             BOOST_CHECK_LT(camera->profile().orthoZoom(), before);
             BOOST_CHECK_SMALL(glm::distance(camera->profile().eye(), glm::vec3(0.0F, 0.0F, -10.0F)), 0.0001F);
@@ -141,7 +141,7 @@ BOOST_AUTO_TEST_CASE(camera_control_tool_pitch_test) {
     tool.view(perspective);
 
     // a drag up turns a perspective camera to look up, and leaves its eye
-    tool.latch("pitch");
+    tool.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_PITCH);
     drag(&tool, glm::vec2(0.0F, -60.0F));
     const glm::vec3 direction = glm::normalize(perspective->camera()->profile().direction());
     BOOST_CHECK_GT(direction.y, 0.1F);

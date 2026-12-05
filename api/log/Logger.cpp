@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
-**/
+ */
 
 #include "Logger.h"
 
@@ -9,13 +9,28 @@
 #include <spdlog/sinks/stdout_sinks.h>
 
 #include <memory>
+#include <mutex>
 #include <string>
 
 namespace v3d::log {
 
+namespace {
+
+/**
+ * Held while the log is looked up and made, so that two threads making the first Logger at once
+ * make one log, and the second does not register the name again.
+ **/
+std::mutex& making() {
+    static std::mutex held;  // process-wide: spdlog's registry of loggers is one for the process
+    return held;
+}
+
+};  // namespace
+
 /**
  **/
 bool Logger::open(const std::string& path) {
+    const std::scoped_lock lock(making());
     // spdlog throws when a name is registered twice, so drop the current log first
     if (spdlog::get(NAME)) {
         spdlog::drop(NAME);
@@ -28,6 +43,7 @@ bool Logger::open(const std::string& path) {
 /**
  **/
 Logger::Logger() {
+    const std::scoped_lock lock(making());
     logger_ = spdlog::get(NAME);
     if (!logger_) {
         bool opened = false;

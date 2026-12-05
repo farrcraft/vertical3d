@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -10,28 +10,29 @@
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
+#include <api/render/realtime/vulkan/frame/Growing.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/Buffer.h>
 #include <api/render/realtime/vulkan/pipeline/Cache.h>
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Variants.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
+#include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 
-
-namespace v3d::render::realtime {
-class DeviceContext;
-};  // namespace v3d::render::realtime
 
 namespace v3d::render::realtime::vulkan::pipeline {
 class Builder;
@@ -127,13 +128,13 @@ class Lit final {
     };
 
     /**
-     * @param context the device, pipeline cache, resources, ring, frame uniforms and textures
+     * @param services the device, pipeline cache, resources, ring, frame uniforms and textures
      *        the meshes are drawn through. Set 1 is the textures' layout, and their white
      *        texture stands in for a shadow map until a scene names one
      * @param spec the formats, shaders and front face the pipelines are built against
      * @throw std::runtime_error if a pipeline or the scene layout cannot be created
      **/
-    Lit(const DeviceContext& context, const Spec& spec);
+    Lit(const Services& services, const Spec& spec);
 
     Lit(const Lit&) = delete;
     Lit& operator=(const Lit&) = delete;
@@ -197,11 +198,11 @@ class Lit final {
         const std::vector<glm::mat4>& palette = {});
 
     /**
-     * Add an object to the scene the last call to scene() wrote. A draw of it names the index
-     * returned as its first instance.
+     * Add an object to the scene this frame's call to scene() wrote. A draw of it names the
+     * index returned as its first instance.
      *
      * @return the object's index in the frame's object buffer
-     * @throw std::runtime_error if scene() has not been called
+     * @throw std::runtime_error if scene() has not been called in the ring's frame turn
      **/
     uint32_t object(const Object& object);
 
@@ -254,8 +255,8 @@ class Lit final {
      **/
     struct Slot final {
         boost::shared_ptr<vulkan::memory::Buffer> buffer;
-        boost::shared_ptr<vulkan::memory::Buffer> palette;
-        boost::shared_ptr<vulkan::memory::Buffer> objects;
+        std::optional<vulkan::frame::Growing> palette;
+        std::optional<vulkan::frame::Growing> objects;
         uint32_t count = 0;   /**< the objects added since the frame's scene was written **/
         VkDescriptorSet set = VK_NULL_HANDLE;
     };
@@ -271,17 +272,38 @@ class Lit final {
     };
 
     /**
-     * Point one of a slot's storage bindings at a buffer of at least this many bytes,
-     * replacing the one it has when that is smaller. A replacement starts with a copy of the
-     * old buffer's first kept bytes.
+     * Point one of a slot's storage bindings at a buffer of at least this many bytes. The first
+     * call makes the buffer at that size, and a later one grows it when it is smaller. A grown
+     * buffer starts with a copy of the old buffer's first kept bytes.
      *
      * @param buffer the slot's buffer for the binding
+     * @return the buffer the binding now names, for the caller to write
      **/
-    void reserve(Slot* slot, boost::shared_ptr<vulkan::memory::Buffer>* buffer, const Reservation& reservation);
+    vulkan::memory::Buffer& reserve(Slot* slot, std::optional<vulkan::frame::Growing>* buffer, const Reservation& reservation);
+
+    /**
+     * Which stage of a lit draw a pipeline is.
+     **/
+    enum class Stage : std::uint8_t {
+        Cel,
+        Outline,
+        Shadow,
+    };
+
+    /**
+     * What tells the lit pipelines apart: the stage, and whether the model is skinned.
+     **/
+    struct Variant final {
+        Stage stage = Stage::Cel;
+        bool skinned = false;
+
+        auto operator<=>(const Variant&) const = default;
+    };
 
     /**
      * Compile the cel and outline pipelines against the colour and depth formats, and the
-     * shadow pipeline against its own depth format when there is one.
+     * shadow pipeline against its own depth format when there is one, each for a static and a
+     * skinned model.
      **/
     void createPipelines(const Shaders& shaders, VkFormat colour, VkFormat depth, VkFormat shadow, VkFrontFace front);
 
@@ -299,18 +321,14 @@ class Lit final {
     boost::shared_ptr<vulkan::pipeline::DescriptorPool> scenes_;
     std::vector<Slot> slots_;
     Slot* current_ = nullptr;   /**< the slot the last scene() wrote **/
+    uint64_t written_ = 0;      /**< the ring's frame turn when scene() last wrote, which object() adds to only in that turn **/
     /**
      * A shadow map of one layer cleared to the far plane, which a scene with no shadow map
      * reads, so that nothing is in shadow
      **/
     boost::shared_ptr<frame::RenderTarget> unshadowed_;
     vulkan::pipeline::Texture unshadowedTexture_;
-    resource::PipelineHandle cel_;
-    resource::PipelineHandle outline_;
-    resource::PipelineHandle shadow_;
-    resource::PipelineHandle skinnedCel_;
-    resource::PipelineHandle skinnedOutline_;
-    resource::PipelineHandle skinnedShadow_;
+    std::optional<resource::Variants<Variant>> pipelines_;
 };
 
 };  // namespace v3d::render::realtime::renderer

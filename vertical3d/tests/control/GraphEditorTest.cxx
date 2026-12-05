@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
@@ -11,12 +11,14 @@
 #include <api/ui/tests/Typeset.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
-#include <vertical3d/src/view/ViewOverlay.h>
+#include <vertical3d/src/view/OverlayLook.h>
 
 #include <optional>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <vector>
 
@@ -150,6 +152,13 @@ struct Panel {
     GraphEditor editor;
 };
 
+/**
+ * What an outcome tells the user: its message, or the reason it refused.
+ **/
+std::string said(const v3d::editor::document::Outcome& outcome) {
+    return outcome ? outcome->message : outcome.error().reason;
+}
+
 BOOST_AUTO_TEST_SUITE(graph_editor_test)
 
 /**
@@ -254,9 +263,9 @@ BOOST_AUTO_TEST_CASE(a_key_is_chosen_and_moved) {
     BOOST_CHECK_CLOSE(moved.keys()[1].value, 0.5F, 0.5F);
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 1U);
     BOOST_REQUIRE(!panel.reported.empty());
-    BOOST_CHECK_EQUAL(panel.reported.back().message, "edited translation.x");
+    BOOST_CHECK_EQUAL(said(panel.reported.back()), "edited translation.x");
 
-    panel.document->undo();
+    std::ignore = panel.document->undo();
     BOOST_CHECK_EQUAL(panel.curve().keys()[1].frame, 40.0F);
 
     panel.drag(panel.at(glm::vec2(30.0F, 0.9F)), panel.at(glm::vec2(30.0F, 0.9F)));
@@ -293,6 +302,20 @@ BOOST_AUTO_TEST_CASE(a_choice_follows_the_selection) {
     panel.cube->selected(false);
     panel.frame(Panel::hover(Panel::away));
     BOOST_CHECK(!panel.editor.chosen());
+}
+
+/**
+ * A graph editor that closes takes its view with it.
+ **/
+BOOST_AUTO_TEST_CASE(a_closed_graph_is_forgotten) {
+    Panel panel;
+    const GraphEditor::View fitted = panel.view();
+    const glm::vec2 middle = (fitted.min + fitted.max) * 0.5F;
+    panel.drag(middle, middle + glm::vec2(100.0F, 0.0F), GraphEditor::Navigate::Pan);
+    BOOST_REQUIRE(panel.editor.view(1));
+
+    panel.editor.forget(1);
+    BOOST_CHECK(!panel.editor.view(1));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

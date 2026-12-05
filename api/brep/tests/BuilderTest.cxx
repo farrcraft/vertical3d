@@ -1,20 +1,25 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
+#include <api/brep/BuildOptions.h>
 #include <api/brep/Builder.h>
+#include <api/brep/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Polygons.h>
 #include <api/brep/Topology.h>
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <limits>
 #include <string>
 #include <vector>
@@ -30,6 +35,28 @@ using v3d::brep::BuildOptions;
 using v3d::brep::Built;
 using v3d::brep::Polygons;
 using v3d::brep::Winding;
+
+/**
+ * The reason a check gave, or nothing when it passed.
+ **/
+std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
+    return checked ? std::string() : checked.error().reason;
+}
+
+/**
+ * The mesh a build made, after requiring that it made one.
+ **/
+Built made(const std::expected<Built, v3d::type::Failure>& built) {
+    BOOST_REQUIRE_MESSAGE(built.has_value(), (built ? std::string() : built.error().reason));
+    return built.value_or(Built{});
+}
+
+/**
+ * Why a build refused its input, or nothing when it did not.
+ **/
+std::string refusal(const std::expected<Built, v3d::type::Failure>& built) {
+    return built ? std::string() : built.error().reason;
+}
 
 /**
  * Add a face whose corners each have a point of their own, as a file that splits its vertices
@@ -112,8 +139,7 @@ BuildOptions counterClockwise(bool join) {
  * edge has a pair.
  **/
 void checkClosedOutward(const v3d::brep::BRep& mesh) {
-    std::string problem;
-    BOOST_CHECK_MESSAGE(mesh.validateStrict(&problem), problem);
+    BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "");
     for (v3d::brep::Index edge = 0; edge < mesh.edgeCount(); edge++) {
         BOOST_CHECK(mesh.edge(edge)->pair() != v3d::brep::INVALID_ID);
     }
@@ -123,9 +149,7 @@ void checkClosedOutward(const v3d::brep::BRep& mesh) {
 }
 
 BOOST_AUTO_TEST_CASE(builder_cube_in_triangles_builds_six_quads_test) {
-    const Built built = v3d::brep::build(cube(true), counterClockwise(true));
-
-    BOOST_REQUIRE_MESSAGE(built.mesh, built.problem);
+    const Built built = made(v3d::brep::build(cube(true), counterClockwise(true)));
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 6U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 8U);
     BOOST_CHECK_EQUAL(built.mesh->edgeCount(), 24U);
@@ -136,9 +160,7 @@ BOOST_AUTO_TEST_CASE(builder_cube_in_triangles_builds_six_quads_test) {
 }
 
 BOOST_AUTO_TEST_CASE(builder_keeps_triangles_unless_asked_to_join_test) {
-    const Built built = v3d::brep::build(cube(true), counterClockwise(false));
-
-    BOOST_REQUIRE_MESSAGE(built.mesh, built.problem);
+    const Built built = made(v3d::brep::build(cube(true), counterClockwise(false)));
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 12U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 8U);
     checkClosedOutward(*built.mesh);
@@ -152,24 +174,18 @@ BOOST_AUTO_TEST_CASE(builder_takes_either_winding_test) {
             clockwise.indices.begin() + static_cast<std::ptrdiff_t>((face * 4) + 4));
     }
 
-    const Built fromCounter = v3d::brep::build(cube(false), counterClockwise(false));
-    const Built fromClockwise = v3d::brep::build(clockwise, BuildOptions());
-
-    BOOST_REQUIRE_MESSAGE(fromCounter.mesh, fromCounter.problem);
-    BOOST_REQUIRE_MESSAGE(fromClockwise.mesh, fromClockwise.problem);
+    const Built fromCounter = made(v3d::brep::build(cube(false), counterClockwise(false)));
+    const Built fromClockwise = made(v3d::brep::build(clockwise, BuildOptions()));
     checkClosedOutward(*fromCounter.mesh);
     checkClosedOutward(*fromClockwise.mesh);
 }
 
 BOOST_AUTO_TEST_CASE(builder_joins_a_grid_into_its_squares_test) {
     // every square's diagonal joins its two triangles, and no side joins two squares
-    const Built built = v3d::brep::build(grid(3, true), counterClockwise(true));
-
-    BOOST_REQUIRE_MESSAGE(built.mesh, built.problem);
+    const Built built = made(v3d::brep::build(grid(3, true), counterClockwise(true)));
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 9U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 16U);
-    std::string problem;
-    BOOST_CHECK_MESSAGE(built.mesh->validateStrict(&problem), problem);
+    BOOST_CHECK_EQUAL(reason(built.mesh->validateStrict()), "");
     for (v3d::brep::Index face = 0; face < built.mesh->faceCount(); face++) {
         BOOST_CHECK_EQUAL(v3d::brep::faceLoop(*built.mesh, face).size(), 4U);
         BOOST_CHECK_CLOSE(built.mesh->face(face)->normal().z, 1.0F, 0.001F);
@@ -182,13 +198,10 @@ BOOST_AUTO_TEST_CASE(builder_joins_only_within_the_angle_test) {
     addFace(&folded, { glm::vec3(0, 0, 0), glm::vec3(1, 0, 0), glm::vec3(1, 1, 0) });
     addFace(&folded, { glm::vec3(0, 0, 0), glm::vec3(1, 1, 0), glm::vec3(0.5F, 0.5F, 0.7071F) });
 
-    const Built kept = v3d::brep::build(folded, counterClockwise(true));
+    const Built kept = made(v3d::brep::build(folded, counterClockwise(true)));
     BuildOptions wide = counterClockwise(true);
     wide.joinAngle = 2.0F;
-    const Built joined = v3d::brep::build(folded, wide);
-
-    BOOST_REQUIRE_MESSAGE(kept.mesh, kept.problem);
-    BOOST_REQUIRE_MESSAGE(joined.mesh, joined.problem);
+    const Built joined = made(v3d::brep::build(folded, wide));
     BOOST_CHECK_EQUAL(kept.mesh->faceCount(), 2U);
     BOOST_CHECK_EQUAL(joined.mesh->faceCount(), 1U);
 }
@@ -203,9 +216,9 @@ BOOST_AUTO_TEST_CASE(builder_refuses_three_faces_on_one_edge_test) {
     addFace(&fin, { start, end, glm::vec3(0.5F, 0, 0.4F) });
 
     for (const bool join : { false, true }) {
-        const Built built = v3d::brep::build(fin, counterClockwise(join));
-        BOOST_CHECK(!built.mesh);
-        BOOST_CHECK_NE(built.problem.find("more than two faces"), std::string::npos);
+        const auto built = v3d::brep::build(fin, counterClockwise(join));
+        BOOST_CHECK(!built.has_value());
+        BOOST_CHECK_NE(refusal(built).find("more than two faces"), std::string::npos);
     }
 }
 
@@ -216,9 +229,9 @@ BOOST_AUTO_TEST_CASE(builder_refuses_faces_wound_against_each_other_test) {
     addFace(&flipped, { start, end, glm::vec3(0.5F, 1, 0) });
     addFace(&flipped, { start, end, glm::vec3(0.5F, -1, 0) });
 
-    const Built built = v3d::brep::build(flipped, counterClockwise(false));
-    BOOST_CHECK(!built.mesh);
-    BOOST_CHECK(!built.problem.empty());
+    const auto built = v3d::brep::build(flipped, counterClockwise(false));
+    BOOST_CHECK(!built.has_value());
+    BOOST_CHECK(!refusal(built).empty());
 }
 
 BOOST_AUTO_TEST_CASE(builder_refuses_malformed_input_test) {
@@ -234,10 +247,19 @@ BOOST_AUTO_TEST_CASE(builder_refuses_malformed_input_test) {
     twice.indices = { 0, 1, 0, 3 };
 
     for (const Polygons& polygons : { counts, index, infinite, twice }) {
-        const Built built = v3d::brep::build(polygons, counterClockwise(false));
-        BOOST_CHECK(!built.mesh);
-        BOOST_CHECK(!built.problem.empty());
+        const auto built = v3d::brep::build(polygons, counterClockwise(false));
+        BOOST_CHECK(!built.has_value());
+        BOOST_CHECK(!refusal(built).empty());
     }
+}
+
+BOOST_AUTO_TEST_CASE(builder_refusal_reaches_the_caller_with_its_reason_test) {
+    Polygons infinite = cube(false);
+    infinite.points[3].y = std::numeric_limits<float>::infinity();
+
+    const std::expected<Built, v3d::type::Failure> built = v3d::brep::build(infinite, counterClockwise(false));
+    BOOST_REQUIRE(!built.has_value());
+    BOOST_CHECK_EQUAL(built.error().reason, "point 3 is not finite");
 }
 
 BOOST_AUTO_TEST_CASE(builder_welds_points_and_skips_collapsed_faces_test) {
@@ -248,9 +270,7 @@ BOOST_AUTO_TEST_CASE(builder_welds_points_and_skips_collapsed_faces_test) {
     // a triangle collapsed to a line
     addFace(&polygons, { glm::vec3(1, 0, 0), glm::vec3(1, 0, 0), glm::vec3(0, 1, 0) });
 
-    const Built built = v3d::brep::build(polygons, counterClockwise(false));
-
-    BOOST_REQUIRE_MESSAGE(built.mesh, built.problem);
+    const Built built = made(v3d::brep::build(polygons, counterClockwise(false)));
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 2U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 4U);
     BOOST_CHECK_EQUAL(built.skipped, 1U);
@@ -262,10 +282,8 @@ BOOST_AUTO_TEST_CASE(builder_builds_a_large_mesh_quickly_test) {
     const Polygons triangles = grid(200, true);
 
     const auto start = std::chrono::steady_clock::now();
-    const Built built = v3d::brep::build(triangles, counterClockwise(true));
+    const Built built = made(v3d::brep::build(triangles, counterClockwise(true)));
     const auto elapsed = std::chrono::steady_clock::now() - start;
-
-    BOOST_REQUIRE_MESSAGE(built.mesh, built.problem);
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 40000U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 201U * 201U);
     BOOST_CHECK_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 20);

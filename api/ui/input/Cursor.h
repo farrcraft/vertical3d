@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -24,6 +24,7 @@ class Interface;
 namespace component {
 class TextBox;
 class Toolbar;
+struct Taken;
 };  // namespace component
 
 namespace component::menu {
@@ -32,6 +33,9 @@ class Bar;
 
 };  // namespace v3d::ui
 
+/**
+ * Turns the cursor and the keys into commands and edits on the ui, and edits a line of text.
+ **/
 namespace v3d::ui::input {
 
 /**
@@ -107,7 +111,8 @@ class Cursor final {
     /**
      * Collect a container's menu bars and toolbars. The cursor offers a point to the menu bars
      * before the toolbars, the reverse of the draw order, because an open menu drops a panel
-     * over a toolbar.
+     * over a toolbar. Each list holds its strips in the reverse of the order they are drawn, by
+     * depth and then by add order, so the strip drawn on top is offered a point first.
      *
      * A strip that is hidden, disabled or not pickable is left out, as Container::pick() leaves
      * out such a component.
@@ -136,10 +141,16 @@ class Cursor final {
     void hover(const boost::shared_ptr<Component>& component);
 
     /**
-     * Offer a press to one container's menu bars and toolbars, then to what it holds.
+     * Offer a press to one container's menu bars and toolbars, then to what it holds. A strip
+     * that takes the press sends its command here. A component in the tree that takes it is
+     * held, and returned for the caller to focus and act on.
+     *
+     * @param landed set to the component in the tree that took the press, and left null when
+     *        a strip took it
      * @return whether anything took it
      **/
-    bool press(const boost::shared_ptr<Container>& container, const glm::vec2& point);
+    bool press(const boost::shared_ptr<Container>& container, const glm::vec2& point,
+        boost::shared_ptr<Component>* landed);
 
     /**
      * Act on a press that landed on a component: choose the row, the tab or the thumb it
@@ -158,6 +169,12 @@ class Cursor final {
      * Send a component's bound event, if it has one bound.
      **/
     void dispatch(const boost::shared_ptr<Component>& component) const;
+
+    /**
+     * Send the command of what a strip chose from a press, if it chose anything.
+     * @return whether the strip took the press
+     **/
+    bool chosen(const component::Taken& taken) const;
 
     /**
      * Carry a held press to where the cursor is now, for a component that is dragged: a

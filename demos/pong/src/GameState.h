@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -20,9 +20,6 @@ class GameState {
     void ballStartSpeed(float speed);
     void maxScore(int max);
 
-    void pause(bool state);
-    bool paused() const;
-
  private:
     // the side of the ball's box, in court units
     static constexpr float DEFAULT_BALL_SIZE = 10.0F;
@@ -34,6 +31,5 @@ class GameState {
     float ballSize_;
     float ballStartSpeed_;
     bool coop_;
-    bool paused_;
     int maxScore_;
 };

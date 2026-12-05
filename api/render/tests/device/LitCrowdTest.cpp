@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
@@ -9,6 +9,7 @@
 #include <api/ecs/component/Transform.h>
 #include <api/image/Image.h>
 #include <api/render/realtime/frame/Frame.h>
+#include <api/render/realtime/lighting/ShadowBounds.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/MeshRegistry.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -19,6 +20,7 @@
 #include <api/render/realtime/lighting/Settings.h>
 #include <api/render/realtime/lighting/Shadow.h>
 #include <api/render/realtime/vulkan/frame/DepthBuffer.h>
+#include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/renderer/Lit.h>
@@ -185,7 +187,7 @@ BOOST_AUTO_TEST_CASE(every_entity_sharing_a_mesh_is_drawn_where_it_stands) {
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     const MeshHandle pair = meshes.add("pair", v3d::test::twoCubes());
     const MeshHandle ground = meshes.add("ground", v3d::test::cube(glm::vec4(0.5F, 0.5F, 0.5F, 1.0F)));
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = map->depthFormat()});
 
     entt::registry registry;
     stand(&registry, ground, glm::vec3(0.0F, -0.05F, 0.0F), glm::vec3(12.0F, 0.1F, 8.0F), false);
@@ -258,8 +260,8 @@ BOOST_AUTO_TEST_CASE(each_skinned_entity_sharing_a_mesh_takes_its_own_pose) {
     const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
         RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
-    const MeshHandle strip = meshes.load(STRIP);
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    const MeshHandle strip = meshes.load(STRIP).value().handle;
     const std::optional<uint32_t> bend = meshes.clip(strip, "bend");
     BOOST_REQUIRE(bend);
     const float duration = meshes.resolve(strip)->skin->clips[*bend].duration;
@@ -310,7 +312,7 @@ BOOST_AUTO_TEST_CASE(entities_sharing_a_mesh_are_drawn_in_one_draw_per_part) {
     boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
         RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
 
     std::vector<MeshHandle> shared;
     std::vector<MeshHandle> apart;
@@ -382,7 +384,7 @@ BOOST_AUTO_TEST_CASE(a_crowd_larger_than_the_object_buffer_draws_every_object) {
         RenderTarget::Spec{.width = size, .height = size, .colour = colourFormat, .depth = true});
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     const MeshHandle crate = meshes.add("crate", v3d::test::cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
-    Lit lit(*headless.context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
 
     entt::registry registry;
     std::vector<glm::vec3> places;
@@ -440,10 +442,28 @@ BOOST_AUTO_TEST_CASE(a_crowd_larger_than_the_object_buffer_draws_every_object) {
  **/
 BOOST_AUTO_TEST_CASE(an_object_added_before_any_scene_is_refused) {
     const v3d::test::Headless headless(colourFormat, width, height);
-    Lit lit(*headless.context,
+    Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat,
             .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
             .shadow = VK_FORMAT_UNDEFINED});
+    BOOST_CHECK_THROW(lit.object(Lit::Object()), std::runtime_error);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
+ * An object belongs to the scene of its own frame. One added in a frame that wrote no scene is
+ * refused, rather than added to the scene an earlier frame wrote, which the device may still be
+ * reading.
+ **/
+BOOST_AUTO_TEST_CASE(an_object_added_in_a_frame_with_no_scene_is_refused) {
+    const v3d::test::Headless headless(colourFormat, width, height);
+    Lit lit(headless.context->services(),
+        Lit::Spec{.colour = colourFormat,
+            .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
+            .shadow = VK_FORMAT_UNDEFINED});
+    lit.scene(v3d::render::realtime::lighting::SceneUniforms());
+    BOOST_CHECK_NO_THROW(lit.object(Lit::Object()));
+    headless.context->ring()->skip();
     BOOST_CHECK_THROW(lit.object(Lit::Object()), std::runtime_error);
     BOOST_CHECK(headless.silent());
 }

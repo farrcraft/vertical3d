@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Renderer.h"
 
@@ -17,7 +17,9 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/render/realtime/renderer/Line.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/ui/Image.h>
+#include <api/ui/Images.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/Interface.h>
 #include <api/ui/paint/Dressing.h>
@@ -26,6 +28,8 @@
 #include <api/ui/paint/Type.h>
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
+#include <api/render/realtime/renderer/Quad.h>
+#include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Screen.h>
 #include <vertical3d/src/manipulator/Target.h>
@@ -39,18 +43,25 @@
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
-#include <vertical3d/src/view/AreaFrame.h>
+#include <vertical3d/src/view/OverlayLook.h>
+#include <vertical3d/src/view/OverlayMetrics.h>
+#include <vertical3d/src/view/frame/AreaFrame.h>
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/ConstructionPlane.h>
+#include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ShadedPass.h>
+#include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/view/frame/Band.h>
+#include <vertical3d/src/view/frame/Look.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -68,15 +79,21 @@ namespace v3d::editor {
 
 /**
  **/
-Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window,
-    const boost::shared_ptr<v3d::log::Logger>& logger,
-    const boost::shared_ptr<v3d::asset::Manager>& assetManager, v3d::shell::Shell* shell) :
+Renderer::Renderer(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::shared_ptr<v3d::asset::Manager>& assetManager,
+    v3d::shell::Shell* shell) :
     logger_(logger),
     assetManager_(assetManager),
     engine_(logger),
     shell_(shell),
     background_(background) {
-    engine_.initialize(window);
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<v3d::window::Window>& window) {
+    if (std::expected<void, v3d::type::Failure> initialized = engine_.initialize(window); !initialized) {
+        return initialized;
+    }
     engine_.clearColour(background_);
 
     shell_->present(&engine_, screenOptions());
@@ -86,6 +103,7 @@ Renderer::Renderer(const boost::shared_ptr<v3d::window::Window>& window,
     if (!shaded_->nonSolid()) {
         logger_->get()->warn("the device cannot draw a triangle as its edges or its corners, so a view asked to draws it filled");
     }
+    return {};
 }
 
 /**
@@ -118,11 +136,12 @@ void Renderer::opened(const Opened& draw) {
 
 /**
  **/
-bool Renderer::open(const boost::shared_ptr<v3d::window::Window>& window, const Shown& shown) {
-    const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = engine_.open(window);
-    if (!output) {
-        return false;
+std::expected<void, v3d::type::Failure> Renderer::open(const boost::shared_ptr<v3d::window::Window>& window, const Shown& shown) {
+    std::expected<boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output>, v3d::type::Failure> opened = engine_.open(window);
+    if (!opened) {
+        return std::unexpected(std::move(opened.error()));
     }
+    const boost::shared_ptr<v3d::render::realtime::WindowRenderer::Output> output = std::move(*opened);
     v3d::ui::shell::Screen::Options options = screenOptions();
     options.statistics = false;
     options.window = window;
@@ -133,7 +152,7 @@ bool Renderer::open(const boost::shared_ptr<v3d::window::Window>& window, const 
     other->screen = boost::make_shared<v3d::ui::shell::Screen>(&engine_, assetManager_, logger_, options);
     other->shown = shown;
     others_.push_back(other);
-    return true;
+    return {};
 }
 
 /**
@@ -160,14 +179,14 @@ void Renderer::drawAreaFrame(v3d::render::realtime::canvas::Canvas* canvas, v3d:
     const view::AreaLayout& layout, const control::chrome::Pointer& pointer) {
     const v3d::ui::paint::Dressing& dress = std::as_const(screen.components()).dressing();
     const float factor = screen.factor();
-    const view::FrameLook look{ .gap = dress.gap, .hairline = dress.hairline, .accent = dress.focus,
+    const view::frame::Look look{ .gap = dress.gap, .hairline = dress.hairline, .accent = dress.focus,
         .landing = glm::vec4(dress.focus.r, dress.focus.g, dress.focus.b, landingAlpha),
-        .radius = view::FrameLook::RADIUS * factor, .line = frameLine(factor) };
+        .radius = view::frame::Look::RADIUS * factor, .line = frameLine(factor) };
 
     // each strip is the recess a set of tabs sits in. Each header is drawn partly through, over
     // the view beneath it, with a rule along its bottom so it reads as over the scene
     const glm::vec4 header(glm::vec3(dress.panel), dress.panel.a * static_cast<float>(control::chrome::Area::HEADER_OPACITY));
-    std::vector<view::Band> bands;
+    std::vector<view::frame::Band> bands;
     for (const view::AreaLayout::Area& area : layout.areas()) {
         const control::chrome::Area::Bands each = control::chrome::Area::bands(area, dress.barHeight);
         if (each.strip) {
@@ -180,7 +199,7 @@ void Renderer::drawAreaFrame(v3d::render::realtime::canvas::Canvas* canvas, v3d:
         }
     }
     const std::optional<control::chrome::Pointer::Drop> landing = pointer.drop();
-    drawFrame(canvas, layout, look, pointer.activeArea(), pointer.lit(),
+    view::frame::drawFrame(canvas, layout, look, pointer.activeArea(), pointer.lit(),
         landing ? std::optional<glm::vec4>(landing->region) : std::nullopt, bands);
 }
 
@@ -205,7 +224,9 @@ void Renderer::drawOthers() {
         // the window follows the ui's scale and the monitor's, as the editor's own does
         screen.scale(screen_->scale());
         screen.display(screen_->display());
-        if (!screen.begin(shown.ui.get())) {
+        // another window's frame is begun with the editor's own, so its begin() only reads the
+        // window's size and cannot fail
+        if (const std::expected<bool, v3d::type::Failure> begun = screen.begin(shown.ui.get()); !begun || !*begun) {
             continue;
         }
         v3d::render::realtime::canvas::Canvas& canvas = screen.canvas();
@@ -305,14 +326,14 @@ void Renderer::ui(const boost::shared_ptr<v3d::ui::Interface>& ui) {
 
     // a theme names its images but does not load them. The app loads each one as an
     // asset, and the device context's texture service owns the texture it becomes
-    ui_->resolveImages([this](const std::string& source) { return image(source); });
+    report(v3d::ui::Images([this](const std::string& source) { return image(source); }).resolve(*ui_));
 }
 
 /**
  **/
 void Renderer::resolve(const boost::shared_ptr<v3d::ui::Component>& component) {
     if (ui_) {
-        ui_->resolveComponentImages([this](const std::string& source) { return image(source); }, component);
+        report(v3d::ui::Images([this](const std::string& source) { return image(source); }).resolve(component));
     }
 }
 
@@ -322,6 +343,15 @@ void Renderer::icons(const control::IconSheet& sheet) {
     icons_ = sheet;
     iconSide_ = 0;
     drawIcons();
+}
+
+/**
+ **/
+void Renderer::report(const v3d::ui::Images::Pass& pass) const {
+    // a missing image leaves a skinned button flat and an icon blank, which is no reason to stop
+    for (const std::string& source : pass.unresolved) {
+        logger_->get()->error("Unable to resolve the ui image [{}]", source);
+    }
 }
 
 /**
@@ -354,10 +384,15 @@ void Renderer::drawIcons() {
         iconTexture_ = v3d::render::realtime::resource::TextureHandle();
     }
     if (sheet) {
-        iconTexture_ = engine_.textures()->texture(sheet);
+        const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture(sheet);
+        if (made) {
+            iconTexture_ = *made;
+        } else {
+            logger_->get()->warn("{}, so the toolbar shows labels", made.error().describe());
+        }
     }
     if (ui_) {
-        ui_->resolveImages([this](const std::string& source) { return image(source); });
+        report(v3d::ui::Images([this](const std::string& source) { return image(source); }).resolve(*ui_));
     }
 }
 
@@ -368,13 +403,22 @@ v3d::render::realtime::resource::TextureHandle Renderer::texture(const std::stri
     if (found != images_.end()) {
         return found->second;
     }
-    const boost::shared_ptr<v3d::asset::media::kind::Image> asset = assetManager_->load<v3d::asset::media::kind::Image>(source);
-    if (!asset || !asset->image()) {
+    const std::expected<boost::shared_ptr<v3d::asset::media::kind::Image>, v3d::type::Failure> asset =
+        assetManager_->load<v3d::asset::media::kind::Image>(source);
+    if (!asset) {
+        logger_->get()->warn("The image {} is not loaded, and is drawn without it: {}", source, asset.error().reason);
         return v3d::render::realtime::resource::TextureHandle();
     }
-    const v3d::render::realtime::resource::TextureHandle made = engine_.textures()->texture(asset->image());
-    images_[source] = made;
-    return made;
+    if (!(*asset)->image()) {
+        return v3d::render::realtime::resource::TextureHandle();
+    }
+    const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture((*asset)->image());
+    if (!made) {
+        logger_->get()->warn("The image {} is not uploaded, and is drawn without it: {}", source, made.error().describe());
+        return v3d::render::realtime::resource::TextureHandle();
+    }
+    images_[source] = *made;
+    return *made;
 }
 
 /**
@@ -406,15 +450,15 @@ view::OverlayMetrics Renderer::overlay() const {
 
 /**
  **/
-void Renderer::draw() {
-    if (!screen_->begin(shell_->ui().get())) {
-        return;
+std::expected<void, v3d::type::Failure> Renderer::draw() {
+    if (const std::expected<bool, v3d::type::Failure> begun = shell_->begin(); !begun || !*begun) {
+        return begun.transform([](bool) {});
     }
     // a change of scale changes the icon size, and the icons are drawn again at the new one
     drawIcons();
     const boost::shared_ptr<v3d::render::realtime::frame::Frame> frame = engine_.frame();
     if (!frame) {
-        return;
+        return {};
     }
 
     static const std::vector<boost::shared_ptr<view::ViewPort>> none;
@@ -423,10 +467,11 @@ void Renderer::draw() {
     drawUi(frame);
     drawOthers();
 
-    engine_.renderFrame();
+    std::expected<void, v3d::type::Failure> rendered = engine_.renderFrame();
     if (shaded_) {
         shaded_->collect();
     }
+    return rendered;
 }
 
 /**
@@ -534,6 +579,7 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
     const view::ConstructionPlane::Colours grid = gridColours();
     canvases->scenes.resize(views.size());
     canvases->handles.resize(views.size());
+    canvases->rendered.resize(views.size());
     for (std::size_t index = 0; index < views.size(); index++) {
         const boost::shared_ptr<view::ViewPort>& view = views[index];
         if (!view) {
@@ -543,12 +589,13 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         view->grid().colours(grid);
         // a view through a scene camera shows it as the scene stands this frame
         view::follow(scene, view.get());
-        view->draw(scene, &canvases->scenes[index], select_ ? select_->mask() : selection::SelectMask::Object);
+        const selection::SelectMask mask = select_ ? select_->mask() : selection::SelectMask::Object;
+        view->draw(scene, &canvases->scenes[index], mask);
         // the handles go to a canvas of their own because they are an overlay, drawn in a
         // second pass that does not depth test. On the scene's canvas a handle would be in
         // the depth tested pass, where the grid's axis lines lie in the same plane and hide it
         canvases->handles[index].clear();
-        if (manipulator && view->shows(view::ViewPort::SHOW_HANDLE)) {
+        if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);
         }
 
@@ -569,9 +616,7 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         overlay->camera(view->camera()->view(), view->camera()->projection());
 
         // the surfaces first, so the wireframe drawn after them is drawn over them
-        if (shaded_ && view->shows(view::ViewPort::SHOW_MESH)) {
-            shaded_->submit(scene, view->display(), pass.get());
-        }
+        drawSurfaces(scene, *view, &canvases->rendered[index], pass.get());
         if (lines) {
             lines->submit(canvases->scenes[index], pass.get());
             if (!canvases->handles[index].empty()) {
@@ -579,6 +624,37 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
             }
         }
     }
+}
+
+/**
+ **/
+void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
+    v3d::render::realtime::frame::Pass* pass) {
+    // a rendered view shades its surfaces flat until its first picture. Once it has one, it
+    // draws them for their depth alone and its picture over them, so the lines are tested
+    // against the depth of the scene the picture shows
+    const bool rendered = view.display().shading == view::Shading::Rendered;
+    const auto found = rendered ? pictures_.find(view.name()) : pictures_.end();
+    if (shaded_ && view.visible().meshes) {
+        view::ViewPort::Display surfaces = view.display();
+        if (found != pictures_.end()) {
+            surfaces = { .shading = view::Shading::Flat, .cull = view::ViewPort::Cull::None };
+        } else if (rendered) {
+            surfaces.shading = view::Shading::Flat;
+        }
+        shaded_->submit(scene, surfaces, pass);
+    }
+    if (found != pictures_.end() && engine_.quads()) {
+        drawPicture(view, found->second, canvas, pass);
+    }
+}
+
+/**
+ **/
+void Renderer::drawPicture(const view::ViewPort& view, const v3d::render::realtime::resource::TextureHandle& picture,
+    v3d::render::realtime::canvas::Canvas* canvas, v3d::render::realtime::frame::Pass* pass) {
+    view::RenderedViews::cover(view, picture, canvas);
+    engine_.quads()->submit(*canvas, pass);
 }
 
 /**
@@ -782,17 +858,24 @@ void Renderer::drawNotice(v3d::render::realtime::canvas::Canvas* canvas) {
 
 /**
  **/
-v3d::render::realtime::resource::TextureHandle Renderer::picture(const boost::shared_ptr<v3d::image::Image>& image) {
-    // the ui stops drawing the old texture this frame, and its image is reclaimed once the
-    // frame in flight has finished with it
-    if (picture_.valid()) {
-        engine_.textures()->release(picture_);
-        picture_ = v3d::render::realtime::resource::TextureHandle();
+v3d::render::realtime::resource::TextureHandle Renderer::picture(const std::string& slot, const boost::shared_ptr<v3d::image::Image>& image) {
+    // what draws the old texture stops this frame, and its image is reclaimed once the frame in
+    // flight has finished with it
+    const auto found = pictures_.find(slot);
+    if (found != pictures_.end()) {
+        engine_.textures()->release(found->second);
+        pictures_.erase(found);
     }
-    if (image) {
-        picture_ = engine_.textures()->texture(image);
+    if (!image) {
+        return {};
     }
-    return picture_;
+    const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture(image);
+    if (!made) {
+        logger_->get()->warn("The picture {} is not uploaded, and is drawn without it: {}", slot, made.error().describe());
+        return {};
+    }
+    pictures_[slot] = *made;
+    return *made;
 }
 
 /**

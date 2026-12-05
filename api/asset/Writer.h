@@ -1,10 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <string>
 
 #include <boost/filesystem/path.hpp>
@@ -43,16 +46,18 @@ std::string serializeDocument(const boost::json::value& document);
  *
  * @param path the file to replace, which need not exist
  * @param bytes what it should hold
- * @return whether path now holds bytes; on false it is untouched and no temporary is left
+ * @return nothing, or why path does not hold bytes: the temporary cannot be opened or written,
+ *         or cannot replace path, with the platform's reason. On a failure path is untouched
+ *         and no temporary is left
  **/
-bool writeFile(const boost::filesystem::path& path, const std::string& bytes);
+[[nodiscard]] std::expected<void, v3d::type::Failure> writeFile(const boost::filesystem::path& path, const std::string& bytes);
 
 /**
  * Write a document through serializeDocument() and writeFile(), terminated with a newline.
  *
- * @return false for a document holding an infinite or NaN number, which leaves path untouched,
- *         and otherwise what writeFile() returns
+ * @return the failure for a document holding an infinite or NaN number, which leaves path
+ *         untouched, and otherwise what writeFile() returns
  **/
-bool writeDocument(const boost::filesystem::path& path, const boost::json::value& document);
+[[nodiscard]] std::expected<void, v3d::type::Failure> writeDocument(const boost::filesystem::path& path, const boost::json::value& document);
 
 };  // namespace v3d::asset

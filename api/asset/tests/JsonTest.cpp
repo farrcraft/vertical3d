@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/asset/kind/Json.h>
@@ -16,7 +16,7 @@ namespace {
 
 boost::shared_ptr<v3d::asset::kind::Json> document(const std::string& name) {
     v3d::asset::Manager assets("data", boost::make_shared<v3d::log::Logger>());
-    return boost::dynamic_pointer_cast<v3d::asset::kind::Json>(assets.load(name));
+    return boost::dynamic_pointer_cast<v3d::asset::kind::Json>(assets.load(name).value_or(nullptr));
 }
 
 BOOST_AUTO_TEST_CASE(json_document_test) {
@@ -32,16 +32,15 @@ BOOST_AUTO_TEST_CASE(json_document_test) {
 }
 
 /**
- * A document the parser rejects is no asset at all rather than an empty one, so a consumer
- * that checks the pointer never reads a half-parsed object.
+ * A document the parser rejects is refused rather than loaded empty, so a consumer never reads
+ * a half-parsed object.
  **/
 BOOST_AUTO_TEST_CASE(json_malformed_document_test) {
     BOOST_TEST(!document("malformed.json"));
 }
 
 /**
- * A file that is not there comes back null rather than throwing. Config::load takes null to
- * mean the config is missing.
+ * A file that is not there is refused rather than thrown for.
  **/
 BOOST_AUTO_TEST_CASE(json_missing_document_test) {
     BOOST_TEST(!document("absent.json"));
@@ -49,7 +48,7 @@ BOOST_AUTO_TEST_CASE(json_missing_document_test) {
 
 /**
  * A top level array parses but is not an object. The loader checks is_object() before it
- * calls as_object(), so the rejection is a null like any other.
+ * calls as_object(), so the rejection is a failure like any other.
  **/
 BOOST_AUTO_TEST_CASE(json_non_object_document_test) {
     BOOST_TEST(!document("array.json"));

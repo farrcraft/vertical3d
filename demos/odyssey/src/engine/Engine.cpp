@@ -1,18 +1,19 @@
-/**
+/*
  * The Untitled Adventure / Odyssey
  * Copyright (c) 2021 Joshua Farr (josh@farrcraft.com)
- **/
+ */
 
 #include "Engine.h"
 
 #include <api/asset/Worker.h>
+#include <api/asset/media/Loaders.h>
 #include <api/engine/Engine.h>
 #include <api/event/Event.h>
 #include <api/event/State.h>
 #include <api/event/kind/MouseMotion.h>
 #include <api/grid/Pathfinding.h>
 #include <api/grid/TileCoord.h>
-#include <api/ui/shell/GameMenu.h>
+#include <api/type/Failure.h>
 #include <demos/odyssey/src/render/Renderer.h>
 #include <demos/odyssey/src/system/Movement.h>
 #include <demos/odyssey/src/tile/World.h>
@@ -22,6 +23,7 @@
 #include "Unit.h"
 
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <string>
 #include <utility>
@@ -39,11 +41,10 @@ Engine::Engine(const std::string& appPath) :
     shell_(this, { .menu = true, .statistics = "odyssey::toggleStatistics" }) {
     // the bindings name no state, so a command receives both the press and the release of its
     // key. Only the press moves the player, or every key would take two steps. A held key's
-    // repeats are not releases, so each repeat takes a step and holding a key walks. Nothing
-    // moves the player while the menu is up
+    // repeats are not releases, so each repeat takes a step and holding a key walks
     auto press = [this](const std::string& name, const std::function<void()>& action) {
-        commands().add(name, [this, action](const v3d::event::Event& event) {
-            if (!paused_ && event.state() != v3d::event::State::Released) {
+        commands().add(name, [action](const v3d::event::Event& event) {
+            if (event.state() != v3d::event::State::Released) {
                 action();
             }
         });
@@ -57,21 +58,20 @@ Engine::Engine(const std::string& appPath) :
 
 /**
  **/
-bool Engine::start() {
+std::expected<void, v3d::type::Failure> Engine::start() {
     window()->caption("Odyssey");
+    v3d::asset::media::registerLoaders(*assets(), logger());
 
-    const v3d::ui::shell::GameMenu::Suspend pause = [this](bool suspended) { paused_ = suspended; };
-    if (!shell_.start(pause)) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
+        return started;
     }
 
     worker_ = boost::make_shared<v3d::asset::Worker>();
     world_ = boost::make_shared<odyssey::tile::World>(logger(), assets(), worker_);
     // the world document is a kind of odyssey's own, and config.json lists it beside the others
-    if (!world_->load(manifest()->get(odyssey::tile::World::DOCUMENT))) {
-        // the world holds the board and its collision rules, so the game cannot run without
-        // it. load() has already logged what it could not read
-        return false;
+    // the world holds the board and its collision rules, so the game cannot run without it
+    if (std::expected<void, v3d::type::Failure> loaded = world_->load(manifest()->get(odyssey::tile::World::DOCUMENT)); !loaded) {
+        return loaded;
     }
 
     player_ = boost::make_shared<Player>(&registry());
@@ -81,13 +81,16 @@ bool Engine::start() {
 
     movementSystem_ = boost::make_shared<odyssey::system::Movement>(&registry());
 
-    renderer_ = boost::make_shared<odyssey::render::Renderer>(window(), logger(), assets(), &registry(), &shell_);
+    renderer_ = boost::make_shared<odyssey::render::Renderer>(logger(), &registry(), &shell_);
+    if (std::expected<void, v3d::type::Failure> started = renderer_->start(window(), assets()); !started) {
+        return started;
+    }
     renderer_->player(player_);
     renderer_->world(world_);
 
     motion_ = dispatcher()->sink<v3d::event::kind::MouseMotion>().connect<&Engine::handleMotion>(*this);
 
-    return true;
+    return {};
 }
 
 /**
@@ -145,7 +148,7 @@ void Engine::step(int dx, int dy) {
 /**
  **/
 bool Engine::release() {
-    // the screen draws through the renderer, so it goes first
+    // the shell waits for the device, and the screen draws through the renderer, so it goes first
     shell_.release();
     if (renderer_) {
         // the device has to be idle before the window it presents to is destroyed
@@ -156,12 +159,8 @@ bool Engine::release() {
 
 /**
  **/
-bool Engine::render() {
-    if (!v3d::engine::Engine::render()) {
-        return false;
-    }
-    renderer_->draw();
-    return true;
+std::expected<void, v3d::type::Failure> Engine::render() {
+    return renderer_->draw();
 }
 
 /**
@@ -180,9 +179,6 @@ bool Engine::tick(unsigned int delta) {
 bool Engine::simulate(float step) {
     if (!v3d::engine::Engine::simulate(step)) {
         return false;
-    }
-    if (paused_) {
-        return true;
     }
     if (!movementSystem_->simulate(step)) {
         return false;

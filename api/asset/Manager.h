@@ -1,12 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 #include <string_view>
 #include <typeindex>
@@ -20,6 +22,11 @@
 #include <boost/filesystem.hpp>
 #include <boost/pointer_cast.hpp>
 
+/**
+ * Finds files under a data directory and loads them through the loaders registered for their
+ * extensions. Also holds the manifest an app lists its documents in, atomic file writes and
+ * document migration.
+ **/
 namespace v3d::asset {
 /**
  * The Asset Manager provides an access point for mapping and loading assets
@@ -30,45 +37,47 @@ namespace v3d::asset {
  *
  * It loads the kinds a loader has been registered for. A manager starts with the document
  * loaders, Json and Text. The loaders for pictures and models are in api/asset/media, and the
- * loader for sound is in api/audio. Each library registers its own.
+ * loader for sound is in api/audio. An app calls the registerLoaders() of each kind it reads,
+ * and nothing registers them for it.
  *
- * A file's extension picks its loader. A caller that names a kind gets null when that loader
+ * A file's extension picks its loader. A caller that names a kind is refused when that loader
  * produces another kind, and a file whose extension no loader reads is loaded by the loader
  * registered for the kind named.
  *
- * **Every way of loading reports a failure the same way: no asset, and a line in the log.**
- * That covers a missing file, a file that does not decode, a kind with no registered loader
- * and an unregistered extension. A caller checks one pointer whatever went wrong.
+ * **Every way of loading reports a failure the same way: it returns the reason.** That covers a
+ * missing file, a file that does not decode, a kind with no registered loader, an unregistered
+ * extension and an asset of another kind. The reason for an unregistered extension names the
+ * extension. An asset returned is never null.
  **/
 class Manager final {
  public:
     /**
      * @param path the one root names resolve against
-     * @param logger where failures are reported
+     * @param logger where the roots resolved against are described
      **/
     Manager(std::string_view path, const boost::shared_ptr<v3d::log::Logger>& logger);
 
     /**
      * @param roots the roots names resolve against, searched in order. There is at least one
-     * @param logger where failures are reported
+     * @param logger where the roots resolved against are described
      **/
     Manager(const std::vector<std::string>& roots, const boost::shared_ptr<v3d::log::Logger>& logger);
 
     /**
      * Load an asset through the loader registered for its extension.
      *
-     * @return the asset, or null
+     * @return the asset, or why it was not loaded
      **/
-    boost::shared_ptr<Asset> load(std::string_view name);
+    [[nodiscard]] Loaded load(std::string_view name);
 
     /**
      * Load an asset as the kind the caller holds it as.
      *
-     * @return the asset, or null. A file that loads as a kind other than T also gives null,
-     *         and the log says so, so it does not look like a missing file
+     * @return the asset, or why it was not loaded. A file that loads as a kind other than T is
+     *         refused with a reason that says so, so it does not look like a missing file
      **/
     template <typename T>
-    boost::shared_ptr<T> load(std::string_view name) {
+    [[nodiscard]] std::expected<boost::shared_ptr<T>, v3d::type::Failure> load(std::string_view name) {
         return as<T>(load(name, typeid(T)), name);
     }
 
@@ -110,21 +119,24 @@ class Manager final {
      * Load through the loader for the extension, or for the kind when no loader reads the
      * extension.
      **/
-    boost::shared_ptr<Asset> load(std::string_view name, std::type_index kind);
+    Loaded load(std::string_view name, std::type_index kind);
 
     /**
      * @return the loader registered for the extension of a name, or null
      **/
     boost::shared_ptr<Loader> forExtension(std::string_view name) const;
 
+    /**
+     * @return the asset as a T, or why not: it did not load, or it is of another kind
+     **/
     template <typename T>
-    boost::shared_ptr<T> as(const boost::shared_ptr<Asset>& asset, std::string_view name) {
-        if (!asset) {
-            return boost::shared_ptr<T>();
+    static std::expected<boost::shared_ptr<T>, v3d::type::Failure> as(const Loaded& loaded, std::string_view name) {
+        if (!loaded) {
+            return std::unexpected(loaded.error());
         }
-        boost::shared_ptr<T> held = boost::dynamic_pointer_cast<T>(asset);
+        boost::shared_ptr<T> held = boost::dynamic_pointer_cast<T>(*loaded);
         if (!held) {
-            logger_->get()->error("{} loaded, and is not the {} it was asked for", name, typeid(T).name());
+            return v3d::type::fail(std::string(name) + " loaded, and is not the " + typeid(T).name() + " it was asked for");
         }
         return held;
     }

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "MeshCodec.h"
 
@@ -10,16 +10,19 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Vertex.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "Blob.h"
+#include "Buffer.h"
 #include "Bytes.h"
 #include "Codec.h"
 #include "Cursor.h"
@@ -34,25 +37,25 @@ namespace v3d::editor::store {
 
 /**
  **/
-bool MeshCodec::decode(const Blobs& blobs, v3d::brep::BRep* mesh, std::string* problem) {
+std::expected<void, v3d::type::Failure> MeshCodec::decode(const Blobs& blobs, v3d::brep::BRep* mesh) {
     if (blobs.size() != 3 || !blobs.contains("vertices") || !blobs.contains("edges") || !blobs.contains("faces")) {
-        *problem = "it does not have exactly its vertices, edges and faces";
-        return false;
+        return v3d::type::fail("it does not have exactly its vertices, edges and faces");
     }
     const Blob& vertices = blobs.at("vertices");
     const Blob& edges = blobs.at("edges");
     const Blob& faces = blobs.at("faces");
-    if (!sized(vertices, VERTEX_SIZE, "vertices", problem) || !sized(edges, EDGE_SIZE, "edges", problem) ||
-        !sized(faces, FACE_SIZE, "faces", problem)) {
-        return false;
+    const std::expected<void, v3d::type::Failure> fits = sized(vertices, VERTEX_SIZE, "vertices")
+        .and_then([&]() { return sized(edges, EDGE_SIZE, "edges"); })
+        .and_then([&]() { return sized(faces, FACE_SIZE, "faces"); });
+    if (!fits) {
+        return fits;
     }
 
     Cursor points(vertices.data);
     for (std::int64_t entry = 0; entry < vertices.count; entry++) {
         const glm::vec3 point = points.vector();
         if (!finite(point)) {
-            *problem = "a vertex is not a finite point";
-            return false;
+            return v3d::type::fail("a vertex is not a finite point");
         }
         mesh->addVertex(v3d::brep::Vertex(point));
     }
@@ -70,15 +73,14 @@ bool MeshCodec::decode(const Blobs& blobs, v3d::brep::BRep* mesh, std::string* p
         const glm::vec3 normal = loops.vector();
         const std::uint32_t first = loops.next<std::uint32_t>();
         if (!finite(normal)) {
-            *problem = "a face's normal is not finite";
-            return false;
+            return v3d::type::fail("a face's normal is not finite");
         }
         mesh->addFace(v3d::brep::Face(normal, first));
     }
 
     // a reference out of range would make the wireframe and the picker index past the end of
     // the mesh, so it is refused here rather than found by whatever reads it first
-    return mesh->validate(problem);
+    return mesh->validate();
 }
 
 
@@ -139,15 +141,10 @@ std::vector<Buffer> MeshCodec::buffers(const scene::item::Item& item) const {
 
 /**
  **/
-boost::shared_ptr<scene::item::Item> MeshCodec::read(const boost::json::object& payload, const Blobs& blobs, std::string* problem) const {
-    if (!exactly(payload, {}, problem)) {
-        return nullptr;
-    }
+Decoded MeshCodec::read(const boost::json::object& payload, const Blobs& blobs) const {
     const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>();
-    if (!decode(blobs, geometry.get(), problem)) {
-        return nullptr;
-    }
-    return boost::make_shared<scene::item::Mesh>(geometry);
+    return exactly(payload, {}).and_then([&]() { return decode(blobs, geometry.get()); })
+        .transform([&]() -> boost::shared_ptr<scene::item::Item> { return boost::make_shared<scene::item::Mesh>(geometry); });
 }
 
 };  // namespace v3d::editor::store

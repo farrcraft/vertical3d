@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "PongScene.h"
 
@@ -60,9 +60,6 @@ bool PongScene::steer(std::string_view command, bool held) {
     }
     // outside coop the computer steers the right paddle, and no key, held or not, moves it
     if (right && !gameState_.coop()) {
-        return true;
-    }
-    if (held && gameState_.paused()) {
         return true;
     }
     Paddle & paddle = left ? left_ : right_;
@@ -224,10 +221,6 @@ void PongScene::movePaddles(float step) {
 }
 
 void PongScene::tick(float step) {
-    if (gameState_.paused()) {
-        return;
-    }
-
     checkVictory();
 
     // every phase reads the ball's position from before this step. A bounce changes only the

@@ -1,12 +1,18 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/Tools.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/selection/ChosenKeys.h>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
@@ -16,7 +22,22 @@ namespace v3d::editor::app {
  **/
 class EditCommands final {
  public:
-    explicit EditCommands(const Context& context);
+    /**
+     * What the commands read. Each is read when a command runs, so it may be made after the
+     * commands are registered.
+     **/
+    struct Parts final {
+        const Reporter& reporter;
+        // the active view, which a camera or a light is made at when a script does not say where
+        const Places& places;
+        // the select mask, which a modelling operation needs
+        const Tools& tools;
+        const boost::shared_ptr<document::Document>& document;
+        // the keys chosen in the timeline, which Delete Keys deletes
+        const boost::shared_ptr<selection::ChosenKeys>& keys;
+    };
+
+    explicit EditCommands(const Parts& parts);
 
     /**
      * Register every command. A key binding in mappings.json and a menu item in the ui config
@@ -36,7 +57,7 @@ class EditCommands final {
      **/
     void registerModelling(CommandTable* table) const;
 
-    const Context& context_;
+    Parts parts_;
 };
 
 };  // namespace v3d::editor::app

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -13,9 +13,11 @@
 #include <api/event/Router.h>
 #include <api/input/Devices.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
 
 #include <algorithm>
+#include <expected>
 #include <functional>
 #include <map>
 #include <string>
@@ -36,6 +38,10 @@ namespace v3d::image {
 class Image;
 };  // namespace v3d::image
 
+/**
+ * The game engine: the app lifecycle, the main loop, config, input and settings, and the readers
+ * for the window and camera documents. It opens the window.
+ **/
 namespace v3d::engine {
 
 /**
@@ -68,9 +74,10 @@ class Engine {
      * Not virtual: the engine controls the startup order, and an app adds its own work in
      * start().
      *
-     * @return false when a feature or the app's start() failed, which is logged
+     * @return why startup stopped: a feature the app asked for could not be set up, or the
+     *         app's start() returned a failure
      **/
-    bool initialize();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> initialize();
 
     /**
      * The game loop: poll events, tick, simulate each fixed step that is due, and render,
@@ -80,9 +87,10 @@ class Engine {
      * simulates nor renders. A minimized window shows nothing, so a game pauses there and
      * resumes where it stopped. The time spent minimized is not counted as a frame.
      *
-     * @return false when tick(), simulate() or render() returned false
+     * @return why the loop stopped early: tick() or simulate() returned false, or render() or
+     *         the capture the command line asked for returned a failure
      **/
-    bool eventLoop();
+    [[nodiscard]] std::expected<void, v3d::type::Failure> eventLoop();
 
     /**
      * Offered every SDL event before the input devices see it.
@@ -136,9 +144,10 @@ class Engine {
      * Render the current frame. Called once per frame, after tick() and the frame's
      * simulate() steps.
      *
-     * @return bool
+     * @return why the frame could not be drawn, such as a lost device or a capture that could
+     *         not be written. The loop stops, and run<T> reports it
      **/
-    virtual bool render();
+    [[nodiscard]] virtual std::expected<void, v3d::type::Failure> render();
 
     /**
      * Stop the game loop, without asking the app. The ui::quit command and a closed window go
@@ -158,6 +167,24 @@ class Engine {
     bool quitting() const noexcept;
 
     /**
+     * Pause the game, or resume it. The shell's menu pauses the game as it opens and resumes it
+     * as it closes.
+     *
+     * While the game is paused, the loop still calls tick() and render() but not simulate(), and
+     * the paused time is not simulated later. The command registry drops every command not
+     * registered with Commands::Paused::Runs, except a key's release, and held() reads such a
+     * command as not held. A game keeps only what is its own: handing back the pointer, pausing
+     * its sound, and checking paused() for input it reads in tick() rather than through a
+     * command, such as the mouse wheel.
+     **/
+    void pause(bool paused) noexcept;
+
+    /**
+     * @return whether the game is paused
+     **/
+    bool paused() const noexcept;
+
+    /**
      * Name the app, before initialize(). run<T> does this. An engine with an identity reads
      * the player's settings as it starts, and saves the player's key bindings in them.
      **/
@@ -172,10 +199,11 @@ class Engine {
     const Launch& launch() const noexcept;
 
     /**
-     * Writes the frame being rendered to a png file, and returns whether it asked for that. The
-     * capture is written when the frame is presented.
+     * Asks for the frame being rendered to be written to a png file, or returns why it cannot
+     * be. The capture is written when the frame is presented, and a write that fails is
+     * returned from render().
      **/
-    using Capturer = std::function<bool(const std::string& file)>;
+    using Capturer = std::function<std::expected<void, v3d::type::Failure>(const std::string& file)>;
 
     /**
      * Name what writes a frame when the command line asks for a capture. The shell's present()
@@ -199,15 +227,27 @@ class Engine {
      * after releasing whatever presents to it. Any still open are destroyed with the engine's
      * own window.
      *
-     * @return the window, or null before the engine's own window is open and when it cannot be
-     *         created
+     * @return the window, which is never null, or why there is none: the engine's own window is
+     *         not open yet, or SDL could not create this one
      **/
-    boost::shared_ptr<v3d::window::Window> addWindow(const glm::ivec2& size);
+    [[nodiscard]] std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> addWindow(const glm::ivec2& size);
 
     /**
      * Destroy a window addWindow() opened. Anything presenting to it has to be released first.
      **/
     void removeWindow(const boost::shared_ptr<v3d::window::Window>& window);
+
+    /**
+     * Name the flags every window the engine opens is made with, the app's own and each
+     * addWindow() opens, for the renderer that presents to them. The engine names no graphics
+     * API, and opens windows with none of these flags until this is called.
+     *
+     * Call it before the engine initializes: in the app's constructor, or in the constructor
+     * of something the app builds there, as shell::Shell does.
+     *
+     * @param presents the renderer's flags, as render::realtime::WindowRenderer::WINDOW_FLAGS
+     **/
+    void presentWith(SDL_WindowFlags presents) noexcept;
 
     /**
      * What the engine built, for an app to build on. Each is null until initialize() runs.
@@ -240,7 +280,8 @@ class Engine {
     const v3d::input::MouseState* mouse() const;
 
     /**
-     * Whether a command is held: whether any key bound to it is down now.
+     * Whether a command is held: whether any key bound to it is down now. While the game is
+     * paused, a command that does not run while paused is not held.
      *
      * Reads the keyboard's current state, not the edges the command was sent on. The result
      * is the same for a binding that fires only on press. It follows a rebind, and it ends
@@ -272,7 +313,8 @@ class Engine {
      * An app registers its commands in its constructor, including the ones it reads with
      * held(), so that a test can build the app without a window and check its bindings. A
      * handler runs only once the loop has started, so it may use what start() builds. The
-     * engine registers "ui::quit" and "ui::fullscreen" itself.
+     * engine registers "ui::quit" and "ui::fullscreen" itself, and both run while the game is
+     * paused.
      **/
     v3d::event::Commands& commands() noexcept;
     const v3d::event::Commands& commands() const noexcept;
@@ -307,9 +349,10 @@ class Engine {
      * The app's own startup. It runs after every feature is set up: the window is open, the
      * config is read and the bindings are built.
      *
-     * @return false to stop startup, which run() reports as a failed run
+     * @return why startup stops, which initialize() returns and run() logs as the reason the
+     *         app cannot start
      **/
-    virtual bool start();
+    virtual std::expected<void, v3d::type::Failure> start();
 
     /**
      * The app's own teardown. It runs before the engine destroys the window. Anything that
@@ -408,17 +451,17 @@ class Engine {
       * Ask the capturer to write the frame about to be rendered to the file the command line
       * names.
       *
-      * @return false, which is logged, when nothing is named to capture or it cannot capture
+      * @return why not, when nothing is named to capture or it cannot capture
       **/
-     bool requestCapture();
+     [[nodiscard]] std::expected<void, v3d::type::Failure> requestCapture();
 
      /**
       * Render one frame, capturing it first when it is the frame the command line names, and
       * clear the input edges it read.
       *
-      * @return false when the capture or render() fails
+      * @return why the capture or render() failed
       **/
-     bool presentFrame();
+     [[nodiscard]] std::expected<void, v3d::type::Failure> presentFrame();
 
      /** The settings key the player's key bindings are kept under. **/
      static constexpr const char* BINDINGS = "bindings";
@@ -459,11 +502,11 @@ class Engine {
      /**
       * The three parts of initialize() that a feature turns on: the config and the bindings
       * it names, the input devices, and the window the window config sizes. loadConfig() and
-      * openWindow() log the reason and return false when startup cannot continue.
+      * openWindow() return the reason startup cannot continue.
       **/
-     bool loadConfig();
+     std::expected<void, v3d::type::Failure> loadConfig();
      void startInput();
-     bool openWindow();
+     std::expected<void, v3d::type::Failure> openWindow();
 
      /**
       * Draw the icon the window config names, at each size a window's icon is given. An icon
@@ -524,6 +567,8 @@ class Engine {
      v3d::event::Commands commands_;
      bool quitting_;
      bool minimized_ = false;
+     // the flags presentWith() named, which every window is made with
+     SDL_WindowFlags presents_ = 0;
      boost::shared_ptr<v3d::input::Devices> devices_;
      Launch launch_{};
      Capturer capturer_{};

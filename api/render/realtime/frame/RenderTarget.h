@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -99,6 +99,11 @@ class RenderTarget final {
      *        layer with a colour image or without sampled depth
      **/
     RenderTarget(const DeviceContext& context, const Spec& spec);
+
+    /**
+     * The same, on a device and a ring named apart from a context, as a renderer holds them.
+     **/
+    RenderTarget(const boost::shared_ptr<vulkan::device::Device>& device, const boost::shared_ptr<vulkan::frame::Ring>& ring, const Spec& spec);
 
     /**
      **/

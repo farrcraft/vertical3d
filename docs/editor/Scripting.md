@@ -22,15 +22,18 @@ had been given.
 | `Boolean` | `true` or `false` | the opposite of a toggle's state |
 | `Number` | any finite number | |
 | `Integer` | a whole number an `int` holds, without a point. A frame is one | the current frame |
+| `Vector` | an array of three numbers, x, y and z | the active view's camera |
 | `Text` | a string | |
 | `Item` | an item's name | |
 | `Items` | an array of item names | the selected items |
 | `Parts` | an array of parts, in the form below | the selected parts |
+| `Keys` | an array of keys, in the form below | the keys chosen in the timeline |
 
 `CommandTable::run()` runs a command as a script does. It refuses, and runs nothing, when no
 command a script can run has the name, when an argument names no parameter, or when a value is
 not of its parameter's type. A command that runs and then cannot do what it was asked says so
-as a notice, as it does from a menu, and `run()` returns that notice's text as its refusal.
+as a notice, as it does from a menu, and returns the refusal, which `run()` returns in turn. A
+script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `PlaybackCommands` and
 `RenderCommands`, the select masks, the transform modes, and `project::save`. A command that
@@ -40,17 +43,39 @@ dialog's button.
 | Command | Takes |
 |---|---|
 | `timeline::set` | `items`, `frame` |
+| `timeline::delete_keys` | `keys` |
 | `timeline::auto_key` | `on` |
+| `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` |
+| `timeline::playback::toggle` | `on` |
 | `create::group` | `items` |
+| `create::light::point`, `distant`, `spot` | `translation`, `rotation` |
+| `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` |
+| `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` |
 
 Every other command a script can run takes nothing.
 
+**What a command sees of a view.** A light is made where a view is, facing the way it looks. A
+camera takes the view's lens as well, and a batch the view's projection too. Each takes the view
+as the parameters above, which `app::viewpoint()` reads. Its `translation` is where the view is.
+Its `rotation` is in degrees about x, y and z, as the properties editor shows an item's. `fov`
+is in degrees, `extent` is half the height an orthographic view sees, and `near` and `far` are
+the clipping distances. Each parameter left out is filled from the active view's camera, so the
+line makes the same camera again without a view. With no active view, a parameter left out is
+refused, and nothing is made.
+
+A batch renders from each scene camera, and needs a view only when the scene has none. It fills
+the parameters only then. Render View takes nothing. The render view renders the shot again
+whenever the shot or the scene changes, so its line starts the same live render from whatever
+view is active, as [Rendering.md](Rendering.md#what-is-rendered) says.
+
 **A modelling operation and its parts.** From a menu or a key, a modelling operation needs the
 select mask that selects the parts it works on, as
 [Scene.md](Scene.md#modelling-operations) says, and runs on the selected parts. From a script it
-selects the parts it names first, whatever the mask. The items that hold them are selected, and
-nothing else of any item. Selection is not history, so undo leaves it as the script left it.
+selects the parts it names first, whatever the mask was. The parts must all be of the kind the
+operation works on. The operation's mask is chosen, and then the parts and the items that hold
+them are selected, and nothing else of any item. A refused list changes neither the mask nor the
+selection. Selection is not history, so undo leaves it as the script left it.
 
 Background: [ADR-0152](../adr/editor/0152-editor-scripts-call-named-commands-with-typed-arguments.md)
 
@@ -67,24 +92,30 @@ Background: [ADR-0152](../adr/editor/0152-editor-scripts-call-named-commands-wit
   the end, so a name may hold dots and brackets, as `Cube.001.v[0:3]` does. Selected parts are
   written in rising runs, each kind of each item apart.
 - **A frame** is a whole number.
+- **A key** is every key one item has on one frame, written as the item's name, an `@` and the
+  frame: `Cube@12`, `Cube@2.5`. The form is read from the end, so a name may hold an `@`. A text
+  not in the form is refused, as is an item the scene does not hold, or a frame it has no key on.
+- **A vector** is three numbers. One filled from the editor's state is listed as the shortest
+  decimal that reads back as the same value, so a line shows `0.1` rather than the digits of the
+  float nearest it.
 
-Parts that cannot be selected are refused, and the selection is left as it was. They are a text
-not in the form, an item that does not exist, a kind of part the item lacks, or an index past
-its parts.
+Parts that cannot be selected are refused, and the selection is left as it was. A text not in
+the form is refused, and so is a part of another kind than the one asked for. An item that does
+not exist is refused, as is a kind of part the item lacks or an index past its parts.
 
 ## The journal
 
 `script::Journal` lists what the editor ran and what it said, in the order it happened. The
-console shows it. `CommandTable::journal()` holds the editor's one journal, and the `Context`
-points at it.
+console shows it. `CommandTable::journal()` holds the editor's one journal, and the
+`app::Reporter` points at it.
 
 - **A command** a script can run is listed as the line that runs it again, whichever of a menu,
   a key or a script ran it, as `timeline.set({ items: ["Cube"], frame: 24 })`. The arguments
   are written in the order of the parameters, filled ones included, so running the line again
   acts on the same items at the same frame. A toggle is listed with the state it set, as
   `timeline.auto_key({ on: true })`, so the line sets it rather than flipping it.
-- **A notice** follows the command that posted it, as done or refused. `Context::report()` and
-  `Context::refuse()` list it.
+- **A notice** follows the command that posted it, as done or refused. `Reporter::report()` and
+  `Reporter::refuse()` list it.
 - **A console line** is listed as typed before what it ran. What a script printed or a line
   came to is listed as said, and the problem a script stopped on as failed.
 - The line goes in before the command runs, and is written again with its filled arguments
@@ -127,10 +158,14 @@ and binds it once every command is registered.
   they said, then the value it came to, or the problem it stopped on as `line:column` and the
   message. Every line runs in the scope the lines before it left.
 - **A startup script** is the file the command line names after `--script`.
-  `Scripting::startup()` runs it once, at the end of the controller's `start()`, in the scope
-  the console's lines share. A missing file name, a file that cannot be read, and a script that
-  stops on a problem are logged, and `start()` fails. The editor then does not open on a scene
-  the script did not finish. The command line is read as
+  `Scripting::startup()` runs it once, in the scope the console's lines share. It runs at the
+  end of the controller's `start()`, unless recovery is offered then. In that case it runs once
+  the offer is answered or dismissed, on the scene the answer leaves, so a Recover cannot replace
+  what the script did. `startup()` returns why the script did not run to its end: a missing
+  file name, a file that cannot be read, or a script that stops on a problem. A script run from
+  `start()` makes `start()` return that reason. One run after the answer has no caller, so the
+  editor logs the reason and quits. Either way the editor does not stay open on a scene the
+  script did not finish. The command line is read as
   [api/engine/Lifecycle.md](../api/engine/Lifecycle.md#the-command-line) describes, and the
   editor reads `--script` from what the engine leaves.
 
@@ -138,7 +173,8 @@ and binds it once every command is registered.
 `tsc` or an author's editor to check a script against. `script::declarations()` writes it
 from the command table: each command is a function in the namespace of its path, and takes an
 optional object of its arguments, each optional. A boolean is `boolean`, a number or an
-integer is `number`, text and an item are `string`, and items and parts are `string[]`. The
+integer is `number`, a vector is `[number, number, number]`, text and an item are `string`, and
+items, parts and keys are `string[]`. The
 editor suite checks the shipped file against the commands, so a command added or changed means
 writing the file again.
 

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -53,6 +53,10 @@ class Keyboard final : public Device {
      * @return bool true if the event was handled
      **/
     bool handleEvent(const SDL_Event& event) override;
+
+    /**
+     **/
+    bool holds(const SDL_Event& event) const override;
 
     /**
      **/

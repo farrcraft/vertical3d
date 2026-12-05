@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Ring.h"
 
@@ -122,13 +122,13 @@ uint64_t Ring::begun() const noexcept {
 /**
  **/
 void Ring::skip() noexcept {
-    skipped_++;
+    turns_++;
 }
 
 /**
  **/
 uint64_t Ring::turns() const noexcept {
-    return starts_ + skipped_;
+    return turns_;
 }
 
 /**
@@ -157,6 +157,8 @@ VkFence Ring::submitting() {
     VkFence fence = inFlight_[frame_];
     const VkResult result = vkResetFences(device_->handle(), 1, &fence);
     device::check(result, "Unable to reset a vulkan frame fence");
+    // what is written from here on is for the next frame
+    turns_++;
     return fence;
 }
 
@@ -191,7 +193,7 @@ VkCommandBuffer Ring::begin() {
         retired_.collect(begun_);
     }
     // counted when a slot is begun again too, so per-frame state keyed on turns() resets
-    starts_++;
+    turns_++;
     pending_ = true;
 
     return commands;

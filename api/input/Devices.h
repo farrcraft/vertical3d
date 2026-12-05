@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -21,6 +21,9 @@
 #include <boost/shared_ptr.hpp>
 #include <entt/entt.hpp>
 
+/**
+ * Keyboard and mouse devices, and the state of what is held and what changed this frame.
+ **/
 namespace v3d::input {
 /**
  * Owns the input devices an app asked for, the keyboard and the mouse, and offers each polled
@@ -35,6 +38,14 @@ class Devices final {
     /**
      **/
     bool filterEvent(const SDL_Event& event);
+
+    /**
+     * Offer a release the app consumed to the device that holds its key or button, so that
+     * nothing stays held. A release no device holds is not offered, so it makes no command.
+     *
+     * @return whether a device held it
+     **/
+    bool release(const SDL_Event& event);
 
     /**
      * Forget the edges every device recorded this frame. Called once per frame by the loop,

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
@@ -80,7 +80,7 @@ boost::shared_ptr<v3d::asset::Manager> assets(const v3d::test::Headless& headles
  **/
 v3d::model::Model stripped(const boost::shared_ptr<v3d::asset::Manager>& manager) {
     const boost::shared_ptr<v3d::asset::media::kind::Model> loaded =
-        boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(manager->load<v3d::asset::media::kind::Model>(STRIP));
+        manager->load<v3d::asset::media::kind::Model>(STRIP).value_or(nullptr);
     BOOST_REQUIRE(loaded && loaded->model());
     v3d::model::Model model = *loaded->model();
     model.skeleton() = v3d::animation::Skeleton();
@@ -137,8 +137,8 @@ boost::shared_ptr<v3d::image::Image> draw(v3d::test::Headless* headless, const e
     if (!capture.write(path)) {
         return boost::shared_ptr<v3d::image::Image>();
     }
-    v3d::image::reader::Png png(headless->logger);
-    return png.read(path);
+    v3d::image::reader::Png png;
+    return png.read(path).value_or(nullptr);
 }
 
 /**
@@ -167,7 +167,7 @@ std::size_t differing(v3d::image::Image& first, v3d::image::Image& second) {
 }
 
 Lit makeLit(v3d::test::Headless* headless, const boost::shared_ptr<RenderTarget>& target, VkFormat shadow) {
-    return Lit(*headless->context, Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = shadow});
+    return Lit(headless->context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = shadow});
 }
 
 BOOST_AUTO_TEST_SUITE(skin_test)
@@ -180,7 +180,7 @@ BOOST_AUTO_TEST_CASE(poses_are_laid_end_to_end) {
     const v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<v3d::asset::Manager> manager = assets(headless);
     MeshRegistry meshes(headless.logger, headless.context, manager);
-    const MeshHandle strip = meshes.load(STRIP);
+    const MeshHandle strip = meshes.load(STRIP).value().handle;
     const MeshHandle still = meshes.add("still", stripped(manager));
 
     entt::registry registry;
@@ -203,9 +203,8 @@ BOOST_AUTO_TEST_CASE(poses_are_laid_end_to_end) {
 BOOST_AUTO_TEST_CASE(an_entity_with_nothing_playing_stands_at_rest) {
     const v3d::test::Headless headless(colourFormat, width, height);
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
-    const MeshHandle strip = meshes.load(STRIP);
-    const MeshHandle doomed = meshes.add("doomed", *boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(
-        assets(headless)->load<v3d::asset::media::kind::Model>(STRIP))->model());
+    const MeshHandle strip = meshes.load(STRIP).value().handle;
+    const MeshHandle doomed = meshes.add("doomed", *assets(headless)->load<v3d::asset::media::kind::Model>(STRIP).value_or(nullptr)->model());
 
     entt::registry registry;
     lay(&registry, strip);
@@ -240,7 +239,7 @@ BOOST_AUTO_TEST_CASE(a_skin_at_rest_draws_its_unskinned_mesh) {
     Lit lit = makeLit(&headless, target, VK_FORMAT_UNDEFINED);
 
     entt::registry skinned;
-    lay(&skinned, meshes.load(STRIP));
+    lay(&skinned, meshes.load(STRIP).value().handle);
     entt::registry unskinned;
     lay(&unskinned, meshes.add("stripped", stripped(manager)));
 
@@ -265,7 +264,7 @@ BOOST_AUTO_TEST_CASE(a_bent_strip_is_drawn_and_silent) {
         RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     Lit lit = makeLit(&headless, target, VK_FORMAT_UNDEFINED);
-    const MeshHandle strip = meshes.load(STRIP);
+    const MeshHandle strip = meshes.load(STRIP).value().handle;
     const std::optional<uint32_t> bend = meshes.clip(strip, "bend");
     BOOST_REQUIRE(bend);
     BOOST_CHECK(!meshes.clip(strip, "no such clip"));
@@ -299,7 +298,7 @@ BOOST_AUTO_TEST_CASE(an_exported_rig_is_drawn_mid_clip) {
         RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     Lit lit = makeLit(&headless, target, VK_FORMAT_UNDEFINED);
-    const MeshHandle rig = meshes.load("blender_strip.glb");
+    const MeshHandle rig = meshes.load("blender_strip.glb").value().handle;
     const std::optional<uint32_t> bend = meshes.clip(rig, "bend");
     BOOST_REQUIRE(bend);
     const float duration = meshes.resolve(rig)->skin->clips[*bend].duration;
@@ -362,7 +361,7 @@ BOOST_AUTO_TEST_CASE(a_skinned_caster_casts_its_pose) {
 
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     const MeshHandle handle = meshes.add("square", square);
-    Lit lit(*headless.context,
+    Lit lit(headless.context->services(),
         Lit::Spec{.colour = colourFormat,
             .depth = v3d::render::realtime::vulkan::frame::DepthBuffer::chooseFormat(headless.device->physical()),
             .shadow = map->depthFormat()});
@@ -407,7 +406,7 @@ BOOST_AUTO_TEST_CASE(a_skinned_mesh_released_in_flight_outlives_its_frame) {
         RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     Lit lit = makeLit(&headless, target, VK_FORMAT_UNDEFINED);
-    const MeshHandle strip = meshes.load(STRIP);
+    const MeshHandle strip = meshes.load(STRIP).value().handle;
 
     entt::registry registry;
     lay(&registry, strip);

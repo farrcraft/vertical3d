@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/event/Context.h>
 #include <api/event/Router.h>
@@ -651,6 +651,23 @@ BOOST_AUTO_TEST_CASE(a_composition_is_drawn_in_the_focused_box) {
     BOOST_CHECK(fixture.keys->text("xy"));
     BOOST_CHECK_EQUAL(field->text().size(), 4U);
     BOOST_CHECK(field->line()->composition().empty());
+}
+
+/**
+ * A box's line sits where the immediate text field's does: a quarter of a line below the
+ * middle of the box. A box taller than one line keeps its line in the middle rather than
+ * low in the box.
+ **/
+BOOST_AUTO_TEST_CASE(a_line_sits_a_quarter_line_below_the_middle) {
+    Fixture fixture;
+    std::vector<v3d::ui::typeset::Written> written;
+    const v3d::ui::paint::ComponentRenderer renderer(v3d::ui::typeset::body(&written));
+    fixture.place(box("abc"), glm::vec2(100.0F, 50.0F), glm::vec2(200.0F, 100.0F));
+    fixture.canvas.clear();
+    renderer.draw(&fixture.canvas, *fixture.container);
+
+    BOOST_REQUIRE_EQUAL(written.size(), 1U);
+    BOOST_CHECK_CLOSE(written[0].pen.y, 50.0F + ((100.0F + (renderer.dressing().lineHeight * 0.5F)) * 0.5F), 0.001F);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

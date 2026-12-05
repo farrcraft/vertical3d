@@ -1,16 +1,16 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/event/Router.h>
 #include <api/log/Logger.h>
-#include <api/ui/Image.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
-#include <functional>
+#include <expected>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,14 +21,13 @@
 #include <entt/entt.hpp>
 
 
+/**
+ * The user interface: components, layout, themes, and an immediate-mode layer.
+ **/
 namespace v3d::ui {
 
 class Component;
 class Container;
-
-namespace component::menu {
-class Menu;
-};  // namespace component::menu
 
 namespace style {
 class Theme;
@@ -47,22 +46,17 @@ class Interface {
      **/
     static constexpr std::string_view DOCUMENT = "ui";
 
-    /**
-     * How a named image becomes something to draw.
-     *
-     * The library neither reads an image nor uploads one, and never interprets a source
-     * name. An app resolves the source through its own asset manager and renderer. The
-     * result can be part of a texture, so an app can serve many images out of one sprite
-     * sheet. A bare handle converts to the whole of its texture.
-     *
-     * @return the image, or an unset one when the source could not be resolved
-     **/
-    typedef std::function<v3d::ui::Image(const std::string& source)> Resolve;
-
     Interface(const boost::shared_ptr<v3d::event::Router>& router, const boost::shared_ptr<entt::dispatcher>& dispatcher,
         const boost::shared_ptr<v3d::log::Logger>& logger);
 
-    bool load(const boost::json::object& config);
+    /**
+     * Read a ui config's themes and containers, in place of any held before. The first theme is
+     * active, unless the config names another.
+     *
+     * @return why the config does not read, naming the container, the component or the theme
+     *      the refusal is in. The ui is then left as it was
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> load(const boost::json::object& config);
 
     /**
      * Add the containers a document names, as an app does for a part of its ui it builds as it
@@ -71,14 +65,14 @@ class Interface {
      *
      * Containers draw in the order they are held, so what is added before a container draws
      * under it. A document that does not read, or that names a container already held, adds
-     * nothing. Images are not resolved: resolveComponentImages() resolves what was added.
+     * nothing. Images are not resolved: ui::Images resolves what was added.
      *
      * @param document the containers to add, in the form of a ui config's "containers"
      * @param before the container to put them before, or empty or a name not held to put them
      *        after every container
-     * @return whether the containers were added
+     * @return why nothing was added
      **/
-    bool add(const boost::json::object& document, std::string_view before = {});
+    [[nodiscard]] std::expected<void, v3d::type::Failure> add(const boost::json::object& document, std::string_view before = {});
 
     /**
      * Put the themes a document names beneath every loaded theme, as style::Theme::beneath()
@@ -87,9 +81,9 @@ class Interface {
      *
      * Called after load(), which replaces every theme.
      *
-     * @return false when the document does not read, leaving the themes as they were
+     * @return why the document does not read, leaving the themes as they were
      **/
-    bool beneath(const boost::json::object& document);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> beneath(const boost::json::object& document);
 
     /**
      * Take a container out. A component in it that held the focus or the cursor's rest stops
@@ -105,22 +99,6 @@ class Interface {
      **/
     const boost::shared_ptr<entt::dispatcher>& dispatcher() const noexcept;
 
-    /**
-     * Pass every image the config named to a resolver and keep what it returns. That covers
-     * the image properties of every loaded theme, and every icon and button image in every
-     * container.
-     *
-     * Safe to run again. Each image is resolved from the name it holds now, so running it
-     * again picks up an icon whose source() has changed.
-     *
-     * A separate pass from load(), because an app has a renderer to upload through only
-     * after the window is up, and a document can be loaded without anything being drawn.
-     *
-     * @param resolve what turns a source into an image
-     * @return how many sources were resolved to a set image
-     **/
-    std::size_t resolveImages(const Resolve& resolve);
-
     boost::shared_ptr<Container> container(const std::string_view& name);
 
     /**
@@ -128,6 +106,12 @@ class Interface {
      * @return the containers, for a renderer that has to walk all of them
      **/
     const std::vector<boost::shared_ptr<Container>>& containers() const noexcept;
+
+    /**
+     * Get every theme that was loaded, in the order the config listed them.
+     * @return the themes, for ui::Images to resolve the images they name
+     **/
+    const std::vector<boost::shared_ptr<style::Theme>>& themes() const noexcept;
 
     /**
      * Put the keyboard on one component, taking it off whatever had it.
@@ -166,15 +150,14 @@ class Interface {
     bool reachable(const boost::shared_ptr<Component>& component) const;
 
     /**
-     * Called when the focus moves.
-     *
-     * @param focused what the keyboard is now on, or null for nothing
+     * What is called when the focus moves. Each listener is passed what the keyboard is now on,
+     * or null for nothing.
      **/
-    typedef std::function<void(const boost::shared_ptr<Component>& focused)> Focused;
+    typedef entt::sigh<void(const boost::shared_ptr<Component>& focused)> Focused;
 
     /**
-     * Set the function called when the focus moves. Code outside this library follows the
-     * focus through it.
+     * Where a listener connects to be called when the focus moves. Code outside this library
+     * follows the focus through it.
      *
      * The focus moves on a press through input::Cursor, on tab or escape through input::Keys,
      * and on focusFirst(). An app sees none of these directly. The call happens as the focus moves,
@@ -184,13 +167,10 @@ class Interface {
      * flags have been set. It passes what focused() would return, so a request to focus a
      * component that is not focusable passes null.
      *
-     * There is one listener, and each call replaces it. ui::shell::Keyboard sets it on
-     * construction and clears it on destruction. An app that wants its own listener sets it
-     * after the Keyboard is built, and clears it before the Keyboard is destroyed.
-     *
-     * @param moved what to call, or an empty function to stop the calls
+     * Any number of listeners may connect. Each keeps the connection it is given and releases
+     * it before this object goes, which removes that listener and no other.
      **/
-    void onFocus(const Focused& moved);
+    entt::sink<Focused> onFocus();
 
     /**
      * Move the focus to the next focusable component, or to the one before it.
@@ -242,9 +222,10 @@ class Interface {
     /**
      * Set the active theme.
      * @param name the name of the theme to make active
-     * @return false when no theme of that name was loaded, leaving the active theme unchanged
+     * @return why not, which is that no theme of that name was loaded. The active theme is then
+     *      unchanged
      **/
-    bool activeTheme(const std::string_view& name);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> activeTheme(const std::string_view& name);
 
     /**
      * Take another interface's themes and its active theme, as a second window's interface does
@@ -254,47 +235,17 @@ class Interface {
     void shareThemes(const Interface& other);
 
     /**
-     * Resolve the images the loaded themes name, and the ones the loaded components do.
-     * resolveComponentImages() is also how an app resolves the one component it has just
-     * pointed at a different source, without resolving the whole ui again. A null component,
-     * or a null entry in a container, resolves nothing.
-     * @return how many images were set
-     **/
-    std::size_t resolveThemeImages(const Resolve& resolve);
-    std::size_t resolveContainerImages(const Resolve& resolve);
-    std::size_t resolveComponentImages(const Resolve& resolve, const boost::shared_ptr<Component>& component);
-
-    /**
-     * Resolve one component's image and write the whole result onto it, so that resolving
-     * again restores the texture region as well as the texture.
-     *
-     * @param resolve what turns the source into an image
-     * @param source the image the component names, or empty when it names none
-     * @param target anything with an image(Image) setter, such as an icon or a button
-     * @return whether an image was set. A component that names no image returns false
-     **/
-    template <typename T>
-    bool resolveIcon(const Resolve& resolve, const std::string& source, const boost::shared_ptr<T>& target);
-
-    /**
-     * Resolve the icons of a menu's items, and of every submenu under them.
-     *
-     * @return how many images were set
-     **/
-    std::size_t resolveMenuImages(const Resolve& resolve, const boost::shared_ptr<component::menu::Menu>& menu);
-
-    /**
      * What can be focused, in draw order. focusFirst() and focusNext() both move through
      * this order.
      **/
     std::vector<boost::shared_ptr<Component>> tabOrder() const;
 
     /**
-     * @return whether a component is in a container's tree
+     * @return whether a component is in a container's tree, held items included
      **/
     static bool holds(const Container& container, const boost::shared_ptr<Component>& component);
     /**
-     * @return whether a component is one of a tree's, the root included
+     * @return whether a component is one of a tree's, the root and held items included
      **/
     static bool within(const boost::shared_ptr<Component>& root, const boost::shared_ptr<Component>& component);
     /**

@@ -43,10 +43,11 @@ is a null document, not a compile error, so name a kind through its constant.
 
 How failures are reported:
 
-- Each of these is logged and stops startup: `config.json` missing, an entry without a `type`
-  or `file`, and an entry whose `type` or `file` is not a string. An entry whose `type` is
-  empty, and a listed file that does not load, are treated the same way. A failed load keeps
-  nothing it read.
+- Each of these stops startup, and the engine logs the reason the manifest returns:
+  `config.json` missing, an entry without a `type` or `file`, and an entry whose `type` or
+  `file` is not a string. An entry whose `type` is empty, and a listed file that does not load,
+  are treated the same way, and the reason for a file names it and says why it did not load. A
+  failed load keeps nothing it read.
 - The window document and the bindings check every key they read. A document they do not
   understand is a line in the log and a failed startup, not an exception.
 - A config document names images and never loads them. The app resolves a theme's images and a
@@ -59,8 +60,10 @@ A tool that does not run the engine reads the same list by building a manifest i
 
 ```cpp
 v3d::asset::Manager assets("data", logger);
-v3d::asset::Manifest manifest(logger);
-if (manifest.load(assets, "config.json")) {
+v3d::asset::Manifest manifest;
+if (const auto listed = manifest.load(assets, "config.json"); !listed) {
+    logger->get()->error("{}", listed.error().reason);
+} else {
     auto window = manifest.get(v3d::engine::WINDOW_DOCUMENT);
 }
 ```
@@ -72,7 +75,8 @@ reads named `type::camera::Profile`s. Each entry needs a `name`. The other field
 `orthographic` (true), `eye` (`[0, 0, -10]`), `lookat` (`[0, 0, 0]`), `up` (`[0, 1, 0]`),
 `zoom` (10), `fov` (60, in degrees), `aspect` (1.33), `near` (0.1), `far` (100), and `adaptive`
 (`none`, `projection`, `position` or `both`). A `zoom` below `Camera::MINIMUM_ZOOM`, 0.01, fails
-the load. A profile is described by where the camera is and
+the load. `load()` returns a `std::expected<void, type::Failure>`, whose failure names the
+profile, by its place in the list or by its name. A profile is described by where the camera is and
 what it looks at, because `Profile::lookat()` is the one call that sets the basis and the
 rotation together. The editor's `data/cameras.json` is the example in the tree. Cameras are
 covered in [Cameras.md](../Cameras.md).

@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Swapchain.h"
 
@@ -85,6 +85,16 @@ bool Swapchain::valid() const noexcept {
 
 /**
  **/
+bool Swapchain::roomFor(uint32_t width, uint32_t height) const {
+    VkSurfaceCapabilitiesKHR capabilities{};
+    const VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device_->physical(), surface_->handle(), &capabilities);
+    device::check(result, "Unable to read the vulkan surface capabilities");
+    const VkExtent2D extent = chooseExtent(capabilities, width, height);
+    return extent.width > 0 && extent.height > 0;
+}
+
+/**
+ **/
 VkSwapchainKHR Swapchain::handle() const noexcept {
     return swapchain_;
 }
@@ -156,7 +166,7 @@ Swapchain::Support Swapchain::querySupport() const {
     }
 
     if (support.formats.empty() || support.presentModes.empty()) {
-        throw std::runtime_error("The vulkan surface offers no format or no present mode to draw with");
+        throw device::Refused("The vulkan surface offers no format or no present mode to draw with");
     }
 
     return support;

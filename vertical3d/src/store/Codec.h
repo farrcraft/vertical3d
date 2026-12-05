@@ -1,20 +1,23 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/store/Blob.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "Buffer.h"
 #include "Bytes.h"
 
 #include <boost/json.hpp>
@@ -28,13 +31,9 @@ namespace v3d::editor::store {
 using Blobs = std::map<std::string, Blob>;
 
 /**
- * One blob a kind writes: its role, how many entries it holds, and its bytes.
+ * The item a codec made from a row, without its id or placement, or why the row is not one.
  **/
-struct Buffer {
-    std::string role;
-    std::size_t count = 0;
-    std::vector<std::byte> data;
-};
+using Decoded = std::expected<boost::shared_ptr<scene::item::Item>, v3d::type::Failure>;
 
 /**
  * How a scene document writes and reads one kind of item.
@@ -44,9 +43,9 @@ struct Buffer {
  * holds every field its version defines and nothing else, so a change to what a kind stores is
  * a new version of the codec.
  *
- * Adding a kind of item to a document is writing its codec, returning it from codecOf(), and
- * listing it in codecs(). codecOf() switches on every kind, so a kind it does not return a
- * codec for does not compile.
+ * Adding a kind of item to a document is writing its codec and returning it from codecOf().
+ * codecOf() switches on every kind, so a kind it does not return a codec for does not compile,
+ * and codecs() is built from it.
  **/
 class Codec {
  public:
@@ -86,11 +85,8 @@ class Codec {
 
     /**
      * Make an item from a row's payload and blobs, which are at the codec's version.
-     *
-     * @return the item, without its id or placement, or an empty pointer with the reason in
-     *         problem
      **/
-    virtual boost::shared_ptr<scene::item::Item> read(const boost::json::object& payload, const Blobs& blobs, std::string* problem) const = 0;
+    [[nodiscard]] virtual Decoded read(const boost::json::object& payload, const Blobs& blobs) const = 0;
 };
 
 /**
@@ -99,7 +95,7 @@ class Codec {
 const Codec& codecOf(scene::item::Item::Kind kind);
 
 /**
- * @return the codec of every kind of item a document holds
+ * @return the codec of every kind of item a document holds, in the order of the kinds
  **/
 const std::vector<const Codec*>& codecs();
 

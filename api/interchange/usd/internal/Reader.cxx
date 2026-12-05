@@ -1,12 +1,24 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Reader.h"
 
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
+#include <api/curve/CatmullRom.h>
 #include <api/curve/Curve.h>
+#include <api/curve/Nurbs.h>
+#include <api/curve/Poly.h>
 #include <api/interchange/Placement.h>
+#include <api/interchange/Camera.h>
+#include <api/interchange/Channel.h>
+#include <api/interchange/Curves.h>
+#include <api/interchange/Imported.h>
+#include <api/interchange/Light.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Transform.h>
 #include <pxr/base/gf/camera.h>
@@ -394,7 +406,7 @@ std::optional<std::size_t> Reader::addCurves(const pxr::UsdGeomCurves& source, c
         }
         const std::optional<v3d::curve::Curve> made = make(toGlm(points, first, static_cast<std::size_t>(count)), curve);
         first += static_cast<std::size_t>(count);
-        if (made && v3d::curve::problem(*made).empty()) {
+        if (made && v3d::curve::validate(*made)) {
             curves.curves.push_back(*made);
         } else {
             skipped++;

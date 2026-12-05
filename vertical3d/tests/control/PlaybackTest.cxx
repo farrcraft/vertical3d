@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
 #include <api/log/Logger.h>
@@ -10,6 +10,8 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
+
+#include <tuple>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/make_shared.hpp>
@@ -86,9 +88,9 @@ BOOST_AUTO_TEST_CASE(stepping_by_keys_goes_to_keyed_frames) {
     const boost::shared_ptr<v3d::editor::document::Document> document = shortTimeline();
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh =
         boost::make_shared<v3d::editor::scene::item::Mesh>(boost::make_shared<v3d::brep::BRep>());
-    document->create(mesh, "mesh");
-    document->key({ mesh }, 2);
-    document->key({ mesh }, 4);
+    std::ignore = document->create(mesh, "mesh");
+    std::ignore = document->key({ mesh }, 2);
+    std::ignore = document->key({ mesh }, 4);
     v3d::editor::control::Playback playback(document);
 
     playback.nextKey({}, true);

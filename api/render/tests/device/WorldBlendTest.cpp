@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
@@ -89,8 +89,8 @@ boost::shared_ptr<v3d::image::Image> blended(v3d::test::Headless* headless, cons
     if (!capture.write(path)) {
         return boost::shared_ptr<v3d::image::Image>();
     }
-    v3d::image::reader::Png png(headless->logger);
-    return png.read(path);
+    v3d::image::reader::Png png;
+    return png.read(path).value_or(nullptr);
 }
 
 /**

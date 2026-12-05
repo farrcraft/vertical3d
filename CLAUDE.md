@@ -28,6 +28,7 @@ is SDL3.
 | Tests, or verifying a rendering change | [docs/contributing/Testing.md](docs/contributing/Testing.md) |
 | A lint or analyser finding | [docs/contributing/Linting.md](docs/contributing/Linting.md) |
 | A review gate, or anything in `scripts/` | [docs/contributing/Gates.md](docs/contributing/Gates.md) |
+| CI, a workflow in `.github/`, its caches | [docs/contributing/CI.md](docs/contributing/CI.md) |
 | Reviewing a change, or fixing a review finding | [docs/contributing/Review.md](docs/contributing/Review.md) |
 | Style, comments and documents | [docs/contributing/Conventions.md](docs/contributing/Conventions.md) |
 | The documentation site, `docs/SUMMARY.md`, the API reference | [Conventions.md](docs/contributing/Conventions.md#the-documentation-site) |
@@ -42,7 +43,7 @@ is SDL3.
 | Changing `api/render/realtime` | [docs/internals/realtime/](docs/internals/realtime/README.md) |
 | Using `api/ui` | [docs/api/ui/](docs/api/ui/README.md) |
 | Changing `api/ui` | [docs/internals/ui/](docs/internals/ui/README.md) |
-| `moya`, `api/render/offline`, RIB | [docs/offline/](docs/offline/README.md) |
+| `moya`, `api/rib`, RIB | [docs/offline/](docs/offline/README.md) |
 | `vertical3d/`, `api/brep` | [docs/editor/](docs/editor/README.md) |
 | `demos/` (pong, tetris, voxel, odyssey, diorama) | [docs/Demos.md](docs/Demos.md) |
 | imagetool | [docs/Imagetool.md](docs/Imagetool.md) |
@@ -70,15 +71,26 @@ ninja -C out/build/x64-Debug                       # build; one target by name
 ctest --test-dir out/build/x64-Debug --output-on-failure
 cpplint --linelength=180 --exclude=out --exclude=vendor --exclude=vcpkg_installed --recursive .
 npm ci && npm run typecheck                        # type-check every TypeScript file
-node scripts/prose.ts                              # one review gate; Gates.md lists them all
+npm run lint && npm run format:check               # oxlint and oxfmt over the same files
+node scripts/precommit.ts                          # every gate a commit runs, at once
 ```
 
 Neither `ninja` nor `ctest` is on a plain shell's PATH: those two lines need a developer
 environment, and `scripts\build.cmd` and `scripts\test.cmd` are the same commands with one
 entered. [docs/contributing/Build.md](docs/contributing/Build.md) covers configuring from a cold
-tree, the options, and what has to be installed first. The tree is clean at cpplint, at `/W4`
-with `/WX`, at `/analyze`, at the clang-tidy checks `.clang-tidy` enables, and at every review
-gate in `scripts/`, so **every finding is a new one**.
+tree, the options, and what has to be installed first. While a change is in progress, build
+the suite and app it is tested through by name, such as `v3dtest_image`, and build the whole
+tree before a commit ([what to build](docs/contributing/Build.md#what-to-build-while-working)).
+A commit runs the review gates and cpplint through pre-commit in a few seconds. Commit and fix
+what the hooks report. Run a gate by hand only to check that a finding is fixed
+([before a commit](docs/contributing/Gates.md#before-a-commit)).
+A command stops after 10 minutes. Run in the background anything that can take longer: a whole
+`verify`, `tidy` or `analyze` tree, a cold build, `failsfirst.ts --fresh` and the `asan` suites.
+Wait for its notification, and never poll it with `sleep`.
+The C++ is clean at cpplint, at `/W4`
+with `/WX`, at `/analyze` and at the clang-tidy checks `.clang-tidy` enables. The TypeScript is
+clean at oxlint and oxfmt, and the tree at every review gate in `scripts/`. **Every finding is
+therefore a new one**.
 
 ## Rules that cost the most when broken
 
@@ -124,3 +136,6 @@ Per [docs/sdlc.md](docs/sdlc.md): update the open plan or `docs/TODO.md`, and se
 status if one was decided. Re-read the comments the change added. Update the reference document
 for whatever the change moved, so it states the new rule. Update this file only if the change moved
 the routing, one of the rules above, or the shape of the tree.
+
+When a step of a plan is committed, say that it is a good point to start a new session. The
+plan holds the step's state, and a model works more slowly as its context grows.

@@ -152,8 +152,8 @@ api library they depend on, and looks only for the third-party packages that set
 | (left unset, `all`) | Every package in the manifest |
 
 - **Boost is always required**, because every api library links `Boost::headers`.
-- **`render_offline` needs no Vulkan and no SDL.** It is a separate library from `render`, so
-  you can select it alone.
+- **`rib` needs no Vulkan and no SDL.** It is a separate library from `render`, so you can
+  select it alone.
 - **A selection that needs no Vulkan and no SDL builds with Clang and GCC too**, on any platform.
   Leave the manifest's `platform` feature out of your own vcpkg install. The rest of the api is
   built and checked with MSVC on Windows only.
@@ -169,11 +169,13 @@ Background: [ADR-0033](../adr/project/0033-build-select-api-libraries-through-a-
 ### Link `v3d::` targets
 
 Each directory under `api/` provides a `v3d::<library>` target. Link only the ones you use. Each
-library links what it needs, so `v3d::engine` brings `v3d::asset`, `v3d::asset_media`,
-`v3d::event`, `v3d::input`, `v3d::window` and others with it.
+library links what it needs, so `v3d::engine` brings `v3d::asset`, `v3d::event`,
+`v3d::input`, `v3d::window` and others with it.
 
-Sound is the exception. An app that plays sound links `v3d::audio` and calls
-`v3d::audio::registerLoaders()` on its asset manager.
+The loaders for pictures, models and sound are not among them. An app that reads pictures or
+models links `v3d::asset_media` and calls `v3d::asset::media::registerLoaders()` in its
+`start()`. An app that plays sound links `v3d::audio` and opens an `audio::Player`, which
+registers the sound loader.
 
 The `v3dlib_*` names are the tree's internal target names. Use the `v3d::` aliases.
 
@@ -216,7 +218,7 @@ points below are the ones a first app needs.
 #include "AppEngine.h"
 
 int main(int /* argc */, char* argv[]) {
-    return v3d::engine::run<AppEngine>(argv[0], "myapp");
+    return v3d::engine::run<AppEngine>(argv[0], { .organization = "Vertical3D", .application = "MyApp" });
 }
 ```
 
@@ -261,9 +263,11 @@ the `<api/...>` includes go above `<string>` and the other C++ standard headers.
 
 1. Call `renderer_->beginFrame(&size)`. It returns false while the window has no area, such as
    when it is minimized. The renderer has already presented an empty frame, so skip drawing.
+   It returns a failure when that empty frame failed.
 2. Fill a `v3d::render::realtime::canvas::Canvas` with rectangles.
 3. Submit it with `renderer_->quads()->submit(canvas_, pass.get())`.
-4. Call `renderer_->renderFrame()`.
+4. Return `renderer_->renderFrame()` from `render()`. It says why the frame failed, when it
+   did, and the loop ends with that reason.
 
 [rendering/](rendering/README.md) covers drawing in full.
 

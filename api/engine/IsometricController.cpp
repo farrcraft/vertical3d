@@ -1,12 +1,11 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "IsometricController.h"
 
-#include <api/event/Event.h>
-#include <api/event/State.h>
+#include <api/event/Commands.h>
 #include <api/type/camera/Isometric.h>
 
 #include <string>
@@ -22,22 +21,53 @@ namespace v3d::engine {
 
 /**
  **/
-IsometricController::IsometricController(type::camera::Isometric* orbit, const boost::shared_ptr<entt::dispatcher>& dispatcher,
-    Held held, const Commands& commands, const Speeds& speeds) :
+IsometricController::IsometricController(type::camera::Isometric* orbit, event::Commands* registry, Held held,
+    const Commands& commands, const Speeds& speeds) :
     orbit_(orbit),
     held_(std::move(held)),
     commands_(commands),
-    speeds_(speeds) {
-    if (dispatcher) {
-        listening_ = dispatcher->sink<event::Event>().connect<&IsometricController::receive>(*this);
+    speeds_(speeds),
+    registry_(registry) {
+    if (registry_ == nullptr) {
+        return;
+    }
+    // a press turns the orbit one step, and a held key's repeats do not spin it
+    const auto rotate = [this](int steps) {
+        return [this, steps]() {
+            if (orbit_ != nullptr) {
+                orbit_->rotate(steps);
+            }
+        };
+    };
+    own(registry_->addPress(commands_.rotateLeft, rotate(-1)), commands_.rotateLeft);
+    own(registry_->addPress(commands_.rotateRight, rotate(1)), commands_.rotateRight);
+    for (const std::string* name : { &commands_.panUp, &commands_.panDown, &commands_.panLeft, &commands_.panRight,
+        &commands_.zoomIn, &commands_.zoomOut }) {
+        own(registry_->addHeld(*name), *name);
     }
 }
 
 /**
  **/
-IsometricController::IsometricController(type::camera::Isometric* orbit, const Engine& engine, const Commands& commands,
+IsometricController::IsometricController(type::camera::Isometric* orbit, Engine& engine, const Commands& commands,
     const Speeds& speeds) :
-    IsometricController(orbit, engine.dispatcher(), [&engine](std::string_view command) { return engine.held(command); }, commands, speeds) {
+    IsometricController(orbit, &engine.commands(), [&engine](std::string_view command) { return engine.held(command); }, commands, speeds) {
+}
+
+/**
+ **/
+IsometricController::~IsometricController() {
+    for (const std::string& name : registered_) {
+        registry_->remove(name);
+    }
+}
+
+/**
+ **/
+void IsometricController::own(bool registered, const std::string& name) {
+    if (registered) {
+        registered_.push_back(name);
+    }
 }
 
 /**
@@ -63,20 +93,6 @@ void IsometricController::simulate(float step) {
     const float zoom = axis(commands_.zoomOut, commands_.zoomIn);
     if (zoom != 0.0F) {
         orbit_->zoomBy(zoom * speeds_.zoom * step);
-    }
-}
-
-/**
- **/
-void IsometricController::receive(const event::Event& event) {
-    if (orbit_ == nullptr || event.state() != event::State::Pressed || event.repeat()) {
-        return;
-    }
-    const std::string command = event.str();
-    if (command == commands_.rotateLeft) {
-        orbit_->rotate(-1);
-    } else if (command == commands_.rotateRight) {
-        orbit_->rotate(1);
     }
 }
 

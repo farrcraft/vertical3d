@@ -7,6 +7,9 @@ The four checks are cpplint, the compiler's warnings, MSVC `/analyze` and clang-
 is clean at all four**, so every finding is new and should be fixed. cpplint runs in CI. The
 other three are build options declared in [CMakeLists.txt](../../CMakeLists.txt).
 
+The tree's TypeScript has a linter and a formatter of its own, and is clean at both. See
+[TypeScript](#typescript).
+
 The review gates in `scripts/` check the rules a compiler cannot, such as the writing rules and
 the linking rules. [Gates.md](Gates.md) lists them and says how they run.
 
@@ -14,6 +17,7 @@ the linking rules. [Gates.md](Gates.md) lists them and says how they run.
 - [The compiler](#the-compiler)
 - [MSVC /analyze](#msvc-analyze)
 - [clang-tidy](#clang-tidy)
+- [TypeScript](#typescript)
 - [Prose](#prose)
 - [Comments only](#comments-only)
 - [CodeQL](#codeql)
@@ -135,7 +139,10 @@ symbol. It checks the tree's own headers and the standard library's. Two pragmas
   provides. `api/engine/Main.h` exports `Application.h`, so an app's `main` that calls `run<T>`
   uses `Main.h`.
 - `// IWYU pragma: keep` keeps an include the check finds unused. A source file that exists only
-  to compile its header on its own keeps that include this way.
+  to compile its header on its own keeps that include this way. A class may hold a `std::vector`
+  of a type its header only forward-declares. Its source file then keeps that type's header even
+  when it never names the type, because the destructor needs the type complete. The check does
+  not see that use.
 
 Each `tests` directory has a `.clang-tidy` of its own. It inherits the root file and turns off
 `readability-magic-numbers`, because a test's literal is the value it expects. A new tests
@@ -154,6 +161,27 @@ Two traps, both silent:
 - **clang-tidy ignores a check name it does not recognise.** `.clang-tidy` enables whole families
   and subtracts checks by name, so a subtracted name that stops matching a check turns that check
   back on.
+
+### Analysing a change
+
+The `verify` preset runs both analysers. While a change is in progress, build the suite and the
+app it is tested through by name at that preset, as [Build.md](Build.md#what-to-build-while-working)
+describes for the everyday build. Build the whole `verify` tree before a commit, because a change
+to a header can bring a finding into any file that includes it.
+
+To check the fix for one finding, build only the object of the file it is in:
+
+```
+ninja -C out/build/verify C:/code/vertical3d/moya/libmoya/geometry/Motion.cxx^
+```
+
+The `^` names the object built from that source. The path is absolute, because the build names
+its sources that way. For a fix in a header, name a source that includes it. One object takes
+seconds, where the target that holds it can take minutes.
+
+In the `verify` build, clang-tidy runs before the compiler in the same command, and a clang-tidy
+finding stops that command. A file's `/analyze` findings are therefore reported only once its
+clang-tidy findings are fixed.
 
 ### Fixing one check across the tree
 
@@ -176,6 +204,51 @@ leaves its callers calling it through an instance, which
 fix-its, such as reordered member initialisers. It can apply one edit twice to a header that two
 sources include. `misc-const-correctness` writes the `const` after the type. Review its diff
 line by line, keep only the check's own edits, and fix the rest by hand.
+
+## TypeScript
+
+Every TypeScript file in the tree is type-checked, linted and formatted. The tools come from npm,
+as [Dependencies.md](Dependencies.md#typescript-tooling-from-npm) describes:
+
+```
+npm ci                  # once
+npm run lint            # oxlint, with type information
+npm run format          # oxfmt, which rewrites each file in place
+npm run format:check    # report a file the formatter would change, and change nothing
+```
+
+**oxlint** reads the rules in [.oxlintrc.json](../../.oxlintrc.json). Three categories are on,
+and each finding is an error:
+
+- `correctness`: code that is wrong or does nothing.
+- `suspicious`: code that is most likely wrong, such as a shadowed name, an assertion that
+  narrows a type the code never checked, or a sort that mutates the array it sorts.
+- `perf`: code that does more work than it needs to.
+
+On top of those, `max-lines-per-function` holds a function to 100 lines, the rule
+[Conventions.md](Conventions.md#size) sets. A function counts every line, comments and blank
+lines included. `unicorn/consistent-function-scoping` is off, because a short helper that one
+function uses is defined in that function, beside its use.
+
+The type-aware rules, such as `no-floating-promises`, read each file through its own
+`tsconfig.json` with tsgolint, which is built on TypeScript 7. A promise returned by
+`node:test`'s `test` is allowed to float, because the test runner already reports its result.
+`oxlint-tsgolint` is pinned to a version built for the `typescript` version in `package.json`, so
+the two are updated together.
+
+A finding is fixed in the code. When the rule is wrong for one line, an
+`// oxlint-disable-next-line <rule> -- <reason>` comment above that line silences it, and an
+unused one is itself an error. A rule that is wrong for the whole tree is turned off in
+`.oxlintrc.json`, with a comment that says why.
+
+**oxfmt** lays out each file to the settings in [.oxfmtrc.json](../../.oxfmtrc.json): four
+spaces, single quotes and lines of up to 140 characters. Its output is Prettier's. Run
+`npm run format` before committing rather than laying code out by hand. `editor.d.ts` is left
+out, because the editor writes it and a test compares the two byte for byte. oxfmt is not yet at
+version 1.0, so an update can change its layout. The commit that updates it also reformats the
+tree, and holds nothing else.
+
+Background: [ADR-0184](../adr/project/0184-tooling-typescript-is-linted-by-oxlint-and-formatted-by-oxfmt.md)
 
 ## Prose
 
@@ -274,33 +347,10 @@ Neither `/analyze` nor clang-tidy runs in CI, because of their cost. They are ru
 CodeQL runs only in CI, in a workflow of its own. See [CodeQL](#codeql).
 
 [.github/workflows/review-gates.yml](../../.github/workflows/review-gates.yml) runs the review
-gates on each pull request and on each push to `main`. [Gates.md](Gates.md#in-ci) says what it
-runs and what each gate compares against.
+gates on each pull request and on each push to `main`, after the type check, the lint and the
+format check. [Gates.md](Gates.md#in-ci) says what it runs and what each gate compares against.
 
-**Every action a workflow uses is pinned to a full commit sha**, with the release it came from in
-a comment:
-
-```yaml
-- uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-```
-
-A tag can be moved to other code after it was reviewed, and a sha cannot. `scripts/pinned.ts`
-reads every workflow in `.github/workflows` and every `action.yml` under `.github/actions`, with
-either the `.yml` or the `.yaml` extension. It fails on a `uses:` whose value is not a full
-lowercase sha, written in a block or a flow mapping, plain or quoted. A local action, named by a
-path in this repository, is exempt. To find the sha for a release, read the commit its tag
-points at: `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, followed by `git/tags/<sha>` when
-the tag is annotated. Updating an action means changing both the sha and the comment.
-
-**Every workflow states the permissions of its token.** A workflow that states none gets the
-repository's defaults, which can write. A workflow that only reads the checkout says so at the
-top:
-
-```yaml
-permissions:
-  contents: read
-```
-
-A job that needs more names it in a `permissions:` block of its own, as `codeql.yml` does to
-write its findings and `docs.yml` does to publish. CodeQL reports a workflow with no block.
+**The workflows are checked too.** Every action is pinned to a commit, every workflow states its
+token's permissions, and zizmor and actionlint audit each workflow before a commit and in CI.
+[CI.md](CI.md#how-the-workflows-are-checked) has the rules.
 

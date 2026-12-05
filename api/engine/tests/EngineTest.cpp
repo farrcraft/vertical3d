@@ -1,10 +1,12 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
+#include <api/asset/Loader.h>
 #include <api/ecs/Previous.h>
 #include <api/event/Bindings.h>
+#include <api/event/Commands.h>
 #include <api/event/Context.h>
 #include <api/event/Event.h>
 #include <api/event/Source.h>
@@ -17,10 +19,15 @@
 #include <api/event/State.h>
 #include <api/event/Type.h>
 #include <api/event/kind/WindowResize.h>
+#include <api/input/KeyState.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
+#include <api/window/Window.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
+#include <expected>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -177,10 +184,13 @@ class LifecycleEngine final : public v3d::engine::Engine {
         return v3d::engine::Features();
     }
 
-    bool start() override {
+    std::expected<void, v3d::type::Failure> start() override {
         counts_->started++;
         quit();
-        return counts_->starts;
+        if (!counts_->starts) {
+            return v3d::type::fail("the test refuses to start");
+        }
+        return {};
     }
 
     bool release() override {
@@ -256,7 +266,8 @@ class MinimizedEngine final : public v3d::engine::Engine {
 
 /**
  * An engine with no features that counts the frames it renders. It stops itself after
- * LIMIT frames, so a loop the capture does not end still returns.
+ * LIMIT frames, so a loop the capture does not end still returns. Given failAt, that frame's
+ * render() fails.
  **/
 class CapturingEngine final : public v3d::engine::Engine {
  public:
@@ -266,19 +277,87 @@ class CapturingEngine final : public v3d::engine::Engine {
         Engine(path) {
     }
 
-    bool render() override {
+    std::expected<void, v3d::type::Failure> render() override {
         rendered_++;
+        if (rendered_ == failAt_) {
+            return v3d::type::fail("the device was lost");
+        }
         if (rendered_ == LIMIT) {
             quit();
         }
-        return true;
+        return {};
     }
 
     int rendered_ = 0;
+    int failAt_ = 0;
 
  protected:
     v3d::engine::Features features() const override {
         return v3d::engine::Features();
+    }
+};
+
+/**
+ * An engine with no features that pauses before its first frame and resumes after PAUSED
+ * frames. Each tick takes at least FRAME_MS, so the paused frames last six steps or more. It
+ * counts the steps it simulates in each frame and quits after LIMIT frames.
+ **/
+class PausingEngine final : public v3d::engine::Engine {
+ public:
+    static constexpr int PAUSED = 10;
+    static constexpr int LIMIT = 40;
+    static constexpr Uint32 FRAME_MS = 10;
+
+    explicit PausingEngine(const std::string& path) :
+        Engine(path) {
+    }
+
+    bool tick(unsigned int /* delta */) override {
+        if (ticks_ == 0) {
+            pause(true);
+        } else if (ticks_ == PAUSED) {
+            pause(false);
+        }
+        steps_.push_back(0);
+        ticks_++;
+        SDL_Delay(FRAME_MS);
+        return true;
+    }
+
+    bool simulate(float /* step */) override {
+        steps_.back()++;
+        return true;
+    }
+
+    std::expected<void, v3d::type::Failure> render() override {
+        if (static_cast<int>(steps_.size()) == LIMIT) {
+            quit();
+        }
+        return {};
+    }
+
+    int ticks_ = 0;
+    // the steps simulated in each frame, in order
+    std::vector<int> steps_;
+
+ protected:
+    v3d::engine::Features features() const override {
+        return v3d::engine::Features();
+    }
+};
+
+/**
+ * An engine that opens a window and nothing else.
+ **/
+class WindowedEngine final : public v3d::engine::Engine {
+ public:
+    explicit WindowedEngine(const std::string& path) :
+        Engine(path) {
+    }
+
+ protected:
+    v3d::engine::Features features() const override {
+        return v3d::engine::Feature::Window;
     }
 };
 
@@ -328,7 +407,7 @@ SDL_Event keyUp(SDL_Keycode key) {
 BOOST_AUTO_TEST_CASE(engine_initialize_no_features_test) {
     TestEngine engine(appPath("good"));
 
-    BOOST_TEST(engine.initialize());
+    BOOST_TEST(engine.initialize().has_value());
     BOOST_TEST(static_cast<bool>(engine.assets()));
     BOOST_TEST(static_cast<bool>(engine.dispatcher()));
     BOOST_TEST(static_cast<bool>(engine.events()));
@@ -343,7 +422,7 @@ BOOST_AUTO_TEST_CASE(engine_initialize_no_features_test) {
 BOOST_AUTO_TEST_CASE(engine_initialize_config_test) {
     TestEngine engine(appPath("good"), configFeature);
 
-    BOOST_TEST(engine.initialize());
+    BOOST_TEST(engine.initialize().has_value());
     BOOST_REQUIRE(engine.manifest());
     BOOST_TEST(static_cast<bool>(engine.manifest()->get(v3d::event::Bindings::DOCUMENT)));
     BOOST_TEST(static_cast<bool>(engine.manifest()->get(v3d::engine::WINDOW_DOCUMENT)));
@@ -463,6 +542,33 @@ BOOST_AUTO_TEST_CASE(engine_taken_event_is_not_mapped_test) {
 }
 
 /**
+ * A key pressed before the app took the input is released through the bindings even when the
+ * app consumes the release, so it does not stay held. A release of a key the devices never saw
+ * pressed goes no further.
+ **/
+BOOST_AUTO_TEST_CASE(engine_a_taken_release_of_a_held_key_is_mapped_test) {
+    TestEngine engine(appPath("good"), boundFeature);
+    BOOST_REQUIRE(engine.initialize());
+
+    Recorder recorder;
+    engine.dispatcher()->sink<v3d::event::Event>().connect<&Recorder::handle>(recorder);
+
+    engine.offer(keyDown(SDLK_W));
+    BOOST_REQUIRE(engine.keys());
+    BOOST_CHECK(engine.keys()->held("w"));
+    const std::size_t pressed = recorder.events_.size();
+
+    engine.take(true);
+    engine.offer(keyUp(SDLK_W));
+    BOOST_CHECK(!engine.keys()->held("w"));
+    BOOST_CHECK_GT(recorder.events_.size(), pressed);
+
+    const std::size_t released = recorder.events_.size();
+    engine.offer(keyUp(SDLK_W));
+    BOOST_CHECK_EQUAL(recorder.events_.size(), released);
+}
+
+/**
  * A close request is handled even when the app consumes it, so the window can always be
  * closed.
  **/
@@ -508,7 +614,9 @@ BOOST_AUTO_TEST_CASE(engine_a_closed_window_can_be_held_test) {
 BOOST_AUTO_TEST_CASE(engine_adds_no_window_without_its_own_test) {
     TestEngine engine(appPath("good"), boundFeature);
     BOOST_REQUIRE(engine.initialize());
-    BOOST_CHECK(!engine.addWindow(glm::ivec2(160, 120)));
+    const std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> added = engine.addWindow(glm::ivec2(160, 120));
+    BOOST_REQUIRE(!added);
+    BOOST_CHECK_EQUAL(added.error().reason, "no window can be added before the app's own window is open");
     engine.removeWindow(nullptr);
 }
 
@@ -577,6 +685,22 @@ BOOST_AUTO_TEST_CASE(engine_unloadable_config_file_test) {
     BOOST_TEST(!engine.initialize());
 }
 
+/**
+ * The reason startup stopped reaches initialize()'s caller, which run<T> logs: a binding config
+ * that is wrong says what is wrong with it.
+ **/
+BOOST_AUTO_TEST_CASE(a_startup_that_stops_says_why) {
+    TestEngine engine(appPath("no-mappings-key"), configFeature);
+    const std::expected<void, v3d::type::Failure> started = engine.initialize();
+    BOOST_REQUIRE(!started);
+    BOOST_CHECK_EQUAL(started.error().reason, "the bindings have no \"mappings\" array");
+
+    TestEngine missing(appPath("nowhere"), configFeature);
+    const std::expected<void, v3d::type::Failure> none = missing.initialize();
+    BOOST_REQUIRE(!none);
+    BOOST_TEST(none.error().reason.starts_with("the app's documents are not loaded: "));
+}
+
 BOOST_AUTO_TEST_CASE(engine_no_mappings_key_test) {
     TestEngine engine(appPath("no-mappings-key"), configFeature);
     BOOST_TEST(!engine.initialize());
@@ -641,7 +765,7 @@ BOOST_AUTO_TEST_CASE(engine_base_tick_and_render_test) {
     TestEngine engine(appPath("good"));
 
     BOOST_TEST(engine.tick(16));
-    BOOST_TEST(engine.render());
+    BOOST_TEST(engine.render().has_value());
 }
 
 /**
@@ -839,6 +963,69 @@ BOOST_AUTO_TEST_CASE(engine_runs_a_registered_command_test) {
 }
 
 /**
+ * A paused game is not simulated, though the loop still ticks and renders it, and the time it
+ * spent paused is not simulated once it resumes. An engine that only skipped simulate() would
+ * run the paused frames' steps in the first frame after it resumes.
+ **/
+BOOST_AUTO_TEST_CASE(engine_does_not_simulate_a_paused_game_test) {
+    BOOST_REQUIRE(SDL_InitSubSystem(SDL_INIT_EVENTS));
+    {
+        PausingEngine engine(appPath("good"));
+        BOOST_REQUIRE(engine.initialize());
+        BOOST_TEST(engine.eventLoop().has_value());
+
+        BOOST_REQUIRE_EQUAL(engine.steps_.size(), static_cast<std::size_t>(PausingEngine::LIMIT));
+        for (int frame = 0; frame < PausingEngine::PAUSED; ++frame) {
+            BOOST_CHECK_EQUAL(engine.steps_[frame], 0);
+        }
+        // the paused frames last six steps or more. The first frame after the resume simulates
+        // only its own time, which a slow timer makes a step or two
+        BOOST_CHECK_LE(engine.steps_[PausingEngine::PAUSED], 2);
+        int resumed = 0;
+        for (std::size_t frame = PausingEngine::PAUSED; frame < engine.steps_.size(); ++frame) {
+            resumed += engine.steps_[frame];
+        }
+        BOOST_CHECK_GT(resumed, 0);
+    }
+    SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+
+/**
+ * While the game is paused, a command it drops does not run and its key does not read as held,
+ * and one registered to run while paused does both. Resuming restores the first.
+ **/
+BOOST_AUTO_TEST_CASE(engine_a_paused_game_drops_its_commands_test) {
+    TestEngine engine(appPath("good"), boundFeature);
+    int jumps = 0;
+    int menus = 0;
+    BOOST_REQUIRE(engine.commands().addPress("game::jump", [&jumps]() { jumps++; }));
+    BOOST_REQUIRE(engine.commands().addPress("game::menu", [&menus]() { menus++; }, v3d::event::Commands::Paused::Runs));
+    BOOST_REQUIRE(engine.commands().addHeld("pong::leftPaddleUp"));
+    BOOST_REQUIRE(engine.initialize());
+
+    const auto send = [&engine](const std::string& name) {
+        v3d::event::Event event(name, engine.events()->resolveContext("game"));
+        event.type(v3d::event::Type::Destination);
+        event.state(v3d::event::State::Pressed);
+        engine.dispatcher()->trigger(event);
+    };
+
+    engine.offer(keyDown(SDLK_W));
+    engine.pause(true);
+    BOOST_TEST(engine.paused());
+    send("jump");
+    send("menu");
+    BOOST_CHECK_EQUAL(jumps, 0);
+    BOOST_CHECK_EQUAL(menus, 1);
+    BOOST_CHECK(!engine.held("pong::leftPaddleUp"));
+
+    engine.pause(false);
+    send("jump");
+    BOOST_CHECK_EQUAL(jumps, 1);
+    BOOST_CHECK(engine.held("pong::leftPaddleUp"));
+}
+
+/**
  * A binding to a command nothing registered is one that does nothing when its key is
  * pressed. The engine lists those, and a command the app reads with held() counts as handled
  * once it is registered.
@@ -933,7 +1120,7 @@ BOOST_AUTO_TEST_CASE(engine_waits_while_the_window_is_minimized_test) {
     {
         MinimizedEngine engine(appPath("good"));
         BOOST_REQUIRE(engine.initialize());
-        BOOST_TEST(engine.eventLoop());
+        BOOST_TEST(engine.eventLoop().has_value());
 
         BOOST_TEST(engine.restored_);
         BOOST_CHECK_EQUAL(engine.ticksWhileMinimized_, 0);
@@ -952,12 +1139,12 @@ BOOST_AUTO_TEST_CASE(engine_captures_the_named_frame_and_then_quits_test) {
         CapturingEngine engine(appPath("good"));
         engine.launch({ .capture = "frame.png", .captureAfter = 3 });
         std::vector<std::pair<std::string, int>> captured;
-        engine.capturer([&engine, &captured](const std::string& file) {
+        engine.capturer([&engine, &captured](const std::string& file) -> std::expected<void, v3d::type::Failure> {
             captured.emplace_back(file, engine.rendered_);
-            return true;
+            return {};
         });
         BOOST_REQUIRE(engine.initialize());
-        BOOST_TEST(engine.eventLoop());
+        BOOST_TEST(engine.eventLoop().has_value());
 
         BOOST_REQUIRE_EQUAL(captured.size(), 1U);
         BOOST_CHECK_EQUAL(captured[0].first, "frame.png");
@@ -978,8 +1165,46 @@ BOOST_AUTO_TEST_CASE(engine_a_capture_nothing_can_take_fails_the_loop_test) {
         CapturingEngine engine(appPath("good"));
         engine.launch({ .capture = "frame.png", .captureAfter = 3 });
         BOOST_REQUIRE(engine.initialize());
-        BOOST_TEST(!engine.eventLoop());
+        const std::expected<void, v3d::type::Failure> ran = engine.eventLoop();
+        BOOST_REQUIRE(!ran);
+        BOOST_CHECK_EQUAL(ran.error().reason, "Frame 3 cannot be captured: nothing that draws took the capture");
         BOOST_CHECK_EQUAL(engine.rendered_, 2);
+    }
+    SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+
+/**
+ * A capturer that cannot take the capture says why, and the loop stops with its reason.
+ **/
+BOOST_AUTO_TEST_CASE(engine_a_capture_refused_stops_the_loop_with_its_reason_test) {
+    BOOST_REQUIRE(SDL_InitSubSystem(SDL_INIT_EVENTS));
+    {
+        CapturingEngine engine(appPath("good"));
+        engine.launch({ .capture = "frame.png", .captureAfter = 3 });
+        engine.capturer([](const std::string& /* file */) -> std::expected<void, v3d::type::Failure> {
+            return v3d::type::fail("the swapchain images cannot be copied out of");
+        });
+        BOOST_REQUIRE(engine.initialize());
+        const std::expected<void, v3d::type::Failure> ran = engine.eventLoop();
+        BOOST_REQUIRE(!ran);
+        BOOST_CHECK_EQUAL(ran.error().reason, "Frame 3 cannot be captured to frame.png: the swapchain images cannot be copied out of");
+    }
+    SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+
+/**
+ * A frame that cannot be drawn stops the loop, and the loop returns why.
+ **/
+BOOST_AUTO_TEST_CASE(engine_a_render_that_fails_stops_the_loop_with_its_reason_test) {
+    BOOST_REQUIRE(SDL_InitSubSystem(SDL_INIT_EVENTS));
+    {
+        CapturingEngine engine(appPath("good"));
+        engine.failAt_ = 4;
+        BOOST_REQUIRE(engine.initialize());
+        const std::expected<void, v3d::type::Failure> ran = engine.eventLoop();
+        BOOST_REQUIRE(!ran);
+        BOOST_CHECK_EQUAL(ran.error().reason, "the device was lost");
+        BOOST_CHECK_EQUAL(engine.rendered_, 4);
     }
     SDL_QuitSubSystem(SDL_INIT_EVENTS);
 }
@@ -992,6 +1217,45 @@ BOOST_AUTO_TEST_CASE(engine_run_refuses_a_command_line_it_cannot_read_test) {
     const char* arguments[] = { "engine_test.exe", "--capture-after", "soon" };
     BOOST_CHECK_EQUAL(v3d::engine::run<LifecycleEngine>(3, const_cast<char**>(arguments), lifecycle(), &counts), EXIT_FAILURE);
     BOOST_CHECK_EQUAL(counts.started, 0);
+}
+
+
+/**
+ * The engine registers no loader beyond the manager's own documents. A picture is refused, and
+ * the reason names its extension, until the app registers the loaders for pictures.
+ **/
+BOOST_AUTO_TEST_CASE(engine_registers_no_media_loaders_test) {
+    TestEngine engine(appPath("good"));
+    BOOST_REQUIRE(engine.initialize());
+
+    const v3d::asset::Loaded picture = engine.assets()->load("pixel.png");
+    BOOST_REQUIRE(!picture.has_value());
+    BOOST_TEST(picture.error().reason.find("\".png\"") != std::string::npos);
+}
+
+/**
+ * The engine opens its window with the flags presentWith() named, and with no graphics API's
+ * until then. SDL's dummy driver has no Vulkan, so it makes the first window and refuses the
+ * second.
+ **/
+BOOST_AUTO_TEST_CASE(engine_window_made_with_the_flags_named_test) {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    {
+        WindowedEngine plain(appPath("good"));
+        BOOST_REQUIRE(plain.initialize());
+        BOOST_REQUIRE(plain.window());
+        BOOST_TEST((SDL_GetWindowFlags(plain.window()->sdl()) & SDL_WINDOW_VULKAN) == 0U);
+    }
+    // the first engine quit SDL as it was destroyed, which resets every hint
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    {
+        WindowedEngine presented(appPath("good"));
+        presented.presentWith(SDL_WINDOW_VULKAN);
+        const std::expected<void, v3d::type::Failure> initialized = presented.initialize();
+        BOOST_REQUIRE(!initialized.has_value());
+        BOOST_TEST(initialized.error().reason.starts_with("the window could not be created"));
+    }
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
 }
 
 };  // namespace

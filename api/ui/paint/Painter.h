@@ -1,15 +1,25 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/ui/input/LineEdit.h>
+
+#include "Chevron.h"
+#include "Dressing.h"
+#include "Plate.h"
+#include "Shadow.h"
 
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+/**
+ * Draws the ui onto a canvas: boxes, text, the colours a theme gives, and the device's copy of the
+ * glyph and curve stores.
+ **/
 namespace v3d::ui::paint {
 
 /**
@@ -52,14 +62,6 @@ void strokeBox(v3d::render::realtime::canvas::Canvas* canvas, const glm::vec2& m
     float radius, float width, const glm::vec4& colour);
 
 /**
- * What a box is filled with, and what its outline is drawn in.
- **/
-struct Plate {
-    glm::vec4 inside{1.0F};
-    glm::vec4 outline{1.0F};
-};
-
-/**
  * Fill a box inside an outline, both rounded.
  *
  * The outline is traced around the fill, not drawn as a box behind it, because the fill
@@ -76,16 +78,6 @@ struct Plate {
  **/
 void plateBox(v3d::render::realtime::canvas::Canvas* canvas, const glm::vec2& min, const glm::vec2& max,
     float radius, float width, const Plate& colours);
-
-/**
- * How a shadow is drawn: the box's corner radius, how far past the box the fade reaches, and
- * the colour at its darkest. A reach of zero draws the box alone.
- **/
-struct Shadow {
-    float radius = 0.0F;
-    float reach = 0.0F;
-    glm::vec4 colour{0.0F};
-};
 
 /**
  * A shadow: a rounded box filled with a colour, with an edge that fades out to nothing.
@@ -113,16 +105,6 @@ void shadowBox(v3d::render::realtime::canvas::Canvas* canvas, const glm::vec2& m
 void dropMark(v3d::render::realtime::canvas::Canvas* canvas, const glm::vec2& centre, float width, const glm::vec4& colour);
 
 /**
- * The three points of a chevron, in canvas pixels, and how thick its strokes are.
- **/
-struct Chevron {
-    glm::vec2 from{0.0F};
-    glm::vec2 tip{0.0F};
-    glm::vec2 to{0.0F};
-    float width = 0.0F;
-};
-
-/**
  * Draw a chevron: a stroke from its start to its tip and another on to its end, each smoothed
  * along its sides. Each stroke runs on past the tip until the outer edges meet, so the bend
  * comes to a point rather than leaving a notch. The strokes overlap there, so a translucent
@@ -133,6 +115,31 @@ struct Chevron {
  * @param colour what it is drawn in
  **/
 void chevron(v3d::render::realtime::canvas::Canvas* canvas, const Chevron& shape, const glm::vec4& colour);
+
+class Type;
+
+/**
+ * Draw a line being edited in a box: the selection behind it, the line in one colour, an
+ * input method's composition underlined below the baseline, and the caret. The text box and
+ * the immediate text field both draw through this.
+ *
+ * The line sits on baseline() of the box. It slides left when the caret would be past the
+ * box's far edge, so a full line can still be typed into. The caret and the underline are as
+ * thick as the dressing's border, and never under a pixel.
+ *
+ * @param canvas what the line is drawn on, which the caller has clipped to the box, or null
+ *        to draw nothing
+ * @param type the type the line was laid out in
+ * @param laid the line, laid out
+ * @param min the top left of the box
+ * @param max the bottom right of the box
+ * @param dress the line height, the border and the highlight and caret colours
+ * @param text the colour of the line and of the underline
+ * @param caret whether the caret is drawn
+ * @return where the line starts, which a press reads to find the character under it
+ **/
+float drawLine(v3d::render::realtime::canvas::Canvas* canvas, const Type& type, const input::LineEdit::Layout& laid,
+    const glm::vec2& min, const glm::vec2& max, const Dressing& dress, const glm::vec4& text, bool caret);
 
 /**
  * @return whether a point is inside a box, its top and left edges included

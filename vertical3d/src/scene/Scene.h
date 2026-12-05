@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -77,9 +78,40 @@ using Curves = std::map<std::string, v3d::animation::Curve>;
  * a pending property's value from the item instead of from the curve. Setting the frame drops
  * every pending edit, and a key at the current frame takes one into its curve. A rotation is
  * pending as a whole.
+ *
+ * **Revisions.** revision() changes whenever anything the scene shows does, so a reader that
+ * keeps what it made from the scene compares revisions to know whether to make it again. The
+ * scene keeps its latest evaluation of a frame with the revision it was made at, and an
+ * evaluation of the same frame at the same revision is that one again.
+ *
+ * The scene is read and changed on one thread. An evaluation is kept by a const method.
  **/
 class Scene final {
  public:
+    /**
+     * A point in the scene's history. Two scenes never share one, and one scene shows the same
+     * thing at two equal revisions.
+     *
+     * The scene counts its own changes: an item added or removed, a link, a curve, the frame,
+     * the timeline, the render settings, the unit and the next document id. Its items count
+     * theirs, a change to their values or their geometry, which only go up. Between two of the
+     * scene's own changes it holds the same items, so the sum of their counts goes up with every
+     * change to one.
+     **/
+    struct Revision final {
+        std::uint64_t scene = 0;
+        std::uint64_t items = 0;
+
+        bool operator==(const Revision& other) const = default;
+    };
+
+    Scene();
+
+    /**
+     * @return the scene's revision now
+     **/
+    Revision revision() const noexcept;
+
     /**
      * Append an item, give it the next document id if it has none, and give it a name no other
      * item has, as available() makes one from its own.
@@ -333,9 +365,15 @@ class Scene final {
     boost::shared_ptr<item::Item> document(std::int64_t id) const;
 
     /**
-     * Evaluate a frame, with the pending edits or without them.
+     * Evaluate a frame, with the pending edits or without them: the evaluation kept, when it is
+     * of that frame made that way at the revision the scene is at, and a new one kept otherwise.
      **/
     Evaluation evaluated(float frame, bool pending) const;
+
+    /**
+     * Compose an evaluation of a frame, with the pending edits or without them.
+     **/
+    Evaluation composed(float frame, bool pending) const;
 
     /**
      * @return the paths of an item's properties whose values have changed since it was last
@@ -348,7 +386,27 @@ class Scene final {
      **/
     void settle(const item::Item& item);
 
+    /**
+     * Count one of the scene's own changes. The count is taken from one shared by every scene,
+     * so no two scenes share a revision.
+     **/
+    void revise() noexcept;
+
+    /**
+     * The latest evaluation, with the frame it is of, whether it shows the pending edits, and
+     * the revision it was made at.
+     **/
+    struct Evaluated final {
+        Revision revision;
+        float frame = 0.0F;
+        bool pending = false;
+        Evaluation evaluation;
+    };
+
     Items items_;
+    // each item by its id, and by its document id
+    std::unordered_map<unsigned int, boost::shared_ptr<item::Item>> ids_;
+    std::unordered_map<std::int64_t, boost::shared_ptr<item::Item>> documents_;
     // each child's parent, both named by document id
     std::unordered_map<std::int64_t, std::int64_t> parents_;
     // each animated item's curves, by its document id
@@ -360,6 +418,8 @@ class Scene final {
     Length length_ = Length::Metre;
     std::int64_t nextDocumentId_ = 1;
     item::Components components_;
+    std::uint64_t changes_ = 0;
+    mutable std::optional<Evaluated> evaluated_;
 };
 
 };  // namespace v3d::editor::scene

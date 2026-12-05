@@ -1,9 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/curve/Curve.h>
+
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
+#include <api/curve/CatmullRom.h>
+#include <api/curve/Nurbs.h>
+#include <api/curve/Poly.h>
 
 #include <cmath>
 #include <cstddef>
@@ -54,62 +60,70 @@ BezierPoint at(const glm::vec3& position, Handle type) {
     return { .position = position, .left = position, .right = position, .leftType = type, .rightType = type };
 }
 
-BOOST_AUTO_TEST_SUITE(curve_problem)
+/**
+ * Whether validate() refuses a curve and says why.
+ **/
+bool refused(const Curve& curve) {
+    const auto checked = validate(curve);
+    return !checked && !checked.error().reason.empty();
+}
+
+BOOST_AUTO_TEST_SUITE(curve_validate)
 
 BOOST_AUTO_TEST_CASE(every_type_needs_two_points) {
-    BOOST_TEST(!problem(Curve{ .shape = Poly{ { { 0, 0, 0 } } } }).empty());
-    BOOST_TEST(!problem(Curve{ .shape = CatmullRom{ { { 0, 0, 0 } } } }).empty());
-    BOOST_TEST(!problem(Curve{ .shape = Bezier{ { at({ 0, 0, 0 }, Handle::Free) } } }).empty());
-    BOOST_TEST(problem(Curve{ .shape = Poly{ { { 0, 0, 0 }, { 1, 0, 0 } } } }).empty());
+    BOOST_TEST(refused(Curve{ .shape = Poly{ { { 0, 0, 0 } } } }));
+    BOOST_TEST(refused(Curve{ .shape = CatmullRom{ { { 0, 0, 0 } } } }));
+    BOOST_TEST(refused(Curve{ .shape = Bezier{ { at({ 0, 0, 0 }, Handle::Free) } } }));
+    BOOST_TEST(validate(Curve{ .shape = Poly{ { { 0, 0, 0 }, { 1, 0, 0 } } } }).has_value());
 }
 
 BOOST_AUTO_TEST_CASE(a_point_that_is_not_finite_is_refused) {
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    BOOST_TEST(!problem(Curve{ .shape = Poly{ { { 0, 0, 0 }, { nan, 0, 0 } } } }).empty());
+    BOOST_TEST(refused(Curve{ .shape = Poly{ { { 0, 0, 0 }, { nan, 0, 0 } } } }));
     BezierPoint handle = at({ 1, 0, 0 }, Handle::Free);
     handle.right.y = std::numeric_limits<float>::infinity();
-    BOOST_TEST(!problem(Curve{ .shape = Bezier{ { at({ 0, 0, 0 }, Handle::Free), handle } } }).empty());
+    BOOST_TEST(refused(Curve{ .shape = Bezier{ { at({ 0, 0, 0 }, Handle::Free), handle } } }));
 }
 
 BOOST_AUTO_TEST_CASE(a_nurbs_curve_needs_as_many_points_as_its_order) {
     Nurbs nurbs;
     nurbs.points = { { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 } };
-    BOOST_TEST(!problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(refused(Curve{ .shape = nurbs }));
     nurbs.order = 3;
-    BOOST_TEST(problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(validate(Curve{ .shape = nurbs }).has_value());
     nurbs.order = 1;
-    BOOST_TEST(!problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(refused(Curve{ .shape = nurbs }));
 }
 
 BOOST_AUTO_TEST_CASE(weights_are_one_per_point_and_positive) {
     Nurbs nurbs = circle();
     nurbs.weights.pop_back();
-    BOOST_TEST(!problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(refused(Curve{ .shape = nurbs }));
     nurbs = circle();
     nurbs.weights[1] = 0.0F;
-    BOOST_TEST(!problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(refused(Curve{ .shape = nurbs }));
 }
 
 BOOST_AUTO_TEST_CASE(knots_are_counted_never_fall_and_leave_a_domain) {
     Nurbs nurbs = circle();
-    BOOST_TEST(problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(validate(Curve{ .shape = nurbs }).has_value());
     nurbs.knots.pop_back();
-    BOOST_TEST(!problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(refused(Curve{ .shape = nurbs }));
     nurbs = circle();
     nurbs.knots[5] = 0.5F;
-    BOOST_TEST(!problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(refused(Curve{ .shape = nurbs }));
     nurbs = circle();
     nurbs.knots.assign(nurbs.knots.size(), 1.0F);
-    BOOST_TEST(!problem(Curve{ .shape = nurbs }).empty());
+    BOOST_TEST(refused(Curve{ .shape = nurbs }));
 }
 
 BOOST_AUTO_TEST_CASE(a_closed_nurbs_curve_takes_no_knots_of_its_own) {
     Nurbs nurbs;
     nurbs.points = { { 0, 0, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 0 } };
-    BOOST_TEST(problem(Curve{ .shape = nurbs, .closed = true }).empty());
+    BOOST_TEST(validate(Curve{ .shape = nurbs, .closed = true }).has_value());
     nurbs.knots = { 0, 1, 2, 3, 4, 5, 6, 7 };
-    BOOST_TEST(problem(Curve{ .shape = nurbs }).empty());
-    BOOST_TEST(!problem(Curve{ .shape = nurbs, .closed = true }).empty());
+    BOOST_TEST(validate(Curve{ .shape = nurbs }).has_value());
+    BOOST_TEST(refused(Curve{ .shape = nurbs, .closed = true }));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

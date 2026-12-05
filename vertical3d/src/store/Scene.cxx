@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Scene.h"
 
@@ -12,6 +12,7 @@
 #include <api/database/Transaction.h>
 #include <api/log/Logger.h>
 #include <api/animation/Curve.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -29,17 +30,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <initializer_list>
 #include <map>
 #include <optional>
-#include <span>
+#include <set>
 #include <stdexcept>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "Blob.h"
+#include "Buffer.h"
 #include "Bytes.h"
 #include "Codec.h"
 #include "Cursor.h"
@@ -122,16 +126,14 @@ std::optional<std::int64_t> reference(std::int64_t id) {
  * An older version is taken forward here one step at a time. Every kind is at its first
  * version, so a version below it is not one any build wrote, and is refused.
  **/
-bool current(const std::string& kind, std::int64_t version, std::int64_t latest, std::string* problem) {
+std::expected<void, v3d::type::Failure> current(const std::string& kind, std::int64_t version, std::int64_t latest) {
     if (version > latest) {
-        *problem = "its " + kind + " was written by a later build";
-        return false;
+        return v3d::type::fail("its " + kind + " was written by a later build");
     }
     if (version < latest) {
-        *problem = "its " + kind + " has no version this build can read";
-        return false;
+        return v3d::type::fail("its " + kind + " has no version this build can read");
     }
-    return true;
+    return {};
 }
 
 /**
@@ -141,32 +143,28 @@ bool current(const std::string& kind, std::int64_t version, std::int64_t latest,
  *        into a document. Null when that is not allowed
  * @param version set to the version of the document's tables
  **/
-bool header(v3d::database::Database* database, bool* fresh, std::int32_t* version, std::string* problem) {
+std::expected<void, v3d::type::Failure> header(v3d::database::Database* database, bool* fresh, std::int32_t* version) {
     std::int32_t application = 0;
     if (!database->applicationId(&application) || !database->userVersion(version)) {
-        *problem = database->error();
-        return false;
+        return v3d::type::fail(database->error());
     }
     if (application == 0 && *version == 0 && fresh != nullptr) {
         v3d::database::Statement tables = database->prepare("SELECT count(*) FROM sqlite_schema");
         if (tables.step() == v3d::database::Statement::Step::Row && tables.integer(0) == 0) {
             *fresh = true;
-            return true;
+            return {};
         }
     }
     if (application != Scene::APPLICATION_ID) {
-        *problem = "it is not a scene document";
-        return false;
+        return v3d::type::fail("it is not a scene document");
     }
     if (*version > Scene::SCHEMA_VERSION) {
-        *problem = "it was written by a later build";
-        return false;
+        return v3d::type::fail("it was written by a later build");
     }
     if (*version < 1) {
-        *problem = "it has no schema version this build can read";
-        return false;
+        return v3d::type::fail("it has no schema version this build can read");
     }
-    return true;
+    return {};
 }
 
 /**
@@ -185,21 +183,19 @@ bool migrate(v3d::database::Database* database, std::int32_t version) {
  * The item one row of the items table describes, without its id or its placement. The blobs
  * it read are added to read.
  **/
-boost::shared_ptr<scene::item::Item> readKind(std::int64_t id, const std::string& kind, std::int64_t version,
-    const boost::json::object& payload, v3d::database::Statement* buffers, std::size_t* read, std::string* problem) {
+Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version, const boost::json::object& payload,
+    v3d::database::Statement* buffers, std::size_t* read) {
     const Codec* codec = codecNamed(kind);
     if (codec == nullptr) {
-        *problem = "its kind, " + kind + ", is not one this build reads";
-        return nullptr;
+        return v3d::type::fail("its kind, " + kind + ", is not one this build reads");
     }
-    if (!current(kind, version, codec->version(), problem)) {
-        return nullptr;
+    if (auto known = current(kind, version, codec->version()); !known) {
+        return std::unexpected(std::move(known.error()));
     }
     Blobs blobs;
     if (codec->buffered()) {
         if (!buffers->reset() || !buffers->bindInteger(1, id)) {
-            *problem = buffers->error();
-            return nullptr;
+            return v3d::type::fail(buffers->error());
         }
         while (buffers->step() == v3d::database::Statement::Step::Row) {
             Columns row(*buffers);
@@ -210,14 +206,14 @@ boost::shared_ptr<scene::item::Item> readKind(std::int64_t id, const std::string
         }
     }
     *read += blobs.size();
-    return codec->read(payload, blobs, problem);
+    return codec->read(payload, blobs);
 }
 
 /**
  * The item a row of the items table describes, whole.
  **/
-boost::shared_ptr<scene::item::Item> readItem(const v3d::database::Statement& rows, v3d::database::Statement* buffers,
-    std::int64_t* parent, std::size_t* read, std::string* problem) {
+Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement* buffers, std::int64_t* parent,
+    std::size_t* read) {
     Columns row(rows);
     const std::int64_t id = row.integer();
     const std::string kind = row.text();
@@ -233,26 +229,25 @@ boost::shared_ptr<scene::item::Item> readItem(const v3d::database::Statement& ro
     const std::int64_t renders = row.integer();
 
     if (id <= 0 || *parent < 0 || !finite(translation) || !finite(axis) || !std::isfinite(w) || !finite(scale)) {
-        *problem = "its id or its placement is not valid";
-        return nullptr;
+        return v3d::type::fail("its id or its placement is not valid");
     }
     boost::system::error_code error;
     const boost::json::value parsed = boost::json::parse(text, error);
     if (error || !parsed.is_object()) {
-        *problem = "its payload is not an object";
-        return nullptr;
+        return v3d::type::fail("its payload is not an object");
     }
-    boost::shared_ptr<scene::item::Item> item = readKind(id, kind, version, parsed.as_object(), buffers, read, problem);
-    if (!item) {
-        return nullptr;
+    Decoded decoded = readKind(id, kind, version, parsed.as_object(), buffers, read);
+    if (!decoded) {
+        return decoded;
     }
+    const boost::shared_ptr<scene::item::Item>& item = *decoded;
     item->documentId(id);
     item->name(name);
     item->shown({ .views = views != 0, .renders = renders != 0 });
     item->translation(translation);
     item->rotation(glm::quat(w, axis.x, axis.y, axis.z));
     item->scale(scale);
-    return item;
+    return decoded;
 }
 
 /**
@@ -279,7 +274,10 @@ bool trees(const internal::Loaded& loaded) {
     return true;
 }
 
-bool load(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded, std::string* problem) {
+/**
+ * Every item a document holds, with its parent, and the next id.
+ **/
+std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded) {
     // a document from before items had parents has none to read
     const std::string parent = version >= 2 ? "parent" : "NULL";
     // nor one from before items had names
@@ -291,21 +289,19 @@ bool load(v3d::database::Database* database, std::int32_t version, internal::Loa
         shown + " FROM items ORDER BY position, id");
     v3d::database::Statement buffers = database->prepare("SELECT role, count, data FROM buffers WHERE item = ?1");
     if (!rows.valid() || !buffers.valid()) {
-        *problem = database->error();
-        return false;
+        return v3d::type::fail(database->error());
     }
 
     std::int64_t highest = 0;
     std::size_t blobs = 0;
     v3d::database::Statement::Step step = rows.step();
     for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
-        std::string fault;
         std::int64_t above = 0;
-        const boost::shared_ptr<scene::item::Item> item = readItem(rows, &buffers, &above, &blobs, &fault);
-        if (!item) {
-            *problem = "item " + std::to_string(rows.integer(0)) + ": " + fault;
-            return false;
+        const Decoded decoded = readItem(rows, &buffers, &above, &blobs);
+        if (!decoded) {
+            return v3d::type::fail("item " + std::to_string(rows.integer(0)) + ": " + decoded.error().reason);
         }
+        const boost::shared_ptr<scene::item::Item>& item = *decoded;
         loaded->items.push_back(item);
         if (above != 0) {
             loaded->parents[item->documentId()] = above;
@@ -313,38 +309,32 @@ bool load(v3d::database::Database* database, std::int32_t version, internal::Loa
         highest = std::max(highest, item->documentId());
     }
     if (step == v3d::database::Statement::Step::Failed) {
-        *problem = rows.error();
-        return false;
+        return v3d::type::fail(rows.error());
     }
     if (!trees(*loaded)) {
-        *problem = "its parents do not form a set of trees";
-        return false;
+        return v3d::type::fail("its parents do not form a set of trees");
     }
 
     // a blob no item's codec read is data this build does not read
     v3d::database::Statement count = database->prepare("SELECT count(*) FROM buffers");
     if (count.step() != v3d::database::Statement::Step::Row || static_cast<std::size_t>(count.integer(0)) != blobs) {
-        *problem = "it holds blobs that belong to no item";
-        return false;
+        return v3d::type::fail("it holds blobs that belong to no item");
     }
 
     v3d::database::Statement next = database->prepare("SELECT value FROM meta WHERE key = 'next_id'");
     if (next.step() != v3d::database::Statement::Step::Row || next.integer(0) <= highest) {
-        *problem = "its next id is missing or is not above every id it holds";
-        return false;
+        return v3d::type::fail("its next id is missing or is not above every id it holds");
     }
     loaded->next = next.integer(0);
-    return true;
+    return {};
 }
 
 /**
  * A curve's keys, from its blob.
  **/
-bool decodeKeys(std::span<const std::byte> bytes, std::int64_t count, v3d::animation::Curve* curve,
-    std::string* problem) {
+std::expected<v3d::animation::Curve, v3d::type::Failure> decodeKeys(std::span<const std::byte> bytes, std::int64_t count) {
     if (count < 0 || static_cast<std::size_t>(count) * KEY_SIZE != bytes.size()) {
-        *problem = "its keys do not fill their blob exactly";
-        return false;
+        return v3d::type::fail("its keys do not fill their blob exactly");
     }
     Cursor cursor(bytes);
     std::vector<v3d::animation::Curve::Key> keys;
@@ -358,20 +348,13 @@ bool decodeKeys(std::span<const std::byte> bytes, std::int64_t count, v3d::anima
         const auto automatic = cursor.next<std::uint8_t>();
         static_cast<void>(cursor.next<std::uint16_t>());
         if (interpolation > static_cast<std::uint8_t>(v3d::animation::Curve::Interpolation::Bezier) || automatic > 1) {
-            *problem = "a key's interpolation or its slopes are not ones this build reads";
-            return false;
+            return v3d::type::fail("a key's interpolation or its slopes are not ones this build reads");
         }
         key.interpolation = static_cast<v3d::animation::Curve::Interpolation>(interpolation);
         key.automatic = automatic == 1;
         keys.push_back(key);
     }
-    try {
-        *curve = v3d::animation::Curve(keys);
-    } catch (const std::invalid_argument&) {
-        *problem = "its keys are not finite or do not rise in frame";
-        return false;
-    }
-    return true;
+    return v3d::animation::Curve::validate(keys).transform([&keys]() { return v3d::animation::Curve(keys); });
 }
 
 /**
@@ -394,7 +377,7 @@ std::vector<std::byte> encodeKeys(const v3d::animation::Curve& curve) {
 /**
  * Every curve a document holds, once its items are read.
  **/
-bool loadAnimation(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded, std::string* problem) {
+std::expected<void, v3d::type::Failure> loadAnimation(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded) {
     std::map<std::int64_t, scene::item::Item::Kind> kinds;
     for (const boost::shared_ptr<scene::item::Item>& item : loaded->items) {
         kinds[item->documentId()] = item->kind();
@@ -404,8 +387,7 @@ bool loadAnimation(v3d::database::Database* database, std::int32_t version, inte
         v3d::database::Statement rows = database->prepare(
             "SELECT owner, property, type_version, count, keys FROM curves ORDER BY owner, property");
         if (!rows.valid()) {
-            *problem = database->error();
-            return false;
+            return v3d::type::fail(database->error());
         }
         v3d::database::Statement::Step step = rows.step();
         for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
@@ -416,34 +398,34 @@ bool loadAnimation(v3d::database::Database* database, std::int32_t version, inte
             const std::int64_t curveVersion = row.integer();
             const std::int64_t count = row.integer();
             const std::span<const std::byte> keys = row.blob();
-            std::string fault;
             const auto owner = kinds.find(animated.owner);
-            if (owner == kinds.end() || !scene::declares(owner->second, animated.path)) {
-                fault = "it drives a property its owner does not have";
-            } else if (current("curve", curveVersion, Scene::CURVE_VERSION, &fault) &&
-                decodeKeys(keys, count, &animated.curve, &fault) && animated.curve.empty()) {
-                fault = "it has no keys";
+            std::expected<v3d::animation::Curve, v3d::type::Failure> curve = v3d::type::fail("it drives a property its owner does not have");
+            if (owner != kinds.end() && scene::declares(owner->second, animated.path)) {
+                curve = current("curve", curveVersion, Scene::CURVE_VERSION).and_then([&]() { return decodeKeys(keys, count); });
             }
-            if (!fault.empty()) {
-                *problem = "the curve " + animated.path + " of item " + std::to_string(animated.owner) + ": " + fault;
-                return false;
+            if (curve && curve->empty()) {
+                curve = v3d::type::fail("it has no keys");
             }
+            if (!curve) {
+                return v3d::type::fail("the curve " + animated.path + " of item " + std::to_string(animated.owner) + ": " +
+                    curve.error().reason);
+            }
+            animated.curve = *curve;
             loaded->curves.push_back(animated);
         }
         if (step == v3d::database::Statement::Step::Failed) {
-            *problem = rows.error();
-            return false;
+            return v3d::type::fail(rows.error());
         }
     }
 
-    return true;
+    return {};
 }
 
 /**
  * One row of the meta table that holds a part of the timeline, the render settings or the unit
  * of length.
  **/
-bool readSetting(const v3d::database::Statement& meta, internal::Loaded* loaded, std::string* problem) {
+std::expected<void, v3d::type::Failure> readSetting(const v3d::database::Statement& meta, internal::Loaded* loaded) {
     const std::string key = meta.text(0);
     if (key == "rate") {
         loaded->timeline.rate = static_cast<float>(meta.real(1));
@@ -455,20 +437,18 @@ bool readSetting(const v3d::database::Statement& meta, internal::Loaded* loaded,
         loaded->timeline.frame = static_cast<int>(meta.integer(1));
     } else if (key == "auto_key") {
         loaded->timeline.autoKey = meta.integer(1) != 0;
-    } else if (key == "render_hider") {
-        const std::string hider = meta.text(1);
-        if (hider != "hidden" && hider != "raytrace") {
-            *problem = "its render settings name a hider this build does not have";
-            return false;
-        }
-        loaded->render.hider = hider == "raytrace" ? scene::RenderSettings::Hider::RayTrace : scene::RenderSettings::Hider::Hidden;
     } else if (key == "length_unit") {
         const std::optional<scene::Length> unit = scene::lengthOf(meta.text(1));
         if (!unit) {
-            *problem = "its unit of length is one this build does not have";
-            return false;
+            return v3d::type::fail("its unit of length is one this build does not have");
         }
         loaded->length = *unit;
+    } else if (key == "render_device") {
+        const std::optional<scene::RenderSettings::Device> device = scene::deviceNamed(meta.text(1));
+        if (!device) {
+            return v3d::type::fail("its render device is one this build does not have");
+        }
+        loaded->render.device = *device;
     } else {
         // a negative or oversized number is held just out of range, so valid() refuses it
         const auto number = static_cast<unsigned int>(
@@ -481,35 +461,32 @@ bool readSetting(const v3d::database::Statement& meta, internal::Loaded* loaded,
             loaded->render.samples = number;
         }
     }
-    return true;
+    return {};
 }
 
 /**
  * A document's timeline, render settings and unit of length, from its meta table. Each part a
- * document does not hold keeps its default.
+ * document does not hold keeps its default, and a key this build does not read is passed over.
  **/
-bool loadSettings(v3d::database::Database* database, internal::Loaded* loaded, std::string* problem) {
+std::expected<void, v3d::type::Failure> loadSettings(v3d::database::Database* database, internal::Loaded* loaded) {
     v3d::database::Statement meta = database->prepare(
         "SELECT key, value FROM meta WHERE key IN ('rate', 'start', 'end', 'frame', 'auto_key', "
-        "'render_width', 'render_height', 'render_samples', 'render_hider', 'length_unit')");
+        "'render_width', 'render_height', 'render_samples', 'render_device', 'length_unit')");
     if (!meta.valid()) {
-        *problem = database->error();
-        return false;
+        return v3d::type::fail(database->error());
     }
     while (meta.step() == v3d::database::Statement::Step::Row) {
-        if (!readSetting(meta, loaded, problem)) {
-            return false;
+        if (auto read = readSetting(meta, loaded); !read) {
+            return read;
         }
     }
     if (!loaded->timeline.valid()) {
-        *problem = "its timeline's rate, range or frame is not valid";
-        return false;
+        return v3d::type::fail("its timeline's rate, range or frame is not valid");
     }
     if (!loaded->render.valid()) {
-        *problem = "its render settings' size or samples are not valid";
-        return false;
+        return v3d::type::fail("its render settings' size or samples are not valid");
     }
-    return true;
+    return {};
 }
 
 /**
@@ -541,12 +518,11 @@ bool storeItem(internal::Inserts* inserts, const boost::shared_ptr<scene::item::
  * @param saved the items as the document holds them, which a whole write has emptied
  * @param after the items as the document will hold them once this commits
  **/
-bool store(v3d::database::Database* database, const scene::Scene& scene, const std::map<std::int64_t, Scene::Saved>& saved,
-    std::map<std::int64_t, Scene::Saved>* after, Scene::Written* written, std::string* problem) {
+std::expected<void, v3d::type::Failure> store(v3d::database::Database* database, const scene::Scene& scene,
+    const std::map<std::int64_t, Scene::Saved>& saved, std::map<std::int64_t, Scene::Saved>* after, Scene::Written* written) {
     internal::Writes writes(database);
     if (!writes.valid()) {
-        *problem = database->error();
-        return false;
+        return v3d::type::fail(database->error());
     }
 
     std::int64_t position = 0;
@@ -567,8 +543,7 @@ bool store(v3d::database::Database* database, const scene::Scene& scene, const s
             written->rows++;
         }
         if (!ran) {
-            *problem = writes.error();
-            return false;
+            return v3d::type::fail(writes.error());
         }
         (*after)[id] = Scene::Saved{ .item = item, .revision = item->revision(), .position = position, .parent = parent };
         position++;
@@ -577,18 +552,16 @@ bool store(v3d::database::Database* database, const scene::Scene& scene, const s
     for (const auto& [id, kept] : saved) {
         if (!after->contains(id)) {
             if (!Binder(&writes.remove).integer(id).run()) {
-                *problem = writes.error();
-                return false;
+                return v3d::type::fail(writes.error());
             }
             written->removed++;
         }
     }
 
     if (!Binder(&writes.next).integer(scene.nextDocumentId()).run()) {
-        *problem = writes.error();
-        return false;
+        return v3d::type::fail(writes.error());
     }
-    return true;
+    return {};
 }
 
 /**
@@ -597,19 +570,17 @@ bool store(v3d::database::Database* database, const scene::Scene& scene, const s
  *
  * @param after the curves as the document will hold them once this commits
  **/
-bool storeAnimation(v3d::database::Database* database, const scene::Scene& scene, const Scene::SavedCurves& saved,
-    Scene::SavedCurves* after, Scene::Written* written, std::string* problem) {
+std::expected<void, v3d::type::Failure> storeAnimation(v3d::database::Database* database, const scene::Scene& scene,
+    const Scene::SavedCurves& saved, Scene::SavedCurves* after, Scene::Written* written) {
     v3d::database::Statement upsert = database->prepare(
         "INSERT OR REPLACE INTO curves (owner, property, type_version, count, keys) VALUES (?, ?, ?, ?, ?)");
     v3d::database::Statement drop = database->prepare("DELETE FROM curves WHERE owner = ? AND property = ?");
     v3d::database::Statement meta = database->prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
     if (!upsert.valid() || !drop.valid() || !meta.valid()) {
-        *problem = database->error();
-        return false;
+        return v3d::type::fail(database->error());
     }
-    const auto failed = [&](const v3d::database::Statement& statement) {
-        *problem = statement.error();
-        return false;
+    const auto failed = [](const v3d::database::Statement& statement) -> std::expected<void, v3d::type::Failure> {
+        return v3d::type::fail(statement.error());
     };
 
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
@@ -645,9 +616,9 @@ bool storeAnimation(v3d::database::Database* database, const scene::Scene& scene
         Binder(&meta).text("render_width").integer(render.size.x).run() &&
         Binder(&meta).text("render_height").integer(render.size.y).run() &&
         Binder(&meta).text("render_samples").integer(render.samples).run() &&
-        Binder(&meta).text("render_hider").text(render.hider == scene::RenderSettings::Hider::RayTrace ? "raytrace" : "hidden").run() &&
+        Binder(&meta).text("render_device").text(std::string(scene::deviceName(render.device))).run() &&
         Binder(&meta).text("length_unit").text(std::string(scene::symbol(scene.length()))).run();
-    return wrote || failed(meta);
+    return wrote ? std::expected<void, v3d::type::Failure>() : failed(meta);
 }
 
 };  // namespace
@@ -660,30 +631,36 @@ Scene::Scene(const boost::shared_ptr<v3d::log::Logger>& logger) :
 
 /**
  **/
-bool Scene::read(const std::string& path, scene::Scene* scene) {
+std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, scene::Scene* scene) {
     if (scene == nullptr) {
-        return false;
+        throw std::invalid_argument("a scene document is read into a scene");
     }
     v3d::database::Database database;
     if (!database.open(path, v3d::database::Database::Mode::ReadOnly)) {
-        logger_->get()->error("No scene to read at {}: {}", path, database.error());
-        return false;
+        return v3d::type::fail("No scene to read at " + path + ": " + database.error());
     }
 
-    std::string problem;
     internal::Loaded loaded;
     std::int32_t version = 0;
-    if (!header(&database, nullptr, &version, &problem) || !load(&database, version, &loaded, &problem) ||
-        !loadAnimation(&database, version, &loaded, &problem) || !loadSettings(&database, &loaded, &problem)) {
-        logger_->get()->error("Cannot read the scene {}: {}", path, problem);
-        return false;
+    const std::expected<void, v3d::type::Failure> understood = header(&database, nullptr, &version)
+        .and_then([&]() { return load(&database, version, &loaded); })
+        .and_then([&]() { return loadAnimation(&database, version, &loaded); })
+        .and_then([&]() { return loadSettings(&database, &loaded); });
+    if (!understood) {
+        return v3d::type::fail("Cannot read the scene " + path + ": " + understood.error().reason);
     }
 
     // the scene is replaced only once the whole document is understood
     scene->clear();
     std::map<std::int64_t, unsigned int> ids;
+    // a name another item already holds is made unique as the item is added
+    std::set<std::int64_t> renamed;
     for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
+        const std::string read = item->name();
         ids[item->documentId()] = scene->add(item);
+        if (item->name() != read) {
+            renamed.insert(item->documentId());
+        }
     }
     for (const auto& [child, parent] : loaded.parents) {
         scene->parent(ids.at(child), ids.at(parent));
@@ -699,27 +676,28 @@ bool Scene::read(const std::string& path, scene::Scene* scene) {
     scene->length(loaded.length);
     scene->frame(loaded.timeline.frame);
 
-    // the document holds what was just read, so the next write to it starts from here
+    // the document holds what was just read, so the next write to it starts from here. A renamed
+    // item's row holds its old name, so it is held as no item, and the next write rewrites it
     path_ = path;
     saved_.clear();
     std::int64_t position = 0;
     for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
         const auto above = loaded.parents.find(item->documentId());
-        saved_[item->documentId()] = Saved{ .item = item, .revision = item->revision(), .position = position++,
+        const boost::weak_ptr<scene::item::Item> held = renamed.contains(item->documentId()) ? boost::weak_ptr<scene::item::Item>() : item;
+        saved_[item->documentId()] = Saved{ .item = held, .revision = item->revision(), .position = position++,
             .parent = above == loaded.parents.end() ? 0 : above->second };
     }
     logger_->get()->info("read {} items from {}", scene->count(), path);
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Scene::write(const std::string& path, const scene::Scene& scene) {
+std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, const scene::Scene& scene) {
     boost::system::error_code error;
     const bool existed = boost::filesystem::exists(path, error);
 
-    std::string problem;
-    bool written = false;
+    std::expected<void, v3d::type::Failure> written;
     Written what;
     std::map<std::int64_t, Saved> after;
     SavedCurves animated;
@@ -728,23 +706,24 @@ bool Scene::write(const std::string& path, const scene::Scene& scene) {
         bool fresh = false;
         std::int32_t version = 0;
         if (!database.open(path, v3d::database::Database::Mode::Create)) {
-            problem = database.error();
-        } else if (header(&database, &fresh, &version, &problem)) {
+            written = v3d::type::fail(database.error());
+        } else if (written = header(&database, &fresh, &version); written) {
             // only the document this store last wrote or read can take just the changes.
             // Anything else, a document another store wrote included, is written whole
             what.whole = fresh || !existed || path != path_;
             const std::map<std::int64_t, Saved> none;
             v3d::database::Transaction transaction(&database);
-            written = transaction.active() &&
-                (fresh ? database.execute(SCHEMA) && database.applicationId(APPLICATION_ID) &&
-                    database.userVersion(SCHEMA_VERSION) : migrate(&database, version)) &&
-                (!what.whole || database.execute("DELETE FROM curves; DELETE FROM buffers; DELETE FROM items; DELETE FROM meta;")) &&
-                store(&database, scene, what.whole ? none : saved_, &after, &what, &problem) &&
-                storeAnimation(&database, scene, what.whole ? SavedCurves() : curves_, &animated, &what, &problem) &&
-                transaction.commit();
-            if (!written && problem.empty()) {
-                problem = database.error();
-            }
+            // a step the database runs gives its reason in the database's error
+            const auto ran = [&database](bool done) -> std::expected<void, v3d::type::Failure> {
+                return done ? std::expected<void, v3d::type::Failure>() : v3d::type::fail(database.error());
+            };
+            written = ran(transaction.active() &&
+                    (fresh ? database.execute(SCHEMA) && database.applicationId(APPLICATION_ID) &&
+                        database.userVersion(SCHEMA_VERSION) : migrate(&database, version)) &&
+                    (!what.whole || database.execute("DELETE FROM curves; DELETE FROM buffers; DELETE FROM items; DELETE FROM meta;")))
+                .and_then([&]() { return store(&database, scene, what.whole ? none : saved_, &after, &what); })
+                .and_then([&]() { return storeAnimation(&database, scene, what.whole ? SavedCurves() : curves_, &animated, &what); })
+                .and_then([&]() { return ran(transaction.commit()); });
         }
     }
 
@@ -757,15 +736,14 @@ bool Scene::write(const std::string& path, const scene::Scene& scene) {
         path_.clear();
         saved_.clear();
         curves_.clear();
-        logger_->get()->error("Cannot write the scene {}: {}", path, problem);
-        return false;
+        return v3d::type::fail("Cannot write the scene " + path + ": " + written.error().reason);
     }
     path_ = path;
     saved_ = std::move(after);
     curves_ = std::move(animated);
     written_ = what;
     logger_->get()->info("wrote {} of {} items to {}", what.rows, scene.count(), path);
-    return true;
+    return {};
 }
 
 /**

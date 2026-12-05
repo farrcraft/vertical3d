@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -9,9 +9,11 @@
 #include <api/engine/Engine.h>
 #include <api/engine/IsometricController.h>
 #include <api/shell/Shell.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Isometric.h>
 #include <demos/diorama/src/Renderer.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -24,9 +26,8 @@ namespace diorama {
  * around the sky. The camera is an isometric orbit the player turns, pans and zooms, and the well
  * plays a looping voice placed where it stands, heard from the camera.
  *
- * The menu pauses the sun and the camera's pan and zoom. A rotate command still turns the
- * camera while the menu is up, because the controller answers every rotate command that reaches
- * the dispatcher.
+ * The menu pauses the game: the sun stands still and the camera neither turns, pans nor zooms.
+ * The well plays on behind it.
  **/
 class Diorama final : public v3d::engine::Engine {
  public:
@@ -42,16 +43,16 @@ class Diorama final : public v3d::engine::Engine {
      **/
     bool simulate(float step) override;
 
-    bool render() override;
+    std::expected<void, v3d::type::Failure> render() override;
 
  protected:
     /**
      * Open the audio device, build the ui and the renderer, stand the village up, and start the
      * well's voice.
      *
-     * @return false when a model cannot be loaded or the ui document does not load
+     * @return why not, when a model cannot be loaded or the ui document does not load
      **/
-    bool start() override;
+    std::expected<void, v3d::type::Failure> start() override;
 
     bool release() override;
 
@@ -72,10 +73,10 @@ class Diorama final : public v3d::engine::Engine {
     v3d::shell::Shell shell_;
     boost::shared_ptr<v3d::audio::Player> sound_;
     v3d::type::camera::Isometric orbit_;
-    boost::shared_ptr<v3d::engine::IsometricController> controller_;
+    // declared after orbit_, which it drives
+    v3d::engine::IsometricController controller_;
     boost::shared_ptr<Renderer> renderer_;
     float time_ = 0.0F;  /**< seconds into the sun's day **/
-    bool paused_ = false;
 };
 
 };  // namespace diorama

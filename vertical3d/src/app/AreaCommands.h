@@ -1,13 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/event/Commands.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/Context.h>
+#include <vertical3d/src/app/Places.h>
 
 #include <string>
 
@@ -20,7 +20,11 @@ namespace v3d::editor::app {
  **/
 class AreaCommands final {
  public:
-    explicit AreaCommands(const Context& context);
+    /**
+     * @param places the windows' areas, which are read when a command runs, so they may be
+     *        made after the commands are registered
+     **/
+    explicit AreaCommands(const Places& places);
 
     /**
      * Register every command.
@@ -43,7 +47,7 @@ class AreaCommands final {
      **/
     void registerTabs(CommandTable* table) const;
 
-    const Context& context_;
+    const Places& places_;
 };
 
 };  // namespace v3d::editor::app

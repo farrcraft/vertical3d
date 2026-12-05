@@ -5,11 +5,14 @@ items.
 
 ## The renderers
 
-Each renderer in `renderer/` is built from a `DeviceContext` and a `Spec`, as `renderer::Grade` and
-`frame::RenderTarget` are. It copies what it uses out of the context: the device, pipeline cache,
-resources, ring, frame uniforms and textures. It holds no pointer to the context, because the
-context owns the `Quad`, `Line` and `World` it builds. `Quad`, `Line` and `World` take the
-colour and depth formats they draw into, and each of them compiles a variant per depth state.
+Each renderer in `renderer/` is built from a `renderer::Services` and a `Spec`. `Services` is the
+device, ring, pipeline cache, resources, frame uniforms, uploader, textures and logger, and
+`DeviceContext::services()` gives a context's. A renderer copies what it uses out of it and
+never sees the context. The context owns the `Quad`, `Line` and `World` it builds, and holds them
+by forward declaration, so neither includes the other. `frame::RenderTarget` is built from a
+context, or from a device and a ring as `Lit` builds its map with no shadow. `Quad`, `Line` and
+`World` take the colour and depth formats they draw into, and each of them compiles a variant per
+depth state.
 
 - `Quad`, `World` and `Lit` bind the textures they sample through the context's
   `resource::Textures`.
@@ -30,7 +33,9 @@ colour and depth formats they draw into, and each of them compiles a variant per
 swapchain exists.
 
 **Quad text.** A batch carries a text flag and a bands texture, and `Canvas` never merges across
-either. The push constant's `text` value says how the fragment stage draws the batch:
+either. The push constant's `text` value says how the fragment stage draws the batch. The three
+values are stated once, in `renderer/internal/TextModes.h`, which the C++ and both fragment
+stages include, so `World`'s `mode` takes the same numbers:
 
 - `PICTURE` returns `colour * texel`, or for a coverage glyph, whose contrast is 0 or more, the
   colour with its alpha times the corrected coverage in the texel's alpha.
@@ -56,8 +61,9 @@ the `Scene` block in `lit.glsl`), the shadow map binding, and the palette storag
 empties the slot's objects. It waits on `Ring::waitFrame()` first, so it is called while the
 frame is built and before the ring begins it. It also makes that slot the one `Lit::object()`
 adds to, so the walks run after it. The palette and object buffers are one per frame in flight,
-grow by doubling, and retire an outgrown buffer through the ring. An object buffer that grows
-copies the objects already added, because the frame's draws name them by index. A static
+each a `vulkan::frame::Growing`, and the slot's set is written again when one grows. An
+object buffer that grows keeps the objects already added, because the frame's draws name them
+by index. A static
 object has `firstJoint = 0`, and its pipeline ignores it.
 
 The shadow map binding holds a 2D array view, a layer per cascade. With no map, it holds a map of

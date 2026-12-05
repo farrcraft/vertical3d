@@ -1,12 +1,13 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -43,7 +44,7 @@ namespace v3d::editor::control {
  * while it is hidden. A click on the eye is handed to whoever asked, which hides or shows the
  * item. A row whose item does not show in the views, by its own flag or a parent's, is dimmed.
  **/
-class Outliner final {
+class Outliner final : public Panel {
  public:
     /**
      * The kind of an outliner editor.
@@ -123,9 +124,25 @@ class Outliner final {
     void draw(v3d::ui::Immediate* ui, scene::Scene* scene, std::size_t editor, const glm::vec4& region, bool adding);
 
     /**
-     * Forget the filter and folds of every editor not listed, because it has gone.
+     * What says whether a click adds to the selection.
      **/
-    void keep(const std::vector<std::size_t>& editors);
+    using Adding = std::function<bool()>;
+
+    /**
+     * List this scene when an outliner is drawn into its area, and ask this whether a click adds
+     * to the selection. With no scene, nothing is drawn there.
+     **/
+    void source(const boost::shared_ptr<scene::Scene>& scene, const Adding& adding);
+
+    /**
+     * Draw one outliner into the region its area gives it.
+     **/
+    void draw(const Drawn& drawn) override;
+
+    /**
+     * Drop an editor's filter and folds.
+     **/
+    void forget(std::size_t editor) override;
 
  private:
     /**
@@ -169,6 +186,9 @@ class Outliner final {
     std::map<std::size_t, State> states_;
     Icons icons_;
     Eye eye_;
+    // the scene an outliner drawn into its area lists
+    boost::shared_ptr<scene::Scene> source_;
+    Adding adding_;
 };
 
 };  // namespace v3d::editor::control

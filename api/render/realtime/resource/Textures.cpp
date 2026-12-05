@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Textures.h"
 
@@ -11,6 +11,7 @@
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/vulkan/device/Device.h>
+#include <api/render/realtime/vulkan/device/Result.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/TextureFactory.h>
@@ -20,6 +21,7 @@
 #include <api/render/realtime/vulkan/pipeline/Sampler.h>
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 #include <api/render/realtime/vulkan/pipeline/TextureArray.h>
+#include <api/type/Failure.h>
 
 #include "Handle.h"
 #include "UploadQueue.h"
@@ -27,6 +29,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -53,22 +56,31 @@ Textures::Textures(const boost::shared_ptr<vulkan::device::Device>& device,
     material_ = resources_->add(array);
 
     const unsigned char pixel[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    white_ = texture(pixel, 1, 1, 4);
+    white_ = add(factory_->create({.data = pixel, .width = 1, .height = 1, .channels = 4}, vulkan::memory::TextureFactory::Encoding::Display,
+        vulkan::pipeline::Sampler::Spec()));
 }
 
 /**
  **/
-TextureHandle Textures::texture(const boost::shared_ptr<v3d::image::Image>& image,
+std::expected<TextureHandle, v3d::type::Failure> Textures::texture(const boost::shared_ptr<v3d::image::Image>& image,
     vulkan::memory::TextureFactory::Encoding encoding, const vulkan::pipeline::Sampler::Spec& sampler) {
-    return add(factory_->create(image, encoding, sampler));
+    try {
+        return add(factory_->create(image, encoding, sampler));
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
+    }
 }
 
 /**
  **/
-TextureHandle Textures::texture(const unsigned char* pixels, uint32_t width, uint32_t height, uint32_t channels,
-    const vulkan::pipeline::Sampler::Spec& sampler) {
-    return add(factory_->create({.data = pixels, .width = width, .height = height, .channels = channels},
-        vulkan::memory::TextureFactory::Encoding::Display, sampler));
+std::expected<TextureHandle, v3d::type::Failure> Textures::texture(const unsigned char* pixels, uint32_t width, uint32_t height,
+    uint32_t channels, const vulkan::pipeline::Sampler::Spec& sampler) {
+    try {
+        return add(factory_->create({.data = pixels, .width = width, .height = height, .channels = channels},
+            vulkan::memory::TextureFactory::Encoding::Display, sampler));
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
+    }
 }
 
 /**
@@ -89,8 +101,12 @@ bool Textures::update(const TextureHandle& handle, const glm::uvec2& at, const v
 
 /**
  **/
-TextureHandle Textures::texture(const vulkan::memory::TextureFactory::Texels& texels) {
-    return add(factory_->create(texels));
+std::expected<TextureHandle, v3d::type::Failure> Textures::texture(const vulkan::memory::TextureFactory::Texels& texels) {
+    try {
+        return add(factory_->create(texels));
+    } catch (const vulkan::device::Refused& refused) {
+        return v3d::type::fail(refused.what());
+    }
 }
 
 /**
@@ -132,8 +148,13 @@ TextureHandle Textures::request(const std::string& path, vulkan::memory::Texture
     requested_[path] = handle;
     try {
         uploads_.post(worker_.get(), handle, [assets = assets_, path]() {
-            const boost::shared_ptr<asset::media::kind::Image> image = assets->load<asset::media::kind::Image>(path);
-            return image ? image->image() : boost::shared_ptr<image::Image>();
+            // what the job throws is the reason the request's failure is logged with
+            const std::expected<boost::shared_ptr<asset::media::kind::Image>, v3d::type::Failure> image =
+                assets->load<asset::media::kind::Image>(path);
+            if (!image) {
+                throw std::runtime_error(image.error().reason);
+            }
+            return (*image)->image();
         });
     } catch (...) {
         release(handle);
@@ -257,9 +278,20 @@ MaterialHandle Textures::material() const noexcept {
 
 /**
  **/
+TextureHandle Textures::unslotted(const vulkan::pipeline::Texture& texture) {
+    const TextureHandle handle = resources_->add(texture);
+    unslotted_.insert(handle);
+    return handle;
+}
+
+/**
+ **/
 uint32_t Textures::slot(const TextureHandle& handle) const {
     std::map<TextureHandle, uint32_t>::const_iterator found = slots_.find(handle);
     if (found == slots_.end()) {
+        if (unslotted_.contains(handle)) {
+            throw std::logic_error("A texture held without a slot was asked for its slot");
+        }
         found = slots_.find(white_);
     }
     return found != slots_.end() ? found->second : 0;
@@ -291,6 +323,7 @@ bool Textures::release(const TextureHandle& handle) {
         requests_.erase(request);
     }
 
+    unslotted_.erase(handle);
     const std::map<TextureHandle, uint32_t>::const_iterator found = slots_.find(handle);
     if (found != slots_.end()) {
         // items queued before the release were given this slot, so it is freed only once the

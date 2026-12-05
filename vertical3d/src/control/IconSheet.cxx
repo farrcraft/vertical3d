@@ -1,13 +1,14 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "IconSheet.h"
 
 #include <api/asset/Json.h>
 #include <api/image/Image.h>
 #include <api/image/reader/Svg.h>
+#include <api/image/Reader.h>
 #include <api/log/Logger.h>
 #include <api/ui/Image.h>
 
@@ -111,15 +112,18 @@ boost::shared_ptr<v3d::image::Image> IconSheet::draw(unsigned int side, const Re
     const std::size_t across = columns();
     const glm::uvec2 size(static_cast<unsigned int>(across) * side, static_cast<unsigned int>(rows()) * side);
     boost::shared_ptr<v3d::image::Image> sheet = boost::make_shared<v3d::image::Image>(size, static_cast<std::uint8_t>(PIXEL * 8));
-    v3d::image::reader::Svg svg(logger);
     for (std::size_t index = 0; index < names_.size(); index++) {
         const std::optional<std::string> text = read ? read(file(names_[index])) : std::nullopt;
-        const boost::shared_ptr<v3d::image::Image> icon =
-            text ? svg.read(reinterpret_cast<const unsigned char*>(text->data()), text->size(), glm::uvec2(side, side)) : nullptr;
-        if (!icon) {
-            logger->get()->error("The icon {} could not be drawn from {}", names_[index], file(names_[index]));
+        if (!text) {
+            logger->get()->error("The icon {} could not be read from {}", names_[index], file(names_[index]));
             continue;
         }
+        const v3d::image::Decoded drawn = v3d::image::reader::Svg::read(reinterpret_cast<const unsigned char*>(text->data()), text->size(), glm::uvec2(side, side));
+        if (!drawn) {
+            logger->get()->error("The icon {} could not be drawn from {}: {}", names_[index], file(names_[index]), drawn.error().reason);
+            continue;
+        }
+        const boost::shared_ptr<v3d::image::Image>& icon = *drawn;
         // the cell's rows, copied into the sheet where the cell sits
         const std::size_t left = (index % across) * side;
         const std::size_t top = (index / across) * side;

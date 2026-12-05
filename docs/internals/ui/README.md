@@ -22,22 +22,23 @@ How input reaches a component is in [Input.md](Input.md), and the immediate laye
 | Class | File | Responsibility |
 |---|---|---|
 | `Interface` | [Interface.h](../../../api/ui/Interface.h) | the loaded ui: containers, themes, the active theme, and the focus |
+| `Images` | [Images.h](../../../api/ui/Images.h) | hands every image a ui's themes and components name to the app's resolver, and keeps what it returns |
 | `Loader` | [Loader.h](../../../api/ui/Loader.h) | reads a JSON document into containers and themes; used once by `Interface::load()` |
 | `loader::ThemeReader`, `loader::ComponentReader` | [loader/](../../../api/ui/loader) | the two halves of the `Loader`: themes and their styles, and containers and their components |
 | `loader::optionalString()` and the rest | [loader/Members.h](../../../api/ui/loader/Members.h) | how both readers read a member, which is where the rule for a bad member lives |
 | `Container` | [Container.h](../../../api/ui/Container.h) | a named, show-and-hide group of root components; finds a component by name and picks one under a point |
 | `Component` | [Component.h](../../../api/ui/Component.h) | a layout, children, flags, and the box the last draw gave it |
 | `Layout`, `Length` | [Layout.h](../../../api/ui/Layout.h), [Length.h](../../../api/ui/Length.h) | the requested box, and how it resolves against a parent |
-| `forEachDrawn` | [DrawOrder.h](../../../api/ui/DrawOrder.h) | the order a component's live children are visited in |
+| `forEachDrawn`, `forEachHeld`, `asStrip` | [DrawOrder.h](../../../api/ui/DrawOrder.h) | the order a component's live children are visited in, everything a component holds, and which strip a component is |
 | `component::*` | [component/](../../../api/ui/component) | one class per type, plus `Type`, `name()`, `parse()` and `traits()` in [Type.h](../../../api/ui/component/Type.h) |
 | `Arranger` | [Arranger.h](../../../api/ui/Arranger.h) | resolves every box in a tree and calls back to paint each one |
 | `paint::ComponentRenderer` | [paint/ComponentRenderer.h](../../../api/ui/paint/ComponentRenderer.h) | paints each component type; owns an `Arranger` and a `style::Resolver` |
-| `Clock`, `Transition`, `Opening`, `Motion` | [Transition.h](../../../api/ui/Transition.h) | the ui's time, a colour easing toward what is asked for, how far something has opened, and what a component or a widget keeps of them |
+| `Clock`, `Transition`, `Opening`, `Motion` | [Clock.h](../../../api/ui/Clock.h), [Transition.h](../../../api/ui/Transition.h), [Opening.h](../../../api/ui/Opening.h), [Motion.h](../../../api/ui/Motion.h) | the ui's time, a colour easing toward what is asked for, how far something has opened, and what a component or a widget keeps of them |
 | `paint::Dressing` | [paint/Dressing.h](../../../api/ui/paint/Dressing.h) | the plain struct of colours and metrics both ui models draw with, and the one set of defaults |
 | `paint::Palette` | [paint/Palette.h](../../../api/ui/paint/Palette.h) | the two scales derived from a base, an accent and a contrast, and the colour each `Dressing` role takes from them |
-| `paint::fillBox`, `strokeBox`, `plateBox`, `shadowBox` | [paint/Painter.h](../../../api/ui/paint/Painter.h) | box drawing shared by both ui models, and the shadow a box casts |
-| `paint::Weight` | [paint/Text.h](../../../api/ui/paint/Text.h) | a face's weight, and where a line's baseline sits |
-| `paint::Type`, `paint::Setting`, `paint::Emphasis` | [paint/Type.h](../../../api/ui/paint/Type.h) | a text renderer at one size and weight, which the retained ui measures and draws through, and the settings a centred menu sets apart |
+| `paint::fillBox`, `strokeBox`, `plateBox`, `shadowBox`, `drawLine` | [paint/Painter.h](../../../api/ui/paint/Painter.h) | box drawing shared by both ui models, the shadow a box casts, and the one drawing of a line being edited |
+| `paint::Weight`, `paint::baseline` | [paint/Text.h](../../../api/ui/paint/Text.h) | a face's weight, and where a line's baseline sits |
+| `paint::Type`, `paint::Setting`, `paint::Emphasis` | [paint/Type.h](../../../api/ui/paint/Type.h), [paint/Setting.h](../../../api/ui/paint/Setting.h), [paint/Emphasis.h](../../../api/ui/paint/Emphasis.h) | a text renderer at one size and weight, which the retained ui measures and draws through, and the settings a centred menu sets apart |
 | `paint::TextRenderer` | [paint/TextRenderer.h](../../../api/ui/paint/TextRenderer.h) | the faces, the glyph store, and the callbacks over them |
 | `paint::CurveText`, `paint::CurvePages` | [paint/CurveText.h](../../../api/ui/paint/CurveText.h) | text drawn from its curves, and the device's copy of the curve store |
 | `paint::GlyphPages` | [paint/GlyphPages.h](../../../api/ui/paint/GlyphPages.h) | the device's copy of the glyph store's pages |
@@ -48,8 +49,9 @@ How input reaches a component is in [Input.md](Input.md), and the immediate laye
 | `input::Keys` | [input/Keys.h](../../../api/ui/input/Keys.h) | routes key names and composed text to the focused component |
 | `input::LineEdit`, `input::edit()` | [input/LineEdit.h](../../../api/ui/input/LineEdit.h) | one line of text with a caret and a selection, and the edit a key names on it; a `TextBox` and `Immediate::textField()` both edit through them |
 | `input::command()`, `input::send()` | [input/Command.h](../../../api/ui/input/Command.h) | which event a component sends when activated, and the one place events are sent |
+| `component::Taken` | [component/Taken.h](../../../api/ui/component/Taken.h) | what a strip did with a press or a key: whether it took it, and the item it chose |
 | `Immediate` | [Immediate.h](../../../api/ui/Immediate.h) | the immediate-mode layer: only what an app calls |
-| `immediate::Context` | [immediate/Context.h](../../../api/ui/immediate/Context.h) | everything an `Immediate` holds, and the layout, hit testing and drawing its widgets share |
+| `immediate::Context` | [immediate/Context.h](../../../api/ui/immediate/Context.h) | everything an `Immediate` holds, and the layout, hit testing and drawing its widgets share. What it keeps for a window, a row, a table and each other kind of widget has a header of its own in [immediate/](../../../api/ui/immediate) |
 | `shell::Screen` | [shell/Screen.h](../../../api/ui/shell/Screen.h) | builds the text renderer, component renderer, overlay and immediate layer over an `WindowRenderer` |
 | `shell::Keyboard` | [shell/Keyboard.h](../../../api/ui/shell/Keyboard.h) | SDL adapter for `input::Keys`, and for an immediate layer's text field |
 | `shell::Tooltip` | [shell/Tooltip.h](../../../api/ui/shell/Tooltip.h) | when the tooltip of what the cursor rests on is due; the screen draws it |
@@ -80,7 +82,8 @@ container)` calls `Arranger::walk()` for each root component. `walk()` does this
 component:
 
 1. Return at once if the component is hidden.
-2. Write the box it was given onto the component with `Arranger::place()`.
+2. Write the box it was given onto the component with `Arranger::place()`. A tab bar also
+   has its tabs placed along its top by `Arranger::tabs()`.
 3. Call the `Paint` callback, if there is one.
 4. Push a clip if the component asks for one and there is a canvas.
 5. Visit its live children through `forEachDrawn()`, working out each child's box:
@@ -112,9 +115,13 @@ the depth its lines reach.
 Strips are placed separately. `Arranger::stack()` returns each toolbar with its corner, the
 container's menu bars, and the total insets. Both `ComponentRenderer::draw()` and
 `ComponentRenderer::insets()` call it, so the strips are drawn where the app was told they
-would be. `Arranger::strip()`, `panel()` and `centred()` place a toolbar, a dropped menu panel
-and a game menu level. `centred()` and the menu renderer share `Arranger::heading()`, the height
-of a level's title band, so the title is written where the items were moved down to leave room.
+would be. `Arranger::strip()`, `bar()`, `panel()` and `centred()` place a toolbar, a menu bar and
+its titles, a dropped menu panel and a game menu level. `Arranger::drop()` is where each open
+panel of a menu bar hangs from, and `Arranger::title()` shares out a menu bar title's room
+between its icon or label, its drop mark and a named icon's label. A strip's draw calls the
+arranger to place it and then paints at the boxes it was given, as `walk()` does for the tree.
+`centred()` and the menu renderer share `Arranger::heading()`, the height of a level's title
+band, so the title is written where the items were moved down to leave room.
 
 `Arranger::place()` takes a `Component&`, because `Menu::size()` is its item count and hides
 the base class's box size.
@@ -142,7 +149,7 @@ origin is where the component was on the first frame.
 What the rule allows: a component may keep a measurement it took during the layout pass, if
 that measurement depends only on its own content and the measure. A `SelectList` keeps its
 widest row, keyed by the arranger that measured it, and its row height. A `TextBox` keeps the
-pen position of its line for caret placement. A `TabBar` keeps where its tabs were drawn for
+pen position of its line for caret placement. A `TabBar` keeps where its tabs were placed for
 hit testing. None of these feed back into a box.
 
 ## Draw order and hit testing
@@ -178,7 +185,7 @@ that is not shown is therefore neither drawn, picked nor focused.
 - Root components are tried last-drawn first.
 - Within a component, its live children are tried last-drawn first, and the component itself
   last.
-- A hidden or disabled component is skipped with everything it holds.
+- A component `accepts()` refuses, one hidden or disabled, is skipped with everything it holds.
 - A component that is not `pickable()` is passed over without hiding what is under it.
 - The test is against `bound()`, the box the last draw wrote.
 
@@ -258,7 +265,19 @@ so the item inherits from it.
 The parent is a raw pointer. An app may keep an item after its holder is destroyed, so every
 holder calls `disown()` on each adopted item from its own destructor, and `~Component` does the
 same for `children()`. A holder that replaces an item, as `menu::Item::submenu()` does, disowns the
-one it replaces. A new holder type does all three.
+one it replaces.
+
+`forEachHeld()` in [DrawOrder.h](../../../api/ui/DrawOrder.h) visits what a component holds: its
+children, then the items it holds outside them. It is an exhaustive switch over the component's
+type. `Container::get()`, `Interface::remove()`'s test of what a container held, and image
+resolution all walk through it, so a held item is found by name, let go with its container, and
+given its image. A loop over `children()` reaches no held item.
+
+A new holder type does all four: `adopt()`, `disown()` in its destructor and on a replace, and
+a case in `forEachHeld()`.
+
+`asStrip()`, beside it, turns a component into the menu bar or the toolbar it is. The arranger's
+`stack()`, the cursor and the keys ask it, rather than each casting.
 
 ## Adding a component type
 
@@ -291,6 +310,8 @@ The steps:
 | `Cursor::follow()` | [input/Cursor.cpp](../../../api/ui/input/Cursor.cpp) | whether a held press drags it |
 | `Keys::act()` | [input/Keys.cpp](../../../api/ui/input/Keys.cpp) | which keys it takes |
 | `input::command()` | [input/Command.cpp](../../../api/ui/input/Command.cpp) | which event activating it sends |
+| `forEachHeld()`, `asStrip()` | [DrawOrder.cpp](../../../api/ui/DrawOrder.cpp) | what it holds outside its children, and whether it is a strip |
+| `Interface::resolveOwnImage()` | [Interface.cpp](../../../api/ui/Interface.cpp) | which image it names |
 
 Places the compiler does not name:
 

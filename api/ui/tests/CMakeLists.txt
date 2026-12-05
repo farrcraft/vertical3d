@@ -12,6 +12,7 @@ v3d_add_test(ui
 	"FocusTest.cpp"
 	"GameMenuTest.cpp"
 	"GlyphPagesTest.cpp"
+	"HeldTest.cpp"
 	"ImageTest.cpp"
 	"ImmediateInputTest.cpp"
 	"ImmediatePanelTest.cpp"
@@ -62,21 +63,11 @@ target_link_libraries(v3dtest_ui PRIVATE
 v3d_add_shared_data(v3dtest_ui)
 
 # The faces in fonts/ are fixtures: a monospaced face the cases measure predictably, and a face
-# that sets Hebrew. The editor's suite copies them too. The font library's colour fixtures beside
-# them draw an emoji's layers, its gradients, and its picture, and its variable fixture is drawn
-# at a weight.
-add_custom_command(TARGET v3dtest_ui POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_directory
-		"${CMAKE_CURRENT_SOURCE_DIR}/fonts"
-		"$<TARGET_FILE_DIR:v3dtest_ui>/fonts"
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different
-		"${V3D_ROOT}/api/font/tests/fonts/colr0.ttf"
-		"${V3D_ROOT}/api/font/tests/fonts/colr1.ttf"
-		"${V3D_ROOT}/api/font/tests/fonts/cbdt.ttf"
-		"${V3D_ROOT}/api/font/tests/fonts/variable.ttf"
-		"$<TARGET_FILE_DIR:v3dtest_ui>/fonts"
-	COMMENT "Copying ui test fonts"
-	VERBATIM)
+# that sets Hebrew. The editor's suite copies them too. The font library's fixtures are copied
+# beside them. Its colour faces draw an emoji's layers, its gradients, and its picture, and its
+# variable face is drawn at a weight.
+v3d_copy_directory(v3dtest_ui fonts "${CMAKE_CURRENT_SOURCE_DIR}/fonts" "fonts")
+v3d_copy_directory(v3dtest_ui font_library "${V3D_ROOT}/api/font/tests/fonts" "fonts")
 
 # The cases that draw text on a device, through the render device suite's headless device. Where
 # there is no device the binary exits with 77, which ctest reports as a skip.
@@ -97,3 +88,25 @@ set_tests_properties(ui_device PROPERTIES SKIP_RETURN_CODE 77)
 
 # The text is drawn from the faces in the shared data directory.
 v3d_add_shared_data(v3dtest_ui_device)
+
+# The cases that need a window to present to, through the render window suite's fixture. Where
+# no window can be made, or nothing can present to it, the binary exits with 77.
+v3d_add_test(ui_window
+	"window/TestMain.cpp"
+	"window/ScreenTest.cpp"
+
+	"../../render/tests/window/Windowed.cpp")
+
+target_link_libraries(v3dtest_ui_window PRIVATE
+	v3dlib_ui
+	v3dlib_render
+	v3dlib_window
+	v3dlib_asset
+	v3dlib_log
+	v3dlib_type
+	Boost::filesystem
+	${SDL3_LIBRARIES})
+set_tests_properties(ui_window PROPERTIES SKIP_RETURN_CODE 77)
+
+# The screen's text is set in the shared data directory's faces.
+v3d_add_shared_data(v3dtest_ui_window)

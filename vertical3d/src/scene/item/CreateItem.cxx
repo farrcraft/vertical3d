@@ -1,15 +1,20 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "CreateItem.h"
 
+#include <api/curve/Bezier.h>
+#include <api/curve/CatmullRom.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
+#include <api/curve/Nurbs.h>
+#include <api/curve/Poly.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/Evaluation.h>
 
+#include <tuple>
 #include <vector>
 
 #include "Camera.h"
@@ -115,7 +120,8 @@ boost::shared_ptr<Curve> create_curve(CurveType type) {
         }
     }
     const boost::shared_ptr<v3d::curve::Curves> geometry = boost::make_shared<v3d::curve::Curves>();
-    geometry->add(curve);
+    // four finite points make a curve of every type, so none is refused
+    std::ignore = geometry->add(curve);
     return boost::make_shared<Curve>(geometry);
 }
 

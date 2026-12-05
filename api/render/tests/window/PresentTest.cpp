@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/Present.h>
@@ -51,9 +51,9 @@ BOOST_AUTO_TEST_CASE(window_renderer_takes_a_present_mode_at_the_next_frame_test
     for (const Present request : {Present::Immediate, Present::AdaptiveVsync, Present::Vsync, Present::Uncapped}) {
         const Present expected = v3d::render::realtime::frame::granted(Swapchain::choosePresentMode(modes, presentModes(request)));
         windowed.renderer->present(request);
-        windowed.renderer->renderFrame();
+        BOOST_REQUIRE(windowed.renderer->renderFrame());
         BOOST_TEST((windowed.renderer->presenting() == expected));
-        windowed.renderer->renderFrame();
+        BOOST_REQUIRE(windowed.renderer->renderFrame());
     }
     BOOST_TEST(windowed.silent());
 }

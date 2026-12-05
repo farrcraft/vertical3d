@@ -1,23 +1,26 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
-**/
+ */
 
 #include "Scene.h"
 
+#include <api/type/Random.h>
 #include <demos/voxel/src/engine/MortonCode.h>
-#include <demos/voxel/src/game/GameState.h>
 #include <demos/voxel/src/game/Player.h>
 #include <demos/voxel/src/voxel/Chunk.h>
 #include <demos/voxel/src/voxel/TerrainMap.h>
+#include <demos/voxel/src/voxel/Voxel.h>
 
 #include <cstddef>
+#include <cstdint>
 
 #define GLM_ENABLE_EXPERIMENTAL 1
 
 #include <glm/gtx/string_cast.hpp>
 
-Scene::Scene() {
+Scene::Scene(uint64_t seed) {
+    v3d::type::Random random(seed);
     player_.reset(new Player(SPAWN_POSITION));
 
     // generate the terrain heightmap
@@ -40,14 +43,14 @@ Scene::Scene() {
                 const glm::ivec3 pos(x, y, z);
                 // Chunk scales the heightmap against a ceiling measured in blocks, so it
                 // takes the world's block height, not its chunk count.
-                chunk.reset(new Chunk(&terrain, pos, static_cast<unsigned int>(worldHeight * chunkSize)));
+                // the solid block types are numbered 1 to 16
+                const Voxel::BlockType type = static_cast<Voxel::BlockType>(random.below(16) + 1);
+                chunk.reset(new Chunk(&terrain, pos, static_cast<unsigned int>(worldHeight * chunkSize), type));
                 hash = MortonCode::encode(pos);
                 chunks_[hash] = chunk;
             }
         }
     }
-
-    state_.reset(new GameState());
 }
 
 boost::unordered_map<unsigned int, boost::shared_ptr<Chunk> > & Scene::chunks() {
@@ -57,10 +60,6 @@ boost::unordered_map<unsigned int, boost::shared_ptr<Chunk> > & Scene::chunks() 
 
 boost::shared_ptr<Player> Scene::player() {
     return player_;
-}
-
-boost::shared_ptr<GameState> Scene::state() {
-    return state_;
 }
 
 void Scene::tick(float step) {

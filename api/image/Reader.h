@@ -1,20 +1,27 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include "Image.h"
 
 #include <cstddef>
-#include <string>
+#include <expected>
+#include <string_view>
 
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::image {
+
+/**
+ * An image read, which is never null, or why it could not be.
+ **/
+using Decoded = std::expected<boost::shared_ptr<Image>, v3d::type::Failure>;
+
 /**
  * One image format, decoded.
  *
@@ -27,17 +34,15 @@ namespace v3d::image {
  **/
 class Reader {
  public:
-        /**
-         **/
-        explicit Reader(const boost::shared_ptr<v3d::log::Logger> & logger);
         virtual ~Reader() = default;
 
         /**
          * Read an encoded image out of a file.
          *
-         * @return the image, or null when the file cannot be opened or does not decode
+         * @return the image, or why it was not read: the file cannot be opened, holds nothing,
+         *         or does not decode. The reason names the file
          **/
-        boost::shared_ptr<Image> read(std::string_view filename);
+        [[nodiscard]] Decoded read(std::string_view filename);
 
         /**
          * Read an encoded image out of memory.
@@ -46,18 +51,9 @@ class Reader {
          *
          * @param data the encoded bytes, which are not modified
          * @param size how many of them there are
-         * @return the image, or null when the bytes do not decode as this format
+         * @return the image, or why the bytes do not decode as this format
          **/
-        virtual boost::shared_ptr<Image> read(const unsigned char* data, std::size_t size);
-
- protected:
-    /**
-     * @return the log a format reports a failure to
-     **/
-    const boost::shared_ptr<v3d::log::Logger>& logger() const noexcept;
-
- private:
-    boost::shared_ptr<v3d::log::Logger> logger_;
+        [[nodiscard]] virtual Decoded read(const unsigned char* data, std::size_t size) = 0;
 };
 
 };  // namespace v3d::image

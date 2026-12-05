@@ -1,0 +1,15 @@
+{
+  "name": "hiprt",
+  "version": "3.2.0",
+  "port-version": 1,
+  "description": "AMD's HIP RT, the host library alone, with the sources of its device code for a build to compile with its own ROCm",
+  "homepage": "https://gpuopen.com/hiprt/",
+  "license": "MIT",
+  "supports": "x64 & (windows | linux) & !uwp",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

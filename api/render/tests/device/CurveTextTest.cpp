@@ -1,10 +1,12 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Image.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
+#include <api/render/realtime/renderer/World.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -99,9 +101,9 @@ constexpr uint32_t kColourProgram = 0x80000000U;
  **/
 boost::shared_ptr<v3d::image::Image> draw(v3d::test::Headless* headless, float turn, const std::string& path, bool program = false) {
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = headless->context->textures();
-    const TextureHandle curves = textures->texture(TextureFactory::Texels{ .data = kCurves.data(), .width = 8, .height = 1 });
-    const TextureHandle bands = program ? textures->texture(TextureFactory::Texels{ .data = kProgram.data(), .width = 22, .height = 1 })
-                                        : textures->texture(TextureFactory::Texels{ .data = kBands.data(), .width = 4, .height = 1 });
+    const TextureHandle curves = textures->texture(TextureFactory::Texels{ .data = kCurves.data(), .width = 8, .height = 1 }).value();
+    const TextureHandle bands = program ? textures->texture(TextureFactory::Texels{ .data = kProgram.data(), .width = 22, .height = 1 }).value()
+                                        : textures->texture(TextureFactory::Texels{ .data = kBands.data(), .width = 4, .height = 1 }).value();
     const uint32_t glyph = program ? kProgramStart | kColourProgram : 0;
     const glm::vec4 colour = program ? glm::vec4(0.0F, 1.0F, 0.0F, 1.0F) : glm::vec4(1.0F);
 
@@ -219,8 +221,8 @@ BOOST_AUTO_TEST_CASE(world_glyphs_are_drawn_in_depth_order) {
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = headless.context->textures();
     const v3d::render::realtime::canvas::World::Glyph glyph{
         .em = { glm::vec2(0.0F, 0.0F), glm::vec2(1.0F, 0.0F), glm::vec2(1.0F, 1.0F), glm::vec2(0.0F, 1.0F) },
-        .curveTexture = textures->texture(TextureFactory::Texels{ .data = kCurves.data(), .width = 8, .height = 1 }),
-        .bandTexture = textures->texture(TextureFactory::Texels{ .data = kBands.data(), .width = 4, .height = 1 }) };
+        .curveTexture = textures->texture(TextureFactory::Texels{ .data = kCurves.data(), .width = 8, .height = 1 }).value(),
+        .bandTexture = textures->texture(TextureFactory::Texels{ .data = kBands.data(), .width = 4, .height = 1 }).value() };
     v3d::render::realtime::canvas::DepthOrder order;
     // the near one added first, so only the sort puts it over the far one
     order.glyph(1.0F, square(8.0F, 40.0F, 0.25F), glyph, glm::vec4(0.0F, 1.0F, 0.0F, 1.0F));

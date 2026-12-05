@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Engine.h"
 
@@ -9,9 +9,9 @@
 #include <api/asset/Manager.h>
 #include <api/asset/Manifest.h>
 #include <api/asset/kind/Json.h>
-#include <api/asset/media/Loaders.h>
 #include <api/event/Bindings.h>
 #include <api/event/Chord.h>
+#include <api/event/Modifiers.h>
 #include <api/event/Router.h>
 #include <api/event/Event.h>
 #include <api/event/kind/DisplayScale.h>
@@ -27,6 +27,7 @@
 #include <api/input/Mouse.h>
 #include <api/input/MouseState.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <api/window/Window.h>
 
 #include <SDL3/SDL.h>
@@ -35,10 +36,13 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "Application.h"
@@ -92,20 +96,34 @@ Engine::Engine(const std::string& appPath) :
     appPath_(appPath),
     needShutdown_(false),
     quitting_(false) {
-    // the two commands every app shares. A menu's quit item and a quit key both send
-    // "ui::quit", which ends the loop as a closed window does
-    commands_.addPress("ui::quit", [this]() { requestQuit(); });
+    // the two commands every app shares, which run while the game is paused. A menu's quit item
+    // and a quit key both send "ui::quit", which ends the loop as a closed window does
+    commands_.addPress("ui::quit", [this]() { requestQuit(); }, v3d::event::Commands::Paused::Runs);
     commands_.addPress("ui::fullscreen", [this]() {
         if (window_) {
-            window_->fullscreen(!window_->fullscreen());
+            if (const std::expected<void, v3d::type::Failure> changed = window_->fullscreen(!window_->fullscreen()); !changed) {
+                logger_->get()->warn("{}", changed.error().describe());
+            }
         }
-    });
+    }, v3d::event::Commands::Paused::Runs);
 }
 
 /**
  **/
 void Engine::quit() noexcept {
     quitting_ = true;
+}
+
+/**
+ **/
+void Engine::pause(bool paused) noexcept {
+    commands_.pause(paused);
+}
+
+/**
+ **/
+bool Engine::paused() const noexcept {
+    return commands_.paused();
 }
 
 /**
@@ -160,17 +178,15 @@ void Engine::capturer(const Capturer& capturer) {
 
 /**
  **/
-bool Engine::requestCapture() {
+std::expected<void, v3d::type::Failure> Engine::requestCapture() {
     if (!capturer_) {
-        logger_->get()->error("Frame {} cannot be captured: nothing that draws took the capture", frames_);
-        return false;
+        return v3d::type::fail(std::format("Frame {} cannot be captured: nothing that draws took the capture", frames_));
     }
-    if (!capturer_(launch_.capture)) {
-        logger_->get()->error("Frame {} cannot be captured to {}", frames_, launch_.capture);
-        return false;
+    if (std::expected<void, v3d::type::Failure> requested = capturer_(launch_.capture); !requested) {
+        return v3d::type::fail(std::format("Frame {} cannot be captured to {}: {}", frames_, launch_.capture, requested.error().describe()));
     }
     logger_->get()->info("Capturing frame {} to {}", frames_, launch_.capture);
-    return true;
+    return {};
 }
 
 /**
@@ -186,8 +202,11 @@ void Engine::loadSettings() {
         return;
     }
     settings_ = boost::make_shared<Settings>(identity_.organization, identity_.application, logger_);
-    // a missing document is a player who changed nothing, and every setting takes its default
-    settings_->load();
+    // a missing document is a player who changed nothing, and every setting takes its default,
+    // as it does when the document cannot be read
+    if (const std::expected<bool, v3d::type::Failure> loaded = settings_->load(); !loaded) {
+        logger_->get()->warn("{}, so every setting takes its default", loaded.error().describe());
+    }
     if (!bindings_) {
         return;
     }
@@ -199,7 +218,9 @@ void Engine::loadSettings() {
     // not lose a rebinding
     bindings_->changed([this]() {
         settings_->set(BINDINGS, boost::json::value(saveBindings(bindings_->overrides())));
-        settings_->save();
+        if (const std::expected<void, v3d::type::Failure> saved = settings_->save(); !saved) {
+            logger_->get()->warn("{}, so the bindings last only until the app quits", saved.error().describe());
+        }
     });
 }
 
@@ -215,44 +236,47 @@ boost::shared_ptr<v3d::event::Bindings> Engine::bindings() const noexcept {
 
 /**
  **/
-bool Engine::initialize() {
+std::expected<void, v3d::type::Failure> Engine::initialize() {
     logger_ = boost::make_shared<v3d::log::Logger>();
     features_ = features();
 
     logger_->get()->info("Initializing engine...");
 
     assetManager_ = boost::make_shared<v3d::asset::Manager>(dataRoots(appPath_, launch_), logger_);
-    v3d::asset::media::registerLoaders(*assetManager_, logger_);
 
     dispatcher_ = boost::make_shared<entt::dispatcher>();
     router_ = boost::make_shared<v3d::event::Router>(dispatcher_);
     commandListener_ = dispatcher_->sink<v3d::event::Event>().connect<&Engine::command>(*this);
 
-    if (features_.has(Feature::Config) && !loadConfig()) {
-        return false;
+    if (features_.has(Feature::Config)) {
+        if (std::expected<void, v3d::type::Failure> loaded = loadConfig(); !loaded) {
+            return loaded;
+        }
     }
     loadSettings();
     startInput();
-    if (features_.has(Feature::Window) && !openWindow()) {
-        return false;
+    if (features_.has(Feature::Window)) {
+        if (std::expected<void, v3d::type::Failure> opened = openWindow(); !opened) {
+            return opened;
+        }
     }
-    if (!start()) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> started = start(); !started) {
+        return started;
     }
     // a key bound to a command nothing handles does nothing when pressed. Each such binding
     // is reported here, at startup, rather than only when the key is first pressed
     for (const std::string& command : unhandled()) {
         logger_->get()->error("{} is bound to a key, but nothing handles it", command);
     }
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Engine::loadConfig() {
-    manifest_ = boost::make_shared<v3d::asset::Manifest>(logger_);
-    if (!manifest_->load(*assetManager_, "config.json")) {
-        return false;
+std::expected<void, v3d::type::Failure> Engine::loadConfig() {
+    manifest_ = boost::make_shared<v3d::asset::Manifest>();
+    if (const std::expected<void, v3d::type::Failure> listed = manifest_->load(*assetManager_, "config.json"); !listed) {
+        return v3d::type::fail("the app's documents are not loaded: " + listed.error().describe());
     }
     // a binding config is optional: an app with none sends no commands from a key
     const boost::shared_ptr<v3d::asset::kind::Json> mappings = manifest_->get(v3d::event::Bindings::DOCUMENT);
@@ -268,11 +292,11 @@ bool Engine::loadConfig() {
                 }
                 return true;
             });
-        if (!bindings_->load(mappings->document())) {
-            return false;
+        if (std::expected<void, v3d::type::Failure> loaded = bindings_->load(mappings->document()); !loaded) {
+            return loaded;
         }
     }
-    return true;
+    return {};
 }
 
 /**
@@ -292,10 +316,9 @@ void Engine::startInput() {
 
 /**
  **/
-bool Engine::openWindow() {
+std::expected<void, v3d::type::Failure> Engine::openWindow() {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
-        logger_->get()->error("SDL could not initialize! SDL_Error: {}", SDL_GetError());
-        return false;
+        return v3d::type::fail(std::string("SDL's video did not start: ") + SDL_GetError());
     }
     // from here on, shutdown() or ~Engine has to destroy the window and quit SDL
     needShutdown_ = true;
@@ -310,27 +333,26 @@ bool Engine::openWindow() {
     if (features_.has(Feature::Config)) {
         const boost::shared_ptr<v3d::asset::kind::Json> windowConfig = manifest_->get(WINDOW_DOCUMENT);
         if (windowConfig) {
-            // as with the bindings, a window document that cannot be read makes startup
-            // return false rather than throw
+            // as with the bindings, a window document that cannot be read stops startup with
+            // the reason rather than a throw
             const boost::json::object& doc = windowConfig->document();
             const std::optional<glm::ivec2> size = windowSize(doc);
             if (!size) {
-                logger_->get()->error("The window config needs a window with a whole width and height an int can hold");
-                return false;
+                return v3d::type::fail("the window config needs a window with a whole width and height an int can hold");
             }
             width = size->x;
             height = size->y;
             icon = windowIcon(doc);
         }
     }
-    if (!window_->create(glm::ivec2(width, height))) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> made = window_->create(glm::ivec2(width, height), presents_); !made) {
+        return made;
     }
     if (icon) {
         loadIcon(*icon);
         showIcon(window_.get());
     }
-    return true;
+    return {};
 }
 
 /**
@@ -341,10 +363,12 @@ void Engine::loadIcon(const std::string& name) {
         logger_->get()->warn("The window's icon {} could not be read", name);
         return;
     }
-    icon_ = v3d::image::drawIcon(*text, logger_);
-    if (icon_.empty()) {
-        logger_->get()->warn("The window's icon {} is not an SVG with a size", name);
+    auto drawn = v3d::image::drawIcon(*text);
+    if (!drawn) {
+        logger_->get()->warn("The window's icon {} cannot be drawn: {}", name, drawn.error().reason);
+        return;
     }
+    icon_ = std::move(*drawn);
 }
 
 /**
@@ -397,8 +421,8 @@ Statistics::Scope Engine::measure(std::string_view name) {
 
 /**
  **/
-bool Engine::start() {
-    return true;
+std::expected<void, v3d::type::Failure> Engine::start() {
+    return {};
 }
 
 /**
@@ -469,7 +493,7 @@ std::vector<std::string> Engine::unhandled(const boost::json::object& document) 
     // not the one the loop routes through
     const boost::shared_ptr<entt::dispatcher> dispatcher = boost::make_shared<entt::dispatcher>();
     v3d::event::Bindings bindings(boost::make_shared<v3d::event::Router>(dispatcher), boost::make_shared<v3d::log::Logger>());
-    if (!bindings.load(document)) {
+    if (!bindings.load(document).has_value()) {
         return std::vector<std::string>{ "mappings" };
     }
     return commands_.unhandled(bindings.commands());
@@ -477,16 +501,18 @@ std::vector<std::string> Engine::unhandled(const boost::json::object& document) 
 
 /**
  **/
-bool Engine::render() {
-    return true;
+std::expected<void, v3d::type::Failure> Engine::render() {
+    return {};
 }
 
 /**
  **/
 void Engine::route(const SDL_Event& event) {
     // the app sees the event first, because its ui draws over the scene and the cursor
-    // points at the ui first. An event the app consumes never reaches the bindings
-    if (!onEvent(event) && devices_ && devices_->filterEvent(event)) {
+    // points at the ui first. An event the app consumes never reaches the bindings, but for
+    // the release of a key or button the devices hold, which would otherwise stay held
+    const bool consumed = onEvent(event);
+    if (devices_ && (consumed ? devices_->release(event) : devices_->filterEvent(event))) {
         return;
     }
     // quit, resize and focus are window events rather than input, so the engine handles
@@ -576,17 +602,23 @@ void Engine::handleAdded(v3d::window::Window& window, const SDL_Event& event) {
 
 /**
  **/
-boost::shared_ptr<v3d::window::Window> Engine::addWindow(const glm::ivec2& size) {
+std::expected<boost::shared_ptr<v3d::window::Window>, v3d::type::Failure> Engine::addWindow(const glm::ivec2& size) {
     if (!window_ || !window_->created()) {
-        return nullptr;
+        return v3d::type::fail("no window can be added before the app's own window is open");
     }
     boost::shared_ptr<v3d::window::Window> made = boost::make_shared<v3d::window::Window>(logger_);
-    if (!made->create(size)) {
-        return nullptr;
+    if (std::expected<void, v3d::type::Failure> created = made->create(size, presents_); !created) {
+        return std::unexpected(std::move(created.error()));
     }
     showIcon(made.get());
     windows_.push_back(made);
     return made;
+}
+
+/**
+ **/
+void Engine::presentWith(SDL_WindowFlags presents) noexcept {
+    presents_ = presents;
 }
 
 /**
@@ -602,7 +634,7 @@ void Engine::removeWindow(const boost::shared_ptr<v3d::window::Window>& window) 
 
 /**
  **/
-bool Engine::eventLoop() {
+std::expected<void, v3d::type::Failure> Engine::eventLoop() {
     SDL_Event event;
     // nanoseconds, not SDL_GetTicks(): a whole millisecond cannot express 60 Hz, and a frame
     // faster than 1 ms measures as no elapsed time at all
@@ -634,34 +666,38 @@ bool Engine::eventLoop() {
         const uint64_t elapsed = now - lastTick;
         lastTick = now;
         if (!tick(static_cast<unsigned int>(elapsed / SDL_NS_PER_MS))) {
-            return false;
+            return v3d::type::fail("The app's tick() stopped the loop");
         }
         // advance the simulation by each whole fixed step now due. The accumulator clamps
-        // the frame and carries the remainder forward
-        statistics_.frame(std::chrono::nanoseconds(elapsed), accumulator_.accumulate(elapsed));
-        while (accumulator_.drain()) {
+        // the frame and carries the remainder forward. A paused game takes no time, so it
+        // resumes where it stopped rather than catching up
+        const unsigned int due = paused() ? 0U : accumulator_.accumulate(elapsed);
+        statistics_.frame(std::chrono::nanoseconds(elapsed), due);
+        while (!paused() && accumulator_.drain()) {
             if (!step(Accumulator::seconds)) {
-                return false;
+                return v3d::type::fail("The app's simulate() stopped the loop");
             }
         }
-        if (!presentFrame()) {
-            return false;
+        if (std::expected<void, v3d::type::Failure> presented = presentFrame(); !presented) {
+            return presented;
         }
     }
-    return true;
+    return {};
 }
 
 /**
  **/
-bool Engine::presentFrame() {
+std::expected<void, v3d::type::Failure> Engine::presentFrame() {
     // the frame the command line names is written as it is presented, and the loop ends after
     // it without asking the app
     const bool capturing = launch_.due(++frames_);
-    if (capturing && !requestCapture()) {
-        return false;
+    if (capturing) {
+        if (std::expected<void, v3d::type::Failure> requested = requestCapture(); !requested) {
+            return requested;
+        }
     }
-    if (!render()) {
-        return false;
+    if (std::expected<void, v3d::type::Failure> rendered = render(); !rendered) {
+        return rendered;
     }
     // the edges belong to this frame, and everything that reads them has now run. The loop
     // clears them so that an app does not have to
@@ -671,7 +707,7 @@ bool Engine::presentFrame() {
     if (capturing) {
         quit();
     }
-    return true;
+    return {};
 }
 
 /**
@@ -691,6 +727,11 @@ const v3d::input::MouseState* Engine::mouse() const {
 bool Engine::held(std::string_view command) const {
     const v3d::input::KeyState* state = keys();
     if (!bindings_ || state == nullptr) {
+        return false;
+    }
+    // a paused game reads no command it drops as held, so a key held behind the menu moves
+    // nothing until the menu closes
+    if (commands_.paused() && !commands_.runs(std::string(command))) {
         return false;
     }
     // a chord is held while its key and every modifier it names are down, on either side

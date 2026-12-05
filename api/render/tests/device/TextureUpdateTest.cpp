@@ -1,11 +1,12 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
 #include <api/render/realtime/DeviceContext.h>
+#include <api/render/realtime/renderer/Quad.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -90,10 +91,10 @@ void draw(v3d::test::Headless* headless, const v3d::render::realtime::frame::Ren
  * @return how many texels of a capture written to a png are not the colour expected of them
  **/
 template <typename Expected>
-int wrong(v3d::test::Headless* headless, Capture* capture, const std::string& path, Expected expected) {
+int wrong(Capture* capture, const std::string& path, Expected expected) {
     BOOST_REQUIRE(capture->write(path));
-    v3d::image::reader::Png png(headless->logger);
-    const boost::shared_ptr<v3d::image::Image> picture = png.read(path);
+    v3d::image::reader::Png png;
+    const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture);
     int count = 0;
     for (uint32_t y = 0; y < kSize; y++) {
@@ -117,7 +118,7 @@ BOOST_AUTO_TEST_CASE(a_region_updated_while_the_texture_is_drawn) {
     v3d::test::Headless headless(kColourFormat, kSize, kSize);
     const v3d::render::realtime::frame::RenderTarget target(*headless.context, { .width = kSize, .height = kSize, .colour = kColourFormat });
     const std::vector<unsigned char> red = flat(kSize * kSize, glm::uvec2(0xFF, 0x00));
-    const TextureHandle texture = headless.context->textures()->texture(red.data(), kSize, kSize, 4);
+    const TextureHandle texture = headless.context->textures()->texture(red.data(), kSize, kSize, 4).value();
     const uint32_t slot = headless.context->textures()->slot(texture);
 
     Capture before(headless.device, headless.context->ring(), headless.logger);
@@ -136,8 +137,8 @@ BOOST_AUTO_TEST_CASE(a_region_updated_while_the_texture_is_drawn) {
     headless.context->ring()->waitIdle();
 
     BOOST_CHECK(headless.silent());
-    BOOST_CHECK_EQUAL(wrong(&headless, &before, "data_out/texture_update_before.png", [](uint32_t) { return glm::uvec2(0xFF, 0x00); }), 0);
-    BOOST_CHECK_EQUAL(wrong(&headless, &after, "data_out/texture_update_after.png",
+    BOOST_CHECK_EQUAL(wrong(&before, "data_out/texture_update_before.png", [](uint32_t) { return glm::uvec2(0xFF, 0x00); }), 0);
+    BOOST_CHECK_EQUAL(wrong(&after, "data_out/texture_update_after.png",
         [](uint32_t x) { return x < kSize / 2 ? glm::uvec2(0x00, 0xFF) : glm::uvec2(0xFF, 0x00); }), 0);
 }
 
@@ -154,14 +155,14 @@ BOOST_AUTO_TEST_CASE(an_update_that_does_not_fit_is_refused) {
     const TextureFactory::Pixels four{ .data = colour.data(), .width = 4, .height = 4, .channels = 4 };
     const TextureFactory::Pixels one{ .data = mask.data(), .width = 4, .height = 4, .channels = 1 };
 
-    const TextureHandle texture = textures->texture(colour.data(), 8, 2, 4);
+    const TextureHandle texture = textures->texture(colour.data(), 8, 2, 4).value();
     BOOST_CHECK(!textures->update(textures->white(), glm::uvec2(0, 0), TextureFactory::Pixels{ .data = colour.data(), .width = 1, .height = 1 }));
     BOOST_CHECK(!textures->update(texture, glm::uvec2(0, 0), four));
     BOOST_CHECK(!textures->update(texture, glm::uvec2(6, 0), TextureFactory::Pixels{ .data = colour.data(), .width = 4, .height = 1 }));
     BOOST_CHECK(textures->update(texture, glm::uvec2(4, 0), TextureFactory::Pixels{ .data = colour.data(), .width = 4, .height = 2 }));
     BOOST_CHECK(!textures->update(texture, glm::uvec2(0, 0), TextureFactory::Pixels{ .data = mask.data(), .width = 2, .height = 2, .channels = 1 }));
 
-    const TextureHandle coverage = textures->texture(mask.data(), 4, 4, 1);
+    const TextureHandle coverage = textures->texture(mask.data(), 4, 4, 1).value();
     BOOST_CHECK(textures->update(coverage, glm::uvec2(0, 0), one));
     BOOST_CHECK(!textures->update(coverage, glm::uvec2(0, 0), four));
 

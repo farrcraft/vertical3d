@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -20,12 +20,15 @@
 #include <api/render/realtime/vulkan/pipeline/DescriptorPool.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
 #include <api/render/realtime/resource/Resources.h>
+#include <api/render/realtime/resource/Variants.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -35,10 +38,10 @@ namespace v3d::image {
 class Image;
 };  // namespace v3d::image
 
-namespace v3d::render::realtime {
-class DeviceContext;
-};  // namespace v3d::render::realtime
-
+/**
+ * The device side of each primitive: batched quads, lines, world quads, lit meshes, full-screen
+ * passes and the colour grade.
+ **/
 namespace v3d::render::realtime::renderer {
 
 /**
@@ -74,13 +77,13 @@ class Quad final {
     };
 
     /**
-     * @param context the device, pipeline cache, resources, ring, frame uniforms and textures
+     * @param services the device, pipeline cache, resources, ring, frame uniforms and textures
      *        the quads are built on and drawn through. Set 0's layout is declared so that a
      *        pass can bind one camera across the quads and every other pipeline
      * @param spec the colour and depth formats the pipelines are built against
      * @throw std::runtime_error if the pipelines or their resources cannot be created
      **/
-    Quad(const DeviceContext& context, const Spec& spec);
+    Quad(const Services& services, const Spec& spec);
 
     /**
      **/
@@ -103,17 +106,6 @@ class Quad final {
      **/
     void submit(const canvas::Canvas& canvas, frame::Pass* pass, uint16_t layer = 0);
 
-    /**
-     * Whether a quad drawn into this format is decoded to linear before it is written.
-     *
-     * A quad's colour is the colour that should appear. An _SRGB format encodes what is stored,
-     * so for one of those the quad is decoded first and the encode gives the colour back. Any
-     * other format stores what it is given.
-     *
-     * Needs no device, so a test can check which formats are converted.
-     **/
-    static bool linearises(VkFormat colour) noexcept;
-
  private:
     /**
      * What each geometry buffer starts at, in bytes. A screen of quads fits without
@@ -131,18 +123,10 @@ class Quad final {
      **/
     struct Push final {
         glm::mat4 projection;
-        uint32_t text;       /**< how the batch is drawn: PICTURE, DISTANCE or CURVES **/
+        uint32_t text;       /**< how the batch is drawn, one of internal/TextModes.h **/
         uint32_t texture;
         uint32_t bands = 0;  /**< a curve batch's bands **/
     };
-
-    /**
-     * How a batch is drawn, as the fragment stage reads it: a picture multiplied into the colour,
-     * a distance field thresholded, or glyphs found from their curves.
-     **/
-    static constexpr uint32_t PICTURE = 0;
-    static constexpr uint32_t DISTANCE = 1;
-    static constexpr uint32_t CURVES = 2;
 
     /**
      * Compile the quad pipeline twice: once for a pass with a depth attachment and once for a
@@ -162,8 +146,7 @@ class Quad final {
     boost::shared_ptr<vulkan::frame::FrameUniforms> uniforms_;
     boost::shared_ptr<resource::Textures> textures_;
 
-    resource::PipelineHandle pipeline_;               /**< for a pass with no depth attachment **/
-    resource::PipelineHandle depthPipeline_;          /**< for a pass with one **/
+    std::optional<resource::Variants<bool>> pipelines_;  /**< keyed by whether the pass has a depth attachment **/
 
     boost::shared_ptr<vulkan::frame::StreamRing> stream_;  /**< what a frame's geometry is streamed through **/
 };

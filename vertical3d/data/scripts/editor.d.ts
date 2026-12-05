@@ -17,17 +17,17 @@ declare namespace create.curve {
 }
 
 declare namespace create.light {
-    function distant(): void;
-    function point(): void;
-    function spot(): void;
+    function distant(args?: { translation?: [number, number, number]; rotation?: [number, number, number] }): void;
+    function point(args?: { translation?: [number, number, number]; rotation?: [number, number, number] }): void;
+    function spot(args?: { translation?: [number, number, number]; rotation?: [number, number, number] }): void;
 }
 
 declare namespace create.ortho {
-    function camera(): void;
+    function camera(args?: { translation?: [number, number, number]; rotation?: [number, number, number]; fov?: number; extent?: number; near?: number; far?: number }): void;
 }
 
 declare namespace create.perspective {
-    function camera(): void;
+    function camera(args?: { translation?: [number, number, number]; rotation?: [number, number, number]; fov?: number; extent?: number; near?: number; far?: number }): void;
 }
 
 declare namespace create.poly {
@@ -50,7 +50,7 @@ declare namespace project {
 }
 
 declare namespace render {
-    function batch(): void;
+    function batch(args?: { translation?: [number, number, number]; rotation?: [number, number, number]; fov?: number; extent?: number; near?: number; far?: number; orthographic?: boolean }): void;
     function settings(): void;
     function stop(): void;
     function view(): void;
@@ -70,22 +70,22 @@ declare namespace select.mask {
 
 declare namespace timeline {
     function auto_key(args?: { on?: boolean }): void;
-    function delete_keys(): void;
+    function delete_keys(args?: { keys?: string[] }): void;
     function set(args?: { items?: string[]; frame?: number }): void;
 }
 
 declare namespace timeline.playback {
     function first(): void;
-    function first_key(): void;
+    function first_key(args?: { items?: string[] }): void;
     function last(): void;
-    function last_key(): void;
+    function last_key(args?: { items?: string[] }): void;
     function next(): void;
-    function next_key(): void;
+    function next_key(args?: { items?: string[] }): void;
     function play(): void;
     function previous(): void;
-    function previous_key(): void;
+    function previous_key(args?: { items?: string[] }): void;
     function stop(): void;
-    function toggle(): void;
+    function toggle(args?: { on?: boolean }): void;
 }
 
 declare namespace transform {

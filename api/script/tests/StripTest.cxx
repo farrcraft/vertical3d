@@ -1,11 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/script/Strip.h>
 
+#include <api/type/Failure.h>
+#include <api/type/Place.h>
+
 #include <cstddef>
+#include <expected>
 #include <string>
 #include <string_view>
 
@@ -19,24 +23,24 @@ namespace {
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the source, then what it strips to
 void stripsTo(std::string_view source, std::string_view expected) {
-    const v3d::script::Stripped stripped = v3d::script::strip(source);
-    const std::string why = stripped.problem ? stripped.problem->message : std::string();
-    BOOST_REQUIRE_MESSAGE(!stripped.problem, why);
-    BOOST_CHECK_EQUAL(stripped.code, expected);
-    BOOST_CHECK_EQUAL(stripped.code.size(), source.size());
+    const std::expected<std::string, v3d::type::Failure> stripped = v3d::script::strip(source);
+    const std::string code = stripped ? *stripped : std::string();
+    const std::string why = stripped ? std::string() : stripped.error().reason;
+    BOOST_REQUIRE_MESSAGE(stripped.has_value(), why);
+    BOOST_CHECK_EQUAL(code, expected);
+    BOOST_CHECK_EQUAL(code.size(), source.size());
 }
 
 /**
  * Check that a source is refused at a line and column, for a reason that begins some way.
  **/
 void refused(std::string_view source, std::size_t line, std::size_t column, std::string_view begins) {
-    const v3d::script::Stripped stripped = v3d::script::strip(source);
-    BOOST_CHECK(stripped.problem);
-    BOOST_CHECK(stripped.code.empty());
-    const v3d::script::Problem problem = stripped.problem.value_or(v3d::script::Problem{});
-    BOOST_CHECK_EQUAL(problem.line, line);
-    BOOST_CHECK_EQUAL(problem.column, column);
-    BOOST_CHECK_MESSAGE(problem.message.starts_with(begins), problem.message);
+    const std::expected<std::string, v3d::type::Failure> stripped = v3d::script::strip(source);
+    BOOST_REQUIRE(!stripped.has_value());
+    const v3d::type::Place place = stripped.error().place.value_or(v3d::type::Place{});
+    BOOST_CHECK_EQUAL(place.line, line);
+    BOOST_CHECK_EQUAL(place.column, column);
+    BOOST_CHECK_MESSAGE(stripped.error().reason.starts_with(begins), stripped.error().reason);
 }
 
 BOOST_AUTO_TEST_SUITE(script_strip_test)
@@ -289,9 +293,7 @@ BOOST_AUTO_TEST_CASE(nesting_is_bounded) {
         defaults += "(a" + std::to_string(each) + " = ";
     }
     defaults += "1" + std::string(40, ')') + ";";
-    const v3d::script::Stripped stripped = v3d::script::strip(defaults);
-    BOOST_CHECK(!stripped.problem);
-    BOOST_CHECK_EQUAL(stripped.code, defaults);
+    stripsTo(defaults, defaults);
 }
 
 /**

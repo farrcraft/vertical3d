@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/vulkan/device/Device.h>
@@ -31,8 +31,8 @@ BOOST_AUTO_TEST_CASE(window_renderer_builds_the_allocator_it_is_asked_for_test) 
     const v3d::test::Windowed windowed(Kind::Direct);
     BOOST_TEST((built(windowed) == Kind::Direct));
 
-    windowed.renderer->renderFrame();
-    windowed.renderer->renderFrame();
+    BOOST_REQUIRE(windowed.renderer->renderFrame());
+    BOOST_REQUIRE(windowed.renderer->renderFrame());
     BOOST_TEST(windowed.silent());
 }
 

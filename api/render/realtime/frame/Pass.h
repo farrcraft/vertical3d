@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -180,6 +180,9 @@ class Pass final {
      * 2, so a quad drawn in the same pass binds nothing extra. An item whose pipeline
      * declares one, in a pass that names none, is an error at record time.
      *
+     * The set is written for one frame in flight, so it is named again each frame. reset()
+     * drops it.
+     *
      * @param set a set allocated against the layout those pipelines declare at 2, or null
      *        for none
      **/
@@ -270,8 +273,9 @@ class Pass final {
     void ordered(std::vector<const DrawItem*>* into) const;
 
     /**
-     * Drop the submitted items, keeping the pass's configuration. Called at the end of
-     * a frame, so the next one starts from an empty queue without reallocating.
+     * Drop what belongs to one frame: the submitted items and the scene set. The rest is the
+     * pass's configuration, which is kept. Called at the end of a frame, so the next one
+     * starts from an empty queue without reallocating.
      **/
     void reset() noexcept;
 

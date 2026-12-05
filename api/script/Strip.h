@@ -1,33 +1,17 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
-#include <cstddef>
-#include <optional>
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <string>
 #include <string_view>
 
 namespace v3d::script {
-
-/**
- * Where a script could not be stripped, and why.
- **/
-struct Problem final {
-    std::size_t line = 0;       /**< from 1 **/
-    std::size_t column = 0;     /**< from 1, in bytes **/
-    std::string message;
-};
-
-/**
- * TypeScript with its types taken out, or why they could not be.
- **/
-struct Stripped final {
-    std::string code;                   /**< the JavaScript left, the source's length and lines **/
-    std::optional<Problem> problem;     /**< set, with no code, when the source was refused **/
-};
 
 /**
  * Take the types out of TypeScript, and leave JavaScript to run.
@@ -40,7 +24,10 @@ struct Stripped final {
  * export =. A source that does not read as TypeScript is refused too.
  *
  * The types are never checked.
+ *
+ * @return the JavaScript left, the source's length and lines, or why the source was refused and
+ *         at which line and column, counted from 1 and the column in bytes
  **/
-Stripped strip(std::string_view source);
+[[nodiscard]] std::expected<std::string, v3d::type::Failure> strip(std::string_view source);
 
 };  // namespace v3d::script

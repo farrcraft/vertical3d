@@ -1,10 +1,11 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Through.h"
 
+#include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -14,6 +15,7 @@
 
 #include <cmath>
 #include <optional>
+#include <vector>
 
 #include "ViewPort.h"
 
@@ -73,6 +75,19 @@ boost::shared_ptr<scene::item::Camera> lookedThrough(const scene::Scene& scene, 
         }
     }
     return nullptr;
+}
+
+/**
+ **/
+v3d::type::camera::Profile shot(const scene::Scene& scene, const ViewPort& view) {
+    const std::vector<boost::shared_ptr<scene::item::Camera>> selected = scene.selected<scene::item::Camera>();
+    const boost::shared_ptr<scene::item::Camera> camera = selected.size() == 1 ? selected.front() : lookedThrough(scene, view.through());
+    const v3d::type::camera::Profile& own = view.camera()->profile();
+    if (!camera) {
+        return own;
+    }
+    const scene::Evaluation evaluation = scene.evaluate();
+    return scene::item::profile_of(evaluation.pose(*camera).lens, evaluation.placed(camera->id()).world, own);
 }
 
 /**

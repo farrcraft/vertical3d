@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -34,6 +34,12 @@ class Device {
      * @return true for every event that belongs to this device, including one it ignores
      **/
     virtual bool handleEvent(const SDL_Event& event) = 0;
+
+    /**
+     * @return whether an event releases a key or button this device holds. A device that holds
+     *         nothing returns false
+     **/
+    virtual bool holds(const SDL_Event& event) const;
 
     /**
      * Forget the edges this frame recorded. The loop calls this once per frame, after

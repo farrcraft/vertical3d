@@ -23,8 +23,11 @@
  *    between files of one suite is not new. A test file belongs to the suite whose
  *    v3d_add_test(<suite> ...) list in a tests/CMakeLists.txt names it, and the suite's binary is
  *    v3dtest_<suite>.
- * 2. Adds a git worktree at the head revision, under the system temporary directory. The
- *    checkout and the build in out/build are not touched. In the worktree, every file the
+ * 2. Sets up a git worktree at the head revision, in a scratch directory under the system
+ *    temporary directory, one for each main build. The checkout and the build in out/build are
+ *    not touched. A worktree an earlier run left there is reset to the head, which rewrites
+ *    only the files that differ. A lock file beside the scratch directory keeps a second run
+ *    out of it while one is running. In the worktree, every file the
  *    changeset changed outside a tests/ directory goes back to its base version, and a file it
  *    added outside tests/ is removed. A file it deleted comes back at its base version, even
  *    under tests/, so that a base CMakeLists.txt finds the test directories it adds. Everything
@@ -38,8 +41,16 @@
  *    When the configure reports the command unknown, the call is removed from the worktree.
  *    It can link a package the change added, which the base does not find. When the configure
  *    reports a linked target missing, the target is removed from that link in the worktree, and
- *    a suite that needs the package then fails to build.
+ *    a suite that needs the package then fails to build. It can depend on a target the change
+ *    added outside tests/, such as a tool a case runs, and name the tool's file in a definition.
+ *    When the configure reports the dependency's target missing, the target is removed from
+ *    that add_dependencies call. When a generator expression names a target that does not
+ *    exist, the argument holding it is removed, and a case that reads the definition then fails
+ *    to build.
  * 3. Configures the worktree into its own build directory and builds only the affected suites.
+ *    The build directory is kept between runs, so a run compiles only what differs from the
+ *    last one. Its CMakeCache.txt is removed before each configure, so no value cached for
+ *    another head survives. The executable of a suite is the one ninja names for its target.
  *    The configure reuses the packages the main build already installed: it points
  *    VCPKG_INSTALLED_DIR at that install, turns VCPKG_MANIFEST_INSTALL off, and uses the
  *    checkout's vcpkg toolchain file, so nothing is installed. The values come from the main
@@ -50,7 +61,7 @@
  * 4. Runs each new case alone, as v3dtest_<suite>.exe --run_test=<path>, from the executable's
  *    directory so that its fixtures resolve.
  * 5. Prints one row per case and exits 1 when any case passed without a stated reason. The
- *    worktree and its build are removed unless --keep is given.
+ *    worktree and its build stay for the next run. --fresh removes them before the run.
  *
  * The results:
  *
@@ -122,14 +133,13 @@
  */
 
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import process from 'node:process';
 
 import { options, runGate } from './lib/cli.ts';
 import { GateError, commit, mergeBase } from './lib/git.ts';
 import { ROOT } from './lib/tree.ts';
-import { buildAll, buildSuite, configure, dropNote } from './failsfirst/build.ts';
+import { buildAll, buildSuite, configure, dropNote, suiteExecutable } from './failsfirst/build.ts';
 import { findNewCases } from './failsfirst/cases.ts';
 import { listedSources, suiteMap } from './failsfirst/cmake.ts';
 import { developerEnvironment, readCache } from './failsfirst/environment.ts';
@@ -137,6 +147,7 @@ import { printStated, printTable } from './failsfirst/report.ts';
 import { changedFiles } from './failsfirst/repo.ts';
 import { runCase } from './failsfirst/run.ts';
 import { type Case, type Change, FAILS_TO_BUILD, NOT_RUN, PASSES, SKIPPED } from './failsfirst/types.ts';
+import { defaultScratch, lockScratch } from './failsfirst/scratch.ts';
 import { makeWorktree, removeWorktree } from './failsfirst/worktree.ts';
 
 const DEFAULT_BUILD = path.join('out', 'build', 'x64-Debug');
@@ -145,32 +156,30 @@ export type Options = {
     base: string | null;
     commit: string | null;
     list: boolean;
-    keep: boolean;
+    fresh: boolean;
     scratch: string | null;
     timeout: number;
     build: string;
 };
 
-function check(cases: Case[], base: string, head: string, changes: Change[], options: Options): void {
-    const scratch = options.scratch ??
-        path.join(os.tmpdir(), 'v3d-failsfirst', `${base.slice(0, 8)}-${head.slice(0, 8)}`);
-    if (fs.existsSync(scratch)) {
-        throw new GateError(`${scratch} exists; remove it or pass --scratch`);
-    }
+function check(cases: Case[], base: string, head: string, changes: Change[], settings: Options): void {
+    const scratch = settings.scratch ?? defaultScratch(settings.build);
     // read before the scratch directory exists, so a build that is not configured leaves nothing
-    const cache = readCache(options.build);
-    fs.mkdirSync(scratch, { recursive: true });
+    const cache = readCache(settings.build);
+    const unlock = lockScratch(scratch);
     const worktree = path.join(scratch, 'src');
     const build = path.join(scratch, 'build');
-    let made = false;
     try {
-        // inside the try, so that a developer environment that will not start removes the scratch
-        // directory on the way out
+        if (settings.fresh) {
+            console.log(`removing the kept worktree and build in ${scratch}`);
+            removeWorktree(worktree);
+            fs.rmSync(scratch, { recursive: true, force: true });
+        }
+        fs.mkdirSync(scratch, { recursive: true });
         const env = developerEnvironment(scratch);
-        made = true;
         const dropped = makeWorktree(head, base, changes, worktree);
         const added = new Set(changes.filter((c) => c.status === 'A').map((c) => c.file));
-        configure(worktree, build, options.build, cache, env, scratch, head, added, dropped);
+        configure(worktree, build, settings.build, cache, env, scratch, head, added, dropped);
         const bySuite = new Map<string, Case[]>();
         for (const c of cases) {
             if (!bySuite.has(c.suite)) {
@@ -180,13 +189,14 @@ function check(cases: Case[], base: string, head: string, changes: Change[], opt
         }
         const listed = listedSources(head);
         const headMap = suiteMap(head);
-        buildAll([...bySuite.keys()].sort(), build, env, scratch);
-        for (const suite of [...bySuite.keys()].sort()) {
+        buildAll([...bySuite.keys()].toSorted(), build, env, scratch);
+        for (const suite of [...bySuite.keys()].toSorted()) {
             const suiteCases = bySuite.get(suite)!;
             const directory = headMap.get(suiteCases[0]?.file ?? '')!.directory;
             // a base that does not add the head suite's directory, such as one where the change
             // moved it, may still build a binary of that name from somewhere else
-            if (!fs.existsSync(path.join(build, ...directory.split('/'), 'CMakeFiles', `v3dtest_${suite}.dir`))) {
+            const built = suiteExecutable(suite, build, env, scratch);
+            if (built === null || path.posix.dirname(built) !== directory) {
                 for (const c of suiteCases) {
                     c.result = FAILS_TO_BUILD;
                     c.note = `the base does not configure ${directory}`;
@@ -206,23 +216,17 @@ function check(cases: Case[], base: string, head: string, changes: Change[], opt
                     c.result = FAILS_TO_BUILD;
                 } else {
                     console.log(`running ${suite} ${c.path}`);
-                    runCase(c, executable, env, options.timeout);
+                    runCase(c, executable, env, settings.timeout);
                 }
             }
         }
     } finally {
-        if (options.keep) {
-            console.log(`kept ${scratch}`);
-        } else {
-            if (made) {
-                removeWorktree(worktree);
-            }
-            fs.rmSync(scratch, { recursive: true, force: true });
-        }
+        unlock();
+        console.log(`kept the worktree and its build in ${scratch} for the next run`);
     }
 }
 
-const USAGE = `usage: node scripts/failsfirst.ts [--base REF | --commit SHA] [--list] [--keep]
+const USAGE = `usage: node scripts/failsfirst.ts [--base REF | --commit SHA] [--list] [--fresh]
                                   [--scratch DIR] [--timeout SECONDS] [--build DIR]
 
 Check that the test cases a changeset adds fail without its code.
@@ -231,8 +235,8 @@ Check that the test cases a changeset adds fail without its code.
                      (default: the merge base of HEAD with origin/main, or with main)
   --commit SHA       check one commit, against its first parent
   --list             print the new cases and their suites, and build nothing
-  --keep             keep the worktree and its build
-  --scratch DIR      the directory for the worktree and the build
+  --fresh            remove the worktree and the build an earlier run kept, and start again
+  --scratch DIR      the directory for the worktree and the build, kept between runs
                      (default: a directory under the system temporary directory)
   --timeout SECONDS  seconds allowed for one case (default: 900)
   --build DIR        the configured build whose packages and settings are reused
@@ -240,10 +244,21 @@ Check that the test cases a changeset adds fail without its code.
 
 // The options, or null when the command line asks for the usage.
 export function parseOptions(argv: string[]): Options | null {
-    const { values } = options(USAGE, {
-        base: { type: 'string' }, commit: { type: 'string' }, scratch: { type: 'string' }, build: { type: 'string' },
-        timeout: { type: 'string' }, list: { type: 'boolean' }, keep: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
-    }, false, argv);
+    const { values } = options(
+        USAGE,
+        {
+            base: { type: 'string' },
+            commit: { type: 'string' },
+            scratch: { type: 'string' },
+            build: { type: 'string' },
+            timeout: { type: 'string' },
+            list: { type: 'boolean' },
+            fresh: { type: 'boolean' },
+            help: { type: 'boolean', short: 'h' },
+        },
+        false,
+        argv,
+    );
     if (values.help === true) {
         return null;
     }
@@ -256,7 +271,7 @@ export function parseOptions(argv: string[]): Options | null {
         base: values.base ?? null,
         commit: values.commit ?? null,
         list: values.list === true,
-        keep: values.keep === true,
+        fresh: values.fresh === true,
         scratch: values.scratch ?? null,
         timeout: Number(timeout),
         build: path.resolve(ROOT, values.build ?? DEFAULT_BUILD),
@@ -264,22 +279,22 @@ export function parseOptions(argv: string[]): Options | null {
 }
 
 function main(): number {
-    const options = parseOptions(process.argv.slice(2));
-    if (options === null) {
+    const settings = parseOptions(process.argv.slice(2));
+    if (settings === null) {
         console.log(USAGE);
         return 0;
     }
     let base: string;
     let head: string;
-    if (options.commit !== null) {
-        if (options.base !== null) {
+    if (settings.commit !== null) {
+        if (settings.base !== null) {
             throw new GateError('--commit and --base cannot be combined');
         }
-        head = commit(options.commit);
+        head = commit(settings.commit);
         base = commit(head + '^');
     } else {
         head = commit('HEAD');
-        base = options.base !== null ? commit(options.base) : mergeBase();
+        base = settings.base !== null ? commit(settings.base) : mergeBase();
     }
 
     const changes = changedFiles(base, head);
@@ -291,13 +306,13 @@ function main(): number {
     if (cases.length === 0) {
         return 0;
     }
-    if (options.list) {
+    if (settings.list) {
         printTable(cases, false);
         printStated(cases);
         return 0;
     }
 
-    check(cases, base, head, changes, options);
+    check(cases, base, head, changes, settings);
     console.log();
     printTable(cases, true);
     printStated(cases);

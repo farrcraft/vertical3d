@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Asset.h>
 #include <api/asset/Manager.h>
@@ -16,12 +16,10 @@
 #include <api/animation/Channel.h>
 #include <api/animation/Clip.h>
 #include <api/animation/Pose.h>
-#include <spdlog/sinks/ringbuffer_sink.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -56,40 +54,6 @@ const char* const SHUFFLED = "bending_strip_shuffled.glb";
 
 // the strip built and exported by Blender - api/asset/tests/data/make_blender_fixture.py
 const char* const BLENDER = "blender_strip.glb";
-
-/**
- * A model loaded through loaders that log to a ring buffer, and what they logged.
- **/
-class Heard final {
- public:
-    explicit Heard(const char* name) :
-        logger_(boost::make_shared<v3d::log::Logger>()),
-        sink_(std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(32)) {
-        logger_->get()->sinks().push_back(sink_);
-        v3d::asset::Manager manager("data", logger_);
-        v3d::asset::media::registerLoaders(manager, logger_);
-        asset_ = boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(
-            manager.load<v3d::asset::media::kind::Model>(name));
-        logger_->get()->sinks().pop_back();
-    }
-
-    const boost::shared_ptr<v3d::asset::media::kind::Model> & asset() const {
-        return asset_;
-    }
-
-    /** Whether a line logged while loading holds the text. **/
-    bool said(const std::string & text) const {
-        const std::vector<std::string> lines = sink_->last_formatted();
-        return std::any_of(lines.begin(), lines.end(), [&text](const std::string & line) {
-            return line.find(text) != std::string::npos;
-        });
-    }
-
- private:
-    boost::shared_ptr<v3d::log::Logger> logger_;
-    std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> sink_;
-    boost::shared_ptr<v3d::asset::media::kind::Model> asset_;
-};
 
 /**
  * The strip's skeleton, which both skin fixtures share once read: root, middle and top in a
@@ -163,18 +127,20 @@ boost::shared_ptr<v3d::log::Logger> logger() {
 boost::shared_ptr<v3d::asset::media::kind::Model> loadAsset(const char* name) {
     v3d::asset::Manager manager("data", logger());
     v3d::asset::media::registerLoaders(manager, logger());
-    const boost::shared_ptr<v3d::asset::Asset> asset = manager.load<v3d::asset::media::kind::Model>(name);
-    return boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(asset);
+    return manager.load<v3d::asset::media::kind::Model>(name).value_or(nullptr);
+}
+
+/** Whether one of the model's notes holds the text. **/
+bool noted(const v3d::asset::media::kind::Model& model, const std::string& text) {
+    return std::any_of(model.notes().begin(), model.notes().end(), [&text](const std::string& note) {
+        return note.find(text) != std::string::npos;
+    });
 }
 
 boost::shared_ptr<v3d::model::Model> load(const char* name) {
     v3d::asset::Manager manager("data", logger());
     v3d::asset::media::registerLoaders(manager, logger());
-    const boost::shared_ptr<v3d::asset::Asset> asset = manager.load<v3d::asset::media::kind::Model>(name);
-    if (!asset) {
-        return boost::shared_ptr<v3d::model::Model>();
-    }
-    const boost::shared_ptr<v3d::asset::media::kind::Model> model = boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(asset);
+    const boost::shared_ptr<v3d::asset::media::kind::Model> model = manager.load<v3d::asset::media::kind::Model>(name).value_or(nullptr);
     return model ? model->model() : boost::shared_ptr<v3d::model::Model>();
 }
 
@@ -264,6 +230,7 @@ BOOST_AUTO_TEST_CASE(gltf_decodes_a_texture_the_file_carries_test) {
     const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset(EMBEDDED);
     BOOST_REQUIRE(asset);
     BOOST_REQUIRE(asset->model());
+    BOOST_CHECK(asset->notes().empty());
 
     // there is no name, because there is no file to name
     BOOST_CHECK(asset->model()->materials()[0].baseColourTexture.empty());
@@ -271,8 +238,8 @@ BOOST_AUTO_TEST_CASE(gltf_decodes_a_texture_the_file_carries_test) {
     const boost::shared_ptr<v3d::image::Image> embedded = asset->baseColourImage(0);
     BOOST_REQUIRE(embedded);
 
-    v3d::image::Factory factory(logger());
-    const boost::shared_ptr<v3d::image::Image> onDisk = factory.read("data/pixel.png");
+    v3d::image::Factory factory;
+    const boost::shared_ptr<v3d::image::Image> onDisk = factory.read("data/pixel.png").value_or(nullptr);
     BOOST_REQUIRE(onDisk);
 
     const v3d::image::Difference difference = v3d::image::compare(*embedded, *onDisk, 0);
@@ -331,7 +298,7 @@ BOOST_AUTO_TEST_CASE(gltf_resolves_by_extension_test) {
 
     // .glb and .gltf both reach the model loader, so an app naming a file gets one without
     // naming the type
-    const boost::shared_ptr<v3d::asset::Asset> asset = manager.load(FIXTURE);
+    const boost::shared_ptr<v3d::asset::Asset> asset = manager.load(FIXTURE).value_or(nullptr);
     BOOST_CHECK_EQUAL(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(asset)), true);
 }
 
@@ -662,8 +629,8 @@ BOOST_AUTO_TEST_CASE(gltf_a_data_uri_states_its_own_type_test) {
     const boost::shared_ptr<v3d::image::Image> embedded = asset->baseColourImage(0);
     BOOST_REQUIRE(embedded);
 
-    v3d::image::Factory factory(logger());
-    const boost::shared_ptr<v3d::image::Image> onDisk = factory.read("data/pixel.png");
+    v3d::image::Factory factory;
+    const boost::shared_ptr<v3d::image::Image> onDisk = factory.read("data/pixel.png").value_or(nullptr);
     BOOST_REQUIRE(onDisk);
     const v3d::image::Difference difference = v3d::image::compare(*embedded, *onDisk, 0);
     BOOST_CHECK_MESSAGE(difference.match, difference.description());
@@ -671,29 +638,30 @@ BOOST_AUTO_TEST_CASE(gltf_a_data_uri_states_its_own_type_test) {
 
 /**
  * A weight given to a joint the skin does not have is left out, the vertex's other weights are
- * scaled to sum to one, and the loader says so. Vertex 0 gives half to joint 5 of a skin of one
+ * scaled to sum to one, and the model notes it. Vertex 0 gives half to joint 5 of a skin of one
  * joint, and half to joint 0, so it is wholly joint 0's.
  **/
 BOOST_AUTO_TEST_CASE(gltf_a_joint_outside_the_skin_is_dropped_test) {
-    const Heard heard("joint_outside_skin.gltf");
-    BOOST_REQUIRE(heard.asset());
-    const v3d::model::Model & model = *heard.asset()->model();
+    const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset("joint_outside_skin.gltf");
+    BOOST_REQUIRE(asset);
+    const v3d::model::Model & model = *asset->model();
     BOOST_REQUIRE_EQUAL(model.influences().size(), 3U);
     const v3d::model::Model::Influence & first = model.influences()[0];
     BOOST_CHECK(first.weights == glm::vec4(0.0F, 1.0F, 0.0F, 0.0F));
     BOOST_CHECK_EQUAL(first.joints[1], 0U);
-    BOOST_TEST(heard.said("joints outside its skin"));
+    BOOST_TEST(noted(*asset, "joints outside their skin"));
 }
 
 /**
  * An embedded image with neither a buffer view nor a uri has nothing to decode. The model loads
- * with no texture, and the loader says why.
+ * with no texture, and notes which texture it left out and why.
  **/
-BOOST_AUTO_TEST_CASE(gltf_an_image_with_no_bytes_is_logged_test) {
-    const Heard heard("image_without_source.gltf");
-    BOOST_REQUIRE(heard.asset());
-    BOOST_CHECK(!heard.asset()->baseColourImage(0));
-    BOOST_TEST(heard.said("neither a buffer view nor a uri"));
+BOOST_AUTO_TEST_CASE(gltf_an_image_with_no_bytes_is_noted_test) {
+    const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset("image_without_source.gltf");
+    BOOST_REQUIRE(asset);
+    BOOST_CHECK(!asset->baseColourImage(0));
+    BOOST_REQUIRE_EQUAL(asset->notes().size(), 1U);
+    BOOST_CHECK_EQUAL(asset->notes()[0], "the base colour texture of material 0 is left out, because it has neither a buffer view nor a uri");
 }
 
 /**

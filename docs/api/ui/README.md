@@ -162,13 +162,14 @@ paragraph, in pixels with y downwards, through an affine `glm::mat3` into the ca
   whose pages reach the device through the `GlyphPages` given with the `CurvePages`, as are the
   pictures of colour glyphs. Call
   `beginFrame()` once a frame, so the store can make room for new fields.
-- The curves come from a `font::glyph::CurveStore`, read the first time a glyph is drawn at any
+- The curves come from a `font::glyph::curve::Store`, read the first time a glyph is drawn at any
   size. A variable face's glyph is read at its run's coordinates, and each point on its axes is kept
   apart.
   `paint::CurvePages` keeps the store's two arrays on the device as float textures, through three
   callbacks as `GlyphPages` does. With a context's `Textures`, create is
-  `textures->texture({ .data, .width, .height })`, update is `textures->update()` of texels, and
-  release is `textures->release()`.
+  `textures->texture({ .data, .width, .height })`. A texture the device refuses is left unset and
+  kept for `refused()`, as a glyph page is. Update is `textures->update()` of texels, and release
+  is `textures->release()`.
 - `CurvePages::sync()` makes an array's texture again, whole, when the array has outgrown it, and
   otherwise copies the rows the store changed. `draw()` syncs before it hands the quads to the
   canvas.
@@ -212,6 +213,13 @@ GlyphPages pages(
     },
     [textures](const TextureHandle& page) { textures->release(page); });
 ```
+
+**A page the device refuses is drawn blank, and its reason is told a frame later.** The create
+callback returns the texture or why the device refused it. A page is made while text is drawn,
+where nothing can be returned, so the pages keep the first refusal until `refused()` takes it.
+`TextRenderer::refused()` takes it from both its pages, and `CurveText::refused()` from its
+three. `Screen::begin()` returns it as the frame's failure, before it begins the frame, unless
+its text renderer is shared and so taken by the screen that owns it.
 
 ## Commands
 

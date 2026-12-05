@@ -1,13 +1,16 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "GridSet.h"
+
+#include <api/type/Failure.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -28,9 +31,9 @@ GridSet GridSet::local(const TileGrid& grid) {
 }
 
 void GridSet::add(const TileGrid& grid) {
-    const std::optional<std::string> refused = refusal(grid);
-    if (refused) {
-        throw std::invalid_argument(*refused);
+    const std::expected<void, v3d::type::Failure> checked = validate(grid);
+    if (!checked) {
+        throw std::invalid_argument(checked.error().reason);
     }
     if (grids_.empty()) {
         tileSize_ = grid.tileSize();
@@ -38,18 +41,18 @@ void GridSet::add(const TileGrid& grid) {
     place(grid, *lattice(grid));
 }
 
-std::optional<std::string> GridSet::refusal(const TileGrid& grid) const {
+std::expected<void, v3d::type::Failure> GridSet::validate(const TileGrid& grid) const {
     if (!grids_.empty() && !sameSize(grid.tileSize(), tileSize_)) {
         std::ostringstream reason;
         reason << "a grid of tiles " << grid.tileSize() << " across cannot join a set of tiles " << tileSize_ << " across";
-        return reason.str();
+        return v3d::type::fail(reason.str());
     }
     const std::optional<TileCoord> origin = lattice(grid);
     if (!origin) {
         std::ostringstream reason;
         reason << "a grid whose corner is at (" << grid.worldMin().x << ", " << grid.worldMin().z
             << ") is not a whole number of tiles from the world's origin";
-        return reason.str();
+        return v3d::type::fail(reason.str());
     }
     for (const Placed& placed : grids_) {
         const bool apartX = origin->x + grid.width() <= placed.origin.x || placed.origin.x + placed.width <= origin->x;
@@ -58,10 +61,10 @@ std::optional<std::string> GridSet::refusal(const TileGrid& grid) const {
             std::ostringstream reason;
             reason << "a grid at world tile (" << origin->x << ", " << origin->y << ") overlaps one at ("
                 << placed.origin.x << ", " << placed.origin.y << ")";
-            return reason.str();
+            return v3d::type::fail(reason.str());
         }
     }
-    return std::nullopt;
+    return {};
 }
 
 bool GridSet::empty() const noexcept {

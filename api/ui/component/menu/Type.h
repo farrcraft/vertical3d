@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -51,5 +51,13 @@ constexpr ItemType stringToType(const std::string_view& typeName) {
         return ItemType::Slider;
     }
     return  ItemType::Unknown;
+}
+
+/**
+ * Whether choosing an item of a type captures a value into it, rather than sending its
+ * command at once. A menu and a menu bar both ask this.
+ **/
+constexpr bool captures(ItemType type) {
+    return type == ItemType::Input || type == ItemType::NumericInput || type == ItemType::KeyInput;
 }
 };  // namespace v3d::ui::component::menu

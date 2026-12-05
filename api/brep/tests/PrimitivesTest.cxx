@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/brep/BRep.h>
 #include <api/brep/Face.h>
@@ -9,7 +9,9 @@
 #include <api/brep/Topology.h>
 #include <api/type/geometry/AABBox.h>
 #include <api/brep/Primitives.h>
+#include <api/type/Failure.h>
 
+#include <expected>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
@@ -18,6 +20,13 @@
 #include <glm/vec3.hpp>
 
 namespace {
+
+/**
+ * The reason a check gave, or nothing when it passed.
+ **/
+std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
+    return checked ? std::string() : checked.error().reason;
+}
 
 /**
  * Every primitive is a unit across and centred on the origin, so one placed by its
@@ -85,8 +94,7 @@ BOOST_AUTO_TEST_CASE(create_poly_strict_test) {
         v3d::brep::cube(), v3d::brep::plane(),
         v3d::brep::cylinder(), v3d::brep::cone() };
     for (const boost::shared_ptr<v3d::brep::BRep>& primitive : primitives) {
-        std::string problem;
-        BOOST_CHECK_MESSAGE(primitive->validateStrict(&problem), problem);
+        BOOST_CHECK_EQUAL(reason(primitive->validateStrict()), "");
     }
 }
 

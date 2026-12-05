@@ -1,9 +1,9 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
-#include <api/log/Logger.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <algorithm>
@@ -14,12 +14,12 @@
 #include <map>
 #include <optional>
 #include <sstream>
+#include <expected>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <boost/json.hpp>
-#include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/vec4.hpp>
 
@@ -28,7 +28,6 @@ namespace {
 using v3d::editor::view::AreaLayout;
 
 boost::json::object parse(const std::string& text);
-boost::shared_ptr<v3d::log::Logger> logger();
 std::string quad();
 
 /**
@@ -37,7 +36,7 @@ std::string quad();
  * 508 of 1015.
  **/
 struct Quad {
-    Quad() : layout(logger()) {
+    Quad() {
         BOOST_REQUIRE(layout.load(parse(quad())));
         layout.resize(glm::vec4(0.0F, 0.0F, 1024.0F, 768.0F));
     }
@@ -55,10 +54,6 @@ struct Quad {
 
 boost::json::object parse(const std::string& text) {
     return boost::json::parse(text).as_object();
-}
-
-boost::shared_ptr<v3d::log::Logger> logger() {
-    return boost::make_shared<v3d::log::Logger>();
 }
 
 /**
@@ -131,7 +126,7 @@ BOOST_FIXTURE_TEST_CASE(a_point_falls_in_the_area_under_it_and_a_gap_in_none, Qu
  * never give out the same one.
  **/
 BOOST_AUTO_TEST_CASE(ids_start_where_the_layout_is_told) {
-    AreaLayout layout(logger(), 5000);
+    AreaLayout layout(5000);
     BOOST_REQUIRE(layout.load(parse(R"({"root": )" + view("Perspective") + "}")));
     BOOST_REQUIRE_EQUAL(layout.areas().size(), 1U);
     BOOST_CHECK_EQUAL(layout.areas()[0].id, 5000U);
@@ -139,7 +134,7 @@ BOOST_AUTO_TEST_CASE(ids_start_where_the_layout_is_told) {
 }
 
 BOOST_AUTO_TEST_CASE(one_area_needs_no_split) {
-    AreaLayout layout(logger());
+    AreaLayout layout;
     BOOST_REQUIRE(layout.load(parse(R"({"root": )" + view("Perspective") + "}")));
     layout.resize(glm::vec4(0.0F, 0.0F, 800.0F, 600.0F));
     BOOST_REQUIRE_EQUAL(layout.areas().size(), 1U);
@@ -147,7 +142,7 @@ BOOST_AUTO_TEST_CASE(one_area_needs_no_split) {
 }
 
 BOOST_AUTO_TEST_CASE(the_region_is_what_resize_was_given) {
-    AreaLayout layout(logger());
+    AreaLayout layout;
     BOOST_REQUIRE(layout.load(parse(R"({"root": )" + view("Perspective") + "}")));
     layout.resize(glm::vec4(40.0F, 30.0F, 800.0F, -5.0F));
     // a negative extent is held as none
@@ -155,7 +150,7 @@ BOOST_AUTO_TEST_CASE(the_region_is_what_resize_was_given) {
 }
 
 BOOST_AUTO_TEST_CASE(a_layout_that_cannot_be_read_is_refused) {
-    AreaLayout layout(logger());
+    AreaLayout layout;
     const std::initializer_list<std::string> refused = {
         // no root
         R"({"name": "empty"})",
@@ -187,6 +182,22 @@ BOOST_AUTO_TEST_CASE(a_layout_that_cannot_be_read_is_refused) {
 }
 
 /**
+ * A layout refused names the member at fault by its path from the root.
+ **/
+BOOST_AUTO_TEST_CASE(a_refusal_names_the_member) {
+    AreaLayout layout;
+    const auto refusal = [&layout](const std::string& text) {
+        const std::expected<void, v3d::type::Failure> read = layout.load(parse(text));
+        return read ? std::string() : read.error().reason;
+    };
+    BOOST_CHECK_EQUAL(refusal(R"({"name": 3, "root": {}})"), "a layout's name is a string");
+    BOOST_CHECK_EQUAL(refusal(R"({"root": {"split": "horizontal", "children": [)" + view("Top") + R"(, {"editors": [{"kind": "viewport"}, 4]}]}})"),
+        "root.children[1].editors[1]: an editor is an object that names its kind");
+    BOOST_CHECK_EQUAL(refusal(R"({"root": {"split": "vertical", "children": [{"split": "horizontal", "children": []}]}})"),
+        "root.children[0]: a split has no children");
+}
+
+/**
  * A layout that cannot be read leaves the one held as it was.
  **/
 BOOST_FIXTURE_TEST_CASE(a_refused_layout_keeps_the_last, Quad) {
@@ -200,7 +211,7 @@ BOOST_FIXTURE_TEST_CASE(a_refused_layout_keeps_the_last, Quad) {
  * A split divides by its children's shares, and a child with none has a share of one.
  **/
 BOOST_AUTO_TEST_CASE(a_split_divides_by_shares) {
-    AreaLayout layout(logger());
+    AreaLayout layout;
     layout.metrics({ .gap = 0.0F });
     BOOST_REQUIRE(layout.load(parse(R"({"root": {"split": "horizontal", "children": [)" +
         view("Top", R"(, "share": 1)") + "," + view("Front", R"(, "share": 3)") + "]}}")));
@@ -225,7 +236,7 @@ BOOST_FIXTURE_TEST_CASE(a_saved_layout_reads_back_the_same, Quad) {
     layout.release();
     BOOST_REQUIRE(layout.add(3, parse(R"({"kind": "outliner", "filter": "mesh"})")));
 
-    AreaLayout reread(logger());
+    AreaLayout reread;
     BOOST_REQUIRE(reread.load(layout.save()));
     reread.resize(glm::vec4(0.0F, 0.0F, 1024.0F, 768.0F));
     BOOST_CHECK_EQUAL(reread.name(), "Modelling");
@@ -307,7 +318,7 @@ BOOST_FIXTURE_TEST_CASE(a_dragged_area_keeps_its_least_size, Quad) {
  * and for its largest when it runs across.
  **/
 BOOST_AUTO_TEST_CASE(a_split_keeps_the_least_size_of_what_it_holds) {
-    AreaLayout layout(logger());
+    AreaLayout layout;
     BOOST_REQUIRE(layout.load(parse(R"({"root": {"split": "horizontal", "children": [)" + view("Front") +
         R"(, {"split": "horizontal", "children": [)" + view("Top") + "," + view("Left") + "]}]}}")));
     layout.resize(glm::vec4(0.0F, 0.0F, 1024.0F, 768.0F));
@@ -404,7 +415,7 @@ BOOST_FIXTURE_TEST_CASE(a_split_divides_an_area_in_two, Quad) {
 }
 
 BOOST_AUTO_TEST_CASE(an_area_too_small_for_two_is_not_split) {
-    AreaLayout layout(logger());
+    AreaLayout layout;
     BOOST_REQUIRE(layout.load(parse(R"({"root": )" + view("Top") + "}")));
     layout.resize(glm::vec4(0.0F, 0.0F, 140.0F, 600.0F));
     BOOST_CHECK_EQUAL(layout.split(0, AreaLayout::Edge::Left), 1U);
@@ -508,7 +519,7 @@ BOOST_FIXTURE_TEST_CASE(an_editors_state_can_be_set, Quad) {
     BOOST_CHECK_EQUAL(layout.areas()[1].editor().kind, "viewport");
     BOOST_CHECK(!layout.set(9999, "camera", "Top"));
 
-    AreaLayout again(logger());
+    AreaLayout again;
     BOOST_REQUIRE(again.load(layout.save()));
     BOOST_CHECK_EQUAL(std::string(again.areas()[1].editor().state.at("camera").as_string()), "Bottom");
 }
@@ -623,7 +634,7 @@ BOOST_FIXTURE_TEST_CASE(tabs_take_a_strip_off_the_top, Quad) {
  * The metrics set the gap, the reach and the least size.
  **/
 BOOST_AUTO_TEST_CASE(the_metrics_set_the_gap) {
-    AreaLayout layout(logger());
+    AreaLayout layout;
     BOOST_REQUIRE(layout.load(parse(pair())));
     layout.resize(glm::vec4(0.0F, 0.0F, 200.0F, 100.0F));
     layout.metrics({ .gap = 6.0F, .reach = 2.0F, .least = 20.0F });
@@ -646,7 +657,7 @@ BOOST_AUTO_TEST_CASE(the_shipped_workspaces_load) {
     std::map<std::string, std::vector<std::vector<std::string>>> kinds;
     std::map<std::string, AreaLayout> loaded;
     for (const boost::json::value& workspace : boost::json::parse(text.str()).at("workspaces").as_array()) {
-        AreaLayout layout(logger());
+        AreaLayout layout;
         BOOST_REQUIRE(layout.load(workspace.as_object()));
         layout.resize(glm::vec4(0.0F, 0.0F, 1024.0F, 768.0F));
         std::vector<std::vector<std::string>>& areas = kinds[layout.name()];

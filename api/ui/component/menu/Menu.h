@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2023 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -18,6 +18,9 @@
 #include <boost/shared_ptr.hpp>
 #include <entt/entt.hpp>
 
+/**
+ * Menus: a bar of named menus, a menu, and its items.
+ **/
 namespace v3d::ui::component::menu {
 /**
  * A Menu is a container for an ordered set of Items. It does not dictate how the
@@ -64,6 +67,7 @@ class Menu : public Component {
 
     // the item at an index, which must be less than count()
     boost::shared_ptr<Item> & operator[](size_t index);
+    boost::shared_ptr<Item> item(std::size_t index) const;
 
     /**
       * Get the active Item from this menu
@@ -110,6 +114,13 @@ class Menu : public Component {
      * @return whether an input item is capturing rather than the menu navigating
      **/
     bool capturing() const;
+
+    /**
+     * Start capturing a value into an input item, as activate() does when the item is
+     * chosen. A menu bar calls this for an input item chosen from one of its panels, on the
+     * menu it opened, which holds the capture for the whole panel stack.
+     **/
+    void listen(const boost::shared_ptr<Item>& item);
 
     /**
      * Abandon a capture without sending anything, leaving the item's value as it was.

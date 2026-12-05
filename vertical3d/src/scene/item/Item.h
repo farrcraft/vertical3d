@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
@@ -120,7 +120,8 @@ class Item {
 
     /**
      * Whether the item as a whole is selected, which is object mode selection. A mesh's
-     * component selection is the flag each of its vertices, half edges and faces carries.
+     * component selection is held by the scene's Components, keyed by the item, and not by
+     * the mesh's geometry.
      **/
     bool selected() const noexcept;
     void selected(bool selected) noexcept;

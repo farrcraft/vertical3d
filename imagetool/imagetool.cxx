@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/asset/Writer.h>
 #include <api/asset/media/SpriteSheet.h>
@@ -10,15 +10,21 @@
 #include <api/image/Crop.h>
 #include <api/image/Image.h>
 #include <api/image/Pack.h>
+#include <api/image/Packing.h>
+#include <api/image/Sprite.h>
+#include <api/image/Unpacking.h>
+#include <api/image/Reader.h>
+#include <api/image/Writer.h>
+#include <api/type/Failure.h>
 #include <api/log/Logger.h>
 #include <api/version/Version.h>
 #include <imagetool/SheetRequest.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <exception>
 #include <iostream>
 #include <optional>
@@ -38,18 +44,12 @@ constexpr unsigned int LARGEST_SHEET = 4096;
 /** The document a sheet's sprites are written to, beside the sheet's image. **/
 constexpr const char* SPRITES_DOCUMENT = "sprites.json";
 
-/** Whether the file's extension is one the image factory reads. **/
-bool readable(const boost::filesystem::path & file) {
-    std::string extension = file.extension().string();
-    std::ranges::transform(extension, extension.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-    return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp" || extension == ".tga";
-}
-
 /**
  * The image files named: a file as it is, and every image in a directory, in name order so a
- * run packs the same sheet every time. A directory's other files are skipped.
+ * run packs the same sheet every time. A directory's files that no reader in the factory reads
+ * are skipped.
  **/
-std::vector<boost::filesystem::path> imageFiles(const std::vector<std::string> & named) {
+std::vector<boost::filesystem::path> imageFiles(const std::vector<std::string> & named, const v3d::image::Factory & factory) {
     std::vector<boost::filesystem::path> files;
     for (const std::string & name : named) {
         const boost::filesystem::path path(name);
@@ -59,7 +59,7 @@ std::vector<boost::filesystem::path> imageFiles(const std::vector<std::string> &
         }
         std::vector<boost::filesystem::path> found;
         for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator(path)) {
-            if (boost::filesystem::is_regular_file(entry.path()) && readable(entry.path())) {
+            if (boost::filesystem::is_regular_file(entry.path()) && factory.reads(v3d::image::Factory::kind(entry.path().string()))) {
                 found.push_back(entry.path());
             }
         }
@@ -79,18 +79,18 @@ bool plainName(const std::string & name) {
  * sprites document beside it. Each sprite is named for its file, without the extension.
  **/
 int packSheet(const SheetRequest & request, const boost::shared_ptr<v3d::log::Logger> & logger) {
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
     std::vector<v3d::image::Sprite> sprites;
-    for (const boost::filesystem::path & file : imageFiles(request.pack)) {
+    for (const boost::filesystem::path & file : imageFiles(request.pack, factory)) {
         if (!request.silent) {
             std::cout << "Reading: " << file.string() << "\n";
         }
-        const boost::shared_ptr<v3d::image::Image> image = factory.read(file.string());
+        const v3d::image::Decoded image = factory.read(file.string());
         if (!image) {
-            std::cout << "error reading " << file.string() << "!\n";
+            std::cout << "error: " << image.error().reason << "\n";
             return EXIT_FAILURE;
         }
-        sprites.push_back({.name = file.stem().string(), .image = image});
+        sprites.push_back({.name = file.stem().string(), .image = *image});
     }
 
     const v3d::image::Packing packing = v3d::image::pack(sprites, LARGEST_SHEET, logger);
@@ -115,16 +115,20 @@ int packSheet(const SheetRequest & request, const boost::shared_ptr<v3d::log::Lo
     if (!request.silent) {
         std::cout << "Writing: " << image.string() << ", " << packing.sheet->width() << "x" << packing.sheet->height() << "\n";
     }
-    const std::optional<std::string> encoded = factory.encode(packing.sheet, v3d::image::Factory::kind(image.string()));
-    if (!encoded || !v3d::asset::writeFile(image, *encoded)) {
-        std::cout << "error writing file!" << "\n";
+    const v3d::image::Encoded encoded = factory.encode(packing.sheet, v3d::image::Factory::kind(image.string()));
+    if (!encoded) {
+        std::cout << "error: " << encoded.error().reason << "\n";
+        return EXIT_FAILURE;
+    }
+    if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(image, *encoded); !written) {
+        std::cout << "error: " << written.error().reason << "\n";
         return EXIT_FAILURE;
     }
     if (!request.silent) {
         std::cout << "Writing: " << document.string() << "\n";
     }
-    if (!v3d::asset::writeDocument(document, sheets.document())) {
-        std::cout << "error writing " << document.string() << "!\n";
+    if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeDocument(document, sheets.document()); !written) {
+        std::cout << "error: " << written.error().reason << "\n";
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
@@ -144,11 +148,12 @@ int unpackSheet(const boost::filesystem::path & document, const v3d::asset::medi
     if (!silent) {
         std::cout << "Reading: " << imageFile.string() << "\n";
     }
-    const boost::shared_ptr<v3d::image::Image> image = factory->read(imageFile.string());
-    if (!image) {
-        std::cout << "error reading " << imageFile.string() << "!\n";
+    const v3d::image::Decoded read = factory->read(imageFile.string());
+    if (!read) {
+        std::cout << "error: " << read.error().reason << "\n";
         return EXIT_FAILURE;
     }
+    const boost::shared_ptr<v3d::image::Image>& image = *read;
     // a sheet's regions are in the pixels of the size it states, so an image of another size
     // cannot be cut by them
     if (static_cast<int>(image->width()) != sheet.width() || static_cast<int>(image->height()) != sheet.height()) {
@@ -176,9 +181,13 @@ int unpackSheet(const boost::filesystem::path & document, const v3d::asset::medi
         if (!silent) {
             std::cout << "Writing: " << file.string() << "\n";
         }
-        const std::optional<std::string> encoded = factory->encode(sprite.image, "png");
-        if (!encoded || !v3d::asset::writeFile(file, *encoded)) {
-            std::cout << "error writing " << file.string() << "!\n";
+        const v3d::image::Encoded encoded = factory->encode(sprite.image, "png");
+        if (!encoded) {
+            std::cout << "error: " << encoded.error().reason << "\n";
+            return EXIT_FAILURE;
+        }
+        if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(file, *encoded); !written) {
+            std::cout << "error: " << written.error().reason << "\n";
             return EXIT_FAILURE;
         }
     }
@@ -204,7 +213,7 @@ int unpackSheets(const SheetRequest & request, const boost::shared_ptr<v3d::log:
         std::cout << "error: " << document.string() << " has no sheet named " << request.sheet << "\n";
         return EXIT_FAILURE;
     }
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
     for (const std::string & name : sheets.names()) {
         if (!request.sheet.empty() && name != request.sheet) {
             continue;
@@ -317,8 +326,9 @@ void describeOptions(boost::program_options::options_description* opts_desc) {
 }
 
 /**
- * Read the image a --file names, and print its size and depth when info is set. A file that
- * cannot be read ends the process.
+ * Read the image a --file names, and print its size and depth when info is set.
+ *
+ * @return the image, or null when the file cannot be read, which is reported here
  **/
 boost::shared_ptr<v3d::image::Image> readImage(v3d::image::Factory* factory, const std::string& infile, bool info,
     bool silent) {
@@ -326,11 +336,12 @@ boost::shared_ptr<v3d::image::Image> readImage(v3d::image::Factory* factory, con
     if (!silent) {
         std::cout << "Reading: " << infile << "\n";
     }
-    boost::shared_ptr<v3d::image::Image> image = factory->read(infile);
-    if (!image) {
-        std::cout << "error reading file!" << "\n";
-        exit(EXIT_FAILURE);
+    const v3d::image::Decoded read = factory->read(infile);
+    if (!read) {
+        std::cout << "error: " << read.error().reason << "\n";
+        return nullptr;
     }
+    const boost::shared_ptr<v3d::image::Image>& image = *read;
 
     if (info) {
         std::cout << "Source image width: " << image->width() << "\n";
@@ -342,7 +353,7 @@ boost::shared_ptr<v3d::image::Image> readImage(v3d::image::Factory* factory, con
 
 /**
  * Cut a rectangle out of the image when cut is not null, then write the image to outfile when
- * one is named. A file that cannot be written ends the process.
+ * one is named.
  *
  * @param cut x, y, width and height, or null for no crop
  * @return the exit status
@@ -364,10 +375,14 @@ int writeImage(v3d::image::Factory* factory, boost::shared_ptr<v3d::image::Image
         if (!silent) {
             std::cout << "Writing: " << outfile << "\n";
         }
-        const std::optional<std::string> encoded = factory->encode(image, v3d::image::Factory::kind(outfile));
-        if (!encoded || !v3d::asset::writeFile(outfile, *encoded)) {
-            std::cout << "error writing file!" << "\n";
-            exit(EXIT_FAILURE);
+        const v3d::image::Encoded encoded = factory->encode(image, v3d::image::Factory::kind(outfile));
+        if (!encoded) {
+            std::cout << "error: " << encoded.error().reason << "\n";
+            return EXIT_FAILURE;
+        }
+        if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(outfile, *encoded); !written) {
+            std::cout << "error: " << written.error().reason << "\n";
+            return EXIT_FAILURE;
         }
     }
 
@@ -387,11 +402,11 @@ int run(int argc, char *argv[]) {
     // process options
     if (var_map.count("help") != 0) {
         std::cout << opts_desc << "\n";
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
     if (var_map.count("version") != 0) {
         std::cout << "imagetool " << v3d::version::text() << "\n";
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
 
     bool info = false;
@@ -430,13 +445,14 @@ int run(int argc, char *argv[]) {
 
     if (infile.empty()) {
         std::cout << opts_desc << "\n";
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
 
-    auto logger = boost::make_shared<v3d::log::Logger>();
-
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
     const boost::shared_ptr<v3d::image::Image> image = readImage(&factory, infile, info, silent);
+    if (!image) {
+        return EXIT_FAILURE;
+    }
 
     // the crop happens after info, so that info describes the file that was read whatever
     // else the run does to it

@@ -1,13 +1,15 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #pragma once
 
+#include <api/type/Failure.h>
+
 #include <cstddef>
 #include <cstdint>
-#include <string>
+#include <expected>
 #include <vector>
 
 #include "Curve.h"
@@ -19,10 +21,10 @@ namespace v3d::curve {
 /**
  * Any number of curves, each of its own type, as one piece of geometry.
  *
- * Every curve held is one that problem() finds nothing wrong with, and a Bezier curve's
- * Automatic and Vector handles are settled as it is stored. Each curve's evaluated points are
- * worked out when first asked for, and kept until that curve or the resolution changes. Asking
- * for them changes what is kept, so two threads must not read one Curves at once.
+ * Every curve held is one that validate() accepts, and a Bezier curve's Automatic and Vector
+ * handles are settled as it is stored. Each curve's evaluated points are worked out when first
+ * asked for, and kept until that curve or the resolution changes. Asking for them changes what is
+ * kept, so two threads must not read one Curves at once.
  *
  * It counts its changes. Adding, replacing or removing a curve, and setting the resolution, each
  * add one to changes(), which only goes up.
@@ -45,18 +47,18 @@ class Curves final {
     /**
      * Add a curve after the others.
      *
-     * @return why the curve was refused, or empty when it was added
+     * @return nothing, or why the curve was refused
      **/
-    std::string add(Curve curve);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> add(Curve curve);
 
     /**
      * Replace the curve at an index.
      *
      * @param index below size()
      * @param curve the curve to store in its place
-     * @return why the curve was refused, or empty when it replaced the one there
+     * @return nothing, or why the curve was refused and the one there kept
      **/
-    std::string set(std::size_t index, Curve curve);
+    [[nodiscard]] std::expected<void, v3d::type::Failure> set(std::size_t index, Curve curve);
 
     /**
      * Remove the curve at an index. The curves after it move down one.
@@ -86,7 +88,7 @@ class Curves final {
     /**
      * Check a curve, and settle a Bezier curve's handles, before it is stored.
      **/
-    static std::string prepare(Curve* curve);
+    static std::expected<void, v3d::type::Failure> prepare(Curve* curve);
 
     std::vector<Curve> curves_;
     mutable std::vector<std::vector<glm::vec3>> evaluated_;

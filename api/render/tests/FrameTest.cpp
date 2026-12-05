@@ -1,7 +1,7 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/frame/Frame.h>
@@ -165,6 +165,20 @@ BOOST_AUTO_TEST_CASE(reset_empties_the_queues_and_keeps_the_passes) {
     BOOST_CHECK_EQUAL(frame.passes().size(), 1);
     BOOST_CHECK_EQUAL(pass->items().size(), 0);
     BOOST_CHECK_EQUAL(pass->clearColour().g, 1.0F);
+}
+
+/**
+ * The scene set a pass names is per frame, since it was allocated for one frame in flight, so a
+ * reset drops it along with the items.
+ **/
+BOOST_AUTO_TEST_CASE(reset_drops_the_scene_set) {
+    v3d::render::realtime::frame::Pass pass("lit");
+    int placeholder = 0;
+    pass.scene(reinterpret_cast<VkDescriptorSet>(&placeholder));
+
+    pass.reset();
+
+    BOOST_CHECK(pass.scene() == VK_NULL_HANDLE);
 }
 
 /**

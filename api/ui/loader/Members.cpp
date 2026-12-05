@@ -1,18 +1,21 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include "Members.h"
 
 #include <api/asset/Json.h>
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
 
 #include <cmath>
+#include <expected>
 #include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <boost/json/array.hpp>
 #include <boost/json/object.hpp>
@@ -83,31 +86,34 @@ const boost::json::array* optionalArray(const v3d::log::Logger& logger, const bo
     return value;
 }
 
-std::optional<std::string> requiredString(const v3d::log::Logger& logger, const boost::json::object& entry,
-    std::string_view key, std::string_view what) {
+std::expected<std::string, v3d::type::Failure> requiredString(const boost::json::object& entry, std::string_view key,
+    std::string_view what) {
     std::optional<std::string> value = v3d::asset::readString(entry, key);
     if (!value) {
-        logger.get()->error("{} needs a string [{}]", what, key);
+        return v3d::type::fail(std::string(what) + " needs a string \"" + std::string(key) + "\"");
     }
-    return value;
+    return std::move(*value);
 }
 
-const boost::json::array* requiredArray(const v3d::log::Logger& logger, const boost::json::object& entry,
+std::expected<const boost::json::array*, v3d::type::Failure> requiredArray(const boost::json::object& entry,
     std::string_view key, std::string_view what) {
     const boost::json::array* value = v3d::asset::readArray(entry, key);
     if (value == nullptr) {
-        logger.get()->error("{} needs an array [{}]", what, key);
+        return v3d::type::fail(std::string(what) + " needs an array \"" + std::string(key) + "\"");
     }
     return value;
 }
 
-const boost::json::object* requiredObject(const v3d::log::Logger& logger, const boost::json::value& entry,
+std::expected<const boost::json::object*, v3d::type::Failure> requiredObject(const boost::json::value& entry,
     std::string_view what) {
     if (!entry.is_object()) {
-        logger.get()->error("{} has an entry that is not an object", what);
-        return nullptr;
+        return v3d::type::fail(std::string(what) + " has an entry that is not an object");
     }
     return &entry.as_object();
+}
+
+std::unexpected<v3d::type::Failure> within(std::string_view part, const v3d::type::Failure& failure) {
+    return std::unexpected(v3d::type::Failure{ .reason = std::string(part) + ": " + failure.reason, .place = failure.place });
 }
 
 void unknownWord(const v3d::log::Logger& logger, std::string_view key, std::string_view word) {

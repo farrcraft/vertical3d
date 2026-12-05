@@ -7,6 +7,8 @@ packages, as described in [UsingTheApi.md](../api/UsingTheApi.md#2-the-vcpkg-man
 
 - [Packages from vcpkg](#packages-from-vcpkg)
 - [The Vulkan SDK](#the-vulkan-sdk)
+- [ROCm](#rocm)
+- [The CUDA toolkit](#the-cuda-toolkit)
 - [TypeScript tooling from npm](#typescript-tooling-from-npm)
 - [Setting up vcpkg](#setting-up-vcpkg)
 - [Third-party notices](#third-party-notices)
@@ -29,6 +31,12 @@ OpenUSD is in the manifest's `usd` feature, also a default one, for the same rea
 `v3dlib_interchange_usd` uses it, and it is the largest package in the tree. Its first install
 builds TBB and OpenUSD from source, which takes a long time.
 
+What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
+Imath, OpenColorIO, OpenSubdiv, MaterialX, OIDN and OpenVDB. No api library
+uses it, so a consumer of the api leaves it out, and `cmake/v3dDependencies.cmake` looks for it
+only when moya is built. A build of the api libraries with moya, as the Linux clang job is,
+names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
+
 | Port | Notes |
 |---|---|
 | boost-filesystem, boost-foreach, boost-headers, boost-json, boost-lexical-cast, boost-optional, boost-program-options, boost-smart-ptr, boost-system, boost-test, boost-unordered | One port per boost library the tree uses. The manifest does not use the `boost` metapackage. See [Adding a boost library](#adding-a-boost-library) |
@@ -37,17 +45,28 @@ builds TBB and OpenUSD from source, which takes a long time.
 | freetype | |
 | glm | |
 | harfbuzz | `v3dlib_font` shapes text through it, over the faces FreeType holds open. **It must have its `freetype` feature**, which builds the integration with FreeType. It is the `harfbuzz::harfbuzz` target of the `harfbuzz` config package, linked PRIVATE because no public header includes it |
+| hiprt | AMD's HIP RT, in the `hip` feature, which `V3D_MOYA_HIP` asks for. moya's HIP device traverses scenes through it. It comes from the tree's [overlay port](#the-hip-rt-overlay-port), which builds the host library alone. It is the `hiprt::hiprt` target of the `hiprt` config package, linked PRIVATE by the HIP library |
+| imath | Imath, in the `moya` feature. OpenEXR's `half` type and its vectors come from it, and OpenEXR and OpenColorIO both depend on it. It is the `Imath::Imath` target |
 | icu | `v3dlib_font` finds grapheme clusters, words and line breaks through it. It comes from the tree's [overlay port](#the-icu-overlay-port), not vcpkg's own. It is the `ICU::uc` and `ICU::data` targets of `find_package(ICU COMPONENTS uc data)`, linked PRIVATE because no public header includes it |
 | libjpeg-turbo | |
 | libpng | |
+| materialx | MaterialX, in the `moya` feature, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
 | nanosvg | `v3dlib_image` rasterises SVG through it, as the `NanoSVG::nanosvg` and `NanoSVG::nanosvgrast` targets of the `NanoSVG` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
+| oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it static. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
+| opencolorio | OpenColorIO, in the `moya` feature. moya converts between colour spaces through it. It is the `OpenColorIO::OpenColorIO` target. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
+| opensubdiv | OpenSubdiv, in the `moya` feature, with none of its features, so it has no OpenGL or GPU backend. moya evaluates subdivision surfaces through it. vcpkg builds it static on Windows, and it is linked as the `OpenSubdiv::osdCPU_static` target on every platform, PRIVATE because only the subdivision surface's source includes it. Its scheme headers use `M_PI`, so that source is compiled with `_USE_MATH_DEFINES` on MSVC. The Flatpak builds it as a module |
+| openexr | OpenEXR, in the `moya` feature. moya writes its pictures through it. It is the `OpenEXR::OpenEXR` target. It brings libdeflate and OpenJPH, which the Flatpak builds as modules, and zstd, which it takes from the runtime |
+| openvdb | OpenVDB 12, in the `moya` feature, with NanoVDB. moya reads grids through OpenVDB and converts them to NanoVDB, whose headers kernel code reads them through. It comes from the tree's [overlay port](#the-openvdb-overlay-port), which builds NanoVDB without CUDA. It is the `OpenVDB::openvdb` and `OpenVDB::nanovdb` targets of `find_package(OpenVDB COMPONENTS openvdb nanovdb)`. OpenVDB installs a find module and no package configuration, so the search is in module mode. vcpkg's wrapper puts that module on the module path, and any other install, such as the Flatpak's, is found through the module it installs under `lib/cmake/OpenVDB`. A source that includes NanoVDB's headers is compiled with `/Zc:__cplusplus` on MSVC, since NanoVDB chooses its type traits by `__cplusplus`, and switches off C4702 around them, which MSVC reports from them once inlined. It brings Blosc and boost's iostreams, which the Flatpak builds as modules |
+| optix | NVIDIA's OptiX headers, in the `cuda` feature, which `V3D_MOYA_CUDA` asks for. moya's CUDA back end compiles its programs and its library against them. It comes from the tree's [overlay port](#the-optix-overlay-port), which builds nothing. It is the `optix::headers` target of the `optix` config package, which also gives their directory as `optix_INCLUDE_DIR` |
 | quickjs-ng | `v3dlib_script` runs scripts on it, as the `qjs` target of the `qjs` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
 | sdl3 | The window, input, events and platform paths. There is no SDL2 in the tree. **It must have its `vulkan` feature.** Without it SDL is built without Vulkan support, and `SDL_Vulkan_LoadLibrary` fails at startup with "No dynamic Vulkan support in current SDL video driver (windows)" |
 | sdl3-mixer | `v3dlib_audio` plays sound through it. It needs SDL 3.4.0 or newer |
 | spdlog | |
 | sqlite3 | `v3dlib_database` reaches it, as the `unofficial::sqlite3::sqlite3` target of the `unofficial-sqlite3` config package. It is linked PRIVATE because no public header includes it. Its JSON functions are built in |
+| tbb | oneTBB, in the `moya` feature. moya's CPU device schedules its work on it, through the `TBB::tbb` target, linked PRIVATE by `v3dlib_moya` because only the device's source includes it. OpenUSD needs it too, and the Flatpak builds it as a module for both |
 | thorvg | `v3dlib_font` reads the SVG glyphs of colour fonts through it. It comes from the tree's [overlay port](#the-thorvg-overlay-port), not vcpkg's own. The port installs pkg-config files and no CMake config, so `v3d_find_packages` finds its header and library by name and makes the `thorvg::thorvg` target, linked PRIVATE because no public header includes it. vcpkg builds it as a DLL |
 | usd | OpenUSD, without its imaging. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom` and `usdLux` targets, linked PRIVATE because no public header includes it |
+| vcpkg-tool-ispc | The ISPC compiler, a host tool OIDN's port compiles its CPU device with. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), and nothing ships it |
 | vulkan | |
 | vulkan-loader | Linux only. On Windows the loader comes with the GPU driver. **It must have its `wayland`, `xcb` and `xlib` features.** Without them the loader has no surface for a window, and no app can present |
 | vulkan-memory-allocator | Used by `memory::Allocator`, which suballocates unless an app asks for one allocation per resource. It is a single header. Its implementation is compiled once, in `api/render/realtime/vulkan/memory/VmaImpl.cxx`, and it is linked PRIVATE because no public header includes it |
@@ -112,9 +131,126 @@ Clang cannot build the editor's USD reader. MSVC and GCC accept it.
   patch to its `PATCHES` again, and remake it if the header has changed. Drop the port once
   OpenUSD's release holds the fix.
 
-Background: [ADR-0021](../adr/engine/0021-audio-use-sdl3-mixer.md),
+### The OpenVDB overlay port
+
+vcpkg's port builds NanoVDB only behind a feature that depends on CUDA, though NanoVDB's headers
+need none. moya reads grids through NanoVDB's headers on every device, and builds no CUDA.
+
+- The port in [ports/openvdb/](../../ports/openvdb/) is vcpkg's own, from the baseline commit,
+  with its features removed. It always builds NanoVDB, with CUDA off and its conversion from
+  OpenVDB on, and builds none of OpenVDB's or NanoVDB's tools.
+- **A static OpenVDB must name Blosc and zlib as its own dependencies.** The `FindOpenVDB.cmake`
+  that vcpkg's port installs names them only for a shared library. The Linux triplet builds it
+  static, and every program that links it then fails on blosc's symbols. The portfile edits that
+  module so that a static `OpenVDB::openvdb` links `blosc_static` and `ZLIB::ZLIB`.
+- When the baseline moves OpenVDB to a new version, copy the new port's patch and its other files
+  over `ports/openvdb/`, and set the new version and hash in the portfile. Keep the edit for a
+  static library. Change the Flatpak's
+  module to the same archive. Drop the port once vcpkg's builds NanoVDB without CUDA.
+
+### The HIP RT overlay port
+
+vcpkg's registry holds no port for HIP RT. [ports/hiprt/](../../ports/hiprt/) builds it from the
+commit of its release tag.
+
+- **The port builds the host library alone.** It reaches the GPU through Orochi, which loads HIP's
+  runtime while running, so it needs no ROCm to build. It is built to load its kernels from
+  code objects beside it, never to compile them while running.
+- **moya's HIP build compiles HIP RT's device code**, from the sources the port installs, with the
+  ROCm that compiles moya's kernels. HIP RT's bitcode links only with code from the same
+  compiler, so one ROCm for both is a property of the build. It compiles three things, as HIP
+  RT's own scripts do, with fast math as they have it:
+  - HIP RT's device code, as bitcode for each target, which moya's kernels link with.
+  - The kernels that build HIP RT's hierarchies, as one code object for every target.
+  - Orochi's sort, which those builders use, as one code object for every target.
+- **The builders and the sort are loaded by name, from beside HIP RT's library**, and
+  `v3d_moya_hip_libraries` copies all three beside an executable. The builders' file name holds a
+  HIP version, which a port built without ROCm gives as `HIP_SDK_NOT_FOUND`. moya's build reads
+  the name from the installed `hiprt.h`.
+- **The port patches HIP RT's inverse of a moving frame.** HIP RT 3.2 moves a ray into a moving
+  instance's space with the world's z where the instance's own is meant, wherever a frame's
+  shear has a last column. The patch uses the instance's own z.
+- **The package is in the manifest's `hip` feature**, which the top-level CMakeLists.txt asks
+  for when `V3D_MOYA_HIP` is on. A build that borrows another's install with
+  `VCPKG_MANIFEST_INSTALL` off installs the port into a root of its own and names it with
+  `-Dhiprt_DIR=<root>/x64-windows/share/hiprt`.
+- To update it, change the port's `version`, the commit and the archive's hash. Compare HIP RT's
+  `scripts/bitcodes/compile.py` with the commands in `moya/libmoya/device/hip/CMakeLists.txt`,
+  which repeat it.
+
+Background: [ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md)
+
+### The OIDN and ISPC overlay ports
+
+vcpkg's registry holds no port for OIDN or for ISPC, the compiler OIDN's CPU device is written
+for.
+
+- [ports/vcpkg-tool-ispc/](../../ports/vcpkg-tool-ispc/) installs ISPC's own release for Windows
+  or Linux on x64, as vcpkg's other tool ports install a tool's release. ISPC builds with its own
+  LLVM, which no port provides. The port keeps the release's `bin`, `include` and `lib` folders
+  under `tools/vcpkg-tool-ispc`, since the compiler finds its standard headers and, on Linux, its
+  libraries beside its own folder.
+- [ports/oidn/](../../ports/oidn/) builds OIDN from its release's source archive, which holds the
+  trained weights that GitHub's archive of a tag leaves out. It builds the CPU device alone and
+  the RT filter's weights, against the tree's oneTBB, with ISPC from the tool port.
+- **OIDN is built static.** A shared OIDN loads its CPU device from a module beside its own
+  library while running, a file an executable's imports do not name, so vcpkg would not copy it
+  beside moya. A static OIDN links the device in.
+- **The port's `hip` feature adds OIDN's HIP device**, which the manifest's `hip` feature asks
+  for when `V3D_MOYA_HIP` is on. The device is a module that OIDN's core loads from beside
+  itself, so with the feature on the core is a shared library, while the CPU device stays linked
+  in. `v3d_moya_hip_libraries` copies the module beside an executable.
+- **The port compiles the HIP device with the ROCm the build names.** The top-level
+  CMakeLists.txt sets the environment variable `V3D_HIP_PATH` from the cache's `V3D_HIP_PATH`,
+  or from `HIP_PATH`, and adds it to `VCPKG_KEEP_ENV_VARS`. vcpkg passes it to the port without
+  tracking it, so a change of ROCm does not rebuild OIDN.
+- **The port patches OIDN's HIP device to be optimised in every configuration.** Its debug build
+  compiles the device's kernels without optimisation, and they then fail on the GPU.
+- **The device reaches the HIP runtime moya's HIP library loaded**, by the runtime's file name,
+  which holds HIP's major version. The port installs `OpenImageDenoiseHip.cmake` beside OIDN's
+  config, which gives the major version it was built against. moya's configure stops when the
+  ROCm at `V3D_HIP_PATH` holds another. Remove `oidn` and install it again after such a change
+  of ROCm.
+- **The port's `cuda` feature adds OIDN's CUDA device**, which the manifest's `cuda` feature
+  asks for when `V3D_MOYA_CUDA` is on. It is a module beside OIDN's core, as the HIP device is,
+  and `v3d_moya_cuda_libraries` copies it beside an executable. nvcc from the toolkit at
+  `V3D_CUDA_PATH` compiles it, passed to the port untracked as `V3D_HIP_PATH` is. The device
+  reaches CUDA through the driver, so it needs no check of the toolkit's version. The port installs
+  `OpenImageDenoiseCuda.cmake` beside OIDN's config, which names the module, and moya's configure
+  stops when it is missing.
+- **A build that borrows another's install** installs `oidn[hip]` or `oidn[cuda]` into a root
+  of its own, as it does HIP RT. The install's environment sets `V3D_HIP_PATH` or
+  `V3D_CUDA_PATH`, and names it in `VCPKG_KEEP_ENV_VARS`. The build names the root with
+  `-DOpenImageDenoise_DIR=<root>/x64-windows/share/OpenImageDenoise`.
+- To update either, change the port's `version` and the hashes of its archives. vcpkg prints the
+  hash it found when one does not match. Change the Flatpak's two modules to the same archives.
+
+Background: [ADR-0273](../adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md),
+[ADR-0021](../adr/engine/0021-audio-use-sdl3-mixer.md),
 [ADR-0091](../adr/engine/0091-platform-sdl3-replaces-sdl2.md),
 [ADR-0053](../adr/rendering/0053-memory-optional-vma-suballocation.md)
+
+### The OptiX overlay port
+
+vcpkg's registry holds no port for OptiX. [ports/optix/](../../ports/optix/) installs its headers
+from NVIDIA's `NVIDIA/optix-dev` repository, at the commit of a release tag.
+
+- **The port installs headers alone.** OptiX itself is in NVIDIA's driver, which a program loads
+  while running, so nothing is built or linked.
+- **The headers are never committed to the tree.** NVIDIA's licence allows them to be
+  distributed in binary form only, and forbids use that would put them under an open-source
+  licence such as this repository's. Whoever distributes a built CUDA library must bind its
+  recipients to terms consistent with NVIDIA's.
+- **The headers are installed under `include/optix`**, so that only a target that links
+  `optix::headers`, or a compile given `optix_INCLUDE_DIR`, sees them.
+- **The package is in the manifest's `cuda` feature**, which the top-level CMakeLists.txt asks
+  for when `V3D_MOYA_CUDA` is on. A build that borrows another's install with
+  `VCPKG_MANIFEST_INSTALL` off installs the port into a root of its own and names it with
+  `-Doptix_DIR=<root>/x64-windows/share/optix`.
+- To update it, change the port's `version`, the commit and the archive's hash. A new OptiX may
+  need a newer driver than the last, which its release notes name.
+
+Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
 
 ## The Vulkan SDK
 
@@ -135,6 +271,70 @@ A project in another repository needs the SDK only if the api libraries it selec
 
 The SDK also provides the Khronos validation layer, which the renderer turns on when it is
 installed. [Testing.md](Testing.md#verifying-a-rendering-change) explains how to use it.
+
+## ROCm
+
+ROCm compiles moya's HIP kernels, and its HIP runtime runs them. It is needed only with
+`V3D_MOYA_HIP` on, and is installed separately, not through vcpkg.
+
+**The ROCm is 10.2, from AMD's Python wheels.** The HIP SDK's installer ships an older clang,
+which MSVC's standard library refuses. Install it into a virtual environment, with no admin
+rights:
+
+```
+python -m venv rocm
+rocm\Scripts\pip install --index-url https://stable.repo.amd.com/rocm/whl-next/ "rocm[devel]==10.2.0"
+rocm\Scripts\rocm-sdk path --root
+```
+
+The last command names the ROCm, the directory `rocm\Lib\site-packages\_rocm_sdk_devel`. The
+devel wheel holds its files packed, and that command unpacks them the first time it runs, so the
+directory is empty of the compiler until it has. It may then be copied out of the environment and
+used without Python. Its clang is under `lib\llvm\bin`, and its HIP runtime,
+`amdhip64_7.dll`, under `bin`. Configure with `-DV3D_HIP_PATH=<that directory>`, or set
+`HIP_PATH` to it. The HIP SDK's installer sets `HIP_PATH` to its own directory, which the
+configure refuses.
+
+On Linux the same wheels install with `pip`, and `rocm-sdk path --root` names and unpacks the
+ROCm in the same way.
+[hip.yml](../../.github/workflows/hip.yml) installs them on each run, at the version its
+`ROCM_VERSION` names, which is moved with the version above.
+
+## The CUDA toolkit
+
+The CUDA toolkit's nvcc compiles moya's OptiX programs. It is needed only with `V3D_MOYA_CUDA`
+on, and is installed separately, not through vcpkg. Nothing of it ships with moya: the CUDA
+library reaches the GPU through NVIDIA's driver.
+
+**The toolkit is CUDA 13.5.0, from NVIDIA's redistributable archives.** They unpack with no
+admin rights and no driver, and nvcc runs on a machine with no NVIDIA GPU. The release's manifest,
+[redistrib_13.5.0.json](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.5.0.json),
+names an archive and its sha256 for each component and platform. The build needs five
+components: `cuda_nvcc`, `cuda_cudart`, `cuda_crt`, `libnvvm` and `cccl`.
+
+1. For each component, download the archive the manifest gives for `windows-x86_64` or
+   `linux-x86_64`, and check its sha256.
+2. Unpack every archive into one directory, without the archive's own top folder:
+   `tar -xf <archive> -C <directory> --strip-components=1`. On Windows, run the system's
+   `tar.exe`, since Git's reads a drive letter as a remote host.
+3. On Linux, link `lib64` to `lib` in the directory: `ln -s lib <directory>/lib64`. nvcc links
+   from `lib64`, which NVIDIA's installer makes and the archives lack.
+4. Configure with `-DV3D_CUDA_PATH=<directory>`, or set `CUDA_PATH` to it. The directory holds
+   `bin/nvcc`.
+
+NVIDIA's installer sets `CUDA_PATH` to its own toolkit, which serves as well when its nvcc accepts
+the build's compiler. NVIDIA's Python wheels do not serve on Linux. They hold no
+`lib/stubs/libcuda.so`, which OIDN's CUDA device links against, and no unversioned
+`libcudart.so`.
+
+On Linux, nvcc takes Clang as its host compiler.
+[cuda.yml](../../.github/workflows/cuda.yml) installs the toolkit this way on each run, as
+build.sh's `cuda` stage does. They name the same release and components in `CUDA_RELEASE` and
+`CUDA_COMPONENTS`, which are moved with the release above.
+
+**nvcc accepts only the host compilers its release names.** On Windows that is MSVC, and an
+update of Visual Studio can bring an MSVC that nvcc does not yet accept. The configure compiles a
+probe with nvcc, and stops with nvcc's reason when it fails.
 
 ## FMOD Studio
 
@@ -163,11 +363,13 @@ CI has no SDK, so that case never runs there.
 
 The tree's TypeScript runs on Node 24 or later, which erases the types and checks none of them.
 That covers the review gates in `scripts/`, the fixture and asset generators, and the editor's
-scripts. The type checker comes from npm through [package.json](../../package.json):
+scripts. The type checker, the linter and the formatter come from npm through
+[package.json](../../package.json):
 
 ```
 npm ci              # install exactly what package-lock.json names
 npm run typecheck   # check every TypeScript file in the tree
+npm run lint        # lint it, and npm run format to lay it out (Linting.md)
 npm test            # the review gates' own tests
 ```
 
@@ -194,7 +396,9 @@ on QuickJS. Both extend [tsconfig.base.json](../../tsconfig.base.json), which ho
 options and allows only syntax that can be erased.
 
 To update a tool, run `npm install --save-dev <package>@<version>` with a version released at
-least two weeks earlier. Then run `npm run typecheck` and commit `package.json` with the lockfile.
+least two weeks earlier. Then run `npm run typecheck` and `npm run lint` and commit `package.json`
+with the lockfile. `oxlint-tsgolint` is built for one TypeScript version, so it moves with
+`typescript`. An update to oxfmt is followed by `npm run format`, in the same commit.
 
 Background: [ADR-0158](../adr/project/0158-tooling-typescript-is-type-checked-through-a-package-json.md)
 
@@ -232,13 +436,18 @@ A release shows a licence for everything it ships, in one notices file.
 
 1. the project's [LICENSE](../../LICENSE);
 2. each font family's licence from `data/fonts/`;
-3. the copyright file of each vcpkg package that ships code.
+3. the notice of each third-party data table the tree carries in its source, from the file
+   `DATA` in `notices.ts` names for it;
+4. the copyright file of each vcpkg package that ships code.
 
 Without `--out` the script is a check, and CI runs it on the Debug build's install. It fails
 when:
 
 - **a package installs code and has no copyright file.** A package that installs files only
   under `share/` ships no code: vcpkg's build helpers and meta-packages are such packages.
+- **a data table's notice is missing.** Each entry in `DATA` names a notice file, which has to
+  be in the tree. The CIE's tables in `moya/libmoya/kernel/spectrum/` are the only entry.
+  [Spectra.md](../offline/Spectra.md#the-cies-tables) says why they are kept apart.
 - **a font has no licence.** A font's licence is the `<Family>-OFL.txt` file beside it whose
   family its name starts with. `Inter-OFL.txt` covers `Inter-Regular.ttf`. When two families
   match, the longer one wins.

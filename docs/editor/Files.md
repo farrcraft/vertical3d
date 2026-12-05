@@ -53,7 +53,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 
 | Table | Column | Holds |
 |---|---|---|
-| `meta` | `key`, `value` | `next_id`: the document id the next new item is given. `rate`, `start`, `end` and `frame`: the timeline, each of which keeps its default when it is missing. `auto_key`: 1 when an edit sets a key, and off when it is 0 or missing. `length_unit`: the unit of length, by its symbol (`mm`, `cm`, `m`, `km`, `in` or `ft`), which is metres when it is missing |
+| `meta` | `key`, `value` | `next_id`: the document id the next new item is given. `rate`, `start`, `end` and `frame`: the timeline, each of which keeps its default when it is missing. `auto_key`: 1 when an edit sets a key, and off when it is 0 or missing. `length_unit`: the unit of length, by its symbol (`mm`, `cm`, `m`, `km`, `in` or `ft`), which is metres when it is missing. `render_width`, `render_height` and `render_samples`: the render settings, each of which keeps its default when it is missing. `render_device`: the device that renders, `cpu` or `gpu`, which is the CPU when it is missing. A document that names another device is refused. A key the build does not read, such as the `render_hider` an older build wrote, is passed over |
 | `items` | `id` | The item's document id, the primary key |
 | | `position` | The item's place in the scene's order, from 0 |
 | | `kind` | `mesh`, `camera`, `light`, `group` or `curve` |
@@ -90,9 +90,10 @@ program wrote is refused. Its `user_version` is the version of the tables,
 name, its version, its payload and its blobs. `MeshCodec`, `CameraCodec`, `LightCodec`,
 `GroupCodec` and `CurveCodec` are the five. `codecOf(kind)` finds one by kind, and
 `codecNamed(name)` by the name a row carries. `store::Scene` writes and reads what every item
-shares, and hands the rest to the codec. A new kind of item is a new codec, returned from
-`codecOf()` and listed in `codecs()`. `codecOf()` switches on every kind, so a kind with no codec
-does not compile.
+shares, and hands the rest to the codec. A codec's `read()` returns the item, or a
+`type::Failure` that says why the row is not one. A new kind of item is a new codec, returned
+from `codecOf()`. `codecOf()` switches on every kind, so a kind with no codec does not compile.
+`codecs()`, the list of every codec, is built from it.
 
 **Each mesh or curve item stores its own geometry.** Two items that share a `BRep` or a
 `curve::Curves` are written with a copy each, and read back as two.
@@ -112,8 +113,10 @@ an open renumber nothing. `BRep::INVALID_ID` is stored as it is.
 - **A vertex's edge.** Nothing in the editor sets it.
 
 **Reading.** `store::Scene::read` replaces the whole scene, in the saved order, with the saved
-document ids and parents, and nothing comes back selected. It refuses the document, and leaves
-the scene untouched, if:
+document ids and parents, and nothing comes back selected. It returns a `type::Failure`, and
+leaves the scene untouched, if any of the following is true. The reason names the document, then
+the item or curve at fault, then what is wrong with it. A null scene is a caller's bug and throws
+`std::invalid_argument`.
 
 - the file is not a database, or its `application_id` is not the editor's
 - its schema version, or any item's type version, is newer than this build's, or is one no
@@ -124,7 +127,7 @@ the scene untouched, if:
 - a mesh does not have exactly its three blobs, a blob's `count` does not fill it exactly, a
   number in it is not finite, or the mesh fails `BRep::validate()`
 - a curve item's blobs do not hold as many points, handles, weights and knots as its curves say,
-  a type or handle type is not one there is, or a curve fails `curve::problem()`
+  a type or handle type is not one there is, or `curve::validate()` refuses a curve
 - a blob belongs to an item whose kind writes none
 - `next_id` is missing or is not above every id the document holds
 - an item's parent is not an item the document holds, or an item is its own ancestor
@@ -137,7 +140,8 @@ the scene untouched, if:
 - the unit of length is a symbol this build does not have
 
 **Writing.** `store::Scene::write` writes in one transaction. A write that fails at any point leaves
-the document as the last save left it, and a document the write was making is removed. A
+the document as the last save left it, and a document the write was making is removed. It returns
+a `type::Failure` that names the document and gives the database's reason. A
 database that is not a scene document, or that this build could not read, is refused rather than
 overwritten.
 
@@ -201,6 +205,12 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 - **Save** (Ctrl+S, or File > Save) writes to the current project without asking.
 - **Save As** (File > Save As) shows the chooser in save mode. The name typed is a new project
   directory, which must not exist yet. A successful write makes it the current project.
+- **A save that fails is refused**, Save, Save As and the Save answer alike. `Project` and
+  `Document` return the store's `type::Failure`. The notice gives its reason, which names the
+  file or directory that could not be written, and a script that saved stops there. The project
+  stays dirty.
+- **An open that fails is refused** the same way. The notice gives the reason, which names the
+  manifest or the scene, and the document is left as it was.
 
 The chooser is `ui::shell::FileChooser`. It drives the `chooser` container laid out in
 `data/vgui.json`: a file list, a name box, and Accept and Cancel buttons. Those send
@@ -219,7 +229,11 @@ last autosave.
 - **Recovery is offered** when the recovery database is newer than the scene's document, or
   has no document beside it: after a project is opened, and at startup for the default
   project. Recover reads it into the scene and leaves the project dirty, because the document
-  does not hold it. Discard removes it.
+  does not hold it. A recovery that fails is refused with its reason, and the scene is left as it
+  was. Discard removes it.
+- **An autosave that fails** is logged as a warning with its reason, and the next one tries again.
+  Nothing asked for it, so no notice is shown. A startup script waits for the answer, as
+  [Scripting](Scripting.md) says.
 
 **The dirty flag.** The project is dirty when the history is anywhere but where it was at the last
 save or open. The window caption names the project directory, and ends in ` *` when it is dirty.
@@ -294,10 +308,11 @@ the offline renderer reads RIB.
 `rib::Writer`:
 
 - RIB's structure comments, which `writeShot()` writes, then the picture: a `Format` of the
-  render settings' size, their `PixelSamples` along each axis, and their `Hider`. A `Display`
+  render settings' size, their `PixelSamples` along each axis, and their device as
+  `Option "moya" "string device"`, `cpu` or `gpu`, with no `Hider`. A `Display`
   names the file the picture is written to, which for the export is `export.png` beside it. A
-  `Display` of type `framebuffer` keeps the picture in the renderer, and Render View reads it
-  from there ([Rendering.md](Rendering.md))
+  `Display` of type `framebuffer` names no file, for a render whose picture stays in the editor
+  ([Rendering.md](Rendering.md))
 - the camera as a `Projection` (orthographic or perspective), `ScreenWindow`, `Clipping` and
   `Transform`. When exactly one camera item is selected the export renders from it, through
   `profile_of()`, from where the scene's evaluation puts it. Otherwise it renders from the
@@ -327,5 +342,10 @@ item is never written as an item. The export writes no materials, so every surfa
 its default colour. RI treats a polygon as planar and convex without checking. moya dices only the
 first four vertices of a polygon, so a face with more than four vertices renders as a quad.
 [offline/](../offline/README.md) covers what moya does with the file.
+
+A request the handler refuses ends the export. The handler is sent nothing after it, and
+`shoot()` and `writeShot()` return the refusal. A file that cannot be written is such a
+refusal, and the export's notice gives the file and the reason. `Batch::start()` returns it and
+starts no render, and the batch's notice gives it.
 
 Background: [ADR-0023](../adr/offline/0023-offline-rib-is-the-scene-format.md)

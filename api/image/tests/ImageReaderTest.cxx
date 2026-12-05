@@ -1,22 +1,25 @@
-/**
+/*
  * Vertical3D
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
- **/
+ */
 
 #include <api/image/Compare.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
-#include <api/log/Logger.h>
+#include <api/image/Reader.h>
+#include <api/type/Failure.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <ios>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
-#include <boost/make_shared.hpp>
 
 namespace {
 
@@ -79,12 +82,11 @@ std::vector<unsigned char> bitmap(int width, int bits, const std::vector<uint32_
 }
 
 BOOST_AUTO_TEST_CASE(imagereader_test) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
     const boost::shared_ptr<v3d::image::Image> empty_ptr;
 
     const std::string bmpFilename("data/2x2x24_red.bmp");
-    const boost::shared_ptr<v3d::image::Image> image = factory.read(bmpFilename);
+    const boost::shared_ptr<v3d::image::Image> image = factory.read(bmpFilename).value_or(nullptr);
     BOOST_REQUIRE(image != empty_ptr);
     BOOST_CHECK_EQUAL(image->width(), 2U);
     BOOST_CHECK_EQUAL(image->height(), 2U);
@@ -95,16 +97,16 @@ BOOST_AUTO_TEST_CASE(imagereader_test) {
 
     // test loading bmp file that does not exist
     const std::string missingBmpFilename("data/12x13x32_doesnotexist.bmp");
-    const boost::shared_ptr<v3d::image::Image> missingBmp = factory.read(missingBmpFilename);
+    const boost::shared_ptr<v3d::image::Image> missingBmp = factory.read(missingBmpFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((missingBmp == empty_ptr), true);
 
     // test loading non-bmp file as bmp file
     const std::string badBmpFilename("data/2x2x24_bad.bmp");
-    const boost::shared_ptr<v3d::image::Image> badBmp = factory.read(badBmpFilename);
+    const boost::shared_ptr<v3d::image::Image> badBmp = factory.read(badBmpFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((badBmp == empty_ptr), true);
 
     const std::string jpgFilename("data/2x2x24_green.jpg");
-    const boost::shared_ptr<v3d::image::Image> jpgImage = factory.read(jpgFilename);
+    const boost::shared_ptr<v3d::image::Image> jpgImage = factory.read(jpgFilename).value_or(nullptr);
     BOOST_REQUIRE(jpgImage != empty_ptr);
     BOOST_CHECK_EQUAL(jpgImage->width(), 2U);
     BOOST_CHECK_EQUAL(jpgImage->height(), 2U);
@@ -115,31 +117,31 @@ BOOST_AUTO_TEST_CASE(imagereader_test) {
 
     // test loading jpeg file that does not exist
     const std::string missingJpgFilename("data/12x13x32_doesnotexist.jpg");
-    const boost::shared_ptr<v3d::image::Image> missingJpg = factory.read(missingJpgFilename);
+    const boost::shared_ptr<v3d::image::Image> missingJpg = factory.read(missingJpgFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((missingJpg == empty_ptr), true);
 
     // test loading non-jpg file as jpg file
     const std::string badJpgFilename("data/2x2x24_bad.jpg");
-    const boost::shared_ptr<v3d::image::Image> badJpg = factory.read(badJpgFilename);
+    const boost::shared_ptr<v3d::image::Image> badJpg = factory.read(badJpgFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((badJpg == empty_ptr), true);
 
     // test loading unrecognized file format
     const std::string badFormatFilename("data/8x6x16.qwe");
-    const boost::shared_ptr<v3d::image::Image> unrecognizedFormat = factory.read(badFormatFilename);
+    const boost::shared_ptr<v3d::image::Image> unrecognizedFormat = factory.read(badFormatFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((unrecognizedFormat == empty_ptr), true);
 
     // test loading png file that does not exist
     const std::string missingPngFilename("data/12x13x32_doesnotexist.png");
-    const boost::shared_ptr<v3d::image::Image> missingPng = factory.read(missingPngFilename);
+    const boost::shared_ptr<v3d::image::Image> missingPng = factory.read(missingPngFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((missingPng == empty_ptr), true);
 
     // test loading non-png file as png file
     const std::string badPngFilename("data/2x2x24_bad.png");
-    const boost::shared_ptr<v3d::image::Image> badPng = factory.read(badPngFilename);
+    const boost::shared_ptr<v3d::image::Image> badPng = factory.read(badPngFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((badPng == empty_ptr), true);
 
     const std::string pngFilename("data/2x2x24_blue.png");
-    const boost::shared_ptr<v3d::image::Image> pngImage = factory.read(pngFilename);
+    const boost::shared_ptr<v3d::image::Image> pngImage = factory.read(pngFilename).value_or(nullptr);
     BOOST_REQUIRE(pngImage != empty_ptr);
     BOOST_CHECK_EQUAL(pngImage->width(), 2U);
     BOOST_CHECK_EQUAL(pngImage->height(), 2U);
@@ -150,16 +152,16 @@ BOOST_AUTO_TEST_CASE(imagereader_test) {
 
     // test loading tga file that does not exist
     const std::string missingTgaFilename("data/12x13x32_doesnotexist.tga");
-    const boost::shared_ptr<v3d::image::Image> missingTga = factory.read(missingTgaFilename);
+    const boost::shared_ptr<v3d::image::Image> missingTga = factory.read(missingTgaFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((missingTga == empty_ptr), true);
 
     // test loading non-tga file as tga file
     const std::string badTgaFilename("data/2x2x24_bad.tga");
-    const boost::shared_ptr<v3d::image::Image> badTga = factory.read(badTgaFilename);
+    const boost::shared_ptr<v3d::image::Image> badTga = factory.read(badTgaFilename).value_or(nullptr);
     BOOST_CHECK_EQUAL((badTga == empty_ptr), true);
 
     const std::string tgaFilename("data/2x2x24_blue.tga");
-    const boost::shared_ptr<v3d::image::Image> tgaImage = factory.read(tgaFilename);
+    const boost::shared_ptr<v3d::image::Image> tgaImage = factory.read(tgaFilename).value_or(nullptr);
     BOOST_REQUIRE(tgaImage != empty_ptr);
     BOOST_CHECK_EQUAL(tgaImage->width(), 2U);
     BOOST_CHECK_EQUAL(tgaImage->height(), 2U);
@@ -170,13 +172,12 @@ BOOST_AUTO_TEST_CASE(imagereader_test) {
 }
 
 BOOST_AUTO_TEST_CASE(imagereader_tga_orientation_test) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     // the fixture is red over green with the origin at the bottom left, so the file holds
     // the green row first. A reader that hands its rows on in file order gets this upside
     // down, and a uniformly coloured fixture cannot tell the difference
-    const boost::shared_ptr<v3d::image::Image> image = factory.read(std::string("data/2x2x24_rows.tga"));
+    const boost::shared_ptr<v3d::image::Image> image = factory.read(std::string("data/2x2x24_rows.tga")).value_or(nullptr);
     BOOST_REQUIRE(image);
     BOOST_CHECK_EQUAL(image->width(), 2U);
     BOOST_CHECK_EQUAL(image->height(), 2U);
@@ -196,8 +197,7 @@ BOOST_AUTO_TEST_CASE(imagereader_tga_orientation_test) {
  * every format. An image embedded in a .glb decodes to what the same bytes on disk would.
  **/
 BOOST_AUTO_TEST_CASE(imagereader_buffer_matches_the_path) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     const std::string fixtures[][2] = {
         { "data/2x2x24_red.bmp", "bmp" },
@@ -211,12 +211,12 @@ BOOST_AUTO_TEST_CASE(imagereader_buffer_matches_the_path) {
         const std::string& path = fixture[0];
         const std::string& kind = fixture[1];
 
-        const boost::shared_ptr<v3d::image::Image> fromPath = factory.read(path);
+        const boost::shared_ptr<v3d::image::Image> fromPath = factory.read(path).value_or(nullptr);
         BOOST_REQUIRE_MESSAGE(fromPath, "no image read from " + path);
 
         const std::vector<unsigned char> encoded = bytes(path);
         BOOST_REQUIRE(!encoded.empty());
-        const boost::shared_ptr<v3d::image::Image> fromBuffer = factory.read(encoded.data(), encoded.size(), kind);
+        const boost::shared_ptr<v3d::image::Image> fromBuffer = factory.read(encoded.data(), encoded.size(), kind).value_or(nullptr);
         BOOST_REQUIRE_MESSAGE(fromBuffer, "no image read from the bytes of " + path);
 
         const v3d::image::Difference difference = v3d::image::compare(*fromPath, *fromBuffer, 0);
@@ -229,8 +229,7 @@ BOOST_AUTO_TEST_CASE(imagereader_buffer_matches_the_path) {
  * of the buffer it is given.
  **/
 BOOST_AUTO_TEST_CASE(imagereader_rejects_bytes_that_are_not_the_format) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     const std::vector<unsigned char> png = bytes("data/2x2x24_blue.png");
     BOOST_REQUIRE(!png.empty());
@@ -244,8 +243,7 @@ BOOST_AUTO_TEST_CASE(imagereader_rejects_bytes_that_are_not_the_format) {
 }
 
 BOOST_AUTO_TEST_CASE(imagereader_bmp_refuses_rather_than_throws) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     // a file cut short, at each of the places a length is checked
     const std::vector<unsigned char> bmp = bytes("data/2x2x24_red.bmp");
@@ -257,8 +255,7 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_refuses_rather_than_throws) {
 }
 
 BOOST_AUTO_TEST_CASE(imagereader_format_is_the_whole_extension) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     // a name shorter than a three-character extension
     BOOST_CHECK(!factory.read("a"));
@@ -268,15 +265,57 @@ BOOST_AUTO_TEST_CASE(imagereader_format_is_the_whole_extension) {
 }
 
 /**
+ * The factory lists the formats it reads, by the key kind() gives a file name, and reads each
+ * one it lists.
+ **/
+BOOST_AUTO_TEST_CASE(imagereader_lists_the_formats_it_reads) {
+    const v3d::image::Factory factory;
+
+    const std::vector<std::string> kinds = factory.readable();
+    BOOST_CHECK_EQUAL(kinds.size(), 5U);
+    for (const std::string_view kind : { "bmp", "jpeg", "jpg", "png", "tga" }) {
+        BOOST_TEST_CONTEXT(kind) {
+            BOOST_CHECK(std::ranges::find(kinds, kind) != kinds.end());
+            BOOST_CHECK(factory.reads(kind));
+        }
+    }
+    BOOST_CHECK(!factory.reads("qwe"));
+    BOOST_CHECK(!factory.reads(""));
+    BOOST_CHECK(factory.reads(v3d::image::Factory::kind("data/2x2x24_red.BMP")));
+}
+
+/**
+ * A read that fails says why: a file that cannot be opened is named, and a decode that fails
+ * says what the format's reader found.
+ **/
+BOOST_AUTO_TEST_CASE(imagereader_says_why_a_read_failed) {
+    v3d::image::Factory factory;
+
+    const v3d::image::Decoded missing = factory.read("data/missing.png");
+    BOOST_REQUIRE(!missing.has_value());
+    BOOST_CHECK_NE(missing.error().reason.find("missing.png"), std::string::npos);
+    BOOST_CHECK_NE(missing.error().reason.find("could not be opened"), std::string::npos);
+
+    const std::vector<unsigned char> bmp = bytes("data/2x2x24_red.bmp");
+    BOOST_REQUIRE(bmp.size() > 60);
+    const v3d::image::Decoded cut = factory.read(bmp.data(), bmp.size() - 4, "bmp");
+    BOOST_REQUIRE(!cut.has_value());
+    BOOST_CHECK_EQUAL(cut.error().reason, "the bmp ends before its pixels do");
+
+    const v3d::image::Decoded unread = factory.read(bmp.data(), bmp.size(), "qwe");
+    BOOST_REQUIRE(!unread.has_value());
+    BOOST_CHECK_EQUAL(unread.error().reason, "nothing reads the image format qwe");
+}
+
+/**
  * A 32 bit bmp packed by the masks its header gives, as an external tool writes one, reads
  * with its alpha. This fixture's masks put green in the second byte and leave alpha unused,
  * so it is opaque green.
  **/
 BOOST_AUTO_TEST_CASE(imagereader_bmp_reads_32_bits_through_its_masks) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
-    const boost::shared_ptr<v3d::image::Image> image = factory.read("data/2x2x32_green.bmp");
+    const boost::shared_ptr<v3d::image::Image> image = factory.read("data/2x2x32_green.bmp").value_or(nullptr);
     BOOST_REQUIRE(image);
     BOOST_CHECK_EQUAL(image->bpp(), 32U);
     for (unsigned int pixel = 0; pixel < 4; ++pixel) {
@@ -296,8 +335,7 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_reads_32_bits_through_its_masks) {
  * at 8.
  **/
 BOOST_AUTO_TEST_CASE(imagereader_bmp_orientation) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     const auto put16 = [](std::vector<unsigned char>* out, uint32_t value) {
         out->push_back(static_cast<unsigned char>(value));
@@ -353,7 +391,7 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_orientation) {
                 const std::vector<unsigned char> bytes = bits == 24
                     ? file(24, bottomUp, {.palette = {}, .top = red24, .bottom = green24})
                     : file(8, bottomUp, {.palette = palette, .top = { 0 }, .bottom = { 1 }});
-                const boost::shared_ptr<v3d::image::Image> image = factory.read(bytes.data(), bytes.size(), "bmp");
+                const boost::shared_ptr<v3d::image::Image> image = factory.read(bytes.data(), bytes.size(), "bmp").value_or(nullptr);
                 BOOST_REQUIRE(image);
                 BOOST_CHECK_EQUAL((*image)[0], 0xFF);
                 BOOST_CHECK_EQUAL((*image)[1], 0);
@@ -369,12 +407,11 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_orientation) {
  * BI_BITFIELDS the masks the file gives are used instead, here five, six and five bits.
  **/
 BOOST_AUTO_TEST_CASE(imagereader_bmp_reads_16_bits) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     // red, green and blue at full, little endian, in one row of three
     const std::vector<unsigned char> plain = bitmap(3, 16, {}, { { 0x00, 0x7C, 0xE0, 0x03, 0x1F, 0x00 } });
-    const boost::shared_ptr<v3d::image::Image> image = factory.read(plain.data(), plain.size(), "bmp");
+    const boost::shared_ptr<v3d::image::Image> image = factory.read(plain.data(), plain.size(), "bmp").value_or(nullptr);
     BOOST_REQUIRE(image);
     const unsigned char expected[9] = { 255, 0, 0, 0, 255, 0, 0, 0, 255 };
     for (unsigned int index = 0; index < 9; ++index) {
@@ -384,7 +421,7 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_reads_16_bits) {
     // a green of six bits at full, and a red of five bits at half
     const std::vector<unsigned char> masked =
         bitmap(2, 16, { 0xF800U, 0x07E0U, 0x001FU }, { { 0xE0, 0x07, 0x00, 0x80 } });
-    const boost::shared_ptr<v3d::image::Image> packed = factory.read(masked.data(), masked.size(), "bmp");
+    const boost::shared_ptr<v3d::image::Image> packed = factory.read(masked.data(), masked.size(), "bmp").value_or(nullptr);
     BOOST_REQUIRE(packed);
     BOOST_CHECK_EQUAL((*packed)[0], 0);
     BOOST_CHECK_EQUAL((*packed)[1], 255);
@@ -397,12 +434,11 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_reads_16_bits) {
  * alpha 0x80 stays transparent rather than being made opaque.
  **/
 BOOST_AUTO_TEST_CASE(imagereader_bmp_keeps_a_used_alpha) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     // blue, green, red and alpha on disk
     const std::vector<unsigned char> bytes = bitmap(2, 32, {}, { { 0, 0, 255, 0x80, 255, 0, 0, 0 } });
-    const boost::shared_ptr<v3d::image::Image> image = factory.read(bytes.data(), bytes.size(), "bmp");
+    const boost::shared_ptr<v3d::image::Image> image = factory.read(bytes.data(), bytes.size(), "bmp").value_or(nullptr);
     BOOST_REQUIRE(image);
     BOOST_CHECK_EQUAL(image->bpp(), 32U);
     BOOST_CHECK_EQUAL((*image)[0], 255);
@@ -417,8 +453,7 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_keeps_a_used_alpha) {
  * different colour.
  **/
 BOOST_AUTO_TEST_CASE(imagereader_bmp_rows_wider_than_a_pixel) {
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    v3d::image::Factory factory(logger);
+    v3d::image::Factory factory;
 
     // blue, green, red on disk; each pixel's three bytes are its index times ten, plus 1, 2, 3
     std::vector<std::vector<unsigned char>> rows(2);
@@ -431,7 +466,7 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_rows_wider_than_a_pixel) {
         }
     }
     const std::vector<unsigned char> bytes = bitmap(3, 24, {}, rows);
-    const boost::shared_ptr<v3d::image::Image> image = factory.read(bytes.data(), bytes.size(), "bmp");
+    const boost::shared_ptr<v3d::image::Image> image = factory.read(bytes.data(), bytes.size(), "bmp").value_or(nullptr);
     BOOST_REQUIRE(image);
     for (unsigned int pixel = 0; pixel < 6; ++pixel) {
         BOOST_TEST_CONTEXT("pixel " << pixel) {

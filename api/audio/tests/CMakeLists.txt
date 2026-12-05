@@ -18,6 +18,7 @@ target_link_libraries(v3dtest_audio PRIVATE
 	v3dlib_asset
 	v3dlib_event
 	v3dlib_log
+	v3dlib_type
 	${SDL3_LIBRARIES})
 
 # With the FMOD backend built, a case plays the SDK's own example banks. FMOD's two dlls are copied
