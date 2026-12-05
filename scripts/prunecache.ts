@@ -22,8 +22,8 @@
  *        node scripts/prunecache.ts --closed
  *
  *   --prefix  the prefix whose older entries the run's restore will not read again.
- *   --saved   the key this run saved under, up to and including the run's id. A job that adds
- *             to it, such as a build type, keeps its entry too.
+ *   --saved   the key this run saved under, up to and including the run's id.
+ *             An entry whose key adds to it after a dash is kept too.
  *   --closed  delete every entry of the closed pull request the run's ref names.
  *
  * It reads GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_REF, as a workflow's step sets them. The

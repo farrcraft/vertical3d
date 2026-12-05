@@ -95,8 +95,8 @@ read only by runs on its own branch and on `main`.
 |---|---|---|
 | vcpkg's packages for Windows | the Debug build of ctest's job, when its configure built a package | toolset, manifest, ports, run |
 | vcpkg's packages for portable's jobs | the packages job, for each compiler, when it built a package | compiler, manifest, ports, image, run |
-| vcpkg's packages for the hip jobs | the Windows job and the `linux-packages` job, when it built a package or pruned one | toolset or image, manifest, ports, run |
-| vcpkg's packages for the cuda jobs | the Windows job and the `linux-packages` job, when it built a package or pruned one | toolset or image, manifest, ports, run |
+| The packages the hip jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset or image, manifest, ports, run |
+| The packages the cuda jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset or image, manifest, ports, run |
 | The Vulkan SDK, lavapipe and NSIS | ctest's job, after the first run that installs each | the version of each |
 | The Flatpak's modules | flatpak-builder | the manifest and the ports it builds |
 | The fuzz corpus | the scheduled run's `fuzz` job | run |
@@ -114,12 +114,16 @@ read only by runs on its own branch and on `main`.
   entries would stay until the cache evicted them a week later, while `main` saved its own.
 - **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
   only what that build needs.
-- **A hip or cuda job with no entry of its own restores the packages of the job beside it**: the
-  Windows job ctest's, and the `linux-packages` job Clang's from portable's packages job. They
-  hold all of moya's packages but those the back end's feature adds. A first run builds only
-  those: HIP RT and OIDN's HIP device for hip, and OptiX's headers and OIDN's CUDA device for
-  cuda. The Windows job deletes the packages it did not use. Each workflow saves under its own
-  key, whose prefix, `vcpkg-hip-` or `vcpkg-cuda-`, no other workflow prunes.
+- **A hip or cuda job saves only what it adds to a base.** Its base is the packages of another
+  job: on Windows ctest's, and on Linux Clang's from portable's packages job. The base holds all
+  of moya's packages but those the back end's feature adds: HIP RT and OIDN's HIP device for hip,
+  and OptiX's headers and OIDN's CUDA device for cuda. Each job restores the base and its own
+  entry, and saves an entry that holds only the archives its install used that the base lacks.
+  [scripts/vcpkgdelta.ts](../../scripts/vcpkgdelta.ts) merges the two and stages what is saved.
+  The cache then holds one copy of each base rather than three. With no base to restore, a job
+  builds every package and saves them all, and the next run that has a base saves the smaller
+  entry. Each workflow saves under its own prefix, `vcpkg-hip-` or `vcpkg-cuda-`, which no
+  other workflow prunes.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
 - **The CUDA toolkit is not cached.** The five archives the build needs download in seconds from

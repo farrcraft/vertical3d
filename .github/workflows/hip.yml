@@ -45,6 +45,7 @@ jobs:
       PRESET: ci-hip
       BUILD_DIR: out/build/ci-hip
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\out\build\vcpkg-cache
+      VCPKG_DELTA: ${{ github.workspace }}\out\build\vcpkg-hip
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,26 +98,30 @@ jobs:
           if (-not (Test-Path "$rocm\lib\llvm\bin\clang++.exe")) { throw "ROCm's clang is not under $rocm - the wheels' layout has changed" }
           "HIP_PATH=$rocm" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # The packages are moya's and the hip feature's. A key ends in the run and never matches
-      # exactly, as ctest.yml explains. The packages of ctest.yml's Windows job are the rung below
-      # this job's own, since they hold all of moya's but the two the hip feature adds.
-      - name: Restore the vcpkg binaries
+      # The packages are moya's and the hip feature's. The packages of ctest.yml's Windows job are
+      # the base, since they hold all of moya's but the two the hip feature adds. This job's own
+      # entry holds only what the base lacks, as scripts/vcpkgdelta.ts describes, so the cache
+      # keeps one copy of the base. A key ends in the run and never matches exactly, as ctest.yml
+      # explains.
+      - name: Restore the base's vcpkg binaries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-
+
+      - name: Restore this job's vcpkg binaries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DELTA }}
           key: vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
           restore-keys: |
             vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-
-            vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
-            vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-
 
-      - name: Make the vcpkg cache directory
+      - name: Merge the vcpkg binaries
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
-          # an array, so that an empty cache still writes the file
-          $restored = @(Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip | ForEach-Object { $_.BaseName })
-          Set-Content -Path "$env:RUNNER_TEMP\vcpkg-restored.txt" -Value $restored -Encoding ascii
+        run: node scripts/vcpkgdelta.ts merge --cache "$env:VCPKG_DEFAULT_BINARY_CACHE" --delta "$env:VCPKG_DELTA" --list "$env:RUNNER_TEMP\vcpkg-base.txt"
 
       # The baseline commit alone is checked out and bootstrapped, as ctest.yml does.
       - name: Check vcpkg out at the baseline
@@ -140,50 +145,23 @@ jobs:
           call "%RUNNER_TEMP%\vcvars.bat" >nul
           cmake --preset %PRESET% || exit /b 1
 
-      # An archive no installed package names is deleted before the save, and any archive left
-      # that was not restored was built here, as ctest.yml does. The entry then holds this
-      # install's packages alone, whichever rung it was restored from.
-      - name: Keep only the vcpkg binaries this install used
-        id: vcpkg-used
+      # The delta is saved only when the archives it holds changed. A run that built nothing saves
+      # nothing.
+      - name: Stage the vcpkg binaries the base lacks
+        id: vcpkg-delta
         shell: pwsh
-        run: |
-          $status = Join-Path $env:BUILD_DIR "vcpkg_installed\vcpkg\status"
-          $used = @{}
-          foreach ($paragraph in ((Get-Content $status -Raw) -split "\r?\n\r?\n")) {
-            if ($paragraph -match "(?m)^Status: install ok installed" -and $paragraph -match "(?m)^Abi: ([0-9a-f]+)") {
-              $used[$Matches[1]] = $true
-            }
-          }
-          if ($used.Count -eq 0) { throw "$status names no installed package" }
-          $restored = @{}
-          foreach ($name in (Get-Content "$env:RUNNER_TEMP\vcpkg-restored.txt")) { $restored[$name] = $true }
-          $removed = 0
-          $built = 0
-          $kept = 0
-          foreach ($archive in (Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip)) {
-            if (-not $used.ContainsKey($archive.BaseName)) {
-              Remove-Item $archive.FullName
-              $removed++
-            } elseif (-not $restored.ContainsKey($archive.BaseName)) {
-              $built++
-            } else {
-              $kept++
-            }
-          }
-          Write-Host "$($used.Count) packages installed, $built built here, $removed unused archives deleted"
-          # an entry restored from ctest.yml's rung is saved under this job's key once it is pruned
-          "changed=$($built -gt 0 -or $removed -gt 0)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+        run: node scripts/vcpkgdelta.ts stage --cache "$env:VCPKG_DEFAULT_BINARY_CACHE" --delta "$env:VCPKG_DELTA" --list "$env:RUNNER_TEMP\vcpkg-base.txt" --status "$env:BUILD_DIR\vcpkg_installed\vcpkg\status"
 
-      - name: Save the vcpkg binaries
-        if: steps.vcpkg-used.outputs.changed == 'True'
+      - name: Save this job's vcpkg binaries
+        if: steps.vcpkg-delta.outputs.changed == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          path: ${{ env.VCPKG_DELTA }}
           key: vcpkg-hip-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
 
       # scripts/prunecache.ts deletes the older entries under the prefix, and never fails the job.
       - name: Delete the vcpkg binaries this save replaced
-        if: steps.vcpkg-used.outputs.changed == 'True'
+        if: steps.vcpkg-delta.outputs.changed == 'true'
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -233,6 +211,7 @@ jobs:
     env:
       WORK_DIR: ${{ github.workspace }}/out/build/portable
       VCPKG_CACHE: ${{ github.workspace }}/out/build/portable/vcpkg-cache
+      VCPKG_DELTA: ${{ github.workspace }}/out/build/portable/vcpkg-hip
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -249,48 +228,51 @@ jobs:
       - name: Build the image
         run: docker build -t v3d-portable scripts/portable
 
-      # Clang's packages, which portable.yml's packages job builds in the same image, are the rung
-      # below this job's own.
-      - name: Restore the vcpkg binaries
+      # Clang's packages, which portable.yml's packages job builds in the same image, are the base.
+      # They hold all of moya's but those the hip feature adds. This job's own entry holds only
+      # what the base lacks, as scripts/vcpkgdelta.ts describes, so the cache keeps one copy of
+      # the base.
+      - name: Restore the base's vcpkg binaries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE }}
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
+
+      - name: Restore this job's vcpkg binaries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DELTA }}
           key: vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
           restore-keys: |
             vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
-            vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
 
-      - name: Make the vcpkg cache directory
+      - name: Merge the vcpkg binaries
         run: |
           mkdir -p "$VCPKG_CACHE"
-          find "$VCPKG_CACHE" -name '*.zip' | sort > "$RUNNER_TEMP/vcpkg-restored.txt"
+          node scripts/vcpkgdelta.ts merge --cache "$VCPKG_CACHE" --delta "$VCPKG_DELTA" --list "$RUNNER_TEMP/vcpkg-base.txt"
 
       - name: Install the packages
         run: docker run --rm -e ROCM_VERSION -e ROCM_INDEX -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable hip-packages
 
-      # Saved only when the run built an archive the restore did not bring. A run whose install
-      # failed still saves what it built.
-      - name: Check for new vcpkg binaries
-        id: vcpkg-new
+      # The delta is saved only when the archives it holds changed. A run whose install failed
+      # still saves what it built.
+      - name: Stage the vcpkg binaries the base lacks
+        id: vcpkg-delta
         if: ${{ !cancelled() }}
-        run: |
-          find "$VCPKG_CACHE" -name '*.zip' | sort > "$RUNNER_TEMP/vcpkg-now.txt"
-          if cmp -s "$RUNNER_TEMP/vcpkg-restored.txt" "$RUNNER_TEMP/vcpkg-now.txt"; then
-            echo "built=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "built=true" >> "$GITHUB_OUTPUT"
-          fi
+        run: node scripts/vcpkgdelta.ts stage --cache "$VCPKG_CACHE" --delta "$VCPKG_DELTA" --list "$RUNNER_TEMP/vcpkg-base.txt" --status "$WORK_DIR/hip/vcpkg_installed/vcpkg/status"
 
-      - name: Save the vcpkg binaries
-        if: ${{ !cancelled() && steps.vcpkg-new.outputs.built == 'true' }}
+      - name: Save this job's vcpkg binaries
+        if: ${{ !cancelled() && steps.vcpkg-delta.outputs.changed == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.VCPKG_CACHE }}
+          path: ${{ env.VCPKG_DELTA }}
           key: vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
 
       # scripts/prunecache.ts deletes the older entries under the prefix, and never fails the job.
       - name: Delete the vcpkg binaries this save replaced
-        if: ${{ !cancelled() && steps.vcpkg-new.outputs.built == 'true' }}
+        if: ${{ !cancelled() && steps.vcpkg-delta.outputs.changed == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PRUNED: vcpkg-hip-${{ runner.os }}-
@@ -307,6 +289,7 @@ jobs:
     env:
       WORK_DIR: ${{ github.workspace }}/out/build/portable
       VCPKG_CACHE: ${{ github.workspace }}/out/build/portable/vcpkg-cache
+      VCPKG_DELTA: ${{ github.workspace }}/out/build/portable/vcpkg-hip
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -323,17 +306,27 @@ jobs:
       - name: Build the image
         run: docker build -t v3d-portable scripts/portable
 
-      # The packages the linux-packages job saved
-      - name: Restore the vcpkg binaries
+      # The base, and what the linux-packages job saved beside it
+      - name: Restore the base's vcpkg binaries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE }}
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
+
+      - name: Restore this job's vcpkg binaries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DELTA }}
           key: vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
           restore-keys: |
             vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
 
-      - name: Make the vcpkg cache directory
-        run: mkdir -p "$VCPKG_CACHE"
+      - name: Merge the vcpkg binaries
+        run: |
+          mkdir -p "$VCPKG_CACHE"
+          node scripts/vcpkgdelta.ts merge --cache "$VCPKG_CACHE" --delta "$VCPKG_DELTA"
 
       - name: Build and test
         run: docker run --rm -e ROCM_VERSION -e ROCM_INDEX -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable hip
