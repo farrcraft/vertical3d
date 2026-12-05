@@ -329,6 +329,7 @@ reported, so the table lists only tags in use.
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 | [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
 | [0282](offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md) | Offline: a Hydra render pass runs a session on its own thread |
+| [0283](offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md) | Offline: moya.exe renders a USD stage through the delegate |
 
 ### lighting
 
@@ -495,6 +496,7 @@ reported, so the table lists only tags in use.
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 | [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
 | [0282](offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md) | Offline: a Hydra render pass runs a session on its own thread |
+| [0283](offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md) | Offline: moya.exe renders a USD stage through the delegate |
 
 ### particles
 

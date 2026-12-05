@@ -174,7 +174,7 @@ listed as a number with no record, as the ADR index requires.
 | [2](#step-2--the-record-the-build-and-the-hosts) | The record: the build and the hosts | `docs/adr` | **0280** | done |
 | [3](#step-3--the-record-how-the-delegate-reads-hydra) | The record: how the delegate reads Hydra | `docs/adr` | **0281** | done |
 | [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | done |
-| [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | open |
+| [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | done |
 | [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | open |
 | [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | open |
 | [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | open |
@@ -632,6 +632,52 @@ for the suites.
 * What a stage with no render settings renders: the camera the stage names, and a default
   output.
 
+**Researched, on 2026-12-05**, from the sources of OpenUSD 26.08 and 26.11.1, Cycles and
+arnold-usd, from OpenUSD's `testHdPrman`, and from SideFX's and Maxon's pages for husk and
+Redshift's command line:
+
+* **OpenUSD has no command line that renders without a GPU back end.** usdrecord and
+  `usdAppUtils` skip themselves when `PXR_BUILD_GPU_SUPPORT` is off, and run through
+  `UsdImagingGLEngine` and `hdx` even with `--disableGpu`. 26.11 adds none.
+* **Every renderer that renders USD from the command line ships its own program.** Cycles'
+  standalone program reads `.xml` and USD. For USD it feeds the stage's scene index into its own
+  delegate and writes the beauty through OpenImageIO. kick reads `.ass` and USD through a scene
+  format plugin, whose reader has driven Arnold's delegate through Hydra by default since
+  arnold-usd 7.4.1, with the direct translator kept as a fallback. husk and Redshift's
+  `redshiftUsdCmdLine` read USD alone through Hydra. RenderMan renders USD through husk, and
+  `prman` reads RIB alone.
+* **Flags.** husk and Redshift take `-f`, `-n` and `-i` for the first frame, the count and the
+  step, `-s/--settings` for the settings prim, `-c/--camera`, `-r/--res` and `-o`. husk keeps
+  one delegate across a range of frames and gives it only what changed.
+* **The settings prim**, wherever a tool documents it, is the one named on the command line, then
+  the stage's `renderSettingsPrimPath`, then one under `/Render`. With none, husk uses default
+  settings and a raster product it does not save, and `testHdPrman` defines a settings prim, a
+  camera and a product of its own.
+* **The camera** is the one named, then the settings prim's, then the stage's only camera. husk
+  fails when the stage has several, and Arnold and Cycles take the first. usdrecord makes a
+  camera that frames the stage.
+* **Who writes the files differs.** husk writes the raster products itself and lets a delegate
+  write kinds of its own, such as deep images. Cycles' program writes the beauty. Arnold writes
+  every product through its drivers, and hdPrman through Riley's displays.
+
+**Decided, on 2026-12-05**, in
+[ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md):
+
+* **moya.exe renders a USD file through the delegate.** It loads hdMoya through Plug, inserts
+  the stage's scene index into a render index made with it, and drives a render pass as a host
+  does. RIB and USD share one executable, its device, checkpoint and denoising options, `--scene`
+  and `--hits`.
+* **moya writes the render products**, as the `output` objects the delegate makes of them, through
+  the writer a RIB render uses. The command line reads no buffer back.
+* **The settings prim** is the one `--settings` names, then the stage's
+  `renderSettingsPrimPath`, then the first under `/Render`. With none, the options' defaults
+  render to moya.exe's usual output file.
+* **The camera** is the one `--camera` names, then the settings prim's, then the stage's only
+  camera. A stage with several cameras and none named fails with their paths in the reason.
+* **Frames** are named by a first frame, a count and a step, as husk names them, with the stage's
+  start time the default. One delegate renders the whole range, and the stage's time moves
+  between frames.
+
 ### Step 6 — The port builds Hydra without OpenGL
 
 * **The port builds Hydra as the record says.** `imaging` asks for OpenSubdiv with no features
@@ -662,12 +708,15 @@ destroying the delegate during a pass ends it.
 
 ### Step 8 — A USD file from the command line
 
-* **A USD file renders to files** as step 5 decided, through the delegate.
+* **A USD file renders to files** as step 5 decided, through the delegate: `--settings`,
+  `--camera` and the frames, with the fallbacks step 5 names.
 * **A stage that cannot be opened** fails with OpenUSD's errors in the reason, as the
   interchange reader reports them.
 
 **Tests:** an empty stage renders from the command line; a missing file and a broken one fail
-with their reasons.
+with their reasons. Each fallback for the settings prim and the camera chooses as step 5 says,
+and a stage with two cameras and none named fails. A range of frames renders through one
+delegate.
 
 ### Step 9 — Cameras, framing and render settings
 
