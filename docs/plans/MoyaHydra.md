@@ -170,7 +170,7 @@ listed as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--openusds-imaging-without-opengl) | OpenUSD's imaging without OpenGL | this plan | — | open |
+| [1](#step-1--openusds-imaging-without-opengl) | OpenUSD's imaging without OpenGL | this plan | — | done |
 | [2](#step-2--the-record-the-build-and-the-hosts) | The record: the build and the hosts | `docs/adr` | **0280** | open |
 | [3](#step-3--the-record-how-the-delegate-reads-hydra) | The record: how the delegate reads Hydra | `docs/adr` | **0281** | open |
 | [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | open |
@@ -267,6 +267,113 @@ The facts the records rest on, measured and written into this step.
 
 **Recorded** here, as findings the records of steps 2 to 5 cite. If Hydra does not build without
 OpenGL, this step says what it needs, and the plan stops for the owner.
+
+**Found, on 2026-12-04**, with Visual Studio 18, MSVC 14.52 (cl 19.52.37029), vcpkg's CMake 4.4.4
+and 16 cores. The probe port, the test delegate, its driver and its stage are not kept in the
+tree.
+
+**What builds:**
+
+* **Hydra builds without OpenGL from a change to the port alone.** The `imaging` feature asks for
+  OpenSubdiv with no features, and no longer for `opengl`. The portfile sets
+  `PXR_ENABLE_GL_SUPPORT` and `PXR_ENABLE_METAL_SUPPORT` off. No patch to OpenUSD's source is
+  needed.
+* **OpenUSD switches its whole GPU half off as one.** It sets `PXR_BUILD_GPU_SUPPORT` on only when
+  OpenGL, Metal or Vulkan is on. With all three off it skips `hdSt`, `hdStorm`, `hdx`,
+  `hgiInterop`, `hgiVulkan`, `hgiMetal`, `usdAppUtils`, `usdImagingGL` and usdrecord. With OpenGL
+  off it skips `garch`, `glf` and `hgiGL`. `usdviewq` needs Python.
+* **It adds 16 libraries** to the 47 the port installs now: `cameraUtil`, `geomUtil`, `hd`,
+  `hdGp`, `hdar`, `hdsi`, `hf`, `hgi`, `hio`, `pxOsd`, `usdImaging`, and the imaging libraries of
+  `usdExec`, `usdIr`, `usdProc`, `usdSkel` and `usdVol`. `hgi` builds as an interface with no
+  back end.
+* **It adds three plugins** beside `usdShaders`: `hioOpenEXR`, `hioAvif` and `sdrGlslfx`.
+  `hioOpenEXR` compiles OpenEXRCore 3.2.0 into itself with every symbol static, so it does not
+  clash with the OpenEXR that moya links.
+* **`pxOsd` and `hdsi` build against OpenSubdiv as moya builds it**, with no features.
+
+**What it costs:**
+
+* **A cold build of the usd port takes 33 minutes with Hydra and 15 without**, Debug and Release
+  together, with its dependencies already built.
+* **vcpkg's archive is 495 MB with Hydra and 335 MB without.** The installed files of the port
+  are 3.16 GB and 2.17 GB, Debug and Release with their PDBs.
+* **The build trees are large.** The tree of a Debug and Release build with Hydra, and part of a
+  second without it, filled the 36 GB the disk had free. A local build that measures both passes
+  vcpkg `--clean-after-build`.
+
+**A delegate loads, and a stage reaches it with no OpenGL:**
+
+* **A small renderer plugin builds at `/W4 /WX`**, with OpenUSD's headers as external headers at
+  `/external:W0`. `PlugRegistry::RegisterPlugins()` given its `plugInfo.json` registers it, and
+  `HdRendererPluginRegistry` lists it, makes its delegate, and gives the delegate the
+  `displayName` from `plugInfo.json`.
+* **The stage reaches it as Cycles' reader feeds Cycles.** A `UsdImagingSceneIndex`, given the
+  stage and a time, is inserted into the render index that `HdRenderIndex::New()` makes for the
+  delegate. `UsdImagingCreateSceneIndices()` is deprecated in 26.08, and `UsdImagingSceneIndex`
+  replaces it. `SyncAll` runs, and a render pass made by the delegate executes with one AOV
+  binding, a framing and the stage's camera.
+* **The prims are made when the scene index is inserted**, on the caller's thread, in the scene
+  index's order of addition. The instancers come first, then the rest by path. The delegate is
+  given `mesh`, `basisCurves`, `points` and `volume`, and `sphere` and `cube` as Rprims, since it
+  claims those types. It is given `camera`, `material`, `sphereLight` and `domeLight` as Sprims,
+  and `renderSettings` and `openvdbAsset` as Bprims.
+* **Some prims never become Hydra 1.0 prims.** A mesh with `MeshLightAPI` arrives as a mesh
+  alone, with no `meshLight` Sprim, since no filter of OpenUSD's turns it into one for a delegate
+  other than Storm. Render products and render vars are prims of the scene index only. A 1.0
+  delegate reads them through its `renderSettings` Bprim.
+* **Instancing arrives as instancers.** A native instance's prototype is copied under
+  `/UsdNiPropagatedPrototypes/`, with an instancer of its own, and the copy's path holds a hash of
+  the instance's inherited primvars and up axis. A point instancer's prototype is a prim under the
+  prototype's path named `ForInstancer<hash>`.
+* **`SyncAll` calls `Update()` first.** It then syncs the Bprims, the render settings first, and
+  the Sprims on the caller's thread, and then the Rprims in parallel on TBB's workers. Each
+  Rprim syncs its instancer and the instancer's parents.
+* **Rprims sync only for a collection that a render pass has enqueued** through
+  `HdRenderPass::Sync()` since the last `SyncAll`. A `SyncAll` with no tasks and no pass synced no
+  Rprims. A host that has no hdx tasks calls `Sync()` on its pass before each `SyncAll`.
+* **A camera's apertures and focal length arrive in tenths of the stage's unit**: a focal length
+  of 35 and a horizontal aperture of 36 arrive as 3.5 and 3.6, as the interchange reader reads
+  them.
+* **Primvars arrive with their interpolation.** A mesh's `st` and `points` arrive as vertex
+  primvars. The scene index also holds empty `velocities`, `accelerations` and `normals`, which
+  the adapter leaves out.
+* **The up axis reaches every prim.** usdImaging puts a `usdUpAxis` data source on the root prim
+  and flattens it onto every prim below. Nothing in usdImaging carries `metersPerUnit`, so a
+  delegate reads the stage's units from the stage or not at all.
+
+**The scene index path:**
+
+* **`SetTerminalSceneIndex()` is called inside `HdRenderIndex::New()`**, before any scene index is
+  inserted. The scene index it is given is the render index's post-merging notice batching scene
+  index, which a delegate's own scene index plugins follow.
+* **The observer sees every prim added when the stage is inserted**, before `Update()`. That
+  includes the prims with no type, the render products and the render vars.
+* **An edit to one point gives one notice, and one dirty prim.** `PrimsDirtied` names the mesh
+  with the locator `primvars/points`. The next `SyncAll` syncs that mesh alone, with
+  `DirtyPoints` and `Varying` (`0x22`).
+* **A change of time dirties only what varies.** `SetTime()` gives `PrimsDirtied` with
+  `primvars/points/primvarValue` for the mesh whose points have time samples, and nothing for the
+  rest.
+* **Removing the scene index gives one `PrimsRemoved`, of `/`**, and the render index destroys
+  every Rprim.
+
+**Other hosts:**
+
+* **Blender 5.3.0 ships OpenUSD 26.08, and still cannot load a delegate built here.** Its OpenUSD
+  is one library, `usd_ms.dll`, in the namespace `pxrBlender_v26_08`. The tree's is a library for
+  each module, in `pxrInternal_v0_26_8`. A delegate for Blender is built against Blender's
+  OpenUSD: its headers, its namespace and its one library.
+* **Houdini 22.0 ships OpenUSD 26.05**, by one secondary source that SideFX's notes have not
+  confirmed. A delegate for it is built with the HDK against that version.
+* **OpenUSD 26.11 is released**, with 26.11.1 its latest patch, so 26.08 is no longer OpenUSD's
+  current release.
+
+**Linux:**
+
+* **The same port builds under Clang 20** in the portable image, with the `x64-linux` triplet,
+  and installs the same 63 libraries. The usd port took 1.1 hours, Debug and Release, in Docker
+  on this machine with its build tree on a Windows directory. That figure has no baseline beside
+  it, and is not a measure of a CI runner.
 
 ### Step 2 — The record: the build and the hosts
 
