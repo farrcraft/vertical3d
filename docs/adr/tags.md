@@ -328,6 +328,7 @@ reported, so the table lists only tags in use.
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 | [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
+| [0282](offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md) | Offline: a Hydra render pass runs a session on its own thread |
 
 ### lighting
 
@@ -493,6 +494,7 @@ reported, so the table lists only tags in use.
 | [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 | [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
+| [0282](offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md) | Offline: a Hydra render pass runs a session on its own thread |
 
 ### particles
 

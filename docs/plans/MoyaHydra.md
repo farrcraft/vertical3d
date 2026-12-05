@@ -173,7 +173,7 @@ listed as a number with no record, as the ADR index requires.
 | [1](#step-1--openusds-imaging-without-opengl) | OpenUSD's imaging without OpenGL | this plan | — | done |
 | [2](#step-2--the-record-the-build-and-the-hosts) | The record: the build and the hosts | `docs/adr` | **0280** | done |
 | [3](#step-3--the-record-how-the-delegate-reads-hydra) | The record: how the delegate reads Hydra | `docs/adr` | **0281** | done |
-| [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | open |
+| [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | done |
 | [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | open |
 | [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | open |
 | [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | open |
@@ -537,6 +537,77 @@ arnold-usd and hdPrman:
   session's stop, `resume()` and a new version.
 * How settings that arrive one at a time, unchanged ones among them, become one edit, and when a
   setting starts a new session rather than a new version, as the device does.
+
+**Researched, on 2026-12-05**, from the sources of OpenUSD 26.08 and 26.11.1, hdEmbree, Cycles,
+arnold-usd, hdPrman and Blender's main branch, and SideFX's HDK pages for husk, whose source is
+closed:
+
+* **Every interactive delegate renders on threads of its own.** `Execute()` starts or continues
+  the render and returns at once, and the host calls it again until `IsConverged()`. hdEmbree and
+  hdPrman use `HdRenderThread`, Cycles its session's thread and Arnold its own. hdPrman's batch
+  mode alone renders the whole image inside one `Execute()`, on the caller's thread.
+* **The hosts poll.** usdrecord sleeps 10 to 100 ms between calls. Blender's final render calls
+  `Execute()` in a loop with no sleep, and checks for a cancel between calls, so an `Execute()`
+  that renders the whole image cannot be cancelled there. Its viewport calls it once a redraw.
+* **Each delegate keeps its own scene version**, bumped by a sync, and restarts when it, the
+  settings' version, the camera, the framing or the AOV bindings change. None reads the change
+  tracker's version.
+* **The buffers hold linear values.** Each delegate writes UNorm8, SNorm8, Float16, Float32 and
+  Int32, converting from floats with no view. Blender takes only Float32 and Float16, and applies
+  its own view. OpenUSD's hosts apply theirs in `hdx`'s colour correction. Arnold alone applies a
+  colour manager of its own, through OCIO.
+* **Where the copy happens differs.** Cycles and Arnold write tiles into the buffers from the
+  render's threads under a lock, and Arnold's `Map()` holds that lock until `Unmap()`. hdPrman
+  copies its framebuffer into the buffers at the end of each `Execute()`. hdEmbree accumulates
+  sums and divides them in `Resolve()`, which hdx calls and Blender never does.
+* **A buffer is the size of the data window.** husk makes the display window from its crop and
+  the data window from its overscan, and passes the resolution unchanged. Arnold makes the display
+  window its resolution and the data window its region. Blender gives no framing, only a
+  viewport, so a delegate renders the viewport whole when it has none.
+* **Converged means the render ended**: every sample taken, the time limit reached, or adaptive
+  sampling done. Arnold reports not converged while Hydra has changes pending.
+* **The controls.** hdEmbree and Cycles pause and resume, between samples. Arnold also stops,
+  until `Restart()` renders again. hdPrman's pause stops the render, and its resume starts it
+  again from nothing.
+* **Settings.** `HdRenderDelegate::SetRenderSetting` bumps the settings' version only for a new
+  key or a changed value. Cycles and Arnold override it and restart on every call. Blender makes
+  the delegate with no settings and sends every setting again on each update. husk gives the
+  first settings to `CreateRenderDelegate()` in one map, and the HDK tells a delegate to act only
+  on values that changed. In 26.11 a render settings prim that opts in has its values sent through
+  `SetRenderSetting`, unchanged ones among them, and `SetRenderSetting` is deprecated in favour of
+  the prim.
+* **Batch and interactive.** Arnold and hdPrman render a batch differently, when husk names
+  itself or a setting asks: no progressive passes, and edits taken only between renders. Cycles
+  and hdEmbree make no distinction. Blender does not tell a delegate which it is.
+* **Stats.** husk and Blender read `percentDone`, and Blender reads it as a double. Cycles gives
+  an int and Arnold a float, which Blender reads wrongly.
+
+**Decided, on 2026-12-05**, in
+[ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md):
+
+* **The session's passes run on a thread of the delegate's.** `Execute()` commits what `Update()`
+  gathered and returns at once. A host's cancel or edit drops the pass in progress, as an edit
+  drops one in the editor.
+* **A float or integer buffer holds the film's values with no view applied.** An 8-bit buffer
+  holds the beauty through the colour configuration's default display and view, as a PNG output
+  does. The render's thread writes each buffer under a lock that `Map()` holds until `Unmap()`, so
+  `Resolve()` has nothing to do.
+* **A batch and an interactive render take one path.** The setting `moya:interactive`, on by
+  default, chooses whether coarse first pictures and denoised previews are made. husk, which names
+  itself in the settings, and moya's command line turn it off. The film's bytes are the same
+  either way.
+* **A buffer is the size of the data window.** The display window gives the options' resolution,
+  and the data window gives their crop. A host that gives no framing, as Blender does, renders the
+  viewport whole.
+* **The pass is converged when `advance()` gives false**: every sample taken, every pixel
+  stopped, or the render stopped.
+* **The delegate pauses, resumes, stops and restarts.** Pause is the checkpoints' stop, and resume
+  is `resume()`. Stop ends the version until a restart, and a restart starts the film again,
+  keeping every structure the session built.
+* **Settings are compared by value**, as `HdRenderDelegate` compares them, so an unchanged
+  setting commits nothing. The settings that changed become one edit in `Update()`. A change of
+  device ends the session, and a new one starts from nothing on that device, as the editor's does.
+* **`percentDone` is a double**, as Blender reads it.
 
 ### Step 5 — The record: a USD file from the command line
 
