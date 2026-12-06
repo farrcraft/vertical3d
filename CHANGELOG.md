@@ -42,6 +42,9 @@ that section to its version, and the section becomes the release's notes.
 - moya is a Hydra render delegate, `hdMoya`, which a USD application built against the same
   OpenUSD loads through Plug. It renders into the buffers a render pass binds to `color`, and
   pauses, resumes, stops and restarts. It reads no prim of a stage yet, so a stage renders empty.
+- `moya --file shot.usda` renders a USD file through `hdMoya`. `--settings` and `--camera` name the
+  render settings prim and the camera, and `--frame`, `--frame-count` and `--frame-inc` a range
+  of frames, each written to a file with its frame number.
 
 ### Changed
 

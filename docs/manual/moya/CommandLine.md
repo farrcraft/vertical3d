@@ -6,6 +6,9 @@ moya.exe --file <scene.rib> [--output <image>] [--width <n> --height <n>] [--sil
          [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
 moya.exe --file <scene.rib> --scene
 moya.exe --file <scene.rib> --hits [--output <image.exr>] [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
+moya.exe --file <stage.usd> [--output <image>] [--width <n> --height <n>] [--silent]
+         [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
+moya.exe --file <stage.usd> --scene [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
 moya.exe --maketexture <image> <texture> [--swrap <mode>] [--twrap <mode>] [--filter <name>]
          [--swidth <n>] [--twidth <n>] [--colorspace <space>]
 moya.exe --help
@@ -26,11 +29,16 @@ the directories on a search path. Give full paths to work with files elsewhere.
 
 | Option | Meaning |
 |---|---|
-| `--file <path>` | The RIB scene to render. Without it, moya prints the help and exits |
+| `--file <path>` | The scene to render: a RIB file, or a USD file whose name ends in `.usd`, `.usda`, `.usdc` or `.usdz`, in any case. Without it, moya prints the help and exits |
 | `--output <path>` | The image to write, in place of the file the scene's first `Display` names. It has to end in `.exr` or `.png` |
-| `--width <n>` `--height <n>` | The picture's size in pixels, replacing the size the scene's `Format` names. Give both. Each is from 1 to 65536. The scene's pixel aspect still applies |
+| `--settings <prim>` | The path of the render settings prim a USD file renders with, such as `/Render/final`. Without it, the prim the stage's `renderSettingsPrimPath` names renders, or else the first render settings prim under `/Render`, or else none |
+| `--camera <prim>` | The path of the camera a USD file renders through. Without it, the camera the settings prim names renders, or else the stage's only camera |
+| `--frame <n>` | The first frame of a USD file to render. Default the stage's start time |
+| `--frame-count <n>` | How many frames of a USD file to render, at least 1. Default 1 |
+| `--frame-inc <n>` | The time from one frame of a USD file to the next, above zero. Default 1 |
+| `--width <n>` `--height <n>` | The picture's size in pixels, replacing the size the scene's `Format` names, or a USD file's settings prim's resolution. Give both. Each is from 1 to 65536. The scene's pixel aspect still applies |
 | `--silent` | Print no progress line |
-| `--scene` | Read the scene and print what it holds, in place of rendering. It prints after each frame the file describes |
+| `--scene` | Read the scene and print what it holds, in place of rendering. It prints after each frame the file describes, or for a USD file after each frame `--frame-count` names, as hdMoya made it |
 | `--hits` | Read the scene and write what its rays hit, in place of rendering, to the `--output` file or to `hits.exr`. The `--output` file has to end in `.exr`. The EXR holds each pixel's `depth`, its surface's `normal`, its `instance`, its `face` and its `coverage`. It is written after each frame, so a file of several frames leaves the last |
 | `--checkpoint <file>` | Write a checkpoint of the render to the file after each pass, as an EXR file, so a render that is stopped can continue. A file of several frames leaves the last frame's |
 | `--checkpoint-interval <seconds>` | Write the checkpoint at most once in the given seconds, in place of after every pass. The last pass is always written. Needs `--checkpoint` |
@@ -68,6 +76,10 @@ the directories on a search path. Give full paths to work with files elsewhere.
   that says which, and exits with failure. A texture that cannot be made, from an image that does
   not read or in a colour space the configuration lacks, prints `error making the texture - ` and
   the reason, and moya exits with failure.
+- `--settings`, `--camera`, `--frame`, `--frame-count` and `--frame-inc` are refused with a RIB
+  file. `--hits`, `--checkpoint`, `--checkpoint-interval`, `--resume`, `--denoise`, `--device`
+  and `--gpu` are refused with a USD file. A `--frame-count` below 1 and a `--frame-inc` that is
+  not above zero are refused.
 - An option moya does not recognise, or one with a value that is not a number where a number is
   needed, prints `error:` and the reason, and moya exits with failure.
 
@@ -75,9 +87,22 @@ the directories on a search path. Give full paths to work with files elsewhere.
 
 - **The RenderMan copyright notice**, before every render, even with `--silent`. moya is not a
   RenderMan compliant renderer, and a renderer that is not compliant prints Pixar's notice.
-- **`Rendering scene file: <path>`** before it starts, unless `--silent` is given.
+- **`Rendering scene file: <path>`** before it starts, unless `--silent` is given. For a USD file
+  the line goes on to name the settings prim and the camera it renders with, or says it has none:
+  `Rendering scene file: shot.usda with the settings prim /Render/final and the camera /shot/cam`.
+- **`Rendering frame <n>`** before each frame of a USD file, when it renders more than one,
+  unless `--silent` is given.
 - **`error reading rib file - <reason>`** when the scene cannot be opened or does not parse. The
   reason gives the line and column. moya exits with failure and writes no picture.
+- **`error reading usd file - <reason>`** when a USD file cannot be opened, with OpenUSD's
+  reasons. It is printed too when a settings prim or a camera named is not one, and when the stage
+  holds several cameras and none is named. The reason names the prims. moya exits with failure
+  and writes no picture.
+- **`error rendering the stage - <reason>`** when a frame of a USD file could not be rendered or
+  written, once every frame has rendered. The log names each frame that failed. moya exits with
+  failure.
+- **`error loading the render delegate - <reason>`** when moya cannot load hdMoya, its Hydra
+  render delegate, which it renders a USD file through, from the `hdMoya` folder beside it.
 - **`error writing the picture - <reason>`** when a picture could not be written, once the whole
   scene is read. The reason names the last file that was not written and says why, and the log
   names each of them. moya exits with failure.
@@ -97,6 +122,18 @@ the whole file is read.
   `spheres.exr`.
 - **A file of several frames** writes its files after each frame, so it leaves the last frame's.
 
+A USD file renders through hdMoya, moya's Hydra render delegate, as an application that renders
+through Hydra does. moya chooses the settings prim and the camera, and renders each frame once
+it holds every sample. hdMoya reads none of the stage's prims, so the picture holds no light and
+no coverage.
+
+- **A USD file writes its beauty as floats** to the `--output` file, or to an EXR file named after
+  the stage in the folder you run moya from. `shot.usda` writes `shot.exr`. The picture is the
+  resolution the settings prim gives, or 320 by 240 with none.
+- **More than one frame** writes a file for each, with the frame's number before its extension,
+  four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
+  `shot.0002.exr` and `shot.0003.exr`.
+
 ## The log
 
 moya writes its messages to `v3d.log`, in the folder you run it from. Each run adds to the
@@ -104,7 +141,7 @@ end of the file.
 
 | Level | Means |
 |---|---|
-| `[info]` | How long the render took: `rendered 320 by 240 pixels in 5.570 s` |
+| `[info]` | How long the render took: `rendered 320 by 240 pixels in 5.570 s`, or for a USD file `rendered frame 0001 at 320 by 240 pixels in 5.570 s` |
 | `[warning]` | Something in the scene moya skipped or changed, such as an unknown request, a parameter with no type, or a surface moya does not have |
 | `[error]` | Something that failed, such as a picture that could not be written |
 | `[debug]` | Detail, such as which file a texture was read from |

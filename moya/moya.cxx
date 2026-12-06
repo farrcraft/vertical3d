@@ -41,6 +41,8 @@
 #include <utility>
 #include <vector>
 
+#include "Stage.h"
+
 #include <boost/make_shared.hpp>
 #include <boost/program_options.hpp>
 
@@ -75,7 +77,7 @@ std::string textureConflict(const boost::program_options::variables_map& var_map
         return {};
     }
     for (const char* const option : { "file", "output", "width", "height", "scene", "hits", "checkpoint", "checkpoint-interval", "resume",
-             "denoise", "device", "gpu" }) {
+             "denoise", "device", "gpu", "settings", "camera", "frame", "frame-count", "frame-inc" }) {
         if (var_map.count(option) > 0) {
             return "--" + std::string(option) + " cannot be given with --maketexture, which reads no scene";
         }
@@ -179,6 +181,68 @@ std::string deviceConflict(const boost::program_options::variables_map& var_map)
         }
     }
     return {};
+}
+
+/**
+ * Why the options cannot be used with the file named, or empty when they can.
+ *
+ * --settings, --camera, --frame, --frame-count and --frame-inc name what a USD file holds, so each
+ * is refused with a RIB file. A USD file renders through the delegate, which takes neither the
+ * device, checkpoints, denoising nor --hits, so those are refused with it. --frame-count is at
+ * least one, and --frame-inc is above zero.
+ **/
+std::string stageConflict(const boost::program_options::variables_map& var_map, const std::string & infile) {
+    if (!v3d::moya::isStage(infile)) {
+        for (const char* const option : { "settings", "camera", "frame", "frame-count", "frame-inc" }) {
+            if (var_map.count(option) > 0) {
+                return "--" + std::string(option) + " can only be given with a USD file";
+            }
+        }
+        return {};
+    }
+    for (const char* const option : { "hits", "checkpoint", "checkpoint-interval", "resume", "denoise", "device", "gpu" }) {
+        if (var_map.count(option) > 0) {
+            return "--" + std::string(option) + " cannot be given with a USD file";
+        }
+    }
+    if (var_map.count("width") > 0 && (var_map["width"].as<int>() < 1 || var_map["height"].as<int>() < 1)) {
+        return "--width and --height have to be at least 1";
+    }
+    if (var_map.count("frame-count") > 0 && var_map["frame-count"].as<int>() < 1) {
+        return "--frame-count has to be at least 1";
+    }
+    if (var_map.count("frame-inc") > 0 && var_map["frame-inc"].as<double>() <= 0.0) {
+        return "--frame-inc has to be above zero";
+    }
+    return {};
+}
+
+/** What a USD file is rendered with, from the options. **/
+v3d::moya::StageRender stageRenderOf(const boost::program_options::variables_map& var_map, const std::string & infile, const std::string & outfile) {
+    v3d::moya::StageRender out;
+    out.file = infile;
+    out.output = outfile;
+    if (var_map.count("settings") != 0) {
+        out.settings = var_map["settings"].as<std::string>();
+    }
+    if (var_map.count("camera") != 0) {
+        out.camera = var_map["camera"].as<std::string>();
+    }
+    if (var_map.count("frame") != 0) {
+        out.frame = var_map["frame"].as<double>();
+    }
+    if (var_map.count("frame-count") != 0) {
+        out.count = var_map["frame-count"].as<int>();
+    }
+    if (var_map.count("frame-inc") != 0) {
+        out.step = var_map["frame-inc"].as<double>();
+    }
+    if (var_map.count("width") != 0) {
+        out.resolution = glm::ivec2 { var_map["width"].as<int>(), var_map["height"].as<int>() };
+    }
+    out.describe = var_map.count("scene") != 0;
+    out.silent = var_map.count("silent") != 0;
+    return out;
 }
 
 /** How the devices choose the GPU: as the machine does, but for the GPU --gpu names. **/
@@ -410,7 +474,16 @@ boost::program_options::options_description optionsOf() {
     opts_desc.add_options()
         ("help", "produce help message")
         ("version", "display version info")
-        ("file", boost::program_options::value<std::string>(), "input filename to be rendered")
+        ("file", boost::program_options::value<std::string>(), "input filename to be rendered: a RIB file, or a USD file ending in .usd, .usda, .usdc or .usdz")
+        ("settings", boost::program_options::value<std::string>(),
+            "the path of the render settings prim a USD file renders with; default the one the stage's renderSettingsPrimPath names, "
+            "or else the first under /Render")
+        ("camera", boost::program_options::value<std::string>(),
+            "the path of the camera a USD file renders through; default the settings prim's, or else the stage's only camera")
+        ("frame", boost::program_options::value<double>(), "the first frame of a USD file rendered; default the stage's start time")
+        ("frame-count", boost::program_options::value<int>(),
+            "how many frames of a USD file are rendered, each to a file with its frame number before the extension; default 1")
+        ("frame-inc", boost::program_options::value<double>(), "the time from one frame of a USD file to the next; default 1")
         ("output", boost::program_options::value<std::string>(),
             "the file to write, which has to end in .exr or .png, in place of the first file the scene names; not with --scene")
         ("width", boost::program_options::value<int>(), "image width, replacing the scene's Format; needs --height; not with --scene or --hits")
@@ -487,6 +560,9 @@ int run(int argc, char *argv[]) {
 
     std::string refused = conflict(var_map);
     if (refused.empty()) {
+        refused = stageConflict(var_map, infile);
+    }
+    if (refused.empty()) {
         refused = deviceConflict(var_map);
     }
     if (!refused.empty()) {
@@ -495,6 +571,12 @@ int run(int argc, char *argv[]) {
     }
 
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    if (v3d::moya::isStage(infile)) {
+        if (var_map.count("scene") == 0) {
+            notice();
+        }
+        return v3d::moya::renderStage(stageRenderOf(var_map, infile, outfile), logger);
+    }
     if (var_map.count("hits") != 0) {
         return showHits(var_map, infile, outfile.empty() ? std::string("hits.exr") : outfile, logger);
     }

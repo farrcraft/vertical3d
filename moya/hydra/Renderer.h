@@ -19,9 +19,11 @@
 #include <cstdint>
 #include <expected>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -77,6 +79,22 @@ class Renderer final {
     /** Whether coarse pictures are made after each edit, from the next pass. **/
     void interactive(bool on);
 
+    /**
+     * Writes the scene's outputs once the version holds every sample, on the render's thread. The
+     * render has not converged until they are written, and a render that holds every sample
+     * already writes them at once. A pause or a stop writes nothing until the render goes on.
+     *
+     * @param file the file the first output is written to, or empty for the scene's own
+     * @param fallback the file a scene with no output writes to when no file is given
+     **/
+    void deliver(const std::string & file, const std::string & fallback);
+
+    /** Why the outputs last asked for could not be written, or empty when they were. **/
+    std::string unwritten() const;
+
+    /** Whether the render's thread has started, from which point it alone reads the scene. **/
+    bool running() const;
+
     /** Whether the render has ended with every sample the scene takes. **/
     bool converged() const;
 
@@ -125,6 +143,9 @@ class Renderer final {
     /** Writes every bound buffer from the film, on the render's thread. **/
     void write(const integrate::Session & session, const colour::Transform & display);
 
+    /** Writes the outputs deliver() asked for from the film, on the render's thread. **/
+    void writeOutputs(const integrate::Session & session);
+
     /** Writes a coarse picture into every bound buffer, on the render's thread. **/
     void shown(const integrate::Picture & picture);
 
@@ -159,6 +180,10 @@ class Renderer final {
     bool converged_ { false };
     double done_ { 0.0 };
     std::string failure_;
+    // the outputs deliver() asked for and the render's thread has not written: the first output's
+    // file, or empty, and the fallback
+    std::optional<std::pair<std::string, std::string>> delivery_;
+    std::string unwritten_;
     // asked by the session before each pass and each block of work
     std::atomic<bool> stopping_ { false };
 

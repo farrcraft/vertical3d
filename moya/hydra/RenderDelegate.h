@@ -12,6 +12,7 @@
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/imaging/hd/aov.h>
+#include <pxr/imaging/hd/command.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/resourceRegistry.h>
 #include <pxr/imaging/hd/sceneIndex.h>
@@ -19,6 +20,8 @@
 #include <pxr/usd/sdf/path.h>
 
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "Observer.h"
@@ -64,13 +67,32 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
      **/
     static const PXR_NS::TfToken & interactive();
 
+    /**
+     * The command `moya:write`, which writes the scene's outputs once the version holds every
+     * sample, through the writer a RIB render uses. Its argument `file` names the file the first
+     * output is written to in place of the scene's own, and `fallback` the file a scene with no
+     * output writes to. The pass has not converged until they are written, and the render stats'
+     * `moya:failure` says why one could not be.
+     **/
+    static const PXR_NS::TfToken & write();
+
+    /**
+     * The command `moya:describe`, which puts the scene's description, as scene::describe() writes
+     * it, in the render stats' `moya:scene`. It fails once a pass has started the render, whose
+     * thread alone reads the scene from then on.
+     **/
+    static const PXR_NS::TfToken & describe();
+
     const PXR_NS::TfTokenVector & GetSupportedRprimTypes() const override;
     const PXR_NS::TfTokenVector & GetSupportedSprimTypes() const override;
     const PXR_NS::TfTokenVector & GetSupportedBprimTypes() const override;
     PXR_NS::HdResourceRegistrySharedPtr GetResourceRegistry() const override;
 
     PXR_NS::HdRenderSettingDescriptorList GetRenderSettingDescriptors() const override;
-    /** percentDone, as a double from 0 to 100. **/
+    /**
+     * percentDone, as a double from 0 to 100. `moya:failure`, when the render failed or an output
+     * could not be written, says why. `moya:scene` holds the description `moya:describe` last made.
+     **/
     PXR_NS::VtDictionary GetRenderStats() const override;
     /** The beauty, as `color`, in four floats. No other AOV is written. **/
     PXR_NS::HdAovDescriptor GetDefaultAovDescriptor(const PXR_NS::TfToken & name) const override;
@@ -83,6 +105,9 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     bool IsStopped() const override;
     bool Stop(bool blocking) override;
     bool Restart() override;
+
+    PXR_NS::HdCommandDescriptors GetCommandDescriptors() const override;
+    bool InvokeCommand(const PXR_NS::TfToken & command, const PXR_NS::HdCommandArgs & args) override;
 
     PXR_NS::HdRenderPassSharedPtr CreateRenderPass(PXR_NS::HdRenderIndex * index, const PXR_NS::HdRprimCollection & collection) override;
 
@@ -122,6 +147,8 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     std::optional<std::pair<glm::ivec2, glm::vec4>> framed_;
     // the settings' version Update() last took
     unsigned int settings_ { 0 };
+    // the description moya:describe last made, which the render stats give
+    std::string description_;
 
     Observer observer_;
     PXR_NS::HdSceneIndexBaseRefPtr terminal_;

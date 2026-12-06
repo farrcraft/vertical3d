@@ -96,6 +96,21 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
 - **A buffer the delegate destroys is no longer written.** `DestroyBprim()` waits for a write in
   progress, then removes the buffer from those the thread writes.
 
+## Commands
+
+- **`moya:write` writes the scene's outputs** once the version holds every sample, on the render's
+  thread, through the writer a RIB render uses. Its argument `file` names the file the first
+  output is written to in place of the scene's own, and `fallback` the file a scene with no output
+  writes its beauty to. The pass has not converged until they are written. A render that already
+  holds every sample writes them at once, so a host can write a frame whose scene did not change.
+  A paused or stopped render writes them once it goes on.
+- **`moya:describe` describes the scene** as `scene::describe()` writes it, into the render stats'
+  `moya:scene`. It fails once a pass has started the render, since the render's thread alone reads
+  the scene from then on.
+- **The render stats' `moya:failure`** says why the render failed, or else why an output
+  `moya:write` asked for could not be written. A render that failed takes no edit and writes
+  nothing, and its pass stays converged, so that a host stops waiting for it.
+
 ## Settings
 
 - **Settings are compared by value**, as `HdRenderDelegate` compares them, so a setting given its
@@ -106,6 +121,25 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   they were. A host that renders a batch, where no one sees the first pictures, turns it off. The
   film's bytes are the same either way.
 
+## moya.exe as a host
+
+- **moya.exe renders a USD file as a Hydra host of the delegate.** It registers `hdMoya/` beside
+  itself with Plug, and makes the delegate through `HdRendererPluginRegistry` with
+  `moya:interactive` off. Its render index holds the stage's `UsdImagingSceneIndex` under an
+  `HdsiSceneGlobalsSceneIndex`, and its one render pass binds no buffer.
+- **It chooses the settings prim and the camera** and gives them to the delegate through the scene
+  globals, as `activeRenderSettingsPrim` and `primaryCameraPrim`. The settings prim is the one
+  `--settings` names, then the one the stage's `renderSettingsPrimPath` names, then the first
+  under `/Render`. The camera is the one `--camera` names, then the settings prim's, then the
+  stage's only camera. A stage with several cameras and none named fails with their paths.
+- **It frames the whole resolution**: `--width` and `--height`, then the settings prim's at the
+  frame, then the options'.
+- **One delegate renders every frame.** For each, moya.exe moves the stage's time and the scene
+  globals' `currentFrame` to the frame, syncs, asks for `moya:write`, and executes the pass until
+  it converges. moya writes no file itself and reads no buffer back.
+
+Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md)
+
 ## Testing
 
 - **The delegate's suite, `v3dtest_moya_hydra`, is a Hydra host.** It registers `hdMoya/` beside
@@ -113,5 +147,8 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   index over an in-memory stage's scene index with a render pass, as an application with no
   `hdx` tasks does: `Sync()` on the pass, then `SyncAll()`, then `Execute()`, until the pass
   converges.
+- **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`: an empty
+  stage, a stage that cannot be opened, each choice of the settings prim and the camera, and a
+  range of frames.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

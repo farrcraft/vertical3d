@@ -459,4 +459,162 @@ BOOST_AUTO_TEST_CASE(moya_command_line_refuses_maketexture_options_it_cannot_use
     BOOST_TEST(width.printed.find("--swidth and --twidth have to be above zero and at most 64") != std::string::npos, width.printed);
 }
 
+/** A USD file holding a text, in the system's temporary directory. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file's name, then what it holds
+boost::filesystem::path stageOf(const std::string & name, const std::string & text) {
+    const boost::filesystem::path made = boost::filesystem::temp_directory_path() / ("v3d_moya_command_line_" + name + ".usda");
+    std::ofstream written(made.string(), std::ios::binary);
+    written << "#usda 1.0\n" << text;
+    return made;
+}
+
+/** Whether a run printed a text, with what it printed as the message of a failed check. **/
+void printedIn(const Run & run, const std::string & text) {
+    BOOST_TEST(run.printed.find(text) != std::string::npos, "expected \"" << text << "\" in: " << run.printed);
+}
+
+// a stage with nothing in it renders through the delegate to the file named
+BOOST_AUTO_TEST_CASE(moya_command_line_renders_an_empty_stage_test) {
+    const boost::filesystem::path stage = stageOf("empty", "");
+    const boost::filesystem::path picture = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_empty.exr";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(picture, ignored);
+
+    const Run run = moya("--file \"" + stage.string() + "\" --width 8 --height 6 --output \"" + picture.string() + "\"");
+    BOOST_TEST(run.succeeded, run.printed);
+    printedIn(run, "with no settings prim and no camera");
+    BOOST_TEST((boost::filesystem::exists(picture) && boost::filesystem::file_size(picture) > 0U));
+
+    const Run described = moya("--file \"" + stage.string() + "\" --scene");
+    BOOST_TEST(described.succeeded, described.printed);
+    printedIn(described, "options \"options\"");
+
+    for (const boost::filesystem::path & file : { stage, picture }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// a stage that cannot be opened fails with OpenUSD's reason
+BOOST_AUTO_TEST_CASE(moya_command_line_fails_on_a_stage_it_cannot_open_test) {
+    const boost::filesystem::path missing = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_missing.usda";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(missing, ignored);
+    const Run absent = moya("--file \"" + missing.string() + "\"");
+    BOOST_TEST(!absent.succeeded);
+    printedIn(absent, "error reading usd file - could not open " + missing.string() + " as USD: ");
+
+    const boost::filesystem::path broken = stageOf("broken", "def Xform \"unclosed\" {\n");
+    const Run unread = moya("--file \"" + broken.string() + "\"");
+    BOOST_TEST(!unread.succeeded);
+    printedIn(unread, "error reading usd file - could not open " + broken.string() + " as USD: ");
+    boost::filesystem::remove(broken, ignored);
+}
+
+// the settings prim is the one named, then the stage's renderSettingsPrimPath, then the first
+// under /Render
+BOOST_AUTO_TEST_CASE(moya_command_line_chooses_the_settings_prim_test) {
+    std::string prims = "def Scope \"Render\" {\n";
+    for (const char * const name : { "a", "b", "c" }) {
+        prims.append("    def RenderSettings \"").append(name).append("\" {\n        int2 resolution = (8, 6)\n    }\n");
+    }
+    prims.append("}\n");
+    const boost::filesystem::path first = stageOf("settings_first", prims);
+    const boost::filesystem::path stated = stageOf("settings_stated", "(\n    renderSettingsPrimPath = \"/Render/b\"\n)\n" + prims);
+    const std::string output = " --output \"" + (boost::filesystem::temp_directory_path() / "v3d_moya_command_line_settings.exr").string() + "\"";
+
+    printedIn(moya("--file \"" + first.string() + "\"" + output), "with the settings prim /Render/a and no camera");
+    printedIn(moya("--file \"" + stated.string() + "\"" + output), "with the settings prim /Render/b and no camera");
+    printedIn(moya("--file \"" + stated.string() + "\" --settings /Render/c" + output), "with the settings prim /Render/c and no camera");
+
+    const Run wrong = moya("--file \"" + stated.string() + "\" --settings /Render" + output);
+    BOOST_TEST(!wrong.succeeded);
+    printedIn(wrong, "--settings names /Render, which is no RenderSettings prim of the stage");
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { first, stated }) {
+        boost::filesystem::remove(file, ignored);
+    }
+    boost::filesystem::remove(boost::filesystem::temp_directory_path() / "v3d_moya_command_line_settings.exr", ignored);
+}
+
+// the camera is the one named, then the settings prim's, then the stage's only one, and a stage
+// of several cameras with none named fails with their paths
+BOOST_AUTO_TEST_CASE(moya_command_line_chooses_the_camera_test) {
+    const std::string cameras = "def Scope \"cams\" {\n    def Camera \"a\" {}\n    def Camera \"b\" {}\n}\n";
+    const boost::filesystem::path only = stageOf("camera_only", "def Camera \"shot\" {}\n");
+    const boost::filesystem::path several = stageOf("camera_several", cameras);
+    const boost::filesystem::path given = stageOf("camera_given", cameras + "def RenderSettings \"settings\" {\n    rel camera = </cams/b>\n"
+        "    int2 resolution = (8, 6)\n}\n");
+    const std::string output = " --width 8 --height 6 --output \"" +
+        (boost::filesystem::temp_directory_path() / "v3d_moya_command_line_camera.exr").string() + "\"";
+
+    printedIn(moya("--file \"" + only.string() + "\"" + output), "and the camera /shot");
+    printedIn(moya("--file \"" + given.string() + "\" --settings /settings" + output), "and the camera /cams/b");
+    printedIn(moya("--file \"" + several.string() + "\" --camera /cams/a" + output), "and the camera /cams/a");
+
+    const Run unnamed = moya("--file \"" + several.string() + "\"" + output);
+    BOOST_TEST(!unnamed.succeeded);
+    printedIn(unnamed, "the stage has 2 cameras and --camera names none of them: /cams/a /cams/b");
+
+    const Run wrong = moya("--file \"" + several.string() + "\" --camera /cams" + output);
+    BOOST_TEST(!wrong.succeeded);
+    printedIn(wrong, "--camera names /cams, which is no Camera prim of the stage");
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { only, several, given }) {
+        boost::filesystem::remove(file, ignored);
+    }
+    boost::filesystem::remove(boost::filesystem::temp_directory_path() / "v3d_moya_command_line_camera.exr", ignored);
+}
+
+// a range of frames renders through one delegate, each frame to a file with its number
+BOOST_AUTO_TEST_CASE(moya_command_line_renders_a_range_of_frames_test) {
+    const boost::filesystem::path stage = stageOf("frames", "");
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path();
+    std::vector<boost::filesystem::path> pictures;
+    for (const char * const frame : { "0003", "0005", "0007" }) {
+        pictures.push_back(directory / ("v3d_moya_command_line_frames." + std::string(frame) + ".exr"));
+    }
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & picture : pictures) {
+        boost::filesystem::remove(picture, ignored);
+    }
+
+    const Run run = moya("--file \"" + stage.string() + "\" --width 8 --height 6 --frame 3 --frame-count 3 --frame-inc 2 --output \"" +
+        (directory / "v3d_moya_command_line_frames.exr").string() + "\"");
+    BOOST_TEST(run.succeeded, run.printed);
+    for (const char * const frame : { "0003", "0005", "0007" }) {
+        printedIn(run, "Rendering frame " + std::string(frame));
+    }
+    for (const boost::filesystem::path & picture : pictures) {
+        BOOST_TEST(boost::filesystem::exists(picture), picture.string());
+        boost::filesystem::remove(picture, ignored);
+    }
+    boost::filesystem::remove(stage, ignored);
+}
+
+// what a USD file names is refused with a RIB file, and what the delegate does not take is
+// refused with a USD file
+BOOST_AUTO_TEST_CASE(moya_command_line_refuses_options_the_file_cannot_take_test) {
+    for (const std::string option : { "--settings /Render", "--camera /camera", "--frame 1", "--frame-count 2", "--frame-inc 1" }) {
+        const Run run = moya(std::string(kScene) + " " + option);
+        BOOST_TEST(!run.succeeded, option);
+        printedIn(run, option.substr(0, option.find(' ')) + " can only be given with a USD file");
+    }
+    const boost::filesystem::path stage = stageOf("refused", "");
+    for (const std::string option : { "--hits", "--checkpoint a.exr", "--denoise", "--device cpu", "--gpu cuda" }) {
+        const Run run = moya("--file \"" + stage.string() + "\" " + option);
+        BOOST_TEST(!run.succeeded, option);
+        printedIn(run, option.substr(0, option.find(' ')) + " cannot be given with a USD file");
+    }
+    const Run count = moya("--file \"" + stage.string() + "\" --frame-count 0");
+    BOOST_TEST(!count.succeeded);
+    printedIn(count, "--frame-count has to be at least 1");
+    const Run step = moya("--file \"" + stage.string() + "\" --frame-inc 0");
+    BOOST_TEST(!step.succeeded);
+    printedIn(step, "--frame-inc has to be above zero");
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
+}
+
 };  // namespace

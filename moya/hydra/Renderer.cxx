@@ -15,6 +15,8 @@
 #include <moya/libmoya/integrate/Pictures.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/integrate/Session.h>
+#include <moya/libmoya/output/Output.h>
+#include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <algorithm>
@@ -23,6 +25,7 @@
 #include <expected>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -52,6 +55,10 @@ void Renderer::run() {
 void Renderer::edited() {
     const std::scoped_lock lock(mutex_);
     edits_++;
+    // a render that failed has no thread to take the edit, and stays converged
+    if (!failure_.empty()) {
+        return;
+    }
     converged_ = false;
     done_ = 0.0;
     converge(false);
@@ -81,6 +88,28 @@ void Renderer::interactive(bool on) {
         reshow_ = true;
         woken_.notify_all();
     }
+}
+
+void Renderer::deliver(const std::string & file, const std::string & fallback) {
+    const std::scoped_lock lock(mutex_);
+    // a render that failed has no thread to write the outputs, and stays converged
+    if (!failure_.empty()) {
+        return;
+    }
+    delivery_ = std::make_pair(file, fallback);
+    unwritten_.clear();
+    converged_ = false;
+    converge(false);
+    woken_.notify_all();
+}
+
+std::string Renderer::unwritten() const {
+    const std::scoped_lock lock(mutex_);
+    return unwritten_;
+}
+
+bool Renderer::running() const {
+    return worker_.joinable();
 }
 
 bool Renderer::converged() const {
@@ -234,6 +263,7 @@ std::expected<void, v3d::type::Failure> Renderer::passes(integrate::Session & se
             continue;
         }
 
+        writeOutputs(session);
         if (settle(seen, token)) {
             write(session, display);
         }
@@ -243,8 +273,10 @@ std::expected<void, v3d::type::Failure> Renderer::passes(integrate::Session & se
 
 bool Renderer::settle(std::uint64_t seen, const std::stop_token & token) {
     std::unique_lock lock(mutex_);
-    // an edit committed since the pass began is applied by the next
-    if (edits_ != seen) {
+    // an edit committed since the pass began is applied by the next, and outputs asked for since
+    // writeOutputs() looked are written after the next, unless the render was paused or stopped
+    const auto delivering = [this] { return delivery_.has_value() && !stopping_.load(); };
+    if (edits_ != seen || delivering()) {
         return false;
     }
     if (!stopping_.load()) {
@@ -254,7 +286,7 @@ bool Renderer::settle(std::uint64_t seen, const std::stop_token & token) {
     }
     idle_ = true;
     woken_.notify_all();
-    woken_.wait(lock, token, [this, seen] { return edits_ != seen || resumed_ || reshow_ || rebound_; });
+    woken_.wait(lock, token, [this, seen, &delivering] { return edits_ != seen || resumed_ || reshow_ || rebound_ || delivering(); });
     idle_ = false;
     return std::exchange(rebound_, false) && edits_ == seen;
 }
@@ -283,6 +315,32 @@ void Renderer::write(const integrate::Session & session, const colour::Transform
     if (!converged_) {
         done_ = std::min(100.0, 100.0 * static_cast<double>(session.passes()) / static_cast<double>(total));
     }
+}
+
+void Renderer::writeOutputs(const integrate::Session & session) {
+    std::optional<std::pair<std::string, std::string>> delivery;
+    {
+        const std::scoped_lock lock(mutex_);
+        // a pass the checkpoints' stop ended leaves the film short of its samples
+        if (stopping_.load()) {
+            return;
+        }
+        delivery = std::exchange(delivery_, std::nullopt);
+    }
+    if (!delivery) {
+        return;
+    }
+    std::string unwritten;
+    const film::Snapshot snapshot = session.picture();
+    // the scene is read on the render's thread alone, which is this one
+    for (const output::Output & output : output::outputsWritten(scene_, delivery->first, delivery->second)) {
+        if (const std::expected<void, v3d::type::Failure> written = output::write(output, snapshot, colours_, logger_); !written) {
+            logger_->get()->error("an output could not be written - {}", written.error().describe());
+            unwritten = written.error().describe();
+        }
+    }
+    const std::scoped_lock lock(mutex_);
+    unwritten_ = unwritten;
 }
 
 std::vector<RenderBuffer *> Renderer::bound() const {

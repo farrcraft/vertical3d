@@ -177,7 +177,7 @@ listed as a number with no record, as the ADR index requires.
 | [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | done |
 | [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | done |
 | [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | done |
-| [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | open |
+| [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | done |
 | [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | open |
 | [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | open |
 | [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | open |
@@ -762,6 +762,36 @@ with their reasons. Each fallback for the settings prim and the camera chooses a
 and a stage with two cameras and none named fails. A range of frames renders through one
 delegate.
 
+**Done, on 2026-12-05.**
+
+* **moya.exe is a Hydra host**, in `moya/Stage.cxx`. It loads hdMoya through Plug with
+  `moya:interactive` off, and renders every frame through one delegate, one render index and one
+  render pass that binds no buffer. A file is a stage by its extension: `.usd`, `.usda`, `.usdc`
+  or `.usdz`.
+* **The settings prim and the camera reach the delegate through the scene globals.** moya.exe
+  chooses them as step 5 decided, and an `HdsiSceneGlobalsSceneIndex` over the stage's scene index
+  gives them as `activeRenderSettingsPrim` and `primaryCameraPrim`, with `currentFrame`. Hydra
+  makes no camera Sprim for a delegate that supports none, so a render pass state's camera cannot
+  carry it. The delegate reads neither before step 9.
+* **The delegate writes the outputs, asked through a Hydra command.** moya.exe cannot reach the
+  module's classes. The delegate takes two commands through `InvokeCommand()` instead.
+  `moya:write` writes the scene's outputs on the render's thread once the version holds every
+  sample. `moya:describe` puts the scene's description in the render stats for `--scene`. The
+  render stats' `moya:failure` says why a render or an output failed. A frame whose scene did not
+  change converges again once its files are written.
+* **The resolution** is `--width` and `--height`, then the settings prim's at the frame, then the
+  options'. The pass frames the whole of it, and step 9 frames the settings prim's data window
+  and pixel aspect.
+* **Several frames write a file each**, with the frame's number before the extension, four digits
+  for a whole frame, as husk's `$F4` names them. The flags are husk's: `--frame`, `--frame-count`
+  and `--frame-inc`.
+* **The options the delegate does not take yet are refused with a USD file**: `--denoise`, which
+  step 17 brings, and `--device`, `--gpu`, `--checkpoint`, `--checkpoint-interval`, `--resume` and
+  `--hits`, which step 18 brings. The USD options are refused with a RIB file.
+* **A failed render stays converged.** Before this step an edit or a write asked of a render whose
+  thread had failed left its pass unconverged for good.
+* **moya.exe loads OpenUSD's libraries** for a RIB render too, as the record's costs say.
+
 ### Step 9 — Cameras, framing and render settings
 
 * **A camera prim is a `camera`**, through the `Lens` builder: projection, apertures and focal
@@ -770,6 +800,9 @@ delegate.
 * **The settings prim is the options**, through the `Picture` builder. It gives the camera, the
   resolution and pixel aspect, the data window as a crop, the sampling interval over the shutter
   and the frame. moya's own settings are in a namespace of their own, such as `moya:samples`.
+* **The delegate reads the scene globals'** `activeRenderSettingsPrim` and `primaryCameraPrim`,
+  which moya.exe and a host set. moya.exe frames the settings prim's data window as the display
+  and data windows, and its pixel aspect.
 * **Depth of field and motion blur turned off** by the settings are a pinhole and a shutter of no
   length.
 * **The stage's up axis and units** are what step 1 found they reach the delegate as.
@@ -867,6 +900,8 @@ a moving camera; the motion scene renders from USD as its RIB file does.
 * **An AOV a pass binds** is the channel it names, and the ids Hydra names, `primId`,
   `instanceId` and `depth`, are the raw channels of the same values.
 * **A denoised preview** of the beauty, while `moya:interactive` is on, as ADR-0282 says.
+* **moya.exe's `--denoise` takes a USD file**, asking for the beauty denoised as a RIB render's
+  does.
 
 **Tests:** described scenes for a product of every source type; the compositing scene renders
 from USD as its RIB file does, in every channel.
@@ -881,6 +916,8 @@ from USD as its RIB file does, in every channel.
   decide it for moya.exe and the editor. A GPU that does not open renders on the CPU, and the
   delegate's render stats say so.
 * **A session that took edits ends where a fresh render does**, on each device.
+* **moya.exe's `--device`, `--gpu`, `--checkpoint`, `--checkpoint-interval`, `--resume` and
+  `--hits` take a USD file**, as ADR-0283 says, through settings or commands of the delegate.
 
 **Tests:** an edit to a transformation, a material input, a light and a camera each rebuilds only
 what the session's `lastBuild()` names; the edited stage ends on the bytes of a fresh render.

@@ -6,6 +6,7 @@
 #include "RenderDelegate.h"
 
 #include <api/log/Logger.h>
+#include <moya/libmoya/scene/Description.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 #include <pxr/base/gf/vec4f.h>
@@ -13,6 +14,7 @@
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/imaging/hd/aov.h>
+#include <pxr/imaging/hd/command.h>
 #include <pxr/imaging/hd/bprim.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/resourceRegistry.h>
@@ -41,7 +43,7 @@ namespace v3d::moya::hydra {
 namespace {
 
 /** The words a notice is logged with. **/
-const char * describe(Observer::Notice::Op op) {
+const char * wordsOf(Observer::Notice::Op op) {
     switch (op) {
         case Observer::Notice::Op::Added:
             return "added";
@@ -57,6 +59,16 @@ const char * describe(Observer::Notice::Op op) {
 
 const PXR_NS::TfToken & RenderDelegate::interactive() {
     static const PXR_NS::TfToken token("moya:interactive");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::write() {
+    static const PXR_NS::TfToken token("moya:write");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::describe() {
+    static const PXR_NS::TfToken token("moya:describe");
     return token;
 }
 
@@ -104,6 +116,16 @@ PXR_NS::HdRenderSettingDescriptorList RenderDelegate::GetRenderSettingDescriptor
 PXR_NS::VtDictionary RenderDelegate::GetRenderStats() const {
     PXR_NS::VtDictionary stats;
     stats["percentDone"] = PXR_NS::VtValue(renderer_.done());
+    std::string failure = renderer_.failure();
+    if (failure.empty()) {
+        failure = renderer_.unwritten();
+    }
+    if (!failure.empty()) {
+        stats["moya:failure"] = PXR_NS::VtValue(failure);
+    }
+    if (!description_.empty()) {
+        stats["moya:scene"] = PXR_NS::VtValue(description_);
+    }
     return stats;
 }
 
@@ -152,6 +174,34 @@ bool RenderDelegate::Restart() {
     scene_.commit();
     renderer_.edited();
     return true;
+}
+
+PXR_NS::HdCommandDescriptors RenderDelegate::GetCommandDescriptors() const {
+    const PXR_NS::TfToken file("file");
+    const PXR_NS::TfToken fallback("fallback");
+    return { PXR_NS::HdCommandDescriptor(write(), "Write the outputs once the render holds every sample",
+                 { PXR_NS::HdCommandArgDescriptor(file, PXR_NS::VtValue(std::string())),
+                     PXR_NS::HdCommandArgDescriptor(fallback, PXR_NS::VtValue(std::string())) }),
+        PXR_NS::HdCommandDescriptor(describe(), "Describe the scene in the render stats") };
+}
+
+bool RenderDelegate::InvokeCommand(const PXR_NS::TfToken & command, const PXR_NS::HdCommandArgs & args) {
+    if (command == write()) {
+        renderer_.deliver(PXR_NS::VtDictionaryGet<std::string>(args, "file", PXR_NS::VtDefault = std::string()),
+            PXR_NS::VtDictionaryGet<std::string>(args, "fallback", PXR_NS::VtDefault = std::string()));
+        return true;
+    }
+    if (command == describe()) {
+        // the render's thread alone reads the scene once a pass has started it
+        if (renderer_.running()) {
+            return false;
+        }
+        // before the render's thread starts, the delegate's caller owns the scene
+        scene_.apply();
+        description_ = scene::describe(scene_);
+        return true;
+    }
+    return false;
 }
 
 PXR_NS::HdRenderPassSharedPtr RenderDelegate::CreateRenderPass(PXR_NS::HdRenderIndex * index, const PXR_NS::HdRprimCollection & collection) {
@@ -217,7 +267,7 @@ void RenderDelegate::SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr 
 void RenderDelegate::Update() {
     // the delegate reads no prim type of the scene index, so a notice edits nothing
     for (const Observer::Notice & notice : observer_.take()) {
-        logger_->get()->trace("hdMoya: {} {}", describe(notice.op), notice.path.GetString());
+        logger_->get()->trace("hdMoya: {} {}", wordsOf(notice.op), notice.path.GetString());
     }
     if (const unsigned int version = GetRenderSettingsVersion(); version != settings_) {
         settings_ = version;

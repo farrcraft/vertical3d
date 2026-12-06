@@ -21,6 +21,8 @@ endif()
 # overloads, which C++20 deprecates. MSVC reports the deprecation in its own <memory>, which is
 # not an external header, so it is silenced for every source that includes Hydra's headers.
 set(V3D_MOYA_HYDRA_DEFINITIONS _SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING)
+# moya.exe, in the directory above, is a Hydra host too.
+set(V3D_MOYA_HYDRA_DEFINITIONS ${V3D_MOYA_HYDRA_DEFINITIONS} PARENT_SCOPE)
 target_compile_definitions(hdMoya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 
 # PUBLIC: the delegate's headers name libmoya's scene, session and colour, the log, api/type's
