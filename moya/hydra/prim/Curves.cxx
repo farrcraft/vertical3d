@@ -214,7 +214,8 @@ void giveWidths(scene::build::Curves & curves, const std::optional<Primvar> & wi
 };  // namespace
 
 Shape curvesOf(const PXR_NS::HdContainerDataSourceHandle & prim) {
-    Shape shape { .placing = Placing::read(prim) };
+    Shape shape;
+    shape.placing = Placing::read(prim, shape.notes);
     const PXR_NS::HdBasisCurvesTopologySchema topology = PXR_NS::HdBasisCurvesSchema::GetFromParent(prim).GetTopology();
     std::vector<std::int32_t> counts = integersOf(topology.GetCurveVertexCounts());
     const PXR_NS::TfToken basis = valueOf(topology.GetBasis(), PXR_NS::HdTokens->bezier);

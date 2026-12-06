@@ -213,7 +213,7 @@ Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
         }
     }
 
-    mesh.placing = Placing::read(prim);
+    mesh.placing = Placing::read(prim, mesh.notes);
     mesh.placing.doubleSided = valueOf(schema.GetDoubleSided(), false);
     return mesh;
 }

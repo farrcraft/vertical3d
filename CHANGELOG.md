@@ -46,7 +46,8 @@ that section to its version, and the section becomes the release's notes.
   primvars. It reads basis curves of each basis and wrap, pinned ones included, as tubes or as
   ribbons when they have normals, and points as spheres. Spheres, cones and cylinders are moya's
   quadrics, a cone and a cylinder closed by disks, and cubes, capsules and planes are meshes.
-  Geometry is placed by its visibility and purpose, and has no material or light yet.
+  Point instancers and native instances place their prototypes, and instancers nest. Geometry is
+  placed by its visibility and purpose, and has no material or light yet.
 - `moya --file shot.usda` renders a USD file through `hdMoya`. `--settings` and `--camera` name the
   render settings prim and the camera, and `--frame`, `--frame-count` and `--frame-inc` a range
   of frames, each written to a file with its frame number. The settings prim's data window crops

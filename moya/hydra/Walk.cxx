@@ -36,7 +36,9 @@
 #include <vector>
 
 #include "prim/Camera.h"
+#include "prim/Instancer.h"
 #include "Observer.h"
+#include "prim/Placing.h"
 #include "prim/Primvar.h"
 #include "prim/Settings.h"
 #include "prim/Shape.h"
@@ -69,6 +71,12 @@ const char * wordsOf(Observer::Notice::Op op) {
             return "dirtied";
     }
     return "";
+}
+
+/** An instance's name: where it lies in the stage, or else its instancer's path and its index. **/
+std::string nameOf(const PXR_NS::SdfPath & path, const prim::Instancer & instancer, int index) {
+    const bool located = index >= 0 && static_cast<std::size_t>(index) < instancer.locations.size() && !instancer.locations[static_cast<std::size_t>(index)].IsEmpty();
+    return located ? instancer.locations[static_cast<std::size_t>(index)].GetString() : path.GetString() + "[" + std::to_string(index) + "]";
 }
 
 };  // namespace
@@ -110,6 +118,11 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
     } else if (const auto held = shapes_.find(path); held != shapes_.end()) {
         drop(held);
     }
+    if (notice.type == PXR_NS::HdPrimTypeTokens->instancer) {
+        readInstancer(path, index);
+    } else if (const auto held = instancers_.find(path); held != instancers_.end()) {
+        drop(held);
+    }
     if (notice.type == PXR_NS::HdPrimTypeTokens->renderSettings) {
         settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
     } else {
@@ -137,6 +150,9 @@ void Walk::dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseR
         // a copy, since reading a prim again may make it again
         const PXR_NS::TfToken type = held->second.type;
         readShape(path, type, index);
+    }
+    if (instancers_.contains(path)) {
+        readInstancer(path, index);
     }
     if (settings_.contains(path)) {
         settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
@@ -182,6 +198,16 @@ void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBa
         return;
     }
     cameras_.emplace(path, Held { .handle = scene_.create("camera", path.GetString()), .camera = camera, .set = {} });
+    made_ = true;
+}
+
+void Walk::readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    prim::Instancer instancer = prim::Instancer::read(index->GetPrim(path).dataSource);
+    for (const std::string & note : instancer.notes) {
+        warn("hdMoya: the instancer " + path.GetString() + " " + note);
+    }
+    // its instances are made, set and removed by apply()
+    instancers_[path].instancer = std::move(instancer);
     made_ = true;
 }
 
@@ -297,6 +323,15 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
             ++shaped;
         }
     }
+    for (auto instancing = instancers_.begin(); instancing != instancers_.end();) {
+        if (instancing->first.HasPrefix(path)) {
+            const auto next = std::next(instancing);
+            drop(instancing);
+            instancing = next;
+        } else {
+            ++instancing;
+        }
+    }
     std::erase_if(settings_, [&path](const auto & settings) { return settings.first.HasPrefix(path); });
 }
 
@@ -333,10 +368,128 @@ void Walk::drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & shaped) {
     made_ = true;
 }
 
+void Walk::drop(const std::map<PXR_NS::SdfPath, Instancing>::iterator & instancing) {
+    for (const auto & [name, placement] : instancing->second.placements) {
+        scene_.remove(placement.instance);
+    }
+    instancers_.erase(instancing);
+    made_ = true;
+}
+
+std::optional<scene::Handle> Walk::groupOf(const PXR_NS::SdfPath & path, const prim::Placing & placing) const {
+    if (placing.instancer.IsEmpty()) {
+        return scene::Handle {};
+    }
+    const PXR_NS::SdfPath root = placing.prototype.IsEmpty() ? path : placing.prototype;
+    const auto instancing = instancers_.find(placing.instancer);
+    if (instancing == instancers_.end()) {
+        return std::nullopt;
+    }
+    const std::vector<prim::Instancer::Prototype> & named = instancing->second.instancer.prototypes;
+    const auto names = [&root](const prim::Instancer::Prototype & one) { return one.root == root; };
+    const auto prototype = prototypes_.find(root);
+    if (prototype == prototypes_.end() || std::ranges::none_of(named, names)) {
+        return std::nullopt;
+    }
+    return prototype->second;
+}
+
+bool Walk::rendered(const prim::Placing & placing, const std::vector<std::string> & purposes) {
+    return placing.visible && std::ranges::find(purposes, placing.purpose.GetString()) != purposes.end();
+}
+
+bool Walk::makePrototypes() {
+    bool edited = false;
+    for (const auto & [path, instancing] : instancers_) {
+        for (const prim::Instancer::Prototype & prototype : instancing.instancer.prototypes) {
+            if (!prototypes_.contains(prototype.root)) {
+                prototypes_.emplace(prototype.root, scene_.create("group", prototype.root.GetString() + ".prototype"));
+                edited = true;
+            }
+        }
+    }
+    return edited;
+}
+
+bool Walk::removePrototypes() {
+    bool edited = false;
+    for (auto prototype = prototypes_.begin(); prototype != prototypes_.end();) {
+        const auto names = [&prototype](const auto & instancing) {
+            return std::ranges::any_of(instancing.second.instancer.prototypes, [&prototype](const auto & one) { return one.root == prototype->first; });
+        };
+        if (std::ranges::any_of(instancers_, names)) {
+            ++prototype;
+            continue;
+        }
+        scene_.remove(prototype->second);
+        prototype = prototypes_.erase(prototype);
+        edited = true;
+    }
+    return edited;
+}
+
+std::map<std::string, scene::build::Parameters> Walk::instancesOf(const PXR_NS::SdfPath & path, const prim::Instancer & instancer, const std::vector<std::string> & purposes) {
+    std::map<std::string, scene::build::Parameters> wanted;
+    const std::optional<scene::Handle> group = groupOf(path, instancer.placing);
+    if (!group || !rendered(instancer.placing, purposes)) {
+        return wanted;
+    }
+    for (const prim::Instancer::Prototype & prototype : instancer.prototypes) {
+        const scene::Handle placed = prototypes_.at(prototype.root);
+        for (const int index : prototype.indices) {
+            if (!instancer.placed(index)) {
+                continue;
+            }
+            const std::string name = nameOf(path, instancer, index);
+            scene::build::Parameters parameters { { "prototype", scene::Value::handle(placed) }, { "transform", scene::Value::matrix(instancer.transformAt(index)) } };
+            if (group->valid()) {
+                parameters.emplace_back("group", scene::Value::handle(*group));
+            }
+            if (!wanted.emplace(name, std::move(parameters)).second) {
+                warn("hdMoya: the instancer " + path.GetString() + " places the instance " + name + " twice, so only once");
+            }
+        }
+    }
+    return wanted;
+}
+
+bool Walk::unplace(Instancing & instancing, const std::map<std::string, scene::build::Parameters> & wanted) {
+    bool edited = false;
+    for (auto placement = instancing.placements.begin(); placement != instancing.placements.end();) {
+        if (wanted.contains(placement->first)) {
+            ++placement;
+            continue;
+        }
+        scene_.remove(placement->second.instance);
+        placement = instancing.placements.erase(placement);
+        edited = true;
+    }
+    return edited;
+}
+
+bool Walk::place(const PXR_NS::SdfPath & path, Instancing & instancing, const std::map<std::string, scene::build::Parameters> & wanted) {
+    bool edited = false;
+    for (const auto & [name, parameters] : wanted) {
+        auto placement = instancing.placements.find(name);
+        if (placement == instancing.placements.end()) {
+            try {
+                placement = instancing.placements.emplace(name, Placement { .instance = scene_.create("instance", name), .set = {} }).first;
+            } catch (const std::invalid_argument & refused) {
+                // an instance of another prim's name, which the scene holds already
+                warn("hdMoya: the instancer " + path.GetString() + " could not place " + name + " - " + refused.what());
+                continue;
+            }
+            edited = true;
+        }
+        edited = reassign(placement->second.instance, "instance", placement->second.set, parameters) || edited;
+    }
+    return edited;
+}
+
 bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const std::vector<std::string> & purposes) {
     const prim::Placing & placing = shaped.placing;
-    const bool rendered = placing.visible && !placing.instanced && std::ranges::find(purposes, placing.purpose.GetString()) != purposes.end();
-    if (!rendered) {
+    const std::optional<scene::Handle> group = groupOf(path, placing);
+    if (!group || !rendered(placing, purposes)) {
         if (!shaped.instance.valid()) {
             return false;
         }
@@ -351,9 +504,12 @@ bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const std::vecto
         shaped.placed.clear();
         edited = true;
     }
-    const scene::build::Parameters parameters { { "prototype", scene::Value::handle(shaped.prototype()) }, { "transform", scene::Value::matrix(placing.transform) },
+    scene::build::Parameters parameters { { "prototype", scene::Value::handle(shaped.prototype()) }, { "transform", scene::Value::matrix(placing.transform) },
         { "doubleSided", scene::Value::integer(placing.doubleSided ? 1 : 0) } };
-    return assign(shaped.instance, shaped.placed, parameters) || edited;
+    if (group->valid()) {
+        parameters.emplace_back("group", scene::Value::handle(*group));
+    }
+    return reassign(shaped.instance, "instance", shaped.placed, parameters) || edited;
 }
 
 bool Walk::apply() {
@@ -381,9 +537,21 @@ bool Walk::apply() {
         edited = assign(held.handle, held.set, held.camera.parameters(look)) || edited;
     }
     const std::vector<std::string> purposes = settings != nullptr ? settings->purposes : prim::Settings {}.purposes;
+    // a group is made before an instance names it, and removed once none does
+    edited = makePrototypes() || edited;
     for (auto & [path, shaped] : shapes_) {
         edited = place(path, shaped, purposes) || edited;
     }
+    // every instancer lets its instances go before any makes one, so a name one gives up is free
+    std::map<PXR_NS::SdfPath, std::map<std::string, scene::build::Parameters>> instances;
+    for (auto & [path, instancing] : instancers_) {
+        instances[path] = instancesOf(path, instancing.instancer, purposes);
+        edited = unplace(instancing, instances[path]) || edited;
+    }
+    for (auto & [path, instancing] : instancers_) {
+        edited = place(path, instancing, instances[path]) || edited;
+    }
+    edited = removePrototypes() || edited;
 
     scene::build::Parameters options;
     scene::Handle camera;

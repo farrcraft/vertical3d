@@ -181,7 +181,7 @@ listed as a number with no record, as the ADR index requires.
 | [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | done |
 | [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | done |
 | [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | done |
-| [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | open |
+| [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | done |
 | [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | open |
 | [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | open |
 | [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | open |
@@ -935,6 +935,33 @@ same `mesh`.
 **Tests:** described scenes for a point instancer, a nested one, and native instances; an edit to
 one instance's position sets that instance alone.
 
+**Done, on 2026-12-06.**
+
+* **OpenUSD's scene index of a stage does the instancing's work.** It copies each point
+  instancer's prototypes under it, aggregates native instances into an instancer for each
+  prototype with that prototype copied under it, and makes the originals typeless. The delegate
+  reads `instancer` prims, and the copies, whose `instancedBy` names their instancer and
+  prototype root.
+* **An instancer is read in `prim/Instancer`**, and `Placing` holds the instancer and prototype
+  root of a prim an instancer places, where it held only whether one did.
+* **Each prototype is a `group`** named by its root and `.prototype`, made before any instance
+  names it and removed once no instancer names it. A prim of the prototype is placed in the
+  group by its transform from the root, which OpenUSD gives with the instancer's left out.
+* **Each instance is an `instance` object** of its prototype's group, which moves the prototype
+  by the instance's transform, scale, rotation and translation, then the instancer's transform.
+  A native instance is named by its `instanceLocations` path, as `/one`, and a point
+  instancer's by its path and index, as `/PI[3]`. A point instancer's `invisibleIds` arrive as
+  the topology's mask.
+* **Instancers nest**: an instancer in another's prototype places its instances in that group.
+* **An instancer's instance-rate primvars are logged and left out**, since moya's instances hold
+  no primvars.
+* **The instance id is the instance object.** Each placement is an object of its own name, which
+  an `instanceId` channel can read by its index. Cryptomatte's object ID names the innermost
+  instance, which for a prototype's prim is the prim's instance in the group, the same for every
+  placement. Step 17 decides whether an instanced prim's object ID is its placement's.
+* **The command line suite holds a USD point instancer to a RIB file** of an `ObjectBegin` and two
+  `ObjectInstance`s: the instances' transforms and the prototype's sphere agree.
+
 ### Step 13 — Materials
 
 * **A material network is moya's `shader`, `connection` and `material` objects**, from the render
@@ -995,6 +1022,11 @@ a moving camera; the motion scene renders from USD as its RIB file does.
 * **A denoised preview** of the beauty, while `moya:interactive` is on, as ADR-0282 says.
 * **moya.exe's `--denoise` takes a USD file**, asking for the beauty denoised as a RIB render's
   does.
+* **Cryptomatte's object ID for an instanced prim.** The object ID names the innermost instance,
+  which for a prim of a prototype is its instance in the prototype's group, shared by every
+  placement. Whether an instanced prim's ID is its placement's, such as `/PI[3]`, as a pipeline
+  picks one instance of a scattered prototype, is decided here, against what Karma, Arnold and
+  hdPrman write.
 
 **Tests:** described scenes for a product of every source type; the compositing scene renders
 from USD as its RIB file does, in every channel.

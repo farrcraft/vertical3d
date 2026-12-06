@@ -8,6 +8,10 @@
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/pxr.h>
+#include <pxr/usd/sdf/path.h>
+
+#include <string>
+#include <vector>
 
 #include <glm/mat4x4.hpp>
 
@@ -20,16 +24,22 @@ struct Placing {
     bool visible { true };
     /** Its purpose, as USD names it, `default` when it gives none. **/
     PXR_NS::TfToken purpose;
-    /** Whether an instancer places it, rather than the prim itself. **/
-    bool instanced { false };
+    /** The instancer that places it, or the empty path when the prim places itself. **/
+    PXR_NS::SdfPath instancer;
+    /**
+     * The root of the instancer's prototype it lies in, while an instancer places it. It is empty
+     * when the instancer gives none, and the prim is then a prototype of its own.
+     **/
+    PXR_NS::SdfPath prototype;
 
     bool operator==(const Placing & other) const = default;
 
     /**
      * The placing a prim's xform, visibility, purpose and instancing schemas give. It is
-     * double-sided only when its reader says so.
+     * double-sided only when its reader says so. A prim several instancers place is placed by the
+     * first, and noted.
      **/
-    static Placing read(const PXR_NS::HdContainerDataSourceHandle & prim);
+    static Placing read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes);
 };
 
 };  // namespace v3d::moya::hydra::prim

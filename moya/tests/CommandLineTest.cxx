@@ -797,6 +797,66 @@ def Sphere "sphere" {
     }
 }
 
+// a USD point instancer and a RIB file of an object instanced at the same places make the same
+// sphere and place it alike. The groups' names differ, as each client names its prototype.
+BOOST_AUTO_TEST_CASE(moya_command_line_a_point_instancer_and_its_rib_file_agree_test) {
+    const boost::filesystem::path stage = stageOf("instancer_usd", R"(def PointInstancer "trees" {
+    rel prototypes = [</trees/tree>]
+    int[] protoIndices = [0, 0]
+    point3f[] positions = [(1, 0, 0), (2, 0, 0)]
+    float3[] scales = [(1, 1, 1), (2, 2, 2)]
+    def Sphere "tree" {
+        double radius = 2
+    }
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_instancer_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "WorldBegin\n"
+                   "ObjectBegin \"tree\"\n"
+                   "Attribute \"identifier\" \"name\" [\"/tree\"]\n"
+                   "Sphere 2 -2 2 360\n"
+                   "ObjectEnd\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/trees[0]\"]\n"
+                   "Translate 1 0 0\n"
+                   "ObjectInstance \"tree\"\n"
+                   "AttributeEnd\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/trees[1]\"]\n"
+                   "Translate 2 0 0\n"
+                   "Scale 2 2 2\n"
+                   "ObjectInstance \"tree\"\n"
+                   "AttributeEnd\n"
+                   "WorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    BOOST_TEST(ri.printed.find("instance \"/trees[0]\"") != std::string::npos, ri.printed);
+    for (const char * const object : { "instance \"/trees[0]\"", "instance \"/trees[1]\"" }) {
+        const std::string placed = parametersIn(usd.printed, object);
+        BOOST_TEST(placed.find("transform matrix") != std::string::npos, usd.printed);
+        const auto transformIn = [](const std::string & parameters) { return parameters.substr(parameters.find("transform matrix")); };
+        BOOST_TEST(transformIn(placed) == transformIn(parametersIn(ri.printed, object)));
+    }
+    // the sphere is named by the prototype OpenUSD copies for the instancer
+    std::string printed = usd.printed;
+    std::erase(printed, '\r');
+    const std::size_t sphere = printed.find("\nsphere \"/trees/tree/ForInstancer");
+    BOOST_REQUIRE(sphere != std::string::npos);
+    const std::string name = printed.substr(sphere + 1, printed.find('\n', sphere + 1) - sphere - 1);
+    BOOST_TEST(parametersIn(printed, name) == parametersIn(ri.printed, "sphere \"/tree\""));
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
 // moya frames the settings prim's data window as a crop of its resolution, and its pixel aspect,
 // or the one that makes the frame the camera's aperture under adjustPixelAspectRatio
 BOOST_AUTO_TEST_CASE(moya_command_line_frames_the_settings_prims_data_window_test) {

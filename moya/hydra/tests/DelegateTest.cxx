@@ -8,12 +8,15 @@
 #include <pxr/base/gf/rect2i.h>
 #include <pxr/base/gf/vec2f.h>
 #include <pxr/base/gf/vec2i.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/gf/vec3i.h>
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/pathUtils.h>
 #include <pxr/base/tf/token.h>
+#include <pxr/base/vt/array.h>
 #include <pxr/base/vt/dictionary.h>
+#include <pxr/base/vt/types.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/imaging/cameraUtil/conformWindow.h>
 #include <pxr/imaging/cameraUtil/framing.h>
@@ -53,6 +56,36 @@
 namespace v3d::moya::hydra {
 
 namespace {
+
+/**
+ * A point instancer moved along x, of a sphere's prototype and a prototype of a cube under an
+ * Xform. Its second instance is turned half round z and scaled by two.
+ **/
+const char * const kInstancer = R"(def PointInstancer "PI" {
+    double3 xformOp:translate = (100, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    rel prototypes = [</PI/Protos/A>, </PI/Protos/B>]
+    int[] protoIndices = [0, 1, 0]
+    point3f[] positions = [(1, 0, 0), (2, 0, 0), (3, 0, 0)]
+    quath[] orientations = [(1, 0, 0, 0), (0, 0, 0, 1), (1, 0, 0, 0)]
+    float3[] scales = [(1, 1, 1), (2, 2, 2), (1, 1, 1)]
+    int64[] invisibleIds = []
+    def Scope "Protos" {
+        def Sphere "A" {
+            double3 xformOp:translate = (0, 0, 5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+        def Xform "B" {
+            double3 xformOp:translate = (0, 7, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            def Cube "C" {
+                double3 xformOp:translate = (0, 0, 9)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+}
+)";
 
 /**
  * A camera under a moved Xform: an aperture of 40 by 20 moved 4 across, a focal length of 20, and
@@ -274,6 +307,19 @@ std::string objectIn(const std::string & description, const std::string & object
         end = description.find('\n', end) + 1;
     }
     return description.substr(start, end - start);
+}
+
+/**
+ * The first object of a description whose line starts with a prefix, as its line reads, or empty
+ * when there is none. It finds an object named by a path OpenUSD makes up.
+ **/
+std::string nameIn(const std::string & description, const std::string & prefix) {
+    std::size_t start = description.starts_with(prefix) ? 0 : description.find("\n" + prefix);
+    if (start == std::string::npos) {
+        return {};
+    }
+    start += description[start] == '\n' ? 1 : 0;
+    return description.substr(start, description.find('\n', start) - start);
 }
 
 /** A parameter's line in an object of a description, as the description writes it. **/
@@ -732,6 +778,137 @@ def Cylinder "cylinder" {
     for (std::size_t pixel = 0; pixel < values.size() / 4; pixel++) {
         BOOST_TEST(values[(pixel * 4) + 3] == 1.0F);
     }
+}
+
+// a point instancer places each prototype's group by its positions, orientations and scales,
+// after its own transform, and each prim of a prototype lies in that group from its root
+BOOST_AUTO_TEST_CASE(hydra_a_point_instancer_places_its_prototypes_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(kInstancer);
+    Host host(stage, 4, 2);
+    std::string described = host.describe();
+    const std::string sphereGroup = nameIn(described, "group \"/PI/Protos/A/ForInstancer");
+    const std::string cubeGroup = nameIn(described, "group \"/PI/Protos/B/ForInstancer");
+    BOOST_REQUIRE(sphereGroup.ends_with(".prototype\""));
+    BOOST_REQUIRE(cubeGroup.ends_with(".prototype\""));
+    holds(described, "instance \"/PI[0]\"", "prototype handle = " + sphereGroup);
+    holds(described, "instance \"/PI[0]\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 101 0 0 1]");
+    holds(described, "instance \"/PI[1]\"", "prototype handle = " + cubeGroup);
+    holds(described, "instance \"/PI[1]\"", "transform matrix = [-2 0 0 0 0 -2 0 0 0 0 2 0 102 0 0 1]");
+    holds(described, "instance \"/PI[2]\"", "prototype handle = " + sphereGroup);
+    holds(described, "instance \"/PI[2]\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 103 0 0 1]");
+    holds(described, "instance \"/PI[1]\"", "group handle = none");
+
+    // a prototype's prims lie in its group by their transforms from its root, not the instancer's
+    const std::string sphere = nameIn(described, "instance \"/PI/Protos/A/ForInstancer");
+    holds(described, sphere, "group handle = " + sphereGroup);
+    holds(described, sphere, "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 5 1]");
+    const std::string cube = nameIn(described, "instance \"/PI/Protos/B/ForInstancer");
+    BOOST_TEST(cube.ends_with("/C\""), cube);
+    holds(described, cube, "group handle = " + cubeGroup);
+    holds(described, cube, "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 7 9 1]");
+    BOOST_TEST(objectIn(described, "instance \"/PI/Protos/A\"").empty(), described);
+
+    // an edit to one position sets that instance, and the others keep theirs
+    stage->GetPrimAtPath(PXR_NS::SdfPath("/PI"))
+        .GetAttribute(PXR_NS::TfToken("positions"))
+        .Set(PXR_NS::VtVec3fArray { PXR_NS::GfVec3f(1, 0, 0), PXR_NS::GfVec3f(2, 0, 0), PXR_NS::GfVec3f(4, 0, 0) });
+    described = host.describe();
+    holds(described, "instance \"/PI[0]\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 101 0 0 1]");
+    holds(described, "instance \"/PI[2]\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 104 0 0 1]");
+
+    // an invisible id places no instance, and an instancer removed takes its groups with it
+    stage->GetPrimAtPath(PXR_NS::SdfPath("/PI")).GetAttribute(PXR_NS::TfToken("invisibleIds")).Set(PXR_NS::VtInt64Array { 0 });
+    described = host.describe();
+    BOOST_TEST(objectIn(described, "instance \"/PI[0]\"").empty(), described);
+    BOOST_TEST(!objectIn(described, "instance \"/PI[2]\"").empty(), described);
+    stage->RemovePrim(PXR_NS::SdfPath("/PI"));
+    described = host.describe();
+    BOOST_TEST(described.find("instance \"/PI") == std::string::npos, described);
+    BOOST_TEST(described.find("group \"/PI") == std::string::npos, described);
+}
+
+// native instances place their prototype's group by their own transforms, each named where it
+// lies in the stage
+BOOST_AUTO_TEST_CASE(hydra_native_instances_place_one_prototype_test) {
+    const std::string described = Host(stageOf(R"(def Xform "Proto" {
+    def Sphere "S" {
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+def Xform "one" (
+    instanceable = true
+    references = </Proto>
+) {
+    double3 xformOp:translate = (1, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Xform "two" (
+    instanceable = true
+    references = </Proto>
+) {
+    double3 xformOp:translate = (2, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+)"),
+        4, 2)
+                                      .describe();
+    const std::string prototype = nameIn(described, "group \"/UsdNiPropagatedPrototypes/");
+    BOOST_REQUIRE(!prototype.empty());
+    holds(described, "instance \"/one\"", "prototype handle = " + prototype);
+    holds(described, "instance \"/one\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1 0 0 1]");
+    holds(described, "instance \"/two\"", "prototype handle = " + prototype);
+    holds(described, "instance \"/two\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 2 0 0 1]");
+    const std::string sphere = nameIn(described, "instance \"/UsdNiPropagatedPrototypes/");
+    BOOST_TEST(sphere.ends_with("/S\""), sphere);
+    holds(described, sphere, "group handle = " + prototype);
+    holds(described, sphere, "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 5 1]");
+    // the prototype the instances reference renders once, as itself
+    holds(described, "instance \"/Proto/S\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 5 1]");
+}
+
+// an instancer in another's prototype places its instances in that prototype's group, from its
+// own transform there
+BOOST_AUTO_TEST_CASE(hydra_instancers_nest_test) {
+    const std::string described = Host(stageOf(R"(def Xform "World" {
+    double3 xformOp:translate = (0, 0, 1000)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    def PointInstancer "Outer" {
+        rel prototypes = [</World/Outer/P/Inner>]
+        int[] protoIndices = [0, 0]
+        point3f[] positions = [(0, 10, 0), (0, 20, 0)]
+        def Scope "P" {
+            def PointInstancer "Inner" {
+                double3 xformOp:translate = (0, 0, 3)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+                rel prototypes = [</World/Outer/P/Inner/Q/S>]
+                int[] protoIndices = [0, 0]
+                point3f[] positions = [(1, 0, 0), (2, 0, 0)]
+                def Scope "Q" {
+                    def Sphere "S" {
+                    }
+                }
+            }
+        }
+    }
+}
+)"),
+        4, 2)
+                                      .describe();
+    const std::string outer = nameIn(described, "group \"/World/Outer/P/Inner/ForInstancer");
+    BOOST_REQUIRE(!outer.empty());
+    holds(described, "instance \"/World/Outer[0]\"", "prototype handle = " + outer);
+    holds(described, "instance \"/World/Outer[0]\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 10 1000 1]");
+    holds(described, "instance \"/World/Outer[1]\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 20 1000 1]");
+
+    // the inner instancer's instances lie in the outer prototype's group
+    const std::string inner = nameIn(described, "instance \"/World/Outer/P/Inner/ForInstancer");
+    BOOST_TEST(inner.ends_with("[0]\""), inner);
+    holds(described, inner, "group handle = " + outer);
+    holds(described, inner, "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1 0 3 1]");
+    const std::string sphere = nameIn(described, "group \"/World/Outer/P/Inner/Q/S/ForInstancer");
+    holds(described, inner, "prototype handle = " + sphere);
+    BOOST_TEST(described.find("instance \"/World/Outer/P/Inner[") == std::string::npos, described);
 }
 
 // a mesh filling the camera's view covers every pixel, and with no light gives none

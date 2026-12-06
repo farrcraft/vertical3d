@@ -36,6 +36,10 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   every notice: a prim added with its type, a subtree removed, and a prim's data dirtied with the
   locators that changed. A rename arrives as the removal and the addition it amounts to.
   A notice may arrive on any thread, and the observer keeps them in the order they came.
+- **A stage's instancing reaches it as Hydra's instancers.** OpenUSD's scene index of a stage
+  copies each point instancer's prototypes for it, and makes an instancer for each set of native
+  instances that share a prototype, with that prototype copied under it. The prims the delegate
+  reads are those copies.
 - **It observes the terminal scene index through OpenUSD's implicit surface scene index.** That
   filter makes cubes, capsules and planes meshes, and turns each cone and cylinder to lie along z.
   It leaves spheres, cones and cylinders prims of their own, which become moya's quadrics.
@@ -103,10 +107,11 @@ surface scene index has made every cube, capsule and plane a mesh before the del
   named by the prim's path and its part's suffix, and an `instance` of the same name places it in
   the group. A cone and a cylinder are made so, as the section on implicit surfaces says.
 - **An `instance` of the prim's path places the prim's object or its group** while the prim is
-  visible, is of a purpose the active settings prim's `includedPurposes` names, and is placed by
-  no instancer. With no settings prim, the purposes are `default` and `render`. The instance holds
-  the flattened transform, and `doubleSided` from a mesh's `doubleSided`. A prim that is not
-  placed keeps its geometry, and its instance is removed.
+  visible and is of a purpose the active settings prim's `includedPurposes` names. With no
+  settings prim, the purposes are `default` and `render`. The instance holds the flattened
+  transform, and `doubleSided` from a mesh's `doubleSided`. A prim that is not placed keeps its
+  geometry, and its instance is removed. A prim an instancer places lies in its prototype's
+  group, as [the section on instancing](#instancing) says.
 - **A prim whose parts or kinds change, or that loses a primvar, is made again**, with its
   instance, since the scene cannot change an object's kind or take a primvar back. Any other prim
   read again sets only the parameters whose values changed, and declares again only the primvars
@@ -185,6 +190,41 @@ surface scene index has made every cube, capsule and plane a mesh before the del
   along z, in its transform.
 - **Each part takes the prim's constant primvars.** A primvar of another interpolation is logged
   and left out, since a quadric has no vertices to hold one by.
+
+### Instancing
+
+An `instancer` prim names its prototypes, each the root of a subtree, and the indices of the
+instances that place each. Each prim of a prototype names the instancer and the prototype's root
+in its `instancedBy` schema.
+
+- **Each prototype is a `group`**, named by the prototype's root and `.prototype`. A geometry prim
+  in the prototype is placed in that group by its instance, which names the group. Its flattened
+  transform starts at the prototype's root, so the instancer's own transform is not in it.
+- **Each instance an instancer places is an `instance`** of its prototype's group. It moves the
+  prototype by the instance's transform, then its scale, its rotation and its translation, and
+  then by the instancer's flattened transform. Each is taken by the instance's index from the
+  instancer's `hydra:instanceTransforms`, `hydra:instanceScales`, `hydra:instanceRotations` and
+  `hydra:instanceTranslations`, and an array too short for an index leaves that step out. A point
+  instancer gives scales, rotations and translations, and a native instancer a transform for each
+  instance.
+- **An instance is named where it lies in the stage**, by the instancer's `instanceLocations`,
+  as native instances are, such as `/trees/oak_1`. Any other is named by the instancer's path and
+  its index in brackets, such as `/trees[3]`. Each is an object of its own, so an edit to one
+  instance's position sets that instance alone.
+- **An instancer places its instances while it is visible and of a purpose included**, and each
+  instance only while the instancer's mask leaves it in. A point instancer's `invisibleIds` reach
+  the delegate as that mask.
+- **Instancers nest.** An instancer that lies in another's prototype places its instances in that
+  prototype's group, from its own transform there, as a geometry prim in the prototype is placed.
+- **A prim is not placed when the walk holds no instancer of its `instancedBy`**, or when that
+  instancer does not name the prim's prototype. A prim several instancers place is placed by the
+  first, and logged.
+- **A group is made before an instance names it, and removed once no instancer names it.** The
+  walk places every prim and instance between the two, so no handle names a removed object.
+  Every instancer removes the instances it no longer places before any makes one, so a name one
+  instancer gives up is free for another.
+- **An instancer's other primvars are logged and left out**, such as a colour for each instance,
+  since moya's instances hold no primvars.
 
 ## A render pass and its session
 
@@ -304,9 +344,12 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   one, a subdivision surface's tags, and a left-handed mesh with holes. They describe a mesh
   placed by its visibility and purpose, and a mesh made again as its kind changes and removed.
   They describe pinned curves, curves of each basis and wrap with tubes and ribbons, points whose
-  widths are taken away, and each implicit surface. One case renders a mesh that fills the
-  camera's view, and checks that it covers every pixel. Another renders a cylinder whose top
-  fills the view, which only the disk its group places can cover.
+  widths are taken away, and each implicit surface. They describe a point instancer of two
+  prototypes, one under an Xform, with an edit to one position and an invisible id, and the
+  instancer removed. They describe native instances of one prototype, and a point instancer in
+  another's prototype. One case renders a mesh that fills the camera's view, and checks that it
+  covers every pixel. Another renders a cylinder whose top fills the view, which only the disk
+  its group places can cover.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera
@@ -314,6 +357,8 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   Another holds a USD mesh and subdivision surface to a RIB file's `PointsPolygons` and
   `SubdivisionMesh`, which an `identifier` attribute names by the prim's path. It holds their
   instances to each other too, but for the RIB file's default material. A third holds USD curves
-  with normals, points and a sphere to a RIB file's `Curves`, `Points` and `Sphere`.
+  with normals, points and a sphere to a RIB file's `Curves`, `Points` and `Sphere`. A fourth
+  holds a USD point instancer's instances and its prototype's sphere to a RIB file's
+  `ObjectInstance`s and the `Sphere` of its `ObjectBegin`.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

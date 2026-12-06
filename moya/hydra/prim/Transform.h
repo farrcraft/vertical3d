@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <pxr/base/gf/matrix4d.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/pxr.h>
 
@@ -17,5 +18,8 @@ namespace v3d::moya::hydra::prim {
  * gives it flattened, or the identity when it gives none.
  **/
 glm::mat4 transformOf(const PXR_NS::HdContainerDataSourceHandle & prim);
+
+/** A matrix of OpenUSD's, which takes a row vector, as one that takes a column vector. **/
+glm::mat4 matrixOf(const PXR_NS::GfMatrix4d & matrix);
 
 };  // namespace v3d::moya::hydra::prim

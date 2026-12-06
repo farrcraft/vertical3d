@@ -149,6 +149,11 @@ light.
   of their `widths`.
 - **Spheres, cones and cylinders are exact**, and a cone or a cylinder is closed at its ends, as
   USD defines them. Cubes, capsules and planes are meshes.
+- **Point instancers and native instances place their prototypes**, each prototype held once
+  however many times it is placed. A point instancer places by its `positions`, `orientations`
+  and `scales`, and leaves out its `invisibleIds`. An instancer inside another's prototype is
+  placed with it. A primvar a point instancer gives each instance, such as a colour, is not read
+  yet, and the log says so.
 - **More than one frame** writes a file for each, with the frame's number before its extension,
   four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
   `shot.0002.exr` and `shot.0003.exr`.

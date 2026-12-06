@@ -11,6 +11,7 @@ add_library(hdMoya MODULE
 	"Walk.h" "Walk.cxx"
 	"prim/Camera.h" "prim/Camera.cxx"
 	"prim/Curves.h" "prim/Curves.cxx"
+	"prim/Instancer.h" "prim/Instancer.cxx"
 	"prim/Mesh.h" "prim/Mesh.cxx"
 	"prim/Placing.h" "prim/Placing.cxx"
 	"prim/Points.h" "prim/Points.cxx"

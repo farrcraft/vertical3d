@@ -22,7 +22,8 @@
 namespace v3d::moya::hydra::prim {
 
 Shape pointsOf(const PXR_NS::HdContainerDataSourceHandle & prim) {
-    Shape shape { .placing = Placing::read(prim) };
+    Shape shape;
+    shape.placing = Placing::read(prim, shape.notes);
     std::vector<Primvar> primvars = Primvar::readAll(prim, shape.notes);
     const std::optional<Primvar> points = Primvar::take(primvars, "P");
     const std::optional<Primvar> widths = Primvar::take(primvars, PXR_NS::HdTokens->widths.GetString());

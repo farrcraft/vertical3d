@@ -105,7 +105,8 @@ std::vector<Shape::Part> cylinderOf(const PXR_NS::HdContainerDataSourceHandle & 
 };  // namespace
 
 Shape quadricOf(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim) {
-    Shape shape { .placing = Placing::read(prim) };
+    Shape shape;
+    shape.placing = Placing::read(prim, shape.notes);
     if (type == PXR_NS::HdPrimTypeTokens->sphere) {
         const float radius = dimensionOf(PXR_NS::HdSphereSchema::GetFromParent(prim).GetRadius(), kRadius);
         shape.parts.push_back(Shape::Part { .suffix = {},

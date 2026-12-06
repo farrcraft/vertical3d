@@ -13,18 +13,29 @@
 #include <pxr/imaging/hd/visibilitySchema.h>
 #include <pxr/usd/sdf/path.h>
 
+#include <string>
+#include <vector>
+
 #include "Transform.h"
 #include "Value.h"
 
 namespace v3d::moya::hydra::prim {
 
-Placing Placing::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
+Placing Placing::read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes) {
     Placing placing;
     placing.transform = transformOf(prim);
     placing.visible = valueOf(PXR_NS::HdVisibilitySchema::GetFromParent(prim).GetVisibility(), true);
     placing.purpose = valueOf(PXR_NS::HdPurposeSchema::GetFromParent(prim).GetPurpose(), PXR_NS::TfToken("default"));
-    const PXR_NS::VtArray<PXR_NS::SdfPath> instancers = valueOf(PXR_NS::HdInstancedBySchema::GetFromParent(prim).GetPaths(), PXR_NS::VtArray<PXR_NS::SdfPath>());
-    placing.instanced = !instancers.empty();
+    const PXR_NS::HdInstancedBySchema instancedBy = PXR_NS::HdInstancedBySchema::GetFromParent(prim);
+    const PXR_NS::VtArray<PXR_NS::SdfPath> instancers = valueOf(instancedBy.GetPaths(), PXR_NS::VtArray<PXR_NS::SdfPath>());
+    const PXR_NS::VtArray<PXR_NS::SdfPath> roots = valueOf(instancedBy.GetPrototypeRoots(), PXR_NS::VtArray<PXR_NS::SdfPath>());
+    if (!instancers.empty()) {
+        placing.instancer = instancers.front();
+        placing.prototype = roots.empty() ? PXR_NS::SdfPath() : roots.front();
+    }
+    if (instancers.size() > 1) {
+        notes.push_back("is placed by " + std::to_string(instancers.size()) + " instancers, so only by " + placing.instancer.GetString());
+    }
     return placing;
 }
 

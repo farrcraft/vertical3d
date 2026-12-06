@@ -24,7 +24,9 @@
 #include <vector>
 
 #include "prim/Camera.h"
+#include "prim/Instancer.h"
 #include "Observer.h"
+#include "prim/Placing.h"
 #include "prim/Settings.h"
 #include "prim/Shape.h"
 
@@ -53,11 +55,23 @@ namespace v3d::moya::hydra {
  * the pixel aspect, the crop, the camera and the frame are the pass's and the scene globals', and
  * no setting gives them.
  *
- * **A geometry prim is placed by an instance of the same name** while it is visible, of a purpose
- * the active settings prim includes, and placed by no instancer. The instance holds its flattened
- * transform and whether it is double-sided, and places the prim's one object or its group. A
- * prim whose parts or kinds change, or that loses a primvar, is made again, since the scene
- * cannot take a primvar back. A parameter a prim no longer gives goes back to its fallback.
+ * **A geometry prim is placed by an instance of the same name** while it is visible and of a
+ * purpose the active settings prim includes. The instance holds its flattened transform and
+ * whether it is double-sided, and places the prim's one object or its group. A prim whose parts
+ * or kinds change, or that loses a primvar, is made again, since the scene cannot take a primvar
+ * back. A parameter a prim no longer gives goes back to its fallback.
+ *
+ * **Each prototype an instancer names is a `group`**, named by the prototype's root and
+ * `.prototype`. A geometry prim or an instancer that an instancer places lies in the group of its
+ * prototype, and is placed there by its flattened transform, which starts at the prototype's root.
+ * A prim whose instancer the walk does not hold, or that names a prototype its instancer does not,
+ * is not placed.
+ *
+ * **Each instance an instancer places is an `instance`** of its prototype's group, while the
+ * instancer is visible, of a purpose included, and placed itself. An instance of a native
+ * instancer is named by where it lies in the stage, and any other by the instancer's path and its
+ * index in brackets, such as `/trees[3]`. An instancer that lies in a prototype places its
+ * instances in that prototype's group, so instancers nest.
  *
  * **A parameter is set only when its value changed**, so a prim read again with nothing new edits
  * nothing.
@@ -125,14 +139,27 @@ class Walk final {
         scene::Handle prototype() const;
     };
 
-    /** A prim added: read when it is the root, a camera, geometry or settings, else forgotten. **/
+    /** One instance an instancer places, and the parameters the walk last set on it. **/
+    struct Placement {
+        scene::Handle instance;
+        std::map<std::string, scene::Value> set;
+    };
+
+    /** An instancer prim the walk read, and its instances by their names. **/
+    struct Instancing {
+        prim::Instancer instancer;
+        std::map<std::string, Placement> placements;
+    };
+
+    /** A prim added: read when it is the root, a camera, geometry, an instancer or settings. **/
     void added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBaseRefPtr & index);
-    /** A subtree removed, with its cameras, geometry and settings, and at the root the globals. **/
+    /** A subtree removed, with what the walk holds under it, and at the root the globals. **/
     void removed(const PXR_NS::SdfPath & path);
     /** A prim dirtied, which is read again whole when the walk holds it. **/
     void dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
+    void readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** Writes a geometry prim's objects and their primvars. Its instance is written by apply(). **/
     void readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** A part's primvars the scene admits, by name. **/
@@ -145,12 +172,33 @@ class Walk final {
     void write(const scene::Handle & group, Made & made, const prim::Shape::Part & part, const Admitted & primvars);
     /** Makes a geometry prim's objects, its group, and the instances that place them in it. **/
     Shaped make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const prim::Shape & shape);
-    /** Removes every camera and geometry prim at or under a path, and forgets settings there. **/
+    /** Removes every camera, geometry prim, instancer and settings prim at or under a path. **/
     void removeUnder(const PXR_NS::SdfPath & path);
     void drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera);
     void drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & shaped);
+    void drop(const std::map<PXR_NS::SdfPath, Instancing>::iterator & instancing);
+    /**
+     * Where a prim is placed: the null handle for the world, the group of the prototype it lies
+     * in, or nothing when it is not placed.
+     **/
+    std::optional<scene::Handle> groupOf(const PXR_NS::SdfPath & path, const prim::Placing & placing) const;
+    /** Whether a prim placed somewhere is rendered, by its visibility and its purpose. **/
+    static bool rendered(const prim::Placing & placing, const std::vector<std::string> & purposes);
     /** Makes, sets or removes a prim's instance by the purposes rendered. Whether it edited. **/
     bool place(const PXR_NS::SdfPath & path, Shaped & shaped, const std::vector<std::string> & purposes);
+    /** The instances an instancer places, by their names, with their parameters. **/
+    std::map<std::string, scene::build::Parameters> instancesOf(const PXR_NS::SdfPath & path, const prim::Instancer & instancer, const std::vector<std::string> & purposes);
+    /** Removes an instancer's instances it no longer places. Whether it edited. **/
+    bool unplace(Instancing & instancing, const std::map<std::string, scene::build::Parameters> & wanted);
+    /** Makes or sets the instances an instancer places. Whether it edited. **/
+    bool place(const PXR_NS::SdfPath & path, Instancing & instancing, const std::map<std::string, scene::build::Parameters> & wanted);
+    /** Makes a group for each prototype an instancer names that has none. Whether it edited. **/
+    bool makePrototypes();
+    /**
+     * Removes the group of each prototype no instancer names. It is called once every prim is
+     * placed, when no instance names such a group. Whether it edited.
+     **/
+    bool removePrototypes();
 
     /** Writes the cameras and the options from what the walk holds. Whether it edited. **/
     bool apply();
@@ -173,6 +221,9 @@ class Walk final {
 
     std::map<PXR_NS::SdfPath, Held> cameras_;
     std::map<PXR_NS::SdfPath, Shaped> shapes_;
+    std::map<PXR_NS::SdfPath, Instancing> instancers_;
+    // the group of each prototype the instancers name, by its root
+    std::map<PXR_NS::SdfPath, scene::Handle> prototypes_;
     std::map<PXR_NS::SdfPath, prim::Settings> settings_;
     PXR_NS::SdfPath activeSettings_;
     PXR_NS::SdfPath primaryCamera_;
