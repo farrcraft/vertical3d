@@ -39,6 +39,9 @@ that section to its version, and the section becomes the release's notes.
   OIDN and write it beside the noisy one. A `DisplayChannel` whose `denoise` is 1 is denoised too.
 - An RI `Displacement` reads `<name>.mtlx` on the shader search path, as a `Surface` does, and
   displaces a subdivision surface by the graph it defines.
+- moya is a Hydra render delegate, `hdMoya`, which a USD application built against the same
+  OpenUSD loads through Plug. It renders into the buffers a render pass binds to `color`, and
+  pauses, resumes, stops and restarts. It reads no prim of a stage yet, so a stage renders empty.
 
 ### Changed
 

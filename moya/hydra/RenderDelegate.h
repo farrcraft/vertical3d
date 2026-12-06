@@ -1,0 +1,134 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/log/Logger.h>
+#include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kinds.h>
+#include <moya/libmoya/scene/Scene.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/dictionary.h>
+#include <pxr/imaging/hd/aov.h>
+#include <pxr/imaging/hd/renderDelegate.h>
+#include <pxr/imaging/hd/resourceRegistry.h>
+#include <pxr/imaging/hd/sceneIndex.h>
+#include <pxr/pxr.h>
+#include <pxr/usd/sdf/path.h>
+
+#include <optional>
+#include <vector>
+
+#include "Observer.h"
+#include "Renderer.h"
+
+#include <boost/shared_ptr.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec4.hpp>
+
+namespace v3d::moya::hydra {
+
+/**
+ * moya as a Hydra render delegate: one retained scene, and one session that renders it.
+ *
+ * **It reads the scene index, not Hydra 1.0's prims.** It observes the terminal scene index, and
+ * makes no Rprims or Sprims. Update() takes the notices gathered since the last, turns them into
+ * edits of the scene, and commits them as one batch. Its only Bprim is the render buffer, and
+ * Hydra 1.0 is kept for the render pass, its buffers and the renderer's settings.
+ *
+ * **Its session renders on a thread of its own**, which a render pass starts and the delegate's
+ * destruction ends, before the scene it reads is released.
+ *
+ * **Settings are compared by value**, so an unchanged setting edits nothing. The settings that
+ * changed since the last Update() take effect there.
+ *
+ * **It pauses, resumes, stops and restarts.** A restart starts the film again with a new version of
+ * the scene, which keeps every structure the session built.
+ **/
+class RenderDelegate final : public PXR_NS::HdRenderDelegate {
+ public:
+    explicit RenderDelegate(const PXR_NS::HdRenderSettingsMap & settings);
+    ~RenderDelegate() override;
+
+    RenderDelegate(const RenderDelegate &) = delete;
+    RenderDelegate & operator=(const RenderDelegate &) = delete;
+    RenderDelegate(RenderDelegate &&) = delete;
+    RenderDelegate & operator=(RenderDelegate &&) = delete;
+
+    /**
+     * The setting `moya:interactive`: whether coarse pictures come first after each edit, which is
+     * true unless a host that renders a batch turns it off. The film's bytes are the same either
+     * way.
+     **/
+    static const PXR_NS::TfToken & interactive();
+
+    const PXR_NS::TfTokenVector & GetSupportedRprimTypes() const override;
+    const PXR_NS::TfTokenVector & GetSupportedSprimTypes() const override;
+    const PXR_NS::TfTokenVector & GetSupportedBprimTypes() const override;
+    PXR_NS::HdResourceRegistrySharedPtr GetResourceRegistry() const override;
+
+    PXR_NS::HdRenderSettingDescriptorList GetRenderSettingDescriptors() const override;
+    /** percentDone, as a double from 0 to 100. **/
+    PXR_NS::VtDictionary GetRenderStats() const override;
+    /** The beauty, as `color`, in four floats. No other AOV is written. **/
+    PXR_NS::HdAovDescriptor GetDefaultAovDescriptor(const PXR_NS::TfToken & name) const override;
+
+    bool IsPauseSupported() const override;
+    bool IsPaused() const override;
+    bool Pause() override;
+    bool Resume() override;
+    bool IsStopSupported() const override;
+    bool IsStopped() const override;
+    bool Stop(bool blocking) override;
+    bool Restart() override;
+
+    PXR_NS::HdRenderPassSharedPtr CreateRenderPass(PXR_NS::HdRenderIndex * index, const PXR_NS::HdRprimCollection & collection) override;
+
+    PXR_NS::HdInstancer * CreateInstancer(PXR_NS::HdSceneDelegate * delegate, const PXR_NS::SdfPath & id) override;
+    void DestroyInstancer(PXR_NS::HdInstancer * instancer) override;
+    PXR_NS::HdRprim * CreateRprim(const PXR_NS::TfToken & typeId, const PXR_NS::SdfPath & rprimId) override;
+    void DestroyRprim(PXR_NS::HdRprim * rPrim) override;
+    PXR_NS::HdSprim * CreateSprim(const PXR_NS::TfToken & typeId, const PXR_NS::SdfPath & sprimId) override;
+    PXR_NS::HdSprim * CreateFallbackSprim(const PXR_NS::TfToken & typeId) override;
+    void DestroySprim(PXR_NS::HdSprim * sprim) override;
+    PXR_NS::HdBprim * CreateBprim(const PXR_NS::TfToken & typeId, const PXR_NS::SdfPath & bprimId) override;
+    PXR_NS::HdBprim * CreateFallbackBprim(const PXR_NS::TfToken & typeId) override;
+    void DestroyBprim(PXR_NS::HdBprim * bprim) override;
+
+    /** Nothing: Update() commits the scene's edits. **/
+    void CommitResources(PXR_NS::HdChangeTracker * tracker) override;
+
+    void SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr & terminalSceneIndex) override;
+
+    /** Turns the notices and settings gathered since the last into one batch, and commits it. **/
+    void Update() override;
+
+    /**
+     * Gives the options the resolution and the crop window a pass frames, and commits them when
+     * either changed.
+     **/
+    void frame(const glm::ivec2 & resolution, const glm::vec4 & crop);
+
+    /** The renderer a pass starts and binds its buffers to. **/
+    Renderer & renderer();
+
+ private:
+    boost::shared_ptr<v3d::log::Logger> logger_;
+    scene::Scene scene_ { scene::kinds() };
+    scene::Handle options_;
+    // the resolution and crop the options were last given
+    std::optional<std::pair<glm::ivec2, glm::vec4>> framed_;
+    // the settings' version Update() last took
+    unsigned int settings_ { 0 };
+
+    Observer observer_;
+    PXR_NS::HdSceneIndexBaseRefPtr terminal_;
+    PXR_NS::HdResourceRegistrySharedPtr registry_;
+
+    // declared last, so that its thread ends before anything it reads is released
+    Renderer renderer_;
+};
+
+};  // namespace v3d::moya::hydra

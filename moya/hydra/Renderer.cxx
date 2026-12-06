@@ -1,0 +1,303 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "Renderer.h"
+
+#include <api/log/Logger.h>
+#include <api/type/Failure.h>
+#include <moya/libmoya/colour/Transform.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Devices.h>
+#include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/integrate/Picture.h>
+#include <moya/libmoya/integrate/Pictures.h>
+#include <moya/libmoya/integrate/Render.h>
+#include <moya/libmoya/integrate/Session.h>
+#include <moya/libmoya/scene/Scene.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <exception>
+#include <expected>
+#include <limits>
+#include <mutex>
+#include <stop_token>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "RenderBuffer.h"
+
+#include <boost/shared_ptr.hpp>
+
+namespace v3d::moya::hydra {
+
+Renderer::Renderer(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger) : scene_(scene), logger_(logger) {
+}
+
+Renderer::~Renderer() {
+    stopping_.store(true);
+    worker_ = std::jthread();
+}
+
+void Renderer::run() {
+    if (!worker_.joinable()) {
+        worker_ = std::jthread([this](const std::stop_token & token) { loop(token); });
+    }
+}
+
+void Renderer::edited() {
+    const std::scoped_lock lock(mutex_);
+    edits_++;
+    converged_ = false;
+    done_ = 0.0;
+    converge(false);
+    if (session_ != nullptr) {
+        session_->edited();
+    }
+    woken_.notify_all();
+}
+
+void Renderer::bind(const std::vector<RenderBuffer *> & buffers) {
+    const std::scoped_lock lock(mutex_);
+    buffers_ = buffers;
+    converge(converged_);
+    rebound_ = true;
+    woken_.notify_all();
+}
+
+void Renderer::unbind(const RenderBuffer * buffer) {
+    const std::scoped_lock lock(writing_, mutex_);
+    std::erase(buffers_, buffer);
+}
+
+void Renderer::interactive(bool on) {
+    const std::scoped_lock lock(mutex_);
+    if (interactive_ != on) {
+        interactive_ = on;
+        reshow_ = true;
+        woken_.notify_all();
+    }
+}
+
+bool Renderer::converged() const {
+    const std::scoped_lock lock(mutex_);
+    return converged_;
+}
+
+double Renderer::done() const {
+    const std::scoped_lock lock(mutex_);
+    return done_;
+}
+
+std::string Renderer::failure() const {
+    const std::scoped_lock lock(mutex_);
+    return failure_;
+}
+
+bool Renderer::pause() {
+    const std::scoped_lock lock(mutex_);
+    paused_ = true;
+    stopping_.store(true);
+    return true;
+}
+
+bool Renderer::resume() {
+    const std::scoped_lock lock(mutex_);
+    if (!paused_) {
+        return false;
+    }
+    paused_ = false;
+    if (!stopped_) {
+        stopping_.store(false);
+        resumed_ = true;
+        woken_.notify_all();
+    }
+    return true;
+}
+
+bool Renderer::paused() const {
+    const std::scoped_lock lock(mutex_);
+    return paused_;
+}
+
+bool Renderer::stop(bool blocking) {
+    std::unique_lock lock(mutex_);
+    stopped_ = true;
+    stopping_.store(true);
+    if (blocking && worker_.joinable()) {
+        woken_.wait(lock, [this] { return idle_ || !failure_.empty(); });
+    }
+    return true;
+}
+
+bool Renderer::stopped() const {
+    const std::scoped_lock lock(mutex_);
+    return stopped_;
+}
+
+void Renderer::restart() {
+    const std::scoped_lock lock(mutex_);
+    stopped_ = false;
+    if (!paused_) {
+        stopping_.store(false);
+    }
+}
+
+void Renderer::converge(bool converged) {
+    for (RenderBuffer * buffer : buffers_) {
+        buffer->converge(converged);
+    }
+}
+
+void Renderer::failed(const std::string & reason) {
+    // the render's thread has no caller to throw to, so a failure ends the render and is logged
+    logger_->get()->error("the render failed - {}", reason);
+    const std::scoped_lock lock(mutex_);
+    failure_ = reason;
+    converged_ = true;
+    converge(true);
+    woken_.notify_all();
+}
+
+void Renderer::loop(const std::stop_token & token) {
+    try {
+        device::Devices devices;
+        device::Device & device = devices.chosen(device::Kind::Cpu);
+        const std::string display = colours_.defaultDisplay();
+        const std::expected<colour::Transform, v3d::type::Failure> shown = colours_.display(display, colours_.defaultView(display));
+        if (!shown) {
+            failed(shown.error().describe());
+            return;
+        }
+        integrate::Checkpoints checkpoints;
+        checkpoints.stop = [this](std::uint32_t) { return stopping_.load(); };
+        integrate::Session session(device, scene_, logger_, colours_, checkpoints);
+        {
+            const std::scoped_lock lock(mutex_);
+            session_ = &session;
+        }
+        std::expected<void, v3d::type::Failure> ran;
+        try {
+            ran = passes(session, *shown, token);
+        } catch (const std::exception & error) {
+            ran = std::unexpected(v3d::type::Failure { .reason = error.what() });
+        }
+        {
+            const std::scoped_lock lock(mutex_);
+            session_ = nullptr;
+        }
+        if (!ran) {
+            failed(ran.error().describe());
+        }
+    } catch (const std::exception & error) {
+        failed(error.what());
+    }
+}
+
+std::expected<void, v3d::type::Failure> Renderer::passes(integrate::Session & session, const colour::Transform & display, const std::stop_token & token) {
+    // whether the session makes coarse pictures, which it does not until it is first asked to
+    bool showing = false;
+    while (!token.stop_requested()) {
+        std::uint64_t seen = 0;
+        bool resumed = false;
+        bool interactive = false;
+        bool reshow = false;
+        {
+            const std::scoped_lock lock(mutex_);
+            seen = edits_;
+            resumed = std::exchange(resumed_, false);
+            reshow = std::exchange(reshow_, false);
+            interactive = interactive_;
+            rebound_ = false;
+        }
+        // a session cannot stop making pictures once it makes them, so one that is no longer
+        // interactive makes no coarse ones
+        if (interactive ? !showing || reshow : showing && reshow) {
+            if (const std::expected<void, v3d::type::Failure> made = session.show(picturesOf(interactive)); !made) {
+                return std::unexpected(made.error());
+            }
+            showing = true;
+        }
+        if (resumed) {
+            session.resume();
+        }
+        const std::expected<bool, v3d::type::Failure> more = session.advance();
+        if (!more) {
+            return std::unexpected(more.error());
+        }
+        write(session, display);
+        if (*more) {
+            continue;
+        }
+
+        if (settle(seen, token)) {
+            write(session, display);
+        }
+    }
+    return {};
+}
+
+bool Renderer::settle(std::uint64_t seen, const std::stop_token & token) {
+    std::unique_lock lock(mutex_);
+    // an edit committed since the pass began is applied by the next
+    if (edits_ != seen) {
+        return false;
+    }
+    if (!stopping_.load()) {
+        converged_ = true;
+        done_ = 100.0;
+        converge(true);
+    }
+    idle_ = true;
+    woken_.notify_all();
+    woken_.wait(lock, token, [this, seen] { return edits_ != seen || resumed_ || reshow_ || rebound_; });
+    idle_ = false;
+    return std::exchange(rebound_, false) && edits_ == seen;
+}
+
+integrate::Pictures Renderer::picturesOf(bool interactive) {
+    // the full passes write the buffers from the film, and their pictures are not read, so they
+    // are made as rarely as the session allows
+    integrate::Pictures pictures;
+    pictures.interval = std::numeric_limits<double>::max();
+    if (!interactive) {
+        pictures.coarsest = 0;
+    }
+    pictures.shown = [this](const integrate::Picture & picture) { shown(picture); };
+    return pictures;
+}
+
+void Renderer::write(const integrate::Session & session, const colour::Transform & display) {
+    const film::Snapshot snapshot = session.picture();
+    // the scene is read on the render's thread alone, which is this one
+    const std::uint32_t total = std::max(integrate::passesOf(scene_), 1U);
+    const std::scoped_lock writing(writing_);
+    for (RenderBuffer * buffer : bound()) {
+        buffer->beauty(snapshot, display);
+    }
+    const std::scoped_lock lock(mutex_);
+    if (!converged_) {
+        done_ = std::min(100.0, 100.0 * static_cast<double>(session.passes()) / static_cast<double>(total));
+    }
+}
+
+std::vector<RenderBuffer *> Renderer::bound() const {
+    const std::scoped_lock lock(mutex_);
+    return buffers_;
+}
+
+void Renderer::shown(const integrate::Picture & picture) {
+    if (picture.block <= 1U) {
+        return;
+    }
+    const std::scoped_lock writing(writing_);
+    for (RenderBuffer * buffer : bound()) {
+        buffer->coarse(picture);
+    }
+}
+
+};  // namespace v3d::moya::hydra

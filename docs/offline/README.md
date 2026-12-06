@@ -32,6 +32,7 @@ therefore run in CI on machines with no GPU.
 | [Output.md](Output.md) | Change how moya writes its pictures to EXR and PNG files |
 | [Compositing.md](Compositing.md) | Change the channels, light groups, Cryptomatte layers and deep files moya writes beside the beauty |
 | [Colour.md](Colour.md) | Change how moya converts between colour spaces and shows a picture on a display |
+| [Hydra.md](Hydra.md) | Change hdMoya, the Hydra render delegate a USD application renders through |
 
 ## How a frame is made
 

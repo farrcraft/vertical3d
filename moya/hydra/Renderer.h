@@ -1,0 +1,174 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/log/Logger.h>
+#include <api/type/Failure.h>
+#include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/Transform.h>
+#include <moya/libmoya/integrate/Picture.h>
+#include <moya/libmoya/integrate/Pictures.h>
+#include <moya/libmoya/integrate/Session.h>
+#include <moya/libmoya/scene/Scene.h>
+
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <expected>
+#include <mutex>
+#include <stop_token>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <boost/shared_ptr.hpp>
+
+namespace v3d::moya::hydra {
+
+class RenderBuffer;
+
+/**
+ * Renders the delegate's scene through one session, on a thread of its own, into the render
+ * buffers a pass binds.
+ *
+ * **The thread runs one pass after another**, and waits for an edit once the film holds every
+ * sample. It owns the scene while it lives: it applies the commits and is the only thread that
+ * reads the scene. An edit drops the pass in progress, and the next pass applies it.
+ *
+ * **Every pass writes the buffers** from the film, under each buffer's lock. While the render is
+ * interactive, coarse pictures come first after each edit, and fill the 8-bit buffers alone.
+ *
+ * **It pauses, resumes, stops and restarts.** A pause stops the pass in progress before the
+ * device's next block of work, and a resume samples on from the passes the film holds. A stop does
+ * the same, and only a restart, which the delegate makes with a new version of the scene, renders
+ * again. A render ends when the film holds every sample, or every pixel has stopped.
+ **/
+class Renderer final {
+ public:
+    /** A renderer of the scene, whose thread starts at the first run(). **/
+    Renderer(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger);
+
+    Renderer(const Renderer &) = delete;
+    Renderer & operator=(const Renderer &) = delete;
+    Renderer(Renderer &&) = delete;
+    Renderer & operator=(Renderer &&) = delete;
+
+    /** Stops the pass in progress and waits for the thread, which ends the session. **/
+    ~Renderer();
+
+    /** Starts the thread, unless it runs. **/
+    void run();
+
+    /** Says that a batch was committed, which the next pass applies. **/
+    void edited();
+
+    /**
+     * The buffers the beauty is written to from the next pass. A buffer bound before and not now
+     * is no longer written.
+     **/
+    void bind(const std::vector<RenderBuffer *> & buffers);
+
+    /** Stops writing a buffer, which waits for a write in progress. **/
+    void unbind(const RenderBuffer * buffer);
+
+    /** Whether coarse pictures are made after each edit, from the next pass. **/
+    void interactive(bool on);
+
+    /** Whether the render has ended with every sample the scene takes. **/
+    bool converged() const;
+
+    /** The share of the version's passes the film holds, from 0 to 100. **/
+    double done() const;
+
+    /** Why the render cannot go on, or empty while it can. **/
+    std::string failure() const;
+
+    bool pause();
+    bool resume();
+    bool paused() const;
+
+    /** Stops the render until a restart, and waits for the pass in progress when blocking. **/
+    bool stop(bool blocking);
+    bool stopped() const;
+
+    /** Lets a stopped render go on, once the delegate has committed a new version. **/
+    void restart();
+
+ private:
+    /** Makes the session and runs its passes until the thread is stopped. **/
+    void loop(const std::stop_token & token);
+
+    /**
+     * Runs the session's passes until the thread is stopped, waiting whenever the render has
+     * ended or stopped.
+     *
+     * @return nothing, or why the session cannot go on
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> passes(integrate::Session & session, const colour::Transform & display,
+        const std::stop_token & token);
+
+    /**
+     * Waits, once the film holds every sample or the render was paused or stopped, for an edit, a
+     * resume, a change of what the pictures show, or a buffer bound. A render that ended with every
+     * sample is converged.
+     *
+     * @return whether a buffer was bound while no edit came, which the film is written to at once
+     **/
+    bool settle(std::uint64_t seen, const std::stop_token & token);
+
+    /** How the session makes pictures: coarse ones first after each edit while interactive. **/
+    integrate::Pictures picturesOf(bool interactive);
+
+    /** Writes every bound buffer from the film, on the render's thread. **/
+    void write(const integrate::Session & session, const colour::Transform & display);
+
+    /** Writes a coarse picture into every bound buffer, on the render's thread. **/
+    void shown(const integrate::Picture & picture);
+
+    /** The buffers bound now. **/
+    std::vector<RenderBuffer *> bound() const;
+
+    /** Marks every bound buffer converged or not. Called with the mutex held. **/
+    void converge(bool converged);
+
+    /** Ends the render with a reason, on the render's thread. **/
+    void failed(const std::string & reason);
+
+    scene::Scene & scene_;
+    boost::shared_ptr<v3d::log::Logger> logger_;
+    const colour::Config colours_;
+
+    // held by the render's thread while it writes the buffers, so that a buffer is not unbound
+    // during a write. It is taken before the mutex, and never while the mutex is held, since a
+    // write waits for a host that has mapped a buffer
+    std::mutex writing_;
+
+    // what the render's thread and the delegate share
+    mutable std::mutex mutex_;
+    std::condition_variable_any woken_;
+    std::vector<RenderBuffer *> buffers_;
+    std::uint64_t edits_ { 0 };
+    bool interactive_ { true };
+    bool reshow_ { false };
+    bool resumed_ { false };
+    bool paused_ { false };
+    bool stopped_ { false };
+    bool converged_ { false };
+    double done_ { 0.0 };
+    std::string failure_;
+    // asked by the session before each pass and each block of work
+    std::atomic<bool> stopping_ { false };
+
+    // whether a buffer was bound since the last write, which the render's thread writes at once
+    bool rebound_ { false };
+    // whether the render's thread waits for an edit, a resume or a buffer
+    bool idle_ { false };
+    // the session of the render's thread, which makes and ends it. It is null outside the thread
+    integrate::Session * session_ { nullptr };
+    std::jthread worker_;
+};
+
+};  // namespace v3d::moya::hydra

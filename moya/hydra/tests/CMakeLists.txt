@@ -1,0 +1,19 @@
+# The delegate's suite. It loads hdMoya through Plug, as a host does, and drives it with a stage's
+# scene index, a render index and a render pass. It needs neither a window nor a GPU.
+v3d_add_test(moya_hydra
+	"TestMain.cxx"
+	"DelegateTest.cxx")
+
+# PRIVATE: the suite is a Hydra host. It makes a stage through usd and sdf, and its scene index
+# through usdImaging. It registers the module through plug and finds itself through arch. It
+# drives hd's render index, render pass and buffers, framed through cameraUtil, with values of gf,
+# vt and tf. Its main waits for TBB's threads, which the delegate's render starts.
+target_link_libraries(v3dtest_moya_hydra PRIVATE arch cameraUtil gf hd plug sdf tf usd usdImaging vt TBB::tbb)
+target_compile_definitions(v3dtest_moya_hydra PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
+
+# The suite loads hdMoya from beside itself, and OpenUSD's plugins, the CPU device's libraries and
+# MaterialX's standard libraries from beside itself too, as moya does.
+v3d_moya_hydra_plugin(v3dtest_moya_hydra)
+v3d_copy_usd_plugins(v3dtest_moya_hydra)
+v3d_moya_cpu_libraries(v3dtest_moya_hydra)
+v3d_moya_materialx_libraries(v3dtest_moya_hydra)

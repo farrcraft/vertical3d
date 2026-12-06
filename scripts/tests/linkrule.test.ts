@@ -245,6 +245,14 @@ test('linkrule reads a TBB header as the TBB package', () => {
     ]);
 });
 
+test("linkrule reads an OpenUSD header as its module's target", () => {
+    const main = USES_GFX + '#include <pxr/imaging/hd/renderIndex.h>\n#include <pxr/usd/usdGeom/mesh.h>\n';
+    assert.deepEqual(report(app(main, 'v3dlib_gfx hd usdGeom')), []);
+    assert.deepEqual(report(app(main, 'v3dlib_gfx hd')), [
+        'app/CMakeLists.txt: package-unlinked: app/main.cpp includes pxr/usd/usdGeom/mesh.h, and nothing app links carries usdGeom',
+    ]);
+});
+
 test('linkrule does not count an include inside a comment or an #if 0 block', () => {
     const main = USES_GFX + '// #include <api/core/Core.h>\n#if 0\n#include <png.h>\n#endif\n';
     assert.deepEqual(report(app(main, 'v3dlib_gfx')), []);

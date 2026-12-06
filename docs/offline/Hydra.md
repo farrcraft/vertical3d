@@ -1,0 +1,117 @@
+# The Hydra render delegate
+
+This page is for anyone changing hdMoya, moya's Hydra render delegate, in `moya/hydra/`, in the
+namespace `v3d::moya::hydra`. A USD application renders through moya by loading it, as it loads
+any of Hydra's renderers. [Interactive.md](Interactive.md) covers the session it renders through,
+and [Scene.md](Scene.md) the scene it fills.
+
+## The module
+
+- **hdMoya is a module that Plug loads.** `plugInfo.json` beside it names the module and its
+  renderer plugin's type, `v3d::moya::hydra::RendererPlugin`, which a host names the renderer by.
+  Its display name is `moya`. The build writes `plugInfo.json` beside the module from
+  `plugInfo.json.in`.
+- **It is built with every build of moya**, against the tree's OpenUSD, which the manifest's
+  `moya` feature builds with Hydra and no OpenGL. It links `v3dlib_moya`, and OpenUSD's `hd` and
+  `cameraUtil`. It needs nothing of `hdx`: a host that has `hdx` brings its own tasks.
+- **An executable that loads it is given it by `v3d_moya_hydra_plugin(<target>)`.** The function
+  copies the module and its `plugInfo.json` into `hdMoya/` beside the executable, which registers
+  that directory with Plug. It copies the libraries the module loads, and every library of
+  OpenUSD's, beside the executable. Plug opens a module by its path, and Windows looks for the
+  libraries a module loads beside the executable, not beside the module. usdImaging loads each of
+  its scene index plugins when a stage's scene index is made, and those plugins name their
+  libraries beside OpenUSD's own.
+- **OpenUSD's Hydra headers need `V3D_MOYA_HYDRA_DEFINITIONS`.** Hydra's data sources hold a
+  `std::shared_ptr` through the atomic overloads C++20 deprecates, which MSVC reports in its own
+  `<memory>`. Every target that includes Hydra's headers compiles with the definition that
+  silences it.
+
+Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md)
+
+## How the delegate reads Hydra
+
+- **The delegate observes the terminal scene index.** The render index gives it the scene index
+  through `SetTerminalSceneIndex()` when it is made. From then on the delegate's observer gathers
+  every notice: a prim added with its type, a subtree removed, and a prim's data dirtied with the
+  locators that changed. A rename arrives as the removal and the addition it amounts to.
+  A notice may arrive on any thread, and the observer keeps them in the order they came.
+- **It makes no Rprims and no Sprims.** It names no Rprim or Sprim type as supported, so the
+  render index makes none of either. Its one Bprim is the render buffer.
+- **`Update()` takes the notices gathered since the last.** The render index calls it at the start
+  of each `SyncAll()`. The delegate reads no prim type of the scene index, so a notice edits
+  nothing in the scene, and each is logged at the trace level.
+- **The scene holds one `options` object** from the delegate's making, which the render pass
+  frames.
+
+Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md)
+
+## A render pass and its session
+
+- **One delegate is one scene and one session.** The session renders on a thread of the
+  delegate's, which the first `Execute()` starts. The thread owns the scene while it lives: it
+  applies the commits and is the only thread that reads the scene. The thread ends, and the
+  session with it, when the delegate is destroyed, before the scene is released. It renders on the
+  CPU.
+- **`Execute()` returns at once.** It gives the options the pass's framing, binds the pass's
+  buffers and starts the thread, and a host calls it again until the pass has converged. A batch
+  committed while the thread renders drops the pass in progress, and the next pass applies it.
+- **The framing is the options'.** The display window gives the resolution, and the data window
+  the crop window, as a share of the display window from its left and its top, so that the film
+  is the data window's size. A pass with no framing renders its viewport whole. A framing that
+  changes commits the options, and one that does not commits nothing.
+- **The pass has converged once the render has ended** with every sample the scene takes, or every
+  pixel stopped. A pause or a stop does not converge it. A render that fails converges, so that a
+  host stops waiting for it, and logs its reason.
+- **The thread runs one pass after another**, and waits once the film holds every sample, until
+  an edit, a resume, a change of `moya:interactive` or a buffer bound. A buffer bound while it
+  waits is written from the film at once.
+- **It pauses, resumes, stops and restarts.** A pause stops the pass in progress before the
+  device's next block of work, and a resume samples on from the passes the film holds. A stop
+  does the same until a restart, and `Stop(true)` waits for the pass in progress. A restart
+  commits the options again, and the new version starts the film again, keeping every structure
+  the session built.
+- **`percentDone`** is the share of the version's passes the film holds, as a double from 0 to
+  100, in the delegate's render stats.
+
+Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md)
+
+## Render buffers
+
+- **The beauty is written to each buffer bound to `color`**, after every pass, from the film. A
+  buffer bound to any other AOV is left as it was allocated, and is converged at once. The
+  delegate's default descriptor for `color` is four floats, cleared to zero, and it gives none for
+  another AOV.
+- **A float buffer holds the film's values with no view applied**: the beauty's red, green and
+  blue in ACEScg, and its alpha, as many of them as the format has components. Float16 and
+  Float32 are written.
+- **An 8-bit buffer holds the beauty through the colour configuration's default display and
+  view**, as a PNG output does, with its alpha scaled to 0 to 255. A buffer of any other format is
+  left as it was allocated.
+- **A buffer's first row is the picture's bottom row**, as Hydra's hosts read a buffer. The film's
+  top left pixel is the buffer's top left.
+- **No buffer is composited over the options' `background`.** The background is an output's, as
+  [Output.md](Output.md#a-background) says, and a host composites a buffer itself.
+- **`Map()` holds the buffer's lock until `Unmap()`.** The thread writes each buffer under the same
+  lock, so a host never reads half a picture, and `Resolve()` does nothing.
+- **A buffer the delegate destroys is no longer written.** `DestroyBprim()` waits for a write in
+  progress, then removes the buffer from those the thread writes.
+
+## Settings
+
+- **Settings are compared by value**, as `HdRenderDelegate` compares them, so a setting given its
+  value again changes nothing. The settings that changed take effect in the next `Update()`.
+- **`moya:interactive`**, true unless a host turns it off, makes coarse pictures first after each
+  edit, as [Interactive.md](Interactive.md#pictures-as-a-session-samples) says. Each coarse
+  picture fills the colour of the 8-bit buffers, and leaves their alpha and the float buffers as
+  they were. A host that renders a batch, where no one sees the first pictures, turns it off. The
+  film's bytes are the same either way.
+
+## Testing
+
+- **The delegate's suite, `v3dtest_moya_hydra`, is a Hydra host.** It registers `hdMoya/` beside
+  itself with Plug, and makes the delegate through `HdRendererPluginRegistry`. It drives a render
+  index over an in-memory stage's scene index with a render pass, as an application with no
+  `hdx` tasks does: `Sync()` on the pass, then `SyncAll()`, then `Execute()`, until the pass
+  converges.
+- **A case fills a buffer with a value no render writes** before it renders, so that what it reads
+  back is what the render wrote.

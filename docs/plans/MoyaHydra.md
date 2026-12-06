@@ -176,7 +176,7 @@ listed as a number with no record, as the ADR index requires.
 | [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | done |
 | [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | done |
 | [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | done |
-| [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | open |
+| [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | done |
 | [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | open |
 | [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | open |
 | [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | open |
@@ -721,6 +721,35 @@ Redshift's command line:
 **Tests:** the plugin is found through Plug and made; an empty stage converges to the background;
 destroying the delegate during a pass ends it.
 
+**Done, on 2026-12-05.**
+
+* **hdMoya is a module in `moya/hydra`**, with its renderer plugin, render delegate, observer,
+  render pass, render buffer, and the renderer that runs the session on its own thread. A host
+  names it by its type, `v3d::moya::hydra::RendererPlugin`: Plug takes a type's name with
+  colons, so the class keeps the directory's namespace. Its display name is `moya`.
+* **An empty stage converges to an empty film.** Every float of the buffer is zero, beauty and
+  alpha, and `percentDone` is 100. No buffer is composited over the options' `background`,
+  which is an output's, so "the background" of an empty stage is no light and no coverage.
+* **`Update()` takes the notices and edits nothing**, since no prim type is read before step 9.
+  Each notice is logged at the trace level.
+* **`moya:interactive` makes coarse pictures alone.** A denoised preview is a channel's, and
+  comes with step 17's denoised channels.
+* **A host needs every library of OpenUSD's beside it**, not only those it links. usdImaging loads
+  each scene index plugin when a stage's scene index is made. Plug opens a module with
+  `LoadLibrary`, which looks for the module's libraries beside the executable.
+  `v3d_moya_hydra_plugin()` copies the module into `hdMoya/`, and the libraries vcpkg deployed
+  beside it and OpenUSD's beside the executable.
+* **Hydra's headers need a definition under MSVC.** `hd/dataSource.h` uses the `std::atomic_*`
+  overloads for `shared_ptr` that C++20 deprecates, reported in MSVC's own `<memory>`. The
+  module and its suite define `_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING`.
+* **`moya/hydra/.clang-tidy` turns off `clang-analyzer-cplusplus.NewDeleteLeaks`.** OpenUSD's
+  token tables are `TfStaticData`, made on first use and never freed, and the analyzer reports
+  that as a leak in every function that reads a token.
+* **MSVC 14.52's optimiser crashed** (C1001) on the render loop as one function at `/O2`. Taking
+  the wait and the pictures' setup out into functions of their own avoided it.
+* **The suite, `moya_hydra`, passes in about a second** in Debug, and the module and suite are
+  clean in the verify tree.
+
 ### Step 8 — A USD file from the command line
 
 * **A USD file renders to files** as step 5 decided, through the delegate: `--settings`,
@@ -837,6 +866,7 @@ a moving camera; the motion scene renders from USD as its RIB file does.
   denoised channels. The beauty's var is the film's beauty.
 * **An AOV a pass binds** is the channel it names, and the ids Hydra names, `primId`,
   `instanceId` and `depth`, are the raw channels of the same values.
+* **A denoised preview** of the beauty, while `moya:interactive` is on, as ADR-0282 says.
 
 **Tests:** described scenes for a product of every source type; the compositing scene renders
 from USD as its RIB file does, in every channel.

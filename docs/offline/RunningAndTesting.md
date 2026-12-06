@@ -4,7 +4,7 @@ How moya is laid out, and how to build and test it.
 
 ## Running moya
 
-moya is three CMake targets, and it is built on one api library:
+moya is five CMake targets, and it is built on one api library:
 
 | Directory | Target | Contents |
 |---|---|---|
@@ -12,6 +12,8 @@ moya is three CMake targets, and it is built on one api library:
 | `moya/libmoya/ri` | `v3dlib_moya` | The RenderMan Interface: the scene client that RIB requests reach. Namespace `v3d::moya::ri` |
 | `moya` | `moya` | The command-line driver, `moya.cxx`, and its demo scenes in `moya/data/` |
 | `moya/tests` | `v3dtest_moya` | The test suite, run by ctest as the parts named `moya_<part>`, labelled `moya` |
+| `moya/hydra` | `hdMoya` | The Hydra render delegate, a module Plug loads, as [Hydra.md](Hydra.md) says. Namespace `v3d::moya::hydra` |
+| `moya/hydra/tests` | `v3dtest_moya_hydra` | The delegate's suite, run by ctest as `moya_hydra`, which loads the delegate through Plug |
 | `api/rib` | `v3dlib_rib` | RIB: the lexer, reader, writer and recorder, the handler they call, and the names and limits of the sampling requests. Namespace `v3d::rib` |
 | `api/rib/source` | `v3dlib_rib` | What the RIB lexer reads through: the character stream, a token's kind and text, and its position. Namespace `v3d::rib::source` |
 
@@ -61,9 +63,9 @@ threads do not meet.
   library.
 - **`v3dlib_rib` links `v3dlib_log`, `v3dlib_type` and glm**, and never Vulkan or SDL. A realtime
   dependency arriving through one of those libraries breaks its build, and its CI suites, first.
-- **Two suites cover the offline code on every build**: `rib` tests the RIB library alone, and
-  `moya` tests the renderer. `v3dfuzz_rib` fuzzes the reader, with the `rib` suite's fixtures in
-  `api/rib/tests/data/` as its corpus.
+- **Three suites cover the offline code on every build**: `rib` tests the RIB library alone,
+  `moya` tests the renderer, and `moya_hydra` tests the Hydra render delegate. `v3dfuzz_rib`
+  fuzzes the reader, with the `rib` suite's fixtures in `api/rib/tests/data/` as its corpus.
 - **moya's suite runs as parts**, one ctest test each, since in Debug it takes most of an hour
   whole. `moya/tests/CMakeLists.txt` groups the cases into parts by their names' prefixes:
   `moya_lights` holds the lights' cases, and `moya_scattering` the BSDFs'. `ctest -L moya` runs

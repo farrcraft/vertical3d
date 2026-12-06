@@ -1,0 +1,75 @@
+# hdMoya, moya's Hydra render delegate: a module that Plug loads through the plugInfo.json beside
+# it, which names the module and its renderer plugin's type.
+add_library(hdMoya MODULE
+	"Observer.h" "Observer.cxx"
+	"RenderBuffer.h" "RenderBuffer.cxx"
+	"RenderDelegate.h" "RenderDelegate.cxx"
+	"RenderPass.h" "RenderPass.cxx"
+	"Renderer.h" "Renderer.cxx"
+	"RendererPlugin.h" "RendererPlugin.cxx")
+
+# Plug finds a module by its name alone, so the module has no prefix on any platform.
+set_target_properties(hdMoya PROPERTIES PREFIX "")
+
+# The delegate's sources include headers by their path from the repository root, as a suite's do.
+target_include_directories(hdMoya PRIVATE ${V3D_ROOT})
+if(MSVC)
+	target_compile_options(hdMoya PRIVATE /EHsc /utf-8)
+endif()
+
+# Hydra's data sources hold a std::shared_ptr through the std::atomic_load and atomic_store
+# overloads, which C++20 deprecates. MSVC reports the deprecation in its own <memory>, which is
+# not an external header, so it is silenced for every source that includes Hydra's headers.
+set(V3D_MOYA_HYDRA_DEFINITIONS _SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING)
+target_compile_definitions(hdMoya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
+
+# PUBLIC: the delegate's headers name libmoya's scene, session and colour, the log, api/type's
+# Failure and glm's vectors. They derive from Hydra's renderer plugin, render delegate, render pass
+# and render buffer, in hd. Nothing links the module, so PUBLIC says only what its headers name.
+# PRIVATE: the render pass reads a pass's framing through cameraUtil.
+target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_log v3dlib_type hd glm::glm)
+target_link_libraries(hdMoya PRIVATE cameraUtil)
+
+# OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
+# a build that treats warnings as errors. The warning is OpenUSD's, so it is off for the module.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+	target_compile_options(hdMoya PRIVATE "-Wno-deprecated")
+endif()
+
+# The plugInfo.json beside the module, naming it by its file's name on this platform.
+file(GENERATE OUTPUT "$<TARGET_FILE_DIR:hdMoya>/plugInfo.json" INPUT "${CMAKE_CURRENT_SOURCE_DIR}/plugInfo.json.in")
+
+# Copies hdMoya and its plugInfo.json into hdMoya/ beside an executable that loads it through
+# Plug, which the executable registers the directory with. The shared libraries the module loads,
+# and OpenUSD's, are copied beside the executable: Plug opens a module by its path, and Windows
+# looks for the libraries it loads beside the executable, not beside the module. The copy is a
+# rule whose input is the module, so that a module built again is copied again.
+#
+# @param target the executable that loads the delegate
+function(v3d_moya_hydra_plugin target)
+	set(copier "${target}_hdMoya")
+	set(stamp "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/${copier}.stamp")
+	set(libraries "")
+	if(WIN32)
+		set(libraries COMMAND ${CMAKE_COMMAND} "-DMODULE=$<TARGET_FILE_DIR:hdMoya>" "-DUSD=$<TARGET_FILE_DIR:usd>"
+			"-DDESTINATION=$<TARGET_FILE_DIR:${target}>"
+			-P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Libraries.cmake")
+	endif()
+	add_custom_command(OUTPUT "${stamp}"
+		COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target}>/hdMoya"
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:hdMoya>" "$<TARGET_FILE_DIR:hdMoya>/plugInfo.json"
+			"$<TARGET_FILE_DIR:${target}>/hdMoya"
+		${libraries}
+		COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
+		DEPENDS "$<TARGET_FILE:hdMoya>" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/plugInfo.json.in" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Libraries.cmake"
+		COMMENT "Copying hdMoya beside ${target}"
+		COMMAND_EXPAND_LISTS
+		VERBATIM)
+	add_custom_target(${copier} DEPENDS "${stamp}")
+	add_dependencies(${copier} hdMoya)
+	add_dependencies(${target} ${copier})
+endfunction()
+
+if(V3D_BUILD_TESTS)
+	add_subdirectory("tests")
+endif()

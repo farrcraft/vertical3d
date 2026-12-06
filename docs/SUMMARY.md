@@ -124,6 +124,7 @@
     - [Output](offline/Output.md)
     - [Compositing](offline/Compositing.md)
     - [Colour management](offline/Colour.md)
+    - [The Hydra render delegate](offline/Hydra.md)
 
 # The applications
 
