@@ -7,6 +7,7 @@
 
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
+#include <pxr/imaging/hd/categoriesSchema.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/imaging/hd/instancedBySchema.h>
 #include <pxr/imaging/hd/materialBindingSchema.h>
@@ -42,6 +43,11 @@ Placing Placing::read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vec
             if (!bound.IsEmpty()) {
                 placing.bindings.emplace(purpose.GetString(), bound);
             }
+        }
+    }
+    if (PXR_NS::HdCategoriesSchema categories = PXR_NS::HdCategoriesSchema::GetFromParent(prim)) {
+        for (const PXR_NS::TfToken & category : categories.GetIncludedCategoryNames()) {
+            placing.categories.push_back(category);
         }
     }
     if (instancers.size() > 1) {

@@ -48,7 +48,8 @@ that section to its version, and the section becomes the release's notes.
   quadrics, a cone and a cylinder closed by disks, and cubes, capsules and planes are meshes.
   Point instancers and native instances place their prototypes, and instancers nest. Geometry is
   placed by its visibility and purpose, and shaded by its bound material: a MaterialX network,
-  or UsdPreviewSurface's with its textures, and its displacement. It has no light yet.
+  or UsdPreviewSurface's with its textures, and its displacement. Each UsdLux light, a dome turned
+  by its pole axis and a mesh light light it, linked and shadow-linked by their collections.
 - A MaterialX connection from a vector to a colour of as many floats, or from a colour to such a
   vector, is converted, as USD connects them, where it was left out and reported.
 - A MaterialX document's `filename` input keeps its colour space, its own or its document's, so

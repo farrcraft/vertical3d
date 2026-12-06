@@ -40,9 +40,12 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   copies each point instancer's prototypes for it, and makes an instancer for each set of native
   instances that share a prototype, with that prototype copied under it. The prims the delegate
   reads are those copies.
-- **It observes the terminal scene index through OpenUSD's implicit surface scene index.** That
-  filter makes cubes, capsules and planes meshes, and turns each cone and cylinder to lie along z.
-  It leaves spheres, cones and cylinders prims of their own, which become moya's quadrics.
+- **It observes the terminal scene index through two of OpenUSD's filters.** The light linking
+  scene index comes first. It gives each light the categories of its light and shadow links, and
+  each geometry prim and instancer the categories it is in, as [the section on
+  lights](#lights) says. The implicit surface scene index follows. It makes cubes, capsules and
+  planes meshes, and turns each cone and cylinder to lie along z. It leaves spheres, cones and
+  cylinders prims of their own, which become moya's quadrics.
 - **It makes no Rprims and no Sprims.** It names no Rprim or Sprim type as supported, so the
   render index makes none of either. Its one Bprim is the render buffer.
 - **`Update()` takes the notices gathered since the last.** The render index calls it at the start
@@ -288,6 +291,48 @@ neither is logged, and has no terminal.
 - **A material removed removes its nodes and connections**, and an instance that named it names
   none.
 
+## Lights
+
+- **Each UsdLux light is moya's light of the same name**, named by its path: a `rectLight`,
+  `diskLight`, `sphereLight`, `cylinderLight`, `distantLight` or `domeLight`. It is read
+  through Hydra's light schema, which gives each input by its name without `inputs:`.
+- **A light's parameters keep UsdLux's names**, but `color`, which is `colour`. A light with an
+  area takes its shaping: `shaping:cone:angle` and `shaping:cone:softness` are `coneAngle` and
+  `coneSoftness`, and `shaping:ies:file`, `shaping:ies:angleScale` and
+  `shaping:ies:normalize` are `iesFile`, `iesAngleScale` and `iesNormalize`. A rect's and a
+  dome's `texture:file` is `texture`, and a dome's `texture:format` its `format`. A string
+  `lightGroup` is its `lightGroup`. A value of a type the parameter does not take is logged and
+  left out.
+- **An asset is the file USD resolves it to**, with its directories separated by slashes, or the
+  path as written when it resolves to none, as a material's is.
+- **A dome is never normalised**, as UsdLux says, so its `normalize` is left out.
+- **A `DomeLight_1` is a `domeLight` turned by its `domeOffset`.** OpenUSD gives that offset
+  from its `poleAxis` and the stage's up axis, and it puts the dome's +y, its pole, along the
+  axis `poleAxis` names.
+- **A light's transform is its flattened xform.** moya's lights face -z as UsdLux's do, so it is
+  not turned.
+- **A light is made while it is visible.** A light made invisible is removed, and made again once
+  it is visible. A light in an instancer's prototype is logged and left out, since moya places no
+  light through an instance.
+- **A light links what its categories hold.** The light linking scene index gives a light the
+  category of its `lightLink` collection, or none when the collection holds everything. A light
+  with a category has an `includeRoot` of 0, and its `instances` name the instances in that
+  category: each geometry prim's instance, and every instance of each instancer. OpenUSD links a
+  prim of an instancer's prototype through its instancer alone. The `shadowLink` collection gives
+  `shadowIncludeRoot` and `shadowInstances` alike.
+- **A light whose `shadow:enable` is off casts no shadows**: its `shadowIncludeRoot` is 0 and its
+  `shadowInstances` name none.
+- **A mesh with `MeshLightAPI` is a `meshLight` too**, named by the mesh's path, whose
+  `geometry` is the mesh's object. It takes the mesh's transform and the light's parameters, as a
+  light with an area does. The mesh is still placed by its instance, as RIB's area light is. It
+  gives light while its mesh is placed and is not in an instancer's prototype. A mesh light is
+  removed when the mesh loses the schema. The light linking scene index reads the links of light
+  prims only, so a mesh light lights and shadows everything, and a link it holds is logged.
+- **What moya has no term for is logged and left out**: a `diffuse` or `specular` other than 1,
+  a `shaping:focus`, a light's filters and a dome's portals.
+- **A light read again sets only what changed.** A parameter it no longer gives goes back to its
+  fallback, and a link changes the light's `instances` as the instances in its category change.
+
 ## A render pass and its session
 
 - **One delegate is one scene and one session.** The session renders on a thread of the
@@ -413,10 +458,13 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   by its binding purpose and bound through an ancestor, and a subdivision surface's displacement
   bound. They describe a UsdPreviewSurface network whose textures are files beside the stage's
   layer, with its displacement, and a material edited, a node made again, and the material
-  removed. One case renders a mesh that fills the camera's view, and checks that it covers every
-  pixel. Another renders a cylinder whose top fills the view, which only the disk its group places
-  can cover. A third renders a wall that fills the view with a material that emits, which lights
-  every pixel until its binding is taken away.
+  removed. They describe each UsdLux light with its parameters and a `DomeLight_1` turned onto
+  its pole, lights linked to meshes and an instancer, a light hidden and shown, and a mesh light
+  that loses its schema. One case renders a mesh that fills the camera's view, and checks that it
+  covers every pixel. Another renders a cylinder whose top fills the view, which only the disk its
+  group places can cover. A third renders a wall that fills the view with a material that emits,
+  which lights every pixel until its binding is taken away. A fourth renders a wall a distant
+  light lights, which goes dark once the light's link holds nothing.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera
@@ -428,6 +476,7 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   holds a USD point instancer's instances and its prototype's sphere to a RIB file's
   `ObjectInstance`s and the `Sphere` of its `ObjectBegin`. A fifth holds a USD material of an
   image that feeds OpenPBR's base colour to a RIB file's `Pattern` and `Bxdf`, whose handles are
-  the shader prims' paths.
+  the shader prims' paths. A sixth holds a USD rect light linked to one of two meshes to a RIB
+  file's `PxrRectLight`, which `Illuminate` turns off for the other.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

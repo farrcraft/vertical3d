@@ -927,6 +927,75 @@ def Scope "Looks" {
     }
 }
 
+// a USD rect light linked to one of two meshes, and a RIB file's RenderMan rect light that one
+// mesh turns off with Illuminate, make the same light. RenderMan's light faces its +z, so the RIB
+// file turns it round to face -z as UsdLux's does.
+BOOST_AUTO_TEST_CASE(moya_command_line_a_light_and_its_rib_file_agree_test) {
+    const boost::filesystem::path stage = stageOf("light_usd", R"(def RectLight "key" (
+    prepend apiSchemas = ["ShapingAPI"]
+) {
+    double3 xformOp:translate = (1, 2, 3)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    float inputs:intensity = 5
+    float inputs:exposure = 1
+    color3f inputs:color = (1, 0.5, 0.25)
+    bool inputs:normalize = 1
+    float inputs:shaping:cone:angle = 30
+    float inputs:shaping:cone:softness = 0.25
+    string lightGroup = "key"
+    rel collection:lightLink:includes = [</a>]
+    uniform bool collection:lightLink:includeRoot = 0
+}
+def Mesh "a" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0)]
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+}
+def Mesh "b" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0)]
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_light_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "WorldBegin\n"
+                   "TransformBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/key\"]\n"
+                   "Translate 1 2 3\n"
+                   "Scale -1 -1 -1\n"
+                   "Light \"PxrRectLight\" \"key\" \"float intensity\" [5] \"float exposure\" [1] \"color lightColor\" [1 0.5 0.25] \"int areaNormalize\" [1]\n"
+                   "    \"float coneAngle\" [30] \"float coneSoftness\" [0.25] \"string lightGroup\" [\"key\"]\n"
+                   "TransformEnd\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/a\"]\n"
+                   "Polygon \"P\" [0 0 0 1 0 0 1 1 0]\n"
+                   "AttributeEnd\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/b\"]\n"
+                   "Illuminate \"key\" 0\n"
+                   "Polygon \"P\" [0 0 0 1 0 0 1 1 0]\n"
+                   "AttributeEnd\n"
+                   "WorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    const std::string made = parametersIn(usd.printed, "rectLight \"/key\"");
+    BOOST_TEST(made.find("    instances handle[1] = instance \"/a\"\n") != std::string::npos, usd.printed);
+    BOOST_TEST(made == parametersIn(ri.printed, "rectLight \"/key\""));
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
 // moya frames the settings prim's data window as a crop of its resolution, and its pixel aspect,
 // or the one that makes the frame the camera's aperture under adjustPixelAspectRatio
 BOOST_AUTO_TEST_CASE(moya_command_line_frames_the_settings_prims_data_window_test) {

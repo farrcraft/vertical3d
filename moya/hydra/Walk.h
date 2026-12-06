@@ -25,6 +25,7 @@
 
 #include "prim/Camera.h"
 #include "prim/Instancer.h"
+#include "prim/Light.h"
 #include "prim/Material.h"
 #include "Observer.h"
 #include "prim/Placing.h"
@@ -44,9 +45,9 @@ namespace v3d::moya::hydra {
  * finds it. A prim added again is read again, a prim dirtied is read whole, and a subtree removed
  * removes every object under it.
  *
- * **It reads cameras, geometry, materials, render settings prims and the scene globals.** A
- * `camera` prim is a camera. A geometry prim, as `Shape` reads one, is its geometry with an
- * `instance` that places it. A `material` prim is a `material` object of its path, with a
+ * **It reads cameras, geometry, materials, lights, render settings prims and the scene
+ * globals.** A `camera` prim is a camera. A geometry prim, as `Shape` reads one, is its geometry
+ * with an `instance` that places it. A `material` prim is a `material` object of its path, with a
  * `shader` for each node of its network and a `connection` for each input a node feeds, as
  * `prim::Material` names them. The root prim's scene globals name the active settings prim, the
  * primary camera and the current frame. The options look through the primary camera, or else the
@@ -77,6 +78,13 @@ namespace v3d::moya::hydra {
  * instancer is named by where it lies in the stage, and any other by the instancer's path and its
  * index in brackets, such as `/trees[3]`. An instancer that lies in a prototype places its
  * instances in that prototype's group, so instancers nest.
+ *
+ * **Each UsdLux light is moya's light of the same kind**, named by its path, while it is visible
+ * and no instancer places it. A geometry prim that is a mesh light is a `meshLight` of its path
+ * as well, which names the prim's geometry, while the prim is placed and is of one part. A light
+ * whose light link holds less than everything lights only the instances in its category: those
+ * of each geometry prim in it, and every instance of each instancer in it. Its shadow link names
+ * what casts its shadows alike, and a light that casts no shadows names none.
  *
  * **A parameter is set only when its value changed**, so a prim read again with nothing new edits
  * nothing.
@@ -129,6 +137,15 @@ class Walk final {
         std::map<std::string, scene::Value> placedIn;
     };
 
+    /** A light the walk read, the object it made of it, and what it last set there. **/
+    struct Lit {
+        prim::Light light;
+        /** Its object, or the null handle while it is not rendered. **/
+        scene::Handle handle;
+        std::string kind;
+        std::map<std::string, scene::Value> set;
+    };
+
     /** A geometry prim the walk read: its objects, its group, and the instance that places it. **/
     struct Shaped {
         PXR_NS::TfToken type;
@@ -139,6 +156,8 @@ class Walk final {
         /** The instance that places it, or the null handle while it is not rendered. **/
         scene::Handle instance;
         std::map<std::string, scene::Value> placed;
+        /** Its mesh light, while it is one. **/
+        std::optional<Lit> glow;
 
         /** What its instance places: its group, or its one object. **/
         scene::Handle prototype() const;
@@ -180,7 +199,10 @@ class Walk final {
         std::map<std::string, Placement> placements;
     };
 
-    /** A prim added: read when it is the root, a camera, geometry, an instancer or settings. **/
+    /**
+     * A prim added: read when it is the root, a camera, geometry, a light, an instancer
+     * or settings.
+     **/
     void added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** A subtree removed, with what the walk holds under it, and at the root the globals. **/
     void removed(const PXR_NS::SdfPath & path);
@@ -188,6 +210,9 @@ class Walk final {
     void dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
+    void readLight(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index);
+    /** Reads whether a geometry prim is a mesh light, and its light while it is. **/
+    void readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim);
     void readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /**
      * Writes a material prim's material, nodes and connections. A node whose definition changes,
@@ -213,12 +238,16 @@ class Walk final {
     void write(const scene::Handle & group, Made & made, const prim::Shape::Part & part, const Admitted & primvars);
     /** Makes a geometry prim's objects, its group, and the instances that place them in it. **/
     Shaped make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const prim::Shape & shape);
-    /** Removes each camera, geometry, instancer, material and settings prim at or under a path. **/
+    /** Removes each camera, geometry, light, instancer, material and settings prim under a path.
+     **/
     void removeUnder(const PXR_NS::SdfPath & path);
     void drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera);
     void drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & shaped);
     void drop(const std::map<PXR_NS::SdfPath, Instancing>::iterator & instancing);
     void drop(const std::map<PXR_NS::SdfPath, Shading>::iterator & shading);
+    void drop(const std::map<PXR_NS::SdfPath, Lit>::iterator & lit);
+    /** Removes a light's object, if it made one. **/
+    void unlight(Lit & lit);
     /**
      * The material an instance names for a prim: the material of the first binding purpose that
      * binds one, or the null handle.
@@ -249,7 +278,19 @@ class Walk final {
      * placed, when no instance names such a group. Whether it edited.
      **/
     bool removePrototypes();
+    /** The instances in each light link category, by the category, in the order of their prims. **/
+    using Categorised = std::map<PXR_NS::TfToken, std::vector<scene::Handle>>;
+    Categorised categorised() const;
+    /**
+     * Makes, sets or removes a light's object, as it is wanted, naming a mesh light's geometry and
+     * the instances its links hold. Whether it edited.
+     **/
+    bool shine(Lit & lit, const std::string & name, bool wanted, const scene::Handle & geometry, const Categorised & linked);
+    /** Makes, sets or removes every light's object. Whether it edited. **/
+    bool shineAll();
 
+    /** Places every geometry prim and instance by the settings rendered. Whether it edited. **/
+    bool placeAll(const prim::Settings & rendering);
     /** Writes the cameras and the options from what the walk holds. Whether it edited. **/
     bool apply();
     /** The options' parameters the active settings prim's `moya:` settings give. **/
@@ -273,6 +314,7 @@ class Walk final {
     std::map<PXR_NS::SdfPath, Shaped> shapes_;
     std::map<PXR_NS::SdfPath, Instancing> instancers_;
     std::map<PXR_NS::SdfPath, Shading> materials_;
+    std::map<PXR_NS::SdfPath, Lit> lights_;
     // the group of each prototype the instancers name, by its root
     std::map<PXR_NS::SdfPath, scene::Handle> prototypes_;
     std::map<PXR_NS::SdfPath, prim::Settings> settings_;

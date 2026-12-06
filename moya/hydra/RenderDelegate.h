@@ -130,7 +130,9 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     void CommitResources(PXR_NS::HdChangeTracker * tracker) override;
 
     /**
-     * Observes the terminal scene index through OpenUSD's implicit surface scene index, which
+     * Observes the terminal scene index through OpenUSD's light linking scene index, then its
+     * implicit surface scene index. The first gives each light the categories of its light and
+     * shadow links, and each geometry prim and instancer the categories it is in. The second
      * makes cubes, capsules and planes meshes, and turns each cone and cylinder to lie along z.
      * Spheres, cones and cylinders stay prims of their own, for moya's quadrics.
      **/

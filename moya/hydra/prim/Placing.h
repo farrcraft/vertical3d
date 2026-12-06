@@ -34,13 +34,15 @@ struct Placing {
     PXR_NS::SdfPath prototype;
     /** The material bound to it for each purpose, by USD's name for the purpose: empty for all. **/
     std::map<std::string, PXR_NS::SdfPath> bindings;
+    /** The light link categories it is in, as OpenUSD's light linking scene index gives them. **/
+    std::vector<PXR_NS::TfToken> categories;
 
     bool operator==(const Placing & other) const = default;
 
     /**
-     * The placing a prim's xform, visibility, purpose, instancing and material bindings schemas
-     * give. It is double-sided only when its reader says so. A prim several instancers place is
-     * placed by the first, and noted.
+     * The placing a prim's xform, visibility, purpose, instancing, material bindings and categories
+     * schemas give. It is double-sided only when its reader says so. A prim several instancers
+     * place is placed by the first, and noted.
      **/
     static Placing read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes);
 };

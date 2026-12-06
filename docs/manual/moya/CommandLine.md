@@ -124,9 +124,8 @@ the whole file is read.
 
 A USD file renders through hdMoya, moya's Hydra render delegate, as an application that renders
 through Hydra does. moya chooses the settings prim and the camera, and renders each frame once
-it holds every sample. hdMoya reads the stage's cameras, its settings prim, its geometry and its
-materials, and no light yet. A material that emits lights the scene, and any other surface holds
-no light until hdMoya reads lights.
+it holds every sample. hdMoya reads the stage's cameras, its settings prim, its geometry, its
+materials and its lights.
 
 - **A USD file writes its beauty as floats** to the `--output` file, or to an EXR file named after
   the stage in the folder you run moya from. `shot.usda` writes `shot.exr`. The picture is the
@@ -164,6 +163,16 @@ no light until hdMoya reads lights.
 - **A subdivision surface displaces** by its material's displacement, within the distance its
   `float primvars:moya:displacementBound` gives, in its own space. With no bound it is not
   displaced, and the log says so.
+- **Each UsdLux light lights the scene**: rect, disk, sphere, cylinder, distant and dome lights,
+  with their shaping and IES profiles, and a mesh with `MeshLightAPI`, which glows and is still
+  seen. A `DomeLight_1` puts its pole on the axis its `poleAxis` names. An invisible light gives
+  no light. A light's `lightGroup` names its light group.
+- **Light linking and shadow linking** follow each light's `lightLink` and `shadowLink`
+  collections. A point instancer can be linked as a whole, but not one of its prototype's prims,
+  and a mesh light lights and shadows everything. A light whose `shadow:enable` is off casts no
+  shadows.
+- **Light filters, portals, `shaping:focus`, and a `diffuse` or `specular` other than 1** are
+  not read, and the log says so. A light inside a point instancer's prototype is not placed.
 - **More than one frame** writes a file for each, with the frame's number before its extension,
   four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
   `shot.0002.exr` and `shot.0003.exr`.

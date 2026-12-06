@@ -183,7 +183,7 @@ listed as a number with no record, as the ADR index requires.
 | [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | done |
 | [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | done |
 | [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | done |
-| [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | open |
+| [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | done |
 | [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | open |
 | [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | open |
 | [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | open |
@@ -1029,6 +1029,37 @@ displacement terminal; renders of the materials scene from USD held to the RIB r
 
 **Tests:** described scenes for each light, a dome light's formats, a linked light and a shadow
 link; a light and its RIB file make the same light.
+
+**Done, on 2026-12-06.**
+
+* **A light prim is read in `prim/Light`**, through Hydra's light schema, which gives each input
+  by its name without `inputs:`. Hydra's light prim types are moya's kinds, so a light is the
+  object of its type and its path. `color` is `colour`, the shaping inputs take the names the
+  RIB client gives them, a texture is `texture` and a dome's format `format`. A dome's
+  `normalize` is left out, as the RIB client leaves it out.
+* **A `DomeLight_1` is a `domeLight` turned by its `domeOffset`**, which OpenUSD gives from its
+  `poleAxis` and the stage's up axis.
+* **The light linking scene index runs before the implicit surface one**, given Hydra's light
+  types, `lightFilter`, and the geometry types and `instancer`. It works only while something
+  observes it, as the delegate does. It gives a light a category for each link that holds less
+  than everything, and each geometry prim and instancer the categories it is in, which
+  `Placing` now holds. A light of a category names the instances of the prims in it, and every
+  instance of an instancer in it. OpenUSD gives no category to a prim of a prototype, so a
+  prototype is linked through its instancer.
+* **`shadow:enable` off is a `shadowIncludeRoot` of 0 with no `shadowInstances`.**
+* **A mesh with `MeshLightAPI` is a `meshLight` of its path and its mesh's object**, besides the
+  mesh's own instance, as the RIB client makes an area light's geometry. The light linking scene
+  index reads only light prims' links, and a mesh given as a light type is read as geometry, so a
+  mesh light links everything and a link it holds is logged.
+* **The light group is the `lightGroup` the light schema gives**, as a string. Step 17 reads it as
+  a channel's group.
+* **A light is made while visible**, and one in an instancer's prototype is logged and left out,
+  as moya's instances place no light. A light filter, a portal, `shaping:focus` and a `diffuse`
+  or `specular` other than 1 are logged.
+* **A light's `instances` may name an instance removed in the same batch**: the scene reads a
+  stale handle as none, and the walk sets the light again in the same `apply()`.
+* **The command line suite holds a USD rect light linked to one mesh** to a RIB file's
+  `PxrRectLight`, which `Illuminate` turns off for the other.
 
 ### Step 15 — Volumes
 

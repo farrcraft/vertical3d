@@ -38,6 +38,7 @@
 
 #include "prim/Camera.h"
 #include "prim/Instancer.h"
+#include "prim/Light.h"
 #include "prim/Material.h"
 #include "Observer.h"
 #include "prim/Placing.h"
@@ -120,6 +121,11 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
     } else if (const auto held = shapes_.find(path); held != shapes_.end()) {
         drop(held);
     }
+    if (prim::Light::reads(notice.type)) {
+        readLight(path, notice.type, index);
+    } else if (const auto held = lights_.find(path); held != lights_.end()) {
+        drop(held);
+    }
     if (notice.type == PXR_NS::HdPrimTypeTokens->instancer) {
         readInstancer(path, index);
     } else if (const auto held = instancers_.find(path); held != instancers_.end()) {
@@ -161,6 +167,11 @@ void Walk::dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseR
         // a copy, since reading a prim again may make it again
         const PXR_NS::TfToken type = held->second.type;
         readShape(path, type, index);
+    }
+    if (const auto held = lights_.find(path); held != lights_.end()) {
+        // a copy, since the light read again replaces it
+        const PXR_NS::TfToken type(held->second.light.kind);
+        readLight(path, type, index);
     }
     if (instancers_.contains(path)) {
         readInstancer(path, index);
@@ -212,6 +223,35 @@ void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBa
         return;
     }
     cameras_.emplace(path, Held { .handle = scene_.create("camera", path.GetString()), .camera = camera, .set = {} });
+    made_ = true;
+}
+
+void Walk::readLight(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    prim::Light light = prim::Light::read(type, index->GetPrim(path).dataSource);
+    for (const std::string & note : light.notes) {
+        warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
+    }
+    // its object is made, set and removed by apply()
+    lights_[path].light = std::move(light);
+    made_ = true;
+}
+
+void Walk::readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim) {
+    if (!prim::Light::glows(prim)) {
+        if (shaped.glow) {
+            unlight(*shaped.glow);
+            shaped.glow.reset();
+        }
+        return;
+    }
+    prim::Light light = prim::Light::read(type, prim);
+    for (const std::string & note : light.notes) {
+        warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
+    }
+    if (!shaped.glow) {
+        shaped.glow.emplace();
+    }
+    shaped.glow->light = std::move(light);
     made_ = true;
 }
 
@@ -357,7 +397,8 @@ Walk::Shaped Walk::make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & ty
 }
 
 void Walk::readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    const prim::Shape shape = prim::Shape::read(type, index->GetPrim(path).dataSource);
+    const PXR_NS::HdContainerDataSourceHandle prim = index->GetPrim(path).dataSource;
+    const prim::Shape shape = prim::Shape::read(type, prim);
     const std::string about = "hdMoya: the " + type.GetString() + " " + path.GetString() + " ";
     for (const std::string & note : shape.notes) {
         warn(about + note);
@@ -382,6 +423,7 @@ void Walk::readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type,
         write(shaped.group, shaped.parts[at], shape.parts[at], primvars[at]);
     }
     shaped.placing = shape.placing;
+    readGlow(path, shaped, type, prim);
 }
 
 Walk::Admitted Walk::admit(const prim::Shape::Part & part, const std::string & about) {
@@ -470,6 +512,15 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
             ++shading;
         }
     }
+    for (auto lit = lights_.begin(); lit != lights_.end();) {
+        if (lit->first.HasPrefix(path)) {
+            const auto next = std::next(lit);
+            drop(lit);
+            lit = next;
+        } else {
+            ++lit;
+        }
+    }
     std::erase_if(settings_, [&path](const auto & settings) { return settings.first.HasPrefix(path); });
 }
 
@@ -489,7 +540,10 @@ scene::Handle Walk::Shaped::prototype() const {
 }
 
 void Walk::drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & shaped) {
-    // an instance goes before what it places, since a handle names no removed object
+    // an instance and a mesh light go before what they name, since a handle names no removed object
+    if (shaped->second.glow) {
+        unlight(*shaped->second.glow);
+    }
     if (shaped->second.instance.valid()) {
         scene_.remove(shaped->second.instance);
     }
@@ -525,6 +579,21 @@ void Walk::drop(const std::map<PXR_NS::SdfPath, Shading>::iterator & shading) {
     }
     materials_.erase(shading);
     made_ = true;
+}
+
+void Walk::drop(const std::map<PXR_NS::SdfPath, Lit>::iterator & lit) {
+    unlight(lit->second);
+    lights_.erase(lit);
+}
+
+void Walk::unlight(Lit & lit) {
+    if (lit.handle.valid()) {
+        scene_.remove(lit.handle);
+        lit.handle = {};
+        lit.kind.clear();
+        lit.set.clear();
+        made_ = true;
+    }
 }
 
 scene::Handle Walk::materialOf(const PXR_NS::SdfPath & path, const prim::Placing & placing, const std::vector<std::string> & purposes) {
@@ -678,6 +747,116 @@ bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const prim::Sett
     return reassign(shaped.instance, "instance", shaped.placed, parameters) || edited;
 }
 
+Walk::Categorised Walk::categorised() const {
+    Categorised linked;
+    for (const auto & [path, shaped] : shapes_) {
+        if (!shaped.instance.valid()) {
+            continue;
+        }
+        for (const PXR_NS::TfToken & category : shaped.placing.categories) {
+            linked[category].push_back(shaped.instance);
+        }
+    }
+    for (const auto & [path, instancing] : instancers_) {
+        for (const PXR_NS::TfToken & category : instancing.instancer.placing.categories) {
+            std::vector<scene::Handle> & named = linked[category];
+            for (const auto & [name, placement] : instancing.placements) {
+                named.push_back(placement.instance);
+            }
+        }
+    }
+    return linked;
+}
+
+bool Walk::shine(Lit & lit, const std::string & name, bool wanted, const scene::Handle & geometry, const Categorised & linked) {
+    bool edited = false;
+    if (lit.handle.valid() && (!wanted || lit.kind != lit.light.kind)) {
+        unlight(lit);
+        edited = true;
+    }
+    if (!wanted) {
+        return edited;
+    }
+    if (!lit.handle.valid()) {
+        try {
+            lit.handle = scene_.create(lit.light.kind, name);
+        } catch (const std::invalid_argument & refused) {
+            warn("hdMoya: could not make the " + lit.light.kind + " " + name + " - " + refused.what());
+            return edited;
+        }
+        lit.kind = lit.light.kind;
+        edited = true;
+    }
+    const auto instancesIn = [&linked](const PXR_NS::TfToken & category) {
+        const auto found = linked.find(category);
+        return scene::Value::handles(found != linked.end() ? found->second : std::vector<scene::Handle> {});
+    };
+    scene::build::Parameters parameters = lit.light.parameters;
+    parameters.emplace_back("transform", scene::Value::matrix(lit.light.placing.transform));
+    if (geometry.valid()) {
+        parameters.emplace_back("geometry", scene::Value::handle(geometry));
+    }
+    // a parameter left out goes back to its fallback, which links everything
+    if (!lit.light.lightLink.IsEmpty()) {
+        parameters.emplace_back("includeRoot", scene::Value::integer(0));
+        parameters.emplace_back("instances", instancesIn(lit.light.lightLink));
+    }
+    if (!lit.light.shadows) {
+        parameters.emplace_back("shadowIncludeRoot", scene::Value::integer(0));
+    } else if (!lit.light.shadowLink.IsEmpty()) {
+        parameters.emplace_back("shadowIncludeRoot", scene::Value::integer(0));
+        parameters.emplace_back("shadowInstances", instancesIn(lit.light.shadowLink));
+    }
+    return reassign(lit.handle, lit.kind, lit.set, parameters) || edited;
+}
+
+bool Walk::shineAll() {
+    const Categorised instances = categorised();
+    bool edited = false;
+    for (auto & [path, lit] : lights_) {
+        const bool wanted = lit.light.placing.visible && lit.light.placing.instancer.IsEmpty();
+        if (!lit.light.placing.instancer.IsEmpty()) {
+            warn("hdMoya: the " + lit.light.kind + " " + path.GetString() + " lies in an instancer's prototype, where moya places no light, so it is left out");
+        }
+        edited = shine(lit, path.GetString(), wanted, {}, instances) || edited;
+    }
+    for (auto & [path, shaped] : shapes_) {
+        if (!shaped.glow) {
+            continue;
+        }
+        const bool placed = shaped.instance.valid() && shaped.placing.instancer.IsEmpty();
+        if (placed && shaped.parts.size() != 1) {
+            warn("hdMoya: the mesh light " + path.GetString() + " is made of several objects, which no mesh light can name, so it gives no light");
+        } else if (!shaped.placing.instancer.IsEmpty()) {
+            warn("hdMoya: the mesh light " + path.GetString() + " lies in an instancer's prototype, where moya places no light, so it gives no light");
+        }
+        const bool wanted = placed && shaped.parts.size() == 1;
+        edited = shine(*shaped.glow, path.GetString(), wanted, wanted ? shaped.parts.front().geometry : scene::Handle {}, instances) || edited;
+    }
+    return edited;
+}
+
+bool Walk::placeAll(const prim::Settings & rendering) {
+    const std::vector<std::string> & purposes = rendering.purposes;
+    bool edited = false;
+    // a group is made before an instance names it, and removed once none does
+    edited = makePrototypes() || edited;
+    for (auto & [path, shaped] : shapes_) {
+        edited = place(path, shaped, rendering) || edited;
+    }
+    // every instancer lets its instances go before any makes one, so a name one gives up is free
+    std::map<PXR_NS::SdfPath, std::map<std::string, scene::build::Parameters>> instances;
+    for (auto & [path, instancing] : instancers_) {
+        instances[path] = instancesOf(path, instancing.instancer, purposes);
+        edited = unplace(instancing, instances[path]) || edited;
+    }
+    for (auto & [path, instancing] : instancers_) {
+        edited = place(path, instancing, instances[path]) || edited;
+    }
+    edited = removePrototypes() || edited;
+    return edited;
+}
+
 bool Walk::apply() {
     const auto active = settings_.find(activeSettings_);
     const prim::Settings * settings = active == settings_.end() ? nullptr : &active->second;
@@ -704,22 +883,9 @@ bool Walk::apply() {
     }
     const prim::Settings defaults;
     const prim::Settings & rendering = settings != nullptr ? *settings : defaults;
-    const std::vector<std::string> & purposes = rendering.purposes;
-    // a group is made before an instance names it, and removed once none does
-    edited = makePrototypes() || edited;
-    for (auto & [path, shaped] : shapes_) {
-        edited = place(path, shaped, rendering) || edited;
-    }
-    // every instancer lets its instances go before any makes one, so a name one gives up is free
-    std::map<PXR_NS::SdfPath, std::map<std::string, scene::build::Parameters>> instances;
-    for (auto & [path, instancing] : instancers_) {
-        instances[path] = instancesOf(path, instancing.instancer, purposes);
-        edited = unplace(instancing, instances[path]) || edited;
-    }
-    for (auto & [path, instancing] : instancers_) {
-        edited = place(path, instancing, instances[path]) || edited;
-    }
-    edited = removePrototypes() || edited;
+    edited = placeAll(rendering) || edited;
+    // a light names instances, so it follows them
+    edited = shineAll() || edited;
 
     scene::build::Parameters options;
     scene::Handle camera;

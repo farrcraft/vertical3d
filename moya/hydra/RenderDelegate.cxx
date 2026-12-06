@@ -10,6 +10,7 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/token.h>
+#include <pxr/base/vt/array.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/imaging/hd/aov.h>
@@ -22,6 +23,7 @@
 #include <pxr/imaging/hd/sceneIndexObserver.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/imaging/hdsi/implicitSurfaceSceneIndex.h>
+#include <pxr/imaging/hdsi/lightLinkingSceneIndex.h>
 #include <pxr/usd/sdf/path.h>
 
 #include <memory>
@@ -40,6 +42,31 @@
 #include <glm/vec4.hpp>
 
 namespace v3d::moya::hydra {
+
+namespace {
+
+/** A list of prim types as the light linking scene index takes it. **/
+PXR_NS::HdDataSourceBaseHandle typesOf(const PXR_NS::VtArray<PXR_NS::TfToken> & types) {
+    return PXR_NS::HdRetainedTypedSampledDataSource<PXR_NS::VtArray<PXR_NS::TfToken>>::New(types);
+}
+
+/**
+ * What the light linking scene index links: every light Hydra names, its light filters, and the
+ * geometry and instancers the walk reads, before the implicit surface scene index makes some of
+ * them meshes.
+ **/
+PXR_NS::HdContainerDataSourceHandle linkedTypes() {
+    const PXR_NS::TfTokenVector & lights = PXR_NS::HdLightPrimTypeTokens();
+    const PXR_NS::VtArray<PXR_NS::TfToken> geometry { PXR_NS::HdPrimTypeTokens->mesh, PXR_NS::HdPrimTypeTokens->basisCurves,
+        PXR_NS::HdPrimTypeTokens->points, PXR_NS::HdPrimTypeTokens->sphere, PXR_NS::HdPrimTypeTokens->cone, PXR_NS::HdPrimTypeTokens->cylinder,
+        PXR_NS::HdPrimTypeTokens->cube, PXR_NS::HdPrimTypeTokens->capsule, PXR_NS::HdPrimTypeTokens->plane, PXR_NS::HdPrimTypeTokens->volume,
+        PXR_NS::HdPrimTypeTokens->instancer };
+    return PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::HdsiLightLinkingSceneIndexTokens->lightPrimTypes,
+        typesOf(PXR_NS::VtArray<PXR_NS::TfToken>(lights.begin(), lights.end())), PXR_NS::HdsiLightLinkingSceneIndexTokens->lightFilterPrimTypes,
+        typesOf({ PXR_NS::HdPrimTypeTokens->lightFilter }), PXR_NS::HdsiLightLinkingSceneIndexTokens->geometryPrimTypes, typesOf(geometry));
+}
+
+};  // namespace
 
 const PXR_NS::TfToken & RenderDelegate::interactive() {
     static const PXR_NS::TfToken token("moya:interactive");
@@ -253,7 +280,8 @@ void RenderDelegate::SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr 
     const PXR_NS::HdContainerDataSourceHandle modes = PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::HdPrimTypeTokens->cube, toMesh,
         PXR_NS::HdPrimTypeTokens->capsule, toMesh, PXR_NS::HdPrimTypeTokens->plane, toMesh, PXR_NS::HdPrimTypeTokens->cone, alongZ,
         PXR_NS::HdPrimTypeTokens->cylinder, alongZ);
-    terminal_ = PXR_NS::HdsiImplicitSurfaceSceneIndex::New(terminalSceneIndex, modes);
+    const PXR_NS::HdSceneIndexBaseRefPtr linked = PXR_NS::HdsiLightLinkingSceneIndex::New(terminalSceneIndex, linkedTypes());
+    terminal_ = PXR_NS::HdsiImplicitSurfaceSceneIndex::New(linked, modes);
     terminal_->AddObserver(PXR_NS::HdSceneIndexObserverPtr(&observer_));
 }
 
