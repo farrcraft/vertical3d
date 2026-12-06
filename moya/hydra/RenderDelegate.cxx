@@ -17,9 +17,11 @@
 #include <pxr/imaging/hd/bprim.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/resourceRegistry.h>
+#include <pxr/imaging/hd/retainedDataSource.h>
 #include <pxr/imaging/hd/sceneIndex.h>
 #include <pxr/imaging/hd/sceneIndexObserver.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hdsi/implicitSurfaceSceneIndex.h>
 #include <pxr/usd/sdf/path.h>
 
 #include <memory>
@@ -240,10 +242,19 @@ void RenderDelegate::SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr 
     if (terminal_ != nullptr) {
         terminal_->RemoveObserver(PXR_NS::HdSceneIndexObserverPtr(&observer_));
     }
-    terminal_ = terminalSceneIndex;
-    if (terminal_ != nullptr) {
-        terminal_->AddObserver(PXR_NS::HdSceneIndexObserverPtr(&observer_));
+    terminal_ = nullptr;
+    if (terminalSceneIndex == nullptr) {
+        return;
     }
+    // a prim type the arguments do not name is left as it is
+    const PXR_NS::HdDataSourceBaseHandle toMesh = PXR_NS::HdRetainedTypedSampledDataSource<PXR_NS::TfToken>::New(PXR_NS::HdsiImplicitSurfaceSceneIndexTokens->toMesh);
+    const PXR_NS::HdDataSourceBaseHandle alongZ =
+        PXR_NS::HdRetainedTypedSampledDataSource<PXR_NS::TfToken>::New(PXR_NS::HdsiImplicitSurfaceSceneIndexTokens->axisToTransform);
+    const PXR_NS::HdContainerDataSourceHandle modes = PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::HdPrimTypeTokens->cube, toMesh,
+        PXR_NS::HdPrimTypeTokens->capsule, toMesh, PXR_NS::HdPrimTypeTokens->plane, toMesh, PXR_NS::HdPrimTypeTokens->cone, alongZ,
+        PXR_NS::HdPrimTypeTokens->cylinder, alongZ);
+    terminal_ = PXR_NS::HdsiImplicitSurfaceSceneIndex::New(terminalSceneIndex, modes);
+    terminal_->AddObserver(PXR_NS::HdSceneIndexObserverPtr(&observer_));
 }
 
 void RenderDelegate::Update() {

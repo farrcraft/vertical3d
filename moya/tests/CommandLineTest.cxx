@@ -747,6 +747,56 @@ def Mesh "surface" {
     }
 }
 
+// USD curves with normals, points and a sphere, and a RIB file of the same, make the same curves,
+// points and sphere. RIB's curves are ribbons, as USD's are when they have normals.
+BOOST_AUTO_TEST_CASE(moya_command_line_curves_points_and_a_sphere_and_their_rib_file_agree_test) {
+    const boost::filesystem::path stage = stageOf("curves_usd", R"(def BasisCurves "hair" {
+    uniform token type = "cubic"
+    uniform token basis = "bspline"
+    int[] curveVertexCounts = [4]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    normal3f[] normals = [(0, 0, 1), (0, 0, 1)] (interpolation = "varying")
+    float[] widths = [0.5] (interpolation = "constant")
+}
+def Points "points" {
+    point3f[] points = [(0, 0, 0), (1, 0, 0)]
+    float[] widths = [1, 2]
+}
+def Sphere "sphere" {
+    double radius = 2
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_curves_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "WorldBegin\n"
+                   "Basis \"b-spline\" 1 \"b-spline\" 1\n"
+                   "Attribute \"identifier\" \"name\" [\"/hair\"]\n"
+                   "Curves \"cubic\" [4] \"nonperiodic\" \"P\" [0 0 0 1 0 0 1 1 0 0 1 0] \"varying normal N\" [0 0 1 0 0 1]\n"
+                   "    \"constantwidth\" [0.5]\n"
+                   "Attribute \"identifier\" \"name\" [\"/points\"]\n"
+                   "Points \"P\" [0 0 0 1 0 0] \"varying float width\" [1 2]\n"
+                   "Attribute \"identifier\" \"name\" [\"/sphere\"]\n"
+                   "Sphere 2 -2 2 360\n"
+                   "WorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    for (const char * const object : { "curves \"/hair\"", "points \"/points\"", "sphere \"/sphere\"" }) {
+        const std::string made = parametersIn(usd.printed, object);
+        BOOST_TEST(!made.empty(), usd.printed);
+        BOOST_TEST(made == parametersIn(ri.printed, object));
+    }
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
 // moya frames the settings prim's data window as a crop of its resolution, and its pixel aspect,
 // or the one that makes the frame the camera's aperture under adjustPixelAspectRatio
 BOOST_AUTO_TEST_CASE(moya_command_line_frames_the_settings_prims_data_window_test) {

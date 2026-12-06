@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <iterator>
@@ -34,11 +35,11 @@
 #include <utility>
 #include <vector>
 
-#include "Camera.h"
-#include "Mesh.h"
+#include "prim/Camera.h"
 #include "Observer.h"
-#include "Primvar.h"
-#include "Settings.h"
+#include "prim/Primvar.h"
+#include "prim/Settings.h"
+#include "prim/Shape.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -104,13 +105,13 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
     } else if (const auto held = cameras_.find(path); held != cameras_.end()) {
         drop(held);
     }
-    if (notice.type == PXR_NS::HdPrimTypeTokens->mesh) {
-        readMesh(path, index);
-    } else if (const auto held = meshes_.find(path); held != meshes_.end()) {
+    if (prim::Shape::reads(notice.type)) {
+        readShape(path, notice.type, index);
+    } else if (const auto held = shapes_.find(path); held != shapes_.end()) {
         drop(held);
     }
     if (notice.type == PXR_NS::HdPrimTypeTokens->renderSettings) {
-        settings_[path] = Settings::read(index->GetPrim(path).dataSource);
+        settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
     } else {
         settings_.erase(path);
     }
@@ -132,11 +133,13 @@ void Walk::dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseR
     if (cameras_.contains(path)) {
         readCamera(path, index);
     }
-    if (meshes_.contains(path)) {
-        readMesh(path, index);
+    if (const auto held = shapes_.find(path); held != shapes_.end()) {
+        // a copy, since reading a prim again may make it again
+        const PXR_NS::TfToken type = held->second.type;
+        readShape(path, type, index);
     }
     if (settings_.contains(path)) {
-        settings_[path] = Settings::read(index->GetPrim(path).dataSource);
+        settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
     }
 }
 
@@ -173,7 +176,7 @@ void Walk::readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index) {
 }
 
 void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    const Camera camera = Camera::read(index->GetPrim(path).dataSource);
+    const prim::Camera camera = prim::Camera::read(index->GetPrim(path).dataSource);
     if (const auto held = cameras_.find(path); held != cameras_.end()) {
         held->second.camera = camera;
         return;
@@ -182,50 +185,97 @@ void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBa
     made_ = true;
 }
 
-void Walk::readMesh(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    const Mesh mesh = Mesh::read(index->GetPrim(path).dataSource);
-    const std::string prim = "hdMoya: the mesh " + path.GetString() + " ";
-    for (const std::string & note : mesh.notes) {
-        warn(prim + note);
+Walk::Shaped Walk::make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const prim::Shape & shape) {
+    Shaped shaped { .type = type };
+    if (shape.parts.size() > 1) {
+        shaped.group = scene_.create("group", path.GetString());
     }
-    const std::string kind = mesh.shape.kind();
-    const std::optional<std::uint32_t> kindAt = scene_.schema().find(kind);
-    if (!kindAt) {
-        throw std::logic_error("a mesh of a kind the scene has not: " + kind);
-    }
-    std::map<std::string, scene::Declaration> primvars;
-    for (const Primvar & primvar : mesh.primvars) {
-        scene::Declaration declaration = primvar.declaration();
-        if (const std::expected<void, v3d::type::Failure> admitted = scene_.schema().admits(*kindAt, declaration); !admitted) {
-            warn(prim + "has the primvar " + primvar.name + ", which " + admitted.error().describe() + ", so it is left out");
-            continue;
+    for (const prim::Shape::Part & part : shape.parts) {
+        Made made { .kind = part.kind, .geometry = scene_.create(part.kind, path.GetString() + part.suffix) };
+        if (shaped.group.valid()) {
+            made.member = scene_.create("instance", path.GetString() + part.suffix);
         }
-        primvars.insert_or_assign(primvar.name, std::move(declaration));
+        shaped.parts.push_back(std::move(made));
+    }
+    made_ = true;
+    return shaped;
+}
+
+void Walk::readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    const prim::Shape shape = prim::Shape::read(type, index->GetPrim(path).dataSource);
+    const std::string about = "hdMoya: the " + type.GetString() + " " + path.GetString() + " ";
+    for (const std::string & note : shape.notes) {
+        warn(about + note);
+    }
+    std::vector<Admitted> primvars;
+    primvars.reserve(shape.parts.size());
+    for (const prim::Shape::Part & part : shape.parts) {
+        primvars.push_back(admit(part, about));
     }
 
-    auto held = meshes_.find(path);
-    // the scene cannot take a primvar back, nor change an object's kind, so the mesh is made again
-    if (held != meshes_.end() &&
-        (held->second.kind != kind || std::ranges::any_of(held->second.declared, [&primvars](const auto & declared) { return !primvars.contains(declared.first); }))) {
+    auto held = shapes_.find(path);
+    // the scene cannot take a primvar back, nor change an object's kind, so the prim is made again
+    if (held != shapes_.end() && remakes(held->second, shape, primvars)) {
         drop(held);
-        held = meshes_.end();
+        held = shapes_.end();
     }
-    if (held == meshes_.end()) {
-        held = meshes_.emplace(path, Shaped { .kind = kind, .geometry = scene_.create(kind, path.GetString()) }).first;
-        made_ = true;
+    if (held == shapes_.end()) {
+        held = shapes_.emplace(path, make(path, type, shape)).first;
     }
     Shaped & shaped = held->second;
-    made_ = assign(shaped.geometry, shaped.set, mesh.shape.parameters()) || made_;
+    for (std::size_t at = 0; at < shape.parts.size(); at++) {
+        write(shaped.group, shaped.parts[at], shape.parts[at], primvars[at]);
+    }
+    shaped.placing = shape.placing;
+}
+
+Walk::Admitted Walk::admit(const prim::Shape::Part & part, const std::string & about) {
+    const std::optional<std::uint32_t> kindAt = scene_.schema().find(part.kind);
+    if (!kindAt) {
+        throw std::logic_error("geometry of a kind the scene has not: " + part.kind);
+    }
+    Admitted admitted;
+    for (const prim::Primvar & primvar : part.primvars) {
+        scene::Declaration declaration = primvar.declaration();
+        if (const std::expected<void, v3d::type::Failure> admits = scene_.schema().admits(*kindAt, declaration); !admits) {
+            warn(about + "has the primvar " + primvar.name + ", which " + admits.error().describe() + ", so it is left out");
+            continue;
+        }
+        admitted.insert_or_assign(primvar.name, std::move(declaration));
+    }
+    return admitted;
+}
+
+bool Walk::remakes(const Shaped & shaped, const prim::Shape & shape, const std::vector<Admitted> & primvars) {
+    if (shaped.parts.size() != shape.parts.size()) {
+        return true;
+    }
+    for (std::size_t part = 0; part < shaped.parts.size(); part++) {
+        const Made & made = shaped.parts[part];
+        const auto lost = [&primvars, part](const auto & declared) { return !primvars[part].contains(declared.first); };
+        if (made.kind != shape.parts[part].kind || std::ranges::any_of(made.declared, lost)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Walk::write(const scene::Handle & group, Made & made, const prim::Shape::Part & part, const Admitted & primvars) {
+    made_ = reassign(made.geometry, made.kind, made.set, part.parameters) || made_;
     for (const auto & [name, declaration] : primvars) {
-        if (const auto declared = shaped.declared.find(name); declared != shaped.declared.end() && sameAs(declared->second, declaration)) {
+        if (const auto declared = made.declared.find(name); declared != made.declared.end() && sameAs(declared->second, declaration)) {
             continue;
         }
         // declaring a primvar again replaces it, its value its fallback
-        scene_.declare(shaped.geometry, declaration);
-        shaped.declared.insert_or_assign(name, declaration);
+        scene_.declare(made.geometry, declaration);
+        made.declared.insert_or_assign(name, declaration);
         made_ = true;
     }
-    shaped.placing = mesh.placing;
+    if (made.member.valid()) {
+        const scene::build::Parameters member { { "prototype", scene::Value::handle(made.geometry) }, { "group", scene::Value::handle(group) },
+            { "transform", scene::Value::matrix(part.transform) } };
+        made_ = assign(made.member, made.placedIn, member) || made_;
+    }
 }
 
 void Walk::removeUnder(const PXR_NS::SdfPath & path) {
@@ -238,13 +288,13 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
             ++camera;
         }
     }
-    for (auto mesh = meshes_.begin(); mesh != meshes_.end();) {
-        if (mesh->first.HasPrefix(path)) {
-            const auto next = std::next(mesh);
-            drop(mesh);
-            mesh = next;
+    for (auto shaped = shapes_.begin(); shaped != shapes_.end();) {
+        if (shaped->first.HasPrefix(path)) {
+            const auto next = std::next(shaped);
+            drop(shaped);
+            shaped = next;
         } else {
-            ++mesh;
+            ++shaped;
         }
     }
     std::erase_if(settings_, [&path](const auto & settings) { return settings.first.HasPrefix(path); });
@@ -261,43 +311,56 @@ void Walk::drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera) {
     made_ = true;
 }
 
-void Walk::drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & mesh) {
-    if (mesh->second.instance.valid()) {
-        scene_.remove(mesh->second.instance);
+scene::Handle Walk::Shaped::prototype() const {
+    return group.valid() ? group : parts.front().geometry;
+}
+
+void Walk::drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & shaped) {
+    // an instance goes before what it places, since a handle names no removed object
+    if (shaped->second.instance.valid()) {
+        scene_.remove(shaped->second.instance);
     }
-    scene_.remove(mesh->second.geometry);
-    meshes_.erase(mesh);
+    for (const Made & made : shaped->second.parts) {
+        if (made.member.valid()) {
+            scene_.remove(made.member);
+        }
+        scene_.remove(made.geometry);
+    }
+    if (shaped->second.group.valid()) {
+        scene_.remove(shaped->second.group);
+    }
+    shapes_.erase(shaped);
     made_ = true;
 }
 
-bool Walk::place(const PXR_NS::SdfPath & path, Shaped & mesh, const std::vector<std::string> & purposes) {
-    const Mesh::Placing & placing = mesh.placing;
+bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const std::vector<std::string> & purposes) {
+    const prim::Placing & placing = shaped.placing;
     const bool rendered = placing.visible && !placing.instanced && std::ranges::find(purposes, placing.purpose.GetString()) != purposes.end();
     if (!rendered) {
-        if (!mesh.instance.valid()) {
+        if (!shaped.instance.valid()) {
             return false;
         }
-        scene_.remove(mesh.instance);
-        mesh.instance = {};
-        mesh.placed.clear();
+        scene_.remove(shaped.instance);
+        shaped.instance = {};
+        shaped.placed.clear();
         return true;
     }
     bool edited = false;
-    if (!mesh.instance.valid()) {
-        mesh.instance = scene_.create("instance", path.GetString());
-        mesh.placed.clear();
+    if (!shaped.instance.valid()) {
+        shaped.instance = scene_.create("instance", path.GetString());
+        shaped.placed.clear();
         edited = true;
     }
-    const scene::build::Parameters parameters { { "prototype", scene::Value::handle(mesh.geometry) }, { "transform", scene::Value::matrix(placing.transform) },
+    const scene::build::Parameters parameters { { "prototype", scene::Value::handle(shaped.prototype()) }, { "transform", scene::Value::matrix(placing.transform) },
         { "doubleSided", scene::Value::integer(placing.doubleSided ? 1 : 0) } };
-    return assign(mesh.instance, mesh.placed, parameters) || edited;
+    return assign(shaped.instance, shaped.placed, parameters) || edited;
 }
 
 bool Walk::apply() {
     const auto active = settings_.find(activeSettings_);
-    const Settings * settings = active == settings_.end() ? nullptr : &active->second;
+    const prim::Settings * settings = active == settings_.end() ? nullptr : &active->second;
 
-    Camera::Look look;
+    prim::Camera::Look look;
     if (settings != nullptr) {
         look.depthOfField = settings->depthOfField;
         look.motionBlur = settings->motionBlur;
@@ -317,9 +380,9 @@ bool Walk::apply() {
     for (auto & [path, held] : cameras_) {
         edited = assign(held.handle, held.set, held.camera.parameters(look)) || edited;
     }
-    const std::vector<std::string> purposes = settings != nullptr ? settings->purposes : Settings {}.purposes;
-    for (auto & [path, mesh] : meshes_) {
-        edited = place(path, mesh, purposes) || edited;
+    const std::vector<std::string> purposes = settings != nullptr ? settings->purposes : prim::Settings {}.purposes;
+    for (auto & [path, shaped] : shapes_) {
+        edited = place(path, shaped, purposes) || edited;
     }
 
     scene::build::Parameters options;
@@ -354,7 +417,7 @@ bool Walk::apply() {
     return std::exchange(made_, false) || edited;
 }
 
-std::map<std::string, scene::Value> Walk::fromSettings(const Settings * active) {
+std::map<std::string, scene::Value> Walk::fromSettings(const prim::Settings * active) {
     std::map<std::string, scene::Value> given;
     if (active == nullptr) {
         return given;
@@ -368,7 +431,7 @@ std::map<std::string, scene::Value> Walk::fromSettings(const Settings * active) 
             warn(setting + " names no option a setting gives, so it changes nothing");
             continue;
         }
-        const std::expected<scene::Value, v3d::type::Failure> option = optionOf(*declared, value);
+        const std::expected<scene::Value, v3d::type::Failure> option = prim::optionOf(*declared, value);
         if (!option) {
             warn(setting + " " + option.error().describe() + ", so it changes nothing");
             continue;
@@ -376,6 +439,17 @@ std::map<std::string, scene::Value> Walk::fromSettings(const Settings * active) 
         given.emplace(name, *option);
     }
     return given;
+}
+
+bool Walk::reassign(const scene::Handle & object, const std::string & kind, std::map<std::string, scene::Value> & set, const scene::build::Parameters & parameters) {
+    scene::build::Parameters given = parameters;
+    for (const auto & [name, value] : set) {
+        const auto named = [&name](const auto & parameter) { return parameter.first == name; };
+        if (std::ranges::none_of(parameters, named)) {
+            given.emplace_back(name, scene_.schema().fallback(kind, name));
+        }
+    }
+    return assign(object, set, given);
 }
 
 bool Walk::assign(const scene::Handle & object, std::map<std::string, scene::Value> & set, const scene::build::Parameters & parameters) {

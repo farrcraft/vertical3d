@@ -1,18 +1,25 @@
 # hdMoya, moya's Hydra render delegate: a module that Plug loads through the plugInfo.json beside
-# it, which names the module and its renderer plugin's type.
+# it, which names the module and its renderer plugin's type. prim/ reads each prim type the walk
+# takes from the scene index.
 add_library(hdMoya MODULE
-	"Camera.h" "Camera.cxx"
-	"Mesh.h" "Mesh.cxx"
 	"Observer.h" "Observer.cxx"
-	"Primvar.h" "Primvar.cxx"
 	"RenderBuffer.h" "RenderBuffer.cxx"
 	"RenderDelegate.h" "RenderDelegate.cxx"
 	"RenderPass.h" "RenderPass.cxx"
 	"Renderer.h" "Renderer.cxx"
 	"RendererPlugin.h" "RendererPlugin.cxx"
-	"Settings.h" "Settings.cxx"
-	"Transform.h" "Transform.cxx"
-	"Walk.h" "Walk.cxx")
+	"Walk.h" "Walk.cxx"
+	"prim/Camera.h" "prim/Camera.cxx"
+	"prim/Curves.h" "prim/Curves.cxx"
+	"prim/Mesh.h" "prim/Mesh.cxx"
+	"prim/Placing.h" "prim/Placing.cxx"
+	"prim/Points.h" "prim/Points.cxx"
+	"prim/Primvar.h" "prim/Primvar.cxx"
+	"prim/Quadric.h" "prim/Quadric.cxx"
+	"prim/Settings.h" "prim/Settings.cxx"
+	"prim/Shape.h" "prim/Shape.cxx"
+	"prim/Transform.h" "prim/Transform.cxx"
+	"prim/Value.h")
 
 # Plug finds a module by its name alone, so the module has no prefix on any platform.
 set_target_properties(hdMoya PROPERTIES PREFIX "")
@@ -36,9 +43,10 @@ target_compile_definitions(hdMoya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 # and render buffer, in hd. Nothing links the module, so PUBLIC says only what its headers name.
 # PRIVATE: the render pass reads a pass's framing, and the walk conforms a camera's aperture to it,
 # through cameraUtil. The walk reads an asset's path from a setting through sdf, and a mesh's
-# subdivision scheme and tags by pxOsd's tokens.
+# subdivision scheme and tags by pxOsd's tokens. The delegate observes the terminal scene index
+# through hdsi's implicit surface scene index.
 target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_log v3dlib_type hd glm::glm)
-target_link_libraries(hdMoya PRIVATE cameraUtil pxOsd sdf)
+target_link_libraries(hdMoya PRIVATE cameraUtil hdsi pxOsd sdf)
 
 # OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
 # a build that treats warnings as errors. The warning is OpenUSD's, so it is off for the module.

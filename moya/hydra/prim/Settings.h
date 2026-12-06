@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 /** A render settings prim, as the scene index's render settings schema gives it. **/
 struct Settings {
@@ -46,4 +46,4 @@ struct Settings {
  **/
 std::expected<scene::Value, v3d::type::Failure> optionOf(const scene::Declaration & declaration, const PXR_NS::VtValue & value);
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

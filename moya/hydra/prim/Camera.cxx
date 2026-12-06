@@ -23,7 +23,7 @@
 
 #include "Transform.h"
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 namespace {
 
@@ -89,4 +89,4 @@ scene::build::Parameters Camera::parameters(const Look & look) const {
     return made;
 }
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

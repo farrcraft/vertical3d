@@ -550,6 +550,190 @@ BOOST_AUTO_TEST_CASE(hydra_a_mesh_is_made_again_when_its_kind_changes_test) {
     BOOST_TEST(objectIn(described, "instance \"/World/mesh\"").empty(), described);
 }
 
+// a pinned catmull-rom curve gains a phantom point at each end, its vertex primvars and widths
+// extended alike, and with no normals is a tube
+BOOST_AUTO_TEST_CASE(hydra_pinned_curves_gain_phantom_points_test) {
+    Host host(stageOf(R"(def BasisCurves "pinned" {
+    uniform token type = "cubic"
+    uniform token basis = "catmullRom"
+    uniform token wrap = "pinned"
+    int[] curveVertexCounts = [3]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0)]
+    float[] widths = [1, 2, 3] (interpolation = "vertex")
+    float[] primvars:tag = [5, 6, 7] (interpolation = "vertex")
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    BOOST_TEST(objectIn(described, "curves \"/pinned\"") ==
+        "curves \"/pinned\"\n"
+        "    P point[5] = (-1, 0, 0) (0, 0, 0) (1, 0, 0) (1, 1, 0) (1, 2, 0)\n"
+        "    basis string = \"catmull-rom\"\n"
+        "    constantWidth float = 1\n"
+        "    profile string = \"round\"\n"
+        "    tag float[5] vertex = 4 5 6 7 8\n"
+        "    type string = \"cubic\"\n"
+        "    vertices integer[1] = 5\n"
+        "    width float[5] = 0 1 2 3 4\n"
+        "    wrap string = \"nonperiodic\"\n");
+    holds(described, "instance \"/pinned\"", "prototype handle = curves \"/pinned\"");
+}
+
+// each basis and wrap is moya's, a width for each curve is given to its vertices, and curves with
+// normals are ribbons
+BOOST_AUTO_TEST_CASE(hydra_curves_keep_their_basis_and_wrap_test) {
+    Host host(stageOf(R"(def BasisCurves "spline" {
+    uniform token type = "cubic"
+    uniform token basis = "bspline"
+    uniform token wrap = "periodic"
+    int[] curveVertexCounts = [4]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "varying")
+    float[] widths = [0.5] (interpolation = "constant")
+}
+def BasisCurves "lines" {
+    uniform token type = "linear"
+    int[] curveVertexCounts = [2, 3]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (2, 1, 0)]
+    float[] widths = [1, 2] (interpolation = "uniform")
+}
+def BasisCurves "bezier" {
+    uniform token type = "cubic"
+    uniform token basis = "bezier"
+    uniform token wrap = "pinned"
+    int[] curveVertexCounts = [4]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    const std::string spline = "curves \"/spline\"";
+    holds(described, spline, "basis string = \"b-spline\"");
+    holds(described, spline, "wrap string = \"periodic\"");
+    holds(described, spline, "constantWidth float = 0.5");
+    holds(described, spline, "profile string = \"flat\"");
+    holds(described, spline, "N normal[4] varying = (0, 0, 1) (0, 0, 1) (0, 0, 1) (0, 0, 1)");
+    const std::string lines = "curves \"/lines\"";
+    holds(described, lines, "type string = \"linear\"");
+    holds(described, lines, "vertices integer[2] = 2 3");
+    holds(described, lines, "width float[5] = 1 1 2 2 2");
+    // pinning changes no bezier curve
+    const std::string bezier = "curves \"/bezier\"";
+    holds(described, bezier, "basis string = \"bezier\"");
+    holds(described, bezier, "wrap string = \"nonperiodic\"");
+    holds(described, bezier, "vertices integer[1] = 4");
+}
+
+// points are spheres of their widths, and a width taken away goes back to its fallback
+BOOST_AUTO_TEST_CASE(hydra_points_are_spheres_of_their_widths_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(R"(def Points "points" {
+    point3f[] points = [(0, 0, 0), (1, 0, 0)]
+    float[] widths = [1, 2]
+    color3f[] primvars:displayColor = [(1, 0, 0), (0, 1, 0)] (interpolation = "vertex")
+}
+)");
+    Host host(stage, 4, 2);
+    std::string described = host.describe();
+    BOOST_TEST(objectIn(described, "points \"/points\"") ==
+        "points \"/points\"\n"
+        "    Cs colour[2] vertex = (1, 0, 0) (0, 1, 0)\n"
+        "    P point[2] = (0, 0, 0) (1, 0, 0)\n"
+        "    constantWidth float = 1\n"
+        "    profile string = \"round\"\n"
+        "    width float[2] = 1 2\n");
+    holds(described, "instance \"/points\"", "prototype handle = points \"/points\"");
+
+    stage->GetPrimAtPath(PXR_NS::SdfPath("/points")).RemoveProperty(PXR_NS::TfToken("widths"));
+    described = host.describe();
+    holds(described, "points \"/points\"", "width float[0] =");
+}
+
+// a sphere is a quadric. A cone and a cylinder are groups of a side and a disk at each end, along
+// z, and a cylinder whose radii differ has a hyperboloid's side. Cubes and capsules are the meshes
+// OpenUSD makes of them, a cube's bilinear and a capsule's smooth.
+BOOST_AUTO_TEST_CASE(hydra_implicit_surfaces_are_quadrics_test) {
+    Host host(stageOf(R"(def Sphere "sphere" {
+    double radius = 2
+}
+def Cone "cone" {
+    uniform token axis = "X"
+    double height = 4
+    double radius = 1
+    color3f[] primvars:displayColor = [(1, 0, 0)]
+}
+def Cylinder "cylinder" {
+    double height = 4
+    double radius = 1
+}
+def Cylinder_1 "frustum" {
+    double radiusTop = 2
+    double radiusBottom = 1
+}
+def Cube "cube" {
+}
+def Capsule "capsule" {
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    BOOST_TEST(objectIn(described, "sphere \"/sphere\"") ==
+        "sphere \"/sphere\"\n"
+        "    radius float = 2\n"
+        "    thetamax float = 360\n"
+        "    zmax float = 2\n"
+        "    zmin float = -2\n");
+    holds(described, "instance \"/sphere\"", "prototype handle = sphere \"/sphere\"");
+
+    // the cone along x is turned onto z, its base at z = 0
+    BOOST_TEST(!objectIn(described, "group \"/cone\"").empty(), described);
+    holds(described, "instance \"/cone\"", "prototype handle = group \"/cone\"");
+    holds(described, "instance \"/cone\"", "transform matrix = [0 1 0 0 0 0 1 0 1 0 0 0 -2 0 0 1]");
+    holds(described, "cone \"/cone.side\"", "height float = 4");
+    holds(described, "cone \"/cone.side\"", "Cs colour[1] = (1, 0, 0)");
+    holds(described, "instance \"/cone.side\"", "group handle = group \"/cone\"");
+    holds(described, "instance \"/cone.side\"", "prototype handle = cone \"/cone.side\"");
+    holds(described, "disk \"/cone.bottom\"", "height float = 0");
+    holds(described, "disk \"/cone.bottom\"", "Cs colour[1] = (1, 0, 0)");
+    holds(described, "instance \"/cone.bottom\"", "transform matrix = [1 0 0 0 0 -1 0 0 0 0 -1 0 0 0 0 1]");
+
+    holds(described, "cylinder \"/cylinder.side\"", "zmin float = -2");
+    holds(described, "cylinder \"/cylinder.side\"", "zmax float = 2");
+    holds(described, "disk \"/cylinder.top\"", "height float = 2");
+    holds(described, "instance \"/cylinder.top\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]");
+    holds(described, "disk \"/cylinder.bottom\"", "height float = 2");
+    holds(described, "instance \"/cylinder.bottom\"", "transform matrix = [1 0 0 0 0 -1 0 0 0 0 -1 0 0 0 0 1]");
+
+    holds(described, "hyperboloid \"/frustum.side\"", "point1 point = (1, 0, -1)");
+    holds(described, "hyperboloid \"/frustum.side\"", "point2 point = (2, 0, 1)");
+    holds(described, "disk \"/frustum.top\"", "radius float = 2");
+    holds(described, "disk \"/frustum.bottom\"", "radius float = 1");
+
+    holds(described, "subdivision \"/cube\"", "scheme string = \"bilinear\"");
+    holds(described, "subdivision \"/cube\"", "vertices integer[6] = 4 4 4 4 4 4");
+    holds(described, "subdivision \"/capsule\"", "scheme string = \"catmull-clark\"");
+}
+
+// a cylinder's top, a disk its group places, fills the view of a camera looking down on it
+BOOST_AUTO_TEST_CASE(hydra_a_cylinder_is_closed_by_its_ends_test) {
+    Host host(stageOf(R"(def Camera "camera" {
+}
+def Cylinder "cylinder" {
+    double height = 2
+    double radius = 100
+    double3 xformOp:translate = (0, 0, -10)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+)"),
+        8, 6);
+    host.choose("", "/camera");
+    host.fill(0.5F);
+    BOOST_REQUIRE(host.converge());
+    const std::vector<float> values = host.floats();
+    for (std::size_t pixel = 0; pixel < values.size() / 4; pixel++) {
+        BOOST_TEST(values[(pixel * 4) + 3] == 1.0F);
+    }
+}
+
 // a mesh filling the camera's view covers every pixel, and with no light gives none
 BOOST_AUTO_TEST_CASE(hydra_a_mesh_covers_the_picture_test) {
     Host host(stageOf(R"(def Camera "camera" {

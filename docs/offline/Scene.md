@@ -200,7 +200,8 @@ idea alike. The RIB client and the editor's translator both use them.
   `subdivision`, and holds its scheme, its creases, corners and holes, and its boundary rule.
   Any other is made as a `mesh`, and `kind()` names which. Curves hold the count of each curve's
   points, whether they are cubic and periodic, and the basis a cubic curve is evaluated through.
-  They also hold a width per value, a constant width, or both.
+  They also hold a width per value, a constant width, or both, and whether each curve is a
+  round tube or a flat ribbon that faces the ray.
 
 Background: [ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
 

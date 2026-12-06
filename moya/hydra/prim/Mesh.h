@@ -6,7 +6,6 @@
 #pragma once
 
 #include <moya/libmoya/scene/build/Mesh.h>
-#include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/pxr.h>
 
@@ -15,10 +14,9 @@
 #include <vector>
 
 #include "Primvar.h"
+#include "Placing.h"
 
-#include <glm/mat4x4.hpp>
-
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 /**
  * A mesh prim, as the scene index's mesh, primvars, xform, visibility, purpose and instancing
@@ -40,19 +38,6 @@ namespace v3d::moya::hydra {
  * and left out.
  **/
 struct Mesh {
-    /** What places a mesh, and whether it is rendered. **/
-    struct Placing {
-        glm::mat4 transform { 1.0F };
-        bool doubleSided { false };
-        bool visible { true };
-        /** Its purpose, as USD names it, `default` when it gives none. **/
-        PXR_NS::TfToken purpose;
-        /** Whether an instancer places it, rather than the mesh itself. **/
-        bool instanced { false };
-
-        bool operator==(const Placing & other) const = default;
-    };
-
     /**
      * The faces kept and the corners of each, in the order the mesh is made with: every face but
      * the holes left out, and each face's corners turned round for a left-handed mesh.
@@ -73,4 +58,4 @@ struct Mesh {
     static Mesh read(const PXR_NS::HdContainerDataSourceHandle & prim);
 };
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

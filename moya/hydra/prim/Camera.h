@@ -13,7 +13,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 /**
  * A camera prim, as the scene index's camera and xform schemas give it. Hydra gives apertures and
@@ -75,4 +75,4 @@ struct Camera {
     scene::build::Parameters parameters(const Look & look) const;
 };
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

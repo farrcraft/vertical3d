@@ -25,10 +25,15 @@
 #include <pxr/base/vt/value.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/imaging/hd/primvarSchema.h>
+#include <pxr/imaging/hd/primvarsSchema.h>
+#include <pxr/imaging/hd/tokens.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <map>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -37,7 +42,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 namespace {
 
@@ -227,6 +232,47 @@ std::expected<Primvar, v3d::type::Failure> Primvar::read(const std::string & nam
     return primvar;
 }
 
+std::vector<Primvar> Primvar::readAll(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes) {
+    static const std::map<PXR_NS::TfToken, std::string> renamed { { PXR_NS::HdTokens->points, "P" }, { PXR_NS::HdTokens->normals, "N" },
+        { PXR_NS::HdTokens->displayColor, "Cs" }, { PXR_NS::HdTokens->displayOpacity, "Os" } };
+    std::vector<Primvar> primvars;
+    const PXR_NS::HdPrimvarsSchema schema = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
+    if (!schema) {
+        return primvars;
+    }
+    for (const PXR_NS::TfToken & name : schema.GetPrimvarNames()) {
+        const auto found = renamed.find(name);
+        std::expected<Primvar, v3d::type::Failure> read = Primvar::read(found != renamed.end() ? found->second : name.GetString(), schema.GetPrimvar(name));
+        if (!read) {
+            notes.push_back("has the primvar " + name.GetString() + ", which " + read.error().describe() + ", so it is left out");
+            continue;
+        }
+        primvars.push_back(std::move(*read));
+    }
+    return primvars;
+}
+
+std::optional<Primvar> Primvar::take(std::vector<Primvar> & primvars, const std::string & name) {
+    const auto found = std::ranges::find(primvars, name, &Primvar::name);
+    if (found == primvars.end()) {
+        return std::nullopt;
+    }
+    Primvar taken = std::move(*found);
+    primvars.erase(found);
+    return taken;
+}
+
+std::optional<scene::Value> Primvar::points() const {
+    if (type != scene::Type::Point && (type != scene::Type::Float || width != 3)) {
+        return std::nullopt;
+    }
+    std::vector<glm::vec3> made(floats.size() / 3);
+    for (std::size_t point = 0; point < made.size(); point++) {
+        made[point] = glm::vec3 { floats[point * 3], floats[(point * 3) + 1], floats[(point * 3) + 2] };
+    }
+    return scene::Value::points(made);
+}
+
 std::size_t Primvar::count() const {
     switch (type) {
         case scene::Type::Integer:
@@ -314,4 +360,4 @@ scene::Declaration Primvar::declaration() const {
         .interpolation = interpolation };
 }
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

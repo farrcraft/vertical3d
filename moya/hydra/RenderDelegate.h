@@ -129,6 +129,11 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     /** Nothing: Update() commits the scene's edits. **/
     void CommitResources(PXR_NS::HdChangeTracker * tracker) override;
 
+    /**
+     * Observes the terminal scene index through OpenUSD's implicit surface scene index, which
+     * makes cubes, capsules and planes meshes, and turns each cone and cylinder to lie along z.
+     * Spheres, cones and cylinders stay prims of their own, for moya's quadrics.
+     **/
     void SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr & terminalSceneIndex) override;
 
     /** Turns the notices and settings gathered since the last into one batch, and commits it. **/
@@ -158,6 +163,7 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     bool describing_ { false };
 
     Observer observer_;
+    // the scene index the walk reads: the terminal one, filtered
     PXR_NS::HdSceneIndexBaseRefPtr terminal_;
     PXR_NS::HdResourceRegistrySharedPtr registry_;
 

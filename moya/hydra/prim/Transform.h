@@ -10,7 +10,7 @@
 
 #include <glm/mat4x4.hpp>
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 /**
  * A prim's transformation from its own space to the world, as the scene index's xform schema
@@ -18,4 +18,4 @@ namespace v3d::moya::hydra {
  **/
 glm::mat4 transformOf(const PXR_NS::HdContainerDataSourceHandle & prim);
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

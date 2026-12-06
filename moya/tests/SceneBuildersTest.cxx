@@ -150,6 +150,7 @@ BOOST_AUTO_TEST_CASE(moya_scene_builders_a_mesh_and_curves_take_their_points_tes
     BOOST_TEST((given(linear, "basis") == scene::Value::string("bezier")));
     BOOST_TEST(!given(linear, "width"));
     BOOST_TEST(!given(linear, "constantWidth"));
+    BOOST_TEST((given(linear, "profile") == scene::Value::string("flat")));
 
     const build::Parameters cubic = build::Curves { .points = points,
         .vertices = { 3 },
@@ -157,7 +158,9 @@ BOOST_AUTO_TEST_CASE(moya_scene_builders_a_mesh_and_curves_take_their_points_tes
         .periodic = true,
         .basis = "catmull-rom",
         .widths = { 0.1F, 0.2F },
-        .constantWidth = 0.5F }.parameters();
+        .constantWidth = 0.5F,
+        .round = true }.parameters();
+    BOOST_TEST((given(cubic, "profile") == scene::Value::string("round")));
     BOOST_TEST((given(cubic, "type") == scene::Value::string("cubic")));
     BOOST_TEST((given(cubic, "wrap") == scene::Value::string("periodic")));
     BOOST_TEST((given(cubic, "basis") == scene::Value::string("catmull-rom")));

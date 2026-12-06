@@ -5,7 +5,6 @@
 
 #include "Mesh.h"
 
-#include <api/type/Failure.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Mesh.h>
@@ -13,22 +12,14 @@
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/types.h>
 #include <pxr/imaging/hd/dataSource.h>
-#include <pxr/imaging/hd/instancedBySchema.h>
 #include <pxr/imaging/hd/meshSchema.h>
 #include <pxr/imaging/hd/meshTopologySchema.h>
-#include <pxr/imaging/hd/primvarsSchema.h>
-#include <pxr/imaging/hd/purposeSchema.h>
 #include <pxr/imaging/hd/subdivisionTagsSchema.h>
-#include <pxr/imaging/hd/tokens.h>
-#include <pxr/imaging/hd/visibilitySchema.h>
 #include <pxr/imaging/pxOsd/tokens.h>
-#include <pxr/usd/sdf/path.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
-#include <map>
 #include <numeric>
 #include <optional>
 #include <set>
@@ -36,20 +27,13 @@
 #include <utility>
 #include <vector>
 
-#include <glm/vec3.hpp>
-
 #include "Primvar.h"
-#include "Transform.h"
+#include "Placing.h"
+#include "Value.h"
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 namespace {
-
-/** A data source's value, or a fallback when the prim gives none. **/
-template <typename T, typename Source>
-T valueOf(const Source & source, const T & fallback) {
-    return source ? static_cast<T>(source->GetTypedValue(0.0F)) : fallback;
-}
 
 /** An array of integers as the scene holds them. **/
 std::vector<std::int32_t> integersOf(const PXR_NS::HdIntArrayDataSourceHandle & source) {
@@ -60,14 +44,6 @@ std::vector<std::int32_t> integersOf(const PXR_NS::HdIntArrayDataSourceHandle & 
 std::vector<float> floatsOf(const PXR_NS::HdFloatArrayDataSourceHandle & source) {
     const PXR_NS::VtFloatArray given = valueOf(source, PXR_NS::VtFloatArray());
     return { given.begin(), given.end() };
-}
-
-/** The name moya's scene gives a primvar Hydra names. **/
-std::string nameOf(const PXR_NS::TfToken & name) {
-    static const std::map<PXR_NS::TfToken, std::string> renamed { { PXR_NS::HdTokens->normals, "N" },
-        { PXR_NS::HdTokens->displayColor, "Cs" }, { PXR_NS::HdTokens->displayOpacity, "Os" } };
-    const auto found = renamed.find(name);
-    return found != renamed.end() ? found->second : name.GetString();
 }
 
 /** The scheme moya subdivides by, or nothing for a mesh of flat faces. **/
@@ -199,34 +175,15 @@ void reorder(const Mesh::Order & order, Mesh & mesh) {
     }
 }
 
-/** The points of a mesh's `points` primvar. **/
-scene::Value pointsOf(const Primvar & points) {
-    std::vector<glm::vec3> made(points.floats.size() / 3);
-    for (std::size_t point = 0; point < made.size(); point++) {
-        made[point] = glm::vec3 { points.floats[point * 3], points.floats[(point * 3) + 1], points.floats[(point * 3) + 2] };
-    }
-    return scene::Value::points(made);
-}
-
 /** Reads the prim's primvars into the mesh, its points into its shape. **/
 void readPrimvars(const PXR_NS::HdContainerDataSourceHandle & prim, Mesh & mesh) {
-    const PXR_NS::HdPrimvarsSchema primvars = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
-    if (!primvars) {
-        return;
+    mesh.primvars = Primvar::readAll(prim, mesh.notes);
+    if (mesh.shape.subdivision) {
+        Primvar::take(mesh.primvars, "N");
     }
-    for (const PXR_NS::TfToken & name : primvars.GetPrimvarNames()) {
-        if (name == PXR_NS::HdTokens->normals && mesh.shape.subdivision) {
-            continue;
-        }
-        std::expected<Primvar, v3d::type::Failure> read = Primvar::read(nameOf(name), primvars.GetPrimvar(name));
-        if (!read) {
-            mesh.notes.push_back("has the primvar " + name.GetString() + ", which " + read.error().describe() + ", so it is left out");
-            continue;
-        }
-        if (name != PXR_NS::HdTokens->points) {
-            mesh.primvars.push_back(std::move(*read));
-        } else if (read->type == scene::Type::Point || (read->type == scene::Type::Float && read->width == 3)) {
-            mesh.shape.points = pointsOf(*read);
+    if (const std::optional<Primvar> points = Primvar::take(mesh.primvars, "P")) {
+        if (const std::optional<scene::Value> made = points->points()) {
+            mesh.shape.points = *made;
         } else {
             mesh.notes.push_back("has points that are not points of three floats, so it has none");
         }
@@ -246,7 +203,6 @@ Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
     if (const std::optional<std::string> scheme = schemeOf(valueOf(schema.GetSubdivisionScheme(), PXR_NS::PxOsdOpenSubdivTokens->catmullClark), mesh.notes)) {
         mesh.shape.subdivision = tagsOf(schema.GetSubdivisionTags(), *scheme, holes, mesh.notes);
     }
-    mesh.placing.doubleSided = valueOf(schema.GetDoubleSided(), false);
 
     readPrimvars(prim, mesh);
 
@@ -257,12 +213,9 @@ Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
         }
     }
 
-    mesh.placing.transform = transformOf(prim);
-    mesh.placing.visible = valueOf(PXR_NS::HdVisibilitySchema::GetFromParent(prim).GetVisibility(), true);
-    mesh.placing.purpose = valueOf(PXR_NS::HdPurposeSchema::GetFromParent(prim).GetPurpose(), PXR_NS::TfToken("default"));
-    const PXR_NS::VtArray<PXR_NS::SdfPath> instancers = valueOf(PXR_NS::HdInstancedBySchema::GetFromParent(prim).GetPaths(), PXR_NS::VtArray<PXR_NS::SdfPath>());
-    mesh.placing.instanced = !instancers.empty();
+    mesh.placing = Placing::read(prim);
+    mesh.placing.doubleSided = valueOf(schema.GetDoubleSided(), false);
     return mesh;
 }
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

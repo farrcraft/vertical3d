@@ -1,8 +1,9 @@
 # The Hydra render delegate
 
 This page is for anyone changing hdMoya, moya's Hydra render delegate, in `moya/hydra/`, in the
-namespace `v3d::moya::hydra`. A USD application renders through moya by loading it, as it loads
-any of Hydra's renderers. [Interactive.md](Interactive.md) covers the session it renders through,
+namespace `v3d::moya::hydra`. The readers of each prim type the walk takes are in `prim/`, in
+`v3d::moya::hydra::prim`. A USD application renders through moya by loading it, as it loads any
+of Hydra's renderers. [Interactive.md](Interactive.md) covers the session it renders through,
 and [Scene.md](Scene.md) the scene it fills.
 
 ## The module
@@ -35,6 +36,9 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   every notice: a prim added with its type, a subtree removed, and a prim's data dirtied with the
   locators that changed. A rename arrives as the removal and the addition it amounts to.
   A notice may arrive on any thread, and the observer keeps them in the order they came.
+- **It observes the terminal scene index through OpenUSD's implicit surface scene index.** That
+  filter makes cubes, capsules and planes meshes, and turns each cone and cylinder to lie along z.
+  It leaves spheres, cones and cylinders prims of their own, which become moya's quadrics.
 - **It makes no Rprims and no Sprims.** It names no Rprim or Sprim type as supported, so the
   render index makes none of either. Its one Bprim is the render buffer.
 - **`Update()` takes the notices gathered since the last.** The render index calls it at the start
@@ -88,7 +92,42 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
 - **The stage's up axis and units change nothing.** The camera and every transform are in the
   stage's space, and moya's scene has no unit.
 
-## Meshes
+## Geometry
+
+A geometry prim is a mesh, basis curves, points, a sphere, a cone or a cylinder. The implicit
+surface scene index has made every cube, capsule and plane a mesh before the delegate reads it.
+
+- **A prim of one part makes one object**, named by the prim's path: a mesh, curves, points or a
+  sphere.
+- **A prim of several parts makes a `group`** named by the prim's path. Each part is an object
+  named by the prim's path and its part's suffix, and an `instance` of the same name places it in
+  the group. A cone and a cylinder are made so, as the section on implicit surfaces says.
+- **An `instance` of the prim's path places the prim's object or its group** while the prim is
+  visible, is of a purpose the active settings prim's `includedPurposes` names, and is placed by
+  no instancer. With no settings prim, the purposes are `default` and `render`. The instance holds
+  the flattened transform, and `doubleSided` from a mesh's `doubleSided`. A prim that is not
+  placed keeps its geometry, and its instance is removed.
+- **A prim whose parts or kinds change, or that loses a primvar, is made again**, with its
+  instance, since the scene cannot change an object's kind or take a primvar back. Any other prim
+  read again sets only the parameters whose values changed, and declares again only the primvars
+  that changed. A parameter it no longer gives, such as a width taken away, goes back to its
+  fallback.
+- **Primvars keep their names and their interpolation.** Four take moya's names: `points` is
+  `P`, `normals` is `N`, `displayColor` is `Cs` and `displayOpacity` is `Os`.
+- **An indexed primvar is flattened**, so that it holds an element for each place its
+  interpolation names.
+- **A primvar takes a type moya's scene holds.** A float, a double or a half is a float, and a
+  vector of two to four of them a float of that width, so `st` is a `float2`. A vector of three
+  whose role is a colour, a point, a normal or a vector is of that type, and a colour keeps the
+  colour space it names. An integer or a bool is an integer, a string or a token a string, and a
+  4 by 4 matrix a matrix. A primvar of another type, one interpolated by instance, one with an
+  element size above one, and one with a name the kind holds as a parameter, is logged once and
+  left out.
+- **An instance names no material.** Its geometry shades as a surface of no material does, as
+  [Materials.md](Materials.md) says of `bsdf::atSurface()`. That is one diffuse closure of its
+  `Cs`, which its `displayColor` gives, or of a mid grey.
+
+### Meshes
 
 - **A `mesh` prim is a `mesh` or a `subdivision`**, read through Hydra's mesh and primvars
   schemas and made through the `Mesh` builder. Its scheme decides which: `catmullClark`, which is
@@ -105,29 +144,47 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
   its faces wind counterclockwise as moya's do. A right-handed mesh is read as it is.
 - **The holes of a mesh of flat faces are left out**, with their elements of each uniform and
   face-varying primvar.
-- **Primvars keep their names and their interpolation.** Four take moya's names: `points` is the
-  mesh's `P`, `normals` is `N`, `displayColor` is `Cs` and `displayOpacity` is `Os`. A subdivision
-  surface takes no `normals`, since its limit surface gives its own.
-- **An indexed primvar is flattened**, so that it holds an element for each place its
-  interpolation names.
-- **A primvar takes a type moya's scene holds.** A float, a double or a half is a float, and a
-  vector of two to four of them a float of that width, so `st` is a `float2`. A vector of three
-  whose role is a colour, a point, a normal or a vector is of that type, and a colour keeps the
-  colour space it names. An integer or a bool is an integer, a string or a token a string, and a
-  4 by 4 matrix a matrix. A primvar of another type, one interpolated by instance, one with an
-  element size above one, and one with a name the kind holds as a parameter, is logged once and
-  left out.
-- **An `instance` of the prim's path places the mesh** while the mesh is visible, is of a purpose
-  the active settings prim's `includedPurposes` names, and is placed by no instancer. With no
-  settings prim, the purposes are `default` and `render`. The instance holds the flattened
-  transform, and `doubleSided` from the mesh's `doubleSided`. A mesh that is not placed keeps its
-  geometry, and its instance is removed.
-- **A mesh whose kind changes, or that loses a primvar, is made again**, with its instance, since
-  the scene cannot change an object's kind or take a primvar back. Any other mesh read again sets
-  only the parameters whose values changed, and declares again only the primvars that changed.
-- **A mesh's instance names no material.** The mesh shades as a surface of no material does, as
-  [Materials.md](Materials.md) says of `bsdf::atSurface()`. That is one diffuse closure of its
-  `Cs`, which its `displayColor` gives, or of a mid grey.
+- **A subdivision surface takes no `normals`**, since its limit surface gives its own.
+- **A cube is a bilinear `subdivision` and a capsule a catmull-clark one**, since those are the
+  schemes the implicit surface scene index gives the meshes it makes. A plane is a mesh the same
+  way.
+
+### Curves and points
+
+- **A `basisCurves` prim is a `curves`**, read through Hydra's basis curves and primvars schemas
+  and made through the `Curves` builder. Its type and wrap are moya's. Its basis is moya's too:
+  `bspline` is `b-spline` and `catmullRom` is `catmull-rom`. A basis moya does not name is logged,
+  and evaluated as `bezier`.
+- **A pinned curve is a nonperiodic one with a phantom point at each end**, as USD defines it:
+  `2 * P[0] - P[1]` before the first point, and `2 * P[n-1] - P[n-2]` after the last. Each vertex
+  primvar and the widths gain an element at each end alike: a float by the same rule, and any
+  other by repeating its end. Only a cubic `bspline` or `catmullRom` curve gains them, since
+  pinning changes no other. A pinned curve of fewer than two points is logged, and left
+  nonperiodic as it is.
+- **Curves with indices have their points and vertex primvars picked by them.** An index of no
+  point is logged, and the indices are left out.
+- **Widths are diameters.** A constant width is the `constantWidth`, a width for each vertex or
+  varying value the `width`, and a width for each curve is given to each of its vertices.
+- **Curves without normals are tubes, and curves with normals are ribbons**, as USD images them:
+  a `profile` of `round`, or `flat`. moya's flat curves face the ray, so a ribbon's normals are
+  its `N`, which shades it, and do not turn it.
+- **A `points` prim is a `points`**, each point a sphere of its width: a constant width is the
+  `constantWidth`, and a width for each point the `width`. Its normals are its `N`.
+
+### Implicit surfaces
+
+- **A `sphere` prim is a whole `sphere`** of its radius.
+- **A cone and a cylinder are closed, as USD defines them.** Each is a group of its side, of the
+  suffix `.side`, and a `disk` for each end, of the suffixes `.top` and `.bottom`. A disk faces
+  away from the side, and an end of no radius has none.
+- **A cone's side is a `cone`** of its height and radius, whose base lies at z = 0, where the
+  implicit surface scene index places it.
+- **A cylinder's side is a `cylinder`** from `-height / 2` to `height / 2`. A cylinder whose top
+  and bottom radii differ, as `Cylinder_1` may, has a `hyperboloid`'s side between the two.
+- **A prim's own axis is not read.** The implicit surface scene index has turned the prim to lie
+  along z, in its transform.
+- **Each part takes the prim's constant primvars.** A primvar of another interpolation is logged
+  and left out, since a quadric has no vertices to hold one by.
 
 ## A render pass and its session
 
@@ -246,13 +303,17 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   prim, and a camera removed. They describe a mesh with a primvar of each class and an indexed
   one, a subdivision surface's tags, and a left-handed mesh with holes. They describe a mesh
   placed by its visibility and purpose, and a mesh made again as its kind changes and removed.
-  One case renders a mesh that fills the camera's view, and checks that it covers every pixel.
+  They describe pinned curves, curves of each basis and wrap with tubes and ribbons, points whose
+  widths are taken away, and each implicit surface. One case renders a mesh that fills the
+  camera's view, and checks that it covers every pixel. Another renders a cylinder whose top
+  fills the view, which only the disk its group places can cover.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera
   and a RIB file of the same camera, and holds their `camera` objects' parameters to each other.
   Another holds a USD mesh and subdivision surface to a RIB file's `PointsPolygons` and
   `SubdivisionMesh`, which an `identifier` attribute names by the prim's path. It holds their
-  instances to each other too, but for the RIB file's default material.
+  instances to each other too, but for the RIB file's default material. A third holds USD curves
+  with normals, points and a sphere to a RIB file's `Curves`, `Points` and `Sphere`.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

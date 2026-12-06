@@ -1,0 +1,59 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <moya/libmoya/scene/build/Parameters.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/imaging/hd/dataSource.h>
+#include <pxr/pxr.h>
+
+#include <string>
+#include <vector>
+
+#include "Placing.h"
+#include "Primvar.h"
+
+#include <glm/mat4x4.hpp>
+
+namespace v3d::moya::hydra::prim {
+
+/**
+ * A geometry prim as moya's scene makes it: one object of geometry, or several placed together.
+ *
+ * **A prim of one part makes one object**, named by the prim's path. **A prim of several parts
+ * makes a `group`** named by the prim's path. Each part is an object named by the prim's path
+ * and its part's suffix, and an instance of the same name places it in the group.
+ *
+ * **The prim types it reads** are meshes, basis curves, points, spheres, cones and cylinders.
+ * OpenUSD's implicit surface scene index has made cubes, capsules and planes meshes, and turned
+ * each cone and cylinder to lie along z.
+ **/
+struct Shape {
+    /** One object of geometry. **/
+    struct Part {
+        /** What follows the prim's path in the object's name: empty for a prim of one part. **/
+        std::string suffix;
+        std::string kind;
+        scene::build::Parameters parameters;
+        /** Its primvars other than those its parameters hold. **/
+        std::vector<Primvar> primvars;
+        /** Where it lies in the prim's space, in a prim of several parts. **/
+        glm::mat4 transform { 1.0F };
+    };
+
+    std::vector<Part> parts;
+    Placing placing;
+    /** What was noted of the prim, as phrases about it. **/
+    std::vector<std::string> notes;
+
+    /** Whether a prim of a type is geometry the walk reads. **/
+    static bool reads(const PXR_NS::TfToken & type);
+
+    /** The shape a prim of a type it reads gives. **/
+    static Shape read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim);
+};
+
+};  // namespace v3d::moya::hydra::prim

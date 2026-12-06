@@ -180,7 +180,7 @@ listed as a number with no record, as the ADR index requires.
 | [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | done |
 | [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | done |
 | [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | done |
-| [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | open |
+| [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | done |
 | [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | open |
 | [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | open |
 | [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | open |
@@ -898,6 +898,31 @@ same `mesh`.
   meshes, as step 3 decided.
 
 **Tests:** described scenes for each basis and wrap, for points, and for each implicit surface.
+
+**Done, on 2026-12-06.**
+
+* **The readers of each prim type moved to `moya/hydra/prim/`**, in `v3d::moya::hydra::prim`,
+  since the directory passed fifteen headers. The delegate, its pass, buffers, observer and walk
+  stay in `moya/hydra/`.
+* **Each geometry prim is read into a `Shape`** of one part or several, in `prim/Shape`, with
+  readers in `Curves`, `Points` and `Quadric` beside `Mesh`. The walk keeps every geometry
+  prim alike, by its path, and a parameter a prim no longer gives goes back to its fallback.
+  Every primvar is read through `Primvar::readAll()`.
+* **The delegate observes the terminal scene index through `HdsiImplicitSurfaceSceneIndex`**,
+  which it makes itself in `SetTerminalSceneIndex()` rather than registering a scene index
+  plugin. It makes cubes, capsules and planes meshes, and gives cones and cylinders an
+  `axisToTransform`. That mode also moves a cone by half its height, so that its base lies at
+  z = 0 as RI's cone does. Its cube is a bilinear mesh and its capsule a catmull-clark one.
+* **A cone and a cylinder are closed**, as USD defines them, and moya's quadrics are open, so each
+  is a `group` of its side and a `disk` at each end. The parts are named by the prim's path and
+  a suffix, `.side`, `.top` or `.bottom`, which no prim's path can hold. A `Cylinder_1` whose
+  radii differ has a `hyperboloid`'s side.
+* **UsdGeom has no disk prim**, so the plan's disks are a cone's and a cylinder's ends.
+* **Curves without normals are tubes and with normals ribbons**, as USD images them. The
+  `Curves` builder holds the profile now. moya's flat curves face the ray, so a ribbon is not
+  turned by its normals. The RIB client makes no round curves, so the command line case holds
+  USD ribbons to RIB's curves.
+* **A pinned curve gains USD's phantom points**, its vertex primvars and widths extended alike.
 
 ### Step 12 — Instancing
 

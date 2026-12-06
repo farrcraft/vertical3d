@@ -36,7 +36,7 @@
 
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 namespace {
 
@@ -238,4 +238,4 @@ std::expected<scene::Value, v3d::type::Failure> optionOf(const scene::Declaratio
     }
 }
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

@@ -8,16 +8,18 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Value.h>
+#include <pxr/imaging/hd/dataSource.h>
 #include <pxr/imaging/hd/primvarSchema.h>
 #include <pxr/pxr.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 /**
  * A primvar of a geometry prim, as the scene index's primvar schema gives it, in the types moya's
@@ -50,14 +52,27 @@ struct Primvar {
      **/
     static std::expected<Primvar, v3d::type::Failure> read(const std::string & name, const PXR_NS::HdPrimvarSchema & schema);
 
+    /**
+     * Every primvar of a prim that moya can hold, by the names moya's scene gives them: `points`
+     * is `P`, `normals` is `N`, `displayColor` is `Cs` and `displayOpacity` is `Os`, and any other
+     * keeps its own. A primvar moya cannot hold is left out, and noted as a phrase about the prim.
+     **/
+    static std::vector<Primvar> readAll(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes);
+
+    /** Takes the primvar of a name out of a prim's primvars, or nothing when there is none. **/
+    static std::optional<Primvar> take(std::vector<Primvar> & primvars, const std::string & name);
+
     /** The number of its elements. **/
     std::size_t count() const;
 
     /** Keeps the elements at the places given, in their order. Each place is below count(). **/
     void pick(const std::vector<std::size_t> & places);
 
+    /** Its elements as points, or nothing when it is not a point or a float of width three. **/
+    std::optional<scene::Value> points() const;
+
     /** The primvar as the scene declares it, its value as its fallback, of any count. **/
     scene::Declaration declaration() const;
 };
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim

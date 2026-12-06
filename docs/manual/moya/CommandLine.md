@@ -124,8 +124,9 @@ the whole file is read.
 
 A USD file renders through hdMoya, moya's Hydra render delegate, as an application that renders
 through Hydra does. moya chooses the settings prim and the camera, and renders each frame once
-it holds every sample. hdMoya reads the stage's cameras, its settings prim and its meshes, and no
-material or light yet. A mesh covers the picture where the camera sees it, and holds no light.
+it holds every sample. hdMoya reads the stage's cameras, its settings prim and its geometry, and
+no material or light yet. Geometry covers the picture where the camera sees it, and holds no
+light.
 
 - **A USD file writes its beauty as floats** to the `--output` file, or to an EXR file named after
   the stage in the folder you run moya from. `shot.usda` writes `shot.exr`. The picture is the
@@ -141,7 +142,13 @@ material or light yet. A mesh covers the picture where the camera sees it, and h
   with its creases, corners, holes and boundary. Its primvars keep their names, except that
   `normals` is moya's `N`, `displayColor` its `Cs` and `displayOpacity` its `Os`. A mesh that is
   invisible, or of a purpose the settings prim's `includedPurposes` leaves out, is not rendered.
-  With no settings prim, `default` and `render` meshes are.
+  With no settings prim, `default` and `render` meshes are. The same holds for every other
+  geometry prim.
+- **Basis curves are tubes, or ribbons when they have normals**, as USD images them, with
+  `widths` as their diameters. Pinned curves pass through their end points. Points are spheres
+  of their `widths`.
+- **Spheres, cones and cylinders are exact**, and a cone or a cylinder is closed at its ends, as
+  USD defines them. Cubes, capsules and planes are meshes.
 - **More than one frame** writes a file for each, with the frame's number before its extension,
   four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
   `shot.0002.exr` and `shot.0003.exr`.

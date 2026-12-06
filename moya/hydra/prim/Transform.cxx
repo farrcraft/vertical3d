@@ -11,7 +11,7 @@
 
 #include <glm/mat4x4.hpp>
 
-namespace v3d::moya::hydra {
+namespace v3d::moya::hydra::prim {
 
 glm::mat4 transformOf(const PXR_NS::HdContainerDataSourceHandle & prim) {
     glm::mat4 transform { 1.0F };
@@ -27,4 +27,4 @@ glm::mat4 transformOf(const PXR_NS::HdContainerDataSourceHandle & prim) {
     return transform;
 }
 
-};  // namespace v3d::moya::hydra
+};  // namespace v3d::moya::hydra::prim
