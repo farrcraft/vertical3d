@@ -254,6 +254,7 @@ std::string objectIn(const std::string & description, const std::string & object
 }
 
 /** A parameter's line in an object of a description, as the description writes it. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the description, the object, then its line
 void holds(const std::string & description, const std::string & object, const std::string & line) {
     const std::string found = objectIn(description, object);
     BOOST_TEST(found.find("    " + line + "\n") != std::string::npos, "expected \"" << line << "\" in: " << found);

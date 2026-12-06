@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstdint>
 #include <expected>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <set>
@@ -48,6 +49,19 @@ const std::set<std::string> & framed() {
     return names;
 }
 
+/** The word a notice is logged with. **/
+const char * wordsOf(Observer::Notice::Op op) {
+    switch (op) {
+        case Observer::Notice::Op::Added:
+            return "added";
+        case Observer::Notice::Op::Removed:
+            return "removed";
+        case Observer::Notice::Op::Dirtied:
+            return "dirtied";
+    }
+    return "";
+}
+
 };  // namespace
 
 Walk::Walk(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger) : scene_(scene), logger_(logger) {
@@ -56,47 +70,58 @@ Walk::Walk(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & log
 
 bool Walk::take(const std::vector<Observer::Notice> & notices, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     for (const Observer::Notice & notice : notices) {
-        logger_->get()->trace("hdMoya: {} {}", notice.op == Observer::Notice::Op::Added ? "added" : notice.op == Observer::Notice::Op::Removed ? "removed" : "dirtied",
-            notice.path.GetString());
-        const PXR_NS::SdfPath & path = notice.path;
+        logger_->get()->trace("hdMoya: {} {}", wordsOf(notice.op), notice.path.GetString());
         switch (notice.op) {
             case Observer::Notice::Op::Added:
-                if (path.IsAbsoluteRootPath()) {
-                    readGlobals(index);
-                }
-                if (notice.type == PXR_NS::HdPrimTypeTokens->camera) {
-                    readCamera(path, index);
-                } else if (const auto held = cameras_.find(path); held != cameras_.end()) {
-                    drop(held);
-                }
-                if (notice.type == PXR_NS::HdPrimTypeTokens->renderSettings) {
-                    settings_[path] = Settings::read(index->GetPrim(path).dataSource);
-                } else {
-                    settings_.erase(path);
-                }
+                added(notice, index);
                 break;
             case Observer::Notice::Op::Removed:
-                removeUnder(path);
-                if (path.IsAbsoluteRootPath()) {
-                    activeSettings_ = PXR_NS::SdfPath();
-                    primaryCamera_ = PXR_NS::SdfPath();
-                    frame_ = 0.0;
-                }
+                removed(notice.path);
                 break;
             case Observer::Notice::Op::Dirtied:
-                if (path.IsAbsoluteRootPath()) {
-                    readGlobals(index);
-                }
-                if (cameras_.contains(path)) {
-                    readCamera(path, index);
-                }
-                if (settings_.contains(path)) {
-                    settings_[path] = Settings::read(index->GetPrim(path).dataSource);
-                }
+                dirtied(notice.path, index);
                 break;
         }
     }
     return apply();
+}
+
+void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    const PXR_NS::SdfPath & path = notice.path;
+    if (path.IsAbsoluteRootPath()) {
+        readGlobals(index);
+    }
+    if (notice.type == PXR_NS::HdPrimTypeTokens->camera) {
+        readCamera(path, index);
+    } else if (const auto held = cameras_.find(path); held != cameras_.end()) {
+        drop(held);
+    }
+    if (notice.type == PXR_NS::HdPrimTypeTokens->renderSettings) {
+        settings_[path] = Settings::read(index->GetPrim(path).dataSource);
+    } else {
+        settings_.erase(path);
+    }
+}
+
+void Walk::removed(const PXR_NS::SdfPath & path) {
+    removeUnder(path);
+    if (path.IsAbsoluteRootPath()) {
+        activeSettings_ = PXR_NS::SdfPath();
+        primaryCamera_ = PXR_NS::SdfPath();
+        frame_ = 0.0;
+    }
+}
+
+void Walk::dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    if (path.IsAbsoluteRootPath()) {
+        readGlobals(index);
+    }
+    if (cameras_.contains(path)) {
+        readCamera(path, index);
+    }
+    if (settings_.contains(path)) {
+        settings_[path] = Settings::read(index->GetPrim(path).dataSource);
+    }
 }
 
 bool Walk::frame(const Framing & framing) {
@@ -154,7 +179,7 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
     std::erase_if(settings_, [&path](const auto & settings) { return settings.first.HasPrefix(path); });
 }
 
-void Walk::drop(std::map<PXR_NS::SdfPath, Held>::iterator camera) {
+void Walk::drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera) {
     // the options stop naming a camera before it is removed, since a handle names no removed object
     if (const auto named = optionsSet_.find("camera"); named != optionsSet_.end() && named->second == scene::Value::handle(camera->second.handle)) {
         named->second = scene::Value::handle({});

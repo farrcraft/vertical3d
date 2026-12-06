@@ -33,14 +33,20 @@ struct Camera {
         bool operator==(const Look & other) const = default;
     };
 
+    /** UsdGeomCamera's defaults, in the stage's unit as Hydra gives them. **/
+    static constexpr float kApertureWidth = 2.0955F;
+    static constexpr float kApertureHeight = 1.52908F;
+    static constexpr float kFocalLength = 5.0F;
+    static constexpr float kFar = 1000000.0F;
+
     bool orthographic { false };
     /** The aperture's width and height. **/
-    glm::vec2 aperture { 2.0955F, 1.52908F };
+    glm::vec2 aperture { kApertureWidth, kApertureHeight };
     /** How far the aperture's centre is moved across and up. **/
     glm::vec2 offset { 0.0F };
-    float focalLength { 5.0F };
+    float focalLength { kFocalLength };
     /** The near and the far clipping distance. **/
-    glm::vec2 clipping { 1.0F, 1000000.0F };
+    glm::vec2 clipping { 1.0F, kFar };
     /** The f-stop, which is zero for a pinhole. **/
     float fstop { 0.0F };
     float focusDistance { 0.0F };

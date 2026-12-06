@@ -25,6 +25,7 @@
 #include <pxr/usd/sdf/assetPath.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <limits>
@@ -129,6 +130,46 @@ bool fits(const scene::Declaration & declaration, std::size_t count) {
     return declaration.count == scene::Declaration::kAny || count == declaration.count;
 }
 
+/** Why a value is not what a declaration holds. **/
+std::string wrongFor(const scene::Declaration & declaration, const PXR_NS::VtValue & value) {
+    std::string shape;
+    if (declaration.count == scene::Declaration::kAny) {
+        shape = " array";
+    } else if (declaration.count != 1) {
+        shape = "[" + std::to_string(declaration.count) + "]";
+    }
+    return "holds a " + value.GetTypeName() + ", which is no " + scene::name(declaration.type) + shape;
+}
+
+/** A value as an integer parameter holds it, or why it cannot. **/
+std::expected<scene::Value, v3d::type::Failure> integerOf(const scene::Declaration & declaration, const PXR_NS::VtValue & value) {
+    const std::optional<std::vector<double>> numbers = numbersOf(value);
+    if (!numbers || !fits(declaration, numbers->size())) {
+        return v3d::type::fail(wrongFor(declaration, value));
+    }
+    std::vector<std::int32_t> integers;
+    for (const double number : *numbers) {
+        if (number != std::trunc(number) || number < std::numeric_limits<std::int32_t>::lowest() || number > std::numeric_limits<std::int32_t>::max()) {
+            return v3d::type::fail("holds " + std::to_string(number) + ", which is no integer moya holds");
+        }
+        integers.push_back(static_cast<std::int32_t>(number));
+    }
+    return declaration.count == 1 ? scene::Value::integer(integers.front()) : scene::Value::integers(integers);
+}
+
+/** A value as a float parameter holds it, or why it cannot. **/
+std::expected<scene::Value, v3d::type::Failure> floatOf(const scene::Declaration & declaration, const PXR_NS::VtValue & value) {
+    const std::optional<std::vector<double>> numbers = numbersOf(value);
+    if (!numbers || !fits(declaration, numbers->size())) {
+        return v3d::type::fail(wrongFor(declaration, value));
+    }
+    std::vector<float> floats;
+    for (const double number : *numbers) {
+        floats.push_back(static_cast<float>(number));
+    }
+    return declaration.count == 1 ? scene::Value::number(floats.front()) : scene::Value::floats(floats);
+}
+
 };  // namespace
 
 Settings Settings::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
@@ -167,45 +208,22 @@ Settings Settings::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
 }
 
 std::expected<scene::Value, v3d::type::Failure> optionOf(const scene::Declaration & declaration, const PXR_NS::VtValue & value) {
-    const std::string wrong = "holds a " + value.GetTypeName() + ", which is no " + scene::name(declaration.type) +
-        (declaration.count == 1 ? std::string() : declaration.count == scene::Declaration::kAny ? " array" : "[" + std::to_string(declaration.count) + "]");
     switch (declaration.type) {
-        case scene::Type::Integer: {
-            const std::optional<std::vector<double>> numbers = numbersOf(value);
-            if (!numbers || !fits(declaration, numbers->size())) {
-                return v3d::type::fail(wrong);
-            }
-            std::vector<std::int32_t> integers;
-            for (const double number : *numbers) {
-                if (number != std::trunc(number) || number < std::numeric_limits<std::int32_t>::lowest() || number > std::numeric_limits<std::int32_t>::max()) {
-                    return v3d::type::fail("holds " + std::to_string(number) + ", which is no integer moya holds");
-                }
-                integers.push_back(static_cast<std::int32_t>(number));
-            }
-            return declaration.count == 1 ? scene::Value::integer(integers.front()) : scene::Value::integers(integers);
-        }
-        case scene::Type::Float: {
-            const std::optional<std::vector<double>> numbers = numbersOf(value);
-            if (!numbers || !fits(declaration, numbers->size())) {
-                return v3d::type::fail(wrong);
-            }
-            std::vector<float> floats;
-            for (const double number : *numbers) {
-                floats.push_back(static_cast<float>(number));
-            }
-            return declaration.count == 1 ? scene::Value::number(floats.front()) : scene::Value::floats(floats);
-        }
+        case scene::Type::Integer:
+            return integerOf(declaration, value);
+        case scene::Type::Float:
+            return floatOf(declaration, value);
         case scene::Type::String: {
             const std::optional<std::vector<std::string>> strings = stringsOf(value);
             if (!strings || declaration.count != 1) {
-                return v3d::type::fail(wrong);
+                return v3d::type::fail(wrongFor(declaration, value));
             }
             return scene::Value::string(strings->front());
         }
         case scene::Type::Colour: {
             const std::optional<std::vector<glm::vec3>> colours = coloursOf(value);
             if (!colours || !fits(declaration, colours->size())) {
-                return v3d::type::fail(wrong);
+                return v3d::type::fail(wrongFor(declaration, value));
             }
             return declaration.count == 1 ? scene::Value::colour(colours->front()) : scene::Value::colours(*colours);
         }

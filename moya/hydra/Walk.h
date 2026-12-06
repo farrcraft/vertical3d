@@ -87,11 +87,17 @@ class Walk final {
         std::map<std::string, scene::Value> set;
     };
 
+    /** A prim added: read when it is the root, a camera or a settings prim, else forgotten. **/
+    void added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBaseRefPtr & index);
+    /** A subtree removed, with its cameras and settings prims, and at the root the globals. **/
+    void removed(const PXR_NS::SdfPath & path);
+    /** A prim dirtied, which is read again whole when the walk holds it. **/
+    void dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** Removes every camera at or under a path, and forgets the settings prims there. **/
     void removeUnder(const PXR_NS::SdfPath & path);
-    void drop(std::map<PXR_NS::SdfPath, Held>::iterator camera);
+    void drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera);
 
     /** Writes the cameras and the options from what the walk holds. Whether it edited. **/
     bool apply();

@@ -8,7 +8,6 @@
 #include <api/log/Logger.h>
 #include <moya/libmoya/scene/Description.h>
 #include <moya/libmoya/scene/Scene.h>
-#include <moya/libmoya/scene/Value.h>
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/dictionary.h>

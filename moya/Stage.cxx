@@ -230,9 +230,11 @@ std::expected<StageHost::Framing, v3d::type::Failure> framingOf(const glm::ivec2
         const PXR_NS::UsdRenderSettings given(settings);
         given.GetPixelAspectRatioAttr().Get(&pixelAspect, at);
         given.GetDataWindowNDCAttr().Get(&window, at);
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) - OpenUSD never frees its tokens
         PXR_NS::TfToken conform = PXR_NS::UsdRenderTokens->expandAperture;
         given.GetAspectRatioConformPolicyAttr().Get(&conform, at);
         policy = PXR_NS::HdUtils::ToConformWindowPolicy(conform);
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) - OpenUSD never frees its tokens
         if (conform == PXR_NS::UsdRenderTokens->adjustPixelAspectRatio && camera) {
             const PXR_NS::GfCamera lens = PXR_NS::UsdGeomCamera(camera).GetCamera(at);
             if (lens.GetVerticalAperture() > 0.0F) {
