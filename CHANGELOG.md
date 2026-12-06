@@ -41,10 +41,13 @@ that section to its version, and the section becomes the release's notes.
   displaces a subdivision surface by the graph it defines.
 - moya is a Hydra render delegate, `hdMoya`, which a USD application built against the same
   OpenUSD loads through Plug. It renders into the buffers a render pass binds to `color`, and
-  pauses, resumes, stops and restarts. It reads no prim of a stage yet, so a stage renders empty.
+  pauses, resumes, stops and restarts. It reads a stage's cameras and its render settings prim,
+  and no geometry or light yet, so a stage renders empty.
 - `moya --file shot.usda` renders a USD file through `hdMoya`. `--settings` and `--camera` name the
   render settings prim and the camera, and `--frame`, `--frame-count` and `--frame-inc` a range
-  of frames, each written to a file with its frame number.
+  of frames, each written to a file with its frame number. The settings prim's data window crops
+  the picture, its pixel aspect and conform policy fit the camera to it, and its `moya:` settings,
+  such as `moya:samples`, set moya's options.
 
 ### Changed
 

@@ -12,8 +12,8 @@ and [Scene.md](Scene.md) the scene it fills.
   Its display name is `moya`. The build writes `plugInfo.json` beside the module from
   `plugInfo.json.in`.
 - **It is built with every build of moya**, against the tree's OpenUSD, which the manifest's
-  `moya` feature builds with Hydra and no OpenGL. It links `v3dlib_moya`, and OpenUSD's `hd` and
-  `cameraUtil`. It needs nothing of `hdx`: a host that has `hdx` brings its own tasks.
+  `moya` feature builds with Hydra and no OpenGL. It links `v3dlib_moya`, and OpenUSD's `hd`,
+  `cameraUtil` and `sdf`. It needs nothing of `hdx`: a host that has `hdx` brings its own tasks.
 - **An executable that loads it is given it by `v3d_moya_hydra_plugin(<target>)`.** The function
   copies the module and its `plugInfo.json` into `hdMoya/` beside the executable, which registers
   that directory with Plug. It copies the libraries the module loads, and every library of
@@ -38,12 +38,55 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
 - **It makes no Rprims and no Sprims.** It names no Rprim or Sprim type as supported, so the
   render index makes none of either. Its one Bprim is the render buffer.
 - **`Update()` takes the notices gathered since the last.** The render index calls it at the start
-  of each `SyncAll()`. The delegate reads no prim type of the scene index, so a notice edits
-  nothing in the scene, and each is logged at the trace level.
-- **The scene holds one `options` object** from the delegate's making, which the render pass
-  frames.
+  of each `SyncAll()`. It reads each prim a notice names from the scene index, edits the scene,
+  and commits the edits as one batch. A notice that edits nothing commits nothing. Each notice is
+  logged at the trace level.
+- **An object's name is its prim's path**, and the delegate keeps each prim's object by the path,
+  so that a notice finds it. A prim added again is read again. A prim dirtied is read whole,
+  whatever its locators say. A subtree removed removes every object under it.
+- **A parameter is set only when its value changed**, so a prim read again with nothing new edits
+  nothing.
+- **The scene holds one `options` object** from the delegate's making.
+- **A host applies its stage's edits before it syncs.** A `UsdImagingSceneIndex` queues the edits
+  made to its stage, and sends their notices only when the host calls `ApplyPendingUpdates()`.
 
 Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md)
+
+## Cameras and render settings
+
+- **A `camera` prim is a `camera` object**, read through Hydra's camera and xform schemas. A term
+  the prim does not give is `UsdGeomCamera`'s default. Hydra gives the apertures and the focal
+  length in the stage's unit, a tenth of the unit USD authors them in.
+- **The screen window is the aperture**, moved by its offsets and made the frame's aspect by the
+  conform policy. A perspective camera's window is divided by the focal length, so that it spans
+  the tangents of the camera's angles, and its `fov` is 90 degrees. An orthographic camera's
+  window is in the stage's unit.
+- **The frame's aspect** is the framing's display window, times its pixel aspect.
+- **The conform policy** is the render pass state's override window policy, then the
+  `aspectRatioConformPolicy` of the active settings prim's first product, then `expandAperture`,
+  which fits the aperture inside the frame. A settings prim with no product gives Hydra no
+  policy, so a host that renders one names the policy in the pass state.
+- **The transform is the prim's flattened xform with its z turned round.** moya's camera looks
+  down +z, as RI's does, and USD's looks down -z.
+- **Depth of field is `fstop`, `focalLength` and `focalDistance`.** A camera whose f-stop is zero,
+  or whose settings prim disables depth of field, has an infinite f-stop, a pinhole.
+- **The shutter** is the camera's `shutter:open` and `shutter:close`, in frames from the frame. A
+  settings prim that disables motion blur closes it when it opens.
+- **The root prim's scene globals** name the active settings prim, the primary camera and the
+  current frame. A host sets them, as moya.exe does through an `HdsiSceneGlobalsSceneIndex`.
+- **The options look through the primary camera**, or else the camera the active settings prim
+  names, or else none. Their `frame` is the current frame, rounded.
+- **The active settings prim's `moya:` settings are options parameters** of the same name:
+  `int moya:samples = 64` sets `samples`. A setting takes the parameter's type. An integer takes a
+  bool or an integer, and a float a number. A string takes a string, a token or an asset's path.
+  An array takes a vector or an array, and colours take colours of three floats. A setting the
+  options do not declare, of a type they do not hold, or outside a parameter's choices, is logged
+  once as a warning and changes nothing. The resolution, the pixel aspect, the frame aspect, the
+  crop, the cameras and the frame come from the pass and the scene globals, and no setting sets
+  them. A setting no
+  longer given goes back to its fallback. The delegate names `moya` as its settings' namespace.
+- **The stage's up axis and units change nothing.** The camera and every transform are in the
+  stage's space, and moya's scene has no unit.
 
 ## A render pass and its session
 
@@ -57,8 +100,10 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
   committed while the thread renders drops the pass in progress, and the next pass applies it.
 - **The framing is the options'.** The display window gives the resolution, and the data window
   the crop window, as a share of the display window from its left and its top, so that the film
-  is the data window's size. A pass with no framing renders its viewport whole. A framing that
-  changes commits the options, and one that does not commits nothing.
+  is the data window's size. The framing's pixel aspect is the options' `pixelAspect`. A data
+  window beyond the display window is cut to it. A pass with no framing renders its viewport
+  whole, with square pixels. A framing that changes commits the options and conforms every
+  camera to it, and one that does not commits nothing.
 - **The pass has converged once the render has ended** with every sample the scene takes, or every
   pixel stopped. A pause or a stop does not converge it. A render that fails converges, so that a
   host stops waiting for it, and logs its reason.
@@ -105,8 +150,9 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   holds every sample writes them at once, so a host can write a frame whose scene did not change.
   A paused or stopped render writes them once it goes on.
 - **`moya:describe` describes the scene** as `scene::describe()` writes it, into the render stats'
-  `moya:scene`. It fails once a pass has started the render, since the render's thread alone reads
-  the scene from then on.
+  `moya:scene`. The next `Execute()` frames the options, and then describes the scene in place of
+  starting the render, so that the description holds the pass's framing. It fails once a pass has
+  started the render, since the render's thread alone reads the scene from then on.
 - **The render stats' `moya:failure`** says why the render failed, or else why an output
   `moya:write` asked for could not be written. A render that failed takes no edit and writes
   nothing, and its pass stays converged, so that a host stops waiting for it.
@@ -132,8 +178,14 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   `--settings` names, then the one the stage's `renderSettingsPrimPath` names, then the first
   under `/Render`. The camera is the one `--camera` names, then the settings prim's, then the
   stage's only camera. A stage with several cameras and none named fails with their paths.
-- **It frames the whole resolution**: `--width` and `--height`, then the settings prim's at the
-  frame, then the options'.
+- **It frames the settings prim's picture.** The display window is the resolution: `--width` and
+  `--height`, then the settings prim's at the frame, then the options'. The data window holds the
+  pixels whose centres the settings prim's `dataWindowNDC` holds, as UsdRender says, with NDC's y
+  turned to fall from the top, and is cut to the display window. A data window that holds no
+  pixel fails the render. The pixel aspect is the settings prim's `pixelAspectRatio`. The pass
+  state's override window policy is the settings prim's `aspectRatioConformPolicy`, through
+  `HdUtils::ToConformWindowPolicy()`. Under `adjustPixelAspectRatio`, the pixel aspect is the one
+  that makes the frame the camera's aperture.
 - **One delegate renders every frame.** For each, moya.exe moves the stage's time and the scene
   globals' `currentFrame` to the frame, syncs, asks for `moya:write`, and executes the pass until
   it converges. moya writes no file itself and reads no buffer back.
@@ -145,10 +197,15 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
 - **The delegate's suite, `v3dtest_moya_hydra`, is a Hydra host.** It registers `hdMoya/` beside
   itself with Plug, and makes the delegate through `HdRendererPluginRegistry`. It drives a render
   index over an in-memory stage's scene index with a render pass, as an application with no
-  `hdx` tasks does: `Sync()` on the pass, then `SyncAll()`, then `Execute()`, until the pass
-  converges.
-- **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`: an empty
-  stage, a stage that cannot be opened, each choice of the settings prim and the camera, and a
-  range of frames.
+  `hdx` tasks does. It calls `ApplyPendingUpdates()` on the stage's scene index, `Sync()` on the
+  pass, then `SyncAll()`, then `Execute()`, until the pass converges.
+- **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
+  once. It compares the objects of the description with the ones it expects. The cases describe
+  a perspective and an orthographic camera, depth of field and motion blur turned off, a settings
+  prim, and a camera removed.
+- **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
+  empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
+  They render a range of frames, and the settings prim's framing. One case describes a USD camera
+  and a RIB file of the same camera, and holds their `camera` objects' parameters to each other.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

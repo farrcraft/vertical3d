@@ -26,6 +26,7 @@
 
 #include "Observer.h"
 #include "Renderer.h"
+#include "Walk.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -77,9 +78,10 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     static const PXR_NS::TfToken & write();
 
     /**
-     * The command `moya:describe`, which puts the scene's description, as scene::describe() writes
-     * it, in the render stats' `moya:scene`. It fails once a pass has started the render, whose
-     * thread alone reads the scene from then on.
+     * The command `moya:describe`, which describes the scene, as scene::describe() writes it, in
+     * the render stats' `moya:scene`. The next pass frames the options and describes the scene in
+     * place of starting the render. It fails once a pass has started the render, whose thread alone
+     * reads the scene from then on.
      **/
     static const PXR_NS::TfToken & describe();
 
@@ -89,6 +91,8 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     PXR_NS::HdResourceRegistrySharedPtr GetResourceRegistry() const override;
 
     PXR_NS::HdRenderSettingDescriptorList GetRenderSettingDescriptors() const override;
+    /** `moya`, the namespace of the settings prim's settings the delegate reads. **/
+    PXR_NS::TfTokenVector GetRenderSettingsNamespaces() const override;
     /**
      * percentDone, as a double from 0 to 100. `moya:failure`, when the render failed or an output
      * could not be written, says why. `moya:scene` holds the description `moya:describe` last made.
@@ -130,11 +134,14 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     /** Turns the notices and settings gathered since the last into one batch, and commits it. **/
     void Update() override;
 
+    /** Gives the options and the cameras a pass's framing, and commits them when it changed. **/
+    void frame(const Walk::Framing & framing);
+
     /**
-     * Gives the options the resolution and the crop window a pass frames, and commits them when
-     * either changed.
+     * Describes the scene, when moya:describe asked for it since the last pass, and the render has
+     * not started. Whether it did, in which case the pass starts no render.
      **/
-    void frame(const glm::ivec2 & resolution, const glm::vec4 & crop);
+    bool described();
 
     /** The renderer a pass starts and binds its buffers to. **/
     Renderer & renderer();
@@ -142,13 +149,13 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
  private:
     boost::shared_ptr<v3d::log::Logger> logger_;
     scene::Scene scene_ { scene::kinds() };
-    scene::Handle options_;
-    // the resolution and crop the options were last given
-    std::optional<std::pair<glm::ivec2, glm::vec4>> framed_;
+    Walk walk_;
     // the settings' version Update() last took
     unsigned int settings_ { 0 };
-    // the description moya:describe last made, which the render stats give
+    // the description moya:describe last made, which the render stats give, and whether the next
+    // pass makes one
     std::string description_;
+    bool describing_ { false };
 
     Observer observer_;
     PXR_NS::HdSceneIndexBaseRefPtr terminal_;

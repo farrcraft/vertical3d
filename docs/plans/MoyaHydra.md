@@ -178,7 +178,7 @@ listed as a number with no record, as the ADR index requires.
 | [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | done |
 | [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | done |
 | [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | done |
-| [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | open |
+| [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | done |
 | [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | open |
 | [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | open |
 | [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | open |
@@ -809,6 +809,42 @@ delegate.
 
 **Tests:** described scenes for a perspective and an orthographic camera, a camera with depth of
 field, and a settings prim; a camera and its RIB file make the same `camera`.
+
+**Done, on 2026-12-05.**
+
+* **The walk is `moya/hydra/Walk`**, with a camera prim read in `Camera` and a settings prim in
+  `Settings`. It keeps each camera's object by the prim's path, reads a prim whole on any notice,
+  and sets a parameter only when its value changed.
+* **A camera's screen is its aperture over its focal length, with a `fov` of 90 degrees**, so
+  that the window is exact with no tangent taken and given back. An orthographic camera's screen
+  is its aperture in the stage's unit. Hydra already gives apertures and the focal length in
+  tenths, so the walk scales nothing. The transform is the flattened xform with z turned round,
+  as hdPrman turns it for RenderMan's camera.
+* **The aperture is conformed to the frame** by `CameraUtilConformedWindow()`. The policy is the
+  pass state's override, then the active settings prim's first product's, then `expandAperture`.
+  A settings prim with no product reaches Hydra with no resolution, pixel aspect, data window or
+  policy: usdImaging carries those on products alone.
+* **The framing stays the pass's, not the settings prim's.** The plan had the settings prim give
+  the resolution, pixel aspect and data window. ADR-0282 makes a buffer the data window's size, so
+  the delegate takes all three from the pass's framing, and moya.exe frames them from the settings
+  prim. It also names the settings prim's policy as the pass state's override.
+* **The sampling interval over the shutter** is the camera's own shutter for now, closed when the
+  settings disable motion blur. How samples are given at those times is step 16's.
+* **`moya:` settings set the options parameter of the same name**, converted to its declared type.
+  The parameters the pass and the scene globals give are refused, and a setting removed goes back
+  to its fallback.
+* **The up axis and the units change nothing**: the camera is in the stage's space, as every
+  transform is, and moya's scene has no unit.
+* **`moya:describe` takes effect at the next pass**, which frames the options and describes the
+  scene in place of rendering it. Before this step a description held no framing, since the
+  framing reaches the delegate only in `Execute()`.
+* **A host applies its stage's edits before it syncs.** `UsdImagingSceneIndex` sends no notice for
+  a stage's edit until `ApplyPendingUpdates()`, which the suite's host now calls.
+* **moya.exe gave "Used null prim" for a `--settings` or `--camera` path naming no prim.** It
+  asked an invalid prim its type, which throws in this build. It checks the prim first now, and
+  the step 8 cases name a missing prim too.
+* **The RIB file of a camera** names `Projection "perspective" "fov" [90]` and the screen window,
+  and its parameters match the USD camera's line for line.
 
 ### Step 10 — Meshes, subdivision and primvars
 

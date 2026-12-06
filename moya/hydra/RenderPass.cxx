@@ -24,6 +24,7 @@
 #include "RenderBuffer.h"
 #include "RenderDelegate.h"
 #include "Renderer.h"
+#include "Walk.h"
 
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
@@ -50,22 +51,27 @@ bool RenderPass::IsConverged() const {
 
 void RenderPass::_Execute(const PXR_NS::HdRenderPassStateSharedPtr & renderPassState, const PXR_NS::TfTokenVector & /*renderTags*/) {
     // the crop window is RI's, the share of the resolution from the left and from the top
-    glm::ivec2 resolution { 0 };
-    glm::vec4 crop { 0.0F, 1.0F, 0.0F, 1.0F };
+    Walk::Framing framed { .policy = renderPassState->GetOverrideWindowPolicy() };
     if (const PXR_NS::CameraUtilFraming & framing = renderPassState->GetFraming(); framing.IsValid()) {
         const PXR_NS::GfVec2f min = framing.displayWindow.GetMin();
         const PXR_NS::GfVec2f size = framing.displayWindow.GetSize();
-        resolution = pixels(size[0], size[1]);
+        framed.resolution = pixels(size[0], size[1]);
         const PXR_NS::GfRect2i & data = framing.dataWindow;
         const auto share = [](float at, float extent) { return std::clamp(at / extent, 0.0F, 1.0F); };
-        crop = glm::vec4 { share(static_cast<float>(data.GetMinX()) - min[0], size[0]), share(static_cast<float>(data.GetMaxX() + 1) - min[0], size[0]),
+        framed.crop = glm::vec4 { share(static_cast<float>(data.GetMinX()) - min[0], size[0]), share(static_cast<float>(data.GetMaxX() + 1) - min[0], size[0]),
             share(static_cast<float>(data.GetMinY()) - min[1], size[1]), share(static_cast<float>(data.GetMaxY() + 1) - min[1], size[1]) };
+        if (framing.pixelAspectRatio > 0.0F) {
+            framed.pixelAspect = framing.pixelAspectRatio;
+        }
     } else {
         const PXR_NS::GfVec4f & viewport = renderPassState->GetViewport();
-        resolution = pixels(viewport[2], viewport[3]);
+        framed.resolution = pixels(viewport[2], viewport[3]);
     }
-    if (resolution.x > 0 && resolution.y > 0) {
-        delegate_.frame(resolution, crop);
+    if (framed.resolution.x > 0 && framed.resolution.y > 0) {
+        delegate_.frame(framed);
+    }
+    if (delegate_.described()) {
+        return;
     }
 
     std::vector<RenderBuffer *> buffers;

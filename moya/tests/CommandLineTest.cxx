@@ -529,6 +529,9 @@ BOOST_AUTO_TEST_CASE(moya_command_line_chooses_the_settings_prim_test) {
     const Run wrong = moya("--file \"" + stated.string() + "\" --settings /Render" + output);
     BOOST_TEST(!wrong.succeeded);
     printedIn(wrong, "--settings names /Render, which is no RenderSettings prim of the stage");
+    const Run missing = moya("--file \"" + stated.string() + "\" --settings /Render/missing" + output);
+    BOOST_TEST(!missing.succeeded);
+    printedIn(missing, "--settings names /Render/missing, which is no RenderSettings prim of the stage");
 
     boost::system::error_code ignored;
     for (const boost::filesystem::path & file : { first, stated }) {
@@ -559,6 +562,9 @@ BOOST_AUTO_TEST_CASE(moya_command_line_chooses_the_camera_test) {
     const Run wrong = moya("--file \"" + several.string() + "\" --camera /cams" + output);
     BOOST_TEST(!wrong.succeeded);
     printedIn(wrong, "--camera names /cams, which is no Camera prim of the stage");
+    const Run missing = moya("--file \"" + several.string() + "\" --camera /cams/missing" + output);
+    BOOST_TEST(!missing.succeeded);
+    printedIn(missing, "--camera names /cams/missing, which is no Camera prim of the stage");
 
     boost::system::error_code ignored;
     for (const boost::filesystem::path & file : { only, several, given }) {
@@ -591,6 +597,118 @@ BOOST_AUTO_TEST_CASE(moya_command_line_renders_a_range_of_frames_test) {
         boost::filesystem::remove(picture, ignored);
     }
     boost::filesystem::remove(stage, ignored);
+}
+
+/**
+ * The parameters of one object of a description moya printed, without the line that names it, or
+ * empty when it printed no such object. Its lines end in LF, as Windows' CRLF is read as one.
+ **/
+std::string parametersIn(std::string printed, const std::string & object) {
+    std::erase(printed, '\r');
+    const std::size_t named = printed.find(object + "\n");
+    if (named == std::string::npos) {
+        return {};
+    }
+    const std::size_t start = named + object.size() + 1;
+    std::size_t end = start;
+    while (end < printed.size() && printed[end] == ' ') {
+        end = printed.find('\n', end) + 1;
+    }
+    return printed.substr(start, end - start);
+}
+
+// a USD camera and a RIB file of the same camera make the same camera. RI's camera looks down +z
+// and USD's down -z. A USD camera's screen is its aperture over its focal length
+BOOST_AUTO_TEST_CASE(moya_command_line_a_camera_and_its_rib_file_make_the_same_camera_test) {
+    const boost::filesystem::path stage = stageOf("camera_usd", R"(def Xform "World" {
+    double3 xformOp:translate = (1, 2, 3)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    def Camera "camera" {
+        float horizontalAperture = 40
+        float verticalAperture = 20
+        float horizontalApertureOffset = 4
+        float focalLength = 20
+        float fStop = 2.8
+        float focusDistance = 400
+        float2 clippingRange = (0.5, 500)
+        double shutter:open = -0.25
+        double shutter:close = 0.25
+    }
+}
+def RenderSettings "settings" {
+    uniform int2 resolution = (400, 200)
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_camera_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "Format 400 200 1\n"
+                   "Projection \"perspective\" \"fov\" [90]\n"
+                   "ScreenWindow -0.8 1.2 -0.5 0.5\n"
+                   "Clipping 0.5 500\n"
+                   "DepthOfField 2.8 2 400\n"
+                   "Shutter -0.25 0.25\n"
+                   "Transform [1 0 0 0  0 1 0 0  0 0 -1 0  -1 -2 3 1]\n"
+                   "WorldBegin\nWorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --settings /settings --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    const std::string camera = parametersIn(usd.printed, "camera \"/World/camera\"");
+    BOOST_TEST(!camera.empty(), usd.printed);
+    BOOST_TEST(camera == parametersIn(ri.printed, "camera \"camera\""));
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// moya frames the settings prim's data window as a crop of its resolution, and its pixel aspect,
+// or the one that makes the frame the camera's aperture under adjustPixelAspectRatio
+BOOST_AUTO_TEST_CASE(moya_command_line_frames_the_settings_prims_data_window_test) {
+    const std::string camera = "def Camera \"camera\" {\n    float horizontalAperture = 40\n    float verticalAperture = 20\n}\n";
+    const boost::filesystem::path cropped = stageOf("framed_cropped", camera + R"(def RenderSettings "settings" {
+    rel camera = </camera>
+    uniform int2 resolution = (400, 200)
+    uniform float pixelAspectRatio = 1.5
+    uniform float4 dataWindowNDC = (0.25, 0, 1, 0.5)
+}
+)");
+    const Run framed = moya("--file \"" + cropped.string() + "\" --settings /settings --scene");
+    BOOST_TEST(framed.succeeded, framed.printed);
+    const std::string options = parametersIn(framed.printed, "options \"options\"");
+    // NDC's y rises from the bottom, and a crop window's falls from the top
+    BOOST_TEST(options.find("    crop float[4] = 0.25 1 0.5 1\n") != std::string::npos, options);
+    BOOST_TEST(options.find("    pixelAspect float = 1.5\n") != std::string::npos, options);
+    BOOST_TEST(options.find("    resolution integer[2] = 400 200\n") != std::string::npos, options);
+
+    const boost::filesystem::path adjusted = stageOf("framed_adjusted", camera + R"(def RenderSettings "settings" {
+    rel camera = </camera>
+    uniform int2 resolution = (200, 200)
+    uniform token aspectRatioConformPolicy = "adjustPixelAspectRatio"
+}
+)");
+    const Run pixel = moya("--file \"" + adjusted.string() + "\" --settings /settings --scene");
+    BOOST_TEST(pixel.succeeded, pixel.printed);
+    BOOST_TEST(parametersIn(pixel.printed, "options \"options\"").find("    pixelAspect float = 2\n") != std::string::npos, pixel.printed);
+    BOOST_TEST(parametersIn(pixel.printed, "camera \"/camera\"").find("    screen float[4] = -0.4 0.4 -0.2 0.2\n") != std::string::npos, pixel.printed);
+
+    const boost::filesystem::path empty = stageOf("framed_empty", R"(def RenderSettings "settings" {
+    uniform int2 resolution = (8, 6)
+    uniform float4 dataWindowNDC = (0.5, 0, 0.5, 1)
+}
+)");
+    const Run nothing = moya("--file \"" + empty.string() + "\" --settings /settings --scene");
+    BOOST_TEST(!nothing.succeeded);
+    printedIn(nothing, "the settings prim /settings gives a dataWindowNDC that holds no pixel");
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { cropped, adjusted, empty }) {
+        boost::filesystem::remove(file, ignored);
+    }
 }
 
 // what a USD file names is refused with a RIB file, and what the delegate does not take is

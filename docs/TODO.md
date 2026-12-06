@@ -23,6 +23,14 @@ this file, and the section the entry left names the plan or roadmap that now hol
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.
 
+[] **moya.exe sometimes exits on a USD file it cannot parse with no message.** About one run in
+three of a stage written before each run, such as `def Xform "unclosed" {`, exits with status 1
+and prints nothing, not even the RenderMan notice it prints before opening the stage. The other
+runs print OpenUSD's reason. A pause after writing the file does not stop it. A build that writes
+marks to stderr around the open did not show it in 22 runs. Finalizing TBB in `main` made it
+rarer, 2 runs in 24, but did not end it.
+`moya_command_line_fails_on_a_stage_it_cannot_open_test` fails when it happens.
+
 [] **Two things need a window or a sound card to test:** `Feature::Window`, and whether
 `audio::Player` is audible. SDL's dummy audio driver tests what the mixer is told, not what is
 heard. A software Vulkan driver does not help with either.

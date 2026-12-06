@@ -6,12 +6,18 @@
 #include "Stage.h"
 
 #include <api/log/Logger.h>
+#include <api/type/Checked.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 #include <pxr/base/arch/systemInfo.h>
+#include <pxr/base/gf/camera.h>
+#include <pxr/base/gf/range2f.h>
+#include <pxr/base/gf/rect2i.h>
+#include <pxr/base/gf/vec2f.h>
 #include <pxr/base/gf/vec2i.h>
+#include <pxr/base/gf/vec4f.h>
 #include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/error.h>
 #include <pxr/base/tf/errorMark.h>
@@ -19,10 +25,13 @@
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/base/vt/value.h>
+#include <pxr/imaging/cameraUtil/conformWindow.h>
+#include <pxr/imaging/cameraUtil/framing.h>
 #include <pxr/imaging/hd/command.h>
 #include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
+#include <pxr/imaging/hd/utils.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/primRange.h>
@@ -44,6 +53,7 @@
 #include <expected>
 #include <format>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -108,7 +118,7 @@ PXR_NS::UsdPrim primAt(const PXR_NS::UsdStageRefPtr & stage, const std::string &
 std::expected<PXR_NS::UsdPrim, v3d::type::Failure> settingsOf(const PXR_NS::UsdStageRefPtr & stage, const std::string & named) {
     if (!named.empty()) {
         PXR_NS::UsdPrim prim = primAt(stage, named);
-        if (!prim.IsA<PXR_NS::UsdRenderSettings>()) {
+        if (!prim || !prim.IsA<PXR_NS::UsdRenderSettings>()) {
             return v3d::type::fail("--settings names " + named + ", which is no RenderSettings prim of the stage");
         }
         return prim;
@@ -116,7 +126,7 @@ std::expected<PXR_NS::UsdPrim, v3d::type::Failure> settingsOf(const PXR_NS::UsdS
     std::string metadata;
     if (stage->GetMetadata(PXR_NS::UsdRenderTokens->renderSettingsPrimPath, &metadata) && !metadata.empty()) {
         PXR_NS::UsdPrim prim = primAt(stage, metadata);
-        if (!prim.IsA<PXR_NS::UsdRenderSettings>()) {
+        if (!prim || !prim.IsA<PXR_NS::UsdRenderSettings>()) {
             return v3d::type::fail("the stage's renderSettingsPrimPath names " + metadata + ", which is no RenderSettings prim");
         }
         return prim;
@@ -139,7 +149,7 @@ std::expected<PXR_NS::UsdPrim, v3d::type::Failure> cameraOf(const PXR_NS::UsdSta
     const std::string & named) {
     if (!named.empty()) {
         PXR_NS::UsdPrim prim = primAt(stage, named);
-        if (!prim.IsA<PXR_NS::UsdGeomCamera>()) {
+        if (!prim || !prim.IsA<PXR_NS::UsdGeomCamera>()) {
             return v3d::type::fail("--camera names " + named + ", which is no Camera prim of the stage");
         }
         return prim;
@@ -149,7 +159,7 @@ std::expected<PXR_NS::UsdPrim, v3d::type::Failure> cameraOf(const PXR_NS::UsdSta
         PXR_NS::UsdRenderSettings(settings).GetCameraRel().GetForwardedTargets(&targets);
         if (!targets.empty()) {
             PXR_NS::UsdPrim prim = stage->GetPrimAtPath(targets.front());
-            if (!prim.IsA<PXR_NS::UsdGeomCamera>()) {
+            if (!prim || !prim.IsA<PXR_NS::UsdGeomCamera>()) {
                 return v3d::type::fail("the settings prim " + settings.GetPath().GetString() + " names the camera " + targets.front().GetString() +
                     ", which is no Camera prim");
             }
@@ -192,6 +202,55 @@ std::expected<glm::ivec2, v3d::type::Failure> resolutionOf(const StageRender & r
             std::to_string(resolution[1]) + ", which is no size in pixels");
     }
     return glm::ivec2 { resolution[0], resolution[1] };
+}
+
+/**
+ * The first pixel of a resolution whose centre is at or past a share of it, as UsdRender includes a
+ * pixel in a data window when the window holds its centre.
+ **/
+int pixelAt(float share, int resolution) {
+    const float at = std::clamp(std::ceil((share * static_cast<float>(resolution)) - 0.5F), 0.0F, static_cast<float>(resolution));
+    return v3d::type::toInteger(at, v3d::type::Range<std::int32_t> { .minimum = 0, .maximum = resolution }).value_or(0);
+}
+
+/**
+ * How a frame of a resolution is framed. The display window is the whole resolution, and the data
+ * window the settings prim's dataWindowNDC, overscan clamped to the display window. The pixel
+ * aspect and the conform policy are the settings prim's. The policy adjustPixelAspectRatio gives
+ * the pixel aspect that makes the frame the camera's aperture. Or why the data window holds no
+ * pixel.
+ **/
+std::expected<StageHost::Framing, v3d::type::Failure> framingOf(const glm::ivec2 & resolution, const PXR_NS::UsdPrim & settings, const PXR_NS::UsdPrim & camera,
+    double frame) {
+    const PXR_NS::UsdTimeCode at(frame);
+    float pixelAspect = 1.0F;
+    PXR_NS::GfVec4f window(0.0F, 0.0F, 1.0F, 1.0F);
+    std::optional<PXR_NS::CameraUtilConformWindowPolicy> policy;
+    if (settings) {
+        const PXR_NS::UsdRenderSettings given(settings);
+        given.GetPixelAspectRatioAttr().Get(&pixelAspect, at);
+        given.GetDataWindowNDCAttr().Get(&window, at);
+        PXR_NS::TfToken conform = PXR_NS::UsdRenderTokens->expandAperture;
+        given.GetAspectRatioConformPolicyAttr().Get(&conform, at);
+        policy = PXR_NS::HdUtils::ToConformWindowPolicy(conform);
+        if (conform == PXR_NS::UsdRenderTokens->adjustPixelAspectRatio && camera) {
+            const PXR_NS::GfCamera lens = PXR_NS::UsdGeomCamera(camera).GetCamera(at);
+            if (lens.GetVerticalAperture() > 0.0F) {
+                pixelAspect = (lens.GetHorizontalAperture() / lens.GetVerticalAperture()) * (static_cast<float>(resolution.y) / static_cast<float>(resolution.x));
+            }
+        }
+    }
+    // NDC's y rises from the bottom, and a data window's falls from the top
+    const PXR_NS::GfVec2i min(pixelAt(window[0], resolution.x), pixelAt(1.0F - window[3], resolution.y));
+    const PXR_NS::GfVec2i max(pixelAt(window[2], resolution.x), pixelAt(1.0F - window[1], resolution.y));
+    if (max[0] <= min[0] || max[1] <= min[1]) {
+        return v3d::type::fail("the settings prim " + settings.GetPath().GetString() + " gives a dataWindowNDC that holds no pixel");
+    }
+    if (!(pixelAspect > 0.0F)) {
+        return v3d::type::fail("the settings prim " + settings.GetPath().GetString() + " gives a pixelAspectRatio that is not above zero");
+    }
+    const PXR_NS::GfRange2f display(PXR_NS::GfVec2f(0.0F), PXR_NS::GfVec2f(static_cast<float>(resolution.x), static_cast<float>(resolution.y)));
+    return StageHost::Framing { .framing = PXR_NS::CameraUtilFraming(display, PXR_NS::GfRect2i(min, max[0] - min[0], max[1] - min[1]), pixelAspect), .policy = policy };
 }
 
 /** A frame as a file's name holds it: a whole frame in four digits, as 0001, or else as it is. **/
@@ -280,9 +339,14 @@ int renderStage(const StageRender & render, const boost::shared_ptr<v3d::log::Lo
             std::cout << "error reading usd file - " << resolution.error().describe() << "\n";
             return EXIT_FAILURE;
         }
-        host.sync(frame, *resolution);
+        const std::expected<StageHost::Framing, v3d::type::Failure> framed = framingOf(*resolution, *settings, *camera, frame);
+        if (!framed) {
+            std::cout << "error reading usd file - " << framed.error().describe() << "\n";
+            return EXIT_FAILURE;
+        }
+        host.sync(frame, *framed);
         if (render.describe) {
-            if (!host.delegate().InvokeCommand(PXR_NS::TfToken("moya:describe"))) {
+            if (!host.describe()) {
                 std::cout << "error describing the scene - hdMoya describes it only before a render starts" << "\n";
                 return EXIT_FAILURE;
             }

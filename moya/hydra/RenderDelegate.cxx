@@ -40,23 +40,6 @@
 
 namespace v3d::moya::hydra {
 
-namespace {
-
-/** The words a notice is logged with. **/
-const char * wordsOf(Observer::Notice::Op op) {
-    switch (op) {
-        case Observer::Notice::Op::Added:
-            return "added";
-        case Observer::Notice::Op::Removed:
-            return "removed";
-        case Observer::Notice::Op::Dirtied:
-            return "dirtied";
-    }
-    return "";
-}
-
-};  // namespace
-
 const PXR_NS::TfToken & RenderDelegate::interactive() {
     static const PXR_NS::TfToken token("moya:interactive");
     return token;
@@ -76,9 +59,9 @@ RenderDelegate::RenderDelegate(const PXR_NS::HdRenderSettingsMap & settings) :
     PXR_NS::HdRenderDelegate(settings),
     logger_(boost::make_shared<v3d::log::Logger>()),
     registry_(std::make_shared<PXR_NS::HdResourceRegistry>()),
+    walk_(scene_, logger_),
     renderer_(scene_, logger_) {
     _PopulateDefaultSettings(GetRenderSettingDescriptors());
-    options_ = scene_.create("options", "options");
     scene_.commit();
     renderer_.interactive(GetRenderSetting<bool>(interactive(), true));
     settings_ = GetRenderSettingsVersion();
@@ -111,6 +94,10 @@ PXR_NS::HdResourceRegistrySharedPtr RenderDelegate::GetResourceRegistry() const 
 
 PXR_NS::HdRenderSettingDescriptorList RenderDelegate::GetRenderSettingDescriptors() const {
     return { PXR_NS::HdRenderSettingDescriptor { .name = "Interactive", .key = interactive(), .defaultValue = PXR_NS::VtValue(true) } };
+}
+
+PXR_NS::TfTokenVector RenderDelegate::GetRenderSettingsNamespaces() const {
+    return { PXR_NS::TfToken("moya") };
 }
 
 PXR_NS::VtDictionary RenderDelegate::GetRenderStats() const {
@@ -168,9 +155,7 @@ bool RenderDelegate::Restart() {
     renderer_.restart();
     // a new version starts the film again, even one that changes nothing, and keeps every
     // structure the session built
-    const scene::Value resolution =
-        framed_ ? scene::Value::integers({ framed_->first.x, framed_->first.y }) : scene_.schema().fallback("options", "resolution");
-    scene_.set(options_, "resolution", resolution);
+    walk_.touch();
     scene_.commit();
     renderer_.edited();
     return true;
@@ -196,9 +181,7 @@ bool RenderDelegate::InvokeCommand(const PXR_NS::TfToken & command, const PXR_NS
         if (renderer_.running()) {
             return false;
         }
-        // before the render's thread starts, the delegate's caller owns the scene
-        scene_.apply();
-        description_ = scene::describe(scene_);
+        describing_ = true;
         return true;
     }
     return false;
@@ -265,9 +248,9 @@ void RenderDelegate::SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr 
 }
 
 void RenderDelegate::Update() {
-    // the delegate reads no prim type of the scene index, so a notice edits nothing
-    for (const Observer::Notice & notice : observer_.take()) {
-        logger_->get()->trace("hdMoya: {} {}", wordsOf(notice.op), notice.path.GetString());
+    if (terminal_ != nullptr && walk_.take(observer_.take(), terminal_)) {
+        scene_.commit();
+        renderer_.edited();
     }
     if (const unsigned int version = GetRenderSettingsVersion(); version != settings_) {
         settings_ = version;
@@ -275,15 +258,22 @@ void RenderDelegate::Update() {
     }
 }
 
-void RenderDelegate::frame(const glm::ivec2 & resolution, const glm::vec4 & crop) {
-    if (framed_ && framed_->first == resolution && framed_->second == crop) {
-        return;
+void RenderDelegate::frame(const Walk::Framing & framing) {
+    if (walk_.frame(framing)) {
+        scene_.commit();
+        renderer_.edited();
     }
-    framed_ = std::make_pair(resolution, crop);
-    scene_.set(options_, "resolution", scene::Value::integers({ resolution.x, resolution.y }));
-    scene_.set(options_, "crop", scene::Value::floats({ crop.x, crop.y, crop.z, crop.w }));
-    scene_.commit();
-    renderer_.edited();
+}
+
+bool RenderDelegate::described() {
+    if (!describing_ || renderer_.running()) {
+        return false;
+    }
+    describing_ = false;
+    // before the render's thread starts, the delegate's caller owns the scene
+    scene_.apply();
+    description_ = scene::describe(scene_);
+    return true;
 }
 
 Renderer & RenderDelegate::renderer() {

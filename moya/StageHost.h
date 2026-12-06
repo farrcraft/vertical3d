@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <pxr/imaging/cameraUtil/conformWindow.h>
+#include <pxr/imaging/cameraUtil/framing.h>
 #include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/renderIndex.h>
@@ -17,8 +19,7 @@
 #include <pxr/usdImaging/usdImaging/sceneIndex.h>
 
 #include <memory>
-
-#include <glm/vec2.hpp>
+#include <optional>
 
 namespace v3d::moya {
 
@@ -29,6 +30,12 @@ namespace v3d::moya {
  **/
 class StageHost final {
  public:
+    /** How a frame is framed, and the policy that conforms the camera's aperture to the frame. **/
+    struct Framing {
+        PXR_NS::CameraUtilFraming framing;
+        std::optional<PXR_NS::CameraUtilConformWindowPolicy> policy;
+    };
+
     StageHost(PXR_NS::HdPluginRenderDelegateUniqueHandle delegate, const PXR_NS::UsdStageRefPtr & stage);
 
     StageHost(const StageHost &) = delete;
@@ -45,8 +52,14 @@ class StageHost final {
      **/
     void choose(const PXR_NS::UsdPrim & settings, const PXR_NS::UsdPrim & camera);
 
-    /** Moves the stage to a frame, frames the whole of a resolution, and syncs the index. **/
-    void sync(double frame, const glm::ivec2 & resolution);
+    /** Moves the stage to a frame, gives the pass its framing, and syncs the index. **/
+    void sync(double frame, const Framing & framing);
+
+    /**
+     * Asks the delegate to describe the scene, and executes the pass once, which frames the options
+     * and describes the scene in place of rendering it. Whether the delegate described it.
+     **/
+    bool describe();
 
     /** Executes the pass until it converges, as a host that waits for a batch render does. **/
     void converge();

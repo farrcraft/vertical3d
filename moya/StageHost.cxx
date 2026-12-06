@@ -5,8 +5,7 @@
 
 #include "StageHost.h"
 
-#include <pxr/base/gf/rect2i.h>
-#include <pxr/base/gf/vec2i.h>
+#include <pxr/base/tf/token.h>
 #include <pxr/imaging/cameraUtil/framing.h>
 #include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
 #include <pxr/imaging/hd/renderDelegate.h>
@@ -25,8 +24,6 @@
 #include <chrono>
 #include <thread>
 #include <utility>
-
-#include <glm/vec2.hpp>
 
 namespace v3d::moya {
 
@@ -66,15 +63,24 @@ void StageHost::choose(const PXR_NS::UsdPrim & settings, const PXR_NS::UsdPrim &
     }
 }
 
-void StageHost::sync(double frame, const glm::ivec2 & resolution) {
+void StageHost::sync(double frame, const Framing & framing) {
     stage_->SetTime(PXR_NS::UsdTimeCode(frame));
     globals_->SetCurrentFrame(frame);
-    state_->SetFraming(PXR_NS::CameraUtilFraming(PXR_NS::GfRect2i(PXR_NS::GfVec2i(0, 0), resolution.x, resolution.y)));
+    state_->SetFraming(framing.framing);
+    state_->SetOverrideWindowPolicy(framing.policy);
     // a host with no tasks enqueues its pass's collection itself, before the index syncs
     pass_->Sync();
     PXR_NS::HdTaskSharedPtrVector tasks;
     PXR_NS::HdTaskContext context;
     index_->SyncAll(&tasks, &context);
+}
+
+bool StageHost::describe() {
+    if (!delegate_->InvokeCommand(PXR_NS::TfToken("moya:describe"))) {
+        return false;
+    }
+    pass_->Execute(state_, {});
+    return true;
 }
 
 void StageHost::converge() {

@@ -95,9 +95,9 @@ the directories on a search path. Give full paths to work with files elsewhere.
 - **`error reading rib file - <reason>`** when the scene cannot be opened or does not parse. The
   reason gives the line and column. moya exits with failure and writes no picture.
 - **`error reading usd file - <reason>`** when a USD file cannot be opened, with OpenUSD's
-  reasons. It is printed too when a settings prim or a camera named is not one, and when the stage
-  holds several cameras and none is named. The reason names the prims. moya exits with failure
-  and writes no picture.
+  reasons. It is printed too when a settings prim or a camera named is not one, when the stage
+  holds several cameras and none is named, and when the settings prim's `dataWindowNDC` holds no
+  pixel. The reason names the prims. moya exits with failure and writes no picture.
 - **`error rendering the stage - <reason>`** when a frame of a USD file could not be rendered or
   written, once every frame has rendered. The log names each frame that failed. moya exits with
   failure.
@@ -124,12 +124,19 @@ the whole file is read.
 
 A USD file renders through hdMoya, moya's Hydra render delegate, as an application that renders
 through Hydra does. moya chooses the settings prim and the camera, and renders each frame once
-it holds every sample. hdMoya reads none of the stage's prims, so the picture holds no light and
-no coverage.
+it holds every sample. hdMoya reads the stage's cameras and its settings prim, and no geometry or
+light yet, so the picture holds no light and no coverage.
 
 - **A USD file writes its beauty as floats** to the `--output` file, or to an EXR file named after
   the stage in the folder you run moya from. `shot.usda` writes `shot.exr`. The picture is the
   resolution the settings prim gives, or 320 by 240 with none.
+- **The settings prim frames the picture.** Its `dataWindowNDC` crops it, and a window wider than
+  the picture is cut to the picture. Its `pixelAspectRatio` is the pixel's width over its
+  height, and its `aspectRatioConformPolicy` says how the camera's aperture is fitted to the
+  picture. `adjustPixelAspectRatio` makes the pixels as wide as the aperture needs.
+- **Settings in the `moya:` namespace set moya's options** of the same name, such as
+  `int moya:samples = 64`. One that names no option, or one moya.exe sets from the stage such as
+  the resolution, changes nothing, and the log says so.
 - **More than one frame** writes a file for each, with the frame's number before its extension,
   four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
   `shot.0002.exr` and `shot.0003.exr`.
