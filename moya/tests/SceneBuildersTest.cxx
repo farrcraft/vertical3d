@@ -140,6 +140,8 @@ BOOST_AUTO_TEST_CASE(moya_scene_builders_a_mesh_and_curves_take_their_points_tes
     BOOST_TEST((given(mesh, "P") == points));
     BOOST_TEST((given(mesh, "vertices") == scene::Value::integers({ 3 })));
     BOOST_TEST((given(mesh, "indices") == scene::Value::integers({ 0, 1, 2 })));
+    BOOST_TEST(std::string(build::Mesh {}.kind()) == "mesh");
+    BOOST_TEST(!given(mesh, "scheme"));
 
     const build::Parameters linear = build::Curves { .points = points, .vertices = { 3 } }.parameters();
     BOOST_TEST((given(linear, "P") == points));
@@ -161,6 +163,32 @@ BOOST_AUTO_TEST_CASE(moya_scene_builders_a_mesh_and_curves_take_their_points_tes
     BOOST_TEST((given(cubic, "basis") == scene::Value::string("catmull-rom")));
     BOOST_TEST((given(cubic, "width") == scene::Value::floats({ 0.1F, 0.2F })));
     BOOST_TEST((given(cubic, "constantWidth") == scene::Value::number(0.5F)));
+}
+
+BOOST_AUTO_TEST_CASE(moya_scene_builders_a_subdivided_mesh_holds_its_scheme_and_tags_test) {
+    const scene::Value points = scene::Value::points({ glm::vec3(0.0F), glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F) });
+    const build::Mesh mesh { .points = points,
+        .vertices = { 3 },
+        .indices = { 0, 1, 2 },
+        .subdivision = build::Mesh::Subdivision { .scheme = "loop",
+            .creases = { 0, 1 },
+            .creaseLengths = { 2 },
+            .creaseSharpness = { 2.0F },
+            .corners = { 2 },
+            .cornerSharpness = { 3.0F },
+            .holes = { 0 },
+            .boundary = "edges" } };
+    BOOST_TEST(std::string(mesh.kind()) == "subdivision");
+    const build::Parameters made = mesh.parameters();
+    BOOST_TEST((given(made, "P") == points));
+    BOOST_TEST((given(made, "scheme") == scene::Value::string("loop")));
+    BOOST_TEST((given(made, "creases") == scene::Value::integers({ 0, 1 })));
+    BOOST_TEST((given(made, "creaseLengths") == scene::Value::integers({ 2 })));
+    BOOST_TEST((given(made, "creaseSharpness") == scene::Value::floats({ 2.0F })));
+    BOOST_TEST((given(made, "corners") == scene::Value::integers({ 2 })));
+    BOOST_TEST((given(made, "cornerSharpness") == scene::Value::floats({ 3.0F })));
+    BOOST_TEST((given(made, "holes") == scene::Value::integers({ 0 })));
+    BOOST_TEST((given(made, "boundary") == scene::Value::string("edges")));
 }
 
 };  // namespace

@@ -196,9 +196,11 @@ idea alike. The RIB client and the editor's translator both use them.
   name ends in `.png`, and as EXR otherwise. A deep file is a deep EXR, and a framebuffer keeps
   the picture in the renderer, under the file's name.
 - **A `Mesh` and `Curves` are a geometry's points and how they join.** A mesh holds the count of
-  each face's corners and each corner's point. Curves hold the count of each curve's points,
-  whether they are cubic and periodic, and the basis a cubic curve is evaluated through. They
-  also hold a width per value, a constant width, or both.
+  each face's corners and each corner's point. A mesh given a `Subdivision` is made as a
+  `subdivision`, and holds its scheme, its creases, corners and holes, and its boundary rule.
+  Any other is made as a `mesh`, and `kind()` names which. Curves hold the count of each curve's
+  points, whether they are cubic and periodic, and the basis a cubic curve is evaluated through.
+  They also hold a width per value, a constant width, or both.
 
 Background: [ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
 

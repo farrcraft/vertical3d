@@ -32,6 +32,7 @@
 #include <pxr/imaging/hdsi/sceneGlobalsSceneIndex.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/timeCode.h>
@@ -70,6 +71,26 @@ const char * const kCamera = R"(def Xform "World" {
         float2 clippingRange = (0.5, 500)
         double shutter:open = -0.25
         double shutter:close = 0.25
+    }
+}
+)";
+
+/** A quad of flat faces under a moved Xform, with a primvar of each class and an indexed one. **/
+const char * const kQuad = R"(def Xform "World" {
+    double3 xformOp:translate = (1, 2, 3)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    def Mesh "mesh" {
+        uniform token subdivisionScheme = "none"
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "varying")
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (interpolation = "faceVarying")
+        color3f[] primvars:displayColor = [(1, 0, 0)]
+        float[] primvars:id = [7] (interpolation = "uniform")
+        float[] primvars:tag = [1, 2] (interpolation = "vertex")
+        int[] primvars:tag:indices = [0, 1, 1, 0]
+        uniform bool doubleSided = 1
     }
 }
 )";
@@ -242,10 +263,12 @@ PXR_NS::UsdStageRefPtr stageOf(const std::string & text) {
 
 /** One object of a description: its line and its parameters' lines, or empty when it has none. **/
 std::string objectIn(const std::string & description, const std::string & object) {
-    const std::size_t start = description.find(object + "\n");
+    // an object's line starts a line, where a handle naming it is within one
+    std::size_t start = description.starts_with(object + "\n") ? 0 : description.find("\n" + object + "\n");
     if (start == std::string::npos) {
         return {};
     }
+    start += description[start] == '\n' ? 1 : 0;
     std::size_t end = start + object.size() + 1;
     while (end < description.size() && description[end] == ' ') {
         end = description.find('\n', end) + 1;
@@ -390,6 +413,163 @@ BOOST_AUTO_TEST_CASE(hydra_a_camera_removed_is_removed_from_the_scene_test) {
     const std::string described = host.describe();
     BOOST_TEST(objectIn(described, "camera \"/World/camera\"").empty(), described);
     holds(described, "options \"options\"", "camera handle = none");
+}
+
+// a mesh of flat faces is a mesh with its primvars, by moya's names where moya names them, and an
+// instance of the same name places it
+BOOST_AUTO_TEST_CASE(hydra_a_mesh_is_described_with_its_primvars_test) {
+    Host host(stageOf(kQuad), 4, 2);
+    const std::string described = host.describe();
+    BOOST_TEST(objectIn(described, "mesh \"/World/mesh\"") ==
+        "mesh \"/World/mesh\"\n"
+        "    Cs colour[1] = (1, 0, 0)\n"
+        "    N normal[4] varying = (0, 0, 1) (0, 0, 1) (0, 0, 1) (0, 0, 1)\n"
+        "    P point[4] = (0, 0, 0) (1, 0, 0) (1, 1, 0) (0, 1, 0)\n"
+        "    id float[1] uniform = 7\n"
+        "    indices integer[4] = 0 1 2 3\n"
+        "    st float2[4] facevarying = 0 0 1 0 1 1 0 1\n"
+        "    tag float[4] vertex = 1 2 2 1\n"
+        "    vertices integer[1] = 4\n");
+    holds(described, "instance \"/World/mesh\"", "prototype handle = mesh \"/World/mesh\"");
+    holds(described, "instance \"/World/mesh\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1 2 3 1]");
+    holds(described, "instance \"/World/mesh\"", "doubleSided integer = 1");
+}
+
+// a mesh subdivided by USD's default scheme keeps its holes and its tags, a crease sharp by edge
+// is a crease of each edge, and its normals are its limit surface's
+BOOST_AUTO_TEST_CASE(hydra_a_subdivision_surface_keeps_its_tags_test) {
+    Host host(stageOf(R"(def Mesh "surface" {
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 1, 0), (1, 1, 0), (2, 1, 0)]
+    int[] faceVertexCounts = [4, 4]
+    int[] faceVertexIndices = [0, 1, 4, 3, 1, 2, 5, 4]
+    normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)]
+    int[] creaseIndices = [0, 1, 2]
+    int[] creaseLengths = [3]
+    float[] creaseSharpnesses = [1, 2]
+    int[] cornerIndices = [5]
+    float[] cornerSharpnesses = [3]
+    int[] holeIndices = [1]
+    token interpolateBoundary = "edgeOnly"
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    BOOST_TEST(objectIn(described, "subdivision \"/surface\"") ==
+        "subdivision \"/surface\"\n"
+        "    P point[6] = (0, 0, 0) (1, 0, 0) (2, 0, 0) (0, 1, 0) (1, 1, 0) (2, 1, 0)\n"
+        "    boundary string = \"edges\"\n"
+        "    cornerSharpness float[1] = 3\n"
+        "    corners integer[1] = 5\n"
+        "    creaseLengths integer[2] = 2 2\n"
+        "    creaseSharpness float[2] = 1 2\n"
+        "    creases integer[4] = 0 1 1 2\n"
+        "    displacementBound float = 0\n"
+        "    holes integer[1] = 1\n"
+        "    indices integer[8] = 0 1 4 3 1 2 5 4\n"
+        "    scheme string = \"catmull-clark\"\n"
+        "    vertices integer[2] = 4 4\n");
+    holds(described, "instance \"/surface\"", "prototype handle = subdivision \"/surface\"");
+}
+
+// a left-handed mesh's faces are turned round with their face-varying primvars, and the holes of a
+// mesh of flat faces are left out with their uniform and face-varying primvars
+BOOST_AUTO_TEST_CASE(hydra_a_left_handed_mesh_is_turned_round_test) {
+    Host host(stageOf(R"(def Mesh "mesh" {
+    uniform token subdivisionScheme = "none"
+    uniform token orientation = "leftHanded"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    int[] faceVertexCounts = [3, 3]
+    int[] faceVertexIndices = [0, 1, 2, 0, 2, 3]
+    int[] holeIndices = [0]
+    float[] primvars:id = [7, 8] (interpolation = "uniform")
+    float[] primvars:corner = [1, 2, 3, 4, 5, 6] (interpolation = "faceVarying")
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    const std::string mesh = "mesh \"/mesh\"";
+    holds(described, mesh, "vertices integer[1] = 3");
+    holds(described, mesh, "indices integer[3] = 3 2 0");
+    holds(described, mesh, "id float[1] uniform = 8");
+    holds(described, mesh, "corner float[3] facevarying = 6 5 4");
+}
+
+// a mesh is placed while it is visible and of a purpose the active settings prim includes, which
+// are default and render unless it names others
+BOOST_AUTO_TEST_CASE(hydra_a_mesh_is_placed_by_its_visibility_and_purpose_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(R"(def Mesh "hidden" {
+    token visibility = "invisible"
+}
+def Mesh "rendered" {
+    uniform token purpose = "render"
+}
+def Mesh "proxy" {
+    uniform token purpose = "proxy"
+}
+def RenderSettings "settings" {
+    uniform token[] includedPurposes = ["default", "proxy"]
+}
+)");
+    Host host(stage, 4, 2);
+    std::string described = host.describe();
+    BOOST_TEST(!objectIn(described, "subdivision \"/hidden\"").empty(), described);
+    BOOST_TEST(objectIn(described, "instance \"/hidden\"").empty(), described);
+    BOOST_TEST(!objectIn(described, "instance \"/rendered\"").empty(), described);
+    BOOST_TEST(objectIn(described, "instance \"/proxy\"").empty(), described);
+
+    host.choose("/settings", "");
+    stage->GetPrimAtPath(PXR_NS::SdfPath("/hidden")).GetAttribute(PXR_NS::TfToken("visibility")).Set(PXR_NS::TfToken("inherited"));
+    described = host.describe();
+    BOOST_TEST(!objectIn(described, "instance \"/hidden\"").empty(), described);
+    BOOST_TEST(objectIn(described, "instance \"/rendered\"").empty(), described);
+    BOOST_TEST(!objectIn(described, "instance \"/proxy\"").empty(), described);
+}
+
+// a mesh whose scheme changes is made again as the other kind, as is one that loses a primvar, and
+// a mesh removed removes its geometry and its instance
+BOOST_AUTO_TEST_CASE(hydra_a_mesh_is_made_again_when_its_kind_changes_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(kQuad);
+    Host host(stage, 4, 2);
+    BOOST_TEST(!objectIn(host.describe(), "mesh \"/World/mesh\"").empty());
+
+    PXR_NS::UsdPrim prim = stage->GetPrimAtPath(PXR_NS::SdfPath("/World/mesh"));
+    prim.GetAttribute(PXR_NS::TfToken("subdivisionScheme")).Set(PXR_NS::TfToken("loop"));
+    std::string described = host.describe();
+    BOOST_TEST(objectIn(described, "mesh \"/World/mesh\"").empty(), described);
+    holds(described, "subdivision \"/World/mesh\"", "scheme string = \"loop\"");
+    holds(described, "instance \"/World/mesh\"", "prototype handle = subdivision \"/World/mesh\"");
+
+    prim.RemoveProperty(PXR_NS::TfToken("primvars:id"));
+    described = host.describe();
+    BOOST_TEST(objectIn(described, "subdivision \"/World/mesh\"").find(" id ") == std::string::npos, described);
+    holds(described, "subdivision \"/World/mesh\"", "st float2[4] facevarying = 0 0 1 0 1 1 0 1");
+
+    stage->RemovePrim(PXR_NS::SdfPath("/World"));
+    described = host.describe();
+    BOOST_TEST(objectIn(described, "subdivision \"/World/mesh\"").empty(), described);
+    BOOST_TEST(objectIn(described, "instance \"/World/mesh\"").empty(), described);
+}
+
+// a mesh filling the camera's view covers every pixel, and with no light gives none
+BOOST_AUTO_TEST_CASE(hydra_a_mesh_covers_the_picture_test) {
+    Host host(stageOf(R"(def Camera "camera" {
+}
+def Mesh "wall" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+)"),
+        8, 6);
+    host.choose("", "/camera");
+    host.fill(0.5F);
+    BOOST_REQUIRE(host.converge());
+    const std::vector<float> values = host.floats();
+    for (std::size_t pixel = 0; pixel < values.size() / 4; pixel++) {
+        BOOST_TEST(values[(pixel * 4) + 3] == 1.0F);
+        BOOST_TEST(values[pixel * 4] == 0.0F);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(hydra_plugin_is_found_through_plug_test) {

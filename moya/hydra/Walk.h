@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "Camera.h"
+#include "Mesh.h"
 #include "Observer.h"
 #include "Settings.h"
 
@@ -38,7 +40,8 @@ namespace v3d::moya::hydra {
  * finds it. A prim added again is read again, a prim dirtied is read whole, and a subtree removed
  * removes every object under it.
  *
- * **It reads cameras, render settings prims and the scene globals.** A `camera` prim is a camera.
+ * **It reads cameras, meshes, render settings prims and the scene globals.** A `camera` prim is a
+ * camera, and a `mesh` prim a `mesh` or a `subdivision` with an `instance` that places it.
  * The root prim's scene globals name the active settings prim, the primary camera and the current
  * frame. The options look through the primary camera, or else the one the active settings prim
  * names. Their frame is the current frame, rounded.
@@ -48,6 +51,11 @@ namespace v3d::moya::hydra {
  * logged and changes nothing. A setting no longer given goes back to its fallback. The resolution,
  * the pixel aspect, the crop, the camera and the frame are the pass's and the scene globals', and
  * no setting gives them.
+ *
+ * **A mesh is placed by an instance of the same name** while it is visible, of a purpose the
+ * active settings prim includes, and placed by no instancer. The instance holds its flattened
+ * transform and whether it is double-sided. A mesh whose kind changes, or that loses a primvar, is
+ * made again, since the scene cannot take a primvar back.
  *
  * **A parameter is set only when its value changed**, so a prim read again with nothing new edits
  * nothing.
@@ -87,17 +95,34 @@ class Walk final {
         std::map<std::string, scene::Value> set;
     };
 
-    /** A prim added: read when it is the root, a camera or a settings prim, else forgotten. **/
+    /** A mesh prim the walk read: its geometry, its instance, and what it last set on each. **/
+    struct Shaped {
+        std::string kind;
+        scene::Handle geometry;
+        std::map<std::string, scene::Value> set;
+        std::map<std::string, scene::Declaration> declared;
+        Mesh::Placing placing;
+        /** The instance that places it, or the null handle while it is not rendered. **/
+        scene::Handle instance;
+        std::map<std::string, scene::Value> placed;
+    };
+
+    /** A prim added: read when it is the root, a camera, a mesh or settings, else forgotten. **/
     void added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBaseRefPtr & index);
-    /** A subtree removed, with its cameras and settings prims, and at the root the globals. **/
+    /** A subtree removed, with its cameras, meshes and settings, and at the root the globals. **/
     void removed(const PXR_NS::SdfPath & path);
     /** A prim dirtied, which is read again whole when the walk holds it. **/
     void dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
-    /** Removes every camera at or under a path, and forgets the settings prims there. **/
+    /** Writes a mesh prim's geometry and its primvars. Its instance is written by apply(). **/
+    void readMesh(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
+    /** Removes every camera and mesh at or under a path, and forgets the settings prims there. **/
     void removeUnder(const PXR_NS::SdfPath & path);
     void drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera);
+    void drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & mesh);
+    /** Makes, sets or removes a mesh's instance, by the purposes rendered. Whether it edited. **/
+    bool place(const PXR_NS::SdfPath & path, Shaped & mesh, const std::vector<std::string> & purposes);
 
     /** Writes the cameras and the options from what the walk holds. Whether it edited. **/
     bool apply();
@@ -114,6 +139,7 @@ class Walk final {
     std::map<std::string, scene::Value> optionsSet_;
 
     std::map<PXR_NS::SdfPath, Held> cameras_;
+    std::map<PXR_NS::SdfPath, Shaped> meshes_;
     std::map<PXR_NS::SdfPath, Settings> settings_;
     PXR_NS::SdfPath activeSettings_;
     PXR_NS::SdfPath primaryCamera_;
@@ -121,7 +147,7 @@ class Walk final {
     std::optional<Framing> framing_;
     // the options' parameters the active settings prim's moya: settings last set
     std::set<std::string> settingsGave_;
-    // whether an object was made or removed since the last apply()
+    // whether an object was made or removed, or a mesh edited, since the last apply()
     bool made_ { false };
     std::set<std::string> warned_;
 };

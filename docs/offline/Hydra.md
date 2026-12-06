@@ -88,6 +88,47 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
 - **The stage's up axis and units change nothing.** The camera and every transform are in the
   stage's space, and moya's scene has no unit.
 
+## Meshes
+
+- **A `mesh` prim is a `mesh` or a `subdivision`**, read through Hydra's mesh and primvars
+  schemas and made through the `Mesh` builder. Its scheme decides which: `catmullClark`, which is
+  `UsdGeomMesh`'s default, `loop` and `bilinear` make a `subdivision`, and `none` makes a `mesh`
+  of flat faces. A scheme moya does not name is subdivided by catmull-clark, and logged.
+- **A subdivision surface keeps its tags.** Its holes are its `holes`, and its corners and their
+  sharpness its `corners` and `cornerSharpness`. Its `interpolateBoundary` is its `boundary`:
+  `none`, `edgeOnly` as `edges`, and `edgeAndCorner`, the default, as `edges-and-corners`. A
+  crease with one sharpness keeps it. A crease given a sharpness for each of its edges becomes a
+  crease of two points for each edge. moya interpolates face-varying primvars by `cornersOnly`
+  and subdivides triangles by catmull-clark's rule, so another `faceVaryingLinearInterpolation`,
+  or a `triangleSubdivisionRule` of `smooth`, is logged and changes nothing.
+- **A left-handed mesh has each face's corners reversed**, with its face-varying primvars, so that
+  its faces wind counterclockwise as moya's do. A right-handed mesh is read as it is.
+- **The holes of a mesh of flat faces are left out**, with their elements of each uniform and
+  face-varying primvar.
+- **Primvars keep their names and their interpolation.** Four take moya's names: `points` is the
+  mesh's `P`, `normals` is `N`, `displayColor` is `Cs` and `displayOpacity` is `Os`. A subdivision
+  surface takes no `normals`, since its limit surface gives its own.
+- **An indexed primvar is flattened**, so that it holds an element for each place its
+  interpolation names.
+- **A primvar takes a type moya's scene holds.** A float, a double or a half is a float, and a
+  vector of two to four of them a float of that width, so `st` is a `float2`. A vector of three
+  whose role is a colour, a point, a normal or a vector is of that type, and a colour keeps the
+  colour space it names. An integer or a bool is an integer, a string or a token a string, and a
+  4 by 4 matrix a matrix. A primvar of another type, one interpolated by instance, one with an
+  element size above one, and one with a name the kind holds as a parameter, is logged once and
+  left out.
+- **An `instance` of the prim's path places the mesh** while the mesh is visible, is of a purpose
+  the active settings prim's `includedPurposes` names, and is placed by no instancer. With no
+  settings prim, the purposes are `default` and `render`. The instance holds the flattened
+  transform, and `doubleSided` from the mesh's `doubleSided`. A mesh that is not placed keeps its
+  geometry, and its instance is removed.
+- **A mesh whose kind changes, or that loses a primvar, is made again**, with its instance, since
+  the scene cannot change an object's kind or take a primvar back. Any other mesh read again sets
+  only the parameters whose values changed, and declares again only the primvars that changed.
+- **A mesh's instance names no material.** The mesh shades as a surface of no material does, as
+  [Materials.md](Materials.md) says of `bsdf::atSurface()`. That is one diffuse closure of its
+  `Cs`, which its `displayColor` gives, or of a mid grey.
+
 ## A render pass and its session
 
 - **One delegate is one scene and one session.** The session renders on a thread of the
@@ -202,10 +243,16 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
 - **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
   once. It compares the objects of the description with the ones it expects. The cases describe
   a perspective and an orthographic camera, depth of field and motion blur turned off, a settings
-  prim, and a camera removed.
+  prim, and a camera removed. They describe a mesh with a primvar of each class and an indexed
+  one, a subdivision surface's tags, and a left-handed mesh with holes. They describe a mesh
+  placed by its visibility and purpose, and a mesh made again as its kind changes and removed.
+  One case renders a mesh that fills the camera's view, and checks that it covers every pixel.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera
   and a RIB file of the same camera, and holds their `camera` objects' parameters to each other.
+  Another holds a USD mesh and subdivision surface to a RIB file's `PointsPolygons` and
+  `SubdivisionMesh`, which an `identifier` attribute names by the prim's path. It holds their
+  instances to each other too, but for the RIB file's default material.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

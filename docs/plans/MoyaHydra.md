@@ -179,7 +179,7 @@ listed as a number with no record, as the ADR index requires.
 | [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | done |
 | [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | done |
 | [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | done |
-| [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | open |
+| [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | done |
 | [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | open |
 | [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | open |
 | [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | open |
@@ -861,6 +861,34 @@ field, and a settings prim; a camera and its RIB file make the same `camera`.
 holes, a left-handed mesh, and each interpolation of a primvar; a mesh and its RIB file make the
 same `mesh`.
 
+**Done, on 2026-12-06.**
+
+* **A mesh prim is read in `moya/hydra/Mesh`**, its primvars in `Primvar`, and the walk keeps
+  each mesh's geometry and its instance by the prim's path. The flattened transform a camera and
+  a mesh read is `transformOf()`, in `Transform`.
+* **The `Mesh` builder holds a subdivision surface's terms**: its scheme, creases, corners,
+  holes and boundary, with `kind()` naming `mesh` or `subdivision`. The RIB client's
+  `SubdivisionMesh` is made through it now, where it set the parameters itself.
+* **A mesh is subdivided by its scheme**, as USD says: `catmullClark` is `UsdGeomMesh`'s
+  default, so a mesh that does not say `none` is a `subdivision`, as hdPrman renders it.
+* **A crease sharp by edge** is made a crease of each edge, since moya's crease holds one
+  sharpness. A `faceVaryingLinearInterpolation` other than `cornersOnly` and a
+  `triangleSubdivisionRule` of `smooth` are logged, since moya's subdivision fixes both.
+* **The holes of a mesh of flat faces are left out**, with their uniform and face-varying
+  primvars, since moya's `mesh` holds no holes.
+* **Four primvars take moya's names**: `points` is `P`, `normals` `N`, `displayColor` `Cs`
+  and `displayOpacity` `Os`, as RIB names them. A surface of no material is coloured by `Cs`,
+  so a mesh shows its `displayColor` before step 13 reads materials. A subdivision surface takes
+  no normals, as USD says.
+* **Visibility and purpose place a mesh, not make it.** A mesh not rendered keeps its geometry,
+  and loses its instance. A mesh an instancer places makes no instance, for step 12 to place.
+* **The scene declares a primvar and cannot take one back**, so a mesh that loses a primvar, or
+  changes kind, is made again with its instance.
+* **Displacement is step 13's.** Hydra gives a mesh no `displacementBound`, and its
+  displacement is its material's, so it comes with materials.
+* **The tests' description readers matched a handle's line**, which names its object as the
+  object's own line does. They match an object's line at the start of a line now.
+
 ### Step 11 — Curves, points and implicit surfaces
 
 * **Basis curves are `curves`**, through the `Curves` builder: linear and cubic, each basis moya
@@ -892,6 +920,10 @@ one instance's position sets that instance alone.
   the layer means, and the texture maker makes a tiled texture of it as RIB's does.
 * **A shader moya cannot compile** leaves its material moya's fallback, and the reason is
   reported, as a RIB scene's is.
+* **Displacement** is a mesh's `displacementBound` and its material's displacement terminal.
+  Step 10 left it here.
+* **A primvar reader that names `displayColor` or `displayOpacity`** reads `Cs` or `Os`,
+  the names step 10 gave them.
 
 **Tests:** described scenes for an OpenPBR material, a `UsdPreviewSurface` with textures, and a
 displacement terminal; renders of the materials scene from USD held to the RIB render's.

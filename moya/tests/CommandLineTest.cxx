@@ -605,11 +605,13 @@ BOOST_AUTO_TEST_CASE(moya_command_line_renders_a_range_of_frames_test) {
  **/
 std::string parametersIn(std::string printed, const std::string & object) {
     std::erase(printed, '\r');
-    const std::size_t named = printed.find(object + "\n");
+    // an object's line starts a line, where a handle naming it is within one
+    printed.insert(0, "\n");
+    const std::size_t named = printed.find("\n" + object + "\n");
     if (named == std::string::npos) {
         return {};
     }
-    const std::size_t start = named + object.size() + 1;
+    const std::size_t start = named + object.size() + 2;
     std::size_t end = start;
     while (end < printed.size() && printed[end] == ' ') {
         end = printed.find('\n', end) + 1;
@@ -659,6 +661,85 @@ def RenderSettings "settings" {
     const std::string camera = parametersIn(usd.printed, "camera \"/World/camera\"");
     BOOST_TEST(!camera.empty(), usd.printed);
     BOOST_TEST(camera == parametersIn(ri.printed, "camera \"camera\""));
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// a USD mesh and subdivision surface and a RIB file of the same make the same mesh and
+// subdivision, each named by the RIB file's identifier as by the prim's path, and placed alike
+BOOST_AUTO_TEST_CASE(moya_command_line_a_mesh_and_its_rib_file_make_the_same_mesh_test) {
+    const boost::filesystem::path stage = stageOf("mesh_usd", R"(def Xform "World" {
+    double3 xformOp:translate = (1, 2, 3)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    def Mesh "mesh" {
+        uniform token subdivisionScheme = "none"
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "varying")
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (interpolation = "faceVarying")
+        color3f[] primvars:displayColor = [(1, 0, 0)]
+        uniform bool doubleSided = 1
+    }
+}
+def Mesh "surface" {
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 1, 0), (1, 1, 0), (2, 1, 0)]
+    int[] faceVertexCounts = [4, 4]
+    int[] faceVertexIndices = [0, 1, 4, 3, 1, 2, 5, 4]
+    int[] creaseIndices = [0, 1, 2]
+    int[] creaseLengths = [3]
+    float[] creaseSharpnesses = [1, 2]
+    int[] cornerIndices = [5]
+    float[] cornerSharpnesses = [3]
+    int[] holeIndices = [1]
+    token interpolateBoundary = "edgeOnly"
+    uniform bool doubleSided = 1
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_mesh_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "WorldBegin\n"
+                   "Sides 2\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/World/mesh\"]\n"
+                   "Translate 1 2 3\n"
+                   "PointsPolygons [4] [0 1 2 3] \"P\" [0 0 0 1 0 0 1 1 0 0 1 0] \"varying normal N\" [0 0 1 0 0 1 0 0 1 0 0 1]\n"
+                   "    \"facevarying float[2] st\" [0 0 1 0 1 1 0 1] \"constant color Cs\" [1 0 0]\n"
+                   "AttributeEnd\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/surface\"]\n"
+                   "SubdivisionMesh \"catmull-clark\" [4 4] [0 1 4 3 1 2 5 4] [\"crease\" \"crease\" \"corner\" \"hole\" \"interpolateboundary\"]\n"
+                   "    [2 1 2 1 1 1 1 0 1 0] [0 1 1 2 5 1 2] [1 2 3] \"P\" [0 0 0 1 0 0 2 0 0 0 1 0 1 1 0 2 1 0]\n"
+                   "AttributeEnd\n"
+                   "WorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    for (const char * const object : { "mesh \"/World/mesh\"", "subdivision \"/surface\"" }) {
+        const std::string made = parametersIn(usd.printed, object);
+        BOOST_TEST(!made.empty(), usd.printed);
+        BOOST_TEST(made == parametersIn(ri.printed, object));
+    }
+    // the RIB file's instances take its default material, and the stage's no material yet
+    for (const char * const instance : { "instance \"/World/mesh\"", "instance \"/surface\"" }) {
+        std::string made = parametersIn(usd.printed, instance);
+        std::string ris = parametersIn(ri.printed, instance);
+        BOOST_TEST(!made.empty(), usd.printed);
+        for (std::string * parameters : { &made, &ris }) {
+            const std::size_t material = parameters->find("    material handle");
+            if (material != std::string::npos) {
+                parameters->erase(material, parameters->find('\n', material) + 1 - material);
+            }
+        }
+        BOOST_TEST(made == ris);
+    }
 
     boost::system::error_code ignored;
     for (const boost::filesystem::path & file : { stage, rib }) {

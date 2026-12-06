@@ -2,13 +2,16 @@
 # it, which names the module and its renderer plugin's type.
 add_library(hdMoya MODULE
 	"Camera.h" "Camera.cxx"
+	"Mesh.h" "Mesh.cxx"
 	"Observer.h" "Observer.cxx"
+	"Primvar.h" "Primvar.cxx"
 	"RenderBuffer.h" "RenderBuffer.cxx"
 	"RenderDelegate.h" "RenderDelegate.cxx"
 	"RenderPass.h" "RenderPass.cxx"
 	"Renderer.h" "Renderer.cxx"
 	"RendererPlugin.h" "RendererPlugin.cxx"
 	"Settings.h" "Settings.cxx"
+	"Transform.h" "Transform.cxx"
 	"Walk.h" "Walk.cxx")
 
 # Plug finds a module by its name alone, so the module has no prefix on any platform.
@@ -32,9 +35,10 @@ target_compile_definitions(hdMoya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 # Failure and glm's vectors. They derive from Hydra's renderer plugin, render delegate, render pass
 # and render buffer, in hd. Nothing links the module, so PUBLIC says only what its headers name.
 # PRIVATE: the render pass reads a pass's framing, and the walk conforms a camera's aperture to it,
-# through cameraUtil. The walk reads an asset's path from a setting through sdf.
+# through cameraUtil. The walk reads an asset's path from a setting through sdf, and a mesh's
+# subdivision scheme and tags by pxOsd's tokens.
 target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_log v3dlib_type hd glm::glm)
-target_link_libraries(hdMoya PRIVATE cameraUtil sdf)
+target_link_libraries(hdMoya PRIVATE cameraUtil pxOsd sdf)
 
 # OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
 # a build that treats warnings as errors. The warning is OpenUSD's, so it is off for the module.

@@ -8,20 +8,20 @@
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Lens.h>
 #include <moya/libmoya/scene/build/Parameters.h>
-#include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/range2d.h>
 #include <pxr/base/gf/vec2d.h>
 #include <pxr/base/gf/vec2f.h>
 #include <pxr/imaging/cameraUtil/conformWindow.h>
 #include <pxr/imaging/hd/cameraSchema.h>
 #include <pxr/imaging/hd/dataSource.h>
-#include <pxr/imaging/hd/xformSchema.h>
 
 #include <array>
 #include <limits>
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
+
+#include "Transform.h"
 
 namespace v3d::moya::hydra {
 
@@ -58,15 +58,7 @@ Camera Camera::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
         camera.focusDistance = valueOf(schema.GetFocusDistance(), 0.0F);
         camera.shutter = glm::vec2 { static_cast<float>(valueOf(schema.GetShutterOpen(), 0.0)), static_cast<float>(valueOf(schema.GetShutterClose(), 0.0)) };
     }
-    if (const PXR_NS::HdMatrixDataSourceHandle matrix = PXR_NS::HdXformSchema::GetFromParent(prim).GetMatrix()) {
-        // a GfMatrix4d's rows are a glm::mat4's columns: each is where a basis vector goes
-        const PXR_NS::GfMatrix4d given = matrix->GetTypedValue(0.0F);
-        for (int column = 0; column < 4; column++) {
-            for (int row = 0; row < 4; row++) {
-                camera.transform[column][row] = static_cast<float>(given[column][row]);
-            }
-        }
-    }
+    camera.transform = transformOf(prim);
     return camera;
 }
 

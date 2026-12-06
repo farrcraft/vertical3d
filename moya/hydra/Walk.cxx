@@ -27,6 +27,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -34,7 +35,9 @@
 #include <vector>
 
 #include "Camera.h"
+#include "Mesh.h"
 #include "Observer.h"
+#include "Primvar.h"
 #include "Settings.h"
 
 #include <boost/shared_ptr.hpp>
@@ -47,6 +50,11 @@ namespace {
 const std::set<std::string> & framed() {
     static const std::set<std::string> names { "resolution", "pixelAspect", "frameAspect", "crop", "camera", "dicingCamera", "frame" };
     return names;
+}
+
+/** Whether two declarations of a primvar declare it alike, its value included. **/
+bool sameAs(const scene::Declaration & one, const scene::Declaration & other) {
+    return one.type == other.type && one.width == other.width && one.interpolation == other.interpolation && one.fallback == other.fallback;
 }
 
 /** The word a notice is logged with. **/
@@ -96,6 +104,11 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
     } else if (const auto held = cameras_.find(path); held != cameras_.end()) {
         drop(held);
     }
+    if (notice.type == PXR_NS::HdPrimTypeTokens->mesh) {
+        readMesh(path, index);
+    } else if (const auto held = meshes_.find(path); held != meshes_.end()) {
+        drop(held);
+    }
     if (notice.type == PXR_NS::HdPrimTypeTokens->renderSettings) {
         settings_[path] = Settings::read(index->GetPrim(path).dataSource);
     } else {
@@ -118,6 +131,9 @@ void Walk::dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseR
     }
     if (cameras_.contains(path)) {
         readCamera(path, index);
+    }
+    if (meshes_.contains(path)) {
+        readMesh(path, index);
     }
     if (settings_.contains(path)) {
         settings_[path] = Settings::read(index->GetPrim(path).dataSource);
@@ -166,6 +182,52 @@ void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBa
     made_ = true;
 }
 
+void Walk::readMesh(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    const Mesh mesh = Mesh::read(index->GetPrim(path).dataSource);
+    const std::string prim = "hdMoya: the mesh " + path.GetString() + " ";
+    for (const std::string & note : mesh.notes) {
+        warn(prim + note);
+    }
+    const std::string kind = mesh.shape.kind();
+    const std::optional<std::uint32_t> kindAt = scene_.schema().find(kind);
+    if (!kindAt) {
+        throw std::logic_error("a mesh of a kind the scene has not: " + kind);
+    }
+    std::map<std::string, scene::Declaration> primvars;
+    for (const Primvar & primvar : mesh.primvars) {
+        scene::Declaration declaration = primvar.declaration();
+        if (const std::expected<void, v3d::type::Failure> admitted = scene_.schema().admits(*kindAt, declaration); !admitted) {
+            warn(prim + "has the primvar " + primvar.name + ", which " + admitted.error().describe() + ", so it is left out");
+            continue;
+        }
+        primvars.insert_or_assign(primvar.name, std::move(declaration));
+    }
+
+    auto held = meshes_.find(path);
+    // the scene cannot take a primvar back, nor change an object's kind, so the mesh is made again
+    if (held != meshes_.end() &&
+        (held->second.kind != kind || std::ranges::any_of(held->second.declared, [&primvars](const auto & declared) { return !primvars.contains(declared.first); }))) {
+        drop(held);
+        held = meshes_.end();
+    }
+    if (held == meshes_.end()) {
+        held = meshes_.emplace(path, Shaped { .kind = kind, .geometry = scene_.create(kind, path.GetString()) }).first;
+        made_ = true;
+    }
+    Shaped & shaped = held->second;
+    made_ = assign(shaped.geometry, shaped.set, mesh.shape.parameters()) || made_;
+    for (const auto & [name, declaration] : primvars) {
+        if (const auto declared = shaped.declared.find(name); declared != shaped.declared.end() && sameAs(declared->second, declaration)) {
+            continue;
+        }
+        // declaring a primvar again replaces it, its value its fallback
+        scene_.declare(shaped.geometry, declaration);
+        shaped.declared.insert_or_assign(name, declaration);
+        made_ = true;
+    }
+    shaped.placing = mesh.placing;
+}
+
 void Walk::removeUnder(const PXR_NS::SdfPath & path) {
     for (auto camera = cameras_.begin(); camera != cameras_.end();) {
         if (camera->first.HasPrefix(path)) {
@@ -174,6 +236,15 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
             camera = next;
         } else {
             ++camera;
+        }
+    }
+    for (auto mesh = meshes_.begin(); mesh != meshes_.end();) {
+        if (mesh->first.HasPrefix(path)) {
+            const auto next = std::next(mesh);
+            drop(mesh);
+            mesh = next;
+        } else {
+            ++mesh;
         }
     }
     std::erase_if(settings_, [&path](const auto & settings) { return settings.first.HasPrefix(path); });
@@ -188,6 +259,38 @@ void Walk::drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera) {
     scene_.remove(camera->second.handle);
     cameras_.erase(camera);
     made_ = true;
+}
+
+void Walk::drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & mesh) {
+    if (mesh->second.instance.valid()) {
+        scene_.remove(mesh->second.instance);
+    }
+    scene_.remove(mesh->second.geometry);
+    meshes_.erase(mesh);
+    made_ = true;
+}
+
+bool Walk::place(const PXR_NS::SdfPath & path, Shaped & mesh, const std::vector<std::string> & purposes) {
+    const Mesh::Placing & placing = mesh.placing;
+    const bool rendered = placing.visible && !placing.instanced && std::ranges::find(purposes, placing.purpose.GetString()) != purposes.end();
+    if (!rendered) {
+        if (!mesh.instance.valid()) {
+            return false;
+        }
+        scene_.remove(mesh.instance);
+        mesh.instance = {};
+        mesh.placed.clear();
+        return true;
+    }
+    bool edited = false;
+    if (!mesh.instance.valid()) {
+        mesh.instance = scene_.create("instance", path.GetString());
+        mesh.placed.clear();
+        edited = true;
+    }
+    const scene::build::Parameters parameters { { "prototype", scene::Value::handle(mesh.geometry) }, { "transform", scene::Value::matrix(placing.transform) },
+        { "doubleSided", scene::Value::integer(placing.doubleSided ? 1 : 0) } };
+    return assign(mesh.instance, mesh.placed, parameters) || edited;
 }
 
 bool Walk::apply() {
@@ -213,6 +316,10 @@ bool Walk::apply() {
     bool edited = false;
     for (auto & [path, held] : cameras_) {
         edited = assign(held.handle, held.set, held.camera.parameters(look)) || edited;
+    }
+    const std::vector<std::string> purposes = settings != nullptr ? settings->purposes : Settings {}.purposes;
+    for (auto & [path, mesh] : meshes_) {
+        edited = place(path, mesh, purposes) || edited;
     }
 
     scene::build::Parameters options;

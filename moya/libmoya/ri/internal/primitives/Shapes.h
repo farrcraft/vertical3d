@@ -18,6 +18,7 @@
 #include <api/rib/requests/Torus.h>
 #include <api/rib/requests/Volume.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/scene/build/Mesh.h>
 #include <moya/libmoya/ri/internal/Warnings.h>
 
 #include <cstdint>
@@ -66,17 +67,6 @@ class Shapes final {
     static std::optional<Shape> volume(const v3d::rib::requests::Volume & request, const v3d::rib::ParameterList & parameters, Warnings * warnings);
 
  private:
-    /** A subdivision mesh's creases, corners, holes and boundary rule, as its tags give them. **/
-    struct Edges {
-        std::vector<std::int32_t> creases{};
-        std::vector<std::int32_t> creaseLengths{};
-        std::vector<float> creaseSharpness{};
-        std::vector<std::int32_t> corners{};
-        std::vector<float> cornerSharpness{};
-        std::vector<std::int32_t> holes{};
-        std::string boundary { "none" };
-    };
-
     /**
      * RenderMan's interpolateboundary rule: 0 for none, 2 for the edges alone, and any other for
      * the edges and the corners.
@@ -84,11 +74,13 @@ class Shapes final {
     static std::string boundaryOf(unsigned int rule);
 
     /**
-     * Add one tag's integers and floats to a mesh's edges.
+     * Add one tag's integers and floats to a subdivision surface's creases, corners, holes and
+     * boundary rule.
      *
      * @return false for a tag RI does not name
      **/
-    static bool addTag(const std::string & name, const std::vector<unsigned int> & given, const std::vector<float> & sharpness, Edges * edges);
+    static bool addTag(const std::string & name, const std::vector<unsigned int> & given, const std::vector<float> & sharpness,
+        scene::build::Mesh::Subdivision * edges);
 
     /** The points of a request: its "P", or its "Pw" divided out. **/
     static scene::Value pointsOf(const v3d::rib::ParameterList & parameters);

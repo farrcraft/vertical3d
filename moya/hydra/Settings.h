@@ -30,6 +30,8 @@ struct Settings {
     bool motionBlur { true };
     /** Its first product's aspectRatioConformPolicy, when it has a product. **/
     std::optional<PXR_NS::CameraUtilConformWindowPolicy> policy;
+    /** The purposes of the prims it renders, by USD's names: `default` and `render` by default. **/
+    std::vector<std::string> purposes { "default", "render" };
     /** Its settings in moya's namespace, by their names without `moya:`, in the order given. **/
     std::vector<std::pair<std::string, PXR_NS::VtValue>> moya;
 

@@ -124,8 +124,8 @@ the whole file is read.
 
 A USD file renders through hdMoya, moya's Hydra render delegate, as an application that renders
 through Hydra does. moya chooses the settings prim and the camera, and renders each frame once
-it holds every sample. hdMoya reads the stage's cameras and its settings prim, and no geometry or
-light yet, so the picture holds no light and no coverage.
+it holds every sample. hdMoya reads the stage's cameras, its settings prim and its meshes, and no
+material or light yet. A mesh covers the picture where the camera sees it, and holds no light.
 
 - **A USD file writes its beauty as floats** to the `--output` file, or to an EXR file named after
   the stage in the folder you run moya from. `shot.usda` writes `shot.exr`. The picture is the
@@ -137,6 +137,11 @@ light yet, so the picture holds no light and no coverage.
 - **Settings in the `moya:` namespace set moya's options** of the same name, such as
   `int moya:samples = 64`. One that names no option, or one moya.exe sets from the stage such as
   the resolution, changes nothing, and the log says so.
+- **A mesh is a subdivision surface unless its `subdivisionScheme` is `none`**, as USD says,
+  with its creases, corners, holes and boundary. Its primvars keep their names, except that
+  `normals` is moya's `N`, `displayColor` its `Cs` and `displayOpacity` its `Os`. A mesh that is
+  invisible, or of a purpose the settings prim's `includedPurposes` leaves out, is not rendered.
+  With no settings prim, `default` and `render` meshes are.
 - **More than one frame** writes a file for each, with the frame's number before its extension,
   four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
   `shot.0002.exr` and `shot.0003.exr`.

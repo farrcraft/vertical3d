@@ -72,7 +72,8 @@ std::string Shapes::boundaryOf(unsigned int rule) {
     return "edges-and-corners";
 }
 
-bool Shapes::addTag(const std::string & name, const std::vector<unsigned int> & given, const std::vector<float> & sharpness, Edges * edges) {
+bool Shapes::addTag(const std::string & name, const std::vector<unsigned int> & given, const std::vector<float> & sharpness,
+    scene::build::Mesh::Subdivision * edges) {
     if (name == "crease") {
         edges->creases.insert(edges->creases.end(), given.begin(), given.end());
         edges->creaseLengths.push_back(static_cast<std::int32_t>(given.size()));
@@ -163,7 +164,7 @@ Shape Shapes::subdivision(const v3d::rib::requests::SubdivisionMesh & request, c
         scheme = "catmull-clark";
     }
 
-    Edges edges;
+    scene::build::Mesh::Subdivision edges { .scheme = scheme };
     // each tag takes its integers and floats from the arrays in turn, two or three counts a tag
     const std::size_t each = request.tags.empty() ? 2 : request.arguments.size() / request.tags.size();
     std::size_t integer = 0;
@@ -184,16 +185,11 @@ Shape Shapes::subdivision(const v3d::rib::requests::SubdivisionMesh & request, c
         }
     }
 
-    return Shape { .kind = "subdivision",
-        .request = "SubdivisionMesh",
-        .parameters = { { "P", pointsOf(parameters) }, { "vertices", scene::Value::integers(countsOf(request.counts)) },
-            { "indices", scene::Value::integers(countsOf(request.indices)) },
-            { "scheme", scene::Value::string(scheme) }, { "creases", scene::Value::integers(edges.creases) },
-            { "creaseLengths", scene::Value::integers(edges.creaseLengths) }, { "creaseSharpness", scene::Value::floats(edges.creaseSharpness) },
-            { "corners", scene::Value::integers(edges.corners) }, { "cornerSharpness", scene::Value::floats(edges.cornerSharpness) },
-            { "holes", scene::Value::integers(edges.holes) }, { "boundary", scene::Value::string(edges.boundary) } },
-        .primvars = parameters,
-        .taken = { "P", "Pw", "Pz" } };
+    const scene::build::Mesh mesh { .points = pointsOf(parameters),
+        .vertices = countsOf(request.counts),
+        .indices = countsOf(request.indices),
+        .subdivision = edges };
+    return Shape { .kind = mesh.kind(), .request = "SubdivisionMesh", .parameters = mesh.parameters(), .primvars = parameters, .taken = { "P", "Pw", "Pz" } };
 }
 
 Shape Shapes::sphere(const v3d::rib::requests::Sphere & request, const ParameterList & parameters) {
