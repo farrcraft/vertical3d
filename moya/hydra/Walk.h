@@ -25,6 +25,7 @@
 
 #include "prim/Camera.h"
 #include "prim/Instancer.h"
+#include "prim/Material.h"
 #include "Observer.h"
 #include "prim/Placing.h"
 #include "prim/Settings.h"
@@ -43,11 +44,13 @@ namespace v3d::moya::hydra {
  * finds it. A prim added again is read again, a prim dirtied is read whole, and a subtree removed
  * removes every object under it.
  *
- * **It reads cameras, geometry, render settings prims and the scene globals.** A `camera` prim is
- * a camera. A geometry prim, as `Shape` reads one, is its geometry with an `instance` that
- * places it. The root prim's scene globals name the active settings prim, the primary camera and
- * the current frame. The options look through the primary camera, or else the one the active
- * settings prim names. Their frame is the current frame, rounded.
+ * **It reads cameras, geometry, materials, render settings prims and the scene globals.** A
+ * `camera` prim is a camera. A geometry prim, as `Shape` reads one, is its geometry with an
+ * `instance` that places it. A `material` prim is a `material` object of its path, with a
+ * `shader` for each node of its network and a `connection` for each input a node feeds, as
+ * `prim::Material` names them. The root prim's scene globals name the active settings prim, the
+ * primary camera and the current frame. The options look through the primary camera, or else the
+ * one the active settings prim names. Their frame is the current frame, rounded.
  *
  * **The active settings prim's `moya:` settings are options parameters** of the same name, such
  * as `moya:samples`. A setting the options do not declare, or of a type they do not hold, is
@@ -57,9 +60,11 @@ namespace v3d::moya::hydra {
  *
  * **A geometry prim is placed by an instance of the same name** while it is visible and of a
  * purpose the active settings prim includes. The instance holds its flattened transform and
- * whether it is double-sided, and places the prim's one object or its group. A prim whose parts
- * or kinds change, or that loses a primvar, is made again, since the scene cannot take a primvar
- * back. A parameter a prim no longer gives goes back to its fallback.
+ * whether it is double-sided, and places the prim's one object or its group. It names the
+ * material bound to the prim for the first of the active settings prim's binding purposes that
+ * binds one, or none when the walk holds no material of that path. A prim whose parts or kinds
+ * change, or that loses a primvar, is made again, since the scene cannot take a primvar back. A
+ * parameter a prim no longer gives goes back to its fallback.
  *
  * **Each prototype an instancer names is a `group`**, named by the prototype's root and
  * `.prototype`. A geometry prim or an instancer that an instancer places lies in the group of its
@@ -145,6 +150,30 @@ class Walk final {
         std::map<std::string, scene::Value> set;
     };
 
+    /** A node of a material's network: its object, its definition, what was set and declared. **/
+    struct Shaded {
+        scene::Handle handle;
+        std::string shader;
+        std::map<std::string, scene::Value> set;
+        std::map<std::string, scene::Declaration> declared;
+    };
+
+    /** A connection of a material's network: its object, the nodes it joins, and what was set. **/
+    struct Linked {
+        scene::Handle handle;
+        std::string from;
+        std::string to;
+        std::map<std::string, scene::Value> set;
+    };
+
+    /** A material prim the walk read: its material, its nodes and connections by their names. **/
+    struct Shading {
+        scene::Handle material;
+        std::map<std::string, scene::Value> set;
+        std::map<std::string, Shaded> nodes;
+        std::map<std::string, Linked> connections;
+    };
+
     /** An instancer prim the walk read, and its instances by their names. **/
     struct Instancing {
         prim::Instancer instancer;
@@ -160,6 +189,18 @@ class Walk final {
     void readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
+    /**
+     * Writes a material prim's material, nodes and connections. A node whose definition changes,
+     * or that loses an input, is made again with its connections, since the scene cannot take an
+     * input back.
+     **/
+    void readMaterial(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
+    /** Removes the nodes no longer in a material's network, or that it makes again. **/
+    void unshade(Shading & shading, const prim::Material & material);
+    /** Makes or sets each node of a material's network, and declares its inputs. **/
+    void shade(Shading & shading, const prim::Material & material);
+    /** Makes or sets each connection of a material's network, and the material's terminals. **/
+    void link(Shading & shading, const prim::Material & material);
     /** Writes a geometry prim's objects and their primvars. Its instance is written by apply(). **/
     void readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** A part's primvars the scene admits, by name. **/
@@ -172,11 +213,17 @@ class Walk final {
     void write(const scene::Handle & group, Made & made, const prim::Shape::Part & part, const Admitted & primvars);
     /** Makes a geometry prim's objects, its group, and the instances that place them in it. **/
     Shaped make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const prim::Shape & shape);
-    /** Removes every camera, geometry prim, instancer and settings prim at or under a path. **/
+    /** Removes each camera, geometry, instancer, material and settings prim at or under a path. **/
     void removeUnder(const PXR_NS::SdfPath & path);
     void drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera);
     void drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & shaped);
     void drop(const std::map<PXR_NS::SdfPath, Instancing>::iterator & instancing);
+    void drop(const std::map<PXR_NS::SdfPath, Shading>::iterator & shading);
+    /**
+     * The material an instance names for a prim: the material of the first binding purpose that
+     * binds one, or the null handle.
+     **/
+    scene::Handle materialOf(const PXR_NS::SdfPath & path, const prim::Placing & placing, const std::vector<std::string> & purposes);
     /**
      * Where a prim is placed: the null handle for the world, the group of the prototype it lies
      * in, or nothing when it is not placed.
@@ -184,8 +231,11 @@ class Walk final {
     std::optional<scene::Handle> groupOf(const PXR_NS::SdfPath & path, const prim::Placing & placing) const;
     /** Whether a prim placed somewhere is rendered, by its visibility and its purpose. **/
     static bool rendered(const prim::Placing & placing, const std::vector<std::string> & purposes);
-    /** Makes, sets or removes a prim's instance by the purposes rendered. Whether it edited. **/
-    bool place(const PXR_NS::SdfPath & path, Shaped & shaped, const std::vector<std::string> & purposes);
+    /**
+     * Makes, sets or removes a prim's instance by the purposes the settings render, naming the
+     * material of their binding purposes. Whether it edited.
+     **/
+    bool place(const PXR_NS::SdfPath & path, Shaped & shaped, const prim::Settings & settings);
     /** The instances an instancer places, by their names, with their parameters. **/
     std::map<std::string, scene::build::Parameters> instancesOf(const PXR_NS::SdfPath & path, const prim::Instancer & instancer, const std::vector<std::string> & purposes);
     /** Removes an instancer's instances it no longer places. Whether it edited. **/
@@ -222,6 +272,7 @@ class Walk final {
     std::map<PXR_NS::SdfPath, Held> cameras_;
     std::map<PXR_NS::SdfPath, Shaped> shapes_;
     std::map<PXR_NS::SdfPath, Instancing> instancers_;
+    std::map<PXR_NS::SdfPath, Shading> materials_;
     // the group of each prototype the instancers name, by its root
     std::map<PXR_NS::SdfPath, scene::Handle> prototypes_;
     std::map<PXR_NS::SdfPath, prim::Settings> settings_;

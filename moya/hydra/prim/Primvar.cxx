@@ -232,17 +232,30 @@ std::expected<Primvar, v3d::type::Failure> Primvar::read(const std::string & nam
     return primvar;
 }
 
+std::expected<Primvar, v3d::type::Failure> Primvar::of(const std::string & name, const PXR_NS::VtValue & value, const PXR_NS::TfToken & role) {
+    Primvar primvar;
+    primvar.name = name;
+    if (!valuesOf(value, role, primvar)) {
+        return v3d::type::fail("holds a " + value.GetTypeName() + ", which moya does not hold");
+    }
+    return primvar;
+}
+
+std::string Primvar::nameOf(const std::string & name) {
+    static const std::map<std::string, std::string> renamed { { PXR_NS::HdTokens->points.GetString(), "P" }, { PXR_NS::HdTokens->normals.GetString(), "N" },
+        { PXR_NS::HdTokens->displayColor.GetString(), "Cs" }, { PXR_NS::HdTokens->displayOpacity.GetString(), "Os" } };
+    const auto found = renamed.find(name);
+    return found != renamed.end() ? found->second : name;
+}
+
 std::vector<Primvar> Primvar::readAll(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes) {
-    static const std::map<PXR_NS::TfToken, std::string> renamed { { PXR_NS::HdTokens->points, "P" }, { PXR_NS::HdTokens->normals, "N" },
-        { PXR_NS::HdTokens->displayColor, "Cs" }, { PXR_NS::HdTokens->displayOpacity, "Os" } };
     std::vector<Primvar> primvars;
     const PXR_NS::HdPrimvarsSchema schema = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
     if (!schema) {
         return primvars;
     }
     for (const PXR_NS::TfToken & name : schema.GetPrimvarNames()) {
-        const auto found = renamed.find(name);
-        std::expected<Primvar, v3d::type::Failure> read = Primvar::read(found != renamed.end() ? found->second : name.GetString(), schema.GetPrimvar(name));
+        std::expected<Primvar, v3d::type::Failure> read = Primvar::read(nameOf(name.GetString()), schema.GetPrimvar(name));
         if (!read) {
             notes.push_back("has the primvar " + name.GetString() + ", which " + read.error().describe() + ", so it is left out");
             continue;

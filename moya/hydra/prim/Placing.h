@@ -10,6 +10,7 @@
 #include <pxr/pxr.h>
 #include <pxr/usd/sdf/path.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -31,13 +32,15 @@ struct Placing {
      * when the instancer gives none, and the prim is then a prototype of its own.
      **/
     PXR_NS::SdfPath prototype;
+    /** The material bound to it for each purpose, by USD's name for the purpose: empty for all. **/
+    std::map<std::string, PXR_NS::SdfPath> bindings;
 
     bool operator==(const Placing & other) const = default;
 
     /**
-     * The placing a prim's xform, visibility, purpose and instancing schemas give. It is
-     * double-sided only when its reader says so. A prim several instancers place is placed by the
-     * first, and noted.
+     * The placing a prim's xform, visibility, purpose, instancing and material bindings schemas
+     * give. It is double-sided only when its reader says so. A prim several instancers place is
+     * placed by the first, and noted.
      **/
     static Placing read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes);
 };

@@ -128,7 +128,8 @@ surface scene index has made every cube, capsule and plane a mesh before the del
   4 by 4 matrix a matrix. A primvar of another type, one interpolated by instance, one with an
   element size above one, and one with a name the kind holds as a parameter, is logged once and
   left out.
-- **An instance names no material.** Its geometry shades as a surface of no material does, as
+- **An instance names the material bound to its prim**, as [the section on
+  materials](#materials) says. Geometry bound to none shades as a surface of no material does, as
   [Materials.md](Materials.md) says of `bsdf::atSurface()`. That is one diffuse closure of its
   `Cs`, which its `displayColor` gives, or of a mid grey.
 
@@ -150,6 +151,11 @@ surface scene index has made every cube, capsule and plane a mesh before the del
 - **The holes of a mesh of flat faces are left out**, with their elements of each uniform and
   face-varying primvar.
 - **A subdivision surface takes no `normals`**, since its limit surface gives its own.
+- **A subdivision surface's `displacementBound` is its constant float primvar
+  `moya:displacementBound`**, authored as `primvars:moya:displacementBound`, which is not one of
+  its primvars. Hydra gives a mesh no bound of its own, and moya's namespace holds what only moya
+  reads, as its settings do. A mesh of flat faces is not displaced, so its bound is logged and left
+  out, as is a bound that is not one constant float.
 - **A cube is a bilinear `subdivision` and a capsule a catmull-clark one**, since those are the
   schemes the implicit surface scene index gives the meshes it makes. A plane is a mesh the same
   way.
@@ -225,6 +231,62 @@ in its `instancedBy` schema.
   instancer gives up is free for another.
 - **An instancer's other primvars are logged and left out**, such as a colour for each instance,
   since moya's instances hold no primvars.
+
+## Materials
+
+A `material` prim holds a network for each render context. The delegate reads MaterialX's
+context, `mtlx`, or else the universal one, which holds UsdPreviewSurface's nodes. A material of
+neither is logged, and has no terminal.
+
+- **A material prim is a `material` object** of its path. Its `surface`, `displacement` and
+  `volume` name the nodes the network's terminals of those names name, with their outputs. A
+  terminal of another name is logged and left out.
+- **Each node is a `shader` of language `materialx`.** A node of MaterialX keeps its definition,
+  such as `ND_open_pbr_surface_surfaceshader`. `UsdPreviewSurface`, `UsdUVTexture`,
+  `UsdTransform2d` and each `UsdPrimvarReader_<type>` take MaterialX's definitions of them,
+  `ND_UsdPreviewSurface_surfaceshader`, `ND_UsdUVTexture_23`, `ND_UsdTransform2d` and
+  `ND_UsdPrimvarReader_<type>` by MaterialX's name for the type. Their outputs `result` and
+  `surface` are MaterialX's `out`. A node of any other identifier keeps it, so the material's
+  compile reports it, and the material shades as the compile says of a node it cannot read.
+- **A node of the material's subtree is named by its path**, as `/Looks/wood/Surface`. A node
+  outside it, such as one of a node graph two materials share, is named by the material's path, a
+  colon and its own path, as `/Looks/wood:/Looks/Shared/Noise`, so that each material holds its
+  own. A prim's path holds no colon, so no two names meet.
+- **Each input a node feeds is a `connection`**, named by the node it feeds, a dot and the
+  input, as `/Looks/wood/Surface.base_color`. An input fed by several outputs is fed by the first,
+  and logged. An input fed by a node outside the network is logged and left out.
+- **Each parameter of a node is an input**, a constant primvar of the shader, as RIB's are. A
+  parameter takes the types a geometry's primvar takes. A vector of three takes its type from the
+  parameter's role, so a `color3f` is a colour and keeps the colour space it names. A parameter of
+  another type is logged and left out.
+- **An asset is the file USD resolves it to**, with its directories separated by slashes, or the
+  path as written when it resolves to none. A relative path is resolved beside the layer that
+  names it.
+- **A texture's file names its image's colour space.** The scene index gives UsdUVTexture's
+  `sourceColorSpace` as its file's colour space: `sRGB` is `srgb_texture` and `raw` is `Raw`,
+  and `auto` names none, so the image's own rules decide, as
+  [Textures.md](Textures.md#the-colour-space) says. UsdUVTexture's wraps `repeat` and
+  `useMetadata` are MaterialX's `periodic`.
+- **A primvar a node reads takes moya's name for it.** The `varname` of a UsdPrimvarReader and
+  the `geomprop` of MaterialX's `geompropvalue` read `displayColor` as `Cs`, `displayOpacity`
+  as `Os`, `points` as `P` and `normals` as `N`, the names a geometry's primvars take.
+- **A UsdPreviewSurface displaces through a node of its own.** Its displacement terminal names
+  the surface's `displacement` output, which MaterialX's definition does not have. The terminal is
+  a node of `ND_displacement_float`, named by the surface's node and `.displacement`, which takes
+  the surface's `displacement` input, its value or the connection that feeds it.
+- **A material read again sets only what changed.** An input whose value changed is declared
+  again. A node whose definition changes, or that loses an input, is made again with every
+  connection that joins it, since the scene cannot take an input back. A node or a connection no
+  longer in the network is removed, and the material keeps its object.
+- **An instance names the material bound to its prim.** The prim's binding for each purpose comes
+  through OpenUSD's binding resolution, so a prim bound to none takes its ancestor's. The instance
+  names the material of the first of the active settings prim's `materialBindingPurposes` that
+  binds one, `full` and then the binding for every purpose with no settings prim. A binding to a
+  prim that is no material is logged, and the instance names none.
+- **A material bound to a geometry subset is logged and left out.** An instance names one
+  material, so a subset's faces take the mesh's.
+- **A material removed removes its nodes and connections**, and an instance that named it names
+  none.
 
 ## A render pass and its session
 
@@ -347,9 +409,14 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   widths are taken away, and each implicit surface. They describe a point instancer of two
   prototypes, one under an Xform, with an edit to one position and an invisible id, and the
   instancer removed. They describe native instances of one prototype, and a point instancer in
-  another's prototype. One case renders a mesh that fills the camera's view, and checks that it
-  covers every pixel. Another renders a cylinder whose top fills the view, which only the disk
-  its group places can cover.
+  another's prototype. They describe a MaterialX network with a node graph outside it, chosen
+  by its binding purpose and bound through an ancestor, and a subdivision surface's displacement
+  bound. They describe a UsdPreviewSurface network whose textures are files beside the stage's
+  layer, with its displacement, and a material edited, a node made again, and the material
+  removed. One case renders a mesh that fills the camera's view, and checks that it covers every
+  pixel. Another renders a cylinder whose top fills the view, which only the disk its group places
+  can cover. A third renders a wall that fills the view with a material that emits, which lights
+  every pixel until its binding is taken away.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera
@@ -359,6 +426,8 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   instances to each other too, but for the RIB file's default material. A third holds USD curves
   with normals, points and a sphere to a RIB file's `Curves`, `Points` and `Sphere`. A fourth
   holds a USD point instancer's instances and its prototype's sphere to a RIB file's
-  `ObjectInstance`s and the `Sphere` of its `ObjectBegin`.
+  `ObjectInstance`s and the `Sphere` of its `ObjectBegin`. A fifth holds a USD material of an
+  image that feeds OpenPBR's base colour to a RIB file's `Pattern` and `Bxdf`, whose handles are
+  the shader prims' paths.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

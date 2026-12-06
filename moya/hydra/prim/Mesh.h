@@ -10,6 +10,7 @@
 #include <pxr/pxr.h>
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,10 @@ namespace v3d::moya::hydra::prim {
  * `normals` is `N`, `displayColor` is `Cs` and `displayOpacity` is `Os`. A subdivision surface
  * takes no normals, since its limit surface gives its own. A primvar moya cannot hold is noted
  * and left out.
+ *
+ * **A subdivision surface's `moya:displacementBound` primvar is its displacement bound.** It is
+ * a constant float, and is not one of its primvars. A mesh of flat faces is not displaced, so its
+ * bound is noted and left out.
  **/
 struct Mesh {
     /**
@@ -48,8 +53,10 @@ struct Mesh {
     };
 
     scene::build::Mesh shape;
-    /** Its primvars other than its points. **/
+    /** Its primvars other than its points and its displacement bound. **/
     std::vector<Primvar> primvars;
+    /** How far a subdivision surface's displacement may move it, in its own space. **/
+    std::optional<float> displacementBound;
     Placing placing;
     /** What was noted of the prim, as phrases about it. **/
     std::vector<std::string> notes;

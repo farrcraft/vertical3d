@@ -45,12 +45,17 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <fstream>
+#include <ios>
 #include <memory>
 #include <optional>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
 
 namespace v3d::moya::hydra {
@@ -124,6 +129,54 @@ const char * const kQuad = R"(def Xform "World" {
         float[] primvars:tag = [1, 2] (interpolation = "vertex")
         int[] primvars:tag:indices = [0, 1, 1, 0]
         uniform bool doubleSided = 1
+    }
+}
+)";
+
+/**
+ * Two MaterialX materials. Pbr's OpenPBR surface takes its emission from a reader of the
+ * geometry's displayColor, and it displaces. Other's surface takes its colour from a node graph
+ * outside it.
+ **/
+const char * const kMaterials = R"(def Scope "Looks" {
+    def NodeGraph "Shared" {
+        color3f outputs:c.connect = </Looks/Shared/Green.outputs:out>
+        def Shader "Green" {
+            uniform token info:id = "ND_constant_color3"
+            color3f inputs:value = (0, 1, 0)
+            color3f outputs:out
+        }
+    }
+    def Material "Pbr" {
+        token outputs:mtlx:surface.connect = </Looks/Pbr/Surface.outputs:out>
+        token outputs:mtlx:displacement.connect = </Looks/Pbr/Disp.outputs:out>
+        def Shader "Surface" {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.8, 0.1, 0.1) (
+                colorSpace = "srgb_texture"
+            )
+            float inputs:specular_roughness = 0.25
+            color3f inputs:emission_color.connect = </Looks/Pbr/Reader.outputs:out>
+            token outputs:out
+        }
+        def Shader "Reader" {
+            uniform token info:id = "ND_geompropvalue_color3"
+            string inputs:geomprop = "displayColor"
+            color3f outputs:out
+        }
+        def Shader "Disp" {
+            uniform token info:id = "ND_displacement_float"
+            float inputs:displacement = 0.5
+            token outputs:out
+        }
+    }
+    def Material "Other" {
+        token outputs:mtlx:surface.connect = </Looks/Other/Surface.outputs:out>
+        def Shader "Surface" {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color.connect = </Looks/Shared.outputs:c>
+            token outputs:out
+        }
     }
 }
 )";
@@ -909,6 +962,232 @@ BOOST_AUTO_TEST_CASE(hydra_instancers_nest_test) {
     const std::string sphere = nameIn(described, "group \"/World/Outer/P/Inner/Q/S/ForInstancer");
     holds(described, inner, "prototype handle = " + sphere);
     BOOST_TEST(described.find("instance \"/World/Outer/P/Inner[") == std::string::npos, described);
+}
+
+// a material is a shader for each node, a connection for each input a node feeds and its
+// terminals, and an instance names the material of the first binding purpose that binds one
+BOOST_AUTO_TEST_CASE(hydra_a_materialx_material_is_its_network_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(std::string(kMaterials) + R"(def Mesh "mesh" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    float primvars:moya:displacementBound = 0.5
+    rel material:binding = </Looks/Other>
+    rel material:binding:full = </Looks/Pbr>
+}
+def Xform "bound" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    rel material:binding = </Looks/Other>
+    def Sphere "ball" {
+    }
+}
+def RenderSettings "settings" {
+    uniform token[] materialBindingPurposes = [""]
+}
+)");
+    Host host(stage, 4, 2);
+    std::string described = host.describe();
+    holds(described, "material \"/Looks/Pbr\"", "surface handle = shader \"/Looks/Pbr/Surface\"");
+    holds(described, "material \"/Looks/Pbr\"", "surfaceOutput string = \"out\"");
+    holds(described, "material \"/Looks/Pbr\"", "displacement handle = shader \"/Looks/Pbr/Disp\"");
+    holds(described, "material \"/Looks/Pbr\"", "volume handle = none");
+    const std::string surface = "shader \"/Looks/Pbr/Surface\"";
+    holds(described, surface, "shader string = \"ND_open_pbr_surface_surfaceshader\"");
+    holds(described, surface, "language string = \"materialx\"");
+    holds(described, surface, "base_color colour = (0.8, 0.1, 0.1) in \"srgb_texture\"");
+    holds(described, surface, "specular_roughness float = 0.25");
+    // a primvar a node reads takes the name the geometry's primvar has
+    holds(described, "shader \"/Looks/Pbr/Reader\"", "geomprop string = \"Cs\"");
+    holds(described, "shader \"/Looks/Pbr/Disp\"", "displacement float = 0.5");
+    const std::string fed = "connection \"/Looks/Pbr/Surface.emission_color\"";
+    holds(described, fed, "from handle = shader \"/Looks/Pbr/Reader\"");
+    holds(described, fed, "output string = \"out\"");
+    holds(described, fed, "to handle = " + surface);
+    holds(described, fed, "input string = \"emission_color\"");
+    // a node of a graph outside the material is named after the material's path
+    holds(described, "connection \"/Looks/Other/Surface.base_color\"", "from handle = shader \"/Looks/Other:/Looks/Shared/Green\"");
+    holds(described, "shader \"/Looks/Other:/Looks/Shared/Green\"", "value colour = (0, 1, 0)");
+
+    // the mesh's full binding is the first of the purposes looked for without settings
+    holds(described, "instance \"/mesh\"", "material handle = material \"/Looks/Pbr\"");
+    holds(described, "subdivision \"/mesh\"", "displacementBound float = 0.5");
+    BOOST_TEST(objectIn(described, "subdivision \"/mesh\"").find("moya:") == std::string::npos, described);
+    // the settings prim looks for the binding for every purpose alone
+    host.choose("/settings", "");
+    described = host.describe();
+    holds(described, "instance \"/mesh\"", "material handle = material \"/Looks/Other\"");
+    // a prim takes the binding of its ancestor
+    holds(described, "instance \"/bound/ball\"", "material handle = material \"/Looks/Other\"");
+}
+
+// a UsdPreviewSurface network takes MaterialX's definitions of its nodes, its textures their
+// resolved files in the spaces their sources name, and its displacement a node of its own
+BOOST_AUTO_TEST_CASE(hydra_a_preview_surface_reads_its_textures_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_moya_hydra_preview";
+    boost::filesystem::create_directories(directory / "maps");
+    for (const char * const image : { "maps/wood.png", "maps/bumps.png" }) {
+        std::ofstream((directory / image).string(), std::ios::binary) << "an image is not read to describe a scene";
+    }
+    const boost::filesystem::path layer = directory / "preview.usda";
+    std::ofstream(layer.string(), std::ios::binary) << "#usda 1.0\n" << R"(def Scope "Looks" {
+    def Material "Preview" {
+        token outputs:surface.connect = </Looks/Preview/Surface.outputs:surface>
+        token outputs:displacement.connect = </Looks/Preview/Surface.outputs:displacement>
+        def Shader "Surface" {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = </Looks/Preview/Wood.outputs:rgb>
+            normal3f inputs:normal.connect = </Looks/Preview/Bumps.outputs:rgb>
+            float inputs:roughness = 0.3
+            float inputs:displacement = 0.1
+            int inputs:useSpecularWorkflow = 1
+            token outputs:surface
+            token outputs:displacement
+        }
+        def Shader "Wood" {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @maps/wood.png@
+            token inputs:sourceColorSpace = "sRGB"
+            token inputs:wrapS = "repeat"
+            token inputs:wrapT = "clamp"
+            float2 inputs:st.connect = </Looks/Preview/St.outputs:result>
+            float3 outputs:rgb
+        }
+        def Shader "Bumps" {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @maps/bumps.png@
+            token inputs:sourceColorSpace = "raw"
+            float3 outputs:rgb
+        }
+        def Shader "St" {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            token inputs:varname = "st"
+            float2 outputs:result
+        }
+    }
+}
+)";
+    const std::string described = Host(PXR_NS::UsdStage::Open(layer.string()), 4, 2).describe();
+    const std::string surface = "shader \"/Looks/Preview/Surface\"";
+    holds(described, surface, "shader string = \"ND_UsdPreviewSurface_surfaceshader\"");
+    holds(described, surface, "roughness float = 0.3");
+    holds(described, surface, "useSpecularWorkflow integer = 1");
+    holds(described, "material \"/Looks/Preview\"", "surface handle = " + surface);
+    holds(described, "material \"/Looks/Preview\"", "surfaceOutput string = \"out\"");
+
+    // a texture's file is the file the layer's path resolves to
+    const std::string wood = "shader \"/Looks/Preview/Wood\"";
+    holds(described, wood, "shader string = \"ND_UsdUVTexture_23\"");
+    holds(described, wood, "wrapS string = \"periodic\"");
+    holds(described, wood, "wrapT string = \"clamp\"");
+    const std::string woodFile = objectIn(described, wood);
+    const std::size_t named = woodFile.find("file string = \"");
+    BOOST_REQUIRE(named != std::string::npos);
+    const std::size_t start = named + std::string("file string = \"").size();
+    const boost::filesystem::path resolved(woodFile.substr(start, woodFile.find('"', start) - start));
+    BOOST_TEST(resolved.is_absolute(), woodFile);
+    BOOST_TEST(boost::filesystem::equivalent(resolved, directory / "maps/wood.png"), woodFile);
+    BOOST_TEST(woodFile.find("wood.png\" in \"srgb_texture\"\n") != std::string::npos, woodFile);
+    BOOST_TEST(objectIn(described, "shader \"/Looks/Preview/Bumps\"").find("bumps.png\" in \"Raw\"\n") != std::string::npos, described);
+    BOOST_TEST(woodFile.find("sourceColorSpace") == std::string::npos, woodFile);
+
+    holds(described, "shader \"/Looks/Preview/St\"", "shader string = \"ND_UsdPrimvarReader_vector2\"");
+    holds(described, "shader \"/Looks/Preview/St\"", "varname string = \"st\"");
+    holds(described, "connection \"/Looks/Preview/Wood.st\"", "output string = \"out\"");
+    holds(described, "connection \"/Looks/Preview/Surface.normal\"", "output string = \"rgb\"");
+
+    // the surface's displacement is a displacement node's
+    const std::string displaced = "shader \"/Looks/Preview/Surface.displacement\"";
+    holds(described, "material \"/Looks/Preview\"", "displacement handle = " + displaced);
+    holds(described, displaced, "shader string = \"ND_displacement_float\"");
+    holds(described, displaced, "displacement float = 0.1");
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove_all(directory, ignored);
+}
+
+// an edit to an input sets it, a node whose definition changes is made again with what feeds it,
+// and a material removed leaves its instances naming none
+BOOST_AUTO_TEST_CASE(hydra_a_material_is_edited_and_removed_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(std::string(kMaterials) + R"(def Mesh "mesh" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    rel material:binding = </Looks/Pbr>
+}
+)");
+    Host host(stage, 4, 2);
+    std::string described = host.describe();
+    holds(described, "instance \"/mesh\"", "material handle = material \"/Looks/Pbr\"");
+
+    const PXR_NS::UsdPrim surface = stage->GetPrimAtPath(PXR_NS::SdfPath("/Looks/Pbr/Surface"));
+    surface.GetAttribute(PXR_NS::TfToken("inputs:specular_roughness")).Set(0.75F);
+    described = host.describe();
+    holds(described, "shader \"/Looks/Pbr/Surface\"", "specular_roughness float = 0.75");
+
+    // the reader becomes a constant, and the connection it fed now names the node made again
+    PXR_NS::UsdPrim reader = stage->GetPrimAtPath(PXR_NS::SdfPath("/Looks/Pbr/Reader"));
+    reader.GetAttribute(PXR_NS::TfToken("info:id")).Set(PXR_NS::TfToken("ND_constant_color3"));
+    reader.RemoveProperty(PXR_NS::TfToken("inputs:geomprop"));
+    described = host.describe();
+    holds(described, "shader \"/Looks/Pbr/Reader\"", "shader string = \"ND_constant_color3\"");
+    BOOST_TEST(objectIn(described, "shader \"/Looks/Pbr/Reader\"").find("geomprop") == std::string::npos, described);
+    holds(described, "connection \"/Looks/Pbr/Surface.emission_color\"", "from handle = shader \"/Looks/Pbr/Reader\"");
+
+    stage->RemovePrim(PXR_NS::SdfPath("/Looks/Pbr"));
+    described = host.describe();
+    holds(described, "instance \"/mesh\"", "material handle = none");
+    BOOST_TEST(described.find("\"/Looks/Pbr") == std::string::npos, described);
+}
+
+// an emitting material bound to a wall that fills the view lights every pixel, and the wall gives
+// no light once the binding is taken away
+BOOST_AUTO_TEST_CASE(hydra_a_material_shades_the_mesh_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(R"(def Camera "camera" {
+}
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    rel material:binding = </Glow>
+}
+def Material "Glow" {
+    token outputs:mtlx:surface.connect = </Glow/Surface.outputs:out>
+    def Shader "Surface" {
+        uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+        float inputs:base_weight = 0
+        float inputs:specular_weight = 0
+        float inputs:emission_luminance = 1
+        color3f inputs:emission_color = (1, 0.5, 0.25)
+        token outputs:out
+    }
+}
+)");
+    Host host(stage, 4, 3);
+    host.choose("", "/camera");
+    host.fill(0.5F);
+    BOOST_REQUIRE(host.converge());
+    std::vector<float> values = host.floats();
+    for (std::size_t pixel = 0; pixel < values.size() / 4; pixel++) {
+        for (std::size_t channel = 0; channel < 3; channel++) {
+            BOOST_TEST(values[(pixel * 4) + channel] > 0.0F);
+        }
+    }
+
+    stage->GetPrimAtPath(PXR_NS::SdfPath("/wall")).RemoveProperty(PXR_NS::TfToken("material:binding"));
+    BOOST_REQUIRE(host.converge());
+    values = host.floats();
+    for (std::size_t pixel = 0; pixel < values.size() / 4; pixel++) {
+        BOOST_TEST(values[(pixel * 4) + 3] == 1.0F);
+        BOOST_TEST(values[pixel * 4] == 0.0F);
+    }
 }
 
 // a mesh filling the camera's view covers every pixel, and with no light gives none

@@ -193,6 +193,12 @@ Settings Settings::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
             settings.purposes.push_back(purpose.GetString());
         }
     }
+    if (const PXR_NS::HdTokenArrayDataSourceHandle purposes = schema.GetMaterialBindingPurposes()) {
+        settings.bindingPurposes.clear();
+        for (const PXR_NS::TfToken & purpose : purposes->GetTypedValue(0.0F)) {
+            settings.bindingPurposes.push_back(purpose.GetString());
+        }
+    }
     const PXR_NS::HdRenderProductVectorSchema products = schema.GetRenderProducts();
     if (products && products.GetNumElements() > 0) {
         if (const PXR_NS::HdTokenDataSourceHandle policy = products.GetElement(0).GetAspectRatioConformPolicy()) {

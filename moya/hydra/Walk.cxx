@@ -15,6 +15,7 @@
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Parameters.h>
+#include <pxr/imaging/hd/materialBindingsSchema.h>
 #include <pxr/imaging/hd/sceneGlobalsSchema.h>
 #include <pxr/imaging/hd/sceneIndex.h>
 #include <pxr/imaging/hd/tokens.h>
@@ -37,6 +38,7 @@
 
 #include "prim/Camera.h"
 #include "prim/Instancer.h"
+#include "prim/Material.h"
 #include "Observer.h"
 #include "prim/Placing.h"
 #include "prim/Primvar.h"
@@ -123,6 +125,15 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
     } else if (const auto held = instancers_.find(path); held != instancers_.end()) {
         drop(held);
     }
+    if (notice.type == PXR_NS::HdPrimTypeTokens->material) {
+        readMaterial(path, index);
+    } else if (const auto held = materials_.find(path); held != materials_.end()) {
+        drop(held);
+    }
+    // an instance names one material, so a subset of a mesh's faces takes the mesh's
+    if (notice.type == PXR_NS::HdPrimTypeTokens->geomSubset && PXR_NS::HdMaterialBindingsSchema::GetFromParent(index->GetPrim(path).dataSource)) {
+        warn("hdMoya: the geometry subset " + path.GetString() + " is bound to a material, which moya does not give part of a mesh, so it is left out");
+    }
     if (notice.type == PXR_NS::HdPrimTypeTokens->renderSettings) {
         settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
     } else {
@@ -153,6 +164,9 @@ void Walk::dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseR
     }
     if (instancers_.contains(path)) {
         readInstancer(path, index);
+    }
+    if (materials_.contains(path)) {
+        readMaterial(path, index);
     }
     if (settings_.contains(path)) {
         settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
@@ -209,6 +223,121 @@ void Walk::readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneInde
     // its instances are made, set and removed by apply()
     instancers_[path].instancer = std::move(instancer);
     made_ = true;
+}
+
+void Walk::readMaterial(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    const prim::Material material = prim::Material::read(path, index->GetPrim(path).dataSource);
+    for (const std::string & note : material.notes) {
+        warn("hdMoya: the material " + path.GetString() + " " + note);
+    }
+    auto [held, fresh] = materials_.try_emplace(path);
+    Shading & shading = held->second;
+    if (fresh) {
+        shading.material = scene_.create("material", path.GetString());
+        made_ = true;
+    }
+    unshade(shading, material);
+    shade(shading, material);
+    link(shading, material);
+}
+
+void Walk::unshade(Shading & shading, const prim::Material & material) {
+    std::set<std::string> gone;
+    for (const auto & [name, node] : shading.nodes) {
+        const auto read = std::ranges::find(material.nodes, name, &prim::Material::Node::name);
+        const auto lost = [&read](const auto & declared) {
+            return std::ranges::none_of(read->inputs, [&declared](const scene::Declaration & input) { return input.name == declared.first; });
+        };
+        if (read == material.nodes.end() || read->shader != node.shader || std::ranges::any_of(node.declared, lost)) {
+            gone.insert(name);
+        }
+    }
+    // a connection goes before the nodes it joins, and with the network that no longer holds it
+    for (auto linked = shading.connections.begin(); linked != shading.connections.end();) {
+        const bool kept = !gone.contains(linked->second.from) && !gone.contains(linked->second.to) &&
+            std::ranges::any_of(material.connections, [&linked](const prim::Material::Connection & one) { return one.name == linked->first; });
+        if (kept) {
+            ++linked;
+            continue;
+        }
+        scene_.remove(linked->second.handle);
+        linked = shading.connections.erase(linked);
+        made_ = true;
+    }
+    for (const std::string & name : gone) {
+        scene_.remove(shading.nodes.at(name).handle);
+        shading.nodes.erase(name);
+        made_ = true;
+    }
+}
+
+void Walk::shade(Shading & shading, const prim::Material & material) {
+    for (const prim::Material::Node & node : material.nodes) {
+        auto held = shading.nodes.find(node.name);
+        if (held == shading.nodes.end()) {
+            try {
+                held = shading.nodes.emplace(node.name, Shaded { .handle = scene_.create("shader", node.name), .shader = node.shader, .set = {}, .declared = {} }).first;
+            } catch (const std::invalid_argument & refused) {
+                // a node of another material's name, which the scene holds already
+                warn("hdMoya: could not make the shader " + node.name + " - " + refused.what());
+                continue;
+            }
+            made_ = true;
+        }
+        Shaded & shaded = held->second;
+        const scene::build::Parameters parameters { { "shader", scene::Value::string(node.shader) }, { "language", scene::Value::string("materialx") } };
+        made_ = assign(shaded.handle, shaded.set, parameters) || made_;
+        for (const scene::Declaration & input : node.inputs) {
+            const auto declared = shaded.declared.find(input.name);
+            if (declared != shaded.declared.end() && sameAs(declared->second, input) && declared->second.count == input.count) {
+                continue;
+            }
+            try {
+                // declaring an input again replaces it, its value its fallback
+                scene_.declare(shaded.handle, input);
+            } catch (const std::invalid_argument & refused) {
+                // an input of a parameter's name, as a node's input called shader would be
+                warn("hdMoya: the shader " + node.name + " could not take its input " + input.name + " - " + refused.what());
+                continue;
+            }
+            shaded.declared.insert_or_assign(input.name, input);
+            made_ = true;
+        }
+    }
+}
+
+void Walk::link(Shading & shading, const prim::Material & material) {
+    for (const prim::Material::Connection & connection : material.connections) {
+        const auto from = shading.nodes.find(connection.from);
+        const auto to = shading.nodes.find(connection.to);
+        if (from == shading.nodes.end() || to == shading.nodes.end()) {
+            continue;
+        }
+        auto held = shading.connections.find(connection.name);
+        if (held == shading.connections.end()) {
+            try {
+                held = shading.connections.emplace(connection.name, Linked { .handle = scene_.create("connection", connection.name), .from = {}, .to = {}, .set = {} }).first;
+            } catch (const std::invalid_argument & refused) {
+                warn("hdMoya: could not make the connection " + connection.name + " - " + refused.what());
+                continue;
+            }
+            made_ = true;
+        }
+        held->second.from = connection.from;
+        held->second.to = connection.to;
+        const scene::build::Parameters parameters { { "from", scene::Value::handle(from->second.handle) }, { "output", scene::Value::string(connection.output) },
+            { "to", scene::Value::handle(to->second.handle) }, { "input", scene::Value::string(connection.input) } };
+        made_ = reassign(held->second.handle, "connection", held->second.set, parameters) || made_;
+    }
+    scene::build::Parameters terminals;
+    for (const auto & [terminal, given] : material.terminals) {
+        const auto node = shading.nodes.find(given.node);
+        if (node != shading.nodes.end()) {
+            terminals.emplace_back(terminal, scene::Value::handle(node->second.handle));
+            terminals.emplace_back(terminal + "Output", scene::Value::string(given.output));
+        }
+    }
+    made_ = reassign(shading.material, "material", shading.set, terminals) || made_;
 }
 
 Walk::Shaped Walk::make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const prim::Shape & shape) {
@@ -332,6 +461,15 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
             ++instancing;
         }
     }
+    for (auto shading = materials_.begin(); shading != materials_.end();) {
+        if (shading->first.HasPrefix(path)) {
+            const auto next = std::next(shading);
+            drop(shading);
+            shading = next;
+        } else {
+            ++shading;
+        }
+    }
     std::erase_if(settings_, [&path](const auto & settings) { return settings.first.HasPrefix(path); });
 }
 
@@ -374,6 +512,34 @@ void Walk::drop(const std::map<PXR_NS::SdfPath, Instancing>::iterator & instanci
     }
     instancers_.erase(instancing);
     made_ = true;
+}
+
+void Walk::drop(const std::map<PXR_NS::SdfPath, Shading>::iterator & shading) {
+    // the material goes before its nodes, and the connections before the nodes they join
+    scene_.remove(shading->second.material);
+    for (const auto & [name, linked] : shading->second.connections) {
+        scene_.remove(linked.handle);
+    }
+    for (const auto & [name, shaded] : shading->second.nodes) {
+        scene_.remove(shaded.handle);
+    }
+    materials_.erase(shading);
+    made_ = true;
+}
+
+scene::Handle Walk::materialOf(const PXR_NS::SdfPath & path, const prim::Placing & placing, const std::vector<std::string> & purposes) {
+    for (const std::string & purpose : purposes) {
+        const auto bound = placing.bindings.find(purpose);
+        if (bound == placing.bindings.end()) {
+            continue;
+        }
+        if (const auto held = materials_.find(bound->second); held != materials_.end()) {
+            return held->second.material;
+        }
+        warn("hdMoya: " + path.GetString() + " is bound to " + bound->second.GetString() + ", which is no material, so it names none");
+        return {};
+    }
+    return {};
 }
 
 std::optional<scene::Handle> Walk::groupOf(const PXR_NS::SdfPath & path, const prim::Placing & placing) const {
@@ -486,10 +652,10 @@ bool Walk::place(const PXR_NS::SdfPath & path, Instancing & instancing, const st
     return edited;
 }
 
-bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const std::vector<std::string> & purposes) {
+bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const prim::Settings & settings) {
     const prim::Placing & placing = shaped.placing;
     const std::optional<scene::Handle> group = groupOf(path, placing);
-    if (!group || !rendered(placing, purposes)) {
+    if (!group || !rendered(placing, settings.purposes)) {
         if (!shaped.instance.valid()) {
             return false;
         }
@@ -505,7 +671,7 @@ bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const std::vecto
         edited = true;
     }
     scene::build::Parameters parameters { { "prototype", scene::Value::handle(shaped.prototype()) }, { "transform", scene::Value::matrix(placing.transform) },
-        { "doubleSided", scene::Value::integer(placing.doubleSided ? 1 : 0) } };
+        { "doubleSided", scene::Value::integer(placing.doubleSided ? 1 : 0) }, { "material", scene::Value::handle(materialOf(path, placing, settings.bindingPurposes)) } };
     if (group->valid()) {
         parameters.emplace_back("group", scene::Value::handle(*group));
     }
@@ -536,11 +702,13 @@ bool Walk::apply() {
     for (auto & [path, held] : cameras_) {
         edited = assign(held.handle, held.set, held.camera.parameters(look)) || edited;
     }
-    const std::vector<std::string> purposes = settings != nullptr ? settings->purposes : prim::Settings {}.purposes;
+    const prim::Settings defaults;
+    const prim::Settings & rendering = settings != nullptr ? *settings : defaults;
+    const std::vector<std::string> & purposes = rendering.purposes;
     // a group is made before an instance names it, and removed once none does
     edited = makePrototypes() || edited;
     for (auto & [path, shaped] : shapes_) {
-        edited = place(path, shaped, purposes) || edited;
+        edited = place(path, shaped, rendering) || edited;
     }
     // every instancer lets its instances go before any makes one, so a name one gives up is free
     std::map<PXR_NS::SdfPath, std::map<std::string, scene::build::Parameters>> instances;

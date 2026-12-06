@@ -217,6 +217,9 @@ A `Value` is an array of elements of one type.
   by column. `triple()` and `matrixAt()` give one element.
 - **A colour value names its colour space** as OpenColorIO names it. An empty name is the working
   space.
+- **A string value may name the colour space of the image it names**, as a shader's file input
+  does. The texture made of the image takes that space, as [Textures.md](Textures.md#the-colour-space)
+  says. An empty name leaves the space to the texture's rules.
 - **Reading a value as another type** throws `std::logic_error`.
 
 ## Handles and names
@@ -333,6 +336,6 @@ whatever order they were made in.
   digits leave those bits out, so a description is the same on every platform. A colour, point,
   vector or normal is three floats in parentheses, and a colour with a space names it after
   `in`. A matrix is sixteen floats in square brackets, column by column. A string is quoted,
-  with a quote or a backslash inside it escaped.
+  with a quote or a backslash inside it escaped, and a string with a space names it after `in`.
 - **A handle** is its object's kind and quoted name, or `none` when the scene holds no object it
   names.

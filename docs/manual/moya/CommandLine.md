@@ -124,9 +124,9 @@ the whole file is read.
 
 A USD file renders through hdMoya, moya's Hydra render delegate, as an application that renders
 through Hydra does. moya chooses the settings prim and the camera, and renders each frame once
-it holds every sample. hdMoya reads the stage's cameras, its settings prim and its geometry, and
-no material or light yet. Geometry covers the picture where the camera sees it, and holds no
-light.
+it holds every sample. hdMoya reads the stage's cameras, its settings prim, its geometry and its
+materials, and no light yet. A material that emits lights the scene, and any other surface holds
+no light until hdMoya reads lights.
 
 - **A USD file writes its beauty as floats** to the `--output` file, or to an EXR file named after
   the stage in the folder you run moya from. `shot.usda` writes `shot.exr`. The picture is the
@@ -154,6 +154,16 @@ light.
   and `scales`, and leaves out its `invisibleIds`. An instancer inside another's prototype is
   placed with it. A primvar a point instancer gives each instance, such as a colour, is not read
   yet, and the log says so.
+- **Geometry is shaded by the material bound to it**, a MaterialX network or a UsdPreviewSurface.
+  The `full` binding is looked for first, then the one for every purpose, unless the settings
+  prim's `materialBindingPurposes` names others. Geometry bound to none shades as a grey diffuse
+  surface, or in its `displayColor`. A material bound to a subset of a mesh's faces is not read,
+  and the log says so.
+- **A texture's file is found as USD resolves it**, beside the layer that names it, and
+  UsdUVTexture's `sourceColorSpace` is its image's colour space.
+- **A subdivision surface displaces** by its material's displacement, within the distance its
+  `float primvars:moya:displacementBound` gives, in its own space. With no bound it is not
+  displaced, and the log says so.
 - **More than one frame** writes a file for each, with the frame's number before its extension,
   four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
   `shot.0002.exr` and `shot.0003.exr`.

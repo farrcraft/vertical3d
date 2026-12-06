@@ -185,6 +185,36 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_materialx_bxdf_reads_a_document_test)
     BOOST_TEST((read.scene().value(tint, "value").floatArray() == std::vector<float> { 0.2F, 0.4F, 0.6F }));
 }
 
+// a document's file input names the colour space of its image: its own colorspace, or else its
+// document's
+BOOST_AUTO_TEST_CASE(moya_scenematerials_a_documents_file_keeps_its_colour_space_test) {
+    const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_scene_materials_spaces.mtlx";
+    {
+        std::ofstream stream(file.string(), std::ios::binary);
+        stream << "<?xml version=\"1.0\"?>\n<materialx version=\"1.39\" colorspace=\"lin_rec709\">\n"
+                  "  <image name=\"wood\" type=\"color3\"><input name=\"file\" type=\"filename\" value=\"wood.png\" colorspace=\"srgb_texture\" /></image>\n"
+                  "  <image name=\"bumps\" type=\"color3\"><input name=\"file\" type=\"filename\" value=\"bumps.png\" /></image>\n"
+                  "  <open_pbr_surface name=\"shading\" type=\"surfaceshader\">\n"
+                  "    <input name=\"base_color\" type=\"color3\" nodename=\"wood\" />\n"
+                  "    <input name=\"coat_color\" type=\"color3\" nodename=\"bumps\" />\n"
+                  "  </open_pbr_surface>\n"
+                  "  <surfacematerial name=\"painted\" type=\"material\"><input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"shading\" /></surfacematerial>\n"
+                  "</materialx>\n";
+    }
+    const Read read("Bxdf \"materialx\" \"painted\" \"string file\" [\"" + file.generic_string() + "\"] \"string material\" [\"painted\"]\nSphere 1 -1 1 360\n");
+    boost::system::error_code ignored;
+    boost::filesystem::remove(file, ignored);
+    const scene::Handle surface = read.surface();
+    const std::optional<scene::Handle> base = read.feeding(surface, "base_color");
+    const std::optional<scene::Handle> coat = read.feeding(surface, "coat_color");
+    BOOST_TEST_REQUIRE(base.has_value());
+    BOOST_TEST_REQUIRE(coat.has_value());
+    const scene::Handle wood = read.scene().value(*base, "from").handleArray().front();
+    const scene::Handle bumps = read.scene().value(*coat, "from").handleArray().front();
+    BOOST_TEST(read.scene().value(wood, "file").space() == "srgb_texture");
+    BOOST_TEST(read.scene().value(bumps, "file").space() == "lin_rec709");
+}
+
 // a document's material with a displacement shader gives the material that displacement, in
 // place of the attribute state's Displacement, and one without keeps it
 BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_gives_its_displacement_test) {

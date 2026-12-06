@@ -8,6 +8,8 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Value.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/imaging/hd/primvarSchema.h>
 #include <pxr/pxr.h>
@@ -53,11 +55,22 @@ struct Primvar {
     static std::expected<Primvar, v3d::type::Failure> read(const std::string & name, const PXR_NS::HdPrimvarSchema & schema);
 
     /**
-     * Every primvar of a prim that moya can hold, by the names moya's scene gives them: `points`
-     * is `P`, `normals` is `N`, `displayColor` is `Cs` and `displayOpacity` is `Os`, and any other
-     * keeps its own. A primvar moya cannot hold is left out, and noted as a phrase about the prim.
+     * A constant primvar of a value, whose vector of three takes its type from a role of
+     * HdPrimvarSchema's, or why moya cannot hold the value's type.
+     **/
+    static std::expected<Primvar, v3d::type::Failure> of(const std::string & name, const PXR_NS::VtValue & value, const PXR_NS::TfToken & role);
+
+    /**
+     * Every primvar of a prim that moya can hold, by the names nameOf() gives them. A primvar moya
+     * cannot hold is left out, and noted as a phrase about the prim.
      **/
     static std::vector<Primvar> readAll(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes);
+
+    /**
+     * The name moya's scene gives a primvar USD names: `P` for `points`, `N` for `normals`,
+     * `Cs` for `displayColor` and `Os` for `displayOpacity`, and any other its own.
+     **/
+    static std::string nameOf(const std::string & name);
 
     /** Takes the primvar of a name out of a prim's primvars, or nothing when there is none. **/
     static std::optional<Primvar> take(std::vector<Primvar> & primvars, const std::string & name);

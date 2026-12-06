@@ -37,11 +37,15 @@ let its exception through.
 
 - **The network is the surface node and every node that feeds it** through the scene's
   connections. Each node becomes the MaterialX node of the definition its `shader` names, such as
-  `ND_open_pbr_surface_surfaceshader`, with the inputs its primvars give.
+  `ND_open_pbr_surface_surfaceshader`, with the inputs its primvars give. The colour space a
+  value names is its input's, so a file's string names the colour space of the image it names.
 - **What cannot be read is left out and reported.** That is a node of another language, or of a
   definition the libraries do not hold. It is an input the definition does not take, or a value
   not of its type. It is a connection between names or types that do not match. An input fed by
   a node left out keeps its own value.
+- **A colour and a vector of as many floats feed each other through MaterialX's `convert`
+  node**, as USD connects them. A `vector3` feeds a `color3`, a `color3` a `vector3`, and the
+  same for `vector4` and `color4`. Any other pair of types that differ does not match.
 - **Every node a node graph implements is flattened** into the nodes of its graph, as MaterialX's
   own flattening does. Shader, closure and material nodes are not flattened, because their inputs
   feed moya's BSDF library. `material::flattened()` gives the flattened document as XML.

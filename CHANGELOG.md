@@ -47,7 +47,12 @@ that section to its version, and the section becomes the release's notes.
   ribbons when they have normals, and points as spheres. Spheres, cones and cylinders are moya's
   quadrics, a cone and a cylinder closed by disks, and cubes, capsules and planes are meshes.
   Point instancers and native instances place their prototypes, and instancers nest. Geometry is
-  placed by its visibility and purpose, and has no material or light yet.
+  placed by its visibility and purpose, and shaded by its bound material: a MaterialX network,
+  or UsdPreviewSurface's with its textures, and its displacement. It has no light yet.
+- A MaterialX connection from a vector to a colour of as many floats, or from a colour to such a
+  vector, is converted, as USD connects them, where it was left out and reported.
+- A MaterialX document's `filename` input keeps its colour space, its own or its document's, so
+  a texture of `raw` data is read as data.
 - `moya --file shot.usda` renders a USD file through `hdMoya`. `--settings` and `--camera` name the
   render settings prim and the camera, and `--frame`, `--frame-count` and `--frame-inc` a range
   of frames, each written to a file with its frame number. The settings prim's data window crops

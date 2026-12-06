@@ -234,7 +234,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   the document's first when it gives none. The material's `surfaceshader` and `volumeshader`, and
   every node they read, through node graphs and their interface inputs, become the scene's
   nodes, each of the definition MaterialX's libraries resolve it to. A colour keeps its
-  document's space, and a relative filename is taken from the document's directory. An input
+  document's space, and a relative filename is taken from the document's directory. A filename
+  names its image's colour space, its own or else its document's. An input
   has the shape a request gives the same input. A type of up to four floats that is not an
   array, such as a `vector3`, is one element of that width, as `float[3]` gives. A `matrix44`
   is one matrix, as `matrix` gives. The `Bxdf`'s

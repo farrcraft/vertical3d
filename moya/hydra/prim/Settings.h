@@ -32,6 +32,11 @@ struct Settings {
     std::optional<PXR_NS::CameraUtilConformWindowPolicy> policy;
     /** The purposes of the prims it renders, by USD's names: `default` and `render` by default. **/
     std::vector<std::string> purposes { "default", "render" };
+    /**
+     * The purposes of the material bindings it renders, in the order they are looked for, by USD's
+     * names: `full` and then the binding for all purposes, the empty name, by default.
+     **/
+    std::vector<std::string> bindingPurposes { "full", "" };
     /** Its settings in moya's namespace, by their names without `moya:`, in the order given. **/
     std::vector<std::pair<std::string, PXR_NS::VtValue>> moya;
 

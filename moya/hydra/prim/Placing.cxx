@@ -9,6 +9,8 @@
 #include <pxr/base/vt/array.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/imaging/hd/instancedBySchema.h>
+#include <pxr/imaging/hd/materialBindingSchema.h>
+#include <pxr/imaging/hd/materialBindingsSchema.h>
 #include <pxr/imaging/hd/purposeSchema.h>
 #include <pxr/imaging/hd/visibilitySchema.h>
 #include <pxr/usd/sdf/path.h>
@@ -32,6 +34,15 @@ Placing Placing::read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vec
     if (!instancers.empty()) {
         placing.instancer = instancers.front();
         placing.prototype = roots.empty() ? PXR_NS::SdfPath() : roots.front();
+    }
+    const PXR_NS::HdMaterialBindingsSchema bindings = PXR_NS::HdMaterialBindingsSchema::GetFromParent(prim);
+    if (bindings) {
+        for (const PXR_NS::TfToken & purpose : bindings.GetContainer()->GetNames()) {
+            const PXR_NS::SdfPath bound = valueOf(bindings.GetMaterialBinding(purpose).GetPath(), PXR_NS::SdfPath());
+            if (!bound.IsEmpty()) {
+                placing.bindings.emplace(purpose.GetString(), bound);
+            }
+        }
     }
     if (instancers.size() > 1) {
         notes.push_back("is placed by " + std::to_string(instancers.size()) + " instancers, so only by " + placing.instancer.GetString());

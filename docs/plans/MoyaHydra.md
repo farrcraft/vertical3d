@@ -182,7 +182,7 @@ listed as a number with no record, as the ADR index requires.
 | [10](#step-10--meshes-subdivision-and-primvars) | Meshes, subdivision and primvars | `moya/hydra` | 0264 | done |
 | [11](#step-11--curves-points-and-implicit-surfaces) | Curves, points and implicit surfaces | `moya/hydra` | 0264 | done |
 | [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | done |
-| [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | open |
+| [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | done |
 | [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | open |
 | [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | open |
 | [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | open |
@@ -980,6 +980,44 @@ one instance's position sets that instance alone.
 **Tests:** described scenes for an OpenPBR material, a `UsdPreviewSurface` with textures, and a
 displacement terminal; renders of the materials scene from USD held to the RIB render's.
 
+**Done, on 2026-12-06.**
+
+* **A material prim is read in `prim/Material`**, and the walk keeps each material's object, its
+  nodes and its connections by their names. A node of the material's subtree is named by its
+  path. A node outside it, as a shared node graph's, is named by the material's path, a colon and
+  its own path, since the scene index gives each material its own copy. A connection is named by
+  the node it feeds and its input, as `/Looks/wood/Surface.base_color`.
+* **The network is MaterialX's render context, `mtlx`, or else the universal one.** No filter
+  of OpenUSD's runs for it, as step 3 decided.
+* **UsdPreviewSurface's nodes take MaterialX's definitions of them**, `ND_UsdUVTexture_23` and
+  the others, and their `result` and `surface` outputs are `out`. moya's compile already
+  translates the surface onto OpenPBR.
+* **USD connects a vector of three to a colour**, as a `UsdPrimvarReader_float3` to
+  `diffuseColor` or a texture's `rgb` to `normal`, which MaterialX refuses. The compile now
+  puts MaterialX's `convert` node between a colour and a vector of as many floats.
+* **A binding is OpenUSD's**, resolved by the scene index, an ancestor's included. The instance
+  names the material of the first of the settings prim's `materialBindingPurposes`, `full` then
+  every purpose by default. A geometry subset's binding is logged and left out, since an instance
+  names one material.
+* **A texture's file is the path USD resolves**, with slashes on every platform, as the RIB
+  client's MaterialX documents give a file beside them. The texture maker makes a tiled texture
+  of it as for RIB, with nothing new.
+* **A texture's colour space needed the scene.** A `string` value can name a colour space now,
+  as a colour can, and the compile gives it to the file input, which MaterialX's flattening
+  carries into the image. The scene index gives `sourceColorSpace` as the file's colour space,
+  which is `srgb_texture` for `sRGB` and `Raw` for `raw`.
+* **The displacement bound is `primvars:moya:displacementBound`**, a constant float on a
+  subdivision surface, since Hydra gives a mesh none, as hdPrman and Arnold read a bound of their
+  own namespace. A UsdPreviewSurface's displacement terminal is a node of
+  `ND_displacement_float` of its own, which takes the surface's `displacement`.
+* **A shader moya cannot compile** is reported by the compile, as a RIB scene's is. The delegate
+  gives it as it is.
+* **The materials scene's render moved to step 19.** The scene is lit by a distant light and a
+  dome, which step 14 reads, and step 19 holds every reference scene's render to the RIB one. The
+  command line case holds a USD material to a RIB file's `Pattern` and `Bxdf` by description
+  instead, as the earlier steps held their geometry. A delegate case renders a material that
+  emits, which needs no light.
+
 ### Step 14 — Lights and linking
 
 * **Each UsdLux light is moya's light of the same name**, with its parameters, shaping, IES
@@ -1054,7 +1092,8 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
 * **Each USD scene makes the scene its RIB file makes**, compared by description, with each
   difference written into the case with its reason.
 * **Each USD scene's render is held to the RIB scene's committed EXR** within the tolerance
-  `film/Compare.h` measures.
+  `film/Compare.h` measures. The materials scene is the first, which step 13 left here for its
+  lights.
 * **One picture on every run**, through the delegate as through RIB.
 
 **Tests:** the cases above, for every reference scene.

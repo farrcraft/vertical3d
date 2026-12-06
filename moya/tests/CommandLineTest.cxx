@@ -727,7 +727,7 @@ def Mesh "surface" {
         BOOST_TEST(!made.empty(), usd.printed);
         BOOST_TEST(made == parametersIn(ri.printed, object));
     }
-    // the RIB file's instances take its default material, and the stage's no material yet
+    // the RIB file's instances take its default material, and the stage's, bound to none, name none
     for (const char * const instance : { "instance \"/World/mesh\"", "instance \"/surface\"" }) {
         std::string made = parametersIn(usd.printed, instance);
         std::string ris = parametersIn(ri.printed, instance);
@@ -850,6 +850,76 @@ BOOST_AUTO_TEST_CASE(moya_command_line_a_point_instancer_and_its_rib_file_agree_
     BOOST_REQUIRE(sphere != std::string::npos);
     const std::string name = printed.substr(sphere + 1, printed.find('\n', sphere + 1) - sphere - 1);
     BOOST_TEST(parametersIn(printed, name) == parametersIn(ri.printed, "sphere \"/tree\""));
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// a USD material of an image feeding OpenPBR's base colour, and a RIB file's Pattern and Bxdf of
+// the same, make the same shaders, the material's surface and the connection between them
+BOOST_AUTO_TEST_CASE(moya_command_line_a_material_and_its_rib_file_agree_test) {
+    const std::string image = boost::filesystem::canonical("data/blocks.png").generic_string();
+    const boost::filesystem::path stage = stageOf("material_usd", R"(def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    rel material:binding = </Looks/painted>
+}
+def Scope "Looks" {
+    def Material "painted" {
+        token outputs:mtlx:surface.connect = </Looks/painted/Surface.outputs:out>
+        def Shader "Surface" {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color.connect = </Looks/painted/blocks.outputs:out>
+            float inputs:specular_roughness = 0.4
+            color3f inputs:coat_color = (0.5, 0.25, 1)
+            token outputs:out
+        }
+        def Shader "blocks" {
+            uniform token info:id = "ND_image_color3"
+            asset inputs:file = @)" + image + R"(@
+            color3f outputs:out
+        }
+    }
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_material_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "WorldBegin\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/wall\"]\n"
+                   "Pattern \"ND_image_color3\" \"/Looks/painted/blocks\" \"string file\" [\""
+                << image
+                << "\"]\n"
+                   "Bxdf \"ND_open_pbr_surface_surfaceshader\" \"/Looks/painted/Surface\" \"reference color base_color\" [\"/Looks/painted/blocks:out\"]\n"
+                   "    \"float specular_roughness\" [0.4] \"color coat_color\" [0.5 0.25 1]\n"
+                   "Polygon \"P\" [0 0 0 1 0 0 1 1 0 0 1 0]\n"
+                   "AttributeEnd\n"
+                   "WorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    for (const char * const object : { "shader \"/Looks/painted/Surface\"", "shader \"/Looks/painted/blocks\"" }) {
+        const std::string made = parametersIn(usd.printed, object);
+        BOOST_TEST(!made.empty(), usd.printed);
+        BOOST_TEST(made == parametersIn(ri.printed, object));
+    }
+    // the two clients name a material and a connection differently, so each is read by its contents
+    const std::string material = parametersIn(usd.printed, "material \"/Looks/painted\"");
+    BOOST_TEST(material.find("    surface handle = shader \"/Looks/painted/Surface\"\n") != std::string::npos, usd.printed);
+    const std::string fed = parametersIn(usd.printed, "connection \"/Looks/painted/Surface.base_color\"");
+    BOOST_TEST(fed.find("    from handle = shader \"/Looks/painted/blocks\"\n") != std::string::npos, usd.printed);
+    BOOST_TEST(ri.printed.find("    from handle = shader \"/Looks/painted/blocks\"") != std::string::npos, ri.printed);
+    BOOST_TEST(parametersIn(usd.printed, "instance \"/wall\"").find("    material handle = material \"/Looks/painted\"\n") != std::string::npos, usd.printed);
 
     boost::system::error_code ignored;
     for (const boost::filesystem::path & file : { stage, rib }) {

@@ -207,6 +207,29 @@ BOOST_AUTO_TEST_CASE(moya_material_compile_a_node_not_compiled_gives_its_default
     BOOST_TEST(mentioning(compiled.reports, "ND_hextiledimage_color3") == 1U);
 }
 
+// a vector feeds a colour of as many floats through a conversion, and a float feeds no colour
+BOOST_AUTO_TEST_CASE(moya_material_compile_a_vector_feeds_a_colour_of_its_floats_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle direction = node(scene, "direction", "ND_constant_vector3");
+    setInput(scene, direction, "value", scene::Value::vector(glm::vec3 { 0.25F, 0.5F, 0.75F }));
+    const scene::Handle weight = node(scene, "weight", "ND_constant_float");
+    setInput(scene, weight, "value", scene::Value::number(0.5F));
+    const scene::Handle surface = node(scene, "plastic", kOpenPbr);
+    connect(scene, direction, surface, "base_color");
+    connect(scene, weight, surface, "coat_color");
+    const scene::Handle held = materialOf(scene, "converted", surface);
+    apply(scene);
+
+    const material::Compiled compiled = compileOf(scene, held);
+    const glm::vec3 base = compiled.material.surface.baseColour;
+    BOOST_TEST(base.x == 0.25F, boost::test_tools::tolerance(1e-5F));
+    BOOST_TEST(base.y == 0.5F, boost::test_tools::tolerance(1e-5F));
+    BOOST_TEST(base.z == 0.75F, boost::test_tools::tolerance(1e-5F));
+    BOOST_TEST((compiled.material.surface.coatColour == OpenPbr().coatColour));
+    BOOST_TEST(compiled.reports.size() == 1U);
+    BOOST_TEST(mentioning(compiled.reports, "feeds a float to a color3") == 1U);
+}
+
 // a heighttonormal node that feeds another one's height gives its default and is reported once,
 // and the outer one shifts the point along each axis of its footprint and back
 BOOST_AUTO_TEST_CASE(moya_material_compile_a_height_within_a_height_is_reported_test) {
@@ -291,6 +314,36 @@ BOOST_AUTO_TEST_CASE(moya_material_compile_an_input_the_definition_does_not_take
     BOOST_TEST(compiled.material.surface.baseWeight == OpenPbr().baseWeight);
     BOOST_TEST(mentioning(compiled.reports, "no_such_input") == 1U);
     BOOST_TEST(mentioning(compiled.reports, "base_weight") == 1U);
+}
+
+// the colour space a file input's string names is the space of the image the flattened network
+// reads, through a node graph's interface
+BOOST_AUTO_TEST_CASE(moya_material_compile_a_files_colour_space_reaches_its_image_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle texture = node(scene, "wood", "ND_UsdUVTexture_23");
+    setInput(scene, texture, "file", scene::Value::string("wood.png", "Raw"));
+    const scene::Handle surface = node(scene, "plastic", kOpenPbr);
+    const scene::Handle fed = scene.create("connection", "base_color");
+    scene.set(fed, "from", scene::Value::handle(texture));
+    scene.set(fed, "output", scene::Value::string("rgb"));
+    scene.set(fed, "to", scene::Value::handle(surface));
+    scene.set(fed, "input", scene::Value::string("base_color"));
+    const scene::Handle held = materialOf(scene, "wooden", surface);
+    apply(scene);
+
+    const mx::DocumentPtr ours = mx::createDocument();
+    mx::readFromXmlString(ours, material::flattened(material::Library::installed().value(), scene, held));
+    std::size_t images = 0;
+    for (const mx::NodePtr & each : ours->getNodes()) {
+        if (each->getCategory() != "image") {
+            continue;
+        }
+        ++images;
+        const mx::InputPtr file = each->getInput("file");
+        BOOST_REQUIRE(file);
+        BOOST_TEST(file->getActiveColorSpace() == "Raw");
+    }
+    BOOST_TEST(images == 1U);
 }
 
 // gathering the scene compiles each MaterialX material an instance names, and reports what it

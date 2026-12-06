@@ -129,7 +129,7 @@ std::optional<scene::Value> DocumentReader::valueOf(const mx::InputPtr & input, 
     }
     if (type == "filename") {
         const boost::filesystem::path path(text);
-        return scene::Value::string(text.empty() || path.is_absolute() ? text : (directory_ / path).generic_string());
+        return scene::Value::string(text.empty() || path.is_absolute() ? text : (directory_ / path).generic_string(), input->getActiveColorSpace());
     }
     if (type == "boolean") {
         return scene::Value::integer(text == "true" ? 1 : 0);

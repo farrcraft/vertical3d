@@ -141,4 +141,15 @@ BOOST_AUTO_TEST_CASE(moya_scene_a_description_writes_six_digits_and_no_negative_
     BOOST_TEST(text.find("    normal normal = (0, 1.23457e+08, 1e-07)\n") != std::string::npos);
 }
 
+// a string that names the colour space of its image names it after the string, as a colour does
+BOOST_AUTO_TEST_CASE(moya_scene_a_description_names_a_strings_colour_space_test) {
+    scene::Scene scene(schema());
+    const scene::Handle look = scene.create("look", "wood");
+    scene.set(look, "label", scene::Value::string("wood.png", "Raw"));
+    scene.commit();
+    scene.apply();
+    const std::string text = describe(scene);
+    BOOST_TEST(text.find("    label string = \"wood.png\" in \"Raw\"\n") != std::string::npos, text);
+}
+
 };  // namespace

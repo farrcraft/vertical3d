@@ -247,8 +247,31 @@ mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::
 }
 
 /**
+ * The definition that converts one type into another when both are the same floats, a colour and
+ * a vector of as many, or nothing when the two cannot be converted so.
+ **/
+std::optional<std::string> conversionOf(const std::string & from, const std::string & to) {
+    static const std::set<std::pair<std::string, std::string>> kSameFloats { { "color3", "vector3" }, { "vector3", "color3" }, { "color4", "vector4" },
+        { "vector4", "color4" } };
+    if (!kSameFloats.contains({ from, to })) {
+        return std::nullopt;
+    }
+    return "ND_convert_" + from + "_" + to;
+}
+
+/** Feeds an input from a node's output, naming the output when the node has several. **/
+void feed(const mx::InputPtr & input, const mx::NodePtr & from, const std::string & output) {
+    input->removeAttribute(mx::ValueElement::VALUE_ATTRIBUTE);
+    input->setConnectedNode(from);
+    if (from->getNodeDef()->getActiveOutputs().size() > 1U) {
+        input->setOutputString(output);
+    }
+}
+
+/**
  * Connects an input of one node to an output of another, as a scene's connection says, when both
- * nodes were read.
+ * nodes were read. A colour feeds a vector of as many floats, and a vector a colour, through
+ * MaterialX's convert node, as USD connects them.
  **/
 void connect(Network & network, const scene::Scene & scene, const scene::Handle & connection, const std::map<std::uint32_t, mx::NodePtr> & nodes) {
     const mx::NodePtr & from = nodes.at(firstHandle(scene, connection, "from").index);
@@ -267,16 +290,23 @@ void connect(Network & network, const scene::Scene & scene, const scene::Handle 
         network.report("connection " + name + " names an input or an output its nodes do not have, so it is left out");
         return;
     }
+    mx::NodeDefPtr converter;
     if (declared->getType() != output->getType()) {
-        network.report("connection " + name + " feeds a " + output->getType() + " to a " + declared->getType() + ", so it is left out");
-        return;
+        const std::optional<std::string> conversion = conversionOf(output->getType(), declared->getType());
+        converter = conversion ? network.document->getDataLibrary()->getNodeDef(*conversion) : nullptr;
+        if (!converter) {
+            network.report("connection " + name + " feeds a " + output->getType() + " to a " + declared->getType() + ", so it is left out");
+            return;
+        }
     }
     const mx::InputPtr input = to->getInput(inputName) ? to->getInput(inputName) : to->addInputFromNodeDef(inputName);
-    input->removeAttribute(mx::ValueElement::VALUE_ATTRIBUTE);
-    input->setConnectedNode(from);
-    if (fromDef->getActiveOutputs().size() > 1U) {
-        input->setOutputString(outputName);
+    if (!converter) {
+        feed(input, from, outputName);
+        return;
     }
+    const mx::NodePtr converted = network.document->addNodeInstance(converter, network.document->createValidChildName(name));
+    feed(converted->addInputFromNodeDef("in"), from, outputName);
+    feed(input, converted, "out");
 }
 
 /**
