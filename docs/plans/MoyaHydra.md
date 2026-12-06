@@ -175,7 +175,7 @@ listed as a number with no record, as the ADR index requires.
 | [3](#step-3--the-record-how-the-delegate-reads-hydra) | The record: how the delegate reads Hydra | `docs/adr` | **0281** | done |
 | [4](#step-4--the-record-a-render-pass-and-a-session) | The record: a render pass and a session | `docs/adr` | **0282** | done |
 | [5](#step-5--the-record-a-usd-file-from-the-command-line) | The record: a USD file from the command line | `docs/adr` | **0283** | done |
-| [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | open |
+| [6](#step-6--the-port-builds-hydra-without-opengl) | The port builds Hydra without OpenGL | `ports/usd`, `vcpkg.json` | 0280 | done |
 | [7](#step-7--the-delegate-renders-an-empty-stage) | The delegate renders an empty stage | `moya/hydra` | 0280, 0281, 0282 | open |
 | [8](#step-8--a-usd-file-from-the-command-line) | A USD file from the command line | `moya/` | 0283 | open |
 | [9](#step-9--cameras-framing-and-render-settings) | Cameras, framing and render settings | `moya/hydra` | 0230 | open |
@@ -689,6 +689,21 @@ Redshift's command line:
 * **The interchange reader is unchanged**, and links what it links now.
 
 **Tests:** the configure finds the targets; the interchange suite passes against the new install.
+
+**Done, on 2026-12-05.**
+
+* **The port builds as step 1 measured.** The x64-Debug tree's configure installed
+  `usd[core,imaging]` at port version 3 in 42 minutes, the download of OpenUSD's source included.
+  It installs 63 libraries, `hd`, `hdsi`, `hgi`, `pxOsd` and `usdImaging` among them, and no
+  `hdSt`, `hdx`, `garch`, `glf` or `hgiGL`. Its plugins are `usdShaders`, `hioOpenEXR`,
+  `hioAvif` and `sdrGlslfx`.
+* **The configure checks the targets.** A build of moya finds the `pxr` package once, beside
+  moya's other packages, and fails with the reason when `hd`, `hdsi` or `usdImaging` is missing.
+* **The Flatpak's OpenUSD module builds imaging** with OpenGL and Vulkan off, so that its
+  configure of moya passes the same check. Step 20 still ships the delegate there. The Flatpak is
+  built only in CI, so this change is checked on the next pull request.
+* **The interchange suites pass** against the new install, and `v3dlib_interchange_usd` links
+  the same three targets.
 
 ### Step 7 — The delegate renders an empty stage
 

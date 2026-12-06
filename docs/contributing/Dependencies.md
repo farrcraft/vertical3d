@@ -29,12 +29,14 @@ window, the device or the audio needs goes in that feature.
 
 OpenUSD is in the manifest's `usd` feature, also a default one, for the same reason: only
 `v3dlib_interchange_usd` uses it, and it is the largest package in the tree. Its first install
-builds TBB and OpenUSD from source, which takes a long time.
+builds TBB and OpenUSD from source, which takes a long time. That feature builds OpenUSD without
+its imaging. The `moya` feature asks for `usd[imaging]`, so a build of moya installs OpenUSD
+with Hydra, and a cold install of the port takes about 33 minutes against 15.
 
 What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
-Imath, OpenColorIO, OpenSubdiv, MaterialX, OIDN and OpenVDB. No api library
-uses it, so a consumer of the api leaves it out, and `cmake/v3dDependencies.cmake` looks for it
-only when moya is built. A build of the api libraries with moya, as the Linux clang job is,
+Imath, OpenColorIO, OpenSubdiv, MaterialX, OIDN, OpenVDB, and OpenUSD with its imaging. No api
+library uses it, so a consumer of the api leaves it out, and `cmake/v3dDependencies.cmake` looks
+for it only when moya is built. A build of the api libraries with moya, as the Linux clang job is,
 names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 
 | Port | Notes |
@@ -65,7 +67,7 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | sqlite3 | `v3dlib_database` reaches it, as the `unofficial::sqlite3::sqlite3` target of the `unofficial-sqlite3` config package. It is linked PRIVATE because no public header includes it. Its JSON functions are built in |
 | tbb | oneTBB, in the `moya` feature. moya's CPU device schedules its work on it, through the `TBB::tbb` target, linked PRIVATE by `v3dlib_moya` because only the device's source includes it. OpenUSD needs it too, and the Flatpak builds it as a module for both |
 | thorvg | `v3dlib_font` reads the SVG glyphs of colour fonts through it. It comes from the tree's [overlay port](#the-thorvg-overlay-port), not vcpkg's own. The port installs pkg-config files and no CMake config, so `v3d_find_packages` finds its header and library by name and makes the `thorvg::thorvg` target, linked PRIVATE because no public header includes it. vcpkg builds it as a DLL |
-| usd | OpenUSD, without its imaging. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom` and `usdLux` targets, linked PRIVATE because no public header includes it |
+| usd | OpenUSD. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom` and `usdLux` targets, linked PRIVATE because no public header includes it. The `usd` feature builds it without its imaging. The `moya` feature builds it with Hydra and no OpenGL, Metal or Vulkan, and `cmake/v3dDependencies.cmake` fails the configure of a build of moya whose OpenUSD has no `hd`, `hdsi` or `usdImaging` |
 | vcpkg-tool-ispc | The ISPC compiler, a host tool OIDN's port compiles its CPU device with. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), and nothing ships it |
 | vulkan | |
 | vulkan-loader | Linux only. On Windows the loader comes with the GPU driver. **It must have its `wayland`, `xcb` and `xlib` features.** Without them the loader has no surface for a window, and no app can present |
@@ -117,19 +119,37 @@ replace. AddressSanitizer then reports a mismatch on every allocation, and a rep
 
 ### The OpenUSD overlay port
 
-OpenUSD's `schemaRegistry.h` holds maps whose values own a `unique_ptr` to
-`UsdPrimDefinition`, a type the header only declares, and looks them up in inline functions.
+The port in [ports/usd/](../../ports/usd/) is vcpkg's own, from the baseline commit, with two
+changes.
+
+**Hydra without OpenGL.** vcpkg's `imaging` feature builds OpenGL, and its `vulkan` feature builds
+Storm's Vulkan back end, which needs OpenGL too. Nothing in the tree draws through OpenUSD, and
+moya's render delegate needs only Hydra.
+
+- `imaging` asks for OpenSubdiv with no features, and not for `opengl`. The portfile sets
+  `PXR_ENABLE_GL_SUPPORT`, `PXR_ENABLE_METAL_SUPPORT` and `PXR_ENABLE_VULKAN_SUPPORT` off.
+  OpenUSD then builds no GPU support at all: it skips Storm, `hdx`, `usdImagingGL`,
+  `usdAppUtils` and usdrecord, and builds `hd`, `hdsi`, `usdImaging` and the rest of Hydra.
+  The Flatpak's OpenUSD module sets the same options.
+- The `vulkan` feature is deleted, with its hunks of `003-fix-dep.patch` and the portfile's removal
+  of `vk_mem_alloc`.
+- When the baseline moves OpenUSD to a new version and the new port is copied over `ports/usd/`,
+  make these changes to it again.
+
+**A header Clang cannot build.** OpenUSD's `schemaRegistry.h` holds maps whose values own a
+`unique_ptr` to `UsdPrimDefinition`, a type the header only declares, and looks them up in
+inline functions.
 libstdc++ 15 checks whether such a map's value can be default-constructed, which needs the
 complete type. Clang then fails on any file that includes the header, so the Linux build with
 Clang cannot build the editor's USD reader. MSVC and GCC accept it.
 
-- The port in [ports/usd/](../../ports/usd/) is vcpkg's own, from the baseline commit, with one
-  patch added. [fix-schema-registry-incomplete-type.patch](../../ports/usd/fix-schema-registry-incomplete-type.patch)
+- One patch is added to vcpkg's.
+  [fix-schema-registry-incomplete-type.patch](../../ports/usd/fix-schema-registry-incomplete-type.patch)
   moves the three lookups out of the class body into `schemaRegistry.cpp`, as OpenUSD's open
   pull request #4212 does for its development branch.
-- When the baseline moves OpenUSD to a new version, copy the new port over `ports/usd/`, add the
-  patch to its `PATCHES` again, and remake it if the header has changed. Drop the port once
-  OpenUSD's release holds the fix.
+- When the baseline moves OpenUSD to a new version, add the patch to the new port's `PATCHES`
+  again, and remake it if the header has changed. Drop the patch once OpenUSD's release holds the
+  fix.
 
 ### The OpenVDB overlay port
 
