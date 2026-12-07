@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/dataSource.h>
@@ -39,6 +40,15 @@ namespace v3d::moya::hydra::prim {
  * sampled at the times the scene index gives over the interval. The rest of the prim is read at
  * the frame. Points or widths whose number changes over the interval are
  * noted, and hold the frame's alone.
+ *
+ * **A constant primvar in moya's namespace sets moya's parameter of its name**, which UsdGeom has
+ * no term for: `primvars:moya:priority` sets the instance's `priority`, and
+ * `primvars:moya:profile` a curve's `profile`. It sets the parameter of the instance that places
+ * the prim when an instance has one, and otherwise the parameter of each part whose kind has one,
+ * in place of what the prim's schema gave. One is noted and left out when it names no such
+ * parameter, one the walk sets on the instance, or one that moves over the shutter, which the
+ * prim's schema gives. One that is not constant, or a value the parameter does not take, is
+ * noted and left out too.
  **/
 struct Shape {
     /** One object of geometry. **/
@@ -68,8 +78,11 @@ struct Shape {
     /** Whether a prim of a type is geometry the walk reads. **/
     static bool reads(const PXR_NS::TfToken & type);
 
-    /** The shape a prim of a type it reads gives, sampled over an interval. **/
-    static Shape read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval);
+    /**
+     * The shape a prim of a type it reads gives, sampled over an interval, its primvars in moya's
+     * namespace set as the scene's declarations of the kinds say.
+     **/
+    static Shape read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval, const scene::Schema & declarations);
 };
 
 };  // namespace v3d::moya::hydra::prim

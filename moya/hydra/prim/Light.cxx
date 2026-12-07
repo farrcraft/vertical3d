@@ -50,9 +50,6 @@ namespace v3d::moya::hydra::prim {
 
 namespace {
 
-/** The namespace of the inputs that set moya's own parameters, with its colon. **/
-constexpr std::string_view kNamespace = "moya:";
-
 /** The expression UsdLux gives a collection that holds everything. **/
 constexpr const char * kEverything = "~//*.*";
 

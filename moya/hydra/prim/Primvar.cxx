@@ -39,6 +39,8 @@
 #include <utility>
 #include <vector>
 
+#include "Value.h"
+
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
@@ -255,6 +257,10 @@ std::vector<Primvar> Primvar::readAll(const PXR_NS::HdContainerDataSourceHandle 
         return primvars;
     }
     for (const PXR_NS::TfToken & name : schema.GetPrimvarNames()) {
+        // a primvar in moya's namespace sets one of moya's parameters, and is no primvar
+        if (name.GetString().starts_with(kNamespace)) {
+            continue;
+        }
         std::expected<Primvar, v3d::type::Failure> read = Primvar::read(nameOf(name.GetString()), schema.GetPrimvar(name), time);
         if (!read) {
             notes.push_back("has the primvar " + name.GetString() + ", which " + read.error().describe() + ", so it is left out");

@@ -168,6 +168,17 @@ reads it.
   4 by 4 matrix a matrix. A primvar of another type, one interpolated by instance, one with an
   element size above one, and one with a name the kind holds as a parameter, is logged once and
   left out.
+- **A constant primvar in moya's namespace sets moya's parameter of its name**, one UsdGeom has
+  no term for, as a light's inputs in that namespace do. `int primvars:moya:priority = 1` sets
+  the instance's `priority`, which decides which of two nested media a ray is in, and
+  `string primvars:moya:profile = "flat"` makes curves ribbons that face the ray. It sets the
+  parameter of the instance that places the prim, when an instance has one. Otherwise it sets the
+  parameter of each object the prim makes whose kind has one, in place of what the prim's schema
+  gave. It is no primvar of the geometry, and its value is read at the frame. A primvar is logged
+  and left out when it names no such parameter, or one the walk sets on the instance: `prototype`,
+  `group`, `transform`, `material` and `doubleSided`. A parameter that moves over the shutter,
+  such as `radius`, is the prim's schema's to give, and is left out too. A primvar that is not
+  constant, or a value the parameter does not take, is logged and left out as well.
 - **An instance names the material bound to its prim**, as [the section on
   materials](#materials) says. Geometry bound to none shades as a surface of no material does, as
   [Materials.md](Materials.md) says of `bsdf::atSurface()`. That is one diffuse closure of its
@@ -191,11 +202,9 @@ reads it.
 - **The holes of a mesh of flat faces are left out**, with their elements of each uniform and
   face-varying primvar.
 - **A subdivision surface takes no `normals`**, since its limit surface gives its own.
-- **A subdivision surface's `displacementBound` is its constant float primvar
-  `moya:displacementBound`**, authored as `primvars:moya:displacementBound`, which is not one of
-  its primvars. Hydra gives a mesh no bound of its own, and moya's namespace holds what only moya
-  reads, as its settings do. A mesh of flat faces is not displaced, so its bound is logged and left
-  out, as is a bound that is not one constant float.
+- **A subdivision surface's `displacementBound` is `float primvars:moya:displacementBound`**, as
+  a primvar in moya's namespace sets any parameter. Hydra gives a mesh no bound of its own. A mesh
+  of flat faces has no bound and is not displaced, so its bound is logged and left out.
 - **A cube is a bilinear `subdivision` and a capsule a catmull-clark one**, since those are the
   schemes the implicit surface scene index gives the meshes it makes. A plane is a mesh the same
   way.
@@ -608,7 +617,9 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   network whose textures are files beside the stage's layer, with its displacement, and a material
   edited, a node made again, and the material removed. They describe each UsdLux light with its
   parameters and a `DomeLight_1` turned onto its pole, and light inputs in moya's namespace that
-  set a parameter and ones that set none. They describe lights linked to meshes and an instancer,
+  set a parameter and ones that set none. They describe primvars in moya's namespace that set an
+  instance's parameter and a curve's, ones that set none, and one edited and taken away. They
+  describe lights linked to meshes and an instancer,
   a light hidden and shown, and a mesh light that loses its schema. They describe a volume of two
   fields, with a field edited, a binding taken away and a field removed. A binding to a prim that is
   no field follows. They also describe a volume bound to a material with a `volume` terminal. They
@@ -664,7 +675,7 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   the same samples. It draws them only while the stage makes its objects in the RIB file's order.
   Whether a ray keeps a hit on a translucent surface is hashed from the index of the instance it
   met. Hydra makes prims in the order of their paths, so a stage names a translucent prim's path
-  to sort where RIB makes the object. The materials, paths, raytrace and reference scenes
+  to sort where RIB makes the object. The materials, paths, raytrace, reference and volume scenes
   are written so far, with the specification's cube and the textured quad.
 - **A stage says what a RIB file says in USD's terms.** An RI surface is a shader whose `info:id`
   is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. RI's default surface,
@@ -686,7 +697,12 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   `moya:shaderSearchPath`. A shader that names the definition of an RI surface from a document
   on that path, as `ND_ri_checked_surfaceshader`, reads the document as RIB's `Surface` does. A
   texture an RI surface names is an `asset` input, which USD resolves against its layer, where
-  RIB searches `Option "searchpath" "texture"` for it.
+  RIB searches `Option "searchpath" "texture"` for it. A `Bxdf` that names a VDF is a material's
+  `volume` terminal of an `ND_volume` node that its VDF feeds, as the RIB client makes it. A
+  material of a MaterialX document is its network written out as shader prims, since the port
+  builds no `usdMtlx` file format to reference the document by. RIB's
+  `Attribute "shade" "intersectpriority"` is `primvars:moya:priority`, and RIB's curves, which
+  are ribbons that face the ray, say `primvars:moya:profile` of `flat`.
 - **What the two descriptions say alike is not a difference.** A field of view is a screen at
   90 degrees, and an RI surface its definition. An RI surface's `Cs` and `Os` of 1, which RIB's
   graphics state always gives, are left out of both, since an unset input renders as 1. A

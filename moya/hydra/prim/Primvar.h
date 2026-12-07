@@ -63,7 +63,8 @@ struct Primvar {
     /**
      * Every primvar of a prim that moya can hold, by the names nameOf() gives them, each value at
      * a time from the frame. A primvar moya cannot hold is left out, and noted as a phrase about
-     * the prim.
+     * the prim. A primvar in moya's namespace sets a parameter, as Shape reads it, and is left out
+     * unnoted.
      **/
     static std::vector<Primvar> readAll(const PXR_NS::HdContainerDataSourceHandle & prim, float time, std::vector<std::string> & notes);
 

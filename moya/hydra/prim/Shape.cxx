@@ -5,18 +5,25 @@
 
 #include "Shape.h"
 
+#include <api/type/Failure.h>
+#include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Samples.h>
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/dataSource.h>
+#include <pxr/imaging/hd/primvarSchema.h>
 #include <pxr/imaging/hd/primvarsSchema.h>
 #include <pxr/imaging/hd/tokens.h>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,6 +34,8 @@
 #include "Motion.h"
 #include "Points.h"
 #include "Quadric.h"
+#include "Settings.h"
+#include "Value.h"
 #include "Volume.h"
 
 namespace v3d::moya::hydra::prim {
@@ -52,11 +61,7 @@ Shape shapeAt(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceH
     }
     Mesh mesh = Mesh::read(prim, time);
     Shape shape { .placing = mesh.placing, .notes = std::move(mesh.notes) };
-    scene::build::Parameters parameters = mesh.shape.parameters();
-    if (mesh.displacementBound) {
-        parameters.emplace_back("displacementBound", scene::Value::number(*mesh.displacementBound));
-    }
-    shape.parts.push_back(Shape::Part { .suffix = {}, .kind = mesh.shape.kind(), .parameters = std::move(parameters), .motion = {}, .primvars = std::move(mesh.primvars) });
+    shape.parts.push_back(Shape::Part { .suffix = {}, .kind = mesh.shape.kind(), .parameters = mesh.shape.parameters(), .motion = {}, .primvars = std::move(mesh.primvars) });
     return shape;
 }
 
@@ -108,6 +113,98 @@ void move(const std::vector<float> & times, const std::vector<Shape> & posed, Sh
     }
 }
 
+/** The parameters a kind declares, or none when the scene has no such kind. **/
+const std::vector<scene::Declaration> & parametersOf(const scene::Schema & declarations, const std::string & kind) {
+    static const std::vector<scene::Declaration> kNone;
+    const std::optional<std::uint32_t> at = declarations.find(kind);
+    return at ? declarations.kind(*at).parameters : kNone;
+}
+
+/** The declaration of a parameter of a name, or nothing when there is none. **/
+const scene::Declaration * declarationIn(const std::vector<scene::Declaration> & parameters, const std::string & name) {
+    const auto found = std::ranges::find(parameters, name, &scene::Declaration::name);
+    return found != parameters.end() ? &*found : nullptr;
+}
+
+/** A primvar's value as a declaration's parameter, or why the parameter does not take it. **/
+std::expected<scene::Value, v3d::type::Failure> takenBy(const scene::Declaration & declaration, const PXR_NS::VtValue & value) {
+    if (declaration.motion) {
+        return v3d::type::fail("names a parameter that moves over the shutter, which the prim's schema gives");
+    }
+    std::expected<scene::Value, v3d::type::Failure> parameter = parameterOf(declaration, value);
+    if (parameter && !declaration.choices.empty() && !std::ranges::contains(declaration.choices, parameter->stringArray().front())) {
+        return v3d::type::fail("is none of the values " + declaration.name + " takes");
+    }
+    return parameter;
+}
+
+/** Sets a parameter in place of the one of its name, or adds it when there is none. **/
+void setIn(scene::build::Parameters & parameters, const std::string & name, const scene::Value & value) {
+    const auto found = std::ranges::find(parameters, name, &std::pair<std::string, scene::Value>::first);
+    if (found != parameters.end()) {
+        found->second = value;
+    } else {
+        parameters.emplace_back(name, value);
+    }
+}
+
+/**
+ * Sets the parameter a constant primvar in moya's namespace names, by the name without the
+ * namespace: the instance's when an instance has the parameter, and otherwise each part's whose
+ * kind has it. Notes, after what it is about, why it sets nothing.
+ **/
+void setOwn(const std::string & name, const PXR_NS::VtValue & value, const std::string & about, const scene::Schema & declarations, Shape & shape) {
+    static const std::set<std::string> kWalkSets { "prototype", "group", "transform", "material", "doubleSided" };
+    if (kWalkSets.contains(name)) {
+        shape.notes.push_back(about + "names a parameter the walk sets on the instance, so it is left out");
+        return;
+    }
+    if (const scene::Declaration * placed = declarationIn(parametersOf(declarations, "instance"), name)) {
+        if (const std::expected<scene::Value, v3d::type::Failure> taken = takenBy(*placed, value)) {
+            shape.placing.own.emplace_back(name, *taken);
+        } else {
+            shape.notes.push_back(about + taken.error().describe() + ", so it is left out");
+        }
+        return;
+    }
+    bool named = false;
+    for (Shape::Part & part : shape.parts) {
+        const scene::Declaration * declared = declarationIn(parametersOf(declarations, part.kind), name);
+        if (declared == nullptr) {
+            continue;
+        }
+        if (const std::expected<scene::Value, v3d::type::Failure> taken = takenBy(*declared, value)) {
+            setIn(part.parameters, name, *taken);
+        } else {
+            shape.notes.push_back(about + taken.error().describe() + ", so it is left out of the " + part.kind);
+        }
+        named = true;
+    }
+    if (!named) {
+        shape.notes.push_back(about + "names no parameter of its instance or of its geometry, so it is left out");
+    }
+}
+
+/** Sets the parameters a prim's constant primvars in moya's namespace name, as setOwn() does. **/
+void readOwn(const PXR_NS::HdContainerDataSourceHandle & prim, const scene::Schema & declarations, Shape & shape) {
+    const PXR_NS::HdPrimvarsSchema primvars = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
+    for (const PXR_NS::TfToken & token : primvars ? primvars.GetPrimvarNames() : PXR_NS::TfTokenVector {}) {
+        const std::string & primvar = token.GetString();
+        if (!primvar.starts_with(kNamespace)) {
+            continue;
+        }
+        const std::string about = "has the primvar " + primvar + ", which ";
+        const PXR_NS::HdPrimvarSchema schema = primvars.GetPrimvar(token);
+        const PXR_NS::TfToken interpolation = valueOf(schema.GetInterpolation(), PXR_NS::HdPrimvarSchemaTokens->constant);
+        const PXR_NS::HdSampledDataSourceHandle source = schema.GetFlattenedPrimvarValue();
+        if (interpolation != PXR_NS::HdPrimvarSchemaTokens->constant || !source) {
+            shape.notes.push_back(about + "is not constant, so it is left out");
+            continue;
+        }
+        setOwn(primvar.substr(kNamespace.size()), source->GetValue(0.0F), about, declarations, shape);
+    }
+}
+
 };  // namespace
 
 bool Shape::reads(const PXR_NS::TfToken & type) {
@@ -116,9 +213,10 @@ bool Shape::reads(const PXR_NS::TfToken & type) {
         type == PXR_NS::HdPrimTypeTokens->volume;
 }
 
-Shape Shape::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval) {
+Shape Shape::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval, const scene::Schema & declarations) {
     Shape shape = shapeAt(type, prim, 0.0F);
     shape.placing.transform = transformsOf(prim, interval);
+    readOwn(prim, declarations, shape);
     const PXR_NS::HdPrimvarsSchema primvars = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
     const std::vector<float> times = timesOf(
         { primvars.GetPrimvar(PXR_NS::HdTokens->points).GetFlattenedPrimvarValue(), primvars.GetPrimvar(PXR_NS::HdTokens->widths).GetFlattenedPrimvarValue() },

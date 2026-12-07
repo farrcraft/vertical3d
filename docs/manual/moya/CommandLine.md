@@ -205,6 +205,13 @@ materials and its lights.
 - **A light's inputs in the `moya:` namespace set moya's light parameters** that UsdLux has no
   term for, such as `int inputs:moya:camera = 0`, which hides a dome from the camera, as RI's
   ambient light is hidden. One that names no such parameter changes nothing, and the log says so.
+- **A geometry prim's constant primvars in the `moya:` namespace set moya's parameters** that
+  UsdGeom has no term for. `int primvars:moya:priority = 1` gives a liquid priority over the
+  glass that holds it, and `string primvars:moya:profile = "flat"` makes curves ribbons that face
+  the camera, as RIB's are, where USD's curves without normals are tubes. A primvar sets its
+  instance's parameter when an instance has one, such as `camera`, `shadow` or `indirect`, and
+  otherwise its geometry's. One that names no such parameter, or one the prim's transform,
+  material or shape gives, changes nothing, and the log says so.
 - **A volume reads its OpenVDB fields**, each `field:` relationship naming an `OpenVDBAsset` by
   the name its material reads it by, such as `field:density`. The asset's `filePath` is found as
   USD resolves it, and its `fieldName` is the grid's name in that file. The volume's medium is

@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/scene/Samples.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/pxr.h>
@@ -44,6 +45,8 @@ struct Placing {
     std::map<std::string, PXR_NS::SdfPath> bindings;
     /** The light link categories it is in, as OpenUSD's light linking scene index gives them. **/
     std::vector<PXR_NS::TfToken> categories;
+    /** The parameters its primvars in moya's namespace set on its instance, as Shape reads. **/
+    scene::build::Parameters own;
 
     bool operator==(const Placing & other) const = default;
 

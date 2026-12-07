@@ -42,15 +42,13 @@
 #include <vector>
 
 #include "Primvar.h"
+#include "Value.h"
 
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::hydra::prim {
 
 namespace {
-
-/** The namespace of moya's own settings, with its colon. **/
-constexpr std::string_view kNamespace = "moya:";
 
 /** The setting that names a var's channel, as RenderMan's and Karma's drivers read it. **/
 constexpr std::string_view kAovName = "driver:parameters:aov:name";

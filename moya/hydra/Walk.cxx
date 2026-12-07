@@ -326,7 +326,7 @@ Walk::Shaped Walk::make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & ty
 
 void Walk::readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     const PXR_NS::HdContainerDataSourceHandle prim = index->GetPrim(path).dataSource;
-    const prim::Shape shape = prim::Shape::read(type, prim, interval_);
+    const prim::Shape shape = prim::Shape::read(type, prim, interval_, scene_.schema());
     const std::string about = "hdMoya: the " + type.GetString() + " " + path.GetString() + " ";
     for (const std::string & note : shape.notes) {
         setter_.warn(about + note);
@@ -671,6 +671,7 @@ bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const prim::Sett
     if (group->valid()) {
         parameters.emplace_back("group", scene::Value::handle(*group));
     }
+    parameters.insert(parameters.end(), placing.own.begin(), placing.own.end());
     prim::Sampled sampled = prim::sampledOf(parameters);
     sampled.emplace_back("transform", placing.transform);
     return setter_.reassign(shaped.instance, "instance", shaped.placed, sampled) || edited;

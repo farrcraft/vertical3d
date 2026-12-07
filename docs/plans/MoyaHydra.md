@@ -1257,6 +1257,19 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   Whether a ray keeps a hit on a translucent surface is hashed from the instance's index, and
   Hydra makes prims in the order of their paths, which put the quad before the plane. Naming the
   quad `/veil`, which sorts after `/plane`, makes the two renders agree.
+* **The volume scenes are done**: `volumes-chromatic`, `-fire`, `-fog`, `-glass`, `-hair`,
+  `-marble`, `-skin` and `-smoke`, in
+  `moya_stages_the_volume_scenes_agree_with_their_rib_files_test`. A `Bxdf` that names a VDF is
+  a material's `volume` terminal of an `ND_volume` node, as the RIB client makes it. The fire's
+  MaterialX document is written out as shader prims, since the port builds no `usdMtlx` file
+  format. Two scenes needed the delegate to say more, and the owner chose a general rule over a
+  primvar for each. USD has no term for the glass scene's `intersectpriority`, nor for RIB's
+  curves, which are ribbons facing the ray where USD's without normals are tubes. A constant
+  primvar in moya's namespace now sets moya's parameter of its name, the instance's when it has
+  one and otherwise the geometry's, as hdPrman reads `primvars:ri:attributes:` and Arnold's
+  delegate `primvars:arnold:`. The stages say `primvars:moya:priority` and
+  `primvars:moya:profile`, and `moya:displacementBound` is read by the same rule. The delegate
+  suite holds the rule in `hydra_a_primvar_in_moyas_namespace_sets_its_parameter_test`.
 * **A stage's render is held to its RIB file's render on the CPU, not to the committed EXR.**
   moya.exe's EXR holds no errors, so against the committed render the bound took the committed
   errors alone, and `paths-ies` lay 10 errors away at one pixel. moya.exe's render of the RIB
@@ -1276,13 +1289,12 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   light but the ambient light, a dome that casts no shadow and that the camera does not see
   through `inputs:moya:camera`.
 * **What differed so far**: UsdLux gives a distant light an `angle` of 0.53, which the stages set
-  to 0, and OpenUSD's scene index gives `doubleSided` to a mesh alone. A texture's file and the
-  options' search path differ by how each finds the file. RIB's graphics state gives every RI
-  surface a `Cs` and an `Os`, which the cases leave out of both where they are 1. RI's
+  to 0, and OpenUSD's scene index gives `doubleSided` to a mesh alone. A texture's or a field's
+  file and the options' search path differ by how each finds the file. RIB's graphics state gives
+  every RI surface a `Cs` and an `Os`, which the cases leave out of both where they are 1. RI's
   `defaultsurface` has no MaterialX definition, and a stage names `matte`'s. UsdLux gives a
   distant light an `intensity` of 50000, which a stage sets to RI's.
-* **Left**: the volume scenes, then the motion scene, `reference-motion`, then the compositing
-  scenes in every channel.
+* **Left**: the motion scene, `reference-motion`, then the compositing scenes in every channel.
 
 ### Step 20 — CI, the Flatpak and the install
 

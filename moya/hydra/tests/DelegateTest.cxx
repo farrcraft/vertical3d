@@ -1546,6 +1546,72 @@ def Mesh "glow" (
     holds(described, "meshLight \"/glow\"", "camera integer = 1");
 }
 
+// a constant primvar in moya's namespace sets moya's parameter of its name: the instance's when it
+// has one, and otherwise the geometry's, in place of what the prim's schema gave. One that names a
+// parameter the walk sets, one that moves, one of no parameter, one that is not constant, and a
+// value the parameter does not take set nothing. An edit sets the parameter again, and a primvar
+// taken away gives it back to the schema or the fallback
+BOOST_AUTO_TEST_CASE(hydra_a_primvar_in_moyas_namespace_sets_its_parameter_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(R"(def BasisCurves "lock" {
+    uniform token type = "linear"
+    int[] curveVertexCounts = [2]
+    point3f[] points = [(0, 0, 0), (1, 0, 0)]
+    string primvars:moya:profile = "flat"
+    int primvars:moya:priority = 2
+    bool primvars:moya:camera = 0
+}
+def BasisCurves "wrong" {
+    uniform token type = "linear"
+    int[] curveVertexCounts = [2]
+    point3f[] points = [(0, 0, 0), (1, 0, 0)]
+    string primvars:moya:profile = "square"
+    int[] primvars:moya:priority = [1, 2] (
+        interpolation = "vertex"
+    )
+}
+def Sphere "ball" {
+    double radius = 2
+    float primvars:moya:radius = 5
+    int primvars:moya:doubleSided = 1
+    float primvars:moya:nothing = 1
+    string primvars:moya:shadow = "off"
+}
+def Mesh "flat" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0)]
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+    float primvars:moya:displacementBound = 1
+}
+)");
+    Host host(stage, 4, 2);
+    std::string described = host.describe();
+    holds(described, "curves \"/lock\"", "profile string = \"flat\"");
+    holds(described, "instance \"/lock\"", "priority integer = 2");
+    holds(described, "instance \"/lock\"", "camera integer = 0");
+    holds(described, "curves \"/wrong\"", "profile string = \"round\"");
+    holds(described, "instance \"/wrong\"", "priority integer = 0");
+    holds(described, "sphere \"/ball\"", "radius float = 2");
+    holds(described, "instance \"/ball\"", "doubleSided integer = 0");
+    holds(described, "instance \"/ball\"", "shadow integer = 1");
+    BOOST_TEST(objectIn(described, "mesh \"/flat\"").find("displacementBound") == std::string::npos, described);
+    // none is a primvar of the geometry
+    for (const char * const object : { "curves \"/lock\"", "curves \"/wrong\"", "sphere \"/ball\"", "mesh \"/flat\"" }) {
+        BOOST_TEST(objectIn(described, object).find("moya:") == std::string::npos, described);
+    }
+
+    PXR_NS::UsdPrim lock = stage->GetPrimAtPath(PXR_NS::SdfPath("/lock"));
+    lock.GetAttribute(PXR_NS::TfToken("primvars:moya:priority")).Set(3);
+    described = host.describe();
+    holds(described, "instance \"/lock\"", "priority integer = 3");
+    lock.RemoveProperty(PXR_NS::TfToken("primvars:moya:priority"));
+    lock.RemoveProperty(PXR_NS::TfToken("primvars:moya:profile"));
+    described = host.describe();
+    holds(described, "instance \"/lock\"", "priority integer = 0");
+    holds(described, "instance \"/lock\"", "camera integer = 0");
+    holds(described, "curves \"/lock\"", "profile string = \"round\"");
+}
+
 // a light's links name the instances in their collections, an instancer's every instance among
 // them, and an edit to a collection or to a light's visibility edits the light
 BOOST_AUTO_TEST_CASE(hydra_a_light_links_the_instances_its_collections_hold_test) {

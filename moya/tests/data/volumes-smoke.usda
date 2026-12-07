@@ -1,0 +1,130 @@
+#usda 1.0
+(
+    doc = "A puff of smoke Blender simulated, read from blender_smoke.vdb, on a grey floor under a distant light and a dim dome"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (96, 64)
+        int moya:samples = 36
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 54.59553
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    float xformOp:rotateX = 15
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+}
+
+# RenderMan's dome has its pole on +z, where UsdLux's has it on +y
+def DomeLight "sky"
+{
+    float inputs:intensity = 0.2
+    matrix4d xformOp:transform = ( (0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# RI's distant light shines toward (0.6, -1, 0.5)
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 2.5
+    matrix4d xformOp:transform = ( (-0.640184400, 0, 0.768221280, 0), (0.605442771, 0.615533665, 0.504535643, 0), (-0.472866054, 0.788110090, -0.394055045, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# the smoke absorbs and scatters by its grid's density
+def Scope "Looks"
+{
+    def Material "floor"
+    {
+        token outputs:mtlx:surface.connect = </Looks/floor/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.5, 0.5, 0.5)
+            float inputs:specular_roughness = 0.6
+            token outputs:out
+        }
+    }
+    def Material "smoke"
+    {
+        token outputs:mtlx:volume.connect = </Looks/smoke/volume.outputs:out>
+        def Shader "density"
+        {
+            uniform token info:id = "ND_geompropvalue_float"
+            string inputs:geomprop = "density"
+            float outputs:out
+        }
+        def Shader "dark"
+        {
+            uniform token info:id = "ND_multiply_vector3FA"
+            vector3f inputs:in1 = (0.8, 0.8, 0.8)
+            float inputs:in2.connect = </Looks/smoke/density.outputs:out>
+            vector3f outputs:out
+        }
+        def Shader "grey"
+        {
+            uniform token info:id = "ND_multiply_vector3FA"
+            vector3f inputs:in1 = (8, 8, 8)
+            float inputs:in2.connect = </Looks/smoke/density.outputs:out>
+            vector3f outputs:out
+        }
+        def Shader "medium"
+        {
+            uniform token info:id = "ND_anisotropic_vdf"
+            vector3f inputs:absorption.connect = </Looks/smoke/dark.outputs:out>
+            vector3f inputs:scattering.connect = </Looks/smoke/grey.outputs:out>
+            token outputs:out
+        }
+        def Shader "volume"
+        {
+            uniform token info:id = "ND_volume"
+            token inputs:vdf.connect = </Looks/smoke/medium.outputs:out>
+            token outputs:out
+        }
+    }
+}
+
+def Mesh "floor" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/floor>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-4, -1, -3), (4, -1, -3), (4, -1, 3), (-4, -1, 3)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+# Blender's grid is z up and its puff stands over (0.97, 0.97), so it is turned y up and centred
+def Volume "smoke" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/smoke>
+    rel field:density = </smoke/density>
+    double3 xformOp:translate = (0, -1, 0)
+    float3 xformOp:scale = (1.8, 1.8, 1.8)
+    float xformOp:rotateX = -90
+    double3 xformOp:translate:centred = (-0.97, -0.97, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale", "xformOp:rotateX", "xformOp:translate:centred"]
+
+    def OpenVDBAsset "density"
+    {
+        asset filePath = @blender_smoke.vdb@
+        token fieldName = "density"
+    }
+}

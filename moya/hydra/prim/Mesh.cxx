@@ -181,16 +181,6 @@ void readPrimvars(const PXR_NS::HdContainerDataSourceHandle & prim, float time, 
     if (mesh.shape.subdivision) {
         Primvar::take(mesh.primvars, "N");
     }
-    if (const std::optional<Primvar> bound = Primvar::take(mesh.primvars, "moya:displacementBound")) {
-        const bool number = bound->type == scene::Type::Float && bound->width == 1 && bound->interpolation == scene::Interpolation::Constant && bound->floats.size() == 1;
-        if (!number) {
-            mesh.notes.push_back("has a moya:displacementBound that is not one constant float, so it is left out");
-        } else if (!mesh.shape.subdivision) {
-            mesh.notes.push_back("has a moya:displacementBound and is not subdivided, so it is not displaced and the bound is left out");
-        } else {
-            mesh.displacementBound = bound->floats.front();
-        }
-    }
     if (const std::optional<Primvar> points = Primvar::take(mesh.primvars, "P")) {
         if (const std::optional<scene::Value> made = points->points()) {
             mesh.shape.points = *made;

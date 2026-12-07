@@ -522,9 +522,75 @@ const std::vector<Stage> & referenceStages() {
     return stages;
 }
 
+/** The volume scenes. **/
+const std::vector<Stage> & volumesStages() {
+    static const std::vector<Stage> stages {
+        Stage { .name = "volumes-chromatic",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sun", "light 1" }, { "/floor", "Polygon 1" }, { "/even", "Sphere 1" },
+                { "/forward", "Sphere 2" }, { "/Looks/floor", "material" }, { "/Looks/even", "material 2" }, { "/Looks/forward", "material 3" },
+                { "/Looks/floor/surface", "floor" }, { "/Looks/even/medium", "even" }, { "/Looks/even/volume", "even volume" },
+                { "/Looks/forward/medium", "forward" }, { "/Looks/forward/volume", "forward volume" }, { "/Looks/even/volume.vdf", "even to vdf" },
+                { "/Looks/forward/volume.vdf", "forward to vdf" } } },
+        Stage { .name = "volumes-fire",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/floor", "Polygon 1" }, { "/fire", "Volume 1" }, { "/fire/density", "density" },
+                { "/fire/flame", "flame" }, { "/Looks/floor", "material" }, { "/Looks/burning", "material 2" }, { "/Looks/floor/surface", "floor" },
+                { "/Looks/burning/density", "density" }, { "/Looks/burning/flame", "flame" }, { "/Looks/burning/soot", "soot" },
+                { "/Looks/burning/haze", "haze" }, { "/Looks/burning/heated", "heated" }, { "/Looks/burning/kelvin", "kelvin" },
+                { "/Looks/burning/hot", "hot" }, { "/Looks/burning/bright", "bright" }, { "/Looks/burning/glowing", "glowing" },
+                { "/Looks/burning/smoky", "smoky" }, { "/Looks/burning/glow", "glow" }, { "/Looks/burning/fire", "fire" },
+                { "/Looks/burning/soot.in2", "density to in2 of soot" }, { "/Looks/burning/haze.in2", "density to in2 of haze" },
+                { "/Looks/burning/heated.in1", "flame to in1 of heated" }, { "/Looks/burning/kelvin.in1", "heated to in1 of kelvin" },
+                { "/Looks/burning/hot.temperature", "kelvin to temperature of hot" }, { "/Looks/burning/bright.in1", "flame to in1 of bright" },
+                { "/Looks/burning/glowing.in1", "hot to in1 of glowing" }, { "/Looks/burning/glowing.in2", "bright to in2 of glowing" },
+                { "/Looks/burning/smoky.absorption", "soot to absorption of smoky" }, { "/Looks/burning/smoky.scattering", "haze to scattering of smoky" },
+                { "/Looks/burning/glow.color", "glowing to color of glow" }, { "/Looks/burning/fire.vdf", "smoky to vdf of fire" },
+                { "/Looks/burning/fire.edf", "glow to edf of fire" } },
+            .differences = { { "openVDBAsset \"density\" filePath", "USD resolves the grid's path against its layer, and RIB names the file as it is given" },
+                { "openVDBAsset \"flame\" filePath", "USD resolves the grid's path against its layer, and RIB names the file as it is given" } } },
+        Stage { .name = "volumes-fog",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/spot", "light 1" }, { "/floor", "Polygon 1" }, { "/fog", "Sphere 1" },
+                { "/Looks/floor", "material" }, { "/Looks/fog", "material 2" }, { "/Looks/floor/surface", "floor" }, { "/Looks/fog/medium", "fog" },
+                { "/Looks/fog/volume", "fog volume" }, { "/Looks/fog/volume.vdf", "fog to vdf" } } },
+        Stage { .name = "volumes-glass",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sun", "light 1" }, { "/floor", "Polygon 1" }, { "/wall", "Polygon 2" },
+                { "/glass", "glass" }, { "/liquid", "liquid" }, { "/Looks/floor", "material" }, { "/Looks/wall", "material 2" },
+                { "/Looks/glass", "material 3" }, { "/Looks/liquid", "material 4" }, { "/Looks/floor/surface", "floor" }, { "/Looks/wall/blocks", "blocks" },
+                { "/Looks/wall/surface", "wall" }, { "/Looks/glass/surface", "glass" }, { "/Looks/liquid/surface", "water" }, { "/Looks/liquid/amber", "amber" },
+                { "/Looks/liquid/volume", "amber volume" }, { "/Looks/liquid/volume.vdf", "amber to vdf" },
+                { "/Looks/wall/surface.base_color", "blocks to base_color of wall" } },
+            .differences = { { "options \"options\" textureSearchPath", "RIB finds the texture on its search path" },
+                { "shader \"blocks\" file", "USD resolves the texture's path against its layer, and RIB names the file it searches for" } } },
+        Stage { .name = "volumes-hair",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/key", "light 1" }, { "/behind", "light behind" }, { "/wall", "Polygon 1" },
+                { "/lock", "Curves 1" }, { "/Looks/wall", "material" }, { "/Looks/hair", "material 2" }, { "/Looks/wall/surface", "wall" },
+                { "/Looks/hair/melanin", "melanin" }, { "/Looks/hair/rough", "rough" }, { "/Looks/hair/bsdf", "hair" },
+                { "/Looks/hair/surface", "hair surface" }, { "/Looks/hair/surface.bsdf", "hair to bsdf" },
+                { "/Looks/hair/bsdf.absorption_coefficient", "melanin to absorption_coefficient of hair" },
+                { "/Looks/hair/bsdf.roughness_R", "rough to roughness_R of hair" }, { "/Looks/hair/bsdf.roughness_TT", "rough to roughness_TT of hair" },
+                { "/Looks/hair/bsdf.roughness_TRT", "rough to roughness_TRT of hair" } } },
+        Stage { .name = "volumes-marble",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sun", "light 1" }, { "/behind", "light behind" }, { "/floor", "Polygon 1" },
+                { "/ball", "Sphere 1" }, { "/slab", "Sphere 2" }, { "/Looks/floor", "material" }, { "/Looks/marble", "material 2" },
+                { "/Looks/floor/surface", "floor" }, { "/Looks/marble/surface", "marble" } } },
+        Stage { .name = "volumes-skin",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/key", "light key" }, { "/behind", "light behind" }, { "/floor", "Polygon 1" },
+                { "/figure/body", "Sphere 1" }, { "/figure/head", "Sphere 2" }, { "/figure/left", "Sphere 3" }, { "/figure/right", "Sphere 4" },
+                { "/Looks/floor", "material" }, { "/Looks/skin", "material 2" }, { "/Looks/floor/surface", "floor" }, { "/Looks/skin/surface", "skin" } } },
+        Stage { .name = "volumes-smoke",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sun", "light 1" }, { "/floor", "Polygon 1" }, { "/smoke", "Volume 1" },
+                { "/smoke/density", "density" }, { "/Looks/floor", "material" }, { "/Looks/smoke", "material 2" }, { "/Looks/floor/surface", "floor" },
+                { "/Looks/smoke/density", "density" }, { "/Looks/smoke/dark", "dark" }, { "/Looks/smoke/grey", "grey" }, { "/Looks/smoke/medium", "smoke" },
+                { "/Looks/smoke/volume", "smoke volume" }, { "/Looks/smoke/dark.in2", "density to in2 of dark" },
+                { "/Looks/smoke/grey.in2", "density to in2 of grey" }, { "/Looks/smoke/medium.absorption", "dark to absorption of smoke" },
+                { "/Looks/smoke/medium.scattering", "grey to scattering of smoke" }, { "/Looks/smoke/volume.vdf", "smoke to vdf" } },
+            .differences = { { "openVDBAsset \"density\" filePath", "USD resolves the grid's path against its layer, and RIB names the file as it is given" } } },
+    };
+    return stages;
+}
+
 /** Every stage of every case. **/
 std::vector<const std::vector<Stage> *> everyFamily() {
-    return { &materialsStages(), &pathsStages(), &raytraceStages(), &referenceStages() };
+    return { &materialsStages(), &pathsStages(), &raytraceStages(), &referenceStages(), &volumesStages() };
 }
 
 /**
@@ -593,6 +659,19 @@ BOOST_AUTO_TEST_CASE(moya_stages_the_raytrace_scenes_agree_with_their_rib_files_
  **/
 BOOST_AUTO_TEST_CASE(moya_stages_the_reference_scenes_agree_with_their_rib_files_test) {
     holdEach(referenceStages());
+}
+
+/**
+ * The volume scenes in USD: media bounded by spheres, OpenVDB grids Blender simulated and a
+ * network that reads them, a medium inside glass, scattering below a surface, and a lock of hair.
+ * USD has no term for the liquid's priority over the glass, nor for RI's curves facing the ray, so
+ * the liquid says `primvars:moya:priority` and the lock `primvars:moya:profile`.
+ *
+ * Fails before the change: the delegate read neither primvar, so the liquid took no priority and
+ * the lock was round.
+ **/
+BOOST_AUTO_TEST_CASE(moya_stages_the_volume_scenes_agree_with_their_rib_files_test) {
+    holdEach(volumesStages());
 }
 
 };  // namespace

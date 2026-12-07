@@ -9,10 +9,17 @@
 #include <pxr/usd/sdf/assetPath.h>
 
 #include <string>
+#include <string_view>
 
 #include <boost/filesystem/path.hpp>
 
 namespace v3d::moya::hydra::prim {
+
+/**
+ * The namespace, with its colon, of what sets moya's own options and parameters, which USD has no
+ * term for: a setting, a light's input or a geometry prim's primvar.
+ **/
+constexpr std::string_view kNamespace = "moya:";
 
 /** A data source's value, or a fallback when the prim gives none. **/
 template <typename T, typename Source>
