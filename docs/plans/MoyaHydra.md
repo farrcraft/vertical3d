@@ -188,7 +188,7 @@ listed as a number with no record, as the ADR index requires.
 | [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | done |
 | [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | done |
 | [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | done |
-| [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | open |
+| [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | in progress |
 | [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | open |
 | [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | open |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | open |
@@ -1227,6 +1227,25 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
 * **One picture on every run**, through the delegate as through RIB.
 
 **Tests:** the cases above, for every reference scene.
+
+**In progress.** The scenes are written by hand, one family to a commit.
+
+* **The materials scenes are done**: `materials-furnace`, `-lobes`, `-surfaces`, `-displaced`
+  and `-network`, in `moya_stages_the_materials_scenes_agree_with_their_rib_files_test`. The
+  harness is `moya/tests/StagesTest.cxx`, and moya.exe's runner moved to `Runs.h` for it and the
+  command line suite.
+* **A render goes through moya.exe**, as the owner chose over the delegate suite's buffers, which
+  hold no deep samples or manifests. A path scene's stage writes its beauty in floats to the file
+  `--output` names, and the case reads it back. A compositing scene's stage will write its
+  products, read back channel by channel.
+* **An RI surface needs nothing new.** moya's RI surfaces are MaterialX definitions, so a shader
+  prim names one by its `info:id`, as `ND_ri_matte_surfaceshader`, and UsdLux says each RI
+  light: an ambient light is a dome that casts no shadow.
+* **What differed so far**: UsdLux gives a distant light an `angle` of 0.53, which the stages set
+  to 0, and OpenUSD's scene index gives `doubleSided` to a mesh alone. A texture's file and the
+  options' search path differ by how each finds the file.
+* **Left**: the paths scenes, then the raytrace, reference, spec-cube and textured scenes, then
+  the volume scenes and the motion scene, then the compositing scenes in every channel.
 
 ### Step 20 — CI, the Flatpak and the install
 

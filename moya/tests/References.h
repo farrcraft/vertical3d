@@ -87,6 +87,12 @@ void compositingAsCommitted(device::Device & device, const Known & known = {});
 film::Snapshot committed(const std::string & name);
 
 /**
+ * An EXR file's beauty and errors, as committed() reads them. A file with no channel named error,
+ * as moya writes its beauty, reads as a picture of no error.
+ **/
+film::Snapshot pictureIn(const std::string & path);
+
+/**
  * How many standard errors a render lies from a path scene's committed one: the further of its
  * furthest pixel and of its mean luminance over the whole picture. A change too small to show in
  * any one noisy pixel still moves the mean, whose error is far smaller.

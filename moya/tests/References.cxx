@@ -389,7 +389,11 @@ const std::vector<std::string> & compositingScenes() {
 }
 
 film::Snapshot committed(const std::string & name) {
-    Imf::InputFile file(("data/" + name + ".exr").c_str());
+    return pictureIn("data/" + name + ".exr");
+}
+
+film::Snapshot pictureIn(const std::string & path) {
+    Imf::InputFile file(path.c_str());
     const Imath::Box2i & window = file.header().dataWindow();
     film::Snapshot out;
     out.resolution = glm::uvec2 { static_cast<std::uint32_t>(window.max.x - window.min.x + 1), static_cast<std::uint32_t>(window.max.y - window.min.y + 1) };

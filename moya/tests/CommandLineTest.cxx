@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -16,7 +15,12 @@
 #include <boost/filesystem.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include "Runs.h"
+
 namespace {
+
+using v3d::moya::tracing::runs::moya;
+using v3d::moya::tracing::runs::Run;
 
 /** The scene every case reads, from the suite's data. **/
 const char * const kScene = "--file data/raytrace-spheres.rib";
@@ -34,34 +38,6 @@ def DistantLight "sun" {
     float inputs:intensity = 1
 }
 )";
-
-/** What a run of moya printed, and whether it exited with success. **/
-struct Run {
-    bool succeeded { false };
-    std::string printed;
-};
-
-/**
- * Runs the moya executable with the arguments, from the suite's directory, and keeps what it
- * printed to stdout and stderr.
- **/
-Run moya(const std::string & arguments) {
-    const boost::filesystem::path printed = boost::filesystem::temp_directory_path() / "v3d_moya_command_line.txt";
-    std::string command = "\"" + std::string(V3D_MOYA_EXECUTABLE) + "\" " + arguments + " > \"" + printed.string() + "\" 2>&1";
-#ifdef _WIN32
-    // cmd.exe drops the first and last quote of a command that starts with one
-    command = "\"" + command + "\"";
-#endif
-    Run run;
-    // NOLINTNEXTLINE(bugprone-command-processor) - the case runs the real executable
-    run.succeeded = std::system(command.c_str()) == 0;
-    std::ifstream stream(printed.string(), std::ios::binary);
-    run.printed.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
-    stream.close();
-    boost::system::error_code ignored;
-    boost::filesystem::remove(printed, ignored);
-    return run;
-}
 
 // --scene and --hits each replace the render, so they are refused together
 BOOST_AUTO_TEST_CASE(moya_command_line_refuses_scene_with_hits_test) {

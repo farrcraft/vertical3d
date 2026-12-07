@@ -645,5 +645,20 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   the device `--device`, the settings prim and `--gpu` ask for. They resume a stage from its
   checkpoint to the same picture, fail on a checkpoint that cannot be read, and write a stage's
   hit view.
+- **The reference scenes are written in USD too**, as `moya/tests/data/<scene>.usda` beside each
+  `.rib` file, and `StagesTest.cxx` in `v3dtest_moya` holds each to its RIB file. moya.exe
+  describes both, and the two descriptions agree but for the differences each case lists with its
+  reason. A case maps each prim's path to the name the RIB client gives the same object. A stage
+  of a scene with a committed render renders through moya.exe, and its picture lies within the
+  bounds `References.h` holds a RIB render to. The materials scenes are written so far.
+- **A stage says what a RIB file says in USD's terms.** An RI surface is a shader whose `info:id`
+  is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. The camera carries a
+  mirror in z, since RI's camera looks down +z in a world of RIB's handedness. A RenderMan light
+  is mirrored through its origin, and a RenderMan dome turned to put its pole on +z, as the RIB
+  client turns them onto UsdLux. A distant light sets its `angle` to 0, since RI's has none.
+- **What the two descriptions say alike is not a difference.** A field of view is a screen at
+  90 degrees, and an RI surface its definition. A camera's focal length and distance, under an
+  infinite f-stop, and the `doubleSided` of an instance that is no mesh, are left out of both,
+  since OpenUSD's scene index gives `doubleSided` to a mesh alone.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

@@ -83,8 +83,8 @@ threads do not meet.
 - **A failing case writes what it rendered to `data_out/`** beside the test executable. That is
   also how a reference is made again when a change is meant to alter the picture.
 - **The build mirrors `moya/tests/data/` beside the suite.** An edited, added or deleted
-  `.rib`, `.mtlx` or `.exr` is copied or removed at the next build of `v3dtest_moya`. The cases
-  that read every scene in the directory then see the tree's scenes and no others.
+  `.rib`, `.usda`, `.mtlx` or `.exr` is copied or removed at the next build of `v3dtest_moya`.
+  The cases that read every scene in the directory then see the tree's scenes and no others.
 - **The `moya_hip` suite runs kernel code on an AMD GPU** through the HIP device, and is built
   only with `V3D_MOYA_HIP` on. The HIP library and the device's code objects are copied beside
   it. Its `main` opens a HIP device before any case runs. Where none opens, because the runtime

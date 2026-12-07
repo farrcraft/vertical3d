@@ -16,7 +16,8 @@ v3d_test_parts(moya
 	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_*
 	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
 		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_checkpoint_*
-	PART tools RENDERS CASES moya_bench_* moya_command_*)
+	PART tools RENDERS CASES moya_bench_* moya_command_*
+	PART stages RENDERS CASES moya_stages_*)
 
 # Moya is an offline renderer and links nothing from the realtime stack. Its suite needs
 # neither a window nor a device.
@@ -82,6 +83,7 @@ v3d_add_test(moya
 	"SessionTest.cxx"
 	"Denoising.h" "Denoising.cxx"
 	"References.h" "References.cxx"
+	"Runs.h" "Runs.cxx"
 	"Sessions.h" "Sessions.cxx"
 	"SceneBuildersTest.cxx"
 	"SceneDescriptionTest.cxx"
@@ -94,6 +96,7 @@ v3d_add_test(moya
 	"SceneWorldTest.cxx"
 	"ShapesTest.cxx"
 	"SpectrumTest.cxx"
+	"StagesTest.cxx"
 	"SubdivisionTest.cxx"
 	"SubsurfaceTest.cxx"
 	"SurfaceShadersTest.cxx"
