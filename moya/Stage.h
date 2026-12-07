@@ -37,6 +37,8 @@ struct StageRender {
     bool describe { false };
     /** Whether no progress line is printed. **/
     bool silent { false };
+    /** Whether the beauty is written denoised beside it, whatever the settings prim says. **/
+    bool denoise { false };
 };
 
 /** Whether a file is a USD file, by its extension: .usd, .usda, .usdc or .usdz, in any case. **/
@@ -48,7 +50,8 @@ bool isStage(const std::string & file);
  *
  * **The delegate is loaded through Plug** from hdMoya/ beside the executable. One delegate, one
  * render index and one render pass render every frame, and the stage's time moves between frames.
- * The render is a batch, so `moya:interactive` is off.
+ * The render is a batch, so `moya:interactive` is off. `moya:denoise` is on when the beauty is
+ * written denoised.
  *
  * **The settings prim** is the one named, then the one the stage's `renderSettingsPrimPath` names,
  * then the first under /Render. **The camera** is the one named, then the settings prim's, then

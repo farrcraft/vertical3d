@@ -32,6 +32,7 @@
 #include <pxr/imaging/hd/rprimCollection.h>
 #include <pxr/imaging/hd/task.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hd/types.h>
 #include <pxr/imaging/hdsi/sceneGlobalsSceneIndex.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
@@ -46,6 +47,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <ios>
@@ -215,6 +217,9 @@ def RenderSettings "still" {
  * over a stage's scene index under its scene globals, a render pass, and one buffer bound to the
  * beauty.
  **/
+/** The byte a buffer added beside the beauty is filled with, which no render writes. **/
+constexpr int kUnwritten = 0x7F;
+
 class Host {
  public:
     Host(const PXR_NS::UsdStageRefPtr & stage, int width, int height) {
@@ -261,7 +266,7 @@ class Host {
         PXR_NS::PlugRegistry::GetInstance().RegisterPlugins(PXR_NS::TfGetPathName(PXR_NS::ArchGetExecutablePath()) + "hdMoya/");
     }
 
-    /** Tears down as a host does: the pass, the index, the buffer and then the delegate. **/
+    /** Tears down as a host does: the pass, the index, the buffers and then the delegate. **/
     ~Host() {
         pass_.reset();
         state_.reset();
@@ -269,6 +274,45 @@ class Host {
         if (buffer_ != nullptr) {
             delegate_->DestroyBprim(buffer_);
         }
+        for (PXR_NS::HdRenderBuffer * added : added_) {
+            delegate_->DestroyBprim(added);
+        }
+    }
+
+    /**
+     * Binds a buffer of a format to an AOV beside the beauty, the size of the beauty's, filled
+     * with bytes of a value no render writes.
+     **/
+    PXR_NS::HdRenderBuffer * add(const std::string & aov, PXR_NS::HdFormat format) {
+        const PXR_NS::SdfPath path("/buffers/b" + std::to_string(added_.size()));
+        auto * made = dynamic_cast<PXR_NS::HdRenderBuffer *>(delegate_->CreateBprim(PXR_NS::HdPrimTypeTokens->renderBuffer, path));
+        BOOST_REQUIRE(made != nullptr);
+        BOOST_REQUIRE(made->Allocate(PXR_NS::GfVec3i(static_cast<int>(buffer_->GetWidth()), static_cast<int>(buffer_->GetHeight()), 1), format, false));
+        const std::size_t bytes = static_cast<std::size_t>(made->GetWidth()) * made->GetHeight() * PXR_NS::HdDataSizeOfFormat(format);
+        std::memset(made->Map(), kUnwritten, bytes);
+        made->Unmap();
+        added_.push_back(made);
+        PXR_NS::HdRenderPassAovBindingVector bindings = state_->GetAovBindings();
+        PXR_NS::HdRenderPassAovBinding binding;
+        binding.aovName = PXR_NS::TfToken(aov);
+        binding.renderBuffer = made;
+        bindings.push_back(binding);
+        state_->SetAovBindings(bindings);
+        return made;
+    }
+
+    /** The values of a buffer of one component each, read through Map(). **/
+    template <typename Value>
+    static std::vector<Value> valuesOf(PXR_NS::HdRenderBuffer * buffer) {
+        std::vector<Value> values(static_cast<std::size_t>(buffer->GetWidth()) * buffer->GetHeight() * PXR_NS::HdGetComponentCount(buffer->GetFormat()));
+        std::memcpy(values.data(), buffer->Map(), values.size() * sizeof(Value));
+        buffer->Unmap();
+        return values;
+    }
+
+    /** Sets one of the delegate's settings, as a host does. **/
+    void setting(const std::string & name, const PXR_NS::VtValue & value) {
+        delegate_->SetRenderSetting(PXR_NS::TfToken(name), value);
     }
 
     /** Names the active settings prim and the primary camera, unless empty, in the globals. **/
@@ -364,6 +408,7 @@ class Host {
     PXR_NS::UsdImagingSceneIndexRefPtr scene_;
     PXR_NS::HdsiSceneGlobalsSceneIndexRefPtr globals_;
     PXR_NS::HdRenderBuffer * buffer_ { nullptr };
+    std::vector<PXR_NS::HdRenderBuffer *> added_;
     PXR_NS::HdRenderPassSharedPtr pass_;
     PXR_NS::HdRenderPassStateSharedPtr state_;
 };
@@ -1652,6 +1697,243 @@ def Mesh "wall" {
     for (std::size_t pixel = 0; pixel < values.size() / 4; pixel++) {
         BOOST_TEST(values[(pixel * 4) + 3] == 1.0F);
         BOOST_TEST(values[pixel * 4] == 0.0F);
+    }
+}
+
+// each render product is an output of the channels its vars are, of every source type
+BOOST_AUTO_TEST_CASE(hydra_render_products_are_outputs_of_their_vars_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(R"(def Camera "camera" {
+}
+def RenderSettings "settings" {
+    rel camera = </camera>
+    rel products = [</hits>, </crypto>, </deep>, </shown>]
+}
+def RenderProduct "hits" {
+    token productName = "hits.exr"
+    rel orderedVars = [</Vars/beauty>, </Vars/z>, </Vars/P>, </Vars/near>, </Vars/diffuse>, </Vars/st>, </Vars/odd>, </Vars/id>]
+    uniform token moya:compression = "piz"
+    uniform token moya:file = "other.exr"
+}
+def RenderProduct "crypto" {
+    token productName = "crypto.exr"
+    rel orderedVars = [</Vars/CryptoObject>, </Vars/z>]
+    uniform token moya:precision = "float"
+}
+def RenderProduct "deep" {
+    token productName = "deep.exr"
+    token productType = "deepRaster"
+    rel orderedVars = [</Vars/beauty>]
+}
+def RenderProduct "shown" {
+    token productName = "shown"
+    token productType = "window"
+}
+def Scope "Vars" {
+    def RenderVar "beauty" {
+        string sourceName = "Ci"
+    }
+    def RenderVar "z" {
+        uniform token dataType = "float"
+        string sourceName = "depth"
+    }
+    def RenderVar "P" {
+        uniform token dataType = "point3f"
+        string sourceName = "position"
+    }
+    def RenderVar "near" {
+        uniform token dataType = "float"
+        string sourceName = "depth"
+        uniform token moya:filter = "min"
+    }
+    def RenderVar "diffuse" {
+        string sourceName = "C<.D>.*"
+        uniform token sourceType = "lpe"
+        uniform int moya:denoise = 1
+        uniform token moya:sourceName = "C.*"
+    }
+    def RenderVar "st" {
+        uniform token dataType = "float2"
+        string sourceName = "displayColor"
+        uniform token sourceType = "primvar"
+    }
+    def RenderVar "odd" {
+        string sourceName = "x"
+        uniform token sourceType = "intrinsic"
+    }
+    def RenderVar "id" {
+        uniform token dataType = "int"
+        string sourceName = "primId"
+        string driver:parameters:aov:name = "objectId"
+    }
+    def RenderVar "CryptoObject" {
+        string sourceName = "crypto_object"
+    }
+}
+)");
+    Host host(stage, 4, 4);
+    host.choose("/settings", "");
+    std::string described = host.describe();
+    const std::string hits = "output \"/hits\"";
+    holds(described, hits, "file string = \"hits.exr\"");
+    holds(described, hits, "format string = \"exr\"");
+    holds(described, hits, "compression string = \"piz\"");
+    // the beauty's var is no channel, and a source moya does not render is left out
+    holds(described, hits, "channels handle[6] = channel \"z\" channel \"P\" channel \"near\" channel \"diffuse\" channel \"st\" channel \"objectId\"");
+    BOOST_TEST(objectIn(described, "channel \"beauty\"").empty());
+    BOOST_TEST(objectIn(described, "channel \"odd\"").empty());
+    holds(described, "channel \"z\"", "sourceName string = \"depth\"");
+    holds(described, "channel \"z\"", "components integer = 1");
+    holds(described, "channel \"P\"", "components integer = 3");
+    holds(described, "channel \"near\"", "filter string = \"min\"");
+    // a setting of the var's source changes nothing
+    holds(described, "channel \"diffuse\"", "sourceType string = \"lpe\"");
+    holds(described, "channel \"diffuse\"", "sourceName string = \"C<.D>.*\"");
+    holds(described, "channel \"diffuse\"", "denoise integer = 1");
+    holds(described, "channel \"st\"", "sourceType string = \"primvar\"");
+    holds(described, "channel \"st\"", "sourceName string = \"Cs\"");
+    holds(described, "channel \"st\"", "components integer = 2");
+    holds(described, "channel \"objectId\"", "sourceName string = \"instance\"");
+    // two products that name one var name one channel
+    holds(described, "output \"/crypto\"", "channels handle[2] = channel \"CryptoObject\" channel \"z\"");
+    holds(described, "output \"/crypto\"", "precision string = \"float\"");
+    holds(described, "channel \"CryptoObject\"", "sourceName string = \"crypto_object\"");
+    holds(described, "output \"/deep\"", "format string = \"deepexr\"");
+    holds(described, "output \"/deep\"", "channels handle[0] =");
+    BOOST_TEST(objectIn(described, "output \"/shown\"").empty());
+
+    // a var no product names any longer is removed, and so is a product no longer named
+    stage->GetPrimAtPath(PXR_NS::SdfPath("/hits")).GetRelationship(PXR_NS::TfToken("orderedVars")).SetTargets({ PXR_NS::SdfPath("/Vars/z") });
+    stage->GetPrimAtPath(PXR_NS::SdfPath("/settings")).GetRelationship(PXR_NS::TfToken("products")).SetTargets({ PXR_NS::SdfPath("/hits") });
+    described = host.describe();
+    holds(described, hits, "channels handle[1] = channel \"z\"");
+    BOOST_TEST(objectIn(described, "channel \"P\"").empty());
+    BOOST_TEST(objectIn(described, "output \"/crypto\"").empty());
+    BOOST_TEST(objectIn(described, "channel \"CryptoObject\"").empty());
+}
+
+// the setting moya:denoise writes the beauty denoised, whatever the settings prim says
+BOOST_AUTO_TEST_CASE(hydra_the_denoise_setting_denoises_the_beauty_test) {
+    Host host(stageOf(R"(def RenderSettings "settings" {
+    int moya:denoise = 0
+}
+)"),
+        4, 4);
+    host.choose("/settings", "");
+    holds(host.describe(), "options \"options\"", "denoise integer = 0");
+    host.setting("moya:denoise", PXR_NS::VtValue(true));
+    holds(host.describe(), "options \"options\"", "denoise integer = 1");
+    host.setting("moya:denoise", PXR_NS::VtValue(false));
+    holds(host.describe(), "options \"options\"", "denoise integer = 0");
+}
+
+// each AOV a pass binds reads its channel: depth in clip space, the IDs as integers, and a var's
+// channel by its name. An AOV of no channel is left as it was
+BOOST_AUTO_TEST_CASE(hydra_a_bound_aov_reads_its_channel_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(R"(def Camera "camera" {
+    float2 clippingRange = (1, 100)
+}
+def Mesh "wall" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    color3f[] primvars:displayColor = [(0.25, 0.5, 0.75)] (
+        interpolation = "constant"
+    )
+}
+def RenderSettings "settings" {
+    rel camera = </camera>
+    rel products = </product>
+}
+def RenderProduct "product" {
+    rel orderedVars = </far>
+}
+def RenderVar "far" {
+    uniform token dataType = "float"
+    string sourceName = "depth"
+    uniform token moya:filter = "max"
+}
+)");
+    Host host(stage, 4, 3);
+    host.choose("/settings", "");
+    PXR_NS::HdRenderBuffer * depth = host.add("depth", PXR_NS::HdFormatFloat32);
+    PXR_NS::HdRenderBuffer * view = host.add("cameraDepth", PXR_NS::HdFormatFloat32);
+    PXR_NS::HdRenderBuffer * prims = host.add("primId", PXR_NS::HdFormatInt32);
+    PXR_NS::HdRenderBuffer * faces = host.add("elementId", PXR_NS::HdFormatInt32);
+    PXR_NS::HdRenderBuffer * colours = host.add("primvars:displayColor", PXR_NS::HdFormatFloat32Vec3);
+    PXR_NS::HdRenderBuffer * far = host.add("far", PXR_NS::HdFormatFloat32);
+    PXR_NS::HdRenderBuffer * instances = host.add("instanceId", PXR_NS::HdFormatInt32);
+    BOOST_REQUIRE(host.converge());
+
+    // OpenGL's projection of a depth of 10 between planes at 1 and 100, from 0 to 1
+    const float clipped = 0.5F + (0.5F * ((101.0F / 99.0F) - (200.0F / (99.0F * 10.0F))));
+    for (const float value : Host::valuesOf<float>(depth)) {
+        BOOST_TEST(value == clipped, boost::test_tools::tolerance(1e-4F));
+    }
+    for (const float value : Host::valuesOf<float>(view)) {
+        BOOST_TEST(value == 10.0F, boost::test_tools::tolerance(1e-4F));
+    }
+    for (const float value : Host::valuesOf<float>(far)) {
+        BOOST_TEST(value == 10.0F, boost::test_tools::tolerance(1e-4F));
+    }
+    // every pixel meets the wall's one instance, and its one face
+    const std::vector<std::int32_t> ids = Host::valuesOf<std::int32_t>(prims);
+    BOOST_TEST(ids.front() >= 0);
+    for (const std::int32_t value : ids) {
+        BOOST_TEST(value == ids.front());
+    }
+    for (const std::int32_t value : Host::valuesOf<std::int32_t>(faces)) {
+        BOOST_TEST(value == 0);
+    }
+    const std::vector<float> shown = Host::valuesOf<float>(colours);
+    for (std::size_t pixel = 0; pixel < shown.size() / 3; pixel++) {
+        BOOST_TEST(shown[pixel * 3] == 0.25F, boost::test_tools::tolerance(1e-4F));
+        BOOST_TEST(shown[(pixel * 3) + 2] == 0.75F, boost::test_tools::tolerance(1e-4F));
+    }
+    BOOST_TEST(instances->IsConverged());
+    std::int32_t unwritten = 0;
+    std::memset(&unwritten, kUnwritten, sizeof(unwritten));
+    for (const std::int32_t value : Host::valuesOf<std::int32_t>(instances)) {
+        BOOST_TEST(value == unwritten);
+    }
+}
+
+// an interactive render shows its 8-bit beauty denoised, and a batch shows the film's
+BOOST_AUTO_TEST_CASE(hydra_an_interactive_render_shows_its_beauty_denoised_test) {
+    const std::string scene = R"(def Camera "camera" {
+}
+def Mesh "wall" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+def SphereLight "bulb" {
+    float inputs:intensity = 50
+    float inputs:radius = 0.5
+    double3 xformOp:translate = (0, 0, -8)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def RenderSettings "settings" {
+    rel camera = </camera>
+    int moya:samples = 16
+}
+)";
+    const auto shown = [&scene](bool interactive) {
+        Host host(stageOf(scene), 16, 16);
+        host.choose("/settings", "");
+        host.setting("moya:interactive", PXR_NS::VtValue(interactive));
+        PXR_NS::HdRenderBuffer * bytes = host.add("color", PXR_NS::HdFormatUNorm8Vec4);
+        BOOST_REQUIRE(host.converge());
+        return Host::valuesOf<std::uint8_t>(bytes);
+    };
+    const std::vector<std::uint8_t> denoised = shown(true);
+    const std::vector<std::uint8_t> raw = shown(false);
+    BOOST_TEST(denoised.size() == raw.size());
+    BOOST_TEST(denoised != raw);
+    // the alpha is the film's either way
+    for (std::size_t pixel = 0; pixel < raw.size() / 4; pixel++) {
+        BOOST_TEST(denoised[(pixel * 4) + 3] == raw[(pixel * 4) + 3]);
     }
 }
 

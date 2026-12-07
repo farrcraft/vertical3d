@@ -6,7 +6,7 @@ moya.exe --file <scene.rib> [--output <image>] [--width <n> --height <n>] [--sil
          [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
 moya.exe --file <scene.rib> --scene
 moya.exe --file <scene.rib> --hits [--output <image.exr>] [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
-moya.exe --file <stage.usd> [--output <image>] [--width <n> --height <n>] [--silent]
+moya.exe --file <stage.usd> [--output <image>] [--width <n> --height <n>] [--silent] [--denoise]
          [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
 moya.exe --file <stage.usd> --scene [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
 moya.exe --maketexture <image> <texture> [--swrap <mode>] [--twrap <mode>] [--filter <name>]
@@ -77,8 +77,8 @@ the directories on a search path. Give full paths to work with files elsewhere.
   not read or in a colour space the configuration lacks, prints `error making the texture - ` and
   the reason, and moya exits with failure.
 - `--settings`, `--camera`, `--frame`, `--frame-count` and `--frame-inc` are refused with a RIB
-  file. `--hits`, `--checkpoint`, `--checkpoint-interval`, `--resume`, `--denoise`, `--device`
-  and `--gpu` are refused with a USD file. A `--frame-count` below 1 and a `--frame-inc` that is
+  file. `--hits`, `--checkpoint`, `--checkpoint-interval`, `--resume`, `--device` and `--gpu`
+  are refused with a USD file. A `--frame-count` below 1 and a `--frame-inc` that is
   not above zero are refused.
 - An option moya does not recognise, or one with a value that is not a number where a number is
   needed, prints `error:` and the reason, and moya exits with failure.
@@ -127,9 +127,24 @@ through Hydra does. moya chooses the settings prim and the camera, and renders e
 it holds every sample. hdMoya reads the stage's cameras, its settings prim, its geometry, its
 materials and its lights.
 
-- **A USD file writes its beauty as floats** to the `--output` file, or to an EXR file named after
-  the stage in the folder you run moya from. `shot.usda` writes `shot.exr`. The picture is the
-  resolution the settings prim gives, or 320 by 240 with none.
+- **A USD file writes the settings prim's render products**, each to its `productName`, with
+  the channels its `orderedVars` name. `--output` replaces the first product's file. A settings
+  prim with no product writes its beauty as floats to the `--output` file, or to an EXR file
+  named after the stage in the folder you run moya from: `shot.usda` writes `shot.exr`. The
+  picture is the resolution the settings prim gives, or 320 by 240 with none.
+- **A product is a file of the beauty and its vars.** A `deepRaster` product is a deep EXR file, and
+  a product of another type than `raster` is not written. A var is a channel of its prim's name, or
+  of its `driver:parameters:aov:name`. A var whose source is `color`, `Ci`, `C`, `rgb`, `rgba` or
+  `a` is the beauty. A `raw` var reads one of moya's values at the first hit, such as `depth`,
+  `position`, `normal`, `instance` or `face`, or a Cryptomatte layer, `crypto_object`,
+  `crypto_material` or `crypto_asset`. A `primvar` var reads a primvar, and an `lpe` var the light
+  of a light path expression. Its `dataType` gives its components. `moya:` settings on a product or
+  a var set its output's or channel's parameters, such as `uniform token moya:precision = "float"`
+  or `uniform token moya:filter = "min"`. Every placement of an instanced prim has one Cryptomatte
+  object ID.
+- **`--denoise` writes the beauty denoised** beside it in each EXR product, as `beauty_denoised`,
+  as `int moya:denoise = 1` on the settings prim does. A var with `uniform int moya:denoise = 1`
+  is written denoised beside it too.
 - **The settings prim frames the picture.** Its `dataWindowNDC` crops it, and a window wider than
   the picture is cut to the picture. Its `pixelAspectRatio` is the pixel's width over its
   height, and its `aspectRatioConformPolicy` says how the camera's aperture is fitted to the

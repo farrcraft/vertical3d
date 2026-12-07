@@ -4,6 +4,7 @@
 add_library(hdMoya MODULE
 	"Materials.h" "Materials.cxx"
 	"Observer.h" "Observer.cxx"
+	"Products.h" "Products.cxx"
 	"RenderBuffer.h" "RenderBuffer.cxx"
 	"RenderDelegate.h" "RenderDelegate.cxx"
 	"RenderPass.h" "RenderPass.cxx"

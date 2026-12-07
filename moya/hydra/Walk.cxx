@@ -91,7 +91,7 @@ std::string nameOf(const PXR_NS::SdfPath & path, const prim::Instancer & instanc
 };  // namespace
 
 Walk::Walk(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger)
-    : scene_(scene), logger_(logger), setter_(scene, logger), materials_(scene, setter_) {
+    : scene_(scene), logger_(logger), setter_(scene, logger), materials_(scene, setter_), products_(scene, setter_) {
     options_ = scene_.create("options", "options");
 }
 
@@ -843,6 +843,7 @@ bool Walk::apply() {
     edited = placeAll(rendering) || edited;
     // a light names instances, so it follows them
     edited = shineAll() || edited;
+    edited = products_.apply(rendering.products) || edited;
 
     scene::build::Parameters options;
     const Held * camera = looking();
@@ -854,7 +855,10 @@ bool Walk::apply() {
         options.emplace_back("crop", scene::Value::floats({ framing_->crop.x, framing_->crop.y, framing_->crop.z, framing_->crop.w }));
         options.emplace_back("pixelAspect", scene::Value::number(pixelAspect));
     }
-    const std::map<std::string, scene::Value> given = fromSettings(settings);
+    std::map<std::string, scene::Value> given = fromSettings(settings);
+    if (denoise_) {
+        given.insert_or_assign("denoise", scene::Value::integer(1));
+    }
     for (const std::string & name : settingsGave_) {
         if (!given.contains(name)) {
             options.emplace_back(name, scene_.schema().fallback("options", name));
@@ -867,6 +871,18 @@ bool Walk::apply() {
     }
     edited = setter_.assign(options_, optionsSet_, options) || edited;
     return std::exchange(made_, false) || edited;
+}
+
+bool Walk::bind(const std::vector<Products::Bound> & aovs) {
+    return products_.bind(aovs);
+}
+
+std::string Walk::read(const std::string & aov) const {
+    return products_.read(aov);
+}
+
+bool Walk::denoise(bool on) {
+    return std::exchange(denoise_, on) != on;
 }
 
 const Walk::Held * Walk::looking() const {
@@ -936,7 +952,7 @@ std::map<std::string, scene::Value> Walk::fromSettings(const prim::Settings * ac
             setter_.warn(setting + " names no option a setting gives, so it changes nothing");
             continue;
         }
-        const std::expected<scene::Value, v3d::type::Failure> option = prim::optionOf(*declared, value);
+        const std::expected<scene::Value, v3d::type::Failure> option = prim::parameterOf(*declared, value);
         if (!option) {
             setter_.warn(setting + " " + option.error().describe() + ", so it changes nothing");
             continue;

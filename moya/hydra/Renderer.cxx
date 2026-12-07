@@ -17,6 +17,8 @@
 #include <moya/libmoya/integrate/Session.h>
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Outputs.h>
+#include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <algorithm>
@@ -37,6 +39,13 @@
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::hydra {
+
+namespace {
+
+/** The least seconds between two pictures of an interactive render, which may be denoised. **/
+constexpr double kPreviewInterval = 1.0;
+
+};  // namespace
 
 Renderer::Renderer(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger) : scene_(scene), logger_(logger) {
 }
@@ -68,9 +77,9 @@ void Renderer::edited() {
     woken_.notify_all();
 }
 
-void Renderer::bind(const std::vector<RenderBuffer *> & buffers) {
+void Renderer::bind(const std::vector<Binding> & bindings) {
     const std::scoped_lock lock(mutex_);
-    buffers_ = buffers;
+    buffers_ = bindings;
     converge(converged_);
     rebound_ = true;
     woken_.notify_all();
@@ -78,7 +87,7 @@ void Renderer::bind(const std::vector<RenderBuffer *> & buffers) {
 
 void Renderer::unbind(const RenderBuffer * buffer) {
     const std::scoped_lock lock(writing_, mutex_);
-    std::erase(buffers_, buffer);
+    std::erase_if(buffers_, [buffer](const Binding & binding) { return binding.buffer == buffer; });
 }
 
 void Renderer::interactive(bool on) {
@@ -177,8 +186,8 @@ void Renderer::restart() {
 }
 
 void Renderer::converge(bool converged) {
-    for (RenderBuffer * buffer : buffers_) {
-        buffer->converge(converged);
+    for (const Binding & binding : buffers_) {
+        binding.buffer->converge(converged);
     }
 }
 
@@ -292,10 +301,11 @@ bool Renderer::settle(std::uint64_t seen, const std::stop_token & token) {
 }
 
 integrate::Pictures Renderer::picturesOf(bool interactive) {
-    // the full passes write the buffers from the film, and their pictures are not read, so they
-    // are made as rarely as the session allows
+    // the full passes write the buffers from the film, so a batch's pictures are made as rarely
+    // as the session allows, and an interactive render's for their denoised colour
     integrate::Pictures pictures;
-    pictures.interval = std::numeric_limits<double>::max();
+    pictures.interval = interactive ? kPreviewInterval : std::numeric_limits<double>::max();
+    pictures.denoised = interactive;
     if (!interactive) {
         pictures.coarsest = 0;
     }
@@ -307,9 +317,21 @@ void Renderer::write(const integrate::Session & session, const colour::Transform
     const film::Snapshot snapshot = session.picture();
     // the scene is read on the render's thread alone, which is this one
     const std::uint32_t total = std::max(integrate::passesOf(scene_), 1U);
+    const RenderBuffer::Clip clip = clipOf();
+    const bool colour = previewed_ != session.version();
     const std::scoped_lock writing(writing_);
-    for (RenderBuffer * buffer : bound()) {
-        buffer->beauty(snapshot, display);
+    for (const Binding & binding : bound()) {
+        switch (binding.holds) {
+            case Binding::Holds::Beauty:
+                binding.buffer->beauty(snapshot, display, colour);
+                break;
+            case Binding::Holds::Channel:
+                binding.buffer->channel(snapshot, binding.channel, std::nullopt);
+                break;
+            case Binding::Holds::Depth:
+                binding.buffer->channel(snapshot, binding.channel, clip);
+                break;
+        }
     }
     const std::scoped_lock lock(mutex_);
     if (!converged_) {
@@ -343,18 +365,42 @@ void Renderer::writeOutputs(const integrate::Session & session) {
     unwritten_ = unwritten;
 }
 
-std::vector<RenderBuffer *> Renderer::bound() const {
+std::vector<Renderer::Binding> Renderer::bound() const {
     const std::scoped_lock lock(mutex_);
     return buffers_;
 }
 
+RenderBuffer::Clip Renderer::clipOf() const {
+    const scene::Schema & schema = scene_.schema();
+    RenderBuffer::Clip clip { .perspective = true, .hither = schema.fallback("camera", "near").floatArray().front(), .yon = schema.fallback("camera", "far").floatArray().front() };
+    const std::vector<scene::Handle> options = scene_.objects("options");
+    const std::optional<scene::Handle> camera = options.empty() ? std::nullopt : scene_.target(options.front(), "camera");
+    if (camera) {
+        clip.perspective = scene_.value(*camera, "projection").stringArray().front() == "perspective";
+        clip.hither = scene_.value(*camera, "near").floatArray().front();
+        clip.yon = scene_.value(*camera, "far").floatArray().front();
+    }
+    return clip;
+}
+
 void Renderer::shown(const integrate::Picture & picture) {
-    if (picture.block <= 1U) {
+    const bool coarse = picture.block > 1U;
+    if (!coarse && picture.denoised.empty()) {
         return;
     }
+    if (!coarse) {
+        previewed_ = picture.version;
+    }
     const std::scoped_lock writing(writing_);
-    for (RenderBuffer * buffer : bound()) {
-        buffer->coarse(picture);
+    for (const Binding & binding : bound()) {
+        if (binding.holds != Binding::Holds::Beauty) {
+            continue;
+        }
+        if (coarse) {
+            binding.buffer->coarse(picture);
+        } else {
+            binding.buffer->denoised(picture);
+        }
     }
 }
 

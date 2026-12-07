@@ -102,6 +102,39 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
 - **The stage's up axis and units change nothing.** The camera and every transform are in the
   stage's space, and moya's scene has no unit.
 
+## Products, vars and channels
+
+- **Each product of the active settings prim is an `output`**, named by the product's path,
+  through the `Output` builder. Its file is its `productName`, or its prim's name when it has
+  none. A `raster` product is a file, as PNG or EXR by the file's name, and a `deepRaster` product
+  a deep EXR. A product of another type is logged once and left out. Its channels are its vars,
+  in the order of its `orderedVars`.
+- **Each var is a `channel`**, named by its `driver:parameters:aov:name`, as RenderMan's and
+  Karma's drivers name one, or else by its prim's name. The name is the channel's in the file.
+- **The var of the beauty is no channel.** A raw var whose source is `color`, `Ci`, `C`, `rgb`,
+  `rgba` or `a` names the beauty, which every output holds.
+- **The source type and name are the channel's.** A `raw` source is one of moya's raw values,
+  such as `depth`, `position` or `crypto_object`, and Hydra's names take moya's: `primId` is
+  `instance`, `elementId` is `face` and `cameraDepth` is `depth`. A `primvar` source takes moya's
+  name for the primvar, as a primvar reader's does: `displayColor` is `Cs`. An `lpe` source is
+  the expression, without an `lpe:` before it. A var of the `intrinsic` source type, or any other,
+  is logged once and left out.
+- **The components are the var's `dataType`'s**: one for `float`, `int` and `half`, two for
+  `float2` and `texCoord2f`, three for `color3f`, `point3f`, `vector3f` and `normal3f`, and four
+  for `color4f` and `float4`. A raw value of any other type takes the value's own.
+- **A Cryptomatte layer is a raw var** of the source `crypto_object`, `crypto_material` or
+  `crypto_asset`. An instanced prim's object ID is that of its instance in its prototype's group,
+  so every placement of a prototype shares one ID, as hdPrman's object layer does.
+- **A product's and a var's `moya:` settings are its object's parameters** of the same name, as
+  the settings prim's are the options', such as `uniform token moya:precision = "float"` on a
+  product or `uniform token moya:filter = "min"` and `uniform int moya:denoise = 1` on a var. A
+  product's settings do not set its file, format or channels, and a var's do not set its source.
+  A setting of no parameter, or of the wrong type, is logged once and changes nothing.
+- **Two vars of one name are one channel**, the first's. A second that differs is logged once.
+- **A product or var no longer named is removed**, a var once no product names it.
+
+Background: [ADR-0230](../adr/offline/0230-offline-channels-follow-usds-render-vars.md)
+
 ## Geometry
 
 A geometry prim is a mesh, basis curves, points, a sphere, a cone, a cylinder or a volume. The
@@ -420,16 +453,32 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
 
 ## Render buffers
 
-- **The beauty is written to each buffer bound to `color`**, after every pass, from the film. A
-  buffer bound to any other AOV is left as it was allocated, and is converged at once. The
-  delegate's default descriptor for `color` is four floats, cleared to zero, and it gives none for
-  another AOV.
+- **The beauty is written to each buffer bound to `color`**, after every pass, from the film.
+- **Every other AOV a pass binds reads a channel**: the channel of its name when a var names one,
+  or else one the delegate makes for it. `depth` and `cameraDepth` read the raw depth, `primId`
+  the raw instance and `elementId` the raw face. `lpe:` and an expression reads the expression's
+  light, and `primvars:` and a primvar's name the primvar, each of the buffer's components. The
+  name of any other raw value reads that value. The channels the delegate makes are those of a
+  `framebuffer` output, `hydra`, which holds them in the film and is written to no file.
+- **An AOV of no channel is left as it was allocated**, and is converged at once. `instanceId` is
+  one: moya's instance is the innermost, and no raw value names a placement's index. The AOV is
+  logged once.
+- **`depth` is clip-space depth**, as Hydra defines it. It is OpenGL's projection of the view
+  depth between the clipping distances of the camera the options look through, from 0 at the
+  near plane to 1 at the far one. A pixel that meets nothing is 1. `cameraDepth` is the view
+  depth itself.
+- **The delegate's default descriptors** are four floats for `color`, cleared to zero, a float for
+  `depth` cleared to 1, and a 32-bit integer for `primId` and `elementId`, cleared to -1. A raw
+  value's are its own floats, and an expression's or a primvar's three floats, each cleared to
+  zero. It gives none for any other AOV.
 - **A float buffer holds the film's values with no view applied**: the beauty's red, green and
-  blue in ACEScg, and its alpha, as many of them as the format has components. Float16 and
-  Float32 are written.
+  blue in ACEScg and its alpha, or a channel's values, as many of them as the format has
+  components. A component the channel does not hold is zero. Float16 and Float32 are written.
+- **A 32-bit integer buffer holds a channel's values rounded**, as an ID is, and -1 where a value
+  is no integer.
 - **An 8-bit buffer holds the beauty through the colour configuration's default display and
-  view**, as a PNG output does, with its alpha scaled to 0 to 255. A buffer of any other format is
-  left as it was allocated.
+  view**, as a PNG output does, with its alpha scaled to 0 to 255. An 8-bit buffer of any other
+  AOV, or a buffer of any other format, is left as it was allocated.
 - **A buffer's first row is the picture's bottom row**, as Hydra's hosts read a buffer. The film's
   top left pixel is the buffer's top left.
 - **No buffer is composited over the options' `background`.** The background is an output's, as
@@ -461,17 +510,22 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   value again changes nothing. The settings that changed take effect in the next `Update()`.
 - **`moya:interactive`**, true unless a host turns it off, makes coarse pictures first after each
   edit, as [Interactive.md](Interactive.md#pictures-as-a-session-samples) says. Each coarse
-  picture fills the colour of the 8-bit buffers, and leaves their alpha and the float buffers as
-  they were. A host that renders a batch, where no one sees the first pictures, turns it off. The
-  film's bytes are the same either way.
+  picture fills the colour of the 8-bit buffers of the beauty, and leaves their alpha and the
+  float buffers as they were. Pictures then come at least a second apart and are denoised, as
+  [Interactive.md](Interactive.md#denoising-while-sampling) says. Once a picture of the version is
+  denoised, its colour fills the 8-bit buffers of the beauty, and the passes leave their colour
+  until the next edit, so they end on the denoised beauty. A host that renders a batch, where no
+  one sees the first pictures, turns it off. The film's bytes are the same either way.
+- **`moya:denoise`**, false unless a host turns it on, writes the beauty denoised beside it
+  whatever the settings prim says, as the options' `denoise` does.
 
 ## moya.exe as a host
 
 - **moya.exe renders a USD file as a Hydra host of the delegate.** It registers `hdMoya/` beside
   itself with Plug, and makes the delegate through `HdRendererPluginRegistry` with
-  `moya:interactive` off. Its render index holds the stage's `UsdImagingSceneIndex` under an
-  `HdsiSceneGlobalsSceneIndex`, whose `timeCodesPerSecond` is the stage's, and its one render
-  pass binds no buffer.
+  `moya:interactive` off, and `moya:denoise` on under `--denoise`. Its render index holds the
+  stage's `UsdImagingSceneIndex` under an `HdsiSceneGlobalsSceneIndex`, whose
+  `timeCodesPerSecond` is the stage's, and its one render pass binds no buffer.
 - **It chooses the settings prim and the camera** and gives them to the delegate through the scene
   globals, as `activeRenderSettingsPrim` and `primaryCameraPrim`. The settings prim is the one
   `--settings` names, then the one the stage's `renderSettingsPrimPath` names, then the first
@@ -499,33 +553,37 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   `hdx` tasks does. It calls `ApplyPendingUpdates()` on the stage's scene index, `Sync()` on the
   pass, then `SyncAll()`, then `Execute()`, until the pass converges.
 - **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
-  once. It compares the objects of the description with the ones it expects. The cases describe
-  a perspective and an orthographic camera, depth of field and motion blur turned off, a settings
-  prim, and a camera removed. They describe a mesh with a primvar of each class and an indexed
-  one, a subdivision surface's tags, and a left-handed mesh with holes. They describe a mesh
-  placed by its visibility and purpose, and a mesh made again as its kind changes and removed.
-  They describe pinned curves, curves of each basis and wrap with tubes and ribbons, points whose
-  widths are taken away, and each implicit surface. They describe a point instancer of two
-  prototypes, one under an Xform, with an edit to one position and an invisible id, and the
-  instancer removed. They describe native instances of one prototype, and a point instancer in
-  another's prototype. They describe a MaterialX network with a node graph outside it, chosen
-  by its binding purpose and bound through an ancestor, and a subdivision surface's displacement
-  bound. They describe a UsdPreviewSurface network whose textures are files beside the stage's
-  layer, with its displacement, and a material edited, a node made again, and the material
-  removed. They describe each UsdLux light with its parameters and a `DomeLight_1` turned onto
-  its pole, lights linked to meshes and an instancer, a light hidden and shown, and a mesh light
-  that loses its schema. They describe a volume of two fields, with a field edited, a binding taken
-  away and a field removed. A binding to a prim that is no field follows. They also describe a
-  volume bound to a material with a `volume` terminal. They describe a mesh and a light under a
-  moving Xform with no camera, over a camera's shutter, half a frame on, and with motion blur
-  turned off. They describe a deforming mesh, points whose widths move, and a mesh whose number of
-  points changes. They describe a point instancer whose positions move, one moved by its
-  velocities, and a moving camera. One case renders a mesh that fills the
-  camera's view, and checks that it covers every pixel. Another renders a cylinder whose top
-  fills the view, which only the disk its group places can cover. A third renders a wall that
-  fills the view with a material that emits, which lights every pixel until its binding is taken
-  away. A fourth renders a wall a distant light lights, which goes dark once the light's link
-  holds nothing.
+  once. It compares the objects of the description with the ones it expects. The cases describe a
+  perspective and an orthographic camera, depth of field and motion blur turned off, a settings
+  prim, and a camera removed. They describe a mesh with a primvar of each class and an indexed one,
+  a subdivision surface's tags, and a left-handed mesh with holes. They describe a mesh placed by
+  its visibility and purpose, and a mesh made again as its kind changes and removed. They describe
+  pinned curves, curves of each basis and wrap with tubes and ribbons, points whose widths are taken
+  away, and each implicit surface. They describe a point instancer of two prototypes, one under an
+  Xform, with an edit to one position and an invisible id, and the instancer removed. They describe
+  native instances of one prototype, and a point instancer in another's prototype. They describe a
+  MaterialX network with a node graph outside it, chosen by its binding purpose and bound through an
+  ancestor, and a subdivision surface's displacement bound. They describe a UsdPreviewSurface
+  network whose textures are files beside the stage's layer, with its displacement, and a material
+  edited, a node made again, and the material removed. They describe each UsdLux light with its
+  parameters and a `DomeLight_1` turned onto its pole, lights linked to meshes and an instancer, a
+  light hidden and shown, and a mesh light that loses its schema. They describe a volume of two
+  fields, with a field edited, a binding taken away and a field removed. A binding to a prim that is
+  no field follows. They also describe a volume bound to a material with a `volume` terminal. They
+  describe a mesh and a light under a moving Xform with no camera, over a camera's shutter, half a
+  frame on, and with motion blur turned off. They describe a deforming mesh, points whose widths
+  move, and a mesh whose number of points changes. They describe a point instancer whose positions
+  move, one moved by its velocities, and a moving camera. They describe a settings prim's products
+  of every source type, with a var named by its AOV name. A deep product and one of a type moya
+  writes no file of follow, then a var and a product taken away, and the setting `moya:denoise`. One
+  case renders a mesh that fills the camera's view, and checks that it covers every pixel. Another
+  renders a cylinder whose top fills the view, which only the disk its group places can cover. A
+  third renders a wall that fills the view with a material that emits, which lights every pixel
+  until its binding is taken away. A fourth renders a wall a distant light lights, which goes dark
+  once the light's link holds nothing. A fifth binds buffers to `depth`, `cameraDepth`, `primId`,
+  `elementId`, a primvar, a var's channel and `instanceId`, and reads each back. A sixth renders a
+  wall a small light lights, interactively and as a batch, into an 8-bit buffer whose colour differs
+  once the interactive render denoises it.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera
@@ -541,6 +599,9 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   file's `PxrRectLight`, which `Illuminate` turns off for the other. A seventh holds a USD volume
   of two OpenVDB fields to a RIB file's `Volume` of the same grids, its fields and its instance.
   An eighth holds a USD quad under a moving Xform and a deforming USD quad to a RIB file's motion
-  blocks of a `Translate` and of a `Polygon`.
+  blocks of a `Translate` and of a `Polygon`. A ninth holds a USD product of raw values with
+  their filters, of light path expressions and of a Cryptomatte layer to a RIB file's
+  `DisplayChannel`s, `Display` and `PxrCryptomatte`, their channels and outputs. A tenth renders
+  a stage with `--denoise`, and finds the denoised beauty in the file.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

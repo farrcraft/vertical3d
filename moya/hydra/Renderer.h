@@ -26,11 +26,11 @@
 #include <utility>
 #include <vector>
 
+#include "RenderBuffer.h"
+
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::hydra {
-
-class RenderBuffer;
 
 /**
  * Renders the delegate's scene through one session, on a thread of its own, into the render
@@ -40,8 +40,11 @@ class RenderBuffer;
  * sample. It owns the scene while it lives: it applies the commits and is the only thread that
  * reads the scene. An edit drops the pass in progress, and the next pass applies it.
  *
- * **Every pass writes the buffers** from the film, under each buffer's lock. While the render is
- * interactive, coarse pictures come first after each edit, and fill the 8-bit buffers alone.
+ * **Every pass writes the buffers** from the film, under each buffer's lock: the beauty, or the
+ * channel a buffer's AOV reads. While the render is interactive, coarse pictures come first after
+ * each edit, and fill the 8-bit buffers alone. Pictures then come at least a second apart, and
+ * once one is denoised, its colour fills the 8-bit buffers of the beauty in place of the film's
+ * until the next edit.
  *
  * **It pauses, resumes, stops and restarts.** A pause stops the pass in progress before the
  * device's next block of work, and a resume samples on from the passes the film holds. A stop does
@@ -50,6 +53,19 @@ class RenderBuffer;
  **/
 class Renderer final {
  public:
+    /** A buffer bound, and what it is written with. **/
+    struct Binding {
+        /** The beauty, a channel as it is, or a channel of depths as clip-space depths. **/
+        enum class Holds : std::uint8_t { Beauty, Channel, Depth };
+
+        RenderBuffer * buffer { nullptr };
+        Holds holds { Holds::Beauty };
+        /** The channel it is written with, but for the beauty. **/
+        std::string channel;
+
+        bool operator==(const Binding & other) const = default;
+    };
+
     /** A renderer of the scene, whose thread starts at the first run(). **/
     Renderer(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger);
 
@@ -68,10 +84,10 @@ class Renderer final {
     void edited();
 
     /**
-     * The buffers the beauty is written to from the next pass. A buffer bound before and not now
-     * is no longer written.
+     * The buffers written from the next pass. A buffer bound before and not now is no longer
+     * written.
      **/
-    void bind(const std::vector<RenderBuffer *> & buffers);
+    void bind(const std::vector<Binding> & bindings);
 
     /** Stops writing a buffer, which waits for a write in progress. **/
     void unbind(const RenderBuffer * buffer);
@@ -150,7 +166,10 @@ class Renderer final {
     void shown(const integrate::Picture & picture);
 
     /** The buffers bound now. **/
-    std::vector<RenderBuffer *> bound() const;
+    std::vector<Binding> bound() const;
+
+    /** How the camera the options look through makes a depth clip-space depth. **/
+    RenderBuffer::Clip clipOf() const;
 
     /** Marks every bound buffer converged or not. Called with the mutex held. **/
     void converge(bool converged);
@@ -170,7 +189,7 @@ class Renderer final {
     // what the render's thread and the delegate share
     mutable std::mutex mutex_;
     std::condition_variable_any woken_;
-    std::vector<RenderBuffer *> buffers_;
+    std::vector<Binding> buffers_;
     std::uint64_t edits_ { 0 };
     bool interactive_ { true };
     bool reshow_ { false };
@@ -187,6 +206,9 @@ class Renderer final {
     // asked by the session before each pass and each block of work
     std::atomic<bool> stopping_ { false };
 
+    // the version whose denoised picture fills the 8-bit buffers of the beauty, which the
+    // render's thread alone reads and writes
+    std::optional<std::uint64_t> previewed_;
     // whether a buffer was bound since the last write, which the render's thread writes at once
     bool rebound_ { false };
     // whether the render's thread waits for an edit, a resume or a buffer

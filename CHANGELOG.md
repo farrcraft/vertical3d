@@ -40,7 +40,8 @@ that section to its version, and the section becomes the release's notes.
 - An RI `Displacement` reads `<name>.mtlx` on the shader search path, as a `Surface` does, and
   displaces a subdivision surface by the graph it defines.
 - moya is a Hydra render delegate, `hdMoya`, which a USD application built against the same
-  OpenUSD loads through Plug. It renders into the buffers a render pass binds to `color`, and
+  OpenUSD loads through Plug. It renders the beauty into the buffers a render pass binds to
+  `color`, and the channel each other AOV names into its buffer, `depth` in clip space, and
   pauses, resumes, stops and restarts. It reads a stage's cameras, its render settings prim
   and its meshes, subdivided by their scheme with their creases, corners and holes, with their
   primvars. It reads basis curves of each basis and wrap, pinned ones included, as tubes or as
@@ -52,7 +53,9 @@ that section to its version, and the section becomes the release's notes.
   by its pole axis and a mesh light light it, linked and shadow-linked by their collections.
   A volume reads the OpenVDB fields its bindings name, with its material's medium.
   Transforms, points, widths and instances move over the shutter, by their samples and their
-  velocities.
+  velocities. Render products are outputs, and their vars channels of raw values, primvars and
+  light path expressions, Cryptomatte layers among them. An interactive render shows its beauty
+  denoised, and `moya --denoise` takes a USD file.
 - A MaterialX connection from a vector to a colour of as many floats, or from a colour to such a
   vector, is converted, as USD connects them, where it was left out and reported.
 - A MaterialX document's `filename` input keeps its colour space, its own or its document's, so

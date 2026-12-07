@@ -188,7 +188,7 @@ std::string deviceConflict(const boost::program_options::variables_map& var_map)
  *
  * --settings, --camera, --frame, --frame-count and --frame-inc name what a USD file holds, so each
  * is refused with a RIB file. A USD file renders through the delegate, which takes neither the
- * device, checkpoints, denoising nor --hits, so those are refused with it. --frame-count is at
+ * device, checkpoints nor --hits, so those are refused with it. --frame-count is at
  * least one, and --frame-inc is above zero.
  **/
 std::string stageConflict(const boost::program_options::variables_map& var_map, const std::string & infile) {
@@ -200,7 +200,7 @@ std::string stageConflict(const boost::program_options::variables_map& var_map, 
         }
         return {};
     }
-    for (const char* const option : { "hits", "checkpoint", "checkpoint-interval", "resume", "denoise", "device", "gpu" }) {
+    for (const char* const option : { "hits", "checkpoint", "checkpoint-interval", "resume", "device", "gpu" }) {
         if (var_map.count(option) > 0) {
             return "--" + std::string(option) + " cannot be given with a USD file";
         }
@@ -242,6 +242,7 @@ v3d::moya::StageRender stageRenderOf(const boost::program_options::variables_map
     }
     out.describe = var_map.count("scene") != 0;
     out.silent = var_map.count("silent") != 0;
+    out.denoise = var_map.count("denoise") != 0;
     return out;
 }
 

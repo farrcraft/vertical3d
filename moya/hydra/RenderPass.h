@@ -14,9 +14,10 @@
 
 #include <vector>
 
+#include "Renderer.h"
+
 namespace v3d::moya::hydra {
 
-class RenderBuffer;
 class RenderDelegate;
 
 /**
@@ -27,7 +28,8 @@ class RenderDelegate;
  * within it, the crop window, so that a buffer is the data window's size. A host that gives no
  * framing renders its viewport whole.
  *
- * **The beauty is written to each buffer bound to `color`.** A buffer bound to any other AOV is
+ * **The beauty is written to each buffer bound to `color`**, and the channel each other AOV
+ * reads to its buffer, clip-space depths for `depth`. A buffer of an AOV that reads no channel is
  * left as it was allocated, and is converged at once.
  *
  * **It has converged once the render has ended** with every sample the scene takes, or every pixel
@@ -46,7 +48,7 @@ class RenderPass final : public PXR_NS::HdRenderPass {
  private:
     RenderDelegate & delegate_;
     // the buffers last bound, so that a pass that binds the same ones binds nothing
-    std::vector<RenderBuffer *> bound_;
+    std::vector<Renderer::Binding> bound_;
 };
 
 };  // namespace v3d::moya::hydra

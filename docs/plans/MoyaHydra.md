@@ -186,7 +186,7 @@ listed as a number with no record, as the ADR index requires.
 | [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | done |
 | [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | done |
 | [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | done |
-| [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | open |
+| [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | done |
 | [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | open |
 | [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | open |
 | [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | open |
@@ -1145,6 +1145,33 @@ a moving camera; the motion scene renders from USD as its RIB file does.
 **Tests:** described scenes for a product of every source type; the compositing scene renders
 from USD as its RIB file does, in every channel.
 
+**Done, on 2026-12-06.**
+
+* **Products and vars are outputs and channels**, in `moya/hydra/Products`, through the `Output`
+  builder. A var is named by its `driver:parameters:aov:name` or its prim's name, as RenderMan's
+  and Karma's drivers name one. A raw var of `color`, `Ci`, `C`, `rgb`, `rgba` or `a` is the
+  beauty. Hydra's `primId`, `elementId` and `cameraDepth` take moya's names. A product's and a
+  var's `moya:` settings are its object's parameters, so precision, compression, filters, ranks
+  and the denoised channels come from the stage. An `intrinsic` var and a product of a type other
+  than `raster` and `deepRaster` are logged and left out.
+* **A bound AOV reads the channel of its name**, a var's or one the delegate makes, held by a
+  `framebuffer` output, `hydra`. `depth` is clip-space depth, as Hydra defines it and hdEmbree
+  and hdPrman write it, from the clipping distances of the camera the options look through. The
+  owner chose it over the raw depth the plan named, which `cameraDepth` gives. `primId` and
+  `elementId` are 32-bit integers. `instanceId` reads nothing: moya's raw instance is the
+  innermost, and no raw value names a placement's index.
+* **The denoised preview** fills the 8-bit beauty buffers once a picture of the version is
+  denoised, while `moya:interactive` is on, with pictures a second apart. The float buffers keep
+  the film's beauty, since a picture is denoised at 8 bits.
+* **`moya:denoise`** is a setting of the delegate, which moya.exe's `--denoise` turns on.
+* **Cryptomatte's object ID for an instanced prim stays shared by every placement**, the owner
+  chose. hdPrman's object layer names the prototype's prim for every placement. Arnold appends
+  each placement's index, which Cryptomatte's own documents say breaks a manifest. Karma does not
+  document its choice, and Cycles' delegate names no instance.
+* **The renders moved to step 19**, as the materials, volume and motion scenes' did. The command
+  line case holds a USD product of the hits, LPE and Cryptomatte scenes' channels to a RIB file's
+  by description.
+
 ### Step 18 — Edits while rendering, and the device
 
 * **Each edit a host makes is one batch**, committed when the delegate is given it, and taken
@@ -1169,7 +1196,8 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   difference written into the case with its reason.
 * **Each USD scene's render is held to the RIB scene's committed EXR** within the tolerance
   `film/Compare.h` measures. The materials scene is the first, which step 13 left here for its
-  lights. The volume scenes follow, from step 15, and the motion scene, from step 16.
+  lights. The volume scenes follow, from step 15, the motion scene, from step 16, and the
+  compositing scenes in every channel, from step 17.
 * **One picture on every run**, through the delegate as through RIB.
 
 **Tests:** the cases above, for every reference scene.

@@ -6,8 +6,10 @@
 #include "Settings.h"
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/channel/Raw.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/gf/vec2d.h>
 #include <pxr/base/gf/vec2f.h>
 #include <pxr/base/gf/vec2i.h>
@@ -21,18 +23,25 @@
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/imaging/hd/renderProductSchema.h>
 #include <pxr/imaging/hd/renderSettingsSchema.h>
+#include <pxr/imaging/hd/renderVarSchema.h>
 #include <pxr/imaging/hd/utils.h>
 #include <pxr/usd/sdf/assetPath.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#include "Primvar.h"
 
 #include <glm/vec3.hpp>
 
@@ -42,6 +51,9 @@ namespace {
 
 /** The namespace of moya's own settings, with its colon. **/
 constexpr std::string_view kNamespace = "moya:";
+
+/** The setting that names a var's channel, as RenderMan's and Karma's drivers read it. **/
+constexpr std::string_view kAovName = "driver:parameters:aov:name";
 
 /** The numbers a value holds, or nothing when it holds none. **/
 std::optional<std::vector<double>> numbersOf(const PXR_NS::VtValue & value) {
@@ -170,6 +182,48 @@ std::expected<scene::Value, v3d::type::Failure> floatOf(const scene::Declaration
     return declaration.count == 1 ? scene::Value::number(floats.front()) : scene::Value::floats(floats);
 }
 
+/** A token's text, or empty when there is no token. **/
+std::string textOf(const PXR_NS::HdTokenDataSourceHandle & token) {
+    return token ? token->GetTypedValue(0.0F).GetString() : std::string();
+}
+
+/** The text a namespaced setting holds, or empty when it holds none. **/
+std::string settingText(const PXR_NS::HdContainerDataSourceHandle & settings, std::string_view name) {
+    if (!settings) {
+        return {};
+    }
+    const PXR_NS::HdSampledDataSourceHandle value = PXR_NS::HdSampledDataSource::Cast(settings->Get(PXR_NS::TfToken(std::string(name))));
+    if (!value) {
+        return {};
+    }
+    const PXR_NS::VtValue held = value->GetValue(0.0F);
+    if (held.IsHolding<std::string>()) {
+        return held.UncheckedGet<std::string>();
+    }
+    if (held.IsHolding<PXR_NS::TfToken>()) {
+        return held.UncheckedGet<PXR_NS::TfToken>().GetString();
+    }
+    return {};
+}
+
+/** A var as a product's schema gives it. **/
+Settings::Product::Var varOf(const PXR_NS::HdRenderVarSchema & schema) {
+    Settings::Product::Var var;
+    if (const PXR_NS::HdPathDataSourceHandle path = schema.GetPath()) {
+        var.path = path->GetTypedValue(0.0F);
+    }
+    var.dataType = textOf(schema.GetDataType());
+    var.sourceType = textOf(schema.GetSourceType());
+    var.sourceName = textOf(schema.GetSourceName());
+    const PXR_NS::HdContainerDataSourceHandle settings = schema.GetNamespacedSettings();
+    var.moya = moyaSettingsOf(settings);
+    var.name = settingText(settings, kAovName);
+    if (var.name.empty()) {
+        var.name = var.path.GetName();
+    }
+    return var;
+}
+
 };  // namespace
 
 Settings Settings::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
@@ -199,6 +253,7 @@ Settings Settings::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
             settings.bindingPurposes.push_back(purpose.GetString());
         }
     }
+    settings.products = Product::readAll(schema);
     const PXR_NS::HdRenderProductVectorSchema products = schema.GetRenderProducts();
     if (products && products.GetNumElements() > 0) {
         if (const PXR_NS::HdTokenDataSourceHandle policy = products.GetElement(0).GetAspectRatioConformPolicy()) {
@@ -219,7 +274,7 @@ Settings Settings::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
     return settings;
 }
 
-std::expected<scene::Value, v3d::type::Failure> optionOf(const scene::Declaration & declaration, const PXR_NS::VtValue & value) {
+std::expected<scene::Value, v3d::type::Failure> parameterOf(const scene::Declaration & declaration, const PXR_NS::VtValue & value) {
     switch (declaration.type) {
         case scene::Type::Integer:
             return integerOf(declaration, value);
@@ -242,6 +297,94 @@ std::expected<scene::Value, v3d::type::Failure> optionOf(const scene::Declaratio
         default:
             return v3d::type::fail("is a " + std::string(scene::name(declaration.type)) + ", which no setting gives");
     }
+}
+
+Namespaced moyaSettingsOf(const PXR_NS::HdContainerDataSourceHandle & settings) {
+    Namespaced out;
+    if (!settings) {
+        return out;
+    }
+    for (const PXR_NS::TfToken & name : settings->GetNames()) {
+        if (!name.GetString().starts_with(kNamespace)) {
+            continue;
+        }
+        if (const PXR_NS::HdSampledDataSourceHandle value = PXR_NS::HdSampledDataSource::Cast(settings->Get(name))) {
+            out.emplace_back(name.GetString().substr(kNamespace.size()), value->GetValue(0.0F));
+        }
+    }
+    return out;
+}
+
+bool Settings::Product::Var::beauty() const {
+    static const std::array<std::string_view, 6> kBeauty { "color", "Ci", "C", "rgb", "rgba", "a" };
+    return (sourceType.empty() || sourceType == "raw") && std::ranges::find(kBeauty, sourceName) != kBeauty.end();
+}
+
+std::expected<scene::build::Parameters, v3d::type::Failure> Settings::Product::Var::channel() const {
+    scene::build::Parameters out;
+    const std::string kind = sourceType.empty() ? std::string("raw") : sourceType;
+    std::string source = sourceName;
+    if (kind == "raw") {
+        static const std::map<std::string, std::string> kHydra { { "primId", "instance" }, { "elementId", "face" }, { "cameraDepth", "depth" } };
+        if (const auto renamed = kHydra.find(source); renamed != kHydra.end()) {
+            source = renamed->second;
+        }
+    } else if (kind == "primvar") {
+        source = Primvar::nameOf(source);
+    } else if (kind == "lpe") {
+        constexpr std::string_view kLpe = "lpe:";
+        if (source.starts_with(kLpe)) {
+            source = source.substr(kLpe.size());
+        }
+    } else {
+        return v3d::type::fail("is of the source type " + kind + ", which moya does not render");
+    }
+    if (source.empty()) {
+        return v3d::type::fail("names no source");
+    }
+    out.emplace_back("sourceType", scene::Value::string(kind));
+    out.emplace_back("sourceName", scene::Value::string(source));
+    std::optional<std::int32_t> components = componentsOf(dataType);
+    if (const channel::Raw * raw = channel::rawNamed(source); !components && kind == "raw" && raw != nullptr) {
+        components = static_cast<std::int32_t>(raw->components);
+    }
+    if (components) {
+        out.emplace_back("components", scene::Value::integer(*components));
+    }
+    return out;
+}
+
+std::vector<Settings::Product> Settings::Product::readAll(const PXR_NS::HdRenderSettingsSchema & schema) {
+    std::vector<Product> out;
+    const PXR_NS::HdRenderProductVectorSchema products = schema.GetRenderProducts();
+    if (!products) {
+        return out;
+    }
+    for (std::size_t at = 0; at < products.GetNumElements(); at++) {
+        const PXR_NS::HdRenderProductSchema given = products.GetElement(at);
+        Product product;
+        if (const PXR_NS::HdPathDataSourceHandle path = given.GetPath()) {
+            product.path = path->GetTypedValue(0.0F);
+        }
+        product.type = textOf(given.GetType());
+        product.file = textOf(given.GetName());
+        product.moya = moyaSettingsOf(given.GetNamespacedSettings());
+        const PXR_NS::HdRenderVarVectorSchema vars = given.GetRenderVars();
+        for (std::size_t var = 0; vars && var < vars.GetNumElements(); var++) {
+            product.vars.push_back(varOf(vars.GetElement(var)));
+        }
+        out.push_back(product);
+    }
+    return out;
+}
+
+std::optional<std::int32_t> componentsOf(const std::string & dataType) {
+    static const std::map<std::string, std::int32_t> kComponents { { "float", 1 }, { "half", 1 }, { "int", 1 }, { "uint", 1 }, { "double", 1 },
+        { "float2", 2 }, { "half2", 2 }, { "int2", 2 }, { "double2", 2 }, { "texCoord2f", 2 }, { "texCoord2h", 2 }, { "float3", 3 }, { "half3", 3 },
+        { "int3", 3 }, { "double3", 3 }, { "color3f", 3 }, { "color3h", 3 }, { "point3f", 3 }, { "vector3f", 3 }, { "normal3f", 3 },
+        { "float4", 4 }, { "half4", 4 }, { "int4", 4 }, { "double4", 4 }, { "color4f", 4 }, { "color4h", 4 } };
+    const auto found = kComponents.find(dataType);
+    return found != kComponents.end() ? std::optional<std::int32_t>(found->second) : std::nullopt;
 }
 
 };  // namespace v3d::moya::hydra::prim

@@ -8,6 +8,9 @@
 #include <api/log/Logger.h>
 #include <moya/libmoya/scene/Description.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/build/Parameters.h>
+#include <pxr/base/gf/vec2f.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
@@ -28,12 +31,15 @@
 #include <pxr/imaging/hdsi/velocityMotionResolvingSceneIndex.h>
 #include <pxr/usd/sdf/path.h>
 
+#include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Observer.h"
+#include "Products.h"
 #include "RenderBuffer.h"
 #include "RenderPass.h"
 #include "Renderer.h"
@@ -75,6 +81,11 @@ const PXR_NS::TfToken & RenderDelegate::interactive() {
     return token;
 }
 
+const PXR_NS::TfToken & RenderDelegate::denoise() {
+    static const PXR_NS::TfToken token("moya:denoise");
+    return token;
+}
+
 const PXR_NS::TfToken & RenderDelegate::write() {
     static const PXR_NS::TfToken token("moya:write");
     return token;
@@ -94,6 +105,7 @@ RenderDelegate::RenderDelegate(const PXR_NS::HdRenderSettingsMap & settings) :
     _PopulateDefaultSettings(GetRenderSettingDescriptors());
     scene_.commit();
     renderer_.interactive(GetRenderSetting<bool>(interactive(), true));
+    walk_.denoise(GetRenderSetting<bool>(denoise(), false));
     settings_ = GetRenderSettingsVersion();
 }
 
@@ -123,7 +135,8 @@ PXR_NS::HdResourceRegistrySharedPtr RenderDelegate::GetResourceRegistry() const 
 }
 
 PXR_NS::HdRenderSettingDescriptorList RenderDelegate::GetRenderSettingDescriptors() const {
-    return { PXR_NS::HdRenderSettingDescriptor { .name = "Interactive", .key = interactive(), .defaultValue = PXR_NS::VtValue(true) } };
+    return { PXR_NS::HdRenderSettingDescriptor { .name = "Interactive", .key = interactive(), .defaultValue = PXR_NS::VtValue(true) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "Denoise", .key = denoise(), .defaultValue = PXR_NS::VtValue(false) } };
 }
 
 PXR_NS::TfTokenVector RenderDelegate::GetRenderSettingsNamespaces() const {
@@ -150,7 +163,27 @@ PXR_NS::HdAovDescriptor RenderDelegate::GetDefaultAovDescriptor(const PXR_NS::Tf
     if (name == PXR_NS::HdAovTokens->color) {
         return { PXR_NS::HdFormatFloat32Vec4, false, PXR_NS::VtValue(PXR_NS::GfVec4f(0.0F)) };
     }
-    return {};
+    if (name == PXR_NS::HdAovTokens->depth) {
+        return { PXR_NS::HdFormatFloat32, false, PXR_NS::VtValue(1.0F) };
+    }
+    if (name == PXR_NS::HdAovTokens->primId || name == PXR_NS::HdAovTokens->elementId) {
+        return { PXR_NS::HdFormatInt32, false, PXR_NS::VtValue(-1) };
+    }
+    const std::optional<scene::build::Parameters> channel = Products::aovChannel(name.GetString(), 3U);
+    if (!channel) {
+        return {};
+    }
+    const auto components = std::ranges::find_if(*channel, [](const auto & parameter) { return parameter.first == "components"; });
+    switch (components->second.integerArray().front()) {
+        case 1:
+            return { PXR_NS::HdFormatFloat32, false, PXR_NS::VtValue(0.0F) };
+        case 2:
+            return { PXR_NS::HdFormatFloat32Vec2, false, PXR_NS::VtValue(PXR_NS::GfVec2f(0.0F)) };
+        case 4:
+            return { PXR_NS::HdFormatFloat32Vec4, false, PXR_NS::VtValue(PXR_NS::GfVec4f(0.0F)) };
+        default:
+            return { PXR_NS::HdFormatFloat32Vec3, false, PXR_NS::VtValue(PXR_NS::GfVec3f(0.0F)) };
+    }
 }
 
 bool RenderDelegate::IsPauseSupported() const {
@@ -292,13 +325,18 @@ void RenderDelegate::SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr 
 }
 
 void RenderDelegate::Update() {
-    if (terminal_ != nullptr && walk_.take(observer_.take(), terminal_)) {
-        scene_.commit();
-        renderer_.edited();
-    }
+    bool edited = false;
     if (const unsigned int version = GetRenderSettingsVersion(); version != settings_) {
         settings_ = version;
         renderer_.interactive(GetRenderSetting<bool>(interactive(), true));
+        edited = walk_.denoise(GetRenderSetting<bool>(denoise(), false));
+    }
+    if (terminal_ != nullptr) {
+        edited = walk_.take(observer_.take(), terminal_) || edited;
+    }
+    if (edited) {
+        scene_.commit();
+        renderer_.edited();
     }
 }
 
@@ -307,6 +345,17 @@ void RenderDelegate::frame(const Walk::Framing & framing) {
         scene_.commit();
         renderer_.edited();
     }
+}
+
+void RenderDelegate::bind(const std::vector<Products::Bound> & aovs) {
+    if (walk_.bind(aovs)) {
+        scene_.commit();
+        renderer_.edited();
+    }
+}
+
+std::string RenderDelegate::read(const std::string & aov) const {
+    return walk_.read(aov);
 }
 
 bool RenderDelegate::described() {

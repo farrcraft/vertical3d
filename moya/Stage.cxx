@@ -320,6 +320,7 @@ int renderStage(const StageRender & render, const boost::shared_ptr<v3d::log::Lo
     // a batch render: no one sees the coarse pictures, so none are made
     PXR_NS::HdRenderSettingsMap batch;
     batch[PXR_NS::TfToken("moya:interactive")] = PXR_NS::VtValue(false);
+    batch[PXR_NS::TfToken("moya:denoise")] = PXR_NS::VtValue(render.denoise);
     PXR_NS::HdPluginRenderDelegateUniqueHandle delegate = PXR_NS::HdRendererPluginRegistry::GetInstance().CreateRenderDelegate(pluginId(), batch);
     if (!delegate) {
         std::cout << "error loading the render delegate - hdMoya could not be loaded from " << plugins << "\n";

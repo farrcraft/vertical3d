@@ -69,6 +69,12 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     static const PXR_NS::TfToken & interactive();
 
     /**
+     * The setting `moya:denoise`: whether the beauty is written denoised beside it, whatever the
+     * settings prim says, as moya.exe's `--denoise` asks. False unless a host turns it on.
+     **/
+    static const PXR_NS::TfToken & denoise();
+
+    /**
      * The command `moya:write`, which writes the scene's outputs once the version holds every
      * sample, through the writer a RIB render uses. Its argument `file` names the file the first
      * output is written to in place of the scene's own, and `fallback` the file a scene with no
@@ -98,7 +104,11 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
      * could not be written, says why. `moya:scene` holds the description `moya:describe` last made.
      **/
     PXR_NS::VtDictionary GetRenderStats() const override;
-    /** The beauty, as `color`, in four floats. No other AOV is written. **/
+    /**
+     * The beauty, as `color`, in four floats. `depth` and `cameraDepth` in a float, cleared to 1
+     * and to 0. `primId` and `elementId` in a 32-bit integer cleared to -1. An expression's light
+     * or a primvar in three floats, and a raw value in its own floats. No other AOV is written.
+     **/
     PXR_NS::HdAovDescriptor GetDefaultAovDescriptor(const PXR_NS::TfToken & name) const override;
 
     bool IsPauseSupported() const override;
@@ -145,6 +155,12 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
 
     /** Gives the options and the cameras a pass's framing, and commits them when it changed. **/
     void frame(const Walk::Framing & framing);
+
+    /** Makes the channels the AOVs a pass binds read, and commits them when they changed. **/
+    void bind(const std::vector<Products::Bound> & aovs);
+
+    /** The name of the channel a bound AOV reads, or empty for one that reads none. **/
+    std::string read(const std::string & aov) const;
 
     /**
      * Describes the scene, when moya:describe asked for it since the last pass, and the render has

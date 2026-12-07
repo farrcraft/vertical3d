@@ -1179,6 +1179,152 @@ def RenderSettings "settings" {
     }
 }
 
+// a USD product of the compositing scenes' channels makes the channels and outputs a RIB file of
+// the same makes. They are values at the first hit with their filters, light path expressions and
+// a Cryptomatte layer
+BOOST_AUTO_TEST_CASE(moya_command_line_products_and_their_rib_file_agree_test) {
+    const boost::filesystem::path stage = stageOf("products_usd", R"(def Camera "camera" {
+}
+def RenderSettings "settings" {
+    rel camera = </camera>
+    rel products = [</channels>, </crypto>]
+}
+def RenderProduct "channels" {
+    token productName = "channels.exr"
+    rel orderedVars = [</Vars/beauty>, </Vars/z>, </Vars/P>, </Vars/Nn>, </Vars/instance>, </Vars/face>, </Vars/near>, </Vars/far>, </Vars/facing>, </Vars/nearest>, </Vars/diffuse>, </Vars/key>]
+}
+def RenderProduct "crypto" {
+    token productName = "crypto.exr"
+    rel orderedVars = </Vars/CryptoObject>
+    uniform token moya:precision = "float"
+}
+def Scope "Vars" {
+    def RenderVar "beauty" {
+        string sourceName = "Ci"
+    }
+    def RenderVar "z" {
+        uniform token dataType = "float"
+        string sourceName = "depth"
+    }
+    def RenderVar "P" {
+        uniform token dataType = "point3f"
+        string sourceName = "position"
+    }
+    def RenderVar "Nn" {
+        uniform token dataType = "normal3f"
+        string sourceName = "normal"
+    }
+    def RenderVar "instance" {
+        uniform token dataType = "float"
+        string sourceName = "instance"
+    }
+    def RenderVar "face" {
+        uniform token dataType = "float"
+        string sourceName = "face"
+    }
+    def RenderVar "near" {
+        uniform token dataType = "float"
+        string sourceName = "depth"
+        uniform token moya:filter = "min"
+    }
+    def RenderVar "far" {
+        uniform token dataType = "float"
+        string sourceName = "depth"
+        uniform token moya:filter = "max"
+    }
+    def RenderVar "facing" {
+        uniform token dataType = "normal3f"
+        string sourceName = "normal"
+        uniform token moya:filter = "sum"
+    }
+    def RenderVar "nearest" {
+        uniform token dataType = "point3f"
+        string sourceName = "position"
+        uniform token moya:filter = "closest"
+    }
+    def RenderVar "diffuse" {
+        string sourceName = "C<.D>.*"
+        uniform token sourceType = "lpe"
+        uniform int moya:denoise = 1
+    }
+    def RenderVar "key" {
+        string sourceName = "C.*<L.'key'>"
+        uniform token sourceType = "lpe"
+    }
+    def RenderVar "CryptoObject" {
+        string sourceName = "crypto_object"
+    }
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_products_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "DisplayChannel \"float z\"\n"
+                   "DisplayChannel \"point P\"\n"
+                   "DisplayChannel \"normal Nn\"\n"
+                   "DisplayChannel \"float instance\"\n"
+                   "DisplayChannel \"float face\"\n"
+                   "DisplayChannel \"float near\" \"string source\" [\"float z\"] \"string filter\" [\"min\"]\n"
+                   "DisplayChannel \"float far\" \"string source\" [\"float z\"] \"string filter\" [\"max\"]\n"
+                   "DisplayChannel \"normal facing\" \"string source\" [\"normal Nn\"] \"string filter\" [\"sum\"]\n"
+                   "DisplayChannel \"point nearest\" \"string source\" [\"point P\"] \"string filter\" [\"zmin\"]\n"
+                   "DisplayChannel \"color diffuse\" \"string source\" [\"color lpe:C<.D>.*\"] \"int denoise\" [1]\n"
+                   "DisplayChannel \"color key\" \"string source\" [\"color lpe:C.*<L.'key'>\"]\n"
+                   "Display \"channels.exr\" \"openexr\" \"Ci,a,z,P,Nn,instance,face,near,far,facing,nearest,diffuse,key\"\n"
+                   "SampleFilter \"PxrCryptomatte\" \"objects\" \"string filename\" [\"crypto.exr\"] \"string layer\" [\"Name\"]\n"
+                   "WorldBegin\n"
+                   "WorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --settings /settings --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    for (const char * const name : { "z", "P", "Nn", "instance", "face", "near", "far", "facing", "nearest", "diffuse", "key", "CryptoObject" }) {
+        const std::string object = "channel \"" + std::string(name) + "\"";
+        const std::string made = parametersIn(usd.printed, object);
+        BOOST_TEST(!made.empty(), usd.printed);
+        BOOST_TEST(made == parametersIn(ri.printed, object), name);
+    }
+    // the RIB client names an output by its file, and the delegate by its product's path
+    const std::string channels = parametersIn(usd.printed, "output \"/channels\"");
+    BOOST_TEST(!channels.empty(), usd.printed);
+    BOOST_TEST(channels == parametersIn(ri.printed, "output \"channels.exr\""));
+    const std::string crypto = parametersIn(usd.printed, "output \"/crypto\"");
+    BOOST_TEST(!crypto.empty(), usd.printed);
+    BOOST_TEST(crypto == parametersIn(ri.printed, "output \"crypto.exr\""));
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// --denoise with a USD file writes the beauty denoised beside it
+BOOST_AUTO_TEST_CASE(moya_command_line_denoises_a_stage_test) {
+    const boost::filesystem::path stage = stageOf("denoised", R"(def Camera "camera" {
+}
+def RenderSettings "settings" {
+    rel camera = </camera>
+    int moya:samples = 1
+}
+)");
+    const boost::filesystem::path picture = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_denoised.exr";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(picture, ignored);
+
+    const Run run = moya("--file \"" + stage.string() + "\" --width 8 --height 6 --denoise --output \"" + picture.string() + "\"");
+    BOOST_TEST(run.succeeded, run.printed);
+    std::ifstream read(picture.string(), std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(read)), std::istreambuf_iterator<char>());
+    BOOST_TEST(bytes.find("beauty_denoised") != std::string::npos);
+
+    read.close();
+    for (const boost::filesystem::path & file : { stage, picture }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
 // what a USD file names is refused with a RIB file, and what the delegate does not take is
 // refused with a USD file
 BOOST_AUTO_TEST_CASE(moya_command_line_refuses_options_the_file_cannot_take_test) {
@@ -1188,7 +1334,7 @@ BOOST_AUTO_TEST_CASE(moya_command_line_refuses_options_the_file_cannot_take_test
         printedIn(run, option.substr(0, option.find(' ')) + " can only be given with a USD file");
     }
     const boost::filesystem::path stage = stageOf("refused", "");
-    for (const std::string option : { "--hits", "--checkpoint a.exr", "--denoise", "--device cpu", "--gpu cuda" }) {
+    for (const std::string option : { "--hits", "--checkpoint a.exr", "--device cpu", "--gpu cuda" }) {
         const Run run = moya("--file \"" + stage.string() + "\" " + option);
         BOOST_TEST(!run.succeeded, option);
         printedIn(run, option.substr(0, option.find(' ')) + " cannot be given with a USD file");

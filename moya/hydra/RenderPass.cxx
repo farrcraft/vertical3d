@@ -14,13 +14,17 @@
 #include <pxr/imaging/hd/renderIndex.h>
 #include <pxr/imaging/hd/renderPassState.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hd/types.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string>
+#include <utility>
 #include <vector>
 
+#include "Products.h"
 #include "RenderBuffer.h"
 #include "RenderDelegate.h"
 #include "Renderer.h"
@@ -74,25 +78,42 @@ void RenderPass::_Execute(const PXR_NS::HdRenderPassStateSharedPtr & renderPassS
         return;
     }
 
-    std::vector<RenderBuffer *> buffers;
+    // the channels the AOVs read are made before the buffers are bound to them
+    std::vector<std::pair<RenderBuffer *, PXR_NS::TfToken>> given;
+    std::vector<Products::Bound> aovs;
     for (const PXR_NS::HdRenderPassAovBinding & binding : renderPassState->GetAovBindings()) {
-        PXR_NS::HdRenderBuffer * given = binding.renderBuffer;
-        if (given == nullptr) {
-            given = dynamic_cast<PXR_NS::HdRenderBuffer *>(GetRenderIndex()->GetBprim(PXR_NS::HdPrimTypeTokens->renderBuffer, binding.renderBufferId));
+        PXR_NS::HdRenderBuffer * found = binding.renderBuffer;
+        if (found == nullptr) {
+            found = dynamic_cast<PXR_NS::HdRenderBuffer *>(GetRenderIndex()->GetBprim(PXR_NS::HdPrimTypeTokens->renderBuffer, binding.renderBufferId));
         }
-        auto * buffer = dynamic_cast<RenderBuffer *>(given);
+        auto * buffer = dynamic_cast<RenderBuffer *>(found);
         if (buffer == nullptr) {
             continue;
         }
-        if (binding.aovName == PXR_NS::HdAovTokens->color) {
-            buffers.push_back(buffer);
-        } else {
-            buffer->converge(true);
+        given.emplace_back(buffer, binding.aovName);
+        if (binding.aovName != PXR_NS::HdAovTokens->color) {
+            aovs.push_back(Products::Bound { .name = binding.aovName.GetString(), .components = static_cast<std::uint32_t>(PXR_NS::HdGetComponentCount(buffer->GetFormat())) });
         }
     }
-    if (buffers != bound_) {
-        bound_ = buffers;
-        delegate_.renderer().bind(buffers);
+    delegate_.bind(aovs);
+
+    std::vector<Renderer::Binding> bindings;
+    for (const auto & [buffer, aov] : given) {
+        if (aov == PXR_NS::HdAovTokens->color) {
+            bindings.push_back(Renderer::Binding { .buffer = buffer, .holds = Renderer::Binding::Holds::Beauty, .channel = {} });
+            continue;
+        }
+        std::string channel = delegate_.read(aov.GetString());
+        if (channel.empty()) {
+            buffer->converge(true);
+            continue;
+        }
+        const Renderer::Binding::Holds holds = aov == PXR_NS::HdAovTokens->depth ? Renderer::Binding::Holds::Depth : Renderer::Binding::Holds::Channel;
+        bindings.push_back(Renderer::Binding { .buffer = buffer, .holds = holds, .channel = std::move(channel) });
+    }
+    if (bindings != bound_) {
+        bound_ = bindings;
+        delegate_.renderer().bind(bindings);
     }
     delegate_.renderer().run();
 }

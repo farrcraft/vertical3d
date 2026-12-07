@@ -32,6 +32,7 @@
 #include "prim/Motion.h"
 #include "Observer.h"
 #include "prim/Placing.h"
+#include "Products.h"
 #include "prim/Settings.h"
 #include "prim/Shape.h"
 #include "Setter.h"
@@ -99,6 +100,9 @@ namespace v3d::moya::hydra {
  * the times the scene index gives over it, and hold one value when they do not vary. Every
  * camera, geometry prim, light and instancer is read again when the interval changes.
  *
+ * **The active settings prim's products and vars are outputs and channels**, as `Products` makes
+ * them, and so are the AOVs a pass binds.
+ *
  * **A parameter is set only when its value changed**, so a prim read again with nothing new edits
  * nothing.
  **/
@@ -128,6 +132,18 @@ class Walk final {
 
     /** Sets the options' resolution again, so that a commit makes a version with no change. **/
     void touch();
+
+    /** Makes the channels the AOVs a pass binds read. Whether it edited. **/
+    bool bind(const std::vector<Products::Bound> & aovs);
+
+    /** The name of the channel a bound AOV reads, or empty for one that reads none. **/
+    std::string read(const std::string & aov) const;
+
+    /**
+     * Whether the beauty is written denoised whatever the settings prim says, from the next
+     * take(). Whether it changed.
+     **/
+    bool denoise(bool on);
 
  private:
     /** A camera prim the walk read, its object, and the parameters it last set there. **/
@@ -301,6 +317,7 @@ class Walk final {
     // made before the materials, which set their objects through it
     Setter setter_;
     Materials materials_;
+    Products products_;
     scene::Handle options_;
     std::map<std::string, scene::Value> optionsSet_;
 
@@ -320,6 +337,8 @@ class Walk final {
     std::optional<Framing> framing_;
     // the options' parameters the active settings prim's moya: settings last set
     std::set<std::string> settingsGave_;
+    // whether the host asks for the beauty denoised
+    bool denoise_ { false };
     // whether an object was made or removed, or geometry edited, since the last apply()
     bool made_ { false };
 };
