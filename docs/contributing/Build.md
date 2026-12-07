@@ -93,6 +93,11 @@ a header in `api/`, that is most of the apps and suites. Building only the suite
 the commit. A change inside moya gains little from this, because moya's suite is most of what
 depends on it.
 
+A change to hdMoya, moya's Hydra render delegate, is tested through `v3dtest_moya_hydra`, which
+builds the module and copies it beside the suite. moya's suite holds the cases that render a USD
+file through moya.exe, so build `v3dtest_moya` too. The add-on for Blender builds only where
+`V3D_BLENDER_LIBRARIES` names Blender's libraries, as the `blender` preset sets it.
+
 Background: [ADR-0172](../adr/project/0172-build-each-build-directory-is-a-cmake-preset.md)
 
 ## The CMake layout

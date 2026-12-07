@@ -55,6 +55,10 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   `api/render/tests/window/`. See [The render window suite](#the-render-window-suite).
 - **One suite per app that has logic worth testing**, in the app's `tests/` directory: moya,
   vertical3d, and the five demos under `demos/`.
+- **One more for moya's Hydra render delegate**, `moya_hydra`, from `moya/hydra/tests/`. It loads
+  the delegate through Plug, as a host does, and needs neither a window nor a GPU.
+  [Hydra.md](../offline/Hydra.md#testing) describes its cases, and the case of moya's suite that
+  renders through Blender with moya's add-on.
 - **One more for the ui on a real device**, `ui_device`, from `api/ui/tests/device/`. It draws
   text through the text renderer and its glyph pages with the render device suite's headless
   device, whose `Headless.cpp` it compiles, from the faces in the shared data. It skips where
@@ -176,8 +180,13 @@ puff of smoke in Blender and keeps the grid Blender's own OpenVDB cache writes, 
 `make_blender_fire.py` does the same for a small fire, whose flame grid lights it.
 `make_blender_scene.py` makes a scene in Blender, saves it as `blender/scene.blend`, and writes it
 with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for Blender is held to.
-Blender scripts only in Python, so its generators are written in Python, as is the add-on itself.
 Each generator's header gives the command line.
+
+**Python is allowed in two places only**, since Blender runs scripts only in Python. One is a
+generator that Blender runs to make a fixture. The other is moya's add-on for Blender,
+`moya/hydra/blender/__init__.py`, which Blender loads. Python appears nowhere else in the tree,
+embedded in another file included. A generator that Blender does not run is TypeScript, run by
+Node.
 
 ### Patterns the suites use
 

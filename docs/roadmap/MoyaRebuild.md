@@ -7,7 +7,7 @@ plugs into other pipelines through RIB and USD. It is written for whoever starts
 Before the rebuild, moya implemented RenderMan as it was before 2016: a reyes hider, a Whitted ray
 hider and an interpreted RenderMan Shading Language. Every current production renderer is a path
 tracer in which the integrator gathers light. The rebuild replaced moya's core with one, and kept
-the name, the executable and the editor's two ways of rendering. Sections 1 to 10 are done.
+the name, the executable and the editor's two ways of rendering. Sections 1 to 10 and 12 are done.
 [The offline renderer](../offline/README.md) describes the code as it stands.
 
 ## Glossary
@@ -228,11 +228,15 @@ describes the CUDA device it built.
 
 ### 12. A Hydra render delegate
 
-Started. [MoyaHydra](../plans/MoyaHydra.md) is its plan.
+Done. [MoyaHydra](../plans/completed/MoyaHydra.md) was its plan, and
+[Hydra.md](../offline/Hydra.md) describes the delegate it built.
 
 - The USD port builds Hydra without OpenGL.
 - A delegate translates a Hydra scene into the scene interface, so a USD pipeline renders through
-  moya.
+  moya: geometry, instances, materials, lights, volumes, cameras, motion and render settings.
+- A host that edits the stage edits a running render.
+- moya.exe renders a USD file from the command line, and Blender renders through moya's add-on.
+- Each reference scene is written in USD too, and makes the scene its RIB file makes.
 
 ### 13. OSL patterns
 

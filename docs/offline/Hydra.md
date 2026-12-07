@@ -6,6 +6,69 @@ namespace `v3d::moya::hydra`. The readers of each prim type the walk takes are i
 of Hydra's renderers. [Interactive.md](Interactive.md) covers the session it renders through,
 and [Scene.md](Scene.md) the scene it fills.
 
+The delegate is moya's third client of the scene, beside the RIB client and the editor. It reads
+the prims of a Hydra scene and makes moya's objects through the same builders. The **walk**,
+`Walk` in `Walk.cxx`, is the part that does so. It reads each prim a change names, edits the
+scene, and commits the edits as one batch. The sections below take each kind of prim in turn,
+then the render pass, the buffers, the commands, the settings and the hosts.
+
+## What the delegate reads
+
+| Hydra prim | moya's objects | Section |
+|---|---|---|
+| `camera` | a `camera`, which the options look through when a pass or the scene globals name it | [Cameras](#cameras-and-render-settings) |
+| `renderSettings`, with its products and vars | the `options` parameters its `moya:` settings name, an `output` for each product and a `channel` for each var | [Products](#products-vars-and-channels) |
+| `mesh`, and the `cube`, `capsule` and `plane` made meshes | a `mesh`, or a `subdivision` by its scheme | [Meshes](#meshes) |
+| `basisCurves` | a `curves` | [Curves and points](#curves-and-points) |
+| `points` | a `points` | [Curves and points](#curves-and-points) |
+| `sphere`, `cone`, `cylinder` | a `sphere`, or a `group` of a `cone`, `cylinder` or `hyperboloid` and a `disk` for each end | [Implicit surfaces](#implicit-surfaces) |
+| `volume`, `openvdbAsset` | a `volume`, and an `openVDBAsset` for each field | [Volumes](#volumes) |
+| each geometry prim above | an `instance` of its path that places its object while it is visible | [Geometry](#geometry) |
+| `instancer` | a `group` for each prototype, and an `instance` for each instance | [Instancing](#instancing) |
+| `material` | a `material`, a `shader` for each node and a `connection` for each input a node feeds | [Materials](#materials) |
+| `rectLight`, `diskLight`, `sphereLight`, `cylinderLight`, `distantLight`, `domeLight` | moya's light of the same name | [Lights](#lights) |
+| a `mesh` with `MeshLightAPI` | a `meshLight` beside its mesh | [Lights](#lights) |
+| the root prim's scene globals | the options' camera, settings prim and frame | [Cameras](#cameras-and-render-settings) |
+| a `renderBuffer` | the beauty, or a channel of the `framebuffer` output `hydra` | [Render buffers](#render-buffers) |
+
+Each object is named by its prim's path, so that a change finds it. What moves over the shutter
+is sampled at the times the stage gives, as [the section on motion](#motion-over-the-shutter)
+says. Everything else is read at the frame.
+
+## What the delegate leaves out
+
+The delegate logs each thing it leaves out as a warning, once for each delegate. The render goes
+on without it.
+
+- **A prim of any other type makes nothing**, such as NURBS curves and patches or a tet mesh. A
+  `field3dAsset` is logged, since moya reads OpenVDB files alone.
+- **A material bound to a geometry subset** is logged. An instance names one material, so the
+  subset's faces take the mesh's.
+- **A light in an instancer's prototype** is logged. moya places no light through an instance.
+- **An instancer's primvars for each instance**, such as a colour, are logged. moya's instances
+  hold no primvars.
+- **Light filters, portals, `shaping:focus`, and a `diffuse` or `specular` other than 1** are
+  logged. moya's lights have no term for them. A dome's `normalize` is dropped without a log,
+  since UsdLux never normalises a dome.
+- **A mesh light's links** are logged. OpenUSD's light linking scene index reads the links of
+  light prims alone, so a mesh light lights and shadows everything.
+- **A subdivision surface's `faceVaryingLinearInterpolation` other than `cornersOnly`, and a
+  `triangleSubdivisionRule` of `smooth`**, are logged. moya's subdivision fixes both.
+- **A primvar moya's scene cannot hold** is logged: one of another type, one interpolated by
+  instance, and one whose element size is above one.
+- **A product of a type other than `raster` or `deepRaster`** is logged, since moya writes no
+  other file. **A var of the `intrinsic` source type**, or of any type but `raw`, `primvar` and
+  `lpe`, is logged too.
+- **A material with no network of the `mtlx` render context or the universal one** is logged, and
+  has no terminal.
+- **A `fieldIndex` above zero** is logged, and the field reads the first grid of its name.
+- **The `instanceId` AOV** is logged and left as it was allocated. moya's instance is the
+  innermost, and no raw value names a placement's index.
+- **The stage's up axis and units** change nothing. moya's scene has no unit, and every transform
+  is in the stage's space.
+- **Hydra's Rprims and `hdx`'s tasks** are not used. The delegate reads the scene index, and a
+  host that has `hdx` brings its own tasks.
+
 ## The module
 
 - **hdMoya is a module that Plug loads.** `plugInfo.json` beside it names the module and its
@@ -35,7 +98,8 @@ and [Scene.md](Scene.md) the scene it fills.
   directory unless `plugInfo.json` says otherwise. The key `moya`, `runtime` in the plugin's
   `Info` names a directory relative to the module's, and the renderer plugin places the run-time
   directory there when it is made. The module built for Blender names `.`, its own directory,
-  since Blender's executable is not moya's. The tree's `plugInfo.json` names none.
+  since Blender's executable is not moya's. The tree's `plugInfo.json` names none. Another host
+  whose executable does not lie beside moya names `..`, the install's root, there.
 - **OpenUSD's Hydra headers need `V3D_MOYA_HYDRA_DEFINITIONS`.** Hydra's data sources hold a
   `std::shared_ptr` through the atomic overloads C++20 deprecates, which MSVC reports in its own
   `<memory>`. Every target that includes Hydra's headers compiles with the definition that
@@ -601,14 +665,14 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
 
 ## moya.exe as a host
 
-- **moya.exe renders a USD file as a Hydra host of the delegate.** It registers `hdMoya/` beside
-  itself with Plug, and makes the delegate through `HdRendererPluginRegistry` with
-  `moya:interactive` off, and `moya:denoise` on under `--denoise`. Its render index holds the
-  stage's `UsdImagingSceneIndex` under an `HdsiSceneGlobalsSceneIndex`, whose
-  `timeCodesPerSecond` is the stage's, and its one render pass binds no buffer. Its
-  `--device`, `--gpu`, `--checkpoint`, `--checkpoint-interval` and `--resume` are the
-  delegate's settings `moya:device`, `moya:gpu`, `moya:checkpoint`, `moya:checkpointInterval`
-  and `moya:resume`.
+- **moya.exe renders a USD file as a Hydra host of the delegate**, through `moya/Stage.cxx` and
+  the host `StageHost` in `moya/StageHost.cxx`. It registers `hdMoya/` beside itself with Plug,
+  and makes the delegate through `HdRendererPluginRegistry` with `moya:interactive` off, and
+  `moya:denoise` on under `--denoise`. Its render index holds the stage's `UsdImagingSceneIndex`
+  under an `HdsiSceneGlobalsSceneIndex`, whose `timeCodesPerSecond` is the stage's, and its one
+  render pass binds no buffer. Its `--device`, `--gpu`, `--checkpoint`, `--checkpoint-interval`
+  and `--resume` are the delegate's settings `moya:device`, `moya:gpu`, `moya:checkpoint`,
+  `moya:checkpointInterval` and `moya:resume`.
 - **It chooses the settings prim and the camera** and gives them to the delegate through the scene
   globals, as `activeRenderSettingsPrim` and `primaryCameraPrim`. The settings prim is the one
   `--settings` names, then the one the stage's `renderSettingsPrimPath` names, then the first
@@ -688,50 +752,24 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   `hdx` tasks does. It calls `ApplyPendingUpdates()` on the stage's scene index, `Sync()` on the
   pass, then `SyncAll()`, then `Execute()`, until the pass converges.
 - **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
-  once. It compares the objects of the description with the ones it expects. The cases describe a
-  perspective and an orthographic camera, depth of field and motion blur turned off, a settings
-  prim, and a camera removed. They describe a mesh with a primvar of each class and an indexed one,
-  a subdivision surface's tags, and a left-handed mesh with holes. They describe a mesh placed by
-  its visibility and purpose, and a mesh made again as its kind changes and removed. They describe
-  pinned curves, curves of each basis and wrap with tubes and ribbons, points whose widths are taken
-  away, and each implicit surface. They describe a point instancer of two prototypes, one under an
-  Xform, with an edit to one position and an invisible id, and the instancer removed. They describe
-  native instances of one prototype, and a point instancer in another's prototype. They describe a
-  MaterialX network with a node graph outside it, chosen by its binding purpose and bound through an
-  ancestor, and a subdivision surface's displacement bound. They describe a UsdPreviewSurface
-  network whose textures are files beside the stage's layer, with its displacement, and a material
-  edited, a node made again, and the material removed. They describe each UsdLux light with its
-  parameters and a `DomeLight_1` turned onto its pole, and light inputs in moya's namespace that
-  set a parameter and ones that set none. They describe primvars in moya's namespace that set an
-  instance's parameter and a curve's, ones that set none, and one edited and taken away. They
-  describe lights linked to meshes and an instancer,
-  a light hidden and shown, and a mesh light that loses its schema. They describe a volume of two
-  fields, with a field edited, a binding taken away and a field removed. A binding to a prim that is
-  no field follows. They also describe a volume bound to a material with a `volume` terminal. They
-  describe a mesh and a light under a moving Xform with no camera, over a camera's shutter, half a
-  frame on, and with motion blur turned off. They describe a deforming mesh, points whose widths
-  move, and a mesh whose number of points changes. They describe a point instancer whose positions
-  move, one moved by its velocities, and a moving camera. They describe a settings prim's products
-  of every source type, with a var named by its AOV name. A deep product and one of a type moya
-  writes no file of follow, then a var and a product taken away, and the setting `moya:denoise`. One
-  case renders a mesh that fills the camera's view, and checks that it covers every pixel. Another
-  renders a cylinder whose top fills the view, which only the disk its group places can cover. A
-  third renders a wall that fills the view with a material that emits, which lights every pixel
-  until its binding is taken away. A fourth renders a wall a distant light lights, which goes dark
-  once the light's link holds nothing. A fifth binds buffers to `depth`, `cameraDepth`, `primId`,
-  `elementId`, a primvar, a var's channel and `instanceId`, and reads each back. A sixth renders a
-  wall a small light lights, interactively and as a batch, into an 8-bit buffer whose colour differs
-  once the interactive render denoises it. A seventh renders a lit wall on each device. It edits a
-  transformation, a material input, a light and a camera, and checks after each what `moya:built`
-  says was rebuilt. It ends on the floats of a fresh delegate's render of the edited stage. An
-  eighth moves the render to the GPU through `moya:device`, which ends where a fresh render on that
-  device does, and names a device moya has no name for. A ninth makes an edit that moves nothing,
-  which leaves the pass converged. A tenth renders an emitting wall, then writes its beauty in the
-  space `moya:bufferSpace` names. Described cases count the samples through `moya:samples`, and
-  look through the camera the pass names. Another names the space of a material's colour that
-  names none through `moya:materialSpace`. It does so in a stage's network, and in a legacy
-  network that gives its parameter's type as a `typeName:` parameter. A described case removes a
-  mesh and a light, and makes a sphere and a light again under their paths.
+  once. It compares the objects of the description with the ones it expects. The described cases
+  cover each prim type the walk reads. They describe cameras, settings prims with their products
+  and vars, meshes, subdivision surfaces, curves, points and each implicit surface. They describe
+  point instancers and native instances, MaterialX and UsdPreviewSurface networks, each UsdLux
+  light, mesh lights and volumes. They cover the `moya:` settings, light inputs and primvars that
+  set a parameter, and ones that set none. They edit, remove and make again each kind of prim, and
+  check that a prim read again sets only what changed. They sample transforms, points, widths,
+  instances and cameras over the shutter, by the stage's time samples and by velocities.
+- **A rendered case checks what a description cannot.** One renders a mesh that fills the
+  camera's view, and checks that it covers every pixel. Another renders a cylinder whose top fills
+  the view, which only the disk its group places can cover. Others render a wall lit by a material
+  that emits, until its binding is taken away, and a wall a distant light lights, until the
+  light's link holds nothing. One binds a buffer of each AOV the delegate fills, and `instanceId`,
+  and reads each back. One renders interactively and as a batch into an 8-bit buffer, whose colour
+  differs once the interactive render denoises it. One edits a lit wall on each device, checks
+  after each edit what `moya:built` says was rebuilt, and ends on the floats of a fresh
+  delegate's render of the edited stage. Others move the render to the GPU through `moya:device`,
+  make an edit that moves nothing, and write the beauty in the space `moya:bufferSpace` names.
 - **Blender renders a scene through the add-on**, in `v3dtest_moya`'s case
   `moya_blender_renders_a_scene_as_moya_renders_its_export_test`, which a build that names
   Blender's executable in `V3D_BLENDER` and builds the add-on compiles. Blender renders

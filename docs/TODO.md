@@ -215,6 +215,17 @@ textured sphere renders in its plain colour. A quadric hit needs to give its `st
 angle and height it was hit at, as RI defines them for each quadric.
 [Surfaces.md](offline/Surfaces.md) states the rule as it stands.
 
+[] **A render product's file is read at the first frame alone.** moya.exe renders a range of
+frames through one delegate, and the delegate does not read a settings prim's products again when
+the frame moves. A `productName` with a time sample for each frame writes every frame to the
+first frame's file. `moya/Stage.cxx` numbers only the `--output` file and the file a stage with no
+product writes. The products need reading at each frame, as UsdRender lets `productName` vary.
+
+[] **hdMoya warns of primvars a mesh never authored.** A mesh with no `normals`, `velocities` or
+`accelerations` logs a warning for each, that the primvar has no value and is left out. The stage's
+scene index names those primvars with no value, so a stage of many meshes fills the log. A
+primvar with no value needs leaving out without a warning.
+
 ## Editor
 
 Open work on the editor app. [editor/](editor/README.md) describes the editor. Every one of the

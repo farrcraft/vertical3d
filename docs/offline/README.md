@@ -4,9 +4,9 @@ These pages are for anyone changing `moya` or the library it reads RIB through, 
 Someone who renders with moya reads the [moya manual](../manual/moya/README.md) instead.
 
 moya is the only offline renderer in the tree. It is a spectral path tracer. It reads a
-RenderMan scene file and writes image files. It shares no code with the realtime Vulkan
-renderer: nothing it links names Vulkan or SDL, and it opens no window. Its test suites
-therefore run in CI on machines with no GPU.
+RenderMan scene file, or a USD stage through its Hydra render delegate, and writes image files.
+It shares no code with the realtime Vulkan renderer: nothing it links names Vulkan or SDL, and it
+opens no window. Its test suites therefore run in CI on machines with no GPU.
 
 | Page | Read it to |
 |---|---|
@@ -137,7 +137,8 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   and any channel marked for it. [Compositing.md](Compositing.md)
 - **The scene** holds objects of declared kinds by handle, with samples over the shutter, and
   records every change as a version, so what is built from it rebuilds only what changed.
-  `ri::SceneClient` fills it from RIB, and the editor keeps one in step with its own.
+  `ri::SceneClient` fills it from RIB, and the editor keeps one in step with its own. hdMoya,
+  the Hydra render delegate, fills one from a USD stage, as [Hydra.md](Hydra.md) says.
   `moya --scene` prints the scene a file makes. [Scene.md](Scene.md)
 - **A render session** renders a scene while clients edit it. It takes each edit between two
   passes, rebuilds only what the edit touched, and makes pictures as it samples, coarse first and

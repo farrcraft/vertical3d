@@ -1,9 +1,10 @@
 # The moya manual
 
-moya is an offline renderer. It reads a scene file in the RenderMan format, renders it by path
-tracing, and writes the picture to an image file. It opens no window and needs no graphics card.
-It shades each surface with a MaterialX material. RI's standard surfaces, such as `matte` and
-`plastic`, are materials moya defines.
+moya is an offline renderer. It reads a scene file in the RenderMan format or a USD file, renders
+it by path tracing, and writes the picture to an image file. Blender renders through it too, with
+moya's add-on. It opens no window and needs no graphics card. It shades each surface with a
+MaterialX material. RI's standard surfaces, such as `matte` and `plastic`, are materials moya
+defines.
 
 This manual is for someone who renders with moya. You write or export scene files, run moya, and
 look at the image it writes. The manual does not describe the source code.
@@ -15,6 +16,9 @@ look at the image it writes. The manual does not describe the source code.
   and `Surface`.
 - **RIB** (RenderMan Interface Bytestream): a text file that holds RI calls, one per line or
   more. moya reads a scene from a RIB file. Each call in it is a **request**.
+- **USD** (Universal Scene Description): OpenUSD's scene format. A USD file holds a **stage**, a
+  tree of **prims** such as meshes, lights and cameras. moya renders one through **Hydra**, the
+  part of OpenUSD that hands a stage to a renderer.
 - **MaterialX**: an open file format for materials. A MaterialX document is an XML file, usually
   ending in `.mtlx`, that holds nodes and the graphs that join them.
 
@@ -45,6 +49,7 @@ Start with the tutorial if you have not used moya before.
 | [Textures.md](Textures.md) | How-to | Put an image on a surface |
 | [Output.md](Output.md) | How-to | Choose the output file, its format and its size, render part of the picture, and add channels |
 | [Quality.md](Quality.md) | How-to | Trade speed for quality: samples, adaptive sampling, filters, bounces and denoising |
+| [Usd.md](Usd.md) | How-to | Render a USD file from the command line, in Blender or in another application |
 | [Blender.md](Blender.md) | How-to | Render in Blender through moya's add-on |
 | [CommandLine.md](CommandLine.md) | Reference | Every option moya takes, and what it prints and logs |
 | [Rib.md](Rib.md) | Reference | Each RIB request moya reads, and what it does with it |

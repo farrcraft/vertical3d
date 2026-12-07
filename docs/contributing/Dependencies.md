@@ -27,11 +27,12 @@ it is given `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`. Only a build of the libra
 neither a window nor a device leaves it out, as the Linux CI job does. A new port that only the
 window, the device or the audio needs goes in that feature.
 
-OpenUSD is in the manifest's `usd` feature, also a default one, for the same reason: only
-`v3dlib_interchange_usd` uses it, and it is the largest package in the tree. Its first install
-builds TBB and OpenUSD from source, which takes a long time. That feature builds OpenUSD without
-its imaging. The `moya` feature asks for `usd[imaging]`, so a build of moya installs OpenUSD
-with Hydra, and a cold install of the port takes about 33 minutes against 15.
+OpenUSD is in the manifest's `usd` feature, also a default one, for the same reason: of the api
+libraries only `v3dlib_interchange_usd` uses it, and it is the largest package in the tree. Its
+first install builds TBB and OpenUSD from source, which takes a long time. That feature builds
+OpenUSD without its imaging. The `moya` feature asks for `usd[imaging]`, so a build of moya installs
+OpenUSD with Hydra, and a cold install of the port takes about 33 minutes against 15. moya.exe,
+its Hydra render delegate and the delegate's suite take OpenUSD through that feature.
 
 What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
 Imath, OpenColorIO, OpenSubdiv, MaterialX, OIDN, OpenVDB, and OpenUSD with its imaging. No api

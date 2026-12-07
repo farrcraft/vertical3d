@@ -1,7 +1,7 @@
 # Moya Hydra — A USD Pipeline Renders Through moya
 
 Drafted 2026-12-04 against `8051f999`. This plan takes up section 12 of
-[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, OpenUSD's port builds
+[the moya rebuild roadmap](../../roadmap/MoyaRebuild.md). When it closes, OpenUSD's port builds
 Hydra without OpenGL, and moya is a Hydra render delegate. The delegate translates a Hydra scene
 into moya's retained scene through the builders the RIB client and the editor use. It renders a
 stage's meshes, curves, points, instances, materials, lights, volumes and cameras, with motion
@@ -14,19 +14,19 @@ their pictures agree within a statistical tolerance.
 The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
 ADR-0279, all accepted. This plan follows seven of them:
 
-* [ADR-0188](../adr/offline/0188-offline-a-retained-scene-interface-moya-owns.md): moya's public
+* [ADR-0188](../../adr/offline/0188-offline-a-retained-scene-interface-moya-owns.md): moya's public
   interface is a retained scene of its own, and a Hydra render delegate is one of its clients. The
   record names the cost this plan pays: the USD port built with Hydra and without OpenGL.
-* [ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md):
+* [ADR-0264](../../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md):
   each client walks its own source, and writes every idea the clients share through moya's
   builders.
-* [ADR-0200](../adr/offline/0200-offline-scene-objects-are-nodes-of-declared-parameters.md),
-  [ADR-0201](../adr/offline/0201-offline-each-scene-object-keeps-its-own-sample-times.md) and
-  [ADR-0203](../adr/offline/0203-offline-scene-changes-are-versioned-and-committed.md): objects of
+* [ADR-0200](../../adr/offline/0200-offline-scene-objects-are-nodes-of-declared-parameters.md),
+  [ADR-0201](../../adr/offline/0201-offline-each-scene-object-keeps-its-own-sample-times.md) and
+  [ADR-0203](../../adr/offline/0203-offline-scene-changes-are-versioned-and-committed.md): objects of
   declared kinds, each with its own sample times, changed in committed batches.
-* [ADR-0230](../adr/offline/0230-offline-channels-follow-usds-render-vars.md): a channel is what
+* [ADR-0230](../../adr/offline/0230-offline-channels-follow-usds-render-vars.md): a channel is what
   UsdRender's `RenderVar` names.
-* [ADR-0253](../adr/offline/0253-offline-a-render-is-a-session-that-takes-edits-between-passes.md):
+* [ADR-0253](../../adr/offline/0253-offline-a-render-is-a-session-that-takes-edits-between-passes.md):
   a render is a session that takes edits between passes.
 
 The plan keeps the roadmap's item, with five changes:
@@ -69,7 +69,7 @@ own sources on 2026-12-04, against OpenUSD's release branch at 26.08.
   `PXR_PLUGINPATH_NAME`.
 * **The Flatpak builds OpenUSD as a module** with `PXR_BUILD_IMAGING` and `PXR_BUILD_USD_IMAGING`
   off, and applies the port's patch by path.
-* **The CI cache is full.** [CiWorkflows](CiWorkflows.md) measured 9.86 GB of its 10 GB, and its
+* **The CI cache is full.** [CiWorkflows](../CiWorkflows.md) measured 9.86 GB of its 10 GB, and its
   step 4 is bringing it within its size. OpenUSD with imaging makes a larger archive in each job
   that builds it.
 * **The scene is ready for a third client.** Its kinds already follow USD where USD names one.
@@ -192,7 +192,7 @@ listed as a number with no record, as the ADR index requires.
 | [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | done |
 | [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | done |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | done |
-| [23](#step-23--the-documents) | The documents | `docs` | — | open |
+| [23](#step-23--the-documents) | The documents | `docs` | — | done |
 
 ## What blocks what
 
@@ -409,7 +409,7 @@ built, and which hosts it is built for.
 * Whether the delegate needs anything of `hdx` at all, given that OpenGL is off.
 
 **Decided, on 2026-12-05**, in
-[ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md):
+[ADR-0280](../../adr/offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md):
 
 * **The port builds no OpenGL.** `imaging` builds Hydra without OpenGL, as step 1 measured, and
   no feature is added for OpenGL, since nothing in the tree needs it. The port's `vulkan`
@@ -486,7 +486,7 @@ arnold-usd and hdPrman:
   its shared maps. hdPrman stops the render, then calls Riley from many threads at once.
 
 **Decided, on 2026-12-05**, in
-[ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md):
+[ADR-0281](../../adr/offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md):
 
 * **The delegate observes the terminal scene index for every scene prim type**, and makes no
   Rprims, Sprims or Bprims. Its notices are gathered as they come, and `Update()` turns them into
@@ -583,7 +583,7 @@ closed:
   an int and Arnold a float, which Blender reads wrongly.
 
 **Decided, on 2026-12-05**, in
-[ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md):
+[ADR-0282](../../adr/offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md):
 
 * **The session's passes run on a thread of the delegate's.** `Execute()` commits what `Update()`
   gathered and returns at once. A host's cancel or edit drops the pass in progress, as an edit
@@ -661,7 +661,7 @@ Redshift's command line:
   every product through its drivers, and hdPrman through Riley's displays.
 
 **Decided, on 2026-12-05**, in
-[ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md):
+[ADR-0283](../../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md):
 
 * **moya.exe renders a USD file through the delegate.** It loads hdMoya through Plug, inserts
   the stage's scene index into a render index made with it, and drives a render pass as a host
@@ -1326,7 +1326,7 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
 ### Step 20 — CI, the Flatpak and the install
 
 * **The jobs that build moya build the delegate**, with the cache within its size as
-  [CiWorkflows](CiWorkflows.md) leaves it.
+  [CiWorkflows](../CiWorkflows.md) leaves it.
 * **The Flatpak builds OpenUSD's imaging** without OpenGL, and ships the delegate.
 * **The install carries the delegate and its `plugInfo.json`** where Plug finds them beside
   OpenUSD's libraries, and the Windows installer ships them. `notices.ts` is clean.
@@ -1516,3 +1516,46 @@ tolerance of step 19.
 * **Dependencies.md, Build.md, CI.md and Testing.md** say what changed. Testing.md names the
   Blender add-on as the one place Python is allowed beside the Blender fixture generators. The
   roadmap's section 12 says it is done.
+
+**Done, on 2026-12-07.** Each step had written its own section of the documents, so this step read
+them as a whole and against the tree.
+
+* **Hydra.md opens with what the delegate reads**: a table from each Hydra prim to moya's objects
+  and the section that describes it. A section after it lists what the delegate leaves out, each
+  with its reason. The page defines the walk before it uses the word. The testing section sums up
+  the described cases by what they cover, and gives the rendered cases a bullet of their own. The
+  section on moya.exe names its files, `Stage.cxx` and `StageHost.cxx`. The module's section says
+  that a host whose executable is not beside moya names `..` as moya's run-time directory.
+* **The moya manual has `Usd.md`**, a how-to for a USD file from the command line, in Blender and
+  in another application. Its stage renders through moya.exe. The README's terms define USD, a
+  stage, a prim and Hydra, and its table and the docs site's summary list the page.
+* **The manual's CommandLine.md said a range of frames numbers every file.** It numbers the
+  `--output` file and the file a stage with no product writes, and a product's file takes no
+  number. The page says so now, and no longer says a point instancer's primvars are read "yet".
+* **Testing.md lists the delegate's suite**, and says Python is allowed only in the generators
+  Blender runs and in the add-on. **Build.md** says what to build while changing the delegate.
+  **Dependencies.md** says moya takes OpenUSD through its own feature. **CI.md**'s row of the
+  blender job held a stray byte where its time is, which is a dash again.
+* **The offline README** names the delegate among the scene's clients, and a USD stage among what
+  moya reads. The docs index's row of the moya manual names USD and Blender.
+* **The roadmap's section 12 says it is done.**
+* **Two defects are in TODO.md**: a product's file is read at the first frame alone, so a
+  `productName` sampled over time writes every frame to the first frame's file, and a mesh warns
+  of the `normals`, `velocities` and `accelerations` it never authored.
+
+## Outcome
+
+Closed on 2026-12-07. moya is a Hydra render delegate, hdMoya, built against the tree's OpenUSD
+with Hydra and no OpenGL, and against Blender 5.3's OpenUSD as an add-on. It reads a stage's
+cameras, render settings, products and vars, meshes, subdivision surfaces, curves, points,
+quadrics, instancers, materials, lights, volumes and motion over the shutter into moya's scene,
+through the builders the RIB client and the editor use. A host that edits the stage edits a
+running render. moya.exe renders a USD file through it, and each reference scene's stage makes
+the scene its RIB file makes.
+
+* **What turned out differently.** The delegate makes camera Sprims after all, since Blender's
+  task finds the camera a pass looks through as one. Blender's process already holds four
+  libraries of the names moya loads, so the add-on's module loads its own from a private
+  assembly, `hdMoya.shared`, through a manifest.
+* **What was left open.** The two defects step 23 found are in TODO.md. What the delegate leaves
+  out by design is in Hydra.md, each with its reason.

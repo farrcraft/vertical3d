@@ -125,9 +125,9 @@ the whole file is read.
 - **A file of several frames** writes its files after each frame, so it leaves the last frame's.
 
 A USD file renders through hdMoya, moya's Hydra render delegate, as an application that renders
-through Hydra does. moya chooses the settings prim and the camera, and renders each frame once
-it holds every sample. hdMoya reads the stage's cameras, its settings prim, its geometry, its
-materials and its lights.
+through Hydra does. [Usd.md](Usd.md) says how to render one. moya chooses the settings prim and
+the camera, and renders each frame once it holds every sample. hdMoya reads the stage's cameras,
+its settings prim, its geometry, its materials and its lights.
 
 - **A USD file writes the settings prim's render products**, each to its `productName`, with
   the channels its `orderedVars` name. `--output` replaces the first product's file. A settings
@@ -176,8 +176,8 @@ materials and its lights.
 - **Point instancers and native instances place their prototypes**, each prototype held once
   however many times it is placed. A point instancer places by its `positions`, `orientations`
   and `scales`, and leaves out its `invisibleIds`. An instancer inside another's prototype is
-  placed with it. A primvar a point instancer gives each instance, such as a colour, is not read
-  yet, and the log says so.
+  placed with it. A primvar a point instancer gives each instance, such as a colour, is not read,
+  and the log says so.
 - **Geometry is shaded by the material bound to it**, a MaterialX network or a UsdPreviewSurface.
   The `full` binding is looked for first, then the one for every purpose, unless the settings
   prim's `materialBindingPurposes` names others. Geometry bound to none shades as a grey diffuse
@@ -224,9 +224,10 @@ materials and its lights.
   `velocities`, `accelerations` and `angularVelocities` move points and a point instancer's
   instances, in the stage's `timeCodesPerSecond`. A settings prim's `disableMotionBlur` blurs
   nothing. Points whose number changes within the shutter are not blurred, and the log says so.
-- **More than one frame** writes a file for each, with the frame's number before its extension,
-  four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
-  `shot.0002.exr` and `shot.0003.exr`.
+- **More than one frame** writes the `--output` file, or the file a settings prim with no product
+  writes, once for each frame, with the frame's number before its extension. A whole frame has
+  four digits: `--frame 1 --frame-count 3` writes `shot.0001.exr`, `shot.0002.exr` and
+  `shot.0003.exr`. A product's own file takes no number, and each frame writes over it.
 
 ## The log
 
