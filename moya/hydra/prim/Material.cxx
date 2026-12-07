@@ -36,8 +36,7 @@
 #include <vector>
 
 #include "Primvar.h"
-
-#include <boost/filesystem/path.hpp>
+#include "Value.h"
 
 namespace v3d::moya::hydra::prim {
 
@@ -132,10 +131,7 @@ std::expected<scene::Declaration, v3d::type::Failure> inputOf(const std::string 
     const PXR_NS::HdTokenDataSourceHandle spaceSource = parameter.GetColorSpace();
     const std::string space = spaceSource ? spaceSource->GetTypedValue(0.0F).GetString() : std::string();
     if (value.IsHolding<PXR_NS::SdfAssetPath>()) {
-        const PXR_NS::SdfAssetPath & asset = value.UncheckedGet<PXR_NS::SdfAssetPath>();
-        // a resolved file separates its directories by slashes on every platform
-        const std::string path = asset.GetResolvedPath().empty() ? asset.GetAssetPath() : boost::filesystem::path(asset.GetResolvedPath()).generic_string();
-        return inputOf(name, scene::Value::string(path, imageSpaceOf(space)), 1);
+        return inputOf(name, scene::Value::string(fileOf(value.UncheckedGet<PXR_NS::SdfAssetPath>()), imageSpaceOf(space)), 1);
     }
     const PXR_NS::HdTokenDataSourceHandle typeName = parameter.GetTypeName();
     std::expected<Primvar, v3d::type::Failure> read = Primvar::of(name, value, roleOf(typeName ? typeName->GetTypedValue(0.0F) : PXR_NS::TfToken()));

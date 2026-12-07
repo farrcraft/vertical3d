@@ -2,12 +2,14 @@
 # it, which names the module and its renderer plugin's type. prim/ reads each prim type the walk
 # takes from the scene index.
 add_library(hdMoya MODULE
+	"Materials.h" "Materials.cxx"
 	"Observer.h" "Observer.cxx"
 	"RenderBuffer.h" "RenderBuffer.cxx"
 	"RenderDelegate.h" "RenderDelegate.cxx"
 	"RenderPass.h" "RenderPass.cxx"
 	"Renderer.h" "Renderer.cxx"
 	"RendererPlugin.h" "RendererPlugin.cxx"
+	"Setter.h" "Setter.cxx"
 	"Walk.h" "Walk.cxx"
 	"prim/Camera.h" "prim/Camera.cxx"
 	"prim/Curves.h" "prim/Curves.cxx"
@@ -22,6 +24,7 @@ add_library(hdMoya MODULE
 	"prim/Settings.h" "prim/Settings.cxx"
 	"prim/Shape.h" "prim/Shape.cxx"
 	"prim/Transform.h" "prim/Transform.cxx"
+	"prim/Volume.h" "prim/Volume.cxx"
 	"prim/Value.h")
 
 # Plug finds a module by its name alone, so the module has no prefix on any platform.

@@ -173,6 +173,11 @@ materials and its lights.
   shadows.
 - **Light filters, portals, `shaping:focus`, and a `diffuse` or `specular` other than 1** are
   not read, and the log says so. A light inside a point instancer's prototype is not placed.
+- **A volume reads its OpenVDB fields**, each `field:` relationship naming an `OpenVDBAsset` by
+  the name its material reads it by, such as `field:density`. The asset's `filePath` is found as
+  USD resolves it, and its `fieldName` is the grid's name in that file. The volume's medium is
+  its material's `volume` output, such as `outputs:mtlx:volume`. A Field3D field is not read, and
+  a `fieldIndex` above zero reads the first grid of its name, and the log says so of each.
 - **More than one frame** writes a file for each, with the frame's number before its extension,
   four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
   `shot.0002.exr` and `shot.0003.exr`.

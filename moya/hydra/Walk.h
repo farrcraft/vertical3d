@@ -21,16 +21,18 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "prim/Camera.h"
 #include "prim/Instancer.h"
 #include "prim/Light.h"
-#include "prim/Material.h"
+#include "Materials.h"
 #include "Observer.h"
 #include "prim/Placing.h"
 #include "prim/Settings.h"
 #include "prim/Shape.h"
+#include "Setter.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -45,13 +47,12 @@ namespace v3d::moya::hydra {
  * finds it. A prim added again is read again, a prim dirtied is read whole, and a subtree removed
  * removes every object under it.
  *
- * **It reads cameras, geometry, materials, lights, render settings prims and the scene
- * globals.** A `camera` prim is a camera. A geometry prim, as `Shape` reads one, is its geometry
- * with an `instance` that places it. A `material` prim is a `material` object of its path, with a
- * `shader` for each node of its network and a `connection` for each input a node feeds, as
- * `prim::Material` names them. The root prim's scene globals name the active settings prim, the
- * primary camera and the current frame. The options look through the primary camera, or else the
- * one the active settings prim names. Their frame is the current frame, rounded.
+ * **It reads cameras, geometry, volume fields, materials, lights, render settings prims and
+ * the scene globals.** A `camera` prim is a camera. A geometry prim, as `Shape` reads one, is
+ * its geometry with an `instance` that places it. A `material` prim is moya's material and its
+ * network, as `Materials` makes them. The root prim's scene globals name the active settings
+ * prim, the primary camera and the current frame. The options look through the primary camera,
+ * or else the one the active settings prim names. Their frame is the current frame, rounded.
  *
  * **The active settings prim's `moya:` settings are options parameters** of the same name, such
  * as `moya:samples`. A setting the options do not declare, or of a type they do not hold, is
@@ -78,6 +79,10 @@ namespace v3d::moya::hydra {
  * instancer is named by where it lies in the stage, and any other by the instancer's path and its
  * index in brackets, such as `/trees[3]`. An instancer that lies in a prototype places its
  * instances in that prototype's group, so instancers nest.
+ *
+ * **Each OpenVDB field prim is an `openVDBAsset`** of its path. A volume names the fields its
+ * bindings name, each by its binding's name, once the walk holds the field prims. A binding to a
+ * prim that is no OpenVDB field is logged and left out.
  *
  * **Each UsdLux light is moya's light of the same kind**, named by its path, while it is visible
  * and no instancer places it. A geometry prim that is a mesh light is a `meshLight` of its path
@@ -135,6 +140,15 @@ class Walk final {
         std::map<std::string, scene::Declaration> declared;
         scene::Handle member;
         std::map<std::string, scene::Value> placedIn;
+        /** A volume's fields, by the names it reads them by, and what the walk last named. **/
+        std::vector<std::pair<std::string, PXR_NS::SdfPath>> fields;
+        std::map<std::string, scene::Value> bound;
+    };
+
+    /** An OpenVDB field prim the walk read, its object, and the parameters it last set there. **/
+    struct Fielded {
+        scene::Handle handle;
+        std::map<std::string, scene::Value> set;
     };
 
     /** A light the walk read, the object it made of it, and what it last set there. **/
@@ -169,30 +183,6 @@ class Walk final {
         std::map<std::string, scene::Value> set;
     };
 
-    /** A node of a material's network: its object, its definition, what was set and declared. **/
-    struct Shaded {
-        scene::Handle handle;
-        std::string shader;
-        std::map<std::string, scene::Value> set;
-        std::map<std::string, scene::Declaration> declared;
-    };
-
-    /** A connection of a material's network: its object, the nodes it joins, and what was set. **/
-    struct Linked {
-        scene::Handle handle;
-        std::string from;
-        std::string to;
-        std::map<std::string, scene::Value> set;
-    };
-
-    /** A material prim the walk read: its material, its nodes and connections by their names. **/
-    struct Shading {
-        scene::Handle material;
-        std::map<std::string, scene::Value> set;
-        std::map<std::string, Shaded> nodes;
-        std::map<std::string, Linked> connections;
-    };
-
     /** An instancer prim the walk read, and its instances by their names. **/
     struct Instancing {
         prim::Instancer instancer;
@@ -200,8 +190,8 @@ class Walk final {
     };
 
     /**
-     * A prim added: read when it is the root, a camera, geometry, a light, an instancer
-     * or settings.
+     * A prim added: read when it is the root, a camera, geometry, a field, a light, an instancer,
+     * a material or settings.
      **/
     void added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** A subtree removed, with what the walk holds under it, and at the root the globals. **/
@@ -214,18 +204,8 @@ class Walk final {
     /** Reads whether a geometry prim is a mesh light, and its light while it is. **/
     void readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim);
     void readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
-    /**
-     * Writes a material prim's material, nodes and connections. A node whose definition changes,
-     * or that loses an input, is made again with its connections, since the scene cannot take an
-     * input back.
-     **/
+    void readField(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readMaterial(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
-    /** Removes the nodes no longer in a material's network, or that it makes again. **/
-    void unshade(Shading & shading, const prim::Material & material);
-    /** Makes or sets each node of a material's network, and declares its inputs. **/
-    void shade(Shading & shading, const prim::Material & material);
-    /** Makes or sets each connection of a material's network, and the material's terminals. **/
-    void link(Shading & shading, const prim::Material & material);
     /** Writes a geometry prim's objects and their primvars. Its instance is written by apply(). **/
     void readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** A part's primvars the scene admits, by name. **/
@@ -238,14 +218,16 @@ class Walk final {
     void write(const scene::Handle & group, Made & made, const prim::Shape::Part & part, const Admitted & primvars);
     /** Makes a geometry prim's objects, its group, and the instances that place them in it. **/
     Shaped make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const prim::Shape & shape);
-    /** Removes each camera, geometry, light, instancer, material and settings prim under a path.
+    /**
+     * Removes each camera, geometry, field, light, instancer, material and settings prim under a
+     * path.
      **/
     void removeUnder(const PXR_NS::SdfPath & path);
     void drop(const std::map<PXR_NS::SdfPath, Held>::iterator & camera);
     void drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & shaped);
     void drop(const std::map<PXR_NS::SdfPath, Instancing>::iterator & instancing);
-    void drop(const std::map<PXR_NS::SdfPath, Shading>::iterator & shading);
     void drop(const std::map<PXR_NS::SdfPath, Lit>::iterator & lit);
+    void drop(const std::map<PXR_NS::SdfPath, Fielded>::iterator & fielded);
     /** Removes a light's object, if it made one. **/
     void unlight(Lit & lit);
     /**
@@ -289,32 +271,27 @@ class Walk final {
     /** Makes, sets or removes every light's object. Whether it edited. **/
     bool shineAll();
 
+    /** Names each volume's fields that the walk holds. Whether it edited. **/
+    bool bindAll();
     /** Places every geometry prim and instance by the settings rendered. Whether it edited. **/
     bool placeAll(const prim::Settings & rendering);
     /** Writes the cameras and the options from what the walk holds. Whether it edited. **/
     bool apply();
     /** The options' parameters the active settings prim's `moya:` settings give. **/
     std::map<std::string, scene::Value> fromSettings(const prim::Settings * active);
-    /**
-     * Sets the parameters whose values changed, and sets each parameter set before and not given
-     * now back to its fallback. Whether any changed.
-     **/
-    bool reassign(const scene::Handle & object, const std::string & kind, std::map<std::string, scene::Value> & set, const scene::build::Parameters & parameters);
-    /** Sets the parameters whose values changed. Whether any did. **/
-    bool assign(const scene::Handle & object, std::map<std::string, scene::Value> & set, const scene::build::Parameters & parameters);
-    /** Logs a warning once for each text. **/
-    void warn(const std::string & text);
-
     scene::Scene & scene_;
     boost::shared_ptr<v3d::log::Logger> logger_;
+    // made before the materials, which set their objects through it
+    Setter setter_;
+    Materials materials_;
     scene::Handle options_;
     std::map<std::string, scene::Value> optionsSet_;
 
     std::map<PXR_NS::SdfPath, Held> cameras_;
     std::map<PXR_NS::SdfPath, Shaped> shapes_;
     std::map<PXR_NS::SdfPath, Instancing> instancers_;
-    std::map<PXR_NS::SdfPath, Shading> materials_;
     std::map<PXR_NS::SdfPath, Lit> lights_;
+    std::map<PXR_NS::SdfPath, Fielded> fields_;
     // the group of each prototype the instancers name, by its root
     std::map<PXR_NS::SdfPath, scene::Handle> prototypes_;
     std::map<PXR_NS::SdfPath, prim::Settings> settings_;
@@ -326,7 +303,6 @@ class Walk final {
     std::set<std::string> settingsGave_;
     // whether an object was made or removed, or geometry edited, since the last apply()
     bool made_ { false };
-    std::set<std::string> warned_;
 };
 
 };  // namespace v3d::moya::hydra

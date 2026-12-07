@@ -17,12 +17,14 @@
 #include "Mesh.h"
 #include "Points.h"
 #include "Quadric.h"
+#include "Volume.h"
 
 namespace v3d::moya::hydra::prim {
 
 bool Shape::reads(const PXR_NS::TfToken & type) {
     return type == PXR_NS::HdPrimTypeTokens->mesh || type == PXR_NS::HdPrimTypeTokens->basisCurves || type == PXR_NS::HdPrimTypeTokens->points ||
-        type == PXR_NS::HdPrimTypeTokens->sphere || type == PXR_NS::HdPrimTypeTokens->cone || type == PXR_NS::HdPrimTypeTokens->cylinder;
+        type == PXR_NS::HdPrimTypeTokens->sphere || type == PXR_NS::HdPrimTypeTokens->cone || type == PXR_NS::HdPrimTypeTokens->cylinder ||
+        type == PXR_NS::HdPrimTypeTokens->volume;
 }
 
 Shape Shape::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim) {
@@ -31,6 +33,9 @@ Shape Shape::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSou
     }
     if (type == PXR_NS::HdPrimTypeTokens->points) {
         return pointsOf(prim);
+    }
+    if (type == PXR_NS::HdPrimTypeTokens->volume) {
+        return volumeOf(prim);
     }
     if (type != PXR_NS::HdPrimTypeTokens->mesh) {
         return quadricOf(type, prim);

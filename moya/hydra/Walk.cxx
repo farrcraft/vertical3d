@@ -15,6 +15,7 @@
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Parameters.h>
+#include <pxr/imaging/hd/dataSourceLegacyPrim.h>
 #include <pxr/imaging/hd/materialBindingsSchema.h>
 #include <pxr/imaging/hd/sceneGlobalsSchema.h>
 #include <pxr/imaging/hd/sceneIndex.h>
@@ -45,6 +46,7 @@
 #include "prim/Primvar.h"
 #include "prim/Settings.h"
 #include "prim/Shape.h"
+#include "prim/Volume.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -84,7 +86,8 @@ std::string nameOf(const PXR_NS::SdfPath & path, const prim::Instancer & instanc
 
 };  // namespace
 
-Walk::Walk(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger) : scene_(scene), logger_(logger) {
+Walk::Walk(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger)
+    : scene_(scene), logger_(logger), setter_(scene, logger), materials_(scene, setter_) {
     options_ = scene_.create("options", "options");
 }
 
@@ -126,6 +129,14 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
     } else if (const auto held = lights_.find(path); held != lights_.end()) {
         drop(held);
     }
+    if (notice.type == PXR_NS::HdLegacyPrimTypeTokens->openvdbAsset) {
+        readField(path, index);
+    } else if (const auto held = fields_.find(path); held != fields_.end()) {
+        drop(held);
+    }
+    if (notice.type == PXR_NS::HdLegacyPrimTypeTokens->field3dAsset) {
+        setter_.warn("hdMoya: the field " + path.GetString() + " is a Field3D file's, which moya does not read, so it is left out");
+    }
     if (notice.type == PXR_NS::HdPrimTypeTokens->instancer) {
         readInstancer(path, index);
     } else if (const auto held = instancers_.find(path); held != instancers_.end()) {
@@ -133,12 +144,12 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
     }
     if (notice.type == PXR_NS::HdPrimTypeTokens->material) {
         readMaterial(path, index);
-    } else if (const auto held = materials_.find(path); held != materials_.end()) {
-        drop(held);
+    } else {
+        made_ = materials_.remove(path) || made_;
     }
     // an instance names one material, so a subset of a mesh's faces takes the mesh's
     if (notice.type == PXR_NS::HdPrimTypeTokens->geomSubset && PXR_NS::HdMaterialBindingsSchema::GetFromParent(index->GetPrim(path).dataSource)) {
-        warn("hdMoya: the geometry subset " + path.GetString() + " is bound to a material, which moya does not give part of a mesh, so it is left out");
+        setter_.warn("hdMoya: the geometry subset " + path.GetString() + " is bound to a material, which moya does not give part of a mesh, so it is left out");
     }
     if (notice.type == PXR_NS::HdPrimTypeTokens->renderSettings) {
         settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
@@ -176,7 +187,10 @@ void Walk::dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseR
     if (instancers_.contains(path)) {
         readInstancer(path, index);
     }
-    if (materials_.contains(path)) {
+    if (fields_.contains(path)) {
+        readField(path, index);
+    }
+    if (materials_.find(path)) {
         readMaterial(path, index);
     }
     if (settings_.contains(path)) {
@@ -229,7 +243,7 @@ void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBa
 void Walk::readLight(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     prim::Light light = prim::Light::read(type, index->GetPrim(path).dataSource);
     for (const std::string & note : light.notes) {
-        warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
+        setter_.warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
     }
     // its object is made, set and removed by apply()
     lights_[path].light = std::move(light);
@@ -246,7 +260,7 @@ void Walk::readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS:
     }
     prim::Light light = prim::Light::read(type, prim);
     for (const std::string & note : light.notes) {
-        warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
+        setter_.warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
     }
     if (!shaped.glow) {
         shaped.glow.emplace();
@@ -258,126 +272,32 @@ void Walk::readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS:
 void Walk::readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     prim::Instancer instancer = prim::Instancer::read(index->GetPrim(path).dataSource);
     for (const std::string & note : instancer.notes) {
-        warn("hdMoya: the instancer " + path.GetString() + " " + note);
+        setter_.warn("hdMoya: the instancer " + path.GetString() + " " + note);
     }
     // its instances are made, set and removed by apply()
     instancers_[path].instancer = std::move(instancer);
     made_ = true;
 }
 
+void Walk::readField(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    const prim::Field field = prim::Field::read(index->GetPrim(path).dataSource);
+    for (const std::string & note : field.notes) {
+        setter_.warn("hdMoya: the field " + path.GetString() + " " + note);
+    }
+    auto [held, fresh] = fields_.try_emplace(path);
+    if (fresh) {
+        held->second.handle = scene_.create("openVDBAsset", path.GetString());
+        made_ = true;
+    }
+    made_ = setter_.reassign(held->second.handle, "openVDBAsset", held->second.set, field.parameters) || made_;
+}
+
 void Walk::readMaterial(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     const prim::Material material = prim::Material::read(path, index->GetPrim(path).dataSource);
     for (const std::string & note : material.notes) {
-        warn("hdMoya: the material " + path.GetString() + " " + note);
+        setter_.warn("hdMoya: the material " + path.GetString() + " " + note);
     }
-    auto [held, fresh] = materials_.try_emplace(path);
-    Shading & shading = held->second;
-    if (fresh) {
-        shading.material = scene_.create("material", path.GetString());
-        made_ = true;
-    }
-    unshade(shading, material);
-    shade(shading, material);
-    link(shading, material);
-}
-
-void Walk::unshade(Shading & shading, const prim::Material & material) {
-    std::set<std::string> gone;
-    for (const auto & [name, node] : shading.nodes) {
-        const auto read = std::ranges::find(material.nodes, name, &prim::Material::Node::name);
-        const auto lost = [&read](const auto & declared) {
-            return std::ranges::none_of(read->inputs, [&declared](const scene::Declaration & input) { return input.name == declared.first; });
-        };
-        if (read == material.nodes.end() || read->shader != node.shader || std::ranges::any_of(node.declared, lost)) {
-            gone.insert(name);
-        }
-    }
-    // a connection goes before the nodes it joins, and with the network that no longer holds it
-    for (auto linked = shading.connections.begin(); linked != shading.connections.end();) {
-        const bool kept = !gone.contains(linked->second.from) && !gone.contains(linked->second.to) &&
-            std::ranges::any_of(material.connections, [&linked](const prim::Material::Connection & one) { return one.name == linked->first; });
-        if (kept) {
-            ++linked;
-            continue;
-        }
-        scene_.remove(linked->second.handle);
-        linked = shading.connections.erase(linked);
-        made_ = true;
-    }
-    for (const std::string & name : gone) {
-        scene_.remove(shading.nodes.at(name).handle);
-        shading.nodes.erase(name);
-        made_ = true;
-    }
-}
-
-void Walk::shade(Shading & shading, const prim::Material & material) {
-    for (const prim::Material::Node & node : material.nodes) {
-        auto held = shading.nodes.find(node.name);
-        if (held == shading.nodes.end()) {
-            try {
-                held = shading.nodes.emplace(node.name, Shaded { .handle = scene_.create("shader", node.name), .shader = node.shader, .set = {}, .declared = {} }).first;
-            } catch (const std::invalid_argument & refused) {
-                // a node of another material's name, which the scene holds already
-                warn("hdMoya: could not make the shader " + node.name + " - " + refused.what());
-                continue;
-            }
-            made_ = true;
-        }
-        Shaded & shaded = held->second;
-        const scene::build::Parameters parameters { { "shader", scene::Value::string(node.shader) }, { "language", scene::Value::string("materialx") } };
-        made_ = assign(shaded.handle, shaded.set, parameters) || made_;
-        for (const scene::Declaration & input : node.inputs) {
-            const auto declared = shaded.declared.find(input.name);
-            if (declared != shaded.declared.end() && sameAs(declared->second, input) && declared->second.count == input.count) {
-                continue;
-            }
-            try {
-                // declaring an input again replaces it, its value its fallback
-                scene_.declare(shaded.handle, input);
-            } catch (const std::invalid_argument & refused) {
-                // an input of a parameter's name, as a node's input called shader would be
-                warn("hdMoya: the shader " + node.name + " could not take its input " + input.name + " - " + refused.what());
-                continue;
-            }
-            shaded.declared.insert_or_assign(input.name, input);
-            made_ = true;
-        }
-    }
-}
-
-void Walk::link(Shading & shading, const prim::Material & material) {
-    for (const prim::Material::Connection & connection : material.connections) {
-        const auto from = shading.nodes.find(connection.from);
-        const auto to = shading.nodes.find(connection.to);
-        if (from == shading.nodes.end() || to == shading.nodes.end()) {
-            continue;
-        }
-        auto held = shading.connections.find(connection.name);
-        if (held == shading.connections.end()) {
-            try {
-                held = shading.connections.emplace(connection.name, Linked { .handle = scene_.create("connection", connection.name), .from = {}, .to = {}, .set = {} }).first;
-            } catch (const std::invalid_argument & refused) {
-                warn("hdMoya: could not make the connection " + connection.name + " - " + refused.what());
-                continue;
-            }
-            made_ = true;
-        }
-        held->second.from = connection.from;
-        held->second.to = connection.to;
-        const scene::build::Parameters parameters { { "from", scene::Value::handle(from->second.handle) }, { "output", scene::Value::string(connection.output) },
-            { "to", scene::Value::handle(to->second.handle) }, { "input", scene::Value::string(connection.input) } };
-        made_ = reassign(held->second.handle, "connection", held->second.set, parameters) || made_;
-    }
-    scene::build::Parameters terminals;
-    for (const auto & [terminal, given] : material.terminals) {
-        const auto node = shading.nodes.find(given.node);
-        if (node != shading.nodes.end()) {
-            terminals.emplace_back(terminal, scene::Value::handle(node->second.handle));
-            terminals.emplace_back(terminal + "Output", scene::Value::string(given.output));
-        }
-    }
-    made_ = reassign(shading.material, "material", shading.set, terminals) || made_;
+    made_ = materials_.read(path, material) || made_;
 }
 
 Walk::Shaped Walk::make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const prim::Shape & shape) {
@@ -401,7 +321,7 @@ void Walk::readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type,
     const prim::Shape shape = prim::Shape::read(type, prim);
     const std::string about = "hdMoya: the " + type.GetString() + " " + path.GetString() + " ";
     for (const std::string & note : shape.notes) {
-        warn(about + note);
+        setter_.warn(about + note);
     }
     std::vector<Admitted> primvars;
     primvars.reserve(shape.parts.size());
@@ -435,7 +355,7 @@ Walk::Admitted Walk::admit(const prim::Shape::Part & part, const std::string & a
     for (const prim::Primvar & primvar : part.primvars) {
         scene::Declaration declaration = primvar.declaration();
         if (const std::expected<void, v3d::type::Failure> admits = scene_.schema().admits(*kindAt, declaration); !admits) {
-            warn(about + "has the primvar " + primvar.name + ", which " + admits.error().describe() + ", so it is left out");
+            setter_.warn(about + "has the primvar " + primvar.name + ", which " + admits.error().describe() + ", so it is left out");
             continue;
         }
         admitted.insert_or_assign(primvar.name, std::move(declaration));
@@ -458,7 +378,9 @@ bool Walk::remakes(const Shaped & shaped, const prim::Shape & shape, const std::
 }
 
 void Walk::write(const scene::Handle & group, Made & made, const prim::Shape::Part & part, const Admitted & primvars) {
-    made_ = reassign(made.geometry, made.kind, made.set, part.parameters) || made_;
+    // a volume's fields are named by bindAll(), once every field prim of the batch is read
+    made.fields = part.fields;
+    made_ = setter_.reassign(made.geometry, made.kind, made.set, part.parameters) || made_;
     for (const auto & [name, declaration] : primvars) {
         if (const auto declared = made.declared.find(name); declared != made.declared.end() && sameAs(declared->second, declaration)) {
             continue;
@@ -471,7 +393,7 @@ void Walk::write(const scene::Handle & group, Made & made, const prim::Shape::Pa
     if (made.member.valid()) {
         const scene::build::Parameters member { { "prototype", scene::Value::handle(made.geometry) }, { "group", scene::Value::handle(group) },
             { "transform", scene::Value::matrix(part.transform) } };
-        made_ = assign(made.member, made.placedIn, member) || made_;
+        made_ = setter_.assign(made.member, made.placedIn, member) || made_;
     }
 }
 
@@ -503,15 +425,7 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
             ++instancing;
         }
     }
-    for (auto shading = materials_.begin(); shading != materials_.end();) {
-        if (shading->first.HasPrefix(path)) {
-            const auto next = std::next(shading);
-            drop(shading);
-            shading = next;
-        } else {
-            ++shading;
-        }
-    }
+    made_ = materials_.removeUnder(path) || made_;
     for (auto lit = lights_.begin(); lit != lights_.end();) {
         if (lit->first.HasPrefix(path)) {
             const auto next = std::next(lit);
@@ -519,6 +433,15 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
             lit = next;
         } else {
             ++lit;
+        }
+    }
+    for (auto fielded = fields_.begin(); fielded != fields_.end();) {
+        if (fielded->first.HasPrefix(path)) {
+            const auto next = std::next(fielded);
+            drop(fielded);
+            fielded = next;
+        } else {
+            ++fielded;
         }
     }
     std::erase_if(settings_, [&path](const auto & settings) { return settings.first.HasPrefix(path); });
@@ -568,22 +491,16 @@ void Walk::drop(const std::map<PXR_NS::SdfPath, Instancing>::iterator & instanci
     made_ = true;
 }
 
-void Walk::drop(const std::map<PXR_NS::SdfPath, Shading>::iterator & shading) {
-    // the material goes before its nodes, and the connections before the nodes they join
-    scene_.remove(shading->second.material);
-    for (const auto & [name, linked] : shading->second.connections) {
-        scene_.remove(linked.handle);
-    }
-    for (const auto & [name, shaded] : shading->second.nodes) {
-        scene_.remove(shaded.handle);
-    }
-    materials_.erase(shading);
-    made_ = true;
-}
-
 void Walk::drop(const std::map<PXR_NS::SdfPath, Lit>::iterator & lit) {
     unlight(lit->second);
     lights_.erase(lit);
+}
+
+void Walk::drop(const std::map<PXR_NS::SdfPath, Fielded>::iterator & fielded) {
+    // a volume that names it is named again by bindAll() before the batch is committed
+    scene_.remove(fielded->second.handle);
+    fields_.erase(fielded);
+    made_ = true;
 }
 
 void Walk::unlight(Lit & lit) {
@@ -602,10 +519,10 @@ scene::Handle Walk::materialOf(const PXR_NS::SdfPath & path, const prim::Placing
         if (bound == placing.bindings.end()) {
             continue;
         }
-        if (const auto held = materials_.find(bound->second); held != materials_.end()) {
-            return held->second.material;
+        if (const std::optional<scene::Handle> material = materials_.find(bound->second)) {
+            return *material;
         }
-        warn("hdMoya: " + path.GetString() + " is bound to " + bound->second.GetString() + ", which is no material, so it names none");
+        setter_.warn("hdMoya: " + path.GetString() + " is bound to " + bound->second.GetString() + ", which is no material, so it names none");
         return {};
     }
     return {};
@@ -681,7 +598,7 @@ std::map<std::string, scene::build::Parameters> Walk::instancesOf(const PXR_NS::
                 parameters.emplace_back("group", scene::Value::handle(*group));
             }
             if (!wanted.emplace(name, std::move(parameters)).second) {
-                warn("hdMoya: the instancer " + path.GetString() + " places the instance " + name + " twice, so only once");
+                setter_.warn("hdMoya: the instancer " + path.GetString() + " places the instance " + name + " twice, so only once");
             }
         }
     }
@@ -711,12 +628,12 @@ bool Walk::place(const PXR_NS::SdfPath & path, Instancing & instancing, const st
                 placement = instancing.placements.emplace(name, Placement { .instance = scene_.create("instance", name), .set = {} }).first;
             } catch (const std::invalid_argument & refused) {
                 // an instance of another prim's name, which the scene holds already
-                warn("hdMoya: the instancer " + path.GetString() + " could not place " + name + " - " + refused.what());
+                setter_.warn("hdMoya: the instancer " + path.GetString() + " could not place " + name + " - " + refused.what());
                 continue;
             }
             edited = true;
         }
-        edited = reassign(placement->second.instance, "instance", placement->second.set, parameters) || edited;
+        edited = setter_.reassign(placement->second.instance, "instance", placement->second.set, parameters) || edited;
     }
     return edited;
 }
@@ -744,7 +661,7 @@ bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const prim::Sett
     if (group->valid()) {
         parameters.emplace_back("group", scene::Value::handle(*group));
     }
-    return reassign(shaped.instance, "instance", shaped.placed, parameters) || edited;
+    return setter_.reassign(shaped.instance, "instance", shaped.placed, parameters) || edited;
 }
 
 Walk::Categorised Walk::categorised() const {
@@ -781,7 +698,7 @@ bool Walk::shine(Lit & lit, const std::string & name, bool wanted, const scene::
         try {
             lit.handle = scene_.create(lit.light.kind, name);
         } catch (const std::invalid_argument & refused) {
-            warn("hdMoya: could not make the " + lit.light.kind + " " + name + " - " + refused.what());
+            setter_.warn("hdMoya: could not make the " + lit.light.kind + " " + name + " - " + refused.what());
             return edited;
         }
         lit.kind = lit.light.kind;
@@ -807,7 +724,7 @@ bool Walk::shine(Lit & lit, const std::string & name, bool wanted, const scene::
         parameters.emplace_back("shadowIncludeRoot", scene::Value::integer(0));
         parameters.emplace_back("shadowInstances", instancesIn(lit.light.shadowLink));
     }
-    return reassign(lit.handle, lit.kind, lit.set, parameters) || edited;
+    return setter_.reassign(lit.handle, lit.kind, lit.set, parameters) || edited;
 }
 
 bool Walk::shineAll() {
@@ -816,7 +733,7 @@ bool Walk::shineAll() {
     for (auto & [path, lit] : lights_) {
         const bool wanted = lit.light.placing.visible && lit.light.placing.instancer.IsEmpty();
         if (!lit.light.placing.instancer.IsEmpty()) {
-            warn("hdMoya: the " + lit.light.kind + " " + path.GetString() + " lies in an instancer's prototype, where moya places no light, so it is left out");
+            setter_.warn("hdMoya: the " + lit.light.kind + " " + path.GetString() + " lies in an instancer's prototype, where moya places no light, so it is left out");
         }
         edited = shine(lit, path.GetString(), wanted, {}, instances) || edited;
     }
@@ -826,12 +743,38 @@ bool Walk::shineAll() {
         }
         const bool placed = shaped.instance.valid() && shaped.placing.instancer.IsEmpty();
         if (placed && shaped.parts.size() != 1) {
-            warn("hdMoya: the mesh light " + path.GetString() + " is made of several objects, which no mesh light can name, so it gives no light");
+            setter_.warn("hdMoya: the mesh light " + path.GetString() + " is made of several objects, which no mesh light can name, so it gives no light");
         } else if (!shaped.placing.instancer.IsEmpty()) {
-            warn("hdMoya: the mesh light " + path.GetString() + " lies in an instancer's prototype, where moya places no light, so it gives no light");
+            setter_.warn("hdMoya: the mesh light " + path.GetString() + " lies in an instancer's prototype, where moya places no light, so it gives no light");
         }
         const bool wanted = placed && shaped.parts.size() == 1;
         edited = shine(*shaped.glow, path.GetString(), wanted, wanted ? shaped.parts.front().geometry : scene::Handle {}, instances) || edited;
+    }
+    return edited;
+}
+
+bool Walk::bindAll() {
+    bool edited = false;
+    for (auto & [path, shaped] : shapes_) {
+        for (Made & made : shaped.parts) {
+            if (made.kind != "volume") {
+                continue;
+            }
+            std::vector<std::string> names;
+            std::vector<scene::Handle> handles;
+            for (const auto & [name, field] : made.fields) {
+                const auto held = fields_.find(field);
+                if (held == fields_.end()) {
+                    setter_.warn("hdMoya: the volume " + path.GetString() + " binds its field " + name + " to " + field.GetString() +
+                        ", which is no OpenVDB field, so it is left out");
+                    continue;
+                }
+                names.push_back(name);
+                handles.push_back(held->second.handle);
+            }
+            const scene::build::Parameters parameters { { "fieldNames", scene::Value::strings(names) }, { "fields", scene::Value::handles(handles) } };
+            edited = setter_.assign(made.geometry, made.bound, parameters) || edited;
+        }
     }
     return edited;
 }
@@ -879,10 +822,11 @@ bool Walk::apply() {
 
     bool edited = false;
     for (auto & [path, held] : cameras_) {
-        edited = assign(held.handle, held.set, held.camera.parameters(look)) || edited;
+        edited = setter_.assign(held.handle, held.set, held.camera.parameters(look)) || edited;
     }
     const prim::Settings defaults;
     const prim::Settings & rendering = settings != nullptr ? *settings : defaults;
+    edited = bindAll() || edited;
     edited = placeAll(rendering) || edited;
     // a light names instances, so it follows them
     edited = shineAll() || edited;
@@ -915,7 +859,7 @@ bool Walk::apply() {
         options.emplace_back(name, value);
         settingsGave_.insert(name);
     }
-    edited = assign(options_, optionsSet_, options) || edited;
+    edited = setter_.assign(options_, optionsSet_, options) || edited;
     return std::exchange(made_, false) || edited;
 }
 
@@ -930,54 +874,17 @@ std::map<std::string, scene::Value> Walk::fromSettings(const prim::Settings * ac
         const std::string setting = "the setting moya:" + name + " of " + activeSettings_.GetString();
         const auto declared = std::ranges::find_if(declarations, [&name](const scene::Declaration & declaration) { return declaration.name == name; });
         if (declared == declarations.end() || framed().contains(name)) {
-            warn(setting + " names no option a setting gives, so it changes nothing");
+            setter_.warn(setting + " names no option a setting gives, so it changes nothing");
             continue;
         }
         const std::expected<scene::Value, v3d::type::Failure> option = prim::optionOf(*declared, value);
         if (!option) {
-            warn(setting + " " + option.error().describe() + ", so it changes nothing");
+            setter_.warn(setting + " " + option.error().describe() + ", so it changes nothing");
             continue;
         }
         given.emplace(name, *option);
     }
     return given;
-}
-
-bool Walk::reassign(const scene::Handle & object, const std::string & kind, std::map<std::string, scene::Value> & set, const scene::build::Parameters & parameters) {
-    scene::build::Parameters given = parameters;
-    for (const auto & [name, value] : set) {
-        const auto named = [&name](const auto & parameter) { return parameter.first == name; };
-        if (std::ranges::none_of(parameters, named)) {
-            given.emplace_back(name, scene_.schema().fallback(kind, name));
-        }
-    }
-    return assign(object, set, given);
-}
-
-bool Walk::assign(const scene::Handle & object, std::map<std::string, scene::Value> & set, const scene::build::Parameters & parameters) {
-    bool edited = false;
-    for (const auto & [name, value] : parameters) {
-        const auto held = set.find(name);
-        if (held != set.end() && held->second == value) {
-            continue;
-        }
-        try {
-            scene_.set(object, name, value);
-        } catch (const std::invalid_argument & refused) {
-            // a setting's value outside a parameter's choices is refused by the scene
-            warn("hdMoya could not set " + name + " - " + refused.what());
-            continue;
-        }
-        set.insert_or_assign(name, value);
-        edited = true;
-    }
-    return edited;
-}
-
-void Walk::warn(const std::string & text) {
-    if (warned_.insert(text).second) {
-        logger_->get()->warn("{}", text);
-    }
 }
 
 };  // namespace v3d::moya::hydra

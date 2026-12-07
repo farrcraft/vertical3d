@@ -996,6 +996,73 @@ def Mesh "b" {
     }
 }
 
+// a USD volume of two OpenVDB fields and a RIB file's volume of the same grids make the same
+// volume, fields and instance. RIB names a field by its grid, and USD by its prim's path
+BOOST_AUTO_TEST_CASE(moya_command_line_a_volume_and_its_rib_file_agree_test) {
+    const std::string grids = boost::filesystem::canonical("data/blender_fire.vdb").generic_string();
+    const boost::filesystem::path stage = stageOf("volume_usd", R"(def Volume "fire" {
+    double3 xformOp:translate = (1, 2, 3)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    rel field:density = </fire/density>
+    rel field:flame = </fire/flame>
+    def OpenVDBAsset "density" {
+        asset filePath = @)" + grids + R"(@
+        token fieldName = "density"
+    }
+    def OpenVDBAsset "flame" {
+        asset filePath = @)" + grids + R"(@
+        token fieldName = "flame"
+    }
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_volume_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "WorldBegin\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/fire\"]\n"
+                   "Sides 1\n"
+                   "Translate 1 2 3\n"
+                   "Volume \"blobbydso:impl_openvdb\" [0 2 0 2 0 2] [0 0 0] \"constant string[2] blobbydso:stringargs\" [\""
+                << grids
+                << "\" \"density:fogvolume\"] \"varying float flame\" []\n"
+                   "AttributeEnd\n"
+                   "WorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    for (const std::string grid : { "density", "flame" }) {
+        const std::string made = parametersIn(usd.printed, "openVDBAsset \"/fire/" + grid + "\"");
+        BOOST_TEST(!made.empty(), usd.printed);
+        BOOST_TEST(made == parametersIn(ri.printed, "openVDBAsset \"" + grid + "\""));
+    }
+    std::string volume = parametersIn(usd.printed, "volume \"/fire\"");
+    BOOST_TEST(!volume.empty(), usd.printed);
+    for (std::size_t at = volume.find("\"/fire/"); at != std::string::npos; at = volume.find("\"/fire/")) {
+        volume.erase(at + 1, std::string("/fire/").size());
+    }
+    BOOST_TEST(volume == parametersIn(ri.printed, "volume \"/fire\""));
+    // the RIB file's instance takes its default material, and the stage's, bound to none, has none
+    std::string placed = parametersIn(usd.printed, "instance \"/fire\"");
+    std::string ris = parametersIn(ri.printed, "instance \"/fire\"");
+    BOOST_TEST(!placed.empty(), usd.printed);
+    for (std::string * parameters : { &placed, &ris }) {
+        const std::size_t material = parameters->find("    material handle");
+        if (material != std::string::npos) {
+            parameters->erase(material, parameters->find('\n', material) + 1 - material);
+        }
+    }
+    BOOST_TEST(placed == ris);
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
 // moya frames the settings prim's data window as a crop of its resolution, and its pixel aspect,
 // or the one that makes the frame the camera's aperture under adjustPixelAspectRatio
 BOOST_AUTO_TEST_CASE(moya_command_line_frames_the_settings_prims_data_window_test) {

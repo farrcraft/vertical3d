@@ -50,6 +50,7 @@ that section to its version, and the section becomes the release's notes.
   placed by its visibility and purpose, and shaded by its bound material: a MaterialX network,
   or UsdPreviewSurface's with its textures, and its displacement. Each UsdLux light, a dome turned
   by its pole axis and a mesh light light it, linked and shadow-linked by their collections.
+  A volume reads the OpenVDB fields its bindings name, with its material's medium.
 - A MaterialX connection from a vector to a colour of as many floats, or from a colour to such a
   vector, is converted, as USD connects them, where it was left out and reported.
 - A MaterialX document's `filename` input keeps its colour space, its own or its document's, so

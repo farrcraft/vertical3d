@@ -184,7 +184,7 @@ listed as a number with no record, as the ADR index requires.
 | [12](#step-12--instancing) | Instancing | `moya/hydra` | 0188 | done |
 | [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | done |
 | [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | done |
-| [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | open |
+| [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | done |
 | [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | open |
 | [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | open |
 | [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | open |
@@ -1070,6 +1070,26 @@ link; a light and its RIB file make the same light.
 **Tests:** described scenes for a volume of one field and of two; a volume renders from USD as its
 RIB file does.
 
+**Done, on 2026-12-06.**
+
+* **A volume prim is read in `prim/Volume`**, as a `Shape` of one part whose bindings name each
+  field prim and the name its material reads it by. A field prim is a `prim::Field`, an
+  `openVDBAsset` of its path, with its `filePath` resolved as a light's texture is. The three
+  readers of an asset share `fileOf()`, in `prim/Value.h`.
+* **The walk names a volume's fields once it has read the whole batch**, in `bindAll()`. A field
+  prim added after its volume is named in the same commit, and a field removed is no longer named
+  when the batch commits. A field edited sets its own object alone. A binding to a prim that is
+  no OpenVDB field is logged and left out.
+* **A Field3D field is logged and left out**, and a `fieldIndex` above zero is logged, since moya
+  reads the first grid of a name.
+* **The volume's medium needed nothing new.** The instance names the bound material, whose
+  `volume` terminal step 13 already read.
+* **The render moved to step 19, as the materials scene's did.** The delegate suite has no VDB
+  file, and moya's suite renders a USD file only through moya.exe, which no case reads back
+  within a tolerance yet. The command line case holds a USD volume of two fields to a RIB file's
+  `Volume` by description instead. The volume, its fields and its instance agree. Only the
+  fields' names differ: RIB names a field by its grid, and USD by its prim's path.
+
 ### Step 16 — Motion over the shutter
 
 * **Transformations, points and widths** are sampled over the settings' sampling interval, at the
@@ -1124,7 +1144,7 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   difference written into the case with its reason.
 * **Each USD scene's render is held to the RIB scene's committed EXR** within the tolerance
   `film/Compare.h` measures. The materials scene is the first, which step 13 left here for its
-  lights.
+  lights, and the volume scenes follow, which step 15 left here.
 * **One picture on every run**, through the delegate as through RIB.
 
 **Tests:** the cases above, for every reference scene.

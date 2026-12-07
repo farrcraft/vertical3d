@@ -101,11 +101,12 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
 
 ## Geometry
 
-A geometry prim is a mesh, basis curves, points, a sphere, a cone or a cylinder. The implicit
-surface scene index has made every cube, capsule and plane a mesh before the delegate reads it.
+A geometry prim is a mesh, basis curves, points, a sphere, a cone, a cylinder or a volume. The
+implicit surface scene index has made every cube, capsule and plane a mesh before the delegate
+reads it.
 
-- **A prim of one part makes one object**, named by the prim's path: a mesh, curves, points or a
-  sphere.
+- **A prim of one part makes one object**, named by the prim's path: a mesh, curves, points, a
+  sphere or a volume.
 - **A prim of several parts makes a `group`** named by the prim's path. Each part is an object
   named by the prim's path and its part's suffix, and an `instance` of the same name places it in
   the group. A cone and a cylinder are made so, as the section on implicit surfaces says.
@@ -199,6 +200,25 @@ surface scene index has made every cube, capsule and plane a mesh before the del
   along z, in its transform.
 - **Each part takes the prim's constant primvars.** A primvar of another interpolation is logged
   and left out, since a quadric has no vertices to hold one by.
+
+### Volumes
+
+- **A `volume` prim is a `volume`**, read through Hydra's volume field binding schema. Each
+  binding names a field prim, and the name the volume's material reads that field by, such as
+  `density`. The binding names are the volume's `fieldNames`, and the fields' objects its
+  `fields`, in the same order.
+- **An `openvdbAsset` prim is an `openVDBAsset`** of its path, read through Hydra's volume field
+  schema. Its `filePath` is the file its asset resolves to, its directories separated by slashes,
+  or the path as written when it resolves to none. Its `fieldName` names the grid in that file,
+  which is not the name a volume reads it by.
+- **A volume names its fields once the walk has read every prim of the batch**, so a field prim
+  added after its volume is named in the same commit. A field prim edited sets its own object, and
+  the volume still names it. A binding to a prim that is no OpenVDB field, or to no prim, is
+  logged and left out.
+- **A `fieldIndex` above zero is logged**, since moya reads the first grid of a name. A
+  `field3dAsset` prim is logged and left out, since moya reads OpenVDB files alone.
+- **A volume's medium is its material's `volume` terminal**, as the instance names the material
+  bound to its prim.
 
 ### Instancing
 
@@ -460,11 +480,14 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   layer, with its displacement, and a material edited, a node made again, and the material
   removed. They describe each UsdLux light with its parameters and a `DomeLight_1` turned onto
   its pole, lights linked to meshes and an instancer, a light hidden and shown, and a mesh light
-  that loses its schema. One case renders a mesh that fills the camera's view, and checks that it
-  covers every pixel. Another renders a cylinder whose top fills the view, which only the disk its
-  group places can cover. A third renders a wall that fills the view with a material that emits,
-  which lights every pixel until its binding is taken away. A fourth renders a wall a distant
-  light lights, which goes dark once the light's link holds nothing.
+  that loses its schema. They describe a volume of two fields, with a field edited, a binding taken
+  away and a field removed. A binding to a prim that is no field follows. They also describe a
+  volume bound to a material with a `volume` terminal. One case renders a mesh that fills the
+  camera's view, and checks that it covers every pixel. Another renders a cylinder whose top
+  fills the view, which only the disk its group places can cover. A third renders a wall that
+  fills the view with a material that emits, which lights every pixel until its binding is taken
+  away. A fourth renders a wall a distant light lights, which goes dark once the light's link
+  holds nothing.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera
@@ -477,6 +500,7 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   `ObjectInstance`s and the `Sphere` of its `ObjectBegin`. A fifth holds a USD material of an
   image that feeds OpenPBR's base colour to a RIB file's `Pattern` and `Bxdf`, whose handles are
   the shader prims' paths. A sixth holds a USD rect light linked to one of two meshes to a RIB
-  file's `PxrRectLight`, which `Illuminate` turns off for the other.
+  file's `PxrRectLight`, which `Illuminate` turns off for the other. A seventh holds a USD volume
+  of two OpenVDB fields to a RIB file's `Volume` of the same grids, its fields and its instance.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

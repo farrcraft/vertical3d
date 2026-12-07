@@ -28,8 +28,8 @@
 
 #include "Placing.h"
 #include "Transform.h"
+#include "Value.h"
 
-#include <boost/filesystem/path.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::hydra::prim {
@@ -140,10 +140,7 @@ std::optional<scene::Value> parameterOf(const PXR_NS::VtValue & value, Held held
             break;
         case Held::Text:
             if (value.IsHolding<PXR_NS::SdfAssetPath>()) {
-                const PXR_NS::SdfAssetPath & asset = value.UncheckedGet<PXR_NS::SdfAssetPath>();
-                // a resolved file separates its directories by slashes on every platform
-                return scene::Value::string(
-                    asset.GetResolvedPath().empty() ? asset.GetAssetPath() : boost::filesystem::path(asset.GetResolvedPath()).generic_string());
+                return scene::Value::string(fileOf(value.UncheckedGet<PXR_NS::SdfAssetPath>()));
             }
             if (value.IsHolding<PXR_NS::TfToken>()) {
                 return scene::Value::string(value.UncheckedGet<PXR_NS::TfToken>().GetString());

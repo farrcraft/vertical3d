@@ -9,8 +9,10 @@
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/pxr.h>
+#include <pxr/usd/sdf/path.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Placing.h"
@@ -27,7 +29,8 @@ namespace v3d::moya::hydra::prim {
  * makes a `group`** named by the prim's path. Each part is an object named by the prim's path
  * and its part's suffix, and an instance of the same name places it in the group.
  *
- * **The prim types it reads** are meshes, basis curves, points, spheres, cones and cylinders.
+ * **The prim types it reads** are meshes, basis curves, points, spheres, cones, cylinders and
+ * volumes.
  * OpenUSD's implicit surface scene index has made cubes, capsules and planes meshes, and turned
  * each cone and cylinder to lie along z.
  **/
@@ -42,6 +45,11 @@ struct Shape {
         std::vector<Primvar> primvars;
         /** Where it lies in the prim's space, in a prim of several parts. **/
         glm::mat4 transform { 1.0F };
+        /**
+         * The fields a volume reads, each by the name its material reads it by, with the path of
+         * the field prim that holds it. The walk names each field's object once it holds the prim.
+         **/
+        std::vector<std::pair<std::string, PXR_NS::SdfPath>> fields;
     };
 
     std::vector<Part> parts;
