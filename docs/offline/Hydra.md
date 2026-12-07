@@ -648,17 +648,25 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
 - **The reference scenes are written in USD too**, as `moya/tests/data/<scene>.usda` beside each
   `.rib` file, and `StagesTest.cxx` in `v3dtest_moya` holds each to its RIB file. moya.exe
   describes both, and the two descriptions agree but for the differences each case lists with its
-  reason. A case maps each prim's path to the name the RIB client gives the same object. A stage
-  of a scene with a committed render renders through moya.exe, and its picture lies within the
-  bounds `References.h` holds a RIB render to. The materials scenes are written so far.
+  reason. A case maps each prim's path to the name the RIB client gives the same object, or the
+  object of a kind, as `meshLight "/glow"`, where a mesh light shares its mesh's path. A stage of
+  a path scene renders through moya.exe, and its picture lies within the bounds `References.h`
+  holds a RIB render to. The bound is taken against the RIB file's render on the CPU, which draws
+  the same samples. The materials and paths scenes are written so far.
 - **A stage says what a RIB file says in USD's terms.** An RI surface is a shader whose `info:id`
-  is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. The camera carries a
-  mirror in z, since RI's camera looks down +z in a world of RIB's handedness. A RenderMan light
-  is mirrored through its origin, and a RenderMan dome turned to put its pole on +z, as the RIB
-  client turns them onto UsdLux. A distant light sets its `angle` to 0, since RI's has none.
+  is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. RI's default surface,
+  `defaultsurface`, has no definition of its own and is `matte`. RI's point light is a sphere
+  light of no radius, normalized, at four times RI's intensity, and its spot light the same with
+  a cone. A RIB `Illuminate` is a light's `lightLink` collection, and a `PxrMeshLight` or an
+  `AreaLightSource` a mesh with `MeshLightAPI`. The camera carries a mirror in z, since RI's
+  camera looks down +z in a world of RIB's handedness. A RenderMan light is mirrored through its
+  origin, and a RenderMan dome turned to put its pole on +z, as the RIB client turns them onto
+  UsdLux. A distant light sets its `angle` to 0, since RI's has none.
 - **What the two descriptions say alike is not a difference.** A field of view is a screen at
-  90 degrees, and an RI surface its definition. A camera's focal length and distance, under an
-  infinite f-stop, and the `doubleSided` of an instance that is no mesh, are left out of both,
-  since OpenUSD's scene index gives `doubleSided` to a mesh alone.
+  90 degrees, and an RI surface its definition. An RI surface's `Cs` and `Os` of 1, which RIB's
+  graphics state always gives, are left out of both, since an unset input renders as 1. A
+  camera's focal length and distance, under an infinite f-stop, and the `doubleSided` of an
+  instance that is no mesh, are left out of both, since OpenUSD's scene index gives
+  `doubleSided` to a mesh alone.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

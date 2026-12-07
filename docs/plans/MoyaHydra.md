@@ -1220,7 +1220,7 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   its RIB file under `moya/tests/data/`.
 * **Each USD scene makes the scene its RIB file makes**, compared by description, with each
   difference written into the case with its reason.
-* **Each USD scene's render is held to the RIB scene's committed EXR** within the tolerance
+* **Each USD scene's render is held to the RIB scene's render** within the tolerance
   `film/Compare.h` measures. The materials scene is the first, which step 13 left here for its
   lights. The volume scenes follow, from step 15, the motion scene, from step 16, and the
   compositing scenes in every channel, from step 17.
@@ -1234,6 +1234,22 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   and `-network`, in `moya_stages_the_materials_scenes_agree_with_their_rib_files_test`. The
   harness is `moya/tests/StagesTest.cxx`, and moya.exe's runner moved to `Runs.h` for it and the
   command line suite.
+* **The paths scenes are done**: `paths-furnace`, `-ies`, `-linked`, `-mesh`, `-room`,
+  `-shapes` and `-standard`, in `moya_stages_the_paths_scenes_agree_with_their_rib_files_test`.
+  RI's point and spot lights are sphere lights of no radius, `Illuminate` is a `lightLink`
+  collection, and a `PxrMeshLight` and an `AreaLightSource` are meshes with `MeshLightAPI`. A
+  stage's name may name an object of a kind, as `meshLight "/glow"`, since a mesh light shares
+  its mesh's path.
+* **A stage's render is held to its RIB file's render on the CPU, not to the committed EXR.**
+  moya.exe's EXR holds no errors, so against the committed render the bound took the committed
+  errors alone, and `paths-ies` lay 10 errors away at one pixel. moya.exe's render of the RIB
+  file lay there too. moya.exe and the in-process render agree within 1e-5 errors, and the stage
+  within the same, so the RIB render draws the stage's samples.
+* **The committed path renders no longer draw today's samples.** The in-process render lies 0.2
+  to 0.8 errors (RMS) from `paths-ies`, `-linked`, `-mesh`, `-room` and `-standard`'s
+  committed EXRs, and up to 0.2 from the materials scenes'. The references' comment says a pixel
+  lies far less than an error away. The reference cases pass within their bound of 5. Making
+  them again is a picture change, left to the owner.
 * **A render goes through moya.exe**, as the owner chose over the delegate suite's buffers, which
   hold no deep samples or manifests. A path scene's stage writes its beauty in floats to the file
   `--output` names, and the case reads it back. A compositing scene's stage will write its
@@ -1243,9 +1259,11 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   light: an ambient light is a dome that casts no shadow.
 * **What differed so far**: UsdLux gives a distant light an `angle` of 0.53, which the stages set
   to 0, and OpenUSD's scene index gives `doubleSided` to a mesh alone. A texture's file and the
-  options' search path differ by how each finds the file.
-* **Left**: the paths scenes, then the raytrace, reference, spec-cube and textured scenes, then
-  the volume scenes and the motion scene, then the compositing scenes in every channel.
+  options' search path differ by how each finds the file. RIB's graphics state gives every RI
+  surface a `Cs` and an `Os`, which the cases leave out of both where they are 1. RI's
+  `defaultsurface` has no MaterialX definition, and a stage names `matte`'s.
+* **Left**: the raytrace, reference, spec-cube and textured scenes, then the volume scenes and
+  the motion scene, then the compositing scenes in every channel.
 
 ### Step 20 — CI, the Flatpak and the install
 

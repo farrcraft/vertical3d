@@ -574,9 +574,11 @@ chance, so a case over every pixel allows more than one over a region's mean.
   each with every light twice as bright, and checks that the comparison fails it.
 - **A reference scene written in USD is held to its RIB file**, in `StagesTest.cxx`. The
   `.usda` beside a `.rib` file makes the same scene, by moya.exe's descriptions, but for the
-  differences its case lists with their reasons. It renders through moya.exe within the same
-  bounds of the committed render, read from the EXR moya.exe writes. A render that differs is
-  left in `data_out/` as `<scene>-usd.exr`. Every `.usda` in the directory belongs to a case.
+  differences its case lists with their reasons. A path scene's stage renders through moya.exe
+  within the same bounds of its RIB file's render on the CPU, made by the case, which draws the
+  same samples. The committed render is not the bound, because moya.exe's EXR holds no errors and
+  the reference cases already hold the RIB render to it. A render that differs is left in
+  `data_out/` as `<scene>-usd.exr`. Every `.usda` in the directory belongs to a case.
   [Hydra.md](../offline/Hydra.md#testing) says how a stage says what a RIB file says.
 - **Channels that split every path one way are checked to add up to the beauty**, in
   `LightPathsTest.cxx`. The first bounce's lobes sum to the beauty within float rounding, and

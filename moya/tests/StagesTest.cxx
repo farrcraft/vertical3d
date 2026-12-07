@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Snapshot.h>
 
@@ -41,7 +42,10 @@ namespace references = v3d::moya::tracing::references;
 struct Stage {
     std::string name;
 
-    /** Each USD object's name and the RIB scene's name for the same object. **/
+    /**
+     * Each USD object's name and the RIB scene's name for the same object. A name of a kind, as
+     * `meshLight "/glow"`, renames that object alone, where USD gives two objects one prim's path.
+     **/
     std::vector<std::pair<std::string, std::string>> names;
 
     /**
@@ -90,13 +94,27 @@ Objects objectsOf(const std::string & text) {
     return out;
 }
 
-/** A text with each quoted name in it replaced as the pairs say. **/
+/** A text with each occurrence of one string replaced by another. **/
+void replaceAll(std::string & text, const std::string & from, const std::string & to) {
+    for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) {
+        text.replace(at, from.size(), to);
+    }
+}
+
+/**
+ * A text with each quoted name in it replaced as the pairs say. A name of a kind is replaced
+ * first, so that a name alone does not reach it.
+ **/
 std::string renamed(std::string text, const std::vector<std::pair<std::string, std::string>> & names) {
     for (const auto & [from, to] : names) {
-        const std::string quoted = "\"" + from + "\"";
-        const std::string replacement = "\"" + to + "\"";
-        for (std::size_t at = text.find(quoted); at != std::string::npos; at = text.find(quoted, at + replacement.size())) {
-            text.replace(at, quoted.size(), replacement);
+        const std::size_t quote = from.find(" \"");
+        if (quote != std::string::npos) {
+            replaceAll(text, from, from.substr(0, quote) + " \"" + to + "\"");
+        }
+    }
+    for (const auto & [from, to] : names) {
+        if (from.find('"') == std::string::npos) {
+            replaceAll(text, "\"" + from + "\"", "\"" + to + "\"");
         }
     }
     return text;
@@ -186,10 +204,13 @@ void asUsdSays(Objects & rib) {
     const std::vector<std::string> resolution = options == rib.end() ? std::vector<std::string>() : wordsOf(valueOf(options->second, "resolution"));
     for (auto & [line, parameters] : rib) {
         // RI's built-in surfaces are MaterialX definitions moya makes, and USD names a shader by
-        // its definition
+        // its definition. RI's default surface is matte, which has the definition
         if (line.starts_with("shader ") && valueOf(parameters, "language") == "\"ri\"") {
             std::string shader = valueOf(parameters, "shader");
             shader = shader.substr(1, shader.size() - 2);
+            if (shader == "defaultsurface") {
+                shader = "matte";
+            }
             setValue(parameters, "language", "string", "\"materialx\"");
             setValue(parameters, "shader", "string", "\"ND_ri_" + shader + "_surfaceshader\"");
         }
@@ -227,6 +248,16 @@ void leftOut(Objects & objects) {
         const std::string prototype = valueOf(parameters, "prototype");
         if (line.starts_with("instance ") && !prototype.starts_with("mesh ") && !prototype.starts_with("subdivision ")) {
             parameters.erase("doubleSided");
+        }
+        // RIB's graphics state gives every RI surface a colour and an opacity, and a shader prim
+        // gives only the inputs it sets. An input left unset renders as RI's default of 1 does
+        const std::string shader = valueOf(parameters, "shader");
+        if (line.starts_with("shader ") && shader.starts_with("\"ND_ri_") && shader.ends_with("_surfaceshader\"")) {
+            for (const char * const input : { "Cs", "Os" }) {
+                if (valueOf(parameters, input) == "(1, 1, 1)") {
+                    parameters.erase(input);
+                }
+            }
         }
     }
 }
@@ -303,8 +334,10 @@ void describedAlike(const Stage & stage) {
 #ifndef MOYA_RGB
 
 /**
- * A stage renders through moya.exe as its RIB file's committed render: every pixel, and the
- * picture's mean, within kAllowed of the committed errors. A render that differs is kept in
+ * A stage renders through moya.exe as its RIB file renders on the CPU: every pixel, and the
+ * picture's mean, within kAllowed of the RIB render's errors. The two draw the same samples, so a
+ * pixel lies far less than an error away unless the scenes differ. moya.exe writes no errors, so
+ * the RIB render is the one rendered here, not the committed one. A render that differs is kept in
  * data_out/ as <name>-usd.exr.
  **/
 void renderedAlike(const Stage & stage) {
@@ -314,7 +347,8 @@ void renderedAlike(const Stage & stage) {
     const Run run = moya("--file data/" + stage.name + ".usda --output \"" + picture.string() + "\"");
     BOOST_TEST_REQUIRE(run.succeeded, run.printed);
     const film::Snapshot rendered = references::pictureIn(picture.string());
-    const film::Snapshot reference = references::committed(stage.name);
+    v3d::moya::device::CpuDevice cpu;
+    const film::Snapshot reference = references::rendered(cpu, stage.name);
     const film::Furthest furthest = film::furthest(rendered, reference);
     const float apart = references::apart(rendered, reference);
     const bool alike = furthest.sigmas < references::kAllowed && furthest.unmeasured == 0U && apart < references::kAllowed;
@@ -329,8 +363,8 @@ void renderedAlike(const Stage & stage) {
 #endif
 
 /**
- * Each stage makes the scene its RIB file makes, and a stage of a scene with a committed render
- * renders as it does.
+ * Each stage makes the scene its RIB file makes, and a stage of a path scene renders as its RIB
+ * file does.
  **/
 void holdEach(const std::vector<Stage> & stages) {
     for (const Stage & stage : stages) {
@@ -391,9 +425,40 @@ const std::vector<Stage> & materialsStages() {
     return stages;
 }
 
+/** The paths scenes. **/
+const std::vector<Stage> & pathsStages() {
+    static const std::vector<Stage> stages {
+        Stage { .name = "paths-furnace",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sphere", "Sphere 1" }, { "/Looks/matte", "matte" },
+                { "/Looks/matte/surface", "matte" } } },
+        Stage { .name = "paths-ies",
+            .names = { { "/camera", "camera" }, { "/lamp", "light lamp" }, { "/floor", "Polygon 1" }, { "/wall", "Polygon 2" }, { "/Looks/matte", "matte" },
+                { "/Looks/matte/surface", "matte" } },
+            .differences = { { "sphereLight \"light lamp\" iesFile", "USD resolves the profile's path against its layer, and RIB names the file as it is given" } } },
+        Stage { .name = "paths-linked",
+            .names = { { "/camera", "camera" }, { "/warm", "light warm" }, { "/cool", "light cool" }, { "/floor", "Polygon 1" }, { "/left", "Sphere 1" },
+                { "/right", "Sphere 2" }, { "/Looks/matte", "matte" }, { "/Looks/matte/surface", "matte" } } },
+        Stage { .name = "paths-mesh",
+            .names = { { "/camera", "camera" }, { "meshLight \"/glow\"", "light glow" }, { "meshLight \"/area\"", "light 1" }, { "/glow", "Polygon 1" },
+                { "/area", "Polygon 2" }, { "/floor", "Polygon 3" }, { "/ball", "Sphere 1" }, { "/Looks/defaultsurface", "defaultsurface" },
+                { "/Looks/defaultsurface/surface", "defaultsurface" }, { "/Looks/matte", "matte" }, { "/Looks/matte/surface", "matte" } } },
+        Stage { .name = "paths-room",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/floor", "Polygon 1" }, { "/back", "Polygon 2" }, { "/left", "Polygon 3" },
+                { "/right", "Polygon 4" }, { "/Looks/matte", "matte" }, { "/Looks/matte/surface", "matte" } } },
+        Stage { .name = "paths-shapes",
+            .names = { { "/camera", "camera" }, { "/rect", "light rect" }, { "/disk", "light disk" }, { "/sphere", "light sphere" },
+                { "/cylinder", "light cylinder" }, { "/floor", "Polygon 1" }, { "/ball", "Sphere 1" }, { "/Looks/matte", "matte" },
+                { "/Looks/matte/surface", "matte" } } },
+        Stage { .name = "paths-standard",
+            .names = { { "/camera", "camera" }, { "/sun", "light 1" }, { "/point", "light 2" }, { "/spot", "light 3" }, { "/floor", "Polygon 1" },
+                { "/sphere", "Sphere 1" }, { "/Looks/matte", "matte" }, { "/Looks/matte/surface", "matte" } } },
+    };
+    return stages;
+}
+
 /** Every stage of every case. **/
 std::vector<const std::vector<Stage> *> everyFamily() {
-    return { &materialsStages() };
+    return { &materialsStages(), &pathsStages() };
 }
 
 /**
@@ -424,6 +489,17 @@ BOOST_AUTO_TEST_CASE(moya_stages_every_stage_is_held_to_its_rib_file_test) {
  **/
 BOOST_AUTO_TEST_CASE(moya_stages_the_materials_scenes_agree_with_their_rib_files_test) {
     holdEach(materialsStages());
+}
+
+/**
+ * The paths scenes in USD: RI's matte surface under a dome, RI's standard lights, UsdLux's lights
+ * of every shape, an IES profile, light linking and mesh lights.
+ *
+ * Passes before the change: the delegate has read every light the scenes use since it first read
+ * lights. The case holds what it reads to what the RIB client reads from the same scenes.
+ **/
+BOOST_AUTO_TEST_CASE(moya_stages_the_paths_scenes_agree_with_their_rib_files_test) {
+    holdEach(pathsStages());
 }
 
 };  // namespace

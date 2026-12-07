@@ -1,0 +1,101 @@
+#usda 1.0
+(
+    doc = "A grey floor and sphere under RI's distant, point and spot lights"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 64)
+        int moya:samples = 64
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 36.39702
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    float xformOp:rotateX = 30
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+}
+
+# RI's distant light shines from (0, 0, 0) to (1, -2, 1), and has no angle
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1.5
+    matrix4d xformOp:transform = ( (-0.707106781, 0, 0.707106781, 0), (0.577350269, 0.577350269, 0.577350269, 0), (-0.40824829, 0.816496581, -0.40824829, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# RI's point light is a sphere light of no radius, normalized, at four times its intensity
+def SphereLight "point"
+{
+    float inputs:intensity = 12
+    color3f inputs:color = (1, 0.6, 0.3)
+    float inputs:radius = 0
+    bool inputs:normalize = 1
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (-1, 0, -0.5, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# RI's spot light is a point light shaped into a cone, facing from (1, 1, -1) to (0.8, -1, 0.5).
+# Its cone angle of 0.4 radians and delta of 0.1 are an angle in degrees and a softness
+def SphereLight "spot" (
+    prepend apiSchemas = ["ShapingAPI"]
+)
+{
+    float inputs:intensity = 40
+    color3f inputs:color = (0.3, 0.6, 1)
+    float inputs:radius = 0
+    bool inputs:normalize = 1
+    float inputs:shaping:cone:angle = 22.9183118
+    float inputs:shaping:cone:softness = 0.25
+    matrix4d xformOp:transform = ( (-0.991227901, 0, -0.13216372, 0), (-0.105394252, 0.603382095, 0.790456893, 0), (0.0797452223, 0.797452223, -0.598089167, 0), (1, 1, -1, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "matte"
+    {
+        token outputs:mtlx:surface.connect = </Looks/matte/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_matte_surfaceshader"
+            color3f inputs:Cs = (0.6, 0.6, 0.6)
+            token outputs:out
+        }
+    }
+}
+
+def Mesh "floor" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/matte>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-2, -1, -2), (2, -1, -2), (2, -1, 2), (-2, -1, 2)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+def Sphere "sphere" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/matte>
+    double radius = 0.5
+    uniform bool doubleSided = 1
+    double3 xformOp:translate = (0, -0.5, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
