@@ -23,10 +23,11 @@ The command-line driver, its options, what it prints and its log are in the user
 - **Run moya from its own directory**, `out/build/x64-Debug/moya`. Started anywhere else, Windows
   cannot find its DLLs and shows a modal dialog. The process then waits on the dialog and uses
   no CPU.
-- **Two demo scenes are copied into `data/moya/` beside the executable** at build time, from
-  `moya/data/`: `test-scene-01.rib` (two quads) and `raytrace-scene.rib` (a metal and a glass
-  sphere). Neither names a `Display`, so each writes its beauty to an EXR file named after it in
-  the working directory, unless `--output` names another.
+- **Three demo scenes are copied into `data/moya/` beside the executable** at build time, from
+  `moya/data/`: `test-scene-01.rib` (two quads), `raytrace-scene.rib` (a metal and a glass
+  sphere), and `raytrace-scene.usda`, the same scene as a USD stage. None names a `Display` or a
+  product, so each writes its beauty to an EXR file named after it in the working directory,
+  unless `--output` names another.
 - **The driver renders through the scene client and the path tracer**, as `--scene` and `--hits`
   read through the scene client. `--width` and `--height` set the scene client's resolution
   before the scene is read, so they win over the scene's `Format`.

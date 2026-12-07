@@ -62,6 +62,12 @@ jobs:
           manifest-path: flatpak/com.farrcraft.Vertical3D.yml
           cache-key: flatpak-builder-${{ hashFiles('flatpak/com.farrcraft.Vertical3D.yml', 'ports/thorvg/**', 'ports/usd/**') }}
 
+      # moya renders a USD file from the build, through the hdMoya the Flatpak ships beside it.
+      # flatpak-builder leaves the build in flatpak_app, and flatpak build runs a command in it.
+      - name: moya renders a USD file from the Flatpak
+        shell: bash
+        run: flatpak build flatpak_app moya --file /app/lib/vertical3d/data/moya/raytrace-scene.usda --output /tmp/moya-usd.png --silent
+
       - name: Name the bundle for the release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash

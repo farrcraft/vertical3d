@@ -1,4 +1,5 @@
-# Install the DLLs the installed apps load. Run by the install, after every app is in place.
+# Install the DLLs the installed apps and modules load. Run by the install, after every app is in
+# place.
 #
 # The DLLs are resolved from the installed executables rather than from the build's. In the
 # build, vcpkg copies each DLL beside every app that loads it, and those copies are the same file
@@ -12,14 +13,29 @@ if(POLICY CMP0207)
 	cmake_policy(SET CMP0207 NEW)
 endif()
 
-file(GLOB apps "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/*.exe")
+set(root "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}")
+file(GLOB apps "${root}/*.exe")
 if(NOT apps)
 	message(FATAL_ERROR "no app is installed in ${CMAKE_INSTALL_PREFIX} to find the DLLs of")
+endif()
+
+# A module Plug loads from a directory of its own, such as hdMoya, loads its DLLs from beside the
+# apps, since Windows looks for them beside the executable.
+file(GLOB modules "${root}/*/*.dll")
+
+# OpenUSD's plugInfo.json files name every library of OpenUSD's, and Plug loads one when a plugin
+# it holds is asked for, as usdImaging loads each of its scene index plugins. With OpenUSD's
+# plugins installed, so is every library of OpenUSD's, with the DLLs those load.
+set(usd "")
+if(EXISTS "${root}/usd/plugInfo.json")
+	file(GLOB usd "${V3D_DLL_DIRECTORY}/usd_*.dll")
 endif()
 
 # The system's DLLs are left out, and so is the Vulkan loader, which comes with the GPU driver
 file(GET_RUNTIME_DEPENDENCIES
 	EXECUTABLES ${apps}
+	LIBRARIES ${usd}
+	MODULES ${modules}
 	DIRECTORIES "${V3D_DLL_DIRECTORY}"
 	PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^vulkan-1\\.dll$"
 	POST_EXCLUDE_REGEXES "[/\\\\][Ss]ystem32[/\\\\]"
@@ -28,4 +44,4 @@ file(GET_RUNTIME_DEPENDENCIES
 if(unresolved)
 	message(FATAL_ERROR "the installed apps load DLLs that are not in ${V3D_DLL_DIRECTORY}: ${unresolved}")
 endif()
-file(INSTALL ${resolved} DESTINATION "${CMAKE_INSTALL_PREFIX}")
+file(INSTALL ${resolved} ${usd} DESTINATION "${CMAKE_INSTALL_PREFIX}")

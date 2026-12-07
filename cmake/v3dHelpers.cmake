@@ -32,6 +32,54 @@ function(v3d_add_api_library name)
 	target_link_libraries(${target} PUBLIC Boost::headers)
 endfunction()
 
+# Compile every static library of the tree's that a shared library or a module links, directly or
+# through another, position independent. A shared library links the tree's static libraries in,
+# and on Linux those have to be compiled position independent, which they are not by default.
+# vcpkg's packages already are, so imported targets are left alone. Call it once the target's
+# libraries are linked.
+#
+# @param target the shared library or module
+function(v3d_position_independent target)
+	set(pending "${target}")
+	set(seen "")
+	while(pending)
+		list(POP_FRONT pending current)
+		get_target_property(type ${current} TYPE)
+		set(libraries "")
+		if(NOT type STREQUAL "INTERFACE_LIBRARY")
+			get_target_property(linked ${current} LINK_LIBRARIES)
+			if(linked)
+				list(APPEND libraries ${linked})
+			endif()
+		endif()
+		get_target_property(interface ${current} INTERFACE_LINK_LIBRARIES)
+		if(interface)
+			list(APPEND libraries ${interface})
+		endif()
+		foreach(library IN LISTS libraries)
+			# a static library names its private libraries as $<LINK_ONLY:...>
+			string(REGEX REPLACE "^\\$<LINK_ONLY:(.*)>$" "\\1" library "${library}")
+			if(NOT TARGET "${library}")
+				continue()
+			endif()
+			get_target_property(aliased ${library} ALIASED_TARGET)
+			if(aliased)
+				set(library "${aliased}")
+			endif()
+			get_target_property(imported ${library} IMPORTED)
+			if(imported OR library IN_LIST seen)
+				continue()
+			endif()
+			list(APPEND seen "${library}")
+			list(APPEND pending "${library}")
+			get_target_property(kind ${library} TYPE)
+			if(kind STREQUAL "STATIC_LIBRARY" OR kind STREQUAL "OBJECT_LIBRARY")
+				set_target_properties(${library} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+			endif()
+		endforeach()
+	endwhile()
+endfunction()
+
 # Copy a directory into a directory beside a target's executable, as a build rule that the
 # directory's files are the inputs to. Test fixtures and an app's assets are copied this way.
 #

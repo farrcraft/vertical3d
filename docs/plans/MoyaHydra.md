@@ -189,7 +189,7 @@ listed as a number with no record, as the ADR index requires.
 | [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | done |
 | [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | done |
 | [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | done |
-| [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | open |
+| [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | done |
 | [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | open |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | open |
 | [23](#step-23--the-documents) | The documents | `docs` | — | open |
@@ -1332,6 +1332,63 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   OpenUSD's libraries, and the Windows installer ships them. `notices.ts` is clean.
 
 **Tests:** the jobs build on a pull request; an installed moya renders a USD file.
+
+**Done, on 2026-12-06**, but for what only a pull request's run shows.
+
+* **The jobs that build moya already built the delegate.** hdMoya is in `moya/all`, which
+  build.sh's stages build, and in the whole tree, which the Windows, `whole`, hip, cuda and
+  Flatpak jobs build. Each of them installs the `moya` feature, which asks for `usd[imaging]`. No
+  workflow needed a new build step.
+* **No Linux job had built the delegate yet**, since no pull request has run since step 6. The
+  portable job's `moya` stage was run here in its image, with Clang 20 under both sanitizers,
+  and every moya suite passes there with three changes:
+  * The module links libmoya and the tree's other static libraries in. Linux needs those
+    compiled position independent, and the tree's are not by default. The build was not tried
+    without the change. `v3d_position_independent(hdMoya)` walks the module's libraries and
+    turns `POSITION_INDEPENDENT_CODE` on for each static library of the tree's among them, as
+    the CUDA and HIP libraries already did by hand for theirs.
+  * `RenderDelegate`'s constructor named `registry_` before `walk_`, against their order of
+    declaration, which Clang's `-Wreorder-ctor` stops. MSVC does not report it.
+  * LeakSanitizer reported what OpenUSD allocates once and never frees, its registries,
+    singletons and identity tables, at the end of every program that opened a stage. Each
+    suite and each moya.exe a case starts then failed though every check passed.
+    `scripts/portable/lsan.supp` suppresses each leak whose stack passes through one of
+    OpenUSD's libraries, and build.sh sets `LSAN_OPTIONS` to read it.
+* **The Linux build renders the stage.** moya, built that way, rendered `raytrace-scene.usda`
+  from its build directory. All 13 of moya's ctest entries passed, the delegate's and the stages'
+  among them.
+* **The install holds the delegate as the build does**: `hdMoya.dll` and its `plugInfo.json` in
+  `hdMoya/` beside moya, which moya registers with Plug. On Windows that is beside OpenUSD's
+  libraries. The install now finds the DLLs that a module in a directory of its own loads. It
+  installs every library of OpenUSD's with its plugins, 63 of them, since `usd/`'s
+  `plugInfo.json` files name them all and Plug loads each by name. moya installs OpenUSD's
+  plugins too, once with the editor's call. Another host of the same OpenUSD registers the
+  directory, or names it in `PXR_PLUGINPATH_NAME`.
+* **An installed moya renders a USD file.** `moya/data/raytrace-scene.usda` is the stage of
+  `raytrace-scene.rib`, and is installed beside it. The x64-Debug tree was installed into a
+  scratch prefix. moya.exe ran from there in another directory, with only the system's
+  directories on the `PATH`. It rendered the stage in 9.8 s, and the RIB file to the same
+  picture. `cpack -C Debug` built an installer whose project installs `hdMoya/` and the 63
+  libraries, and uninstalls them. The installer was not run here, since it writes the Start
+  menu and the registry. ctest.yml's Release job now renders the stage from the install, and
+  checks the installer installed `hdMoya\hdMoya.dll` and `hdMoya\plugInfo.json`.
+* **The Flatpak's manifest needed no change.** Its OpenUSD module has built imaging without
+  OpenGL or Vulkan since step 6, with OpenSubdiv as a module, and the install rule puts hdMoya in
+  `/app/lib/vertical3d/hdMoya/`. flatpak.yml now renders the stage through `flatpak build` in
+  the build flatpak-builder leaves. Neither was built here.
+* **`notices.ts` is clean**, against x64-Debug's packages, and the install wrote `NOTICES.txt`.
+  OpenUSD's own plugins, `hioOpenEXR`, `hioAvif`, `sdrGlslfx` and `usdShaders`, are not
+  installed, as before, so OpenEXRCore and libavif compiled into them ship nowhere.
+* **The cache is not measured yet.** On 2026-12-05 it held 13.89 GB, main's set 7.6 GB of it and
+  a Dependabot pull request's the rest; the Flatpak's module cache is 3.19 GB of each set. Step 1
+  measured OpenUSD's archive at 495 MB with Hydra against 335 without. The Windows, `clang` and
+  `gcc` entries each grow by about 160 MB, about 0.5 GB a set, and the Flatpak's by its
+  imaging. The hip and cuda entries hold only what their base lacks, and the base holds
+  OpenUSD. A set stays within the 10 GB, and two sets did not fit before this step. The first
+  run of a pull request gives the sizes, to be recorded in CiWorkflows' step 4.
+* **What only a pull request shows**: that each job builds and passes with OpenUSD's imaging, and
+  the entries' sizes. The Release job's render from the install and its installer, and the
+  Flatpak's build and its render, run there first.
 
 ### Step 21 — Blender
 

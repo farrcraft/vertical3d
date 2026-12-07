@@ -22,6 +22,14 @@ and [Scene.md](Scene.md) the scene it fills.
   libraries a module loads beside the executable, not beside the module. usdImaging loads each of
   its scene index plugins when a stage's scene index is made, and those plugins name their
   libraries beside OpenUSD's own.
+- **The install holds it as the build does**: the module and its `plugInfo.json` in `hdMoya/`
+  beside moya, where moya registers it. On Windows that is beside OpenUSD's libraries, and the
+  install holds every library of OpenUSD's and every library the module loads, as
+  [Build.md](../contributing/Build.md#the-install-tree) describes. The installer and the
+  Flatpak ship it there. Another host built against the same OpenUSD loads it by registering
+  that directory with Plug, or by naming it in `PXR_PLUGINPATH_NAME`.
+- **On Linux the module links the tree's static libraries in**, so
+  `v3d_position_independent(hdMoya)` compiles each of them position independent.
 - **OpenUSD's Hydra headers need `V3D_MOYA_HYDRA_DEFINITIONS`.** Hydra's data sources hold a
   `std::shared_ptr` through the atomic overloads C++20 deprecates, which MSVC reports in its own
   `<memory>`. Every target that includes Hydra's headers compiles with the definition that

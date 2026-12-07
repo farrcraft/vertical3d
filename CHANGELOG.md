@@ -72,6 +72,9 @@ that section to its version, and the section becomes the release's notes.
   the picture, its pixel aspect and conform policy fit the camera to it, and its `moya:` settings,
   such as `moya:samples`, set moya's options. `--device`, `--gpu`, `--checkpoint`,
   `--checkpoint-interval`, `--resume` and `--hits` take a USD file as they take a RIB file.
+- The Windows installer, the install tree and the Flatpak ship `hdMoya` in `hdMoya/` beside moya,
+  with every library of OpenUSD's, so an installed moya renders a USD file. moya's demo scene
+  `raytrace-scene.usda` is the stage of `raytrace-scene.rib`.
 
 ### Changed
 

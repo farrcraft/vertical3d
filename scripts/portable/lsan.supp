@@ -1,0 +1,7 @@
+# LeakSanitizer's suppressions for the sanitized builds that build.sh runs. A pattern matches a
+# leak when any frame of the stack that allocated it is in a module whose name holds it.
+#
+# OpenUSD's registries, singletons and identity tables are made on first use and never freed, so
+# every program that opens a stage or loads hdMoya ends with them still allocated. OpenUSD's
+# libraries are not instrumented, and what they leave is not the tree's to free.
+leak:libusd_

@@ -138,8 +138,8 @@ const PXR_NS::TfToken & RenderDelegate::describe() {
 RenderDelegate::RenderDelegate(const PXR_NS::HdRenderSettingsMap & settings) :
     PXR_NS::HdRenderDelegate(settings),
     logger_(boost::make_shared<v3d::log::Logger>()),
-    registry_(std::make_shared<PXR_NS::HdResourceRegistry>()),
     walk_(scene_, logger_),
+    registry_(std::make_shared<PXR_NS::HdResourceRegistry>()),
     renderer_(scene_, logger_) {
     _PopulateDefaultSettings(GetRenderSettingDescriptors());
     scene_.commit();

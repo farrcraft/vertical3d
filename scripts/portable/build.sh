@@ -28,6 +28,10 @@ src=/src
 work=/work
 stage="${1:-all}"
 
+# What OpenUSD allocates once and never frees is not reported as a leak. Every program a stage
+# runs reads the suppressions, the moya.exe a suite starts included.
+export LSAN_OPTIONS="suppressions=$src/scripts/portable/lsan.supp"
+
 # shellcheck source=vcpkg.sh
 source /usr/local/bin/v3d-vcpkg
 

@@ -297,6 +297,11 @@ tree is instrumented, not the vcpkg packages, so a fault inside a package goes u
   its output. Unoptimised under the sanitizers, one runs for most of an hour. The suites check the
   kernel code the generators run, under the sanitizers.
 
+- **OpenUSD's own allocations are not reported as leaks on Linux.** Its registries and
+  singletons are made on first use and never freed, so every program that opens a stage would
+  end with a leak report. [scripts/portable/lsan.supp](../../scripts/portable/lsan.supp)
+  suppresses each leak whose stack passes through one of OpenUSD's libraries, and build.sh sets
+  `LSAN_OPTIONS` to read it. A sanitized build run outside build.sh sets it the same way.
 - **CI** builds the Linux job's libraries with both sanitizers, and every suite there runs
   under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are.
 - **On Windows**, the `asan` preset builds the whole tree with MSVC's AddressSanitizer. MSVC has

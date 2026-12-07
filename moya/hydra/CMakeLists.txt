@@ -56,6 +56,11 @@ target_compile_definitions(hdMoya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 # implicit surface and velocity motion scene indices.
 target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_log v3dlib_type hd glm::glm)
 target_link_libraries(hdMoya PRIVATE cameraUtil hdsi pxOsd sdf Boost::filesystem)
+# The module links libmoya and the tree's other static libraries in, which Linux needs compiled
+# position independent.
+if(NOT WIN32)
+	v3d_position_independent(hdMoya)
+endif()
 
 # OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
 # a build that treats warnings as errors. The warning is OpenUSD's, so it is off for the module.

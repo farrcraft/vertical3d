@@ -80,6 +80,10 @@ wait in the same way for a `linux-packages` job of their own.
   [Build.md](Build.md#building-off-msvc).
 - **The gates and what each compares against** are in [Gates.md](Gates.md#in-ci), and cpplint and
   CodeQL in [Linting.md](Linting.md).
+- **Every job that builds moya builds hdMoya**, its Hydra render delegate, and the OpenUSD with
+  Hydra that it needs, since the manifest's `moya` feature asks for both. The delegate's suite
+  runs with moya's. The Release build's job renders a USD file through it from the install, and
+  checks the installer ships it. The Flatpak builds OpenUSD's imaging and ships it too.
 - **A run of a dozen jobs takes its longest job's time.** The Windows Debug build sets it. A
   job that grows past its limit is made faster or split. The clang job runs a stage per runner,
   and moya's suite runs in parts at once.

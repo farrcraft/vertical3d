@@ -274,6 +274,7 @@ guard has to cover the whole file.
 | `v3d_add_shared_data(<target>)` | Copies the root [data/](../../data) directory into `data/` beside the executable |
 | `v3d_add_app_data(<target>)` | Copies `<app>/data` into `data/<executable>/` beside the executable, and installs it there. See [The install tree](#the-install-tree) |
 | `v3d_install_app(<target> <name>)` | Installs an app's executable into the install root, gives it a version resource, and names its Start menu entry. See [The install tree](#the-install-tree) |
+| `v3d_position_independent(<target>)` | Compiles every static library of the tree's that a shared library or a module links, directly or not, position independent, which Linux needs to link them into it. vcpkg's packages already are |
 | `v3d_add_app_icon(<target> <svg>)` | On Windows, draws the SVG into an `.ico` with `appicon` and embeds it as the executable's icon. See [App icons](#app-icons) |
 | `v3d_add_test(<lib> <sources>)` | Builds `v3dtest_<lib>` and registers it with ctest. See [Testing.md](Testing.md#writing-a-test) |
 | `v3d_test_parts(<lib> PART <name> [RENDERS] CASES <pattern>... [PART ...])` | Declares, before `v3d_add_test`, the parts a suite runs as, each a ctest entry `<lib>_<name>`, and the entry `<lib>_parts` that checks each case is in one. See [Testing.md](Testing.md#writing-a-test) |
@@ -334,7 +335,10 @@ A release ships the install tree. `cmake --install out/build/x64-Release` writes
 - `data/`, with the shared data and each app's own data in `data/<executable>/`, as the build
   lays it out;
 - one copy of each DLL the apps load, and the MSVC runtime from `InstallRequiredSystemLibraries`;
-- OpenUSD's plugins in `usd/`, beside its DLLs, where it looks for them;
+- OpenUSD's plugins in `usd/`, beside its DLLs, where it looks for them, and every library of
+  OpenUSD's that they name;
+- hdMoya, moya's Hydra render delegate, with its `plugInfo.json` in `hdMoya/`, where moya
+  registers it with Plug;
 - MaterialX's standard libraries in `materialx/`, beside moya, where it reads them;
 - `NOTICES.txt`, which [scripts/notices.ts](../../scripts/notices.ts) writes as the tree is
   installed. Installing needs Node on the `PATH` for it.
@@ -346,12 +350,18 @@ The rules are in [cmake/v3dInstall.cmake](../../cmake/v3dInstall.cmake):
 - **The DLLs are found from the installed apps**, by
   [cmake/v3dInstallDependencies.cmake](../../cmake/v3dInstallDependencies.cmake), once every app
   is in place. In the build, vcpkg copies each DLL beside every app that loads it. Beside the
-  installed apps there is none, so each DLL resolves to vcpkg's own copy.
+  installed apps there is none, so each DLL resolves to vcpkg's own copy. A module in a
+  directory of its own, such as hdMoya, loads its DLLs from beside the apps, so they are found
+  from it too.
+- **Every library of OpenUSD's is installed with its plugins.** Plug loads a library when a plugin
+  it holds is asked for. usdImaging loads each of its scene index plugins when a stage's scene
+  index is made, so the libraries the apps link are not all it needs.
 - **The system's DLLs and the Vulkan loader are left out.** The loader comes with the GPU
   driver. A DLL the apps load that vcpkg does not hold stops the install.
 - The engine finds `data/` beside its executable, and the editor finds moya beside itself, so an
   app runs from the install as it does from the build. CI installs the Release build and runs
-  every app from the install with `--capture`.
+  every app from the install with `--capture`, and moya renders a RIB file and a USD file from
+  it.
 
 ### The installer
 
@@ -365,18 +375,21 @@ the version `ctest.yml` pins.
 - **Each windowed app gets a Start menu entry**, named by the second argument of its
   `v3d_install_app`. moya and imagetool are run from a console, and get none.
 - **It registers no file types.**
+- **It ships hdMoya** in `hdMoya/`, as the install tree holds it.
 - **Each app carries a version resource**, which `v3d_install_app` writes and Windows shows in
   the file's properties: its name, and the release's version as the configure knew it.
 
-CI builds the installer on every run, installs it silently, checks the editor's Start menu entry,
-and checks the uninstaller removes every app.
+CI builds the installer on every run, installs it silently, checks the editor's Start menu entry
+and that hdMoya and its `plugInfo.json` are installed, and checks the uninstaller removes every
+app.
 
 ### On Linux
 
 The install tree follows the install prefix's own layout. The Flatpak installs it into `/app`. It
 holds:
 
-- every app's executable in `lib/vertical3d/`, with `data/` beside it, laid out as on Windows;
+- every app's executable in `lib/vertical3d/`, with `data/` and `hdMoya/` beside it, laid out
+  as on Windows;
 - a relative link to each executable in `bin/`, so the apps are on the `PATH`.
 
 An app run through its link resolves it to the executable, so it reads `data/` from

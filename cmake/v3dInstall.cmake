@@ -121,11 +121,24 @@ function(v3d_install_release)
 endfunction()
 
 # Install OpenUSD's plugins beside its DLLs, where OpenUSD looks for them, as
-# v3d_copy_usd_plugins copies them into the build.
+# v3d_copy_usd_plugins copies them into the build. Every app that reads USD calls it, and the
+# plugins are installed once. v3d_install_release installs every library of OpenUSD's that the
+# plugins name.
 function(v3d_install_usd_plugins)
-	if(WIN32)
+	get_property(installed GLOBAL PROPERTY V3D_USD_PLUGINS_INSTALLED)
+	if(WIN32 AND NOT installed)
 		install(DIRECTORY "$<TARGET_FILE_DIR:usd>/usd" DESTINATION .)
+		set_property(GLOBAL PROPERTY V3D_USD_PLUGINS_INSTALLED ON)
 	endif()
+endfunction()
+
+# Install hdMoya, moya's Hydra render delegate, with its plugInfo.json into hdMoya/ in the apps'
+# directory, where moya registers it with Plug as it does in the build. On Windows that is beside
+# OpenUSD's libraries, and v3d_install_release installs the libraries the module loads. Elsewhere
+# the module loads the prefix's libraries.
+function(v3d_install_moya_hydra)
+	install(TARGETS hdMoya LIBRARY DESTINATION "${V3D_INSTALL_APP_DIR}/hdMoya")
+	install(FILES "$<TARGET_FILE_DIR:hdMoya>/plugInfo.json" DESTINATION "${V3D_INSTALL_APP_DIR}/hdMoya")
 endfunction()
 
 # The Windows installer, built by CPack's NSIS generator from the install rules: cpack in the

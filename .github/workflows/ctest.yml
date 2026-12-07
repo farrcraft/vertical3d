@@ -578,7 +578,8 @@ jobs:
 
       # A release ships the install tree, so each app has to run from it, from a working directory
       # of its own. An app that cannot find a DLL, a data file or its shaders there fails here.
-      # A windowed app returns at once when started from a shell, so each is waited for.
+      # A windowed app returns at once when started from a shell, so each is waited for. moya
+      # renders a RIB file, and a USD file through hdMoya, which it loads from the install.
       - name: Every app runs from the install
         if: matrix.preset == 'ci-release'
         shell: pwsh
@@ -598,6 +599,8 @@ jobs:
           }
           & "$env:INSTALL_DIR\moya.exe" --file "$env:INSTALL_DIR\data\moya\raytrace-scene.rib" --output "$pictures\moya.png" --silent
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$pictures\moya.png")) { $failed += "moya exited $LASTEXITCODE" }
+          & "$env:INSTALL_DIR\moya.exe" --file "$env:INSTALL_DIR\data\moya\raytrace-scene.usda" --output "$pictures\moya-usd.png" --silent
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$pictures\moya-usd.png")) { $failed += "moya, given a USD file, exited $LASTEXITCODE" }
           & "$env:INSTALL_DIR\imagetool.exe" --version
           if ($LASTEXITCODE -ne 0) { $failed += "imagetool exited $LASTEXITCODE" }
           Pop-Location
@@ -653,7 +656,7 @@ jobs:
           $target = "$env:RUNNER_TEMP\installed"
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$target" -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "the installer exited $($process.ExitCode)" }
-          foreach ($file in 'vertical3d.exe', 'moya.exe', 'NOTICES.txt', 'data\fonts', 'usd\plugInfo.json') {
+          foreach ($file in 'vertical3d.exe', 'moya.exe', 'NOTICES.txt', 'data\fonts', 'usd\plugInfo.json', 'hdMoya\hdMoya.dll', 'hdMoya\plugInfo.json') {
             if (-not (Test-Path "$target\$file")) { throw "the installer did not install $file" }
           }
           $menus = @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('Programs'))
