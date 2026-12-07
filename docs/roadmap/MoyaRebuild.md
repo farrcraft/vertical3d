@@ -240,6 +240,8 @@ Done. [MoyaHydra](../plans/completed/MoyaHydra.md) was its plan, and
 
 ### 13. OSL patterns
 
+[MoyaOsl](../plans/MoyaOsl.md) is its plan.
+
 OSL shaders as a second way to write patterns, on the CPU and through OptiX. Their closures map
 onto the BSDF library.
 

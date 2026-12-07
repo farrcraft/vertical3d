@@ -24,6 +24,7 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 |---|---|---|
 | [CiWorkflows](CiWorkflows.md) | CI, testing, security | Workflows that fit their time limits and tell a pull request of a failure within an hour: the cache within its size, moya's suite made cheaper and split, jobs split across runners, checks chosen by event, required checks, and the workflows audited by a security linter |
 | [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
+| [MoyaOsl](MoyaOsl.md) | Offline rendering, build | OSL in moya's materials: OSL built with LLVM, patterns beside MaterialX nodes in one network, closures as moya's BSDF, textures through moya's cache, OSL named in RIB and USD, a choice for devices OSL does not run on, OptiX compiled, and OSL held to MaterialX |
 | [EditorScripting](EditorScripting.md) | Editor, script, moya | Scenes a script can finish: a rotation order for each item, shared geometry in the document and in renders, commands to place an item and set a key's interpolation, a headless run, and batches in parallel |
 
 ## Completed plans

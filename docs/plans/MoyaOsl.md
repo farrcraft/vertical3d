@@ -1,0 +1,580 @@
+# Moya OSL — Patterns and Closures Written in OSL
+
+Drafted 2026-12-07 against `ab05918b`. This plan takes up section 13 of
+[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, a material's network may
+hold nodes written in Open Shading Language beside its MaterialX nodes. An OSL node may feed a
+MaterialX node's input, and a MaterialX node an OSL node's. A shader that returns closures may be
+a material's surface, and its closures become moya's BSDF. OSL reads textures through moya's
+cache, at the shading point's footprint, and reads primvars, matrices and the shading point as
+moya holds them. RIB and USD name OSL shaders, and moya.exe, the Hydra delegate and the session
+render them on the CPU. The CUDA device runs them through OptiX. A device that cannot run OSL
+does what a record decides. A material written in OSL and the same material in MaterialX give
+pictures that agree within a statistical tolerance.
+
+The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
+ADR-0283, all accepted. This plan follows seven of them:
+
+* [ADR-0190](../adr/offline/0190-offline-materials-are-a-bsdf-library-and-materialx-graphs.md):
+  materials are moya's BSDF library fed by MaterialX graphs, and OSL is a second way to write
+  patterns, on the devices OSL supports. Its "Revisit when" is not met: OSL still has no back end
+  for AMD GPUs.
+* [ADR-0187](../adr/offline/0187-offline-moya-owns-its-algorithms-libraries-own-formats.md):
+  moya implements its own algorithms, and uses libraries for formats. OSL is a language moya
+  reads, and its texture system is not moya's.
+* [ADR-0202](../adr/offline/0202-offline-a-material-is-a-network-of-shading-nodes.md): a material
+  is a network of `shader` and `connection` nodes, each node of a language. `osl` is one of the
+  scene's languages already.
+* [ADR-0222](../adr/offline/0222-offline-a-bsdf-is-a-list-of-weighted-closures.md): a BSDF is a
+  list of weighted closures, so that any OSL closure tree renders as authored.
+* [ADR-0194](../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): each device
+  gives one picture on every run. Code OSL compiles at run time is held to it too.
+* [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md): HIP's
+  kernels are compiled ahead of time. Its "Revisit when" names shaders compiled for each scene,
+  which this plan brings.
+* [ADR-0279](../adr/offline/0279-offline-every-gpu-stage-is-an-optix-program.md): every GPU stage
+  is an OptiX program, so an OSL group can be a program of the same pipeline.
+
+The plan keeps the roadmap's item, with five changes:
+
+* **OSL brings LLVM and OpenImageIO, and vcpkg has no port of it.** OSL needs LLVM 14 to 23 with
+  Clang's libraries, OpenImageIO 3.0 or newer, pugixml, and Flex and Bison. None is in the tree
+  now. Its Windows CI builds but runs no test. What builds here, and what it costs, is measured
+  first. [Step 1](#step-1--osl-built-and-run-here).
+* **The roadmap says patterns, and closures too.** OSL patterns feed moya's own surfaces, as
+  RenderMan's do. OSL closures make a surface, as Arnold's and Cycles' do. The roadmap names
+  both: "Their closures map onto the BSDF library." How a closure tree becomes moya's closures,
+  and what happens to `layer`, emission and volumes, is a record.
+  [Step 5](#step-5--the-record-closures-become-moyas-bsdf).
+* **A network mixes two languages.** MaterialX nodes compile into moya's node program, and OSL
+  nodes compile into an OSL group that LLVM compiles. How the two meet in one material is a
+  record. [Step 4](#step-4--the-record-an-osl-node-in-a-materials-network).
+* **The HIP device cannot run OSL.** OSL's only GPU back end is CUDA through OptiX. Cycles falls
+  back to its own node machine on every other GPU, and Redshift runs OSL on HIP by means it has not
+  published. What an OSL material does on the HIP device is a record of its own.
+  [Step 6](#step-6--the-record-a-device-without-osl).
+* **The OptiX half is compiled, not run.** This machine has no NVIDIA GPU, and
+  [MoyaOptix](MoyaOptix.md) has not chosen one yet. Its steps here are done to the point the CUDA
+  back end's are: compiled here and in CI, with cases that wait for the GPU MoyaOptix's step 1
+  chooses. [Step 18](#step-18--osl-through-optix).
+
+## What the survey found
+
+The tree was read at `ab05918b`. The facts about OSL and other renderers were read from their own
+sources on 2026-12-07.
+
+**The tree:**
+
+* **The scene names OSL already.** A `shader` node's `language` is `materialx`, `osl` or `ri`.
+  `material::compile()` reads only `materialx` and `ri`, and gives any other node's material
+  moya's fallback with a report.
+* **A material's program is moya's own.** `material::compile()` reads a network into a MaterialX
+  document, flattens it, and compiles every node into `kernel::program::Instruction`s over a
+  store of `kRegisters` floats. The program gives OpenPBR's parameters, or a hair's.
+  `material::fold()` runs the constant registers on the host.
+* **The program runs inside `bsdf::atSurface()`**, in the shade stage, with the device's texture
+  access as a template parameter. The same program gives a displacement, an opacity in the
+  traversal's filter, and a medium's parameters.
+* **The CPU's stages are compiled ahead of time for each instruction set**, in the libraries
+  `moya_cpu_sse42`, `moya_cpu_avx2` and `moya_cpu_avx512`. A library links only kernel headers and
+  glm, never libmoya. It reaches the host through functions it is given by address: a texture
+  lookup calls `texture::Cache::fetch()` that way.
+* **A GPU runs the stages as queued kernels**, compiled ahead of time. On the CUDA device every
+  stage is a ray generation program of one OptiX pipeline. A texture lookup that misses a page of
+  the pool marks its path, and the wave runs its sample again once the page is loaded.
+* **moya's noises match MaterialX's OSL implementations** within 10⁻⁵, checked against values OSL
+  gave at eight points. Many of the program's nodes compute what MaterialX's OSL implementations
+  compute.
+* **RIB's `Pattern` and `Bxdf` make MaterialX nodes**, of the definition their type names, with
+  `reference` inputs that connect one node's output to another's input. `shaderSearchPath` finds a
+  `.mtlx` document for an RI shader of that name.
+* **The Hydra delegate reads the `mtlx` render context or the universal one.** It names no
+  shading system for OSL, and OpenUSD's port is built without `PXR_ENABLE_OSL_SUPPORT`, so
+  `sdrOsl` is not built.
+* **vcpkg's baseline has `llvm` 23.1.5, with Clang a default feature, and `openimageio`
+  3.2.1.2.** It has no `openshadinglanguage` port. The tree builds neither LLVM nor OpenImageIO
+  now. MaterialX is 1.39 from vcpkg.
+* **The CI cache is near its size.** [CiWorkflows](CiWorkflows.md) is bringing it within its
+  10 GB. LLVM is one of the largest ports vcpkg builds.
+
+**OSL, as of 2026-12-07:**
+
+* **The stable release is 1.15.9.0**, of 2026-12-04, and 1.16.1.0's first release candidate came
+  the same day, with 1.16 due on 2026-12-10. The licence is BSD-3-Clause.
+* **It needs C++17, LLVM 14 to 23 with Clang's libraries, OpenImageIO 3.0 to 3.2, Imath 3.1,
+  pugixml 1.8, Flex and Bison.** Partio, Python and Qt are optional. OptiX 7 or newer and CUDA
+  are optional, for the GPU. CUDA 13.2 or newer with an LLVM older than 22.1.2 does not build.
+* **On Windows, OSL's CI builds with VS 2022 and VS 2026 and skips the tests.** Issue #2039
+  reports that OptiX support does not build on Windows, and #1645 that batched execution leaves
+  unresolved externals there.
+* **`oslc` compiles `.osl` to `.oso`.** The shading system loads `.oso`, builds a group of shaders
+  and their connections, optimises the group for its parameters, and compiles it through LLVM's
+  JIT. The renderer reads a group's outputs by symbol.
+* **The renderer subclasses `RendererServices`**: matrices, attributes and user data, textures,
+  trace and messages. Since 1.14 the same services may be free functions, `rs_*`, that the
+  renderer compiles to LLVM bitcode for OSL to inline, and compiles for CUDA for the GPU.
+* **Batched execution shades 4, 8 or 16 points at once**, for SSE2, AVX, AVX2 and AVX-512, with
+  `BatchedRendererServices`. It was broken under LLVM 21 and newer until 1.15.8.0.
+* **On the GPU, OSL gives each optimised group as PTX** with an entry the renderer calls as an
+  OptiX direct callable, and its own operations as a PTX library. The renderer supplies its
+  services as a PTX module. Textures on the GPU go through the renderer's `rs_texture`.
+* **OSL has no back end for AMD or Apple GPUs**, and none is on record as planned. A C++ back end,
+  merged in 2026-07, writes an optimised group as C++ and may compile it to a library. Its authors
+  call it a step towards other languages. It still needs LLVM.
+* **OSL's standard closures follow MaterialX 1.38**: `oren_nayar_diffuse_bsdf`,
+  `burley_diffuse_bsdf`, `dielectric_bsdf`, `conductor_bsdf`, `generalized_schlick_bsdf`,
+  `translucent_bsdf`, `transparent_bsdf`, `subsurface_bssrdf`, `sheen_bsdf` and
+  `chiang_hair_bsdf`, with `uniform_edf`, `anisotropic_vdf`, `medium_vdf`, `layer` and `holdout`.
+  The older closures, `diffuse`, `microfacet` and their kin, remain. No closure is OpenPBR's own.
+* **A renderer registers each closure** with an id and its parameters, and after a shader runs
+  walks `Ci`, a tree of sums, products by a weight, and leaves of its own ids.
+* **A renderer may read textures itself.** It overrides `get_texture_handle`, `texture`
+  and their kin, and the build option `OSL_NO_DEFAULT_TEXTURESYSTEM` keeps OSL from making an
+  OpenImageIO texture system. OpenImageIO stays a dependency, since the handle is its type.
+  `texture()` is given the coordinates' derivatives in x and y.
+* **Derivatives are carried as `Dual2`**, a value and its two partials, only where a shader needs
+  them. The renderer gives the shading point's.
+
+**MaterialX, as of 2026-12-07:**
+
+* **1.39.6 is the release**, of 2026-12-02, with OpenPBR 1.1.2.
+* **MaterialX writes OSL two ways.** `OslShaderGenerator` writes one shader for a material.
+  `OslNetworkShaderGenerator`, since 1.39.5, writes a group of shaders over one `.oso` for each
+  node definition, which `LibsToOso` compiles. Imageworks wrote it to mix MaterialX with its own
+  OSL.
+
+**USD and RIB:**
+
+* **A UsdShade shader names an OSL file** by `info:implementationSource` of `sourceAsset` and
+  `info:osl:sourceAsset`. OpenUSD's `sdrOsl` parses `.oso` files when OpenUSD is built with OSL. A
+  delegate names the shading systems it reads through `HdRenderDelegate::GetShadingSystems()`.
+  OpenUSD 26.05 renamed "source type" to "shading system".
+* **RenderMan's RIB names an OSL pattern by its `.oso`'s name**, found on the shader search path,
+  as `Pattern "marble" "m1" ...`, and connects it by `reference`, as `"reference color
+  baseColor" ["m1:Cout"]`. Older RenderMan named it through `PxrOSL`. No RenderMan 27 page was
+  found that states the current rule.
+
+**How other renderers run OSL:**
+
+* **Cycles** runs OSL on the CPU and through OptiX, since Blender 3.5. On CUDA without OptiX, HIP,
+  Metal and oneAPI it renders its own node machine instead, without a message. It registers
+  MaterialX's closures and its own, and flattens the tree into its BSDFs. Its texture services
+  read its own image manager.
+* **Arnold** takes OSL as patterns or as materials through closures, and has had MaterialX 1.38's
+  closures since 7.3.5. Its GPU renderer, NVIDIA only, runs part of OSL.
+* **RenderMan** takes OSL for patterns only, and its BSDFs are C++. XPU runs OSL patterns on
+  NVIDIA GPUs, and RIS has a batched mode.
+* **Redshift** runs OSL on HIP since 3.6, with a recent driver. How is not public.
+* **Karma XPU's** documents name MaterialX and UsdPreviewSurface, and not OSL.
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0284 | How OSL, LLVM and OpenImageIO are built and found, which OSL version, and whether `oslc` ships | [2](#step-2--the-record-the-build) |
+| 0285 | How OSL runs on the CPU: one point or a batch, and how the CPU's libraries reach it | [3](#step-3--the-record-osl-on-the-cpu) |
+| 0286 | How an OSL node joins a material's network beside MaterialX nodes | [4](#step-4--the-record-an-osl-node-in-a-materials-network) |
+| 0287 | How OSL's closures become moya's BSDF, its light and its media | [5](#step-5--the-record-closures-become-moyas-bsdf) |
+| 0288 | What a device that cannot run OSL does with a material that needs it | [6](#step-6--the-record-a-device-without-osl) |
+
+Each record step researches how production renderers make the choice, and the owner chooses
+among the options before the record is drafted. A record that a later step shows is not needed is
+listed as a number with no record, as the ADR index requires.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--osl-built-and-run-here) | OSL built and run here | this plan | — | |
+| [2](#step-2--the-record-the-build) | The record: the build | `docs/adr` | **0284** | |
+| [3](#step-3--the-record-osl-on-the-cpu) | The record: OSL on the CPU | `docs/adr` | **0285** | |
+| [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | |
+| [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | |
+| [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | |
+| [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | |
+| [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | |
+| [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | |
+| [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | |
+| [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285 | |
+| [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | |
+| [13](#step-13--displacement-opacity-light-and-media) | Displacement, opacity, light and media | `moya/libmoya/material` | 0287 | |
+| [14](#step-14--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
+| [15](#step-15--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
+| [16](#step-16--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | |
+| [17](#step-17--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | |
+| [18](#step-18--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285 | |
+| [19](#step-19--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
+| [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
+| [21](#step-21--speed) | Speed | `moya/bench` | — | |
+| [22](#step-22--the-documents) | The documents | `docs` | — | |
+
+## What blocks what
+
+```
+1 OSL built here ──> 2 ADR build ──> 7 Port ──> 8 Shader read ──> 9 Shading point, services
+                     3 ADR CPU ─────────────────────────────────────────┤
+                     4 ADR network ──────────────────────> 10 Patterns <┘
+                     5 ADR closures ────────────────────────────> 12 Closures (after 10)
+                     6 ADR no OSL ──────────────────────────────> 17 HIP (after 10)
+9 ──> 11 Textures
+12 ──> 13 Displacement, opacity, light, media
+10 ──> 14 RIB ──> 15 USD
+(10 to 13) ──> 16 Edits ──> 19 OSL against MaterialX ──> 21 Speed ──> 22 Documents
+(10 to 13) ──> 18 OptiX (compiled; run on MoyaOptix's GPU)
+7 ──> 20 CI, Flatpak, install
+```
+
+Step 1 comes first, because what builds and runs here bounds every record. Steps 3 to 6 need
+only the survey and step 1, and can run beside step 2. Step 7 needs the build record, and step 8
+a shading system to read a shader with. Step 9 gives OSL the shading point, and step 10 runs a
+pattern in a material once the CPU and network records are made. Step 11 can land once the
+services exist. Step 12 needs patterns running and the closure record, and step 13 builds on it.
+Steps 14 and 15 let the clients name what step 10 renders. Step 16 checks every kind of node
+against edits, and step 19 holds the whole of OSL to MaterialX. Step 17 needs a material that
+needs OSL. Step 18 compiles what the CPU runs for OptiX. Step 20 can start once the port builds,
+step 21 measures, and step 22 checks that the documents read as a whole. Each step updates its
+own section of the reference documents as it lands.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. Kernel code passes `kernel.ts`. The verify preset
+  builds on each step.
+* **A build without OSL is unchanged.** OSL is an option of moya's build. With it off, the tree
+  configures, builds and tests as before, on Windows and on Linux, and installs no LLVM.
+* **No picture changes.** Every committed reference render in `moya/tests/data/` gives the same
+  bytes after every step, on the CPU and on the HIP device, and the editor's render of a scene
+  gives the bytes it gave.
+* **The suites.** The offline suite, moya's suite, the HIP suite, the delegate's suite and the
+  editor's suite pass. Each step with code adds cases, and `failsfirst.ts` is run on the change to
+  show that each new case fails without it.
+* **One picture on every run.** A render with an OSL material run twice gives the same bytes in
+  every channel, with and without a stop part way through a pass, on every instruction set.
+* **OSL is held to MaterialX.** Where an OSL shader computes what a MaterialX node computes, a case
+  compares the two at the same points, and a render of each agrees within the tolerance
+  `film/Compare.h` measures.
+* **A suite without OSL says so.** A case that needs OSL is not built in a tree without it, and a
+  case that needs an NVIDIA GPU is skipped with the reason when none is present. Neither passes
+  without running.
+
+---
+
+### Step 1 — OSL built and run here
+
+The facts the records rest on, measured and written into this step.
+
+* **What builds.** Build OSL 1.15.9 and 1.16's release candidate with MSVC 14.52 under Ninja,
+  against vcpkg's LLVM 23 with Clang's libraries, OpenImageIO 3.2, Imath and pugixml, by a probe
+  overlay port. Say which features of LLVM and OpenImageIO OSL needs, and which can be off. Say
+  where Flex and Bison come from on Windows. Build with `OSL_NO_DEFAULT_TEXTURESYSTEM` on.
+* **What it costs.** The time of a cold install of LLVM, OpenImageIO and OSL, Debug and Release,
+  and the size of the installed tree and of vcpkg's archives, beside today's.
+* **Its tests.** Run OSL's own test suite here, since its CI does not run it on Windows, and list
+  what fails.
+* **A group runs from moya's side.** A small host at `/W4 /WX` loads one of MaterialX's node
+  definitions compiled by `oslc`, builds a group, and runs it at a point. A function of one of
+  the CPU's libraries, given the host's function by address, calls it, as a texture lookup calls
+  the cache.
+* **One answer on every run.** The same group, run twice and on many threads, gives the same
+  bits. Say whether OSL's JIT contracts multiplies and adds into FMAs, which setting stops it, and
+  whether its results then match moya's noises bit for bit.
+* **Batched execution.** Build with batched execution on, and run the same group 8 and 16 at a
+  time. Say whether issue #1645 still holds.
+* **The free-function services.** Compile a service, such as a matrix lookup, to bitcode with the
+  Clang LLVM gives, and have OSL inline it.
+* **OptiX.** Build with OptiX on, against CUDA 13.5 and OptiX 9.1 from `C:\code\3rd_party`. Say
+  whether issue #2039 still holds, and whether a group's PTX and OSL's own PTX library are made
+  with no GPU. Nothing is run.
+* **The C++ back end.** Write a group as C++ through `debug_output_cpp`, and say whether ROCm 10.2's
+  clang compiles it for the RX 6600 against a small set of services.
+* **Linux.** The same build under Clang 20 in the portable image, as the Linux jobs build.
+
+**Recorded** here, as findings the records of steps 2 to 6 cite. If OSL does not build or run here,
+this step says what it needs, and the plan stops for the owner.
+
+### Step 2 — The record: the build
+
+**The question.** How OSL and what it needs reach the tree, and what a build and a machine
+without OSL lose.
+
+**The options for the port:**
+
+* **An overlay port of OSL** over vcpkg's LLVM and OpenImageIO, as `ports/hiprt` and
+  `ports/optix` are moya's.
+* **OSL and LLVM built by moya's own CMake** through `FetchContent` or an external project.
+* **A prebuilt OSL found at a path**, as the CUDA toolkit is found at `V3D_CUDA_PATH`.
+
+**The record also settles:**
+
+* Which OSL version: 1.15, or 1.16 once released.
+* Which features of LLVM are built: Clang's libraries, and which targets. NVPTX is needed for
+  OptiX.
+* Whether batched execution and OptiX are built, as step 1 found them to build.
+* The build option that turns OSL on, and whether it is on by default for moya.
+* Whether moya ships `oslc` and the standard headers beside moya.exe, so a user compiles a
+  `.osl`, and whether moya reads `.osl` files and compiles them itself.
+* Whether MaterialX's OSL node definitions, compiled by `LibsToOso`, ship with moya.
+* Whether OpenImageIO, once in the tree, replaces any reader moya has now. ADR-0187 leaves
+  formats to libraries.
+
+### Step 3 — The record: OSL on the CPU
+
+**The question.** How the CPU's fused stages run an OSL group at a shading point.
+
+**The options:**
+
+* **One point at a time**, through `ShadingSystem::execute`, called from the shade stage by a
+  host function given by address. Cycles and Arnold shade one point at a time.
+* **A batch of points**, through `BatchedExecutor`, at the width of the library's instruction set,
+  as RenderMan's batched mode does. The fused stage shades one path at a time, so the record says
+  how points are gathered into a batch.
+* **The C++ back end's code compiled ahead of time** into the CPU's libraries. A scene's shaders
+  are not known when moya is built, so this is a compile on the user's machine.
+
+**The record also settles:**
+
+* Where the shading system and its groups live: in libmoya, or in a library of their own. In a
+  library of its own, an app that links libmoya loads LLVM only when a scene asks for OSL.
+* How the JIT's target follows the CPU device's instruction set, and how the record holds
+  ADR-0194's one picture on every run.
+* Whether the services are virtual, free functions inlined as bitcode, or both.
+* How a group's state is held per thread.
+
+### Step 4 — The record: an OSL node in a material's network
+
+**The question.** How one material's network of MaterialX and OSL nodes becomes what a device
+runs.
+
+**The options:**
+
+* **The OSL nodes are one group, run as one instruction of the program.** The program runs its
+  instructions in order. One instruction runs the group, with the registers of the MaterialX
+  outputs it reads as its inputs, and writes the registers the group's outputs feed. A network
+  whose OSL nodes read MaterialX nodes that read OSL nodes needs more than one group.
+* **The whole material becomes OSL when one node is.** Each MaterialX node becomes the `.oso` of
+  its definition, as `OslNetworkShaderGenerator` connects them, and the program is not used. A
+  material then renders through one of two paths, chosen by whether it holds an OSL node.
+* **An OSL node gives its value only through a pattern input.** OSL is a node the program calls,
+  and an OSL surface is a separate kind of material.
+
+**The record also settles:**
+
+* How an OSL output's type meets a MaterialX input's: OSL's `color`, `point`, `vector`, `normal`,
+  `float`, `int`, `string`, `matrix` and arrays.
+* How a node's parameters and its connections are named in the scene, and how a parameter that
+  names no input of the shader is reported, as a MaterialX node's is.
+* What `material::fold()` does with an OSL node: OSL's own optimiser holds a constant parameter
+  constant.
+
+### Step 5 — The record: closures become moya's BSDF
+
+**The question.** What an OSL surface's closure tree becomes in moya, and which closures moya
+takes.
+
+**The options:**
+
+* **Each leaf becomes a closure of moya's list**, its weight the product of the weights above it,
+  as Cycles and testrender flatten the tree. `layer` scales the base by the top's albedo, as
+  testrender does.
+* **A tree is matched onto OpenPBR's parameters** where it has OpenPBR's shape, and flattened
+  where it does not, so a MaterialX surface written in OSL renders as moya's OpenPBR does.
+* **OSL gives patterns alone**, as RenderMan takes it. An OSL surface is reported, and the
+  material takes moya's fallback.
+
+**The record also settles:**
+
+* Which of OSL's closures moya registers: MaterialX 1.38's, `chiang_hair_bsdf`, the older ones,
+  and Cycles' own.
+* What a closure with no model of moya's becomes, such as `burley_diffuse_bsdf` or
+  `translucent_bsdf`.
+* What `uniform_edf` makes, since a material's light is made on the host before rendering.
+* What `anisotropic_vdf`, `medium_vdf` and `subsurface_bssrdf` make, given moya's media.
+* What `holdout` and `transparent_bsdf` make, given moya's alpha and cut-outs.
+* What a closure's `label` adds to a light path expression.
+* Whether RI's built-in surfaces become OSL shaders, as ADR-0236's "Revisit when" asks.
+
+### Step 6 — The record: a device without OSL
+
+**The question.** What a render on the HIP device, and on any later GPU OSL does not run on, does
+with a material that needs OSL.
+
+**The options:**
+
+* **The render runs on the CPU**, and says why, as a GPU that does not open renders there.
+* **The material takes its fallback on that device**, and the render says so, as Cycles takes its
+  own node machine without a message.
+* **The nodes run through OSL's C++ back end**, compiled for the GPU on the user's machine. That
+  reverses ADR-0265 for a scene's shaders, as its "Revisit when" foresees.
+* **The render is refused.**
+
+**The record also settles:**
+
+* Whether the choice is the same in moya.exe, the editor's render and a Hydra host.
+* Whether a scene can name one of the options.
+* How a picture of an OSL material on that device is checked, given ADR-0194.
+
+### Step 7 — The port and the build
+
+* **The port, the manifest and the option** the build record chose, with the LLVM and
+  OpenImageIO features it named.
+* **A target for OSL's side of moya** that links OSL, where the CPU record put it.
+* **`oslc`, the standard headers and MaterialX's `.oso` files** are installed beside moya.exe,
+  if the record ships them.
+* **A build without OSL** neither builds nor links any of it.
+
+**Tests:** a case that makes a shading system and loads one `.oso`; the build without OSL
+configured and built.
+
+### Step 8 — A shader is found and read
+
+* **A node of language `osl` names its shader** by name. The shader is the `.oso` of that name in
+  the first directory of the options' `shaderSearchPath` that holds one, as an RI shader's
+  document is found, or a path.
+* **Its parameters are read through OSL's query**, so a node's inputs are checked against the
+  shader's parameters, types and defaults, as a MaterialX node's are.
+* **A shader that is not found, does not load or has no such parameter is reported** once, with
+  the gather's other reports, and the material takes its fallback.
+* **A `.osl` file is compiled**, if the build record chose that.
+
+**Tests:** shaders found on the search path and by path; each refusal reported with its reason.
+
+### Step 9 — The shading point and the services
+
+* **OSL's shader globals come from moya's shading point**: `P`, `N`, `Ng`, `I`, `u`, `v`,
+  `dPdu`, `dPdv`, `time` and the ray's type, with derivatives from the point's footprint.
+* **The services give matrices** between the world, the object, the camera, NDC, raster and
+  screen spaces, and named coordinate systems from the scene, at the point's time.
+* **`getattribute` reads primvars**, as `geompropvalue` reads them, and the attributes RenderMan
+  and Cycles name, such as the object's name and the camera's resolution.
+* **`trace` is refused** with a report, unless the CPU record took it.
+
+**Tests:** a shader that writes each global and each matrix to its outputs, checked against the
+shading point's values at known points.
+
+### Step 10 — Patterns on the CPU
+
+* **A material's OSL nodes run on the CPU** as the network record decided, on each instruction
+  set's library, and give the parameters of OpenPBR and of a hair.
+* **A pattern that feeds a displacement or an opacity runs there too**, through the same path.
+* **A group is built once per material and version** and shared by every thread.
+
+**Tests:** an OSL pattern feeding OpenPBR's base colour, rendered against the same material in
+MaterialX. OSL feeding MaterialX, and MaterialX feeding OSL. Every instruction set gives the same
+bytes, and a render run twice gives the same bytes.
+
+### Step 11 — Textures through moya's cache
+
+* **`texture()` reads moya's cache** through `get_texture_handle` and `texture`, filtered over the
+  footprint OSL gives, as the image node is. UDIM, the address modes and the colour space follow
+  what moya's lookup does.
+* **A file name that is not constant** is looked up when the shader runs, or refused, as the CPU
+  record says.
+* **`gettextureinfo`** gives a texture's size and channels.
+* **`texture3d` and `environment`** read what moya holds, or are reported.
+
+**Tests:** an OSL texture read against the image node at the same coordinates and footprint; a
+UDIM image; a missing file giving its default.
+
+### Step 12 — Closures on the CPU
+
+* **The closures the closure record named are registered**, and an OSL surface's `Ci` becomes the
+  shading point's BSDF, as that record decided.
+* **MaterialX's surfaces written in OSL** render as their MaterialX documents do, within the
+  tolerance.
+
+**Tests:** each closure alone against moya's model of the same parameters; a layered tree; a
+closure moya does not take reported.
+
+### Step 13 — Displacement, opacity, light and media
+
+* **A displacement shader written in OSL** moves `P`, as a MaterialX displacement does.
+* **Emission, holdout, transparency and media** from closures, as the closure record decided.
+* **Light path expressions** read closure labels, if the record took them.
+
+**Tests:** a displaced sphere against its MaterialX twin; an emitting OSL material lighting a
+room; a medium from `medium_vdf`.
+
+### Step 14 — RIB names OSL shaders
+
+* **A `Pattern` whose type names a `.oso` on the shader search path** makes a node of language
+  `osl`. Its parameters are inputs and its `reference` parameters connections, as a MaterialX
+  pattern's are.
+* **A `Bxdf` written in OSL** is a surface, if the closure record allows one.
+* **`PxrOSL`, RenderMan's older form,** is read as RenderMan's documents give it, or refused
+  with a report.
+* **The manual's RIB page** gains an example.
+
+**Tests:** a RIB scene with an OSL pattern described and rendered against its MaterialX twin.
+
+### Step 15 — USD names OSL shaders
+
+* **The delegate names OSL among its shading systems**, so UsdImaging gives it shaders of
+  `info:osl:sourceAsset` and their parameters.
+* **OpenUSD's `sdrOsl`** is built if the delegate needs it to read a shader's parameters.
+* **Each reference scene with an OSL material** is written in USD too, and makes the scene its RIB
+  file makes.
+
+**Tests:** a stage with an OSL pattern described against its RIB twin, and rendered.
+
+### Step 16 — Edits while rendering
+
+* **A changed parameter of an OSL node** takes effect between passes, and rebuilds only its
+  material's group.
+* **A changed `.oso`** is read again when the scene says the node changed.
+* **The editor's render** renders a USD stage it imported with OSL in it, if its import keeps the
+  shader, or says what it left out.
+
+**Tests:** a session that edits an OSL parameter and gives the picture a new render gives.
+
+### Step 17 — The HIP device
+
+* **A material that needs OSL on the HIP device** does what the record of step 6 decided, and the
+  log, moya.exe's output, the editor's status and the delegate's say so.
+
+**Tests:** an OSL scene asked of the HIP device on the RX 6600, giving what the record decided.
+
+### Step 18 — OSL through OptiX
+
+* **Each group's PTX is a direct callable** in the CUDA device's pipeline, with OSL's own PTX
+  library and moya's services compiled for CUDA.
+* **Textures read the pool of pages**, and a miss marks the path as any lookup's does.
+* **Closures on the GPU** are allocated and flattened as on the CPU.
+* **A pipeline is linked again** when a scene's groups change.
+
+**Tests:** compiled here and in CI. Each OSL reference render on an NVIDIA GPU is held to the
+CPU's. Those cases wait for the GPU
+[MoyaOptix's step 1](MoyaOptix.md#step-1--the-toolchain-and-a-gpu-to-run-on) chooses.
+
+### Step 19 — OSL against MaterialX
+
+* **MaterialX's own OSL implementations** of the program's nodes, compiled by `LibsToOso`, give
+  the same values as moya's program at the same points, within a tolerance each node states.
+* **Reference renders**: OSL scenes with committed EXRs, held statistically as the others are,
+  and each against its MaterialX twin.
+
+**Tests:** the node comparison and the references, with `failsfirst.ts` run on them.
+
+### Step 20 — CI, the Flatpak and the install
+
+* **CI builds OSL** on Windows and Linux, in a job the cache can hold, as
+  [CiWorkflows](CiWorkflows.md) sizes it.
+* **The Flatpak and the installer** ship OSL's libraries, LLVM's and OpenImageIO's, and `oslc`
+  if the build record ships it.
+* **The licences** of OSL, LLVM and OpenImageIO are installed with them.
+
+### Step 21 — Speed
+
+* **`moya_bench` times an OSL room** beside the same room in MaterialX, on each instruction set,
+  and the time to build each group.
+* **Baseline.md** records the figures and the run.
+
+### Step 22 — The documents
+
+* **Materials.md, Patterns.md, Textures.md and Devices.md** read as a whole with OSL in them, and a
+  new page says how OSL runs, if Materials.md cannot hold it.
+* **The moya manual** says how to write, compile and use an OSL shader from RIB and USD.
+* **Build.md, Dependencies.md, Testing.md and CI.md** say what OSL adds.
+* **The roadmap's section 13** is done, or says what waits for an NVIDIA GPU.
