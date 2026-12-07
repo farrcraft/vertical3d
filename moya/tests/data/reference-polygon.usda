@@ -1,0 +1,54 @@
+#usda 1.0
+(
+    doc = "A quad asymmetric about both axes, said in USD"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 64
+        string moya:filter = "box"
+        float2 moya:filterWidth = (1, 1)
+    }
+}
+
+# RI's orthographic camera at the origin, looking down +z over a window of the frame's aspect
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+def Scope "Looks"
+{
+    def Material "constant"
+    {
+        token outputs:mtlx:surface.connect = </Looks/constant/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_constant_surfaceshader"
+            token outputs:out
+        }
+    }
+}
+
+# asymmetric about both axes, so a flipped picture is a failing one
+def Mesh "quad" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/constant>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.7, -0.2, 5), (0.3, -0.2, 5), (0.3, 0.8, 5), (-0.7, 0.8, 5)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}

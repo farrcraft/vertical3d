@@ -1,0 +1,105 @@
+#usda 1.0
+(
+    doc = "Two surfaces under two lights"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 64
+        string moya:filter = "box"
+        float2 moya:filterWidth = (1, 1)
+    }
+}
+
+# RI's orthographic camera at the origin, looking down +z over a window of the frame's aspect
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+# RI's distant light shines from (0, 0, 0) to (0.6, -0.4, 1), and has no angle
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 0.8
+    matrix4d xformOp:transform = ( (-0.857492926, 0, 0.514495755, 0), (0.166924465, 0.945905303, 0.278207442, 0), (-0.486664263, 0.324442842, -0.811107106, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# RI's point light is a sphere light of no radius, normalized, at four times its intensity. It
+# lies between the camera and the surfaces, close enough that its falloff shows across them
+def SphereLight "point"
+{
+    float inputs:intensity = 16
+    float inputs:radius = 0
+    bool inputs:normalize = 1
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (-1, 1, 2, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "matte"
+    {
+        token outputs:mtlx:surface.connect = </Looks/matte/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_matte_surfaceshader"
+            color3f inputs:Cs = (0.9, 0.4, 0.2)
+            token outputs:out
+        }
+    }
+    def Material "plastic"
+    {
+        token outputs:mtlx:surface.connect = </Looks/plastic/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_plastic_surfaceshader"
+            color3f inputs:Cs = (0.3, 0.5, 0.9)
+            float inputs:Ks = 0.6
+            float inputs:roughness = 0.08
+            token outputs:out
+        }
+    }
+}
+
+# the normals sweep across each quad, so the cosine falloff is a gradient rather than one value
+def Mesh "left" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/matte>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-1.2, -0.8, 5), (-1.2, 0.8, 5), (-0.1, 0.8, 5), (-0.1, -0.8, 5)]
+    normal3f[] normals = [(-0.9, 0, -0.436), (-0.9, 0, -0.436), (0, 0, -1), (0, 0, -1)] (
+        interpolation = "varying"
+    )
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+def Mesh "right" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/plastic>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(0.1, -0.8, 5), (0.1, 0.8, 5), (1.2, 0.8, 5), (1.2, -0.8, 5)]
+    normal3f[] normals = [(0, 0, -1), (0, 0, -1), (0.9, 0, -0.436), (0.9, 0, -0.436)] (
+        interpolation = "varying"
+    )
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}

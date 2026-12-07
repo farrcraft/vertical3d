@@ -661,7 +661,11 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   object of a kind, as `meshLight "/glow"`, where a mesh light shares its mesh's path. A stage of
   a path scene renders through moya.exe, and its picture lies within the bounds `References.h`
   holds a RIB render to. The bound is taken against the RIB file's render on the CPU, which draws
-  the same samples. The materials, paths and raytrace scenes are written so far.
+  the same samples. It draws them only while the stage makes its objects in the RIB file's order.
+  Whether a ray keeps a hit on a translucent surface is hashed from the index of the instance it
+  met. Hydra makes prims in the order of their paths, so a stage names a translucent prim's path
+  to sort where RIB makes the object. The materials, paths, raytrace and reference scenes
+  are written so far, with the specification's cube and the textured quad.
 - **A stage says what a RIB file says in USD's terms.** An RI surface is a shader whose `info:id`
   is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. RI's default surface,
   `defaultsurface`, has no definition of its own and is `matte`. RI's point light is a sphere
@@ -674,10 +678,15 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   since UsdLux's default is 50000. RI's ambient light is a dome with `shadow:enable` off and
   `inputs:moya:camera` of 0, since it casts no shadow and the camera does not see it. An
   orthographic camera's aperture is in tenths of a unit, so RIB's screen times 10. RIB's
-  `Imager "background"`, `PixelFilter` and `Option "searchpath" "shader"` are the settings
-  prim's `moya:background`, `moya:filter` and `moya:filterWidth`, and `moya:shaderSearchPath`.
-  A shader that names the definition of an RI surface from a document on that path, as
-  `ND_ri_checked_surfaceshader`, reads the document as RIB's `Surface` does.
+  `DepthOfField` is the camera's `fStop`, its `focalLength` in tenths of a unit, and its
+  `focusDistance`. RIB's varying `N` is a mesh's `normals` of `varying` interpolation. RIB's
+  `PixelSamples` is the settings prim's `moya:samples`, their product, whose fallback of 4 is
+  RIB's 2 by 2. RIB's `Imager "background"`, `PixelFilter` and `Option "searchpath" "shader"`
+  are the settings prim's `moya:background`, `moya:filter` and `moya:filterWidth`, and
+  `moya:shaderSearchPath`. A shader that names the definition of an RI surface from a document
+  on that path, as `ND_ri_checked_surfaceshader`, reads the document as RIB's `Surface` does. A
+  texture an RI surface names is an `asset` input, which USD resolves against its layer, where
+  RIB searches `Option "searchpath" "texture"` for it.
 - **What the two descriptions say alike is not a difference.** A field of view is a screen at
   90 degrees, and an RI surface its definition. An RI surface's `Cs` and `Os` of 1, which RIB's
   graphics state always gives, are left out of both, since an unset input renders as 1. A

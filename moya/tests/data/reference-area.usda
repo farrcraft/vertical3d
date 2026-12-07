@@ -1,0 +1,172 @@
+#usda 1.0
+(
+    doc = "A box in front of a wall, lit by a quad light to one side, with a soft shadow"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 64
+        string moya:filter = "box"
+        float2 moya:filterWidth = (1, 1)
+    }
+}
+
+# RI's orthographic camera at the origin, looking down +z over a window four units across
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 40
+    float verticalAperture = 30
+    float2 clippingRange = (0.1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+# RI's ambient light is a dome that casts no shadow, and that the camera does not see
+def DomeLight "ambient" (
+    prepend apiSchemas = ["ShadowAPI"]
+)
+{
+    float inputs:intensity = 0.08
+    bool inputs:shadow:enable = 0
+    int inputs:moya:camera = 0
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "constant"
+    {
+        token outputs:mtlx:surface.connect = </Looks/constant/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_constant_surfaceshader"
+            token outputs:out
+        }
+    }
+    def Material "wall"
+    {
+        token outputs:mtlx:surface.connect = </Looks/wall/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_matte_surfaceshader"
+            color3f inputs:Cs = (0.8, 0.8, 0.75)
+            token outputs:out
+        }
+    }
+    def Material "box"
+    {
+        token outputs:mtlx:surface.connect = </Looks/box/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_matte_surfaceshader"
+            color3f inputs:Cs = (0.7, 0.3, 0.25)
+            token outputs:out
+        }
+    }
+}
+
+# RI's area light is a mesh that glows: a quad a unit across, up and to the left of the box, drawn
+# white as well
+def Mesh "light" (
+    prepend apiSchemas = ["MaterialBindingAPI", "MeshLightAPI"]
+)
+{
+    rel material:binding = </Looks/constant>
+    float inputs:intensity = 6
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-1.9, 0.6, 3), (-0.9, 0.6, 3), (-0.9, 1.4, 3), (-1.9, 1.4, 3)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+# the wall the shadow falls on
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/wall>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-2, -1.5, 6), (-2, 1.5, 6), (2, 1.5, 6), (2, -1.5, 6)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+# the box, a quad for each face, each wound to face out
+def Xform "box"
+{
+    def Mesh "near" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/box>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(-0.2, -0.6, 4.6), (-0.2, 0.2, 4.6), (0.6, 0.2, 4.6), (0.6, -0.6, 4.6)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+    def Mesh "far" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/box>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(0.6, -0.6, 5.4), (0.6, 0.2, 5.4), (-0.2, 0.2, 5.4), (-0.2, -0.6, 5.4)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+    def Mesh "left" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/box>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(-0.2, -0.6, 5.4), (-0.2, 0.2, 5.4), (-0.2, 0.2, 4.6), (-0.2, -0.6, 4.6)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+    def Mesh "right" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/box>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(0.6, -0.6, 4.6), (0.6, 0.2, 4.6), (0.6, 0.2, 5.4), (0.6, -0.6, 5.4)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+    def Mesh "top" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/box>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(-0.2, 0.2, 4.6), (-0.2, 0.2, 5.4), (0.6, 0.2, 5.4), (0.6, 0.2, 4.6)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+    def Mesh "bottom" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/box>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(-0.2, -0.6, 5.4), (-0.2, -0.6, 4.6), (0.6, -0.6, 4.6), (0.6, -0.6, 5.4)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+}

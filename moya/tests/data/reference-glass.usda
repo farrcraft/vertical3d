@@ -1,0 +1,107 @@
+#usda 1.0
+(
+    doc = "A translucent quad in front of a checked plane"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 64
+        string moya:filter = "box"
+        float2 moya:filterWidth = (1, 1)
+        # checked is not one of RI's surfaces, so its document, checked.mtlx, is read from data
+        string moya:shaderSearchPath = "data:"
+    }
+}
+
+# RI's orthographic camera at the origin, looking down +z over a window of the frame's aspect
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+# RI's ambient light is a dome that casts no shadow, and that the camera does not see
+def DomeLight "ambient" (
+    prepend apiSchemas = ["ShadowAPI"]
+)
+{
+    float inputs:intensity = 0.3
+    bool inputs:shadow:enable = 0
+    int inputs:moya:camera = 0
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# RI's distant light shines down the view, from (0, 0, 0) to (0, 0, 1), and has no angle
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 0.8
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "checked"
+    {
+        token outputs:mtlx:surface.connect = </Looks/checked/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_checked_surfaceshader"
+            color3f inputs:Cs = (0.9, 0.85, 0.7)
+            float inputs:size = 0.4
+            token outputs:out
+        }
+    }
+    # half transparent, so the checks show through it, darkened and tinted blue
+    def Material "tinted"
+    {
+        token outputs:mtlx:surface.connect = </Looks/tinted/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_constant_surfaceshader"
+            color3f inputs:Cs = (0.2, 0.5, 0.9)
+            color3f inputs:Os = (0.5, 0.5, 0.5)
+            token outputs:out
+        }
+    }
+}
+
+# tilted away from the camera from its bottom edge to its top, so its checks run across both x
+# and z and show as squares
+def Mesh "plane" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/checked>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-1.4, -1.1, 4), (-1.4, 1.1, 8), (1.4, 1.1, 8), (1.4, -1.1, 4)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+# Whether a ray keeps a hit on a translucent surface is hashed from the index of the instance it
+# met, and indices follow the order objects are made in. Hydra makes prims in the order of their
+# paths, so the quad's path sorts after the plane's, as RIB makes the two
+def Mesh "veil" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/tinted>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.6, -0.5, 3), (-0.6, 0.5, 3), (0.6, 0.5, 3), (0.6, -0.5, 3)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}

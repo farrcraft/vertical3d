@@ -1,0 +1,79 @@
+#usda 1.0
+(
+    doc = "A plane bumped by noise, lit across its face"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 64
+        string moya:filter = "box"
+        float2 moya:filterWidth = (1, 1)
+        # bumpy is not one of RI's surfaces, so its document, bumpy.mtlx, is read from data
+        string moya:shaderSearchPath = "data:"
+    }
+}
+
+# RI's orthographic camera at the origin, looking down +z over a window of the frame's aspect
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+# RI's ambient light is a dome that casts no shadow, and that the camera does not see
+def DomeLight "ambient" (
+    prepend apiSchemas = ["ShadowAPI"]
+)
+{
+    float inputs:intensity = 0.1
+    bool inputs:shadow:enable = 0
+    int inputs:moya:camera = 0
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# RI's distant light shines from (0, 0, 0) to (0.8, -0.3, 0.6), low across the plane from the
+# left, so a bump's slope shows as light and shade. It has no angle
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1
+    matrix4d xformOp:transform = ( (-0.6, 0, 0.8, 0), (0.229878308, 0.957826285, 0.172408731, 0), (-0.766261028, 0.287347886, -0.574695771, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "bumpy"
+    {
+        token outputs:mtlx:surface.connect = </Looks/bumpy/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_bumpy_surfaceshader"
+            color3f inputs:Cs = (0.85, 0.8, 0.7)
+            token outputs:out
+        }
+    }
+}
+
+# flat, facing the camera
+def Mesh "plane" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/bumpy>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-1.2, -0.9, 5), (-1.2, 0.9, 5), (1.2, 0.9, 5), (1.2, -0.9, 5)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}

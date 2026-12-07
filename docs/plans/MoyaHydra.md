@@ -1249,6 +1249,14 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   `ND_ri_checked_surfaceshader`, whose document lies on `moya:shaderSearchPath`, found no
   definition, since only an RI node read the document, so a MaterialX node that names an RI
   definition reads it too.
+* **The reference scenes are done**, with `spec-cube` and `textured`: `reference-area`, `-bump`,
+  `-displaced`, `-focus`, `-glass`, `-polygon`, `-shaded` and `-shadow`, in
+  `moya_stages_the_reference_scenes_agree_with_their_rib_files_test`. The delegate needed
+  nothing new. `reference-motion` is the motion scene, and waits with it. `reference-glass`
+  rendered 5.4 errors away at one pixel of its translucent quad while its description agreed.
+  Whether a ray keeps a hit on a translucent surface is hashed from the instance's index, and
+  Hydra makes prims in the order of their paths, which put the quad before the plane. Naming the
+  quad `/veil`, which sorts after `/plane`, makes the two renders agree.
 * **A stage's render is held to its RIB file's render on the CPU, not to the committed EXR.**
   moya.exe's EXR holds no errors, so against the committed render the bound took the committed
   errors alone, and `paths-ies` lay 10 errors away at one pixel. moya.exe's render of the RIB
@@ -1273,8 +1281,8 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   surface a `Cs` and an `Os`, which the cases leave out of both where they are 1. RI's
   `defaultsurface` has no MaterialX definition, and a stage names `matte`'s. UsdLux gives a
   distant light an `intensity` of 50000, which a stage sets to RI's.
-* **Left**: the reference, spec-cube and textured scenes, then the volume scenes and
-  the motion scene, then the compositing scenes in every channel.
+* **Left**: the volume scenes, then the motion scene, `reference-motion`, then the compositing
+  scenes in every channel.
 
 ### Step 20 — CI, the Flatpak and the install
 

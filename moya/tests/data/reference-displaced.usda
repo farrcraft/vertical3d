@@ -1,0 +1,127 @@
+#usda 1.0
+(
+    doc = "A plane rippled by its material's displacement, lit from the side"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 64
+    }
+}
+
+# RI's orthographic camera at the origin, looking down +z over a window of the frame's aspect
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+# RI's ambient light is a dome that casts no shadow, and that the camera does not see
+def DomeLight "ambient" (
+    prepend apiSchemas = ["ShadowAPI"]
+)
+{
+    float inputs:intensity = 0.1
+    bool inputs:shadow:enable = 0
+    int inputs:moya:camera = 0
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# RI's distant light shines from (0, 0, 0) to (0.8, 0, 1), from the left, so a ripple's near slope
+# is lit and its far slope is in shade. It has no angle
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1
+    matrix4d xformOp:transform = ( (-0.780868809, 0, 0.624695048, 0), (0, 1, 0, 0), (-0.624695048, 0, -0.780868809, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    # the network of rippled.mtlx: three ripples across the plane's 2.4 units of x, moving it up to
+    # 0.16 toward the camera. The plane's normal points away from the camera, so the lift is negative
+    def Material "rippled"
+    {
+        token outputs:mtlx:surface.connect = </Looks/rippled/plain.outputs:out>
+        token outputs:mtlx:displacement.connect = </Looks/rippled/lifted.outputs:out>
+        def Shader "where"
+        {
+            uniform token info:id = "ND_position_vector3"
+            float3 outputs:out
+        }
+        def Shader "x"
+        {
+            uniform token info:id = "ND_extract_vector3"
+            float3 inputs:in.connect = </Looks/rippled/where.outputs:out>
+            int inputs:index = 0
+            float outputs:out
+        }
+        def Shader "phase"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Looks/rippled/x.outputs:out>
+            float inputs:in2 = 7.853982
+            float outputs:out
+        }
+        def Shader "wave"
+        {
+            uniform token info:id = "ND_sin_float"
+            float inputs:in.connect = </Looks/rippled/phase.outputs:out>
+            float outputs:out
+        }
+        def Shader "ripple"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Looks/rippled/wave.outputs:out>
+            float inputs:in2 = 0.08
+            float outputs:out
+        }
+        def Shader "lift"
+        {
+            uniform token info:id = "ND_add_float"
+            float inputs:in1.connect = </Looks/rippled/ripple.outputs:out>
+            float inputs:in2 = -0.08
+            float outputs:out
+        }
+        def Shader "lifted"
+        {
+            uniform token info:id = "ND_displacement_float"
+            float inputs:displacement.connect = </Looks/rippled/lift.outputs:out>
+            token outputs:out
+        }
+        def Shader "plain"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.8, 0.8, 0.85)
+            float inputs:specular_weight = 0
+            token outputs:out
+        }
+    }
+}
+
+# a subdivision surface of one face whose boundary is interpolated is the flat quad
+def Mesh "plane" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/rippled>
+    uniform token subdivisionScheme = "catmullClark"
+    uniform bool doubleSided = 1
+    float primvars:moya:displacementBound = 0.16 (
+        interpolation = "constant"
+    )
+    point3f[] points = [(-1.2, -0.9, 5), (1.2, -0.9, 5), (1.2, 0.9, 5), (-1.2, 0.9, 5)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
