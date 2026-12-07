@@ -24,13 +24,22 @@ document stores the number at, and how to read it from a `Pose` and write it int
 so a new number is one entry. A field of one number is stored as that number, and a field of
 several, such as a lens's `clipping`, as an array.
 
-**A rotation is keyed as three Euler angles, in degrees,** turned about x first, then y, then z.
+**A rotation is keyed as three Euler angles, in degrees,** one about each axis, turned in the
+item's order. `rotation.x` is the angle about x in every order. In `XYZ` the item turns about x
+first, then y, then z, and in `ZXY` about z first, then x, then y.
 An item holds its rotation as a quaternion, which more than one set of angles gives. A key takes
 the set closest to the curves' values at that frame, adding whole turns where they bring it
 closer. A rotation keyed at 170 and then 20 degrees further is keyed at 190 rather than -170.
-`eulerNear()` does this, and `fromEuler()` turns angles back into a quaternion. Every item turns
-in the same order. A rotation of a quarter turn about y locks x and z together, and z is then
-taken as 0.
+`eulerNear()` does this, and `fromEuler()` turns angles back into a quaternion, each in the order
+it is given.
+
+- **The order comes with the pose.** `Pose::order` is the item's order, and `values()` and
+  `posed()` read and set the angles in it. Set Key, auto key, the properties editor and an
+  evaluation all take poses, so each reads an item's angles in its own order. The importer reads
+  a glTF rotation in the order of the item it makes.
+- **A quarter turn about an order's middle axis locks it.** The first and last axes then turn
+  about the same line, and the angle about the last is taken as 0. In `XYZ` a quarter turn about y
+  locks, and z is taken as 0.
 
 ## Curves
 

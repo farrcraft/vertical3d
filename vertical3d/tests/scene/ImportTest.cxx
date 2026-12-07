@@ -171,7 +171,7 @@ BOOST_AUTO_TEST_CASE(a_camera_is_turned_to_look_where_the_file_says) {
     BOOST_REQUIRE_EQUAL(curves.count("rotation.x") + curves.count("rotation.y") + curves.count("rotation.z"), 3U);
     const glm::vec3 angles(curves.at("rotation.x").sample(0.0F), curves.at("rotation.y").sample(0.0F),
         curves.at("rotation.z").sample(0.0F));
-    checkVector(v3d::editor::scene::fromEuler(angles) * glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 0.0F, -1.0F));
+    checkVector(v3d::editor::scene::fromEuler(angles, v3d::editor::scene::item::Item::Order::XYZ) * glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 0.0F, -1.0F));
 }
 
 /**

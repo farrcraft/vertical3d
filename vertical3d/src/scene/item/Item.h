@@ -37,6 +37,12 @@ class Item {
      **/
     enum class Kind : std::uint8_t { Mesh, Camera, Light, Group, Curve };
 
+    /**
+     * The order an item's rotation turns about its three axes, read from the first letter to
+     * the last. XYZ turns about x first, then y, then z, and is the order a new item takes.
+     **/
+    enum class Order : std::uint8_t { XYZ, XZY, YXZ, YZX, ZXY, ZYX };
+
     Item();
     virtual ~Item();
     Item(const Item&) = delete;
@@ -69,6 +75,14 @@ class Item {
      * not a destination, so it moves the item through this.
      **/
     void translate(const glm::vec3& offset) noexcept;
+
+    /**
+     * The order the rotation's angles turn in. The rotation itself is a quaternion, so the order
+     * changes only how it is read as angles, and the setter does not turn the item. The setter
+     * moves revision().
+     **/
+    Order order() const noexcept;
+    void order(Order order) noexcept;
 
     /**
      * @return translation * rotation * scale, the placement as a matrix in the parent's space
@@ -140,6 +154,7 @@ class Item {
 
     unsigned int id_;
     v3d::type::Transform placement_;
+    Order order_ = Order::XYZ;
     std::string name_;
     Shown shown_;
     bool selected_;

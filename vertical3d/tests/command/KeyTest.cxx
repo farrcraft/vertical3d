@@ -13,11 +13,15 @@
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cmath>
+
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <glm/ext/quaternion_float.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
 namespace {
@@ -38,6 +42,20 @@ void goTo(v3d::editor::scene::Scene* scene, int frame) {
  **/
 glm::vec3 shown(const v3d::editor::scene::Scene& scene, const v3d::editor::scene::item::Item& item) {
     return scene.evaluate().pose(item).placement.position;
+}
+
+/**
+ * How an item is turned at the scene's current frame.
+ **/
+glm::quat turned(const v3d::editor::scene::Scene& scene, const v3d::editor::scene::item::Item& item) {
+    return scene.evaluate().pose(item).placement.rotation;
+}
+
+/**
+ * Whether two rotations turn things the same way. A quaternion and its negation do.
+ **/
+bool sameTurn(const glm::quat& first, const glm::quat& second) {
+    return std::abs(glm::dot(glm::normalize(first), glm::normalize(second))) > 0.9999F;
 }
 
 /**
@@ -144,18 +162,59 @@ BOOST_AUTO_TEST_CASE(key_rotation_keeps_turning_test) {
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = emptyMesh();
     scene->add(mesh);
-    mesh->rotation(v3d::editor::scene::fromEuler(glm::vec3(0.0F, 0.0F, 170.0F)));
+    mesh->rotation(v3d::editor::scene::fromEuler(glm::vec3(0.0F, 0.0F, 170.0F), v3d::editor::scene::item::Item::Order::XYZ));
     goTo(scene.get(), 1);
     key(scene, { mesh });
 
     // twenty degrees further on is 190, not the -170 the same rotation is closest to zero
     goTo(scene.get(), 10);
-    mesh->rotation(v3d::editor::scene::fromEuler(glm::vec3(0.0F, 0.0F, 190.0F)));
+    mesh->rotation(v3d::editor::scene::fromEuler(glm::vec3(0.0F, 0.0F, 190.0F), v3d::editor::scene::item::Item::Order::XYZ));
     key(scene, { mesh });
     const v3d::editor::scene::Curves curves = scene->curves(mesh->id());
     BOOST_REQUIRE_EQUAL(curves.at("rotation.z").keys().size(), 2U);
     BOOST_CHECK_SMALL(curves.at("rotation.z").keys()[1].value - 190.0F, 0.01F);
     BOOST_CHECK_SMALL(curves.at("rotation.x").keys()[1].value, 0.01F);
+}
+
+/**
+ * An item keyed in each order holds its rotation on each key, and turns between them through the
+ * angles of its own order.
+ **/
+BOOST_AUTO_TEST_CASE(key_rotation_in_each_order_test) {
+    using Order = v3d::editor::scene::item::Item::Order;
+    const glm::vec3 from(20.0F, -50.0F, 70.0F);
+    const glm::vec3 to(-40.0F, 30.0F, 110.0F);
+    for (const Order order : { Order::XYZ, Order::XZY, Order::YXZ, Order::YZX, Order::ZXY, Order::ZYX }) {
+        BOOST_TEST_CONTEXT("order " << static_cast<int>(order)) {
+            const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+            const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = emptyMesh();
+            mesh->order(order);
+            scene->add(mesh);
+            const glm::quat first = v3d::editor::scene::fromEuler(from, order);
+            const glm::quat last = v3d::editor::scene::fromEuler(to, order);
+            mesh->rotation(first);
+            goTo(scene.get(), 1);
+            key(scene, { mesh });
+            goTo(scene.get(), 21);
+            mesh->rotation(last);
+            key(scene, { mesh });
+
+            // each key holds the angles the rotation was given in
+            const v3d::editor::scene::Curves curves = scene->curves(mesh->id());
+            BOOST_REQUIRE_EQUAL(curves.at("rotation.y").keys().size(), 2U);
+            BOOST_CHECK_SMALL(curves.at("rotation.x").keys()[0].value - from.x, 0.01F);
+            BOOST_CHECK_SMALL(curves.at("rotation.y").keys()[1].value - to.y, 0.01F);
+
+            // the evaluation turns the item back to each keyed rotation, and halfway between
+            // them to the angles halfway between
+            goTo(scene.get(), 1);
+            BOOST_CHECK(sameTurn(turned(*scene, *mesh), first));
+            goTo(scene.get(), 21);
+            BOOST_CHECK(sameTurn(turned(*scene, *mesh), last));
+            goTo(scene.get(), 11);
+            BOOST_CHECK(sameTurn(turned(*scene, *mesh), v3d::editor::scene::fromEuler((from + to) / 2.0F, order)));
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(key_lens_test) {

@@ -117,6 +117,19 @@ void Item::translate(const glm::vec3& offset) noexcept {
 
 /**
  **/
+Item::Order Item::order() const noexcept {
+    return order_;
+}
+
+/**
+ **/
+void Item::order(Order order) noexcept {
+    order_ = order;
+    changed();
+}
+
+/**
+ **/
 glm::mat4 Item::matrix() const {
     return placement_.matrix();
 }

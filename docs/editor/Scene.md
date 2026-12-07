@@ -190,6 +190,11 @@ five kinds:
   them as translation × rotation × scale, which is the item's local matrix. Where the item is in
   the world comes from the scene's evaluation. `translation(v)` sets the position, and
   `translate(v)` adds an offset to it. A camera and a light ignore their scale.
+- **Rotation order.** `order()` is one of the six orders of x, y and z, `Item::Order::XYZ` to
+  `ZYX`, read from the axis turned first to the one turned last. The rotation itself is a
+  quaternion, so the order changes only how it reads as three angles, which
+  [Animation.md](Animation.md#what-is-keyed) describes. Setting it does not turn the item, and
+  moves the revision. A new item, an imported one and one read from a document turn in `XYZ`.
 - **Where it is shown.** `Item::shown()` is two flags of the item's own: `views`, whether the
   views show it, and `renders`, whether a render does. Both are on for a new item, and the
   document saves both. An item is shown only where it and every item above it are, which

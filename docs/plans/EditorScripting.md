@@ -120,7 +120,7 @@ the options before the record is drafted.
 | [3](#step-3--the-record-the-space-of-a-placement) | The record: the space of a placement | `docs/adr` | **0219** | accepted |
 | [4](#step-4--the-record-a-headless-run) | The record: a headless run | `docs/adr` | **0220** | accepted |
 | [5](#step-5--the-record-a-parallel-batch) | The record: a parallel batch | `docs/adr` | **0221** | accepted |
-| [6](#step-6--rotation-order-in-the-model) | Rotation order in the model | `src/scene`, `src/command` | 0217 | open |
+| [6](#step-6--rotation-order-in-the-model) | Rotation order in the model | `src/scene`, `src/app` | 0217 | done |
 | [7](#step-7--shared-geometry-in-the-model) | Shared geometry in the model | `src/scene`, `src/command` | 0218 | open |
 | [8](#step-8--the-scene-document) | The scene document: orders and shared geometry | `src/store` | 0217, 0218 | open |
 | [9](#step-9--changing-an-items-order) | Changing an item's order | `src/command`, `src/app`, `src/control` | 0217 | open |
@@ -312,6 +312,35 @@ user setting a headless run can give, and a GPU takes one process.
 **Tests:** for each order, angles turned into a quaternion and back give the same angles away
 from the lock. A quaternion read at the lock of each order gives a pose that turns into the same
 quaternion. An item in each order keyed and evaluated holds its rotation.
+
+**Done, on 2026-12-06.**
+
+* **`Item::Order` is the six orders**, `XYZ` to `ZYX`, named from the axis turned first. An item
+  holds one, `XYZ` unless set, so a new item, an imported one and one read from a document turn
+  as before. Setting it moves the revision and does not turn the item. Nothing sets it yet but the
+  tests: step 8 saves it and step 9 changes it.
+* **The order travels in the pose.** `Pose::order` is the item's, and `values()` and `posed()`
+  read and set the angles in it. Set Key, auto key, the properties editor, the pending check and
+  an evaluation all go through poses, so `src/command` needed no change. The importer passes the
+  order of the item it keys. Camera and light creation read their rotation argument in `XYZ`, the
+  order the item they make takes, until step 11 places by value.
+* **`fromEuler()` and `eulerNear()` take the order and are required to.** The general reading
+  takes the sine of the middle angle from the last axis's row of the first axis's column. It
+  flips the signs for an order that is not a cyclic turn of x, y and z. At a lock the last
+  angle is taken as 0. In `XYZ` every product, sum and sign is the one the code made before, so
+  every rotation reads and composes to the same bits, and no translator description or picture
+  can move.
+* **Six cases in the editor's suite.** Each order turns about its letters' axes in their order.
+  Each round-trips five sets of angles away from the lock, and reads its lock with the last angle
+  0. A pose reads and sets its angles in its item's order. A new item is `XYZ`. An item keyed in
+  each order holds both keys and turns between them through its own angles.
+* **failsfirst.ts** reports all six as failing to build on the base, since the signatures are
+  new. Mutations in the debug tree showed what each holds. Reading every order as `XYZ` fails the
+  axes and lock cases. A pose that drops the order fails the pose and keyed cases. A setter that
+  keeps the revision fails the item case. A sign that never flips for the odd orders fails the
+  round trip, the lock, the pose and the keyed cases.
+* **Verified:** the editor and its suite build at `/W4 /WX`, the verify preset is clean over every
+  file the step touched, cpplint is clean, and the editor's suite passes.
 
 ### Step 7 — Shared geometry in the model
 

@@ -11,6 +11,7 @@
 #include <vertical3d/src/scene/item/Light.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <set>
@@ -63,6 +64,11 @@ const char* const AXES[3] = { "x", "y", "z" };
  **/
 constexpr float TURN = 360.0F;
 
+/**
+ * The axes an order turns about, first to last, each 0 for x, 1 for y and 2 for z.
+ **/
+using Turns = std::array<glm::length_t, 3>;
+
 std::vector<std::string> placement() {
     std::vector<std::string> paths;
     for (const char* group : { "translation.", "rotation.", "scale." }) {
@@ -85,6 +91,31 @@ std::vector<std::string> with(std::vector<std::string> paths, std::span<const Po
  **/
 float closest(float angle, float near) {
     return angle + (std::round((near - angle) / TURN) * TURN);
+}
+
+Turns turns(item::Item::Order order) {
+    switch (order) {
+        case item::Item::Order::XYZ:
+            break;
+        case item::Item::Order::XZY:
+            return { 0, 2, 1 };
+        case item::Item::Order::YXZ:
+            return { 1, 0, 2 };
+        case item::Item::Order::YZX:
+            return { 1, 2, 0 };
+        case item::Item::Order::ZXY:
+            return { 2, 0, 1 };
+        case item::Item::Order::ZYX:
+            return { 2, 1, 0 };
+    }
+    return { 0, 1, 2 };
+}
+
+/**
+ * Whether the axes come in the order x, y, z, or a cyclic turn of it: yzx or zxy.
+ **/
+bool cyclic(const Turns& axes) {
+    return (axes[0] + 1) % 3 == axes[1];
 }
 
 /**
@@ -150,7 +181,7 @@ bool declares(item::Item::Kind kind, const std::string& path) {
 /**
  **/
 Pose pose(const item::Item& item) {
-    Pose found{ .placement = item.placement() };
+    Pose found{ .placement = item.placement(), .order = item.order() };
     if (item.kind() == item::Item::Kind::Camera) {
         found.lens = static_cast<const item::Camera&>(item).lens();
     } else if (item.kind() == item::Item::Kind::Light) {
@@ -163,7 +194,7 @@ Pose pose(const item::Item& item) {
  **/
 std::map<std::string, float> values(item::Item::Kind kind, const Pose& pose, const glm::vec3& near) {
     std::map<std::string, float> found;
-    const glm::vec3 rotation = eulerNear(pose.placement.rotation, near);
+    const glm::vec3 rotation = eulerNear(pose.placement.rotation, near, pose.order);
     for (int axis = 0; axis < 3; axis++) {
         found[std::string("translation.") + AXES[axis]] = pose.placement.position[axis];
         found[std::string("rotation.") + AXES[axis]] = rotation[axis];
@@ -209,11 +240,11 @@ Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>&
         placement.scale[axis] = either(values, std::string("scale.") + AXES[axis], placement.scale[axis]);
     }
     if (any(values, "rotation.")) {
-        glm::vec3 rotation = eulerNear(placement.rotation, glm::vec3(0.0F));
+        glm::vec3 rotation = eulerNear(placement.rotation, glm::vec3(0.0F), pose.order);
         for (int axis = 0; axis < 3; axis++) {
             rotation[axis] = either(values, std::string("rotation.") + AXES[axis], rotation[axis]);
         }
-        placement.rotation = fromEuler(rotation);
+        placement.rotation = fromEuler(rotation, pose.order);
     }
     for (const Pose::Property& property : added(kind)) {
         const auto found = values.find(property.path);
@@ -226,39 +257,52 @@ Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>&
 
 /**
  **/
-glm::quat fromEuler(const glm::vec3& degrees) {
+glm::quat fromEuler(const glm::vec3& degrees, item::Item::Order order) {
     const glm::vec3 radians = glm::radians(degrees);
-    return glm::normalize(glm::angleAxis(radians.z, glm::vec3(0.0F, 0.0F, 1.0F)) *
-        glm::angleAxis(radians.y, glm::vec3(0.0F, 1.0F, 0.0F)) *
-        glm::angleAxis(radians.x, glm::vec3(1.0F, 0.0F, 0.0F)));
+    const auto about = [&radians](glm::length_t axis) {
+        glm::vec3 line(0.0F);
+        line[axis] = 1.0F;
+        return glm::angleAxis(radians[axis], line);
+    };
+    const Turns axes = turns(order);
+    return glm::normalize(about(axes[2]) * about(axes[1]) * about(axes[0]));
 }
 
 /**
  **/
-glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near) {
-    // the matrix is z times y times x, read by column. The y angle comes from the sine in the
-    // third row of the first column, and the other two from the rest of that row and column
+glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near, item::Item::Order order) {
+    // the matrix is the last turn times the middle times the first, indexed by column and then
+    // row. The middle angle comes from the sine in the last axis's row of the first axis's
+    // column, and the other two from the rest of that row and column. An order that is not a
+    // cyclic turn of x, y and z flips the signs of the sines it reads
+    const Turns axes = turns(order);
+    const glm::length_t first = axes[0];
+    const glm::length_t middle = axes[1];
+    const glm::length_t last = axes[2];
+    const float sign = cyclic(axes) ? 1.0F : -1.0F;
     const glm::mat3 matrix = glm::mat3_cast(glm::normalize(rotation));
-    const float sine = glm::clamp(-matrix[0][2], -1.0F, 1.0F);
-    const float y = std::asin(sine);
-    float x = 0.0F;
-    float z = 0.0F;
-    // close to a quarter turn about y, x and z turn about the same axis, so z is taken as 0
+    const float sine = glm::clamp(-sign * matrix[first][last], -1.0F, 1.0F);
+    glm::vec3 radians(0.0F);
+    radians[middle] = std::asin(sine);
+    // close to a quarter turn about the middle axis, the first and last turn about the same
+    // line, so the last is taken as 0
     constexpr float locked = 0.99999F;
     if (std::fabs(sine) < locked) {
-        x = std::atan2(matrix[1][2], matrix[2][2]);
-        z = std::atan2(matrix[0][1], matrix[0][0]);
+        radians[first] = std::atan2(sign * matrix[middle][last], matrix[last][last]);
+        radians[last] = std::atan2(sign * matrix[first][middle], matrix[first][first]);
     } else {
-        x = std::atan2(-matrix[2][1], matrix[1][1]);
+        radians[first] = std::atan2(-sign * matrix[last][middle], matrix[middle][middle]);
     }
-    const glm::vec3 first = glm::degrees(glm::vec3(x, y, z));
-    // the same rotation is given by half a turn more about x and z, with y mirrored
-    const glm::vec3 second(first.x + (TURN / 2.0F), (TURN / 2.0F) - first.y, first.z + (TURN / 2.0F));
+    const glm::vec3 read = glm::degrees(radians);
+    // the same rotation is given by half a turn more about the first and last axes, with the
+    // middle one mirrored
+    glm::vec3 mirrored = read + glm::vec3(TURN / 2.0F);
+    mirrored[middle] = (TURN / 2.0F) - read[middle];
     const auto nearest = [&near](const glm::vec3& angles) {
         return glm::vec3(closest(angles.x, near.x), closest(angles.y, near.y), closest(angles.z, near.z));
     };
-    const glm::vec3 one = nearest(first);
-    const glm::vec3 two = nearest(second);
+    const glm::vec3 one = nearest(read);
+    const glm::vec3 two = nearest(mirrored);
     const auto distance = [&near](const glm::vec3& angles) {
         const glm::vec3 apart = glm::abs(angles - near);
         return apart.x + apart.y + apart.z;

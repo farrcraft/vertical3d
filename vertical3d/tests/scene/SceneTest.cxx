@@ -591,12 +591,12 @@ BOOST_AUTO_TEST_CASE(scene_pending_rotation_test) {
 
     // a turn about x changes the angles the rotation reads as, so the whole rotation is
     // pending, the keyed angle about z with it
-    const glm::quat turned = v3d::editor::scene::fromEuler(glm::vec3(30.0F, 0.0F, 0.0F));
+    const glm::quat turned = v3d::editor::scene::fromEuler(glm::vec3(30.0F, 0.0F, 0.0F), v3d::editor::scene::item::Item::Order::XYZ);
     mesh->rotation(turned);
     BOOST_CHECK(scene.evaluate().pose(*mesh).placement.rotation == turned);
     scene.frame(11);
     const glm::quat keyed = scene.evaluate().pose(*mesh).placement.rotation;
-    BOOST_CHECK_SMALL(std::abs(glm::dot(keyed, v3d::editor::scene::fromEuler(glm::vec3(30.0F, 0.0F, 90.0F)))) - 1.0F, 0.0001F);
+    BOOST_CHECK_SMALL(std::abs(glm::dot(keyed, v3d::editor::scene::fromEuler(glm::vec3(30.0F, 0.0F, 90.0F), v3d::editor::scene::item::Item::Order::XYZ))) - 1.0F, 0.0001F);
 }
 
 BOOST_AUTO_TEST_CASE(scene_timeline_test) {

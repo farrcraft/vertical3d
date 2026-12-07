@@ -9,6 +9,7 @@
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Transform.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -90,7 +91,7 @@ BOOST_AUTO_TEST_CASE(keyed_on_test) {
 BOOST_AUTO_TEST_CASE(keyed_rotation_test) {
     Keying keying(true);
     v3d::type::Transform turned;
-    turned.rotation = v3d::editor::scene::fromEuler(glm::vec3(0.0F, 0.0F, 30.0F));
+    turned.rotation = v3d::editor::scene::fromEuler(glm::vec3(0.0F, 0.0F, 30.0F), v3d::editor::scene::item::Item::Order::XYZ);
     keying.place(turned);
 
     // a turn about one axis keys the whole rotation, and nothing else

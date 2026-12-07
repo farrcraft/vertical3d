@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-11-10
 **Tags**: editor, animation
-**Documented in**: [docs/editor/Animation.md](../../editor/Animation.md)
+**Documented in**: [docs/editor/Animation.md](../../editor/Animation.md), [docs/editor/Scene.md](../../editor/Scene.md)
 
 ## Context
 
