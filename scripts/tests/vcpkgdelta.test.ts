@@ -70,6 +70,15 @@ test('vcpkgdelta merges the delta into the cache and lists what the base brought
     assert.deepEqual([...archives(cache).keys()].toSorted(), ['aa11', 'cc33', 'ee55']);
 });
 
+test('vcpkgdelta makes the binary cache directory when neither restore brought one', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vcpkgdelta-'));
+    const cache = path.join(root, 'cache');
+    const list = path.join(root, 'base.txt');
+    assert.equal(run(root, ['merge', '--cache', cache, '--delta', path.join(root, 'delta'), '--list', list]).status, 0);
+    assert.ok(fs.statSync(cache).isDirectory());
+    assert.equal(fs.readFileSync(list, 'utf8'), '');
+});
+
 test('vcpkgdelta stages only what the base lacks, and says when the delta changed', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vcpkgdelta-'));
     const cache = cacheOf(root, 'cache', ['aa11', 'bb22', 'cc33', 'ee55', 'ff66']);

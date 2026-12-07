@@ -123,8 +123,9 @@ read only by runs on its own branch and on `main`.
   [scripts/vcpkgdelta.ts](../../scripts/vcpkgdelta.ts) merges the two and stages what is saved.
   The cache then holds one copy of each base rather than three. With no base to restore, a job
   builds every package and saves them all, and the next run that has a base saves the smaller
-  entry. Each workflow saves under its own prefix, `vcpkg-hip-` or `vcpkg-cuda-`, which no
-  other workflow prunes.
+  entry. When neither entry restores, as on a branch's first run, the merge makes the empty
+  binary cache directory, which vcpkg requires to exist. Each workflow saves under its own
+  prefix, `vcpkg-hip-` or `vcpkg-cuda-`, which no other workflow prunes.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
 - **The CUDA toolkit is not cached.** The five archives the build needs download in seconds from

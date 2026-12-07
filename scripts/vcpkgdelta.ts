@@ -14,7 +14,9 @@
  *        node scripts/vcpkgdelta.ts stage --cache <dir> --delta <dir> --list <file> --status <file>
  *
  *   merge   run after both restores. Writes the ABI of each archive the base brought to --list,
- *           one to a line, then copies the delta's archives into the binary cache.
+ *           one to a line, then copies the delta's archives into the binary cache. It makes the
+ *           binary cache directory when neither restore brought one, since vcpkg refuses a
+ *           VCPKG_DEFAULT_BINARY_CACHE that is not a directory.
  *   stage   run after the install. Puts into the delta directory each archive the install used
  *           that the base did not bring, and no other. The install's use is read from vcpkg's
  *           status file, --status. When the set differs from what the delta held, it writes
@@ -91,6 +93,7 @@ function merge(cache: string, deltaDirectory: string, list: string | undefined):
                 .join(''),
         );
     }
+    fs.mkdirSync(cache, { recursive: true });
     const own = archives(deltaDirectory);
     for (const [abi, from] of own) {
         place(cache, abi, from);
