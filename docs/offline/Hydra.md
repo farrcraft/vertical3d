@@ -823,3 +823,9 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   `doubleSided` to a mesh alone.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.
+- **`moya_bench` times the delegate**, as a Hydra host of it over the benchmark's scenes written
+  as USD stages, as [Traversal.md](Traversal.md#speed) describes. It gives the delegate's sync of
+  each stage, and the time from an edit made through USD to the delegate's first picture, beside a
+  render session's. `moya/bench/Baseline.md` holds the figures. Its short pass, in `v3dtest_moya`,
+  checks that each edit to the painted room's stage rebuilds what the same edit rebuilds in a
+  session.

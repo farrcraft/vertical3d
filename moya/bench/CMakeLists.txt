@@ -1,6 +1,7 @@
-# moya_bench times the new core's hierarchies over fixed scenes. Its numbers mean something only
-# in a Release build. moya's suite runs one short pass in every build, which keeps it working.
-add_executable(moya_bench "Bench.cxx" "Measured.h" "Rays.h" "Rays.cxx" "Scenes.h" "Scenes.cxx")
+# moya_bench times the new core's hierarchies over fixed scenes, and hdMoya over the same scenes
+# written as USD stages. Its numbers mean something only in a Release build. moya's suite runs one
+# short pass in every build, which keeps it working.
+add_executable(moya_bench "Bench.cxx" "Host.h" "Host.cxx" "Measured.h" "Rays.h" "Rays.cxx" "Scenes.h" "Scenes.cxx" "Stages.h" "Stages.cxx")
 
 # It reads the CPU device's node and instance records, and the kernel's rays and hits, to count
 # the hierarchies' bytes and the rays that met something. It logs what its renders report, and
@@ -8,12 +9,23 @@ add_executable(moya_bench "Bench.cxx" "Measured.h" "Rays.h" "Rays.cxx" "Scenes.h
 # room's grid there through OpenVDB, which libmoya links PRIVATE.
 target_link_libraries(moya_bench PRIVATE v3dlib_log v3dlib_type v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_kernel Boost::filesystem Boost::program_options OpenVDB::openvdb)
 
+# It is a Hydra host of hdMoya. It writes each scene as a stage in memory through usd, sdf, usdGeom,
+# usdLux, usdShade and usdRender, with values of gf, vt and tf, and makes its scene index through
+# usdImaging, under hdsi's scene globals. It registers the module through plug, found beside itself
+# through arch, and drives hd's render index, render pass and buffer, framed through cameraUtil.
+target_link_libraries(moya_bench PRIVATE arch cameraUtil gf hd hdsi plug sdf tf usd usdGeom usdImaging usdLux usdRender usdShade vt)
+target_compile_definitions(moya_bench PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
+
 # It traces through the CPU device, which loads its libraries from beside the executable.
 v3d_moya_cpu_libraries(moya_bench)
 
 # The textured room reads its material against MaterialX's standard libraries, from beside the
 # executable, as moya does.
 v3d_moya_materialx_libraries(moya_bench)
+
+# It loads hdMoya from hdMoya/ beside itself, and OpenUSD's plugins from beside itself too.
+v3d_moya_hydra_plugin(moya_bench)
+v3d_copy_usd_plugins(moya_bench)
 
 # Built with a GPU back end, it times the GPU too, over the same scenes, through the back end's
 # library beside it. A build with both times the first GPU of each.

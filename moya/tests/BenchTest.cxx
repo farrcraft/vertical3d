@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -178,6 +179,53 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_each_edit_test) {
     BOOST_TEST(rebuilt("material change").find("geometries") == std::string::npos);
     BOOST_TEST(rebuilt("light change").find("lights") != std::string::npos);
     BOOST_TEST(rebuilt("light change").find("materials") == std::string::npos);
+}
+
+// a short pass times hdMoya's sync of each scene written as a stage, and its interactive render of
+// the painted room's stage. Each edit made through USD rebuilds what the same edit rebuilds in a
+// render session, a camera move nothing, and gives a picture in a time, beside the session's
+BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_the_delegate_over_stages_test) {
+    const Run & run = shortPass();
+    BOOST_TEST_REQUIRE(run.succeeded, run.printed);
+    // a row of the sync table has the cell before the leading bar, the stage, its primitives and
+    // the sync's milliseconds, and one after the last bar where a line ends in a carriage return.
+    // A row of the interactive table has eight cells or more
+    const auto ofSize = [&run](const std::string & stage, bool synced) {
+        std::vector<std::vector<std::string>> out;
+        for (std::vector<std::string> & cells : tracing::benched::rowsOf(run.printed, stage + " stage", "")) {
+            if ((cells.size() < 8U) == synced) {
+                out.push_back(std::move(cells));
+            }
+        }
+        return out;
+    };
+    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "motion", "painted room" }) {
+        const std::vector<std::vector<std::string>> rows = ofSize(scene, true);
+        BOOST_TEST_REQUIRE(rows.size() == 1U, scene);
+        BOOST_TEST(std::stod(rows.front()[2]) > 0.0, scene);
+        BOOST_TEST(std::stod(rows.front()[3]) > 0.0, scene);
+    }
+
+    // the cells after the leading bar: stage, isa, edit, the milliseconds to the end of the sync,
+    // what was rebuilt, and the milliseconds to the delegate's first picture and the session's
+    const std::vector<std::vector<std::string>> rows = ofSize("painted room", false);
+    BOOST_TEST_REQUIRE(rows.size() == 5U, run.printed);
+    std::map<std::string, std::string> sessionRebuilt;
+    for (const std::vector<std::string> & cells : rowsOf(run.printed, "painted room")) {
+        BOOST_TEST_REQUIRE(cells.size() >= 13U);
+        sessionRebuilt[cells[3]] = cells[11];
+    }
+    for (const std::vector<std::string> & cells : rows) {
+        BOOST_TEST_REQUIRE(cells.size() >= 8U);
+        BOOST_TEST(std::stod(cells[4]) > 0.0, cells[3]);
+        BOOST_TEST(std::stod(cells[6]) >= std::stod(cells[4]), cells[3]);
+        BOOST_TEST(std::stod(cells[7]) > 0.0, cells[3]);
+        BOOST_TEST_REQUIRE(sessionRebuilt.contains(cells[3]), cells[3]);
+        BOOST_TEST(cells[5] == sessionRebuilt[cells[3]], cells[3]);
+        if (cells[3] == "camera move") {
+            BOOST_TEST(cells[5] == "nothing");
+        }
+    }
 }
 
 // an instruction set the processor does not run, or one that has no such name, is refused

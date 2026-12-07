@@ -167,3 +167,45 @@ GPU in either room.
 |---|---|---:|---:|---:|
 | painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 2.214 | 2.200 | 99.4, 99.9, 98.6 |
 | mixed room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 0.640 | 0.640 | 100.0, 97.8, 101.0 |
+
+## The delegate over stages
+
+hdMoya, the Hydra render delegate, over the scenes written as USD stages, run in the
+`x64-Release` build on the same machine with step 22 of the Hydra plan, on top of `9b28f6b0`. The
+benchmark is a Hydra host of the delegate, loaded through Plug. A stage makes the benchmark's scene
+object for object, but that Hydra makes an instanced prototype a group of its own, so the instances
+and motion scenes' placed patches lie one group deeper. The lit room ran at 1.205 Msamples/s at
+sse42 and 1.272 at avx2 in the same run.
+
+A sync runs from making the render index over the stage to the end of the index's sync, which
+leaves the delegate's scene committed, and is the fastest of three.
+
+| stage | primitives | sync ms |
+|---|---:|---:|
+| small triangles stage | 1048352 | 83.5 |
+| large triangles stage | 32 | 0.6 |
+| curves stage | 98304 | 14.5 |
+| instances stage | 20000 | 9.4 |
+| motion stage | 133120 | 13.8 |
+| painted room stage | 1048364 | 97.4 |
+
+The painted room's stage renders interactively on the CPU, with the session's four edits made
+through USD, each sampled to its end before the next. Sync is the time from the edit to the end of
+the host's sync and execute. The first picture is the first the delegate writes to an 8-bit buffer
+of the beauty, which the host reads every millisecond, so it is that coarse. The session's first
+picture is a render session's over the same room in the same run, at the same instruction set, as
+the editor renders one.
+
+| stage interactive | isa | edit | sync ms | rebuilt | first picture ms | session's first picture ms |
+|---|---|---|---:|---|---:|---:|
+| painted room stage | avx2 | from nothing | 96.1 | 5 geometries, 1 groups, 1 materials, 4 lights, light tree, volumes, surfaces, filter, film | 2431.9 | 2207.0 |
+| painted room stage | avx2 | camera move | 0.6 | nothing | 248.1 | 224.7 |
+| painted room stage | avx2 | instance move | 0.7 | 1 groups, light tree, surfaces | 272.4 | 227.5 |
+| painted room stage | avx2 | material change | 0.8 | 1 materials, surfaces | 269.2 | 263.2 |
+| painted room stage | avx2 | light change | 0.9 | 1 geometries, 1 groups, 1 lights, light tree, surfaces | 276.7 | 273.5 |
+
+Each edit rebuilds what the same edit rebuilds in the session. The delegate's sync of an edit takes
+under a millisecond, and its sync of the whole room a tenth of a second. Its first picture comes
+within a fifth of the session's after each edit, and about a tenth after nothing. Most of either
+is the session's build, which the delegate's render runs too, and most of that is the geometry's lap
+that the table of edits above gives.

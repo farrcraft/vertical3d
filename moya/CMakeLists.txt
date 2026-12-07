@@ -1,8 +1,10 @@
 add_subdirectory("libmoya")
 add_subdirectory("tools/albedo")
 add_subdirectory("tools/rgbtable")
-add_subdirectory("bench")
+# bench/ copies hdMoya beside its executable through a function hydra/ defines, so hydra/ comes
+# first.
 add_subdirectory("hydra")
+add_subdirectory("bench")
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")
 endif()

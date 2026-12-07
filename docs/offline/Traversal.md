@@ -709,6 +709,21 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
     OpenPBR surface walks a subsurface below it.
   - The hair lock is 16384 round cubic b-spline strands hanging from a band, under a distant key
     light from above and a dim dome, seen from the side.
+- **Two tables time hdMoya, the Hydra render delegate**, over the scenes written as USD stages in
+  memory. The benchmark is a Hydra host of the delegate, which it loads through Plug from
+  `hdMoya/` beside itself, as moya.exe does. A stage makes the scene the benchmark makes, object
+  for object, but for instancing. Hydra makes each prototype a group of its own, so a geometry
+  placed more than once, or in a group, lies one group deeper.
+  - The first gives the delegate's sync of each fixed scene's stage and the painted room's. A
+    sync runs from making the render index over the stage to the end of the index's sync, which
+    leaves the delegate's scene committed. It is the fastest of three.
+  - The second renders the painted room's stage interactively on the CPU, at the lit room's
+    pixels and samples, and makes the session's four edits through USD. For each build it gives
+    the time from the edit to the end of the host's sync and execute, what the build rebuilt, and
+    the time from the edit to the first picture. That picture is the first the delegate writes to
+    an 8-bit buffer bound to the beauty, which the host reads every millisecond. Beside each is the
+    first picture of a render session over the room in the same run, on the CPU at the same
+    instruction set, as the editor's render runs one.
 - **Built with a GPU back end, it times the GPU too**, in tables of its own after the CPU's,
   each row naming the GPU. A build with both back ends times the first GPU of each, CUDA's and
   then HIP's, and a back end whose GPU does not open says why. `--gpu` prints the GPUs' tables

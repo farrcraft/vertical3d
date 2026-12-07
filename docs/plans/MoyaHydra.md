@@ -191,7 +191,7 @@ listed as a number with no record, as the ADR index requires.
 | [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | done |
 | [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | done |
 | [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | done |
-| [22](#step-22--speed) | Speed | `moya/bench` | — | open |
+| [22](#step-22--speed) | Speed | `moya/bench` | — | done |
 | [23](#step-23--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -1481,6 +1481,32 @@ tolerance of step 19.
 * **`moya_bench` times a USD stage**: the delegate's sync of the bench scenes, and the time from
   an edit to a picture through the delegate beside the editor's.
 * **The baseline** in `moya/bench/Baseline.md` holds the figures.
+
+**Done, on 2026-12-07.**
+
+* **`moya_bench` writes each scene as a USD stage in memory**, through `Stages.cxx`, from the
+  scene the benchmark makes. A geometry placed once in the world is a prim where its instance
+  lies. One placed more often, or in a group, is an abstract prototype that instanceable prims
+  reference, and a group is one too. `moya --scene` on the painted room's stage, exported,
+  describes the bench's scene object for object, but for the camera's field of view, focal length
+  and screen, which say the same window. Hydra makes each instanced prototype a group of its own,
+  so the instances and motion scenes' placed patches lie one group deeper.
+* **The benchmark is a Hydra host of the delegate**, `Host.cxx`, loaded through Plug from
+  `hdMoya/` beside it, as moya.exe is. One table gives the delegate's sync of each fixed scene's
+  stage and the painted room's, from making the render index to the end of its sync. The other
+  renders the painted room's stage interactively and makes the session's four edits through USD.
+  It gives each edit's sync, what it rebuilt, and the time to the first picture the delegate
+  writes to an 8-bit buffer of the beauty. Beside it is a render session's first picture over
+  the room in the same run, as the editor renders one.
+* **The figures**, in Release on the Ryzen 7 5800X: the delegate syncs the million-triangle room
+  in 97 ms, and an edit in under a millisecond. Each edit rebuilds what the session rebuilds, and
+  its first picture comes 248 to 277 ms after it, against the session's 225 to 274. From nothing
+  the first picture comes in 2.43 s against 2.21. Most of the time is the session's build,
+  which the delegate runs too, and the delegate adds 3 to 45 ms after an edit and 225 ms from
+  nothing.
+* **The short pass checks the tables**, in
+  `moya_bench_a_short_pass_times_the_delegate_over_stages_test`: every stage syncs, and each edit
+  through USD rebuilds what the same edit does in a session.
 
 ### Step 23 — The documents
 
