@@ -15,7 +15,23 @@ graph editor and the console as tabs. Click its tab at the top of the window to 
 | Camera | Field of View, Extent, Near and Far |
 | Light | Intensity, Red, Green, Blue, Cone and Soft Edge |
 
-A rotation is keyed as three angles in degrees, turned about X, then Y, then Z.
+A rotation is keyed as three angles in degrees, turned about X, then Y, then Z, unless you
+choose another order for the item.
+
+## Change the order an item turns in
+
+An item turns about its three axes in an order, `XYZ` unless you choose another. Two angles can
+come to turn about the same line, which is called a lock: in `XYZ`, a quarter turn about Y makes
+X and Z turn the same way. Choose an order whose middle axis the item turns least about.
+
+- **In the properties editor**, select the item and choose an order from the **Order** list
+  under Rotation. The item keeps its angles and keys, so it turns to a new pose.
+- **From a script**, `edit.rotation_order({ items: ["Cube"], order: "ZXY" })` does the same.
+  Add `keep_pose: true` to keep the item where it is instead. Every frame with a rotation key
+  is then keyed again with angles in the new order, so each keyed pose stays, though the turn
+  between two keys can change.
+
+Either is one step, which one undo takes back.
 
 ## Set the frame
 

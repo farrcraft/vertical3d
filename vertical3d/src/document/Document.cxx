@@ -24,6 +24,7 @@
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
+#include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Settings.h>
 #include <vertical3d/src/command/Show.h>
 #include <vertical3d/src/command/Stack.h>
@@ -339,6 +340,19 @@ Outcome Document::makeUnique(const scene::Items& items) {
         return v3d::type::fail("make unique: no mesh given shares its geometry");
     }
     return commit(command, "gave " + Document::items(command->size()) + " geometry of " + (command->size() == 1 ? "its" : "their") + " own");
+}
+
+Outcome Document::reorder(const scene::Items& items, scene::item::Item::Order order, command::Reorder::Keep keep) {
+    const std::string named(scene::item::name(order));
+    if (items.empty()) {
+        return v3d::type::fail("rotation order: an order is given to items, and none was given");
+    }
+    const boost::shared_ptr<command::Reorder> command = boost::make_shared<command::Reorder>(scene_, items, order, keep);
+    if (command->empty()) {
+        return v3d::type::fail("rotation order: everything given turns in " + named + " already");
+    }
+    const std::string kept = keep == command::Reorder::Keep::Pose ? ", keeping the pose" : ", keeping the angles";
+    return commit(command, "gave " + Document::items(command->size()) + " the rotation order " + named + kept);
 }
 
 Outcome Document::splitEdges() {

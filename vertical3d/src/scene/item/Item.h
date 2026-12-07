@@ -7,6 +7,7 @@
 
 #include <api/type/Transform.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -44,6 +45,11 @@ class Item {
      * the last. XYZ turns about x first, then y, then z, and is the order a new item takes.
      **/
     enum class Order : std::uint8_t { XYZ, XZY, YXZ, YZX, ZXY, ZYX };
+
+    /**
+     * Every rotation order, in the order a list offers them.
+     **/
+    static constexpr std::array<Order, 6> ORDERS = { Order::XYZ, Order::XZY, Order::YXZ, Order::YZX, Order::ZXY, Order::ZYX };
 
     Item();
     virtual ~Item();

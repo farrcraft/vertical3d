@@ -197,6 +197,15 @@ five kinds:
   [Animation.md](Animation.md#what-is-keyed) describes. Setting it does not turn the item, and
   moves the revision. A new item and an imported one turn in `XYZ`. A document saves the order,
   and an item read from one turns in the order it was saved in.
+  - **A change of order is one command.** `edit::rotation_order` takes `items`, the selection by
+    default, `order`, the order's name such as `"ZXY"`, and `keep_pose`, false by default. It
+    keeps the angles, so each item turns, or with `keep_pose` keeps each item where it is and
+    keys its rotation again, as [Animation.md](Animation.md#what-is-keyed) describes. A name
+    that is not one of the six, in capitals, is refused, and so is a change with no item, or
+    with every item given in the order already. An item given in the order is left alone. It
+    is one change, `command::Reorder`, named `rotation order`, and `Scene::order()` sets each
+    item's order and rotation in it. The properties editor's Order list, under the rotation,
+    runs it on the item shown, keeping the angles.
 - **Where it is shown.** `Item::shown()` is two flags of the item's own: `views`, whether the
   views show it, and `renders`, whether a render does. Both are on for a new item, and the
   document saves both. An item is shown only where it and every item above it are, which

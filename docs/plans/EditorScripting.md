@@ -123,7 +123,7 @@ the options before the record is drafted.
 | [6](#step-6--rotation-order-in-the-model) | Rotation order in the model | `src/scene`, `src/app` | 0217 | done |
 | [7](#step-7--shared-geometry-in-the-model) | Shared geometry in the model | `src/scene`, `src/command` | 0218 | done |
 | [8](#step-8--the-scene-document) | The scene document: orders and shared geometry | `src/store` | 0217, 0218 | done |
-| [9](#step-9--changing-an-items-order) | Changing an item's order | `src/command`, `src/app`, `src/control` | 0217 | open |
+| [9](#step-9--changing-an-items-order) | Changing an item's order | `src/command`, `src/app`, `src/control` | 0217 | done |
 | [10](#step-10--shared-geometry-in-renders) | Shared geometry in renders | `src/render` | 0218 | open |
 | [11](#step-11--placing-an-item-by-value) | Placing an item by value | `src/script`, `src/command`, `src/app` | 0219 | open |
 | [12](#step-12--a-keys-interpolation) | A key's interpolation | `src/command`, `src/app`, `src/control` | — | open |
@@ -448,6 +448,42 @@ back shared. A version 2 payload with a field it does not define is refused.
 
 **Tests:** a change of order on an item with keys and one without, undone and redone. An order
 the editor does not take is refused, and nothing changes.
+
+**Done, on 2026-12-07.**
+
+* **`edit::rotation_order` is the command.** It takes `items`, the selection by default,
+  `order`, the order's name from `XYZ` to `ZYX` through `orderNamed()`, and `keep_pose`, false
+  by default. It is one change, `command::Reorder`, named `rotation order`, and
+  `Document::reorder()` makes it. A name that is not one of the six, no order, no item, and items
+  all in the order already are each refused, and nothing changes. An item in the order already
+  is left alone. `data/scripts/editor.d.ts` declares it. No menu item runs it, since a menu item
+  gives no order.
+* **It acts as record 0217 says.** Keeping the angles leaves the keys, and gives the item's own
+  rotation its angles read closest to zero in the new order. Keeping the pose leaves the
+  rotation, and keys every frame any rotation curve has a key on, on all three angles, with the
+  same rotation in the new order. Each frame's angles are read closest to the last frame's. An
+  angle with no curve takes one, and a key keeps its interpolation and slopes.
+* **`Scene::order()` sets an item's order and rotation**, and reads the angles it settled at the
+  last frame again in the new order. A keyed rotation with no edit pending therefore still shows
+  its curves, where comparing angles read in two orders would have made it pending.
+* **`Item::ORDERS` lists the six orders**, which the command's refusal and the properties
+  editor's list read.
+* **The properties editor's Order list** sits under the rotation's row. A choice runs the
+  command on the item shown, keeping the angles, as one change.
+* **Seven cases in the editor's suite.** Four are in `reorder_test`, each undone and redone. An
+  item with no keys keeps its angles or its pose, and an item in the order is left alone. An
+  item with keys keeps its keys and shows its curves, or keeps its pose. The
+  command table refuses an order it does not take, no order, the order the item has and no item,
+  each changing nothing, and runs one as one change. A script and the command table give the
+  same order, rotation, curves and history. The properties editor's list gives the order as one
+  change.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Every new case runs a command, a method or a list the base lacks, so each fails or
+  fails to build there. Mutations in the debug tree showed what the command's cases hold.
+  `Scene::order()` without the settled angles read again fails the case that keeps the keys. A
+  command that keeps the pose without keying again fails the case that keeps the pose.
+* **Verified:** the editor and its suite build at `/W4 /WX`, the verify preset is clean over every
+  file the step touched, cpplint and the review gates are clean, and the editor's suite passes.
 
 ### Step 10 — Shared geometry in renders
 

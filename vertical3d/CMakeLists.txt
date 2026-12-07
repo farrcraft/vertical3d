@@ -145,6 +145,7 @@ add_library("v3dlib_editor"
 	"src/command/Vertex.h" "src/command/Vertex.cxx"
 	"src/command/Topology.h" "src/command/Topology.cxx"
 	"src/command/Unique.h" "src/command/Unique.cxx"
+	"src/command/Reorder.h" "src/command/Reorder.cxx"
 
 	"src/tool/Tool.h"
 	"src/tool/Router.h" "src/tool/Router.cxx"

@@ -26,7 +26,7 @@ namespace {
 /**
  * The six orders, each beside its name, in the order the enumeration lists them.
  **/
-constexpr std::array<std::pair<Item::Order, std::string_view>, 6> ORDERS{ {
+constexpr std::array<std::pair<Item::Order, std::string_view>, 6> NAMED{ {
 { Item::Order::XYZ, "XYZ" }, { Item::Order::XZY, "XZY" }, { Item::Order::YXZ, "YXZ" },
 { Item::Order::YZX, "YZX" }, { Item::Order::ZXY, "ZXY" }, { Item::Order::ZYX, "ZYX" } } };
 
@@ -219,7 +219,7 @@ std::string name(Item::Kind kind) {
 /**
  **/
 std::string_view name(Item::Order order) noexcept {
-    for (const auto& [each, named] : ORDERS) {
+    for (const auto& [each, named] : NAMED) {
         if (each == order) {
             return named;
         }
@@ -230,7 +230,7 @@ std::string_view name(Item::Order order) noexcept {
 /**
  **/
 std::optional<Item::Order> orderNamed(std::string_view text) noexcept {
-    for (const auto& [each, named] : ORDERS) {
+    for (const auto& [each, named] : NAMED) {
         if (named == text) {
             return each;
         }

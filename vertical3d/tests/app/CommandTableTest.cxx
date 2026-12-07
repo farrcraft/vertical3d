@@ -33,6 +33,7 @@
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -418,6 +419,41 @@ BOOST_FIXTURE_TEST_CASE(make_unique_takes_its_items, Edits) {
     BOOST_CHECK(shown->geometry() == twin->geometry());
     BOOST_CHECK(table.run("edit::make_unique", boost::json::parse(R"({"items": ["Twin"]})").as_object()));
     BOOST_CHECK(shown->geometry() != twin->geometry());
+}
+
+/**
+ * A rotation order is given to the items a script names, by the order's name, as one change. An
+ * order the editor does not take, no order, and an order the item has already are each refused,
+ * and nothing changes.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_rotation_order_takes_its_items_and_its_name, Edits) {
+    const std::size_t made = document->history()->undoDepth();
+    const auto refused = [this, made](const std::string& given, const std::string& reason) {
+        BOOST_TEST_CONTEXT(given) {
+            BOOST_CHECK_EQUAL(refusal(table.run("edit::rotation_order", boost::json::parse(given).as_object())), reason);
+            BOOST_CHECK(cube->order() == v3d::editor::scene::item::Item::Order::XYZ);
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), made);
+        }
+    };
+    const std::string orders = "XYZ, XZY, YXZ, YZX, ZXY, ZYX";
+    refused(R"({"items": ["Cube"], "order": "XYW"})", "rotation order: XYW is not an order, which is one of " + orders);
+    refused(R"({"items": ["Cube"], "order": "zxy"})", "rotation order: zxy is not an order, which is one of " + orders);
+    refused(R"({"items": ["Cube"]})", "rotation order: an order is named by its axes, one of " + orders);
+    refused(R"({"items": ["Cube"], "order": "XYZ"})", "rotation order: everything given turns in XYZ already");
+    document->scene()->deselect();
+    refused(R"({"order": "ZXY"})", "rotation order: an order is given to items, and none was given");
+
+    BOOST_CHECK(table.run("edit::rotation_order", boost::json::parse(R"({"items": ["Cube"], "order": "ZXY"})").as_object()));
+    BOOST_CHECK(cube->order() == v3d::editor::scene::item::Item::Order::ZXY);
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+    const std::vector<std::string> lines = journal();
+    BOOST_REQUIRE_GE(lines.size(), 2U);
+    BOOST_CHECK_EQUAL(lines[lines.size() - 2], R"(edit.rotation_order({ items: ["Cube"], order: "ZXY", keep_pose: false }))");
+    BOOST_CHECK_EQUAL(lines.back(), "gave 1 item the rotation order ZXY, keeping the angles");
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK(cube->order() == v3d::editor::scene::item::Item::Order::XYZ);
+    BOOST_REQUIRE(document->redo().has_value());
+    BOOST_CHECK(cube->order() == v3d::editor::scene::item::Item::Order::ZXY);
 }
 
 /**

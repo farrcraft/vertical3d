@@ -36,6 +36,7 @@
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
+#include <glm/ext/quaternion_float.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
@@ -276,6 +277,27 @@ bool Scene::curve(unsigned int id, const std::string& path, const v3d::animation
     }
     curves_[found->documentId()][path] = curve;
     revise();
+    return true;
+}
+
+/**
+ **/
+bool Scene::order(unsigned int id, item::Item::Order order, const glm::quat& rotation) {
+    const boost::shared_ptr<item::Item> found = item(id);
+    if (!found) {
+        return false;
+    }
+    const bool pending = edited(*found).contains("rotation.x");
+    found->order(order);
+    found->rotation(rotation);
+    // the angles settled are read in the item's order, so they are read again in the new one
+    const auto settled = settled_.find(found->documentId());
+    if (!pending && settled != settled_.end()) {
+        const std::map<std::string, float> now = values(*found, glm::vec3(0.0F));
+        for (const char* path : { "rotation.x", "rotation.y", "rotation.z" }) {
+            settled->second[path] = now.at(path);
+        }
+    }
     return true;
 }
 

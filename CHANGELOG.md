@@ -16,6 +16,9 @@ that section to its version, and the section becomes the release's notes.
   Mesh tab in the properties editor say how many items share it. Edit > Make Unique, and the
   tab's button, give a mesh a copy of its own, and `edit.make_unique()` does the same from a
   script.
+- An item's rotation order is chosen from the Order list under its rotation in the properties
+  editor, which keeps its angles. `edit.rotation_order()` does the same from a script, and with
+  `keep_pose: true` keeps the item where it is and keys its rotation again in the new order.
 - moya's path tracer lights a scene by RI's standard and area lights, and by RenderMan's
   `PxrRectLight`, `PxrDiskLight`, `PxrSphereLight`, `PxrCylinderLight`, `PxrDistantLight`,
   `PxrDomeLight` and `PxrMeshLight` through the `Light` request, with cones and IES profiles.

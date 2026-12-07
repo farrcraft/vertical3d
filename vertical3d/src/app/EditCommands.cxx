@@ -9,11 +9,13 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Subjects.h>
+#include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
@@ -23,11 +25,36 @@
 
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace v3d::editor::app {
+
+namespace {
+
+/**
+ * The rotation order a command's "order" names.
+ * @return the order, or why the name is not one, which it has not reported
+ **/
+std::expected<scene::item::Item::Order, v3d::type::Failure> order(script::Arguments* arguments) {
+    std::string orders;
+    for (const scene::item::Item::Order each : scene::item::Item::ORDERS) {
+        orders += (orders.empty() ? "" : ", ") + std::string(scene::item::name(each));
+    }
+    if (!arguments->has("order")) {
+        return v3d::type::fail("rotation order: an order is named by its axes, one of " + orders);
+    }
+    const std::string named = arguments->text("order", []() { return std::string(); });
+    const std::optional<scene::item::Item::Order> found = scene::item::orderNamed(named);
+    if (!found) {
+        return v3d::type::fail("rotation order: " + named + " is not an order, which is one of " + orders);
+    }
+    return *found;
+}
+
+};  // namespace
 
 /**
  **/
@@ -81,6 +108,17 @@ void EditCommands::registerCommands(CommandTable* table) const {
             return parts.document->makeUnique(items);
         }));
     });
+    // the order is named by its axes from the one turned first, and there is none to fill when no
+    // script gives one
+    table->script("edit::rotation_order", { { "items", script::Type::Items }, { "order", script::Type::Text }, { "keep_pose", script::Type::Boolean } },
+        [parts](script::Arguments* arguments) -> Ran {
+            return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "rotation order").and_then([parts, arguments](const scene::Items& items) {
+                return order(arguments).and_then([parts, arguments, &items](scene::item::Item::Order order) {
+                    const bool pose = arguments->boolean("keep_pose", []() { return false; });
+                    return parts.document->reorder(items, order, pose ? command::Reorder::Keep::Pose : command::Reorder::Keep::Angles);
+                });
+            }));
+        });
     table->script("edit::undo", [parts]() { return parts.reporter.report(parts.document->undo()); });
     table->script("edit::redo", [parts]() { return parts.reporter.report(parts.document->redo()); });
 }

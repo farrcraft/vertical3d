@@ -13,8 +13,11 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
 #include <vertical3d/src/app/Tools.h>
+#include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/script/Journal.h>
@@ -34,10 +37,13 @@
 #include <boost/filesystem/directory.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/json/object.hpp>
+#include <boost/json/parse.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -184,6 +190,39 @@ BOOST_FIXTURE_TEST_CASE(a_startup_script_that_stops_says_why, Console) {
     boost::filesystem::remove(file, error);
     BOOST_REQUIRE(!stopped);
     BOOST_CHECK(stopped.error().reason.find("hide: there is no item called Sphere") != std::string::npos);
+}
+
+/**
+ * A script's change of rotation order and the command table's run of it give the same scene and
+ * history. The item's order, rotation and curves match, and so does the change undo takes back.
+ **/
+BOOST_AUTO_TEST_CASE(a_rotation_order_from_a_script_is_the_tables) {
+    Console scripted;
+    Console run;
+    for (const Console* console : { &scripted, &run }) {
+        console->cube->rotation(v3d::editor::scene::fromEuler(glm::vec3(20.0F, 70.0F, 10.0F), v3d::editor::scene::item::Item::Order::XYZ));
+        BOOST_REQUIRE(console->document->key({ console->cube }, 1).has_value());
+        console->cube->rotation(v3d::editor::scene::fromEuler(glm::vec3(80.0F, -30.0F, 45.0F), v3d::editor::scene::item::Item::Order::XYZ));
+        BOOST_REQUIRE(console->document->key({ console->cube }, 12).has_value());
+    }
+    const Added lines = scripted.typed("edit.rotation_order({ items: ['Cube'], order: 'YZX', keep_pose: true })");
+    BOOST_REQUIRE_GE(lines.size(), 3U);
+    BOOST_CHECK(lines.back().first == Journal::Kind::Done);
+    const boost::json::object given = boost::json::parse(R"({"items": ["Cube"], "order": "YZX", "keep_pose": true})").as_object();
+    BOOST_REQUIRE(run.table.run("edit::rotation_order", given));
+    BOOST_CHECK_EQUAL(lines[1].second, run.table.journal()->entries().at(run.table.journal()->entries().size() - 2).text);
+
+    for (const Console* console : { &scripted, &run }) {
+        BOOST_CHECK(console->cube->order() == v3d::editor::scene::item::Item::Order::YZX);
+        BOOST_CHECK_EQUAL(console->document->history()->undoDepth(), 4U);
+    }
+    BOOST_CHECK(scripted.cube->rotation() == run.cube->rotation());
+    BOOST_CHECK(scripted.document->scene()->curves(scripted.cube->id()) == run.document->scene()->curves(run.cube->id()));
+    const boost::shared_ptr<v3d::editor::command::Command> first = scripted.document->history()->undo();
+    const boost::shared_ptr<v3d::editor::command::Command> second = run.document->history()->undo();
+    BOOST_REQUIRE(first);
+    BOOST_REQUIRE(second);
+    BOOST_CHECK_EQUAL(first->name(), second->name());
 }
 
 /**

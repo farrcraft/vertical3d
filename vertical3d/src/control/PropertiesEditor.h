@@ -36,11 +36,12 @@ namespace v3d::editor::control {
  *
  * It shows one item, when exactly one is selected, and otherwise says how many are. Each number
  * a curve can drive is shown as the current frame shows it, so a keyed number follows playback.
- * A camera adds its lens and projection, and a light its emission and type. A curve item adds
- * whether a render draws it, and its width. A mesh's tab counts its vertices and faces, and says
- * how many items share its geometry when others show it too, with a button that gives the item
- * a copy of its own. A new parent is a change of its own, which keeps the
- * item where it is in the world.
+ * The rotation's order is a list beside its angles, and a choice from it gives the item that
+ * order, keeping its angles, as one change. A camera adds its lens and projection, and a light
+ * its emission and type. A curve item adds whether a render draws it, and its width. A mesh's
+ * tab counts its vertices and faces, and says how many items share its geometry when others
+ * show it too, with a button that gives the item a copy of its own. A new parent is a change of
+ * its own, which keeps the item where it is in the world.
  *
  * An edit is written into the item as it happens, so the views follow a drag of a number. When
  * the edit ends, or its item stops being the one shown, it is recorded in the history as one
@@ -96,12 +97,12 @@ class PropertiesEditor final : public Panel {
      *
      * With nothing selected it shows the scene's own settings: its unit of length. With one
      * item selected it shows tabs. Item holds every number and setting the item has, under
-     * three headings that each fold. Transform holds its placement. The kind's name holds what a
-     * camera, a light or a curve has of its own. Item holds its name, its parent and whether it
-     * is shown in renders. Mesh, for a mesh, counts its vertices and faces. Keys lists the item's
-     * curves. A group of numbers along x, y and z is one row of three, each led by its axis's
-     * letter and edged on its left in the axis's colour. Each editor keeps its own folds while
-     * the editor runs.
+     * three headings that each fold. Transform holds its placement and its rotation order. The
+     * kind's name holds what a camera, a light or a curve has of its own. Item holds its name,
+     * its parent and whether it is shown in renders. Mesh, for a mesh, counts its vertices and
+     * faces. Keys lists the item's curves. A group of numbers along x, y and z is one row of
+     * three, each led by its axis's letter and edged on its left in the axis's colour. Each
+     * editor keeps its own folds while the editor runs.
      *
      * @param editor the editor's id, which keeps its widgets apart from another's
      **/
@@ -183,6 +184,12 @@ class PropertiesEditor final : public Panel {
      **/
     void number(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const scene::Pose& shown,
         const std::map<std::string, float>& now, const std::string& path, const v3d::ui::Immediate::NumberLook& look);
+
+    /**
+     * Draw the list of rotation orders, with the item's chosen. A choice gives the item that
+     * order as one of the document's operations, which keeps its angles.
+     **/
+    void order(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item);
 
     /**
      * Draw the scene's own settings, and record a change to them.

@@ -40,6 +40,20 @@ it is given.
 - **A quarter turn about an order's middle axis locks it.** The first and last axes then turn
   about the same line, and the angle about the last is taken as 0. In `XYZ` a quarter turn about y
   locks, and z is taken as 0.
+- **A change of order keeps the angles or the pose.** `command::Reorder` keeps the angles by
+  default. The keys stay as they are, the item's own rotation takes its angles read closest to
+  zero, and each frame turns through those angles in the new order, so the item moves. Keeping
+  the pose leaves the item's rotation as it is. It keys every frame any of its rotation curves
+  has a key on, on all three angles, with the same rotation read in the new order. Each frame's
+  angles are read closest to the last frame's, an angle with no curve takes one, and a key keeps
+  its interpolation and slopes. The keyed frames hold their poses, but the motion between them
+  can change, since angles in another order turn along another path.
+- **A change of order leaves a rotation as pending as it was.** A pending edit is found by
+  comparing an item's angles with those it held when the frame was last set, and both are read in
+  its order. `Scene::order()` reads the settled angles again in the new order, so a keyed
+  rotation with no edit pending still shows its curves.
+
+  Background: [ADR-0217](../adr/editor/0217-editor-a-change-of-rotation-order-keeps-the-angles-or-the-pose.md)
 
 ## Curves
 

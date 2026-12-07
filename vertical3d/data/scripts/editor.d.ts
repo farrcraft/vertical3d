@@ -42,6 +42,7 @@ declare namespace edit {
     function isolate(args?: { items?: string[] }): void;
     function make_unique(args?: { items?: string[] }): void;
     function redo(): void;
+    function rotation_order(args?: { items?: string[]; order?: string; keep_pose?: boolean }): void;
     function show_all(): void;
     function undo(): void;
 }

@@ -18,8 +18,8 @@ namespace v3d::editor::app {
 
 /**
  * The commands that change the document: making items, grouping them, keying them, auto key,
- * giving meshes geometry of their own, the modelling operations and undo. Each one reports what
- * the document said.
+ * giving meshes geometry of their own, giving items a rotation order, the modelling operations
+ * and undo. Each one reports what the document said.
  **/
 class EditCommands final {
  public:

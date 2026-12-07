@@ -10,6 +10,7 @@
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Keyed.h>
+#include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
@@ -30,6 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -238,6 +240,9 @@ void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<s
             }
             number(ui, item, shown, now, paths[index], look);
         }
+        if (group == "Rotation") {
+            order(ui, item);
+        }
         at = end;
     }
 }
@@ -264,6 +269,25 @@ void PropertiesEditor::number(v3d::ui::Immediate* ui, const boost::shared_ptr<sc
         finish();
     }
     ui->popId();
+}
+
+/**
+ **/
+void PropertiesEditor::order(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item) {
+    const auto& orders = scene::item::Item::ORDERS;
+    std::vector<std::string> names;
+    names.reserve(orders.size());
+    for (const scene::item::Item::Order each : orders) {
+        names.emplace_back(scene::item::name(each));
+    }
+    int chosen = static_cast<int>(std::distance(orders.begin(), std::ranges::find(orders, item->order())));
+    if (ui->combo("Order", &chosen, names) && chosen >= 0 && static_cast<std::size_t>(chosen) < orders.size()) {
+        finish();
+        const scene::item::Item::Order picked = orders[static_cast<std::size_t>(chosen)];
+        if (picked != item->order()) {
+            run(document_->reorder({ item }, picked, command::Reorder::Keep::Angles));
+        }
+    }
 }
 
 /**

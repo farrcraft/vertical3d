@@ -11,6 +11,7 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Modelling.h>
+#include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -184,6 +185,14 @@ class Document final {
      * keeps it. An item that shares nothing is left alone.
      **/
     Outcome makeUnique(const scene::Items& items);
+
+    /**
+     * Give items a rotation order, as one change. Keeping the angles turns each item through its
+     * angles in the new order, and leaves its keys. Keeping the pose leaves each item where it is,
+     * and keys its rotation keys again in the new order. An item that turns in the order already
+     * is left alone.
+     **/
+    Outcome reorder(const scene::Items& items, scene::item::Item::Order order, command::Reorder::Keep keep);
 
     /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their

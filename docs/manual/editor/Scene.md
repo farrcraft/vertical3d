@@ -69,6 +69,7 @@ The Item tab shows these values:
 |---|---|---|
 | Translation | X, Y, Z, in the scene's unit of length | Every item |
 | Rotation | X, Y, Z, in degrees | Every item |
+| Order | The order the rotation turns in, XYZ to ZYX | Every item |
 | Scale | X, Y, Z | Every item |
 | Lens | Field of View in degrees, Extent, Near and Far | A camera |
 | Projection | Perspective or Orthographic | A camera |
@@ -82,6 +83,10 @@ hundredth of a unit for each pixel, and an angle by half a degree. The views fol
 drag. When you let go, or finish typing, the change is one step of the history.
 
 A value that would make a camera's lens, a light or a curve invalid is not taken.
+
+A choice from the **Order** list turns the item through the same angles in the new order, as one
+step of the history. [Animation.md](Animation.md#change-the-order-an-item-turns-in) says how to
+keep the item where it is instead.
 
 A camera and a light ignore their scale.
 

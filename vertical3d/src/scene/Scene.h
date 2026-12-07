@@ -27,6 +27,7 @@
 #include "Visitor.h"
 
 #include <boost/shared_ptr.hpp>
+#include <glm/ext/quaternion_float.hpp>
 
 namespace v3d::editor::scene {
 
@@ -174,6 +175,15 @@ class Scene final {
      *         declare the property
      **/
     bool curve(unsigned int id, const std::string& path, const v3d::animation::Curve& curve);
+
+    /**
+     * Give an item a rotation order, and the rotation it holds in that order. A rotation with no
+     * edit pending stays without one, so a keyed rotation still shows its curves. A pending one
+     * stays pending.
+     *
+     * @return false, changing nothing, when the item is not in the scene
+     **/
+    bool order(unsigned int id, item::Item::Order order, const glm::quat& rotation);
 
     /**
      * @return every frame any of the items has a key on, rising, each once
