@@ -50,7 +50,9 @@ that section to its version, and the section becomes the release's notes.
   Point instancers and native instances place their prototypes, and instancers nest. Geometry is
   placed by its visibility and purpose, and shaded by its bound material: a MaterialX network,
   or UsdPreviewSurface's with its textures, and its displacement. Each UsdLux light, a dome turned
-  by its pole axis and a mesh light light it, linked and shadow-linked by their collections.
+  by its pole axis and a mesh light light it, linked and shadow-linked by their collections. A
+  light's `moya:` inputs, such as `inputs:moya:camera`, set what UsdLux has no term for. A shader
+  names an RI surface by its definition, a document's on `moya:shaderSearchPath` included.
   A volume reads the OpenVDB fields its bindings name, with its material's medium.
   Transforms, points, widths and instances move over the shutter, by their samples and their
   velocities. Render products are outputs, and their vars channels of raw values, primvars and

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/dataSource.h>
@@ -33,6 +34,10 @@ namespace v3d::moya::hydra::prim {
  * `iesFile`. A texture is `texture`, and a dome's `texture:format` is `format`. An asset is its
  * resolved path, its directories separated by slashes, or the path as written when it resolves to
  * none. A dome's `normalize` is left out, since UsdLux never normalises a dome.
+ *
+ * **An input in moya's namespace sets the parameter it names**, one UsdLux has no term for, as
+ * `inputs:moya:camera` sets a dome's `camera`. An input that names no parameter of the kind, one
+ * UsdLux gives, one the walk sets, or one of a type the parameter does not take, is noted.
  *
  * **Its links are categories.** OpenUSD's light linking scene index gives a light the category
  * of its `lightLink` and of its `shadowLink` collections, each empty when the collection holds
@@ -76,9 +81,10 @@ struct Light {
 
     /**
      * The light a light prim gives, or a mesh light when the prim is geometry that glows, its
-     * transform sampled over an interval.
+     * transform sampled over an interval. The declarations are those of the scene the light is
+     * made in.
      **/
-    static Light read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval);
+    static Light read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval, const scene::Schema & declarations);
 };
 
 };  // namespace v3d::moya::hydra::prim

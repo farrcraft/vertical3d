@@ -5,6 +5,9 @@
 
 #include "Light.h"
 
+#include <api/type/Failure.h>
+#include <moya/libmoya/scene/Declaration.h>
+#include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/gf/matrix4d.h>
@@ -17,17 +20,28 @@
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/imaging/hd/light.h>
 #include <pxr/imaging/hd/lightSchema.h>
+#include <pxr/imaging/hd/materialSchema.h>
+#include <pxr/imaging/hd/materialNetworkSchema.h>
+#include <pxr/imaging/hd/materialNodeParameterSchema.h>
+#include <pxr/imaging/hd/materialNodeSchema.h>
+#include <pxr/imaging/hd/schemaTypeDefs.h>
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/usd/sdf/assetPath.h>
 #include <pxr/usd/sdf/pathExpression.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <expected>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Motion.h"
 #include "Placing.h"
+#include "Settings.h"
 #include "Value.h"
 
 #include <glm/vec3.hpp>
@@ -35,6 +49,9 @@
 namespace v3d::moya::hydra::prim {
 
 namespace {
+
+/** The namespace of the inputs that set moya's own parameters, with its colon. **/
+constexpr std::string_view kNamespace = "moya:";
 
 /** The expression UsdLux gives a collection that holds everything. **/
 constexpr const char * kEverything = "~//*.*";
@@ -183,6 +200,57 @@ void noteUnheld(const PXR_NS::HdContainerDataSourceHandle & light, std::vector<s
     }
 }
 
+/**
+ * A light's inputs in moya's namespace, by their names with the namespace. The light schema lists
+ * only a few of a light's inputs, so they are the parameters of the light's node in the material
+ * network UsdImaging gives a light, which holds every input authored.
+ **/
+std::map<std::string, PXR_NS::VtValue> ownInputsOf(const PXR_NS::HdContainerDataSourceHandle & prim) {
+    std::map<std::string, PXR_NS::VtValue> out;
+    const PXR_NS::HdMaterialNodeContainerSchema nodes = PXR_NS::HdMaterialSchema::GetFromParent(prim).GetMaterialNetwork().GetNodes();
+    if (!nodes) {
+        return out;
+    }
+    for (const PXR_NS::TfToken & node : nodes.GetNames()) {
+        const PXR_NS::HdMaterialNodeParameterContainerSchema parameters = nodes.Get(node).GetParameters();
+        for (const PXR_NS::TfToken & name : parameters ? parameters.GetNames() : PXR_NS::TfTokenVector {}) {
+            const PXR_NS::HdSampledDataSourceHandle value = parameters.Get(name).GetValue();
+            if (name.GetString().starts_with(kNamespace) && value) {
+                out.emplace(name.GetString(), value->GetValue(0.0F));
+            }
+        }
+    }
+    return out;
+}
+
+/**
+ * Adds the parameters a light's inputs in moya's namespace set, and notes each that sets none. One
+ * sets none when it names no parameter of the kind, one UsdLux gives or one the walk sets, or when
+ * the parameter does not take its value.
+ **/
+void readOwn(Light & light, const PXR_NS::HdContainerDataSourceHandle & prim, const scene::Schema & declarations) {
+    static const std::set<std::string> kWalkSets { "transform", "geometry", "includeRoot", "instances", "shadowIncludeRoot", "shadowInstances" };
+    const std::optional<std::uint32_t> kind = declarations.find(light.kind);
+    const std::vector<scene::Declaration> none;
+    const std::vector<scene::Declaration> & parameters = kind ? declarations.kind(*kind).parameters : none;
+    const std::vector<Renamed> given = renamedFor(light.kind);
+    for (const auto & [input, value] : ownInputsOf(prim)) {
+        const std::string name = input.substr(kNamespace.size());
+        const bool fromUsdLux = std::ranges::any_of(given, [&name](const Renamed & each) { return name == each.to; });
+        const auto declared = std::ranges::find_if(parameters, [&name](const scene::Declaration & declaration) { return declaration.name == name; });
+        if (declared == parameters.end() || fromUsdLux || kWalkSets.contains(name)) {
+            light.notes.push_back("has the input " + input + ", which names none of a " + light.kind + "'s parameters that UsdLux has no term for, so it is left out");
+            continue;
+        }
+        const std::expected<scene::Value, v3d::type::Failure> parameter = prim::parameterOf(*declared, value);
+        if (!parameter) {
+            light.notes.push_back("has the input " + input + ", which " + parameter.error().describe() + ", so it is left out");
+            continue;
+        }
+        light.parameters.emplace_back(name, *parameter);
+    }
+}
+
 /** Notes a mesh light's links that hold less than everything, which no category gives. **/
 void noteMeshLinks(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes) {
     const PXR_NS::HdCollectionsSchema collections = PXR_NS::HdCollectionsSchema::GetFromParent(prim);
@@ -212,7 +280,7 @@ bool Light::glows(const PXR_NS::HdContainerDataSourceHandle & prim) {
     return isLight && isLight->IsHolding<bool>() && isLight->UncheckedGet<bool>();
 }
 
-Light Light::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval) {
+Light Light::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval, const scene::Schema & declarations) {
     Light light { .kind = reads(type) ? type.GetString() : "meshLight" };
     light.placing = Placing::read(prim, light.notes);
     light.placing.transform = transformsOf(prim, interval);
@@ -232,6 +300,7 @@ Light Light::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSou
             light.notes.push_back(std::string("has a ") + each.from + " of a type moya's " + each.to + " does not take, so it is left out");
         }
     }
+    readOwn(light, prim, declarations);
     // a DomeLight_1's offset puts its pole on the axis its poleAxis names
     if (const std::optional<PXR_NS::VtValue> offset = valueIn(container, PXR_NS::HdLightTokens->domeOffset.GetText()); offset && offset->IsHolding<PXR_NS::GfMatrix4d>()) {
         light.placing.transform = after(light.placing.transform, matrixOf(offset->UncheckedGet<PXR_NS::GfMatrix4d>()));

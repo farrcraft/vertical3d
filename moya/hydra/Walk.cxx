@@ -249,7 +249,7 @@ void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBa
 }
 
 void Walk::readLight(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    prim::Light light = prim::Light::read(type, index->GetPrim(path).dataSource, interval_);
+    prim::Light light = prim::Light::read(type, index->GetPrim(path).dataSource, interval_, scene_.schema());
     for (const std::string & note : light.notes) {
         setter_.warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
     }
@@ -266,7 +266,7 @@ void Walk::readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS:
         }
         return;
     }
-    prim::Light light = prim::Light::read(type, prim, interval_);
+    prim::Light light = prim::Light::read(type, prim, interval_, scene_.schema());
     for (const std::string & note : light.notes) {
         setter_.warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
     }

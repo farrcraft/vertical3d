@@ -197,7 +197,8 @@ std::optional<std::string> riDisplacementDefinition(Network & network, const sce
 /**
  * Adds the MaterialX node a scene's shader node names, with the inputs its primvars give, or
  * nothing when it names no definition or is neither a MaterialX node nor an RI shader. An RI node
- * is a surface, or a displacement when it is a displacement terminal.
+ * is a surface, or a displacement when it is a displacement terminal. A MaterialX node that names
+ * an RI shader's definition reads the shader's document first, as an RI node does.
  **/
 mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::Handle & handle, bool displacing = false) {
     const std::string & name = scene.name(handle);
@@ -215,6 +216,12 @@ mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::
         definition = *found;
     } else if (language == "ri") {
         definition = riDefinition(network, scene, handle);
+    } else {
+        for (const internal::RiRole role : { internal::RiRole::Surface, internal::RiRole::Displacement }) {
+            if (const std::optional<std::string> shader = internal::riShaderOf(definition, role)) {
+                readShaderDocument(network, scene, *shader);
+            }
+        }
     }
     const mx::NodeDefPtr def = network.document->getDataLibrary()->getNodeDef(definition);
     if (!def) {

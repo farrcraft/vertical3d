@@ -509,4 +509,27 @@ BOOST_AUTO_TEST_CASE(moya_material_compile_a_shader_document_on_the_search_path_
     boost::filesystem::remove_all(directory, ignored);
 }
 
+// a MaterialX node that names an RI shader's definition finds it in the shader's document on the
+// shader search path, as an RI node of the shader's name does
+BOOST_AUTO_TEST_CASE(moya_material_compile_a_materialx_node_finds_an_ri_definition_on_the_search_path_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_ri_definitions";
+    boost::filesystem::create_directories(directory);
+    std::ofstream((directory / "velvet.mtlx").string(), std::ios::binary) << halvingShader("velvet");
+    scene::Scene scene(scene::kinds());
+    const scene::Handle options = scene.create("options", "options");
+    scene.set(options, "shaderSearchPath", scene::Value::string(directory.string()));
+    const scene::Handle surface = scene.create("shader", "velvet");
+    scene.set(surface, "shader", scene::Value::string("ND_ri_velvet_surfaceshader"));
+    scene.set(surface, "language", scene::Value::string("materialx"));
+    setInput(scene, surface, "Kd", scene::Value::floats({ 0.8F }));
+    const scene::Handle held = materialOf(scene, "velvet", surface);
+    apply(scene);
+    const material::Compiled compiled = compileOf(scene, held);
+    BOOST_TEST(compiled.reports.empty(), "it reports " << (compiled.reports.empty() ? std::string() : compiled.reports.front()));
+    BOOST_TEST(compiled.material.surface.baseWeight == 0.4F, boost::test_tools::tolerance(1.0e-6F));
+    BOOST_TEST(compiled.material.surface.specularWeight == 0.0F);
+    boost::system::error_code ignored;
+    boost::filesystem::remove_all(directory, ignored);
+}
+
 };  // namespace

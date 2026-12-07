@@ -135,7 +135,10 @@ equal to it.
   holds `ND_ri_<shader>_surfaceshader` and its translation, `ND_ri_<shader>_to_open_pbr_surface`,
   with a node graph that implements the translation, as moya's own built-ins are written. Its
   definitions are read before the libraries', so one of a built-in's name takes its place. An
-  empty search path names no document, and a document MaterialX cannot read is reported.
+  empty search path names no document, and a document MaterialX cannot read is reported. A
+  node of language `materialx` that names `ND_ri_<shader>_surfaceshader`, as a USD shader
+  names an RI surface, reads the same document first, so it finds the definition RIB's
+  `Surface` finds.
 - **A shader neither defines shades as `matte`**, and is reported once by name. Its own
   parameters are not reported.
 - **`Kd` weighs the base and `Ks` the specular layer.** `Ka` is taken and not used, because the
@@ -163,7 +166,8 @@ equal to it.
 - **A displacement of language `ri` is the node of `ND_ri_<shader>_displacementshader`**, read
   from `<shader>.mtlx` on the shader search path before moya's own, as a surface's definition
   is. moya defines no RI displacement of its own. A name no document defines is reported once,
-  and the material does not displace.
+  and the material does not displace. A node of language `materialx` that names
+  `ND_ri_<shader>_displacementshader` reads the same document first.
 
 ### Compiling a displacement
 

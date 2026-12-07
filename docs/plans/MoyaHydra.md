@@ -1240,6 +1240,15 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   collection, and a `PxrMeshLight` and an `AreaLightSource` are meshes with `MeshLightAPI`. A
   stage's name may name an object of a kind, as `meshLight "/glow"`, since a mesh light shares
   its mesh's path.
+* **The raytrace scenes are done**: `raytrace-lit-quad`, `-spheres` and `-triangle`, in
+  `moya_stages_the_raytrace_scenes_agree_with_their_rib_files_test`. Two scenes needed the
+  delegate and the compiler to say more. RI's ambient light is a dome the camera does not see,
+  which UsdLux has no term for, so a light's input in moya's namespace, as `inputs:moya:camera`,
+  sets moya's parameter of its name. Hydra's light schema does not list such an input, so the
+  names come from the light's node in its material network. A USD shader that names
+  `ND_ri_checked_surfaceshader`, whose document lies on `moya:shaderSearchPath`, found no
+  definition, since only an RI node read the document, so a MaterialX node that names an RI
+  definition reads it too.
 * **A stage's render is held to its RIB file's render on the CPU, not to the committed EXR.**
   moya.exe's EXR holds no errors, so against the committed render the bound took the committed
   errors alone, and `paths-ies` lay 10 errors away at one pixel. moya.exe's render of the RIB
@@ -1254,15 +1263,17 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   hold no deep samples or manifests. A path scene's stage writes its beauty in floats to the file
   `--output` names, and the case reads it back. A compositing scene's stage will write its
   products, read back channel by channel.
-* **An RI surface needs nothing new.** moya's RI surfaces are MaterialX definitions, so a shader
-  prim names one by its `info:id`, as `ND_ri_matte_surfaceshader`, and UsdLux says each RI
-  light: an ambient light is a dome that casts no shadow.
+* **A built-in RI surface needs nothing new.** moya's RI surfaces are MaterialX definitions, so a
+  shader prim names one by its `info:id`, as `ND_ri_matte_surfaceshader`. UsdLux says each RI
+  light but the ambient light, a dome that casts no shadow and that the camera does not see
+  through `inputs:moya:camera`.
 * **What differed so far**: UsdLux gives a distant light an `angle` of 0.53, which the stages set
   to 0, and OpenUSD's scene index gives `doubleSided` to a mesh alone. A texture's file and the
   options' search path differ by how each finds the file. RIB's graphics state gives every RI
   surface a `Cs` and an `Os`, which the cases leave out of both where they are 1. RI's
-  `defaultsurface` has no MaterialX definition, and a stage names `matte`'s.
-* **Left**: the raytrace, reference, spec-cube and textured scenes, then the volume scenes and
+  `defaultsurface` has no MaterialX definition, and a stage names `matte`'s. UsdLux gives a
+  distant light an `intensity` of 50000, which a stage sets to RI's.
+* **Left**: the reference, spec-cube and textured scenes, then the volume scenes and
   the motion scene, then the compositing scenes in every channel.
 
 ### Step 20 — CI, the Flatpak and the install

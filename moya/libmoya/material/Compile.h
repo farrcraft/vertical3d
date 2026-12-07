@@ -61,7 +61,8 @@ struct Compiled {
  * the same way. The definition is read from `<shader>.mtlx` in the first directory of the options'
  * shaderSearchPath that holds one, before the library's own. RI's `defaultsurface` is RI's
  * `matte`, and a shader neither defines is reported and is `matte` too, with none of its own
- * parameters reported.
+ * parameters reported. A node of language `materialx` that names ND_ri_<shader>_surfaceshader
+ * reads the same document first, so that it finds the definition an RI node finds.
  *
  * A surface of `open_pbr_surface` makes the material layered, and its program gives OpenPBR's
  * parameters. Each input that is not connected gives the value its node holds, or its
@@ -126,7 +127,9 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
  * A displacement node of language `ri` is the node of ND_ri_<shader>_displacementshader, read
  * from `<shader>.mtlx` on the options' shaderSearchPath before the library's own, as an RI
  * surface's definition is. Its graph is flattened into the network, so the displacement it ends
- * in is the terminal. A shader neither defines is reported, and the material does not displace.
+ * in is the terminal. A shader neither defines is reported, and the material does not displace. A
+ * node of language `materialx` that names ND_ri_<shader>_displacementshader reads the same
+ * document first.
  *
  * A displacement of ND_displacement_float or ND_displacement_vector3 gives a program whose values
  * begin with a displacement's, as kernel/program/Displacement.h lays them out. A float is a

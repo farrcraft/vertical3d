@@ -456,9 +456,27 @@ const std::vector<Stage> & pathsStages() {
     return stages;
 }
 
+/** The raytrace scenes. **/
+const std::vector<Stage> & raytraceStages() {
+    static const std::vector<Stage> stages {
+        Stage { .name = "raytrace-lit-quad",
+            .names = { { "/camera", "camera" }, { "/sun", "light 1" }, { "/quad", "Polygon 1" }, { "/Looks/matte", "matte" },
+                { "/Looks/matte/surface", "matte" } } },
+        Stage { .name = "raytrace-spheres",
+            .names = { { "/camera", "camera" }, { "/ambient", "light 0" }, { "/sun", "light 1" }, { "/floor", "Polygon 1" }, { "/wall", "Polygon 2" },
+                { "/metal", "Sphere 1" }, { "/glass", "Sphere 2" }, { "/Looks/checked", "checked" }, { "/Looks/matte", "matte" },
+                { "/Looks/shinymetal", "shinymetal" }, { "/Looks/glass", "glass" }, { "/Looks/checked/surface", "checked" },
+                { "/Looks/matte/surface", "matte" }, { "/Looks/shinymetal/surface", "shinymetal" }, { "/Looks/glass/surface", "glass" } } },
+        Stage { .name = "raytrace-triangle",
+            .names = { { "/camera", "camera" }, { "/triangle", "Polygon 1" }, { "/Looks/constant", "constant" },
+                { "/Looks/constant/surface", "constant" } } },
+    };
+    return stages;
+}
+
 /** Every stage of every case. **/
 std::vector<const std::vector<Stage> *> everyFamily() {
-    return { &materialsStages(), &pathsStages() };
+    return { &materialsStages(), &pathsStages(), &raytraceStages() };
 }
 
 /**
@@ -500,6 +518,20 @@ BOOST_AUTO_TEST_CASE(moya_stages_the_materials_scenes_agree_with_their_rib_files
  **/
 BOOST_AUTO_TEST_CASE(moya_stages_the_paths_scenes_agree_with_their_rib_files_test) {
     holdEach(pathsStages());
+}
+
+
+/**
+ * The raytrace scenes in USD: an orthographic camera, a background, and RI's constant, matte,
+ * shinymetal and glass surfaces. They hold a surface read from a document on the shader search
+ * path, and RI's ambient light, a dome that casts no shadow and that the camera does not see.
+ *
+ * Fails before the change: the camera saw the ambient light's dome, since UsdLux has no term for
+ * hiding it and the delegate read no light input in moya's namespace. The checked floor shaded as
+ * matte, since only an RI node read its shader's document.
+ **/
+BOOST_AUTO_TEST_CASE(moya_stages_the_raytrace_scenes_agree_with_their_rib_files_test) {
+    holdEach(raytraceStages());
 }
 
 };  // namespace

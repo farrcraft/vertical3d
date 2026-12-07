@@ -1514,6 +1514,38 @@ def DomeLight_1 "pole" {
     }
 }
 
+// an input in moya's namespace sets the light's parameter it names, one UsdLux has no term for.
+// One that names a parameter UsdLux gives, one the walk sets, none, or one of a type the parameter
+// does not take, sets nothing
+BOOST_AUTO_TEST_CASE(hydra_a_light_input_in_moyas_namespace_sets_its_parameter_test) {
+    Host host(stageOf(R"(def DomeLight "sky" {
+    int inputs:moya:camera = 0
+    float inputs:moya:intensity = 7
+    int inputs:moya:shadowIncludeRoot = 0
+    float inputs:moya:nothing = 1
+}
+def DomeLight "seen" {
+    string inputs:moya:camera = "off"
+}
+def Mesh "glow" (
+    prepend apiSchemas = ["MeshLightAPI"]
+) {
+    int inputs:moya:camera = 1
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0)]
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    holds(described, "domeLight \"/sky\"", "camera integer = 0");
+    holds(described, "domeLight \"/sky\"", "intensity float = 1");
+    holds(described, "domeLight \"/sky\"", "shadowIncludeRoot integer = 1");
+    holds(described, "domeLight \"/seen\"", "camera integer = 1");
+    holds(described, "meshLight \"/glow\"", "camera integer = 1");
+}
+
 // a light's links name the instances in their collections, an instancer's every instance among
 // them, and an edit to a collection or to a light's visibility edits the light
 BOOST_AUTO_TEST_CASE(hydra_a_light_links_the_instances_its_collections_hold_test) {

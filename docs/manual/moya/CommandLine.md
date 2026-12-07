@@ -183,6 +183,10 @@ materials and its lights.
   prim's `materialBindingPurposes` names others. Geometry bound to none shades as a grey diffuse
   surface, or in its `displayColor`. A material bound to a subset of a mesh's faces is not read,
   and the log says so.
+- **A shader whose `info:id` names an RI surface shades as that surface**, such as
+  `ND_ri_plastic_surfaceshader`. A surface of your own, written as
+  [Materials.md](Materials.md) says, is read from its document on the settings prim's
+  `string moya:shaderSearchPath`, as RIB's `Surface` reads it.
 - **A texture's file is found as USD resolves it**, beside the layer that names it, and
   UsdUVTexture's `sourceColorSpace` is its image's colour space.
 - **A subdivision surface displaces** by its material's displacement, within the distance its
@@ -198,6 +202,9 @@ materials and its lights.
   shadows.
 - **Light filters, portals, `shaping:focus`, and a `diffuse` or `specular` other than 1** are
   not read, and the log says so. A light inside a point instancer's prototype is not placed.
+- **A light's inputs in the `moya:` namespace set moya's light parameters** that UsdLux has no
+  term for, such as `int inputs:moya:camera = 0`, which hides a dome from the camera, as RI's
+  ambient light is hidden. One that names no such parameter changes nothing, and the log says so.
 - **A volume reads its OpenVDB fields**, each `field:` relationship naming an `OpenVDBAsset` by
   the name its material reads it by, such as `field:density`. The asset's `filePath` is found as
   USD resolves it, and its `fieldName` is the grid's name in that file. The volume's medium is

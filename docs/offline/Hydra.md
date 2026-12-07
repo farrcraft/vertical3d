@@ -389,6 +389,14 @@ neither is logged, and has no terminal.
   dome's `texture:file` is `texture`, and a dome's `texture:format` its `format`. A string
   `lightGroup` is its `lightGroup`. A value of a type the parameter does not take is logged and
   left out.
+- **An input in moya's namespace sets the parameter it names**, one UsdLux has no term for, as
+  `int inputs:moya:camera = 0` hides a dome from the camera. moya's namespace holds what only
+  moya reads, as its settings do. The light schema gives an input by its name, but does not list
+  every input. The names are read from the light's node in the material network UsdImaging gives
+  a light, which holds every input authored. An input is logged and left out when it names no
+  parameter of the kind, or one UsdLux gives, such as `moya:intensity`. One the walk sets, such
+  as `moya:shadowIncludeRoot`, is too, and so is a value of a type the parameter does not take.
+  A mesh light takes them as a light prim does.
 - **An asset is the file USD resolves it to**, with its directories separated by slashes, or the
   path as written when it resolves to none, as a material's is.
 - **A dome is never normalised**, as UsdLux says, so its `normalize` is left out.
@@ -599,8 +607,9 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   ancestor, and a subdivision surface's displacement bound. They describe a UsdPreviewSurface
   network whose textures are files beside the stage's layer, with its displacement, and a material
   edited, a node made again, and the material removed. They describe each UsdLux light with its
-  parameters and a `DomeLight_1` turned onto its pole, lights linked to meshes and an instancer, a
-  light hidden and shown, and a mesh light that loses its schema. They describe a volume of two
+  parameters and a `DomeLight_1` turned onto its pole, and light inputs in moya's namespace that
+  set a parameter and ones that set none. They describe lights linked to meshes and an instancer,
+  a light hidden and shown, and a mesh light that loses its schema. They describe a volume of two
   fields, with a field edited, a binding taken away and a field removed. A binding to a prim that is
   no field follows. They also describe a volume bound to a material with a `volume` terminal. They
   describe a mesh and a light under a moving Xform with no camera, over a camera's shutter, half a
@@ -652,7 +661,7 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   object of a kind, as `meshLight "/glow"`, where a mesh light shares its mesh's path. A stage of
   a path scene renders through moya.exe, and its picture lies within the bounds `References.h`
   holds a RIB render to. The bound is taken against the RIB file's render on the CPU, which draws
-  the same samples. The materials and paths scenes are written so far.
+  the same samples. The materials, paths and raytrace scenes are written so far.
 - **A stage says what a RIB file says in USD's terms.** An RI surface is a shader whose `info:id`
   is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. RI's default surface,
   `defaultsurface`, has no definition of its own and is `matte`. RI's point light is a sphere
@@ -661,7 +670,14 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   `AreaLightSource` a mesh with `MeshLightAPI`. The camera carries a mirror in z, since RI's
   camera looks down +z in a world of RIB's handedness. A RenderMan light is mirrored through its
   origin, and a RenderMan dome turned to put its pole on +z, as the RIB client turns them onto
-  UsdLux. A distant light sets its `angle` to 0, since RI's has none.
+  UsdLux. A distant light sets its `angle` to 0, since RI's has none, and its `intensity` to RI's,
+  since UsdLux's default is 50000. RI's ambient light is a dome with `shadow:enable` off and
+  `inputs:moya:camera` of 0, since it casts no shadow and the camera does not see it. An
+  orthographic camera's aperture is in tenths of a unit, so RIB's screen times 10. RIB's
+  `Imager "background"`, `PixelFilter` and `Option "searchpath" "shader"` are the settings
+  prim's `moya:background`, `moya:filter` and `moya:filterWidth`, and `moya:shaderSearchPath`.
+  A shader that names the definition of an RI surface from a document on that path, as
+  `ND_ri_checked_surfaceshader`, reads the document as RIB's `Surface` does.
 - **What the two descriptions say alike is not a difference.** A field of view is a screen at
   90 degrees, and an RI surface its definition. An RI surface's `Cs` and `Os` of 1, which RIB's
   graphics state always gives, are left out of both, since an unset input renders as 1. A
