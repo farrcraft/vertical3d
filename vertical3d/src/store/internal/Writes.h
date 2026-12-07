@@ -24,21 +24,26 @@ struct Writes {
             .item = database->prepare(
                 "INSERT INTO items (id, position, kind, type_version, tx, ty, tz, rx, ry, rz, rw, sx, sy, sz, payload, parent, name, views, renders) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
-            .buffer = database->prepare("INSERT INTO buffers (item, role, count, data) VALUES (?, ?, ?, ?)") },
+            .buffer = database->prepare("INSERT INTO buffers (item, role, count, data) VALUES (?, ?, ?, ?)"),
+            .geometry = database->prepare("INSERT INTO geometry (id, type_version) VALUES (?, ?)"),
+            .geometryBuffer = database->prepare("INSERT INTO geometry_buffers (geometry, role, count, data) VALUES (?, ?, ?, ?)") },
+        removeGeometry(database->prepare("DELETE FROM geometry WHERE id = ?")),
         remove(database->prepare("DELETE FROM items WHERE id = ?")),
         move(database->prepare("UPDATE items SET position = ?, parent = ? WHERE id = ?")),
         next(database->prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('next_id', ?)")) {
     }
 
     bool valid() const {
-        return inserts.item.valid() && inserts.buffer.valid() && remove.valid() && move.valid() && next.valid();
+        return inserts.item.valid() && inserts.buffer.valid() && inserts.geometry.valid() && inserts.geometryBuffer.valid() &&
+            removeGeometry.valid() && remove.valid() && move.valid() && next.valid();
     }
 
     /**
      * The reason a statement failed, from whichever did.
      **/
     std::string error() const {
-        for (const v3d::database::Statement* statement : { &inserts.item, &inserts.buffer, &remove, &move, &next }) {
+        for (const v3d::database::Statement* statement : { &inserts.item, &inserts.buffer, &inserts.geometry, &inserts.geometryBuffer,
+            &removeGeometry, &remove, &move, &next }) {
             if (!statement->error().empty()) {
                 return statement->error();
             }
@@ -47,6 +52,7 @@ struct Writes {
     }
 
     Inserts inserts;
+    v3d::database::Statement removeGeometry;
     v3d::database::Statement remove;
     v3d::database::Statement move;
     v3d::database::Statement next;

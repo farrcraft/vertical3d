@@ -88,6 +88,9 @@ that section to its version, and the section becomes the release's notes.
 
 ### Changed
 
+- A saved project keeps which meshes share one shape, and each item's rotation order. A project
+  an earlier build saved opens as before, and the first save brings it up to date, after which an
+  earlier build refuses to open it.
 - `moya` renders a RIB file by path tracing, in place of the reyes and ray-trace hiders, and
   writes every file the scene's `Display` requests name, a `.png` or an EXR file. `--output`
   has to end in `.exr` or `.png`. A scene that names no `Display` writes its beauty to an EXR

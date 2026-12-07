@@ -8,7 +8,9 @@
 #include <api/type/Transform.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
@@ -166,6 +168,17 @@ class Item {
  * @return the word for a kind of item, such as "Mesh", which an item with no name is called
  **/
 std::string name(Item::Kind kind);
+
+/**
+ * @return the name of a rotation order, its three axes in capitals from the one turned first,
+ *         such as "XYZ"
+ **/
+std::string_view name(Item::Order order) noexcept;
+
+/**
+ * @return the rotation order a name gives, or nothing for a name that is not one of the six
+ **/
+std::optional<Item::Order> orderNamed(std::string_view text) noexcept;
 
 /**
  * An item as one kind, or an empty pointer when it is another kind or there is no item.

@@ -195,7 +195,8 @@ five kinds:
   `ZYX`, read from the axis turned first to the one turned last. The rotation itself is a
   quaternion, so the order changes only how it reads as three angles, which
   [Animation.md](Animation.md#what-is-keyed) describes. Setting it does not turn the item, and
-  moves the revision. A new item, an imported one and one read from a document turn in `XYZ`.
+  moves the revision. A new item and an imported one turn in `XYZ`. A document saves the order,
+  and an item read from one turns in the order it was saved in.
 - **Where it is shown.** `Item::shown()` is two flags of the item's own: `views`, whether the
   views show it, and `renders`, whether a render does. Both are on for a new item, and the
   document saves both. An item is shown only where it and every item above it are, which
@@ -352,6 +353,9 @@ owns it, and none follows another.
 - **Where it is shown.** The outliner's row of a shared mesh says how many items share it, as
   `Cube (shared by 3)`, itself among them. The properties editor's Mesh tab says the same, as
   `Shared by 3 items`, with a Make Unique button for the item it shows.
+- **A save keeps it.** The scene document writes each geometry once, as a record every item that
+  shows it names, and a read gives those items one `BRep` again, as
+  [Files.md](Files.md#scene-documents) describes.
 
 Background: [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md)
 

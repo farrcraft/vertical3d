@@ -122,7 +122,7 @@ the options before the record is drafted.
 | [5](#step-5--the-record-a-parallel-batch) | The record: a parallel batch | `docs/adr` | **0221** | accepted |
 | [6](#step-6--rotation-order-in-the-model) | Rotation order in the model | `src/scene`, `src/app` | 0217 | done |
 | [7](#step-7--shared-geometry-in-the-model) | Shared geometry in the model | `src/scene`, `src/command` | 0218 | done |
-| [8](#step-8--the-scene-document) | The scene document: orders and shared geometry | `src/store` | 0217, 0218 | open |
+| [8](#step-8--the-scene-document) | The scene document: orders and shared geometry | `src/store` | 0217, 0218 | done |
 | [9](#step-9--changing-an-items-order) | Changing an item's order | `src/command`, `src/app`, `src/control` | 0217 | open |
 | [10](#step-10--shared-geometry-in-renders) | Shared geometry in renders | `src/render` | 0218 | open |
 | [11](#step-11--placing-an-item-by-value) | Placing an item by value | `src/script`, `src/command`, `src/app` | 0219 | open |
@@ -393,6 +393,51 @@ changes what the record says it changes, and an undo restores both.
 **Tests:** a document of each schema version from 1 to 5 reads, and writes as version 6. An item
 of each order saves and reads back in its order. An import with a shared mesh saves and reads
 back shared. A version 2 payload with a field it does not define is refused.
+
+**Done, on 2026-12-07.**
+
+* **Schema version 6 adds two tables.** `geometry` holds a row for each `BRep` the scene's mesh
+  items show, with the version of its blobs, `Scene::GEOMETRY_VERSION`, which is 1.
+  `geometry_buffers` holds its three blobs, in the form a mesh's row held them, and goes when its
+  geometry does. A geometry no mesh item shows is not written, and a read refuses one.
+* **Every kind is at version 2, and its payload holds `order`**, the order's name from `XYZ` to
+  `ZYX`. The store writes and reads it around each codec, so a codec never sees it.
+  `scene::item::name(Order)` and `orderNamed()` give the names, which step 9's command can take
+  as text. A mesh's payload is `geometry`, the id of its record, and it writes no blobs.
+* **The codecs read every version of their kind.** `Codec::read()` takes the row's version and the
+  document's `Records`, the geometry by id, and `Codec::payload()` takes the records the write
+  will hold. A mesh at version 1 reads its blobs into geometry of its own, as before.
+  `MeshCodec::encode()` and `decode()` write and read a geometry's blobs.
+* **A save writes only the geometry that changed.** The store remembers each geometry's `BRep` and
+  its `changes()`. A write keeps the id of a geometry the document holds, writes one that is new
+  or whose count has moved, and deletes one no item shows. `Written::geometries` counts them.
+* **Migration.** A version 5 document, or an older one, reads as it did. The first write creates
+  the two tables and writes every row at version 1 of its kind again, whether its item changed or
+  not, in the same transaction, so no row stays at version 1. A newer schema, kind or geometry
+  version is refused.
+* **Cases.** In the store's suite, a document of each schema version from 1 to 5 is made from one
+  this build wrote. Each reads with its placements, keys and geometry, writes as version 6 with
+  every row rewritten, and reads back the same. An item of each order saves its order by name and
+  reads back in it, and a change of order alone writes its row. Two items that share a geometry
+  save one record and read back sharing it. An edit writes the record once, a copy of its own is
+  a new record, and one no item shows is deleted. The damaged documents now include these:
+  * an item with no order, or an order that is not one of the six
+  * a mesh with a field its version does not define, a geometry the document does not hold, or
+    blobs of its own
+  * a geometry with a short or missing blob, one from a later build, and one no mesh names
+  * tables at version 7
+
+  The codec cases hold a mesh's reference and its refusals. In the document's suite, a glTF mesh
+  on two nodes saves, opens in another document still shared, and an edit through one item
+  changes both.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Every new case in the store's suite uses `Written::geometries` or `Records`, so it
+  fails to build on the base. The document case fails there because the base writes each mesh's
+  geometry apart. Mutations in the debug tree showed what each holds. A mesh that reads a copy of
+  its record, and an order that is not set on read, fail the shared, order, codec and document
+  cases. A read that keeps a row at version 1 as written fails the migration case.
+* **Verified:** the editor and its suite build at `/W4 /WX`, the verify preset is clean over every
+  file the step touched, cpplint and the review gates are clean, and the editor's suite passes.
 
 ### Step 9 — Changing an item's order
 

@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "Codec.h"
+#include "Records.h"
 
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
@@ -23,13 +24,13 @@ namespace v3d::editor::store {
  **/
 class GroupCodec final : public Codec {
  public:
-    static constexpr std::int64_t VERSION = 1;
+    static constexpr std::int64_t VERSION = 2;
 
     scene::item::Item::Kind kind() const noexcept override;
     std::string_view name() const noexcept override;
     std::int64_t version() const noexcept override;
-    boost::json::object payload(const scene::item::Item& item) const override;
-    Decoded read(const boost::json::object& payload, const Blobs& blobs) const override;
+    boost::json::object payload(const scene::item::Item& item, const Records& records) const override;
+    Decoded read(std::int64_t version, const boost::json::object& payload, const Blobs& blobs, const Records& records) const override;
 };
 
 };  // namespace v3d::editor::store

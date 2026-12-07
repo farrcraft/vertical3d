@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/brep/BRep.h>
 #include <api/log/Logger.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
@@ -30,7 +31,11 @@ namespace v3d::editor::store {
  * its kind adds. What all items share includes the item's parent, as a reference to the
  * parent's row, which is empty for an item with no parent, and where the item is shown. A
  * kind's Codec writes and reads its payload, and any blobs it adds in a table of its own, as a
- * mesh's topology is.
+ * curve item's curves are.
+ *
+ * A mesh's geometry is a record of its own, with its topology in blobs, and each mesh item's
+ * payload refers to one by id. Mesh items that share a BRep refer to one record, and read back
+ * sharing one BRep. A geometry no item refers to is not written.
  *
  * The database's header carries APPLICATION_ID, so a database another program wrote is
  * refused, and SCHEMA_VERSION, the version of its tables. Each kind's codec has a version of
@@ -44,7 +49,8 @@ namespace v3d::editor::store {
  * with its revision, its place in the order and its parent, for the one document it last wrote
  * or read. A write to that document writes the rows of the items that are new or whose revision
  * has moved. It moves the rows of items whose place or parent alone changed, and deletes the
- * rows of items the scene no longer holds. A write to any other path, or to that path once the
+ * rows of items the scene no longer holds. It writes a geometry that is new or has changed, and
+ * deletes one no item refers to any more. A write to any other path, or to that path once the
  * store has failed to write it, writes the whole scene.
  **/
 class Scene final {
@@ -60,14 +66,21 @@ class Scene final {
      *
      * Version 1 has no parent column, so every item it holds has no parent. Versions 1 and 2
      * have no curves table, so nothing they hold is animated. Versions 1 to 3 have no name
-     * column, so every item they hold has an empty name.
+     * column, so every item they hold has an empty name. Versions 1 to 4 have no views or
+     * renders column, so every item they hold is shown in both. Versions 1 to 5 have no
+     * geometry tables, so each mesh they hold keeps its geometry in its own row.
      **/
-    static constexpr std::int32_t SCHEMA_VERSION = 5;
+    static constexpr std::int32_t SCHEMA_VERSION = 6;
 
     /**
      * The version of a curve's keys, which a curve's row stores beside them.
      **/
     static constexpr std::int64_t CURVE_VERSION = 1;
+
+    /**
+     * The version of a geometry's blobs, which a geometry's row stores beside them.
+     **/
+    static constexpr std::int64_t GEOMETRY_VERSION = 1;
 
     /**
      * What the last write did.
@@ -83,6 +96,8 @@ class Scene final {
         std::size_t removed = 0;
         /** How many curves' rows it wrote or deleted. **/
         std::size_t curves = 0;
+        /** How many geometries' rows it wrote or deleted. **/
+        std::size_t geometries = 0;
     };
 
     explicit Scene(const boost::shared_ptr<v3d::log::Logger>& logger);
@@ -134,14 +149,28 @@ class Scene final {
      **/
     using SavedCurves = std::map<std::pair<std::int64_t, std::string>, v3d::animation::Curve>;
 
+    /**
+     * A geometry as the document holds it: the BRep, and how many changes it had counted.
+     **/
+    struct SavedGeometry {
+        boost::weak_ptr<v3d::brep::BRep> geometry;
+        std::uint64_t changes = 0;
+    };
+
+    /**
+     * The geometries as the document holds them, by their id.
+     **/
+    using SavedGeometries = std::map<std::int64_t, SavedGeometry>;
+
  private:
     /**
      * The tables of a scene document at SCHEMA_VERSION.
      *
      * An item's kind is not checked by the table, so a new kind needs no new schema. Its payload
-     * must be JSON. A buffer belongs to one item and goes when the item does. A parent is checked
-     * when a write commits rather than row by row, because a changed row is deleted and written
-     * again while its children still name it.
+     * must be JSON. A buffer belongs to one item and goes when the item does, and a geometry's
+     * buffer belongs to one geometry in the same way. A parent is checked when a write commits
+     * rather than row by row, because a changed row is deleted and written again while its
+     * children still name it. A mesh's payload names its geometry, which no table can check.
      **/
     static constexpr const char* SCHEMA =
         "CREATE TABLE meta ("
@@ -172,13 +201,23 @@ class Scene final {
         "  type_version INTEGER NOT NULL,"
         "  count INTEGER NOT NULL CHECK (count >= 0),"
         "  keys BLOB NOT NULL,"
-        "  PRIMARY KEY (owner, property)) STRICT;";
+        "  PRIMARY KEY (owner, property)) STRICT;"
+        "CREATE TABLE geometry ("
+        "  id INTEGER PRIMARY KEY,"
+        "  type_version INTEGER NOT NULL) STRICT;"
+        "CREATE TABLE geometry_buffers ("
+        "  geometry INTEGER NOT NULL REFERENCES geometry(id) ON DELETE CASCADE,"
+        "  role TEXT NOT NULL,"
+        "  count INTEGER NOT NULL CHECK (count >= 0),"
+        "  data BLOB NOT NULL,"
+        "  PRIMARY KEY (geometry, role)) STRICT;";
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     // the document this store last wrote or read, and its items by document id
     std::string path_;
     std::map<std::int64_t, Saved> saved_;
     SavedCurves curves_;
+    SavedGeometries geometries_;
     Written written_;
 };
 

@@ -618,6 +618,33 @@ BOOST_AUTO_TEST_CASE(a_mesh_on_two_nodes_imports_and_edits_as_one) {
 }
 
 /**
+ * A glTF mesh that two nodes place saves as one geometry, and opens as two items that share it,
+ * so an edit through one still changes both.
+ **/
+BOOST_AUTO_TEST_CASE(a_shared_mesh_saves_and_opens_shared) {
+    const Scratch scratch("shared_saved");
+    v3d::editor::document::Document edited = document(scratch.path() / "project");
+    const v3d::editor::document::Outcome imported = edited.importScene(twoNodesOneMesh(scratch.path() / "file"));
+    BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
+    BOOST_REQUIRE(edited.save().has_value());
+
+    v3d::editor::document::Document opened = document(scratch.path() / "elsewhere");
+    BOOST_REQUIRE(opened.open(scratch.path() / "project" / v3d::editor::store::Project::MANIFEST).has_value());
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = opened.scene();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> left = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Left"));
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> right = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Right"));
+    BOOST_REQUIRE(left && right);
+    BOOST_CHECK(left->geometry() == right->geometry());
+    BOOST_CHECK_EQUAL(scene->sharing(left->geometry().get()).size(), 2U);
+
+    scene->deselect();
+    left->selected(true);
+    scene->components().select(left->id(), v3d::editor::scene::item::Component::Edge, 0, true);
+    BOOST_REQUIRE(opened.splitEdges().has_value());
+    BOOST_CHECK_EQUAL(right->geometry()->vertexCount(), 5U);
+}
+
+/**
  * Make Unique gives an item a copy of the geometry it shares, as one change, and an edit of
  * either then leaves the other alone. Undo shares the geometry again. With every item that shows
  * a geometry given, the first keeps it, and an item that shares nothing is refused.

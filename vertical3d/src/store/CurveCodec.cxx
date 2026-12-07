@@ -31,6 +31,7 @@
 #include "Buffer.h"
 #include "Bytes.h"
 #include "Codec.h"
+#include "Records.h"
 #include "Cursor.h"
 #include "Payload.h"
 
@@ -230,7 +231,7 @@ bool CurveCodec::buffered() const noexcept {
 
 /**
  **/
-boost::json::object CurveCodec::payload(const scene::item::Item& item) const {
+boost::json::object CurveCodec::payload(const scene::item::Item& item, const Records& /*records*/) const {
     const scene::item::Curve& curve = static_cast<const scene::item::Curve&>(item);
     boost::json::object payload;
     payload["renders"] = curve.style().renders;
@@ -299,7 +300,8 @@ std::vector<Buffer> CurveCodec::buffers(const scene::item::Item& item) const {
 
 /**
  **/
-Decoded CurveCodec::read(const boost::json::object& payload, const Blobs& blobs) const {
+Decoded CurveCodec::read(std::int64_t /*version*/, const boost::json::object& payload, const Blobs& blobs,
+    const Records& /*records*/) const {
     if (auto fields = exactly(payload, { "renders", "width", "resolution" }); !fields) {
         return std::unexpected(std::move(fields.error()));
     }

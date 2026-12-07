@@ -47,9 +47,9 @@ A scene document is a SQLite database, read and written by `v3d::editor::store::
 
 **The header.** The database's `application_id` is `0x56334453` ("V3DS"), so a database another
 program wrote is refused. Its `user_version` is the version of the tables,
-`store::Scene::SCHEMA_VERSION`, which is 5.
+`store::Scene::SCHEMA_VERSION`, which is 6.
 
-**The tables.** All four are `STRICT`, so a value of the wrong type is refused as it is written.
+**The tables.** All six are `STRICT`, so a value of the wrong type is refused as it is written.
 
 | Table | Column | Holds |
 |---|---|---|
@@ -75,12 +75,17 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `type_version` | The version of its keys, `store::Scene::CURVE_VERSION`, which is 1 |
 | | `count` | How many keys it has |
 | | `keys` | 20 bytes a key: the frame, value, in slope and out slope as floats, then the interpolation (0 step, 1 linear, 2 Bezier) and whether it is automatic as a byte each, then two bytes of padding |
+| `geometry` | `id` | The geometry's id, which a mesh's payload names, the primary key |
+| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 1 |
+| `geometry_buffers` | `geometry` | The geometry the blob belongs to. Deleting the geometry deletes its blobs |
+| | `role`, `count`, `data` | As in `buffers`: what the blob is, how many entries it holds, and the entries |
 
-**The kinds**, each at version 1:
+**The kinds**, each at version 2. Every kind's payload holds `order`, the item's rotation order,
+as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what the table gives:
 
 | Kind | Payload | Blobs |
 |---|---|---|
-| `mesh` | `{}` | `vertices`: 3 floats each, the point. `edges`: 4 unsigned 32-bit integers each, the vertex, face, pair and next. `faces`: 3 floats and an unsigned 32-bit integer each, the normal and the first half edge |
+| `mesh` | `geometry`, the id of the geometry it shows | None |
 | `camera` | `projection` (`perspective` or `orthographic`), `fov` in degrees, `extent`, `clipping` as `[near, far]` | None |
 | `light` | `type` (`point`, `distant` or `spot`), `colour` as three numbers, `intensity`, `cone` and `delta` in radians | None |
 | `group` | `{}` | None |
@@ -95,15 +100,22 @@ shares, and hands the rest to the codec. A codec's `read()` returns the item, or
 from `codecOf()`. `codecOf()` switches on every kind, so a kind with no codec does not compile.
 `codecs()`, the list of every codec, is built from it.
 
-**Each mesh or curve item stores its own geometry.** Two items that share a `BRep` or a
-`curve::Curves` are written with a copy each, and read back as two.
+**A mesh's geometry is a record of its own.** Each `BRep` the scene's mesh items show is one row
+of `geometry`, and each mesh item's payload names it. Mesh items that share a `BRep` name one
+record, and read back sharing one `BRep`. A geometry no mesh item shows is not written. A geometry
+is three blobs: `vertices`, 3 floats each, the point. `edges`, 4 unsigned 32-bit integers each,
+the vertex, face, pair and next. `faces`, 3 floats and an unsigned 32-bit integer each, the
+normal and the first half edge.
+
+**Each curve item stores its own curves.** Two items that share a `curve::Curves` are written
+with a copy each, and read back as two.
 
 **The parent is checked at commit.** A changed row is deleted and written again, and its children
 still name it while that happens, so the reference is `DEFERRABLE INITIALLY DEFERRED`. The placement
 in a row is the item's local placement, which is measured in its parent's space.
 
-**Topology is stored index for index.** The three blobs are the mesh's own arrays, so a save and
-an open renumber nothing. `BRep::INVALID_ID` is stored as it is.
+**Topology is stored index for index.** The three blobs are the geometry's own arrays, so a save
+and an open renumber nothing. `BRep::INVALID_ID` is stored as it is.
 
 **Not stored:**
 
@@ -119,13 +131,15 @@ the item or curve at fault, then what is wrong with it. A null scene is a caller
 `std::invalid_argument`.
 
 - the file is not a database, or its `application_id` is not the editor's
-- its schema version, or any item's type version, is newer than this build's, or is one no
-  build wrote
+- its schema version, or any item's or geometry's type version, is newer than this build's, or
+  is one no build wrote
 - an item's kind is not one this build reads
 - a payload is missing a field its version defines, has one it does not define, or has a value
-  of the wrong type or out of range
-- a mesh does not have exactly its three blobs, a blob's `count` does not fill it exactly, a
-  number in it is not finite, or the mesh fails `BRep::validate()`
+  of the wrong type or out of range. An `order` that is not one of the six is out of range
+- a mesh names a geometry the document does not hold, or a mesh at version 2 has blobs of its own
+- a geometry does not have exactly its three blobs, a blob's `count` does not fill it exactly,
+  a number in it is not finite, or the geometry fails `BRep::validate()`
+- a geometry is one no mesh names, or a blob belongs to no geometry
 - a curve item's blobs do not hold as many points, handles, weights and knots as its curves say,
   a type or handle type is not one there is, or `curve::validate()` refuses a curve
 - a blob belongs to an item whose kind writes none
@@ -154,6 +168,9 @@ write to that document:
   nothing else of it. A parent belongs to the scene rather than to the item, so a change of parent
   does not move the item's revision
 - deletes the row of each item the scene no longer holds, which takes its blobs with it
+- writes the row and the blobs of each geometry that is new, or whose `BRep::changes()` has
+  moved, and deletes the row of each geometry no mesh item shows any more. A geometry the
+  document holds keeps its id, and a new one takes an id above every id the store remembers
 - writes the row of each curve that is new or whose keys changed, and deletes the row of each
   curve the scene no longer has. A curve belongs to the scene rather than to its item, so a key
   does not move the item's revision
@@ -176,14 +193,21 @@ that does not move it is not saved.
   field its version does not define, so an older build refuses a newer document rather than
   dropping the fields it cannot read.
 
-Schema version 1 has no `parent` column, versions 1 and 2 have no `curves` table, versions 1
-to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column. A read
-takes an older document as it is. Every item of a version 1 document is at the top of the scene,
-and nothing in a version 1 or 2 document is animated. Every item of a version 1 to 3 document has
-an empty name, and every item of a version 1 to 4 document is shown in the views and in renders.
-The first write to it adds what it lacks and sets the version to 5, in the same transaction as
-the rest of the write. Every kind
-and the curves are at version 1.
+Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions
+1 to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column.
+Versions 1 to 5 have no `geometry` or `geometry_buffers` table. A read takes an older document
+as it is. Every item of a version 1 document is at the top of the scene, and nothing in a
+version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty name,
+and every item of a version 1 to 4 document is shown in the views and in renders. The first
+write to it adds what it lacks and sets the version to 6, in the same transaction as the rest of
+the write.
+
+Every kind is at version 2, and the curves and the geometry are at version 1. A row at version 1
+of its kind has no `order` in its payload, and its item turns in `XYZ`. A mesh at version 1 has
+an empty payload and holds its geometry's three blobs in `buffers`, so each one reads back with
+geometry of its own. A read takes such a row as it is. The first write to the document writes
+every such row again at version 2, whether its item changed or not, so the write leaves no row
+at version 1.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,
 and no edit is pending. A read changes no item's values, which
@@ -193,7 +217,8 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 [ADR-0102](../adr/editor/0102-editor-scene-records-are-rows-with-json-payloads.md),
 [ADR-0103](../adr/editor/0103-editor-items-have-persistent-document-ids.md),
 [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md),
-[ADR-0105](../adr/editor/0105-editor-animation-is-scalar-curves-on-item-properties.md)
+[ADR-0105](../adr/editor/0105-editor-animation-is-scalar-curves-on-item-properties.md),
+[ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md)
 
 ## Open, Save and Save As
 

@@ -22,6 +22,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -76,6 +77,12 @@ struct Damage {
     const char* what;
     const char* sql;
 };
+
+/**
+ * A copy of a document's first geometry that no mesh refers to.
+ **/
+const char* const ORPHAN = "INSERT INTO geometry SELECT 99, type_version FROM geometry WHERE id = (SELECT min(id) FROM geometry);"
+"INSERT INTO geometry_buffers SELECT 99, role, count, data FROM geometry_buffers WHERE geometry = (SELECT min(id) FROM geometry)";
 
 boost::shared_ptr<v3d::log::Logger> logger() {
     return boost::make_shared<v3d::log::Logger>();
@@ -147,6 +154,7 @@ void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, const b
     BOOST_REQUIRE(left->kind() == right->kind());
     BOOST_CHECK_EQUAL(left->documentId(), right->documentId());
     BOOST_CHECK_EQUAL(left->name(), right->name());
+    BOOST_CHECK(left->order() == right->order());
     BOOST_CHECK(left->translation() == right->translation());
     BOOST_CHECK(left->rotation() == right->rotation());
     BOOST_CHECK(left->scale() == right->scale());
@@ -255,17 +263,24 @@ BOOST_AUTO_TEST_CASE(store_written_form_test) {
     BOOST_CHECK_EQUAL(query(scratch, "PRAGMA application_id"), v3d::editor::store::Scene::APPLICATION_ID);
     BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
 
-    // a row per item, each at its kind's version, and three blobs for each mesh, whose counts
-    // match the mesh
+    // a row per item, each at its kind's version, and a geometry for each mesh, which the mesh
+    // refers to. The geometry holds three blobs, whose counts match the mesh, and the mesh none
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items"), 4);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'mesh' AND type_version = 1"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM buffers"), 6);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'mesh' AND type_version = 2"), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 1"), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM buffers"), 0);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 6);
     BOOST_CHECK_EQUAL(query(scratch,
-        "SELECT count FROM buffers JOIN items ON items.id = buffers.item WHERE position = 0 AND role = 'edges'"),
+        "SELECT count FROM geometry_buffers JOIN items ON items.payload ->> '$.geometry' = geometry_buffers.geometry "
+        "WHERE position = 0 AND role = 'edges'"),
         static_cast<std::int64_t>(v3d::brep::cube()->edgeCount()));
     BOOST_CHECK_EQUAL(query(scratch,
-        "SELECT length(data) FROM buffers JOIN items ON items.id = buffers.item WHERE position = 0 AND role = 'vertices'"),
+        "SELECT length(data) FROM geometry_buffers JOIN items ON items.payload ->> '$.geometry' = geometry_buffers.geometry "
+        "WHERE position = 0 AND role = 'vertices'"),
         static_cast<std::int64_t>(v3d::brep::cube()->vertexCount() * 12));
+
+    // every item's payload holds its rotation order by name
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE payload ->> '$.order' = 'XYZ'"), 4);
 
     // a payload is JSON that SQLite can read inside
     BOOST_CHECK_EQUAL(query(scratch,
@@ -278,11 +293,12 @@ BOOST_AUTO_TEST_CASE(store_rewrite_test) {
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = everyKind();
     BOOST_REQUIRE(store.write(scratch.path(), *scene).has_value());
 
-    // a second write replaces the whole of the first, blobs of a removed mesh included
+    // a second write replaces the whole of the first, the geometry of a removed mesh included
     scene->remove(scene->items()[0]->id());
     BOOST_REQUIRE(store.write(scratch.path(), *scene).has_value());
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items"), 3);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM buffers"), 3);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 3);
 
     v3d::editor::scene::Scene read;
     BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
@@ -366,16 +382,27 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_damaged_document_test) {
         { "a light of an unknown type", "UPDATE items SET payload = json_set(payload, '$.type', 'area') WHERE kind = 'light'" },
         { "a camera with a lens out of range",
             "UPDATE items SET payload = json_set(payload, '$.clipping', json('[5, 1]')) WHERE kind = 'camera'" },
-        { "a camera from a later build", "UPDATE items SET type_version = 2 WHERE kind = 'camera'" },
+        { "a camera from a later build", "UPDATE items SET type_version = 3 WHERE kind = 'camera'" },
         { "a mesh at a version no build wrote", "UPDATE items SET type_version = 0 WHERE kind = 'mesh'" },
-        { "a mesh with a payload", "UPDATE items SET payload = '{\"smooth\": true}' WHERE kind = 'mesh'" },
-        { "a mesh missing a blob", "DELETE FROM buffers WHERE role = 'faces' AND item = (SELECT min(id) FROM items)" },
-        { "a mesh whose blob is short", "UPDATE buffers SET count = count + 1 WHERE role = 'vertices'" },
+        { "a mesh with a field its version does not have", "UPDATE items SET payload = json_set(payload, '$.smooth', true) WHERE kind = 'mesh'" },
+        { "a mesh with no geometry", "UPDATE items SET payload = json_remove(payload, '$.geometry') WHERE kind = 'mesh'" },
+        { "a mesh whose geometry the document does not hold",
+            "UPDATE items SET payload = json_set(payload, '$.geometry', 99) WHERE kind = 'mesh'" },
+        { "a mesh at its version with blobs of its own",
+            "INSERT INTO buffers (item, role, count, data) SELECT id, 'vertices', 0, X'' FROM items WHERE kind = 'mesh'" },
+        { "an item with no order", "UPDATE items SET payload = json_remove(payload, '$.order') WHERE kind = 'light'" },
+        { "an order that is not one of the six", "UPDATE items SET payload = json_set(payload, '$.order', 'XXY') WHERE kind = 'light'" },
+        { "a geometry missing a blob", "DELETE FROM geometry_buffers WHERE role = 'faces' AND geometry = (SELECT min(id) FROM geometry)" },
+        { "a geometry whose blob is short", "UPDATE geometry_buffers SET count = count + 1 WHERE role = 'vertices'" },
+        { "a geometry from a later build", "UPDATE geometry SET type_version = 2" },
+        { "a geometry no mesh refers to", ORPHAN },
+        { "a blob that belongs to no geometry",
+            "INSERT INTO geometry_buffers (geometry, role, count, data) SELECT min(id), 'extra', 0, X'' FROM geometry" },
         { "an unknown kind", "UPDATE items SET kind = 'teapot' WHERE kind = 'camera'" },
         { "a blob that belongs to no mesh",
             "INSERT INTO buffers (item, role, count, data) SELECT id, 'extra', 0, X'' FROM items WHERE kind = 'camera'" },
         { "a next id that is not above every id", "UPDATE meta SET value = 1 WHERE key = 'next_id'" },
-        { "tables from a later build", "PRAGMA user_version = 6" },
+        { "tables from a later build", "PRAGMA user_version = 7" },
         { "a curve on a property its owner does not have",
             "INSERT INTO curves SELECT id, 'lens.fov', 1, 0, X'' FROM items WHERE kind = 'light'" },
         { "a curve with no keys", "INSERT INTO curves SELECT id, 'translation.x', 1, 0, X'' FROM items WHERE kind = 'light'" },
@@ -426,10 +453,13 @@ BOOST_AUTO_TEST_CASE(store_says_why_a_document_cannot_be_read_test) {
     // what is wrong with a document, as the reason says it
     const std::vector<Damage> damages = {
         { "its payload has no delta", "UPDATE items SET payload = json_remove(payload, '$.delta') WHERE kind = 'light'" },
-        { "its vertices do not fill their blob exactly", "UPDATE buffers SET count = count + 1 WHERE role = 'vertices'" },
+        { "its vertices do not fill their blob exactly", "UPDATE geometry_buffers SET count = count + 1 WHERE role = 'vertices'" },
+        { "its geometry is not one the document holds", "UPDATE items SET payload = json_set(payload, '$.geometry', 99) WHERE kind = 'mesh'" },
+        { "it holds geometry no mesh refers to", ORPHAN },
+        { "its payload has no order", "UPDATE items SET payload = json_remove(payload, '$.order') WHERE kind = 'light'" },
         { "its kind, teapot, is not one this build reads", "UPDATE items SET kind = 'teapot' WHERE kind = 'camera'" },
         { "translation.x of item", "INSERT INTO curves SELECT id, 'translation.x', 1, 0, X'' FROM items WHERE kind = 'light'" },
-        { "it was written by a later build", "PRAGMA user_version = 6" },
+        { "it was written by a later build", "PRAGMA user_version = 7" },
         { "its next id is missing", "UPDATE meta SET value = 1 WHERE key = 'next_id'" },
     };
 
@@ -524,15 +554,17 @@ BOOST_AUTO_TEST_CASE(store_removes_and_moves_rows_test) {
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = everyKind();
     BOOST_REQUIRE(store.write(scratch.path(), *scene).has_value());
 
-    // removing the first item deletes its row and its blobs, and the rest only change place
+    // removing the first item deletes its row and its geometry, and the rest only change place
     const boost::shared_ptr<v3d::editor::scene::item::Item> cube = scene->items()[0];
     scene->remove(cube->id());
     BOOST_REQUIRE(store.write(scratch.path(), *scene).has_value());
     BOOST_CHECK_EQUAL(store.written().removed, 1U);
     BOOST_CHECK_EQUAL(store.written().moved, 3U);
     BOOST_CHECK_EQUAL(store.written().rows, 0U);
+    BOOST_CHECK_EQUAL(store.written().geometries, 1U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items"), 3);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM buffers"), 3);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 3);
 
     // putting it back, as a redone creation does, writes it again with its id
     scene->add(cube);
@@ -658,7 +690,7 @@ BOOST_AUTO_TEST_CASE(store_hierarchy_round_trip_test) {
     v3d::editor::store::Scene store(logger());
     BOOST_REQUIRE(store.write(scratch.path(), *written).has_value());
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE parent IS NULL"), 3);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'group' AND type_version = 1"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'group' AND type_version = 2"), 1);
 
     v3d::editor::scene::Scene read;
     BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
@@ -947,7 +979,7 @@ BOOST_AUTO_TEST_CASE(store_curve_round_trip_test) {
     for (std::size_t index = 0; index < read.count(); index++) {
         same(written.items()[index], read.items()[index]);
     }
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'curve' AND type_version = 1"), 4);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'curve' AND type_version = 2"), 4);
 
     // a change to one curve's geometry writes that item again
     placed->geometry()->resolution(3);
@@ -955,6 +987,236 @@ BOOST_AUTO_TEST_CASE(store_curve_round_trip_test) {
     v3d::editor::scene::Scene again;
     BOOST_REQUIRE(store.read(scratch.path(), &again).has_value());
     BOOST_CHECK_EQUAL(v3d::editor::scene::item::as<v3d::editor::scene::item::Curve>(again.items()[1])->geometry()->resolution(), 3U);
+}
+
+/**
+ * Write a document at an earlier schema version, as the build that wrote that version did. It
+ * copies a document this build wrote. Every row is at the first version of its kind, each mesh
+ * holds its geometry in its own row, and only that version's columns and tables are made.
+ **/
+void writeAtVersion(const Scratch& source, const Scratch& old, int version) {
+    std::string columns = "id INTEGER PRIMARY KEY, position INTEGER NOT NULL, kind TEXT NOT NULL, type_version INTEGER NOT NULL,"
+        " tx REAL NOT NULL, ty REAL NOT NULL, tz REAL NOT NULL, rx REAL NOT NULL, ry REAL NOT NULL, rz REAL NOT NULL, rw REAL NOT NULL,"
+        " sx REAL NOT NULL, sy REAL NOT NULL, sz REAL NOT NULL, payload TEXT NOT NULL CHECK (json_valid(payload))";
+    std::string copied = "i.id, i.position, i.kind, 1, i.tx, i.ty, i.tz, i.rx, i.ry, i.rz, i.rw, i.sx, i.sy, i.sz,"
+        " json_remove(i.payload, '$.order', '$.geometry')";
+    if (version >= 2) {
+        columns += ", parent INTEGER REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED";
+        copied += ", i.parent";
+    }
+    if (version >= 4) {
+        columns += ", name TEXT NOT NULL DEFAULT ''";
+        copied += ", i.name";
+    }
+    if (version >= 5) {
+        columns += ", views INTEGER NOT NULL DEFAULT 1 CHECK (views IN (0, 1)), renders INTEGER NOT NULL DEFAULT 1 CHECK (renders IN (0, 1))";
+        copied += ", i.views, i.renders";
+    }
+    std::string sql = "CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value ANY NOT NULL) STRICT;"
+        "CREATE TABLE items (" + columns + ") STRICT;"
+        "CREATE TABLE buffers (item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,"
+        "  role TEXT NOT NULL, count INTEGER NOT NULL CHECK (count >= 0), data BLOB NOT NULL,"
+        "  PRIMARY KEY (item, role)) STRICT;";
+    if (version >= 3) {
+        sql += "CREATE TABLE curves (owner INTEGER NOT NULL REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED,"
+            "  property TEXT NOT NULL, type_version INTEGER NOT NULL, count INTEGER NOT NULL CHECK (count >= 0), keys BLOB NOT NULL,"
+            "  PRIMARY KEY (owner, property)) STRICT;";
+    }
+    sql += "ATTACH DATABASE '" + source.path() + "' AS source;"
+        "INSERT INTO items SELECT " + copied + " FROM source.items AS i;"
+        "INSERT INTO buffers SELECT i.id, g.role, g.count, g.data FROM source.items AS i"
+        "  JOIN source.geometry_buffers AS g ON g.geometry = i.payload ->> '$.geometry' WHERE i.kind = 'mesh';"
+        "INSERT INTO meta SELECT * FROM source.meta;";
+    if (version >= 3) {
+        sql += "INSERT INTO curves SELECT * FROM source.curves;";
+    }
+    sql += "DETACH DATABASE source; PRAGMA user_version = " + std::to_string(version) + ";";
+
+    v3d::database::Database database;
+    BOOST_REQUIRE(database.open(old.path(), v3d::database::Database::Mode::Create));
+    BOOST_REQUIRE_MESSAGE(database.execute(sql), database.error());
+    BOOST_REQUIRE(database.applicationId(v3d::editor::store::Scene::APPLICATION_ID));
+}
+
+/**
+ * A document of each schema version from 1 to 5 reads with what its version holds. Its first
+ * write takes it to version 6 in the same transaction. Every row is then at its kind's version,
+ * and each mesh's geometry is a record of its own.
+ **/
+BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
+    const Scratch source("versions_source");
+    v3d::editor::scene::Scene written;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> box = item(v3d::brep::cube());
+    box->translation(glm::vec3(1.5F, -2.0F, 0.25F));
+    box->rotation(glm::angleAxis(0.7F, glm::normalize(glm::vec3(1.0F, 2.0F, 3.0F))));
+    box->scale(glm::vec3(2.0F, 0.5F, 3.0F));
+    box->name("Box");
+    box->shown({ .views = false, .renders = true });
+    written.add(box);
+    const boost::shared_ptr<v3d::editor::scene::item::Group> rig = boost::make_shared<v3d::editor::scene::item::Group>();
+    rig->name("Rig");
+    written.add(rig);
+    const boost::shared_ptr<v3d::editor::scene::item::Light> lamp = boost::make_shared<v3d::editor::scene::item::Light>();
+    lamp->name("Lamp");
+    lamp->translation(glm::vec3(0.0F, 3.0F, 0.0F));
+    written.add(lamp);
+    BOOST_REQUIRE(written.parent(lamp->id(), rig->id()));
+    v3d::animation::Curve curve;
+    curve.set(1.0F, 0.0F);
+    curve.set(9.0F, 4.0F);
+    BOOST_REQUIRE(written.curve(lamp->id(), "translation.x", curve));
+    v3d::editor::store::Scene writer(logger());
+    BOOST_REQUIRE(writer.write(source.path(), written).has_value());
+
+    for (int version = 1; version <= 5; version++) {
+        BOOST_TEST_CONTEXT("version " << version) {
+            const Scratch old("version_" + std::to_string(version));
+            writeAtVersion(source, old, version);
+
+            // the read takes the document as it is, and every item keeps its placement and the
+            // mesh its geometry. Each turns in the order a new item takes
+            v3d::editor::store::Scene store(logger());
+            v3d::editor::scene::Scene scene;
+            const std::expected<void, v3d::type::Failure> read = store.read(old.path(), &scene);
+            BOOST_REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? std::string() : read.error().reason));
+            BOOST_REQUIRE_EQUAL(scene.count(), 3U);
+            for (std::size_t index = 0; index < scene.count(); index++) {
+                const boost::shared_ptr<v3d::editor::scene::item::Item>& each = scene.items()[index];
+                const boost::shared_ptr<v3d::editor::scene::item::Item>& expected = written.items()[index];
+                BOOST_CHECK(each->kind() == expected->kind());
+                BOOST_CHECK(each->order() == v3d::editor::scene::item::Item::Order::XYZ);
+                BOOST_CHECK(each->translation() == expected->translation());
+                BOOST_CHECK(each->rotation() == expected->rotation());
+                BOOST_CHECK(each->scale() == expected->scale());
+                BOOST_CHECK_EQUAL(each->name(), version >= 4 ? expected->name() : v3d::editor::scene::item::name(expected->kind()));
+            }
+            sameGeometry(*box->geometry(), *v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene.items()[0])->geometry());
+            BOOST_CHECK_EQUAL(static_cast<bool>(scene.parent(scene.items()[2]->id())), version >= 2);
+            BOOST_CHECK_EQUAL(scene.curves(scene.items()[2]->id()).size(), version >= 3 ? 1U : 0U);
+            BOOST_CHECK(scene.items()[0]->shown() == (version >= 5 ? box->shown() : v3d::editor::scene::item::Item::Shown{}));
+            BOOST_CHECK_EQUAL(query(old, "PRAGMA user_version"), version);
+
+            // the first write takes it to version 6, rewriting every row, though no item changed
+            BOOST_REQUIRE(store.write(old.path(), scene).has_value());
+            BOOST_CHECK(!store.written().whole);
+            BOOST_CHECK_EQUAL(store.written().rows, 3U);
+            BOOST_CHECK_EQUAL(store.written().geometries, 1U);
+            BOOST_CHECK_EQUAL(query(old, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
+            BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM items WHERE type_version = 2"), 3);
+            BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM buffers"), 0);
+            BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM geometry"), 1);
+
+            // and it reads back as the scene it was written from
+            v3d::editor::store::Scene reader(logger());
+            v3d::editor::scene::Scene again;
+            BOOST_REQUIRE(reader.read(old.path(), &again).has_value());
+            BOOST_REQUIRE_EQUAL(again.count(), 3U);
+            for (std::size_t index = 0; index < again.count(); index++) {
+                same(scene.items()[index], again.items()[index]);
+            }
+            BOOST_CHECK_EQUAL(again.curves(again.items()[2]->id()).size(), scene.curves(scene.items()[2]->id()).size());
+        }
+    }
+}
+
+/**
+ * An item of each rotation order saves its order by name, and reads back in it. A change of
+ * order alone writes the item's row.
+ **/
+BOOST_AUTO_TEST_CASE(store_rotation_order_round_trip_test) {
+    const Scratch scratch("orders");
+    v3d::editor::scene::Scene written;
+    for (std::uint8_t number = 0; number < 6; number++) {
+        const auto order = static_cast<v3d::editor::scene::item::Item::Order>(number);
+        const boost::shared_ptr<v3d::editor::scene::item::Item> each =
+            number % 2 == 0 ? boost::shared_ptr<v3d::editor::scene::item::Item>(item(v3d::brep::cube()))
+                : boost::shared_ptr<v3d::editor::scene::item::Item>(boost::make_shared<v3d::editor::scene::item::Light>());
+        each->order(order);
+        each->rotation(v3d::editor::scene::fromEuler(glm::vec3(10.0F, 20.0F, 30.0F), order));
+        written.add(each);
+    }
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE payload ->> '$.order' = 'ZXY'"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(DISTINCT payload ->> '$.order') FROM items"), 6);
+
+    v3d::editor::scene::Scene read;
+    BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
+    BOOST_REQUIRE_EQUAL(read.count(), 6U);
+    for (std::size_t index = 0; index < read.count(); index++) {
+        same(written.items()[index], read.items()[index]);
+    }
+
+    read.items()[3]->order(v3d::editor::scene::item::Item::Order::XYZ);
+    BOOST_REQUIRE(store.write(scratch.path(), read).has_value());
+    BOOST_CHECK_EQUAL(store.written().rows, 1U);
+    v3d::editor::store::Scene reader(logger());
+    v3d::editor::scene::Scene again;
+    BOOST_REQUIRE(reader.read(scratch.path(), &again).has_value());
+    BOOST_CHECK(again.items()[3]->order() == v3d::editor::scene::item::Item::Order::XYZ);
+    BOOST_CHECK(again.items()[2]->order() == v3d::editor::scene::item::Item::Order::YXZ);
+}
+
+/**
+ * Mesh items that share a geometry save one record, which each refers to, and read back sharing
+ * one geometry. An edit of it writes the record once, a copy of its own is a record of its own,
+ * and a record no item refers to any more is deleted.
+ **/
+BOOST_AUTO_TEST_CASE(store_shared_geometry_round_trip_test) {
+    const Scratch scratch("shared");
+    v3d::editor::scene::Scene written;
+    const boost::shared_ptr<v3d::brep::BRep> shared = v3d::brep::cube();
+    written.add(item(shared));
+    written.add(item(shared));
+    written.add(item(v3d::brep::cone()));
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
+    BOOST_CHECK_EQUAL(store.written().geometries, 2U);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 6);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(DISTINCT payload ->> '$.geometry') FROM items"), 2);
+
+    v3d::editor::scene::Scene read;
+    BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
+    BOOST_REQUIRE_EQUAL(read.count(), 3U);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> first = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(read.items()[0]);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> second = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(read.items()[1]);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> third = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(read.items()[2]);
+    BOOST_REQUIRE(first && second && third);
+    BOOST_CHECK(first->geometry() == second->geometry());
+    BOOST_CHECK(first->geometry() != third->geometry());
+    BOOST_CHECK_EQUAL(read.sharing(first->geometry().get()).size(), 2U);
+    sameGeometry(*shared, *first->geometry());
+
+    // an edit of the shared geometry writes its record once, and the row of each item that shows it
+    first->geometry()->vertex(0)->point(glm::vec3(3.0F));
+    first->geometry()->touch();
+    BOOST_REQUIRE(store.write(scratch.path(), read).has_value());
+    BOOST_CHECK_EQUAL(store.written().geometries, 1U);
+    BOOST_CHECK_EQUAL(store.written().rows, 2U);
+    v3d::editor::store::Scene reader(logger());
+    v3d::editor::scene::Scene edited;
+    BOOST_REQUIRE(reader.read(scratch.path(), &edited).has_value());
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> shows = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(edited.items()[1]);
+    BOOST_CHECK(shows->geometry() == v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(edited.items()[0])->geometry());
+    BOOST_CHECK(shows->geometry()->vertex(0)->point() == glm::vec3(3.0F));
+
+    // a copy of its own is a new record, and the one it shared stays for the other item
+    second->geometry(boost::make_shared<v3d::brep::BRep>(*second->geometry()));
+    BOOST_REQUIRE(store.write(scratch.path(), read).has_value());
+    BOOST_CHECK_EQUAL(store.written().geometries, 1U);
+    BOOST_CHECK_EQUAL(store.written().rows, 1U);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 3);
+    BOOST_REQUIRE(reader.read(scratch.path(), &edited).has_value());
+    BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(edited.items()[0])->geometry() !=
+        v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(edited.items()[1])->geometry());
+
+    // the record of the geometry no item shows any more is deleted, with its blobs
+    read.remove(third->id());
+    BOOST_REQUIRE(store.write(scratch.path(), read).has_value());
+    BOOST_CHECK_EQUAL(store.written().geometries, 1U);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 6);
 }
 
 };  // namespace

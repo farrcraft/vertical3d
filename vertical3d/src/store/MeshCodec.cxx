@@ -19,6 +19,7 @@
 #include <expected>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "Blob.h"
@@ -27,6 +28,7 @@
 #include "Codec.h"
 #include "Cursor.h"
 #include "Payload.h"
+#include "Records.h"
 
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
@@ -34,6 +36,29 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::store {
+/**
+ **/
+std::vector<Buffer> MeshCodec::encode(const v3d::brep::BRep& mesh) {
+    Buffer vertices{ .role = "vertices", .count = mesh.vertexCount() };
+    for (v3d::brep::Index id = 0; id < mesh.vertexCount(); id++) {
+        put(&vertices.data, mesh.vertex(id)->point());
+    }
+    Buffer edges{ .role = "edges", .count = mesh.edgeCount() };
+    for (v3d::brep::Index id = 0; id < mesh.edgeCount(); id++) {
+        const v3d::brep::HalfEdge* edge = mesh.edge(id);
+        put(&edges.data, edge->vertex());
+        put(&edges.data, edge->face());
+        put(&edges.data, edge->pair());
+        put(&edges.data, edge->next());
+    }
+    Buffer faces{ .role = "faces", .count = mesh.faceCount() };
+    for (v3d::brep::Index id = 0; id < mesh.faceCount(); id++) {
+        const v3d::brep::Face* face = mesh.face(id);
+        put(&faces.data, face->normal());
+        put(&faces.data, face->edge());
+    }
+    return { vertices, edges, faces };
+}
 
 /**
  **/
@@ -83,7 +108,6 @@ std::expected<void, v3d::type::Failure> MeshCodec::decode(const Blobs& blobs, v3
     return mesh->validate();
 }
 
-
 /**
  **/
 scene::item::Item::Kind MeshCodec::kind() const noexcept {
@@ -105,46 +129,38 @@ std::int64_t MeshCodec::version() const noexcept {
 /**
  **/
 bool MeshCodec::buffered() const noexcept {
+    // a row at version 1 holds its geometry's blobs
     return true;
 }
 
 /**
  **/
-boost::json::object MeshCodec::payload(const scene::item::Item& /*item*/) const {
-    return boost::json::object();
+boost::json::object MeshCodec::payload(const scene::item::Item& item, const Records& records) const {
+    boost::json::object payload;
+    payload["geometry"] = records.idOf(*static_cast<const scene::item::Mesh&>(item).geometry());
+    return payload;
 }
 
 /**
  **/
-std::vector<Buffer> MeshCodec::buffers(const scene::item::Item& item) const {
-    const v3d::brep::BRep& mesh = *static_cast<const scene::item::Mesh&>(item).geometry();
-    Buffer vertices{ .role = "vertices", .count = mesh.vertexCount() };
-    for (v3d::brep::Index id = 0; id < mesh.vertexCount(); id++) {
-        put(&vertices.data, mesh.vertex(id)->point());
+Decoded MeshCodec::read(std::int64_t version, const boost::json::object& payload, const Blobs& blobs, const Records& records) const {
+    if (version == 1) {
+        const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>();
+        return exactly(payload, {}).and_then([&]() { return decode(blobs, geometry.get()); })
+            .transform([&]() -> boost::shared_ptr<scene::item::Item> { return boost::make_shared<scene::item::Mesh>(geometry); });
     }
-    Buffer edges{ .role = "edges", .count = mesh.edgeCount() };
-    for (v3d::brep::Index id = 0; id < mesh.edgeCount(); id++) {
-        const v3d::brep::HalfEdge* edge = mesh.edge(id);
-        put(&edges.data, edge->vertex());
-        put(&edges.data, edge->face());
-        put(&edges.data, edge->pair());
-        put(&edges.data, edge->next());
+    if (auto fields = exactly(payload, { "geometry" }); !fields) {
+        return std::unexpected(std::move(fields.error()));
     }
-    Buffer faces{ .role = "faces", .count = mesh.faceCount() };
-    for (v3d::brep::Index id = 0; id < mesh.faceCount(); id++) {
-        const v3d::brep::Face* face = mesh.face(id);
-        put(&faces.data, face->normal());
-        put(&faces.data, face->edge());
+    if (!blobs.empty()) {
+        return v3d::type::fail("it has blobs its version does not define");
     }
-    return { vertices, edges, faces };
-}
-
-/**
- **/
-Decoded MeshCodec::read(const boost::json::object& payload, const Blobs& blobs) const {
-    const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>();
-    return exactly(payload, {}).and_then([&]() { return decode(blobs, geometry.get()); })
-        .transform([&]() -> boost::shared_ptr<scene::item::Item> { return boost::make_shared<scene::item::Mesh>(geometry); });
+    const boost::json::value& id = payload.at("geometry");
+    const boost::shared_ptr<v3d::brep::BRep> geometry = id.is_int64() ? records.geometry(id.get_int64()) : boost::shared_ptr<v3d::brep::BRep>();
+    if (!geometry) {
+        return v3d::type::fail("its geometry is not one the document holds");
+    }
+    return boost::make_shared<scene::item::Mesh>(geometry);
 }
 
 };  // namespace v3d::editor::store

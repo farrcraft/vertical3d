@@ -10,11 +10,13 @@
 namespace v3d::editor::store::internal {
 
 /**
- * The two inserts a write runs for each item.
+ * The inserts a write runs: an item's row and its blobs, and a geometry's row and its blobs.
  **/
 struct Inserts {
     v3d::database::Statement item;
     v3d::database::Statement buffer;
+    v3d::database::Statement geometry;
+    v3d::database::Statement geometryBuffer;
 };
 
 };  // namespace v3d::editor::store::internal

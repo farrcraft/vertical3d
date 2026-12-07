@@ -14,6 +14,7 @@
 #include <string_view>
 
 #include "Codec.h"
+#include "Records.h"
 #include "Payload.h"
 
 #include <boost/json.hpp>
@@ -42,13 +43,14 @@ std::int64_t GroupCodec::version() const noexcept {
 
 /**
  **/
-boost::json::object GroupCodec::payload(const scene::item::Item& /*item*/) const {
+boost::json::object GroupCodec::payload(const scene::item::Item& /*item*/, const Records& /*records*/) const {
     return boost::json::object();
 }
 
 /**
  **/
-Decoded GroupCodec::read(const boost::json::object& payload, const Blobs& /*blobs*/) const {
+Decoded GroupCodec::read(std::int64_t /*version*/, const boost::json::object& payload, const Blobs& /*blobs*/,
+    const Records& /*records*/) const {
     return exactly(payload, {}).transform([]() -> boost::shared_ptr<scene::item::Item> { return boost::make_shared<scene::item::Group>(); });
 }
 
