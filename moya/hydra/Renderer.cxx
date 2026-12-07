@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Transform.h>
+#include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -18,8 +19,10 @@
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Outputs.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/view/Hits.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -97,6 +100,44 @@ void Renderer::interactive(bool on) {
         reshow_ = true;
         woken_.notify_all();
     }
+}
+
+void Renderer::make(const Making & making) {
+    const std::scoped_lock lock(mutex_);
+    if (making_ == making) {
+        return;
+    }
+    making_ = making;
+    remake_ = true;
+    // a pass in progress is dropped, as an edit drops it
+    if (session_ != nullptr) {
+        session_->edited();
+    }
+    woken_.notify_all();
+}
+
+std::expected<void, v3d::type::Failure> Renderer::hits(const std::string & file) {
+    if (running()) {
+        return v3d::type::fail("the hit view is traced only before the render starts");
+    }
+    Making making;
+    {
+        const std::scoped_lock lock(mutex_);
+        making = making_;
+    }
+    // before the render's thread starts, the delegate's caller owns the scene
+    scene_.apply();
+    device::Device & device = chosen(making, kindOf());
+    const std::expected<film::Snapshot, v3d::type::Failure> traced = view::hits(device, scene_, logger_);
+    if (!traced) {
+        return std::unexpected(traced.error());
+    }
+    return view::writeHits(file, *traced);
+}
+
+Renderer::Stats Renderer::stats() const {
+    const std::scoped_lock lock(mutex_);
+    return stats_;
 }
 
 void Renderer::deliver(const std::string & file, const std::string & fallback) {
@@ -203,40 +244,93 @@ void Renderer::failed(const std::string & reason) {
 
 void Renderer::loop(const std::stop_token & token) {
     try {
-        device::Devices devices;
-        device::Device & device = devices.chosen(device::Kind::Cpu);
         const std::string display = colours_.defaultDisplay();
         const std::expected<colour::Transform, v3d::type::Failure> shown = colours_.display(display, colours_.defaultView(display));
         if (!shown) {
             failed(shown.error().describe());
             return;
         }
-        integrate::Checkpoints checkpoints;
-        checkpoints.stop = [this](std::uint32_t) { return stopping_.load(); };
-        integrate::Session session(device, scene_, logger_, colours_, checkpoints);
-        {
-            const std::scoped_lock lock(mutex_);
-            session_ = &session;
-        }
-        std::expected<void, v3d::type::Failure> ran;
-        try {
-            ran = passes(session, *shown, token);
-        } catch (const std::exception & error) {
-            ran = std::unexpected(v3d::type::Failure { .reason = error.what() });
-        }
-        {
-            const std::scoped_lock lock(mutex_);
-            session_ = nullptr;
-        }
-        if (!ran) {
-            failed(ran.error().describe());
+        bool first = true;
+        bool again = true;
+        while (again && !token.stop_requested()) {
+            const std::expected<bool, v3d::type::Failure> ran = session(first, *shown, token);
+            if (!ran) {
+                failed(ran.error().describe());
+                return;
+            }
+            first = false;
+            again = *ran;
         }
     } catch (const std::exception & error) {
         failed(error.what());
     }
 }
 
-std::expected<void, v3d::type::Failure> Renderer::passes(integrate::Session & session, const colour::Transform & display, const std::stop_token & token) {
+std::expected<bool, v3d::type::Failure> Renderer::session(bool first, const colour::Transform & display, const std::stop_token & token) {
+    Making making;
+    {
+        const std::scoped_lock lock(mutex_);
+        making = making_;
+        remake_ = false;
+    }
+    // the render's thread owns the scene, so it applies what was committed before it reads the
+    // device the options name
+    scene_.apply();
+    const device::Kind kind = kindOf();
+    device::Device & device = chosen(making, kind);
+    const integrate::Checkpoints checkpoints { .path = making.checkpoint, .interval = making.interval, .resume = making.resume && first,
+        .stop = [this](std::uint32_t) { return stopping_.load(); } };
+    integrate::Session session(device, scene_, logger_, colours_, checkpoints);
+    {
+        const std::scoped_lock lock(mutex_);
+        session_ = &session;
+    }
+    std::expected<bool, v3d::type::Failure> ran;
+    try {
+        ran = passes(session, kind, display, token);
+    } catch (const std::exception & error) {
+        ran = std::unexpected(v3d::type::Failure { .reason = error.what() });
+    }
+    const std::scoped_lock lock(mutex_);
+    session_ = nullptr;
+    return ran;
+}
+
+device::Device & Renderer::chosen(const Making & making, device::Kind kind) {
+    if (!devices_ || making.gpu != choosing_) {
+        // the GPU a host names takes the place of the machine's choice
+        device::Choosing choosing = device::Choosing::machine();
+        if (!making.gpu.empty()) {
+            choosing.gpu = making.gpu;
+        }
+        devices_.reset();
+        devices_.emplace(std::move(choosing));
+        choosing_ = making.gpu;
+    }
+    device::Device & device = devices_->chosen(kind);
+    std::string unopened;
+    if (const std::optional<v3d::type::Failure> why = devices_->unopened(); kind == device::Kind::Gpu && why) {
+        unopened = why->describe();
+    }
+    const std::scoped_lock lock(mutex_);
+    if (!unopened.empty() && stats_.unopened != unopened) {
+        logger_->get()->warn("no GPU could be opened, so the CPU renders - {}", unopened);
+    }
+    if (stats_.device != device.name()) {
+        logger_->get()->info("rendering on {}", device.name());
+    }
+    stats_.device = device.name();
+    stats_.unopened = unopened;
+    stats_.built.reset();
+    return device;
+}
+
+device::Kind Renderer::kindOf() const {
+    return device::kindNamed(scene::option(scene_, "device").stringArray().front()).value_or(device::Kind::Cpu);
+}
+
+std::expected<bool, v3d::type::Failure> Renderer::passes(integrate::Session & session, device::Kind kind, const colour::Transform & display,
+    const std::stop_token & token) {
     // whether the session makes coarse pictures, which it does not until it is first asked to
     bool showing = false;
     while (!token.stop_requested()) {
@@ -246,11 +340,19 @@ std::expected<void, v3d::type::Failure> Renderer::passes(integrate::Session & se
         bool reshow = false;
         {
             const std::scoped_lock lock(mutex_);
+            if (remake_) {
+                return true;
+            }
             seen = edits_;
             resumed = std::exchange(resumed_, false);
             reshow = std::exchange(reshow_, false);
             interactive = interactive_;
             rebound_ = false;
+        }
+        // a version that names another device is rendered by a session on that device
+        scene_.apply();
+        if (kindOf() != kind) {
+            return true;
         }
         // a session cannot stop making pictures once it makes them, so one that is no longer
         // interactive makes no coarse ones
@@ -267,6 +369,10 @@ std::expected<void, v3d::type::Failure> Renderer::passes(integrate::Session & se
         if (!more) {
             return std::unexpected(more.error());
         }
+        {
+            const std::scoped_lock lock(mutex_);
+            stats_.built = session.lastBuild();
+        }
         write(session, display);
         if (*more) {
             continue;
@@ -277,7 +383,7 @@ std::expected<void, v3d::type::Failure> Renderer::passes(integrate::Session & se
             write(session, display);
         }
     }
-    return {};
+    return false;
 }
 
 bool Renderer::settle(std::uint64_t seen, const std::stop_token & token) {
@@ -285,7 +391,7 @@ bool Renderer::settle(std::uint64_t seen, const std::stop_token & token) {
     // an edit committed since the pass began is applied by the next, and outputs asked for since
     // writeOutputs() looked are written after the next, unless the render was paused or stopped
     const auto delivering = [this] { return delivery_.has_value() && !stopping_.load(); };
-    if (edits_ != seen || delivering()) {
+    if (edits_ != seen || remake_ || delivering()) {
         return false;
     }
     if (!stopping_.load()) {
@@ -295,7 +401,7 @@ bool Renderer::settle(std::uint64_t seen, const std::stop_token & token) {
     }
     idle_ = true;
     woken_.notify_all();
-    woken_.wait(lock, token, [this, seen, &delivering] { return edits_ != seen || resumed_ || reshow_ || rebound_ || delivering(); });
+    woken_.wait(lock, token, [this, seen, &delivering] { return edits_ != seen || resumed_ || reshow_ || rebound_ || remake_ || delivering(); });
     idle_ = false;
     return std::exchange(rebound_, false) && edits_ == seen;
 }

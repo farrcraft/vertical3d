@@ -289,6 +289,53 @@ std::string statOf(PXR_NS::HdRenderDelegate & delegate, const std::string & key)
     return PXR_NS::VtDictionaryGet<std::string>(delegate.GetRenderStats(), key, PXR_NS::VtDefault = std::string());
 }
 
+/**
+ * Writes a frame's hit view, in place of rendering it, to the file named or else to hits.exr,
+ * numbered when more than one frame is written.
+ *
+ * @return why the hit view could not be written, or empty when it was
+ **/
+std::string traceFrame(StageHost & host, const StageRender & render, double frame, const boost::shared_ptr<v3d::log::Logger> & logger) {
+    const std::string file = render.output.empty() ? std::string("hits.exr") : render.output;
+    if (!host.hits(render.count == 1 ? file : numbered(file, frame))) {
+        return "hdMoya traces it only before a render starts";
+    }
+    std::string failed = statOf(host.delegate(), "moya:failure");
+    if (!failed.empty()) {
+        logger->get()->error("the hit view of frame {} could not be written - {}", frameNumber(frame), failed);
+    }
+    return failed;
+}
+
+/**
+ * Renders a frame until it holds every sample, and has the delegate write its outputs, numbered
+ * when more than one frame is rendered.
+ *
+ * @return why the frame could not be rendered or written, or empty when it was
+ **/
+std::string renderFrame(StageHost & host, const StageRender & render, double frame, const glm::ivec2 & resolution,
+    const boost::shared_ptr<v3d::log::Logger> & logger) {
+    if (render.count > 1 && !render.silent) {
+        std::cout << "Rendering frame " << frameNumber(frame) << "\n" << std::flush;
+    }
+    const std::string fallback = stemOf(render.file) + ".exr";
+    PXR_NS::HdCommandArgs files;
+    files["file"] = PXR_NS::VtValue(render.output.empty() || render.count == 1 ? render.output : numbered(render.output, frame));
+    files["fallback"] = PXR_NS::VtValue(render.count == 1 ? fallback : numbered(fallback, frame));
+    host.delegate().InvokeCommand(PXR_NS::TfToken("moya:write"), files);
+    const auto started = std::chrono::steady_clock::now();
+    host.converge();
+    std::string failed = statOf(host.delegate(), "moya:failure");
+    if (!failed.empty()) {
+        logger->get()->error("frame {} could not be rendered or written - {}", frameNumber(frame), failed);
+        return failed;
+    }
+    const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+    logger->get()->info("rendered frame {} at {} by {} pixels in {:.3f} s on {}", frameNumber(frame), resolution.x, resolution.y, took.count(),
+        statOf(host.delegate(), "moya:device"));
+    return {};
+}
+
 };  // namespace
 
 bool isStage(const std::string & file) {
@@ -321,6 +368,11 @@ int renderStage(const StageRender & render, const boost::shared_ptr<v3d::log::Lo
     PXR_NS::HdRenderSettingsMap batch;
     batch[PXR_NS::TfToken("moya:interactive")] = PXR_NS::VtValue(false);
     batch[PXR_NS::TfToken("moya:denoise")] = PXR_NS::VtValue(render.denoise);
+    batch[PXR_NS::TfToken("moya:device")] = PXR_NS::VtValue(render.device);
+    batch[PXR_NS::TfToken("moya:gpu")] = PXR_NS::VtValue(render.gpu);
+    batch[PXR_NS::TfToken("moya:checkpoint")] = PXR_NS::VtValue(render.checkpoint);
+    batch[PXR_NS::TfToken("moya:checkpointInterval")] = PXR_NS::VtValue(render.interval);
+    batch[PXR_NS::TfToken("moya:resume")] = PXR_NS::VtValue(render.resume);
     PXR_NS::HdPluginRenderDelegateUniqueHandle delegate = PXR_NS::HdRendererPluginRegistry::GetInstance().CreateRenderDelegate(pluginId(), batch);
     if (!delegate) {
         std::cout << "error loading the render delegate - hdMoya could not be loaded from " << plugins << "\n";
@@ -329,7 +381,7 @@ int renderStage(const StageRender & render, const boost::shared_ptr<v3d::log::Lo
     StageHost host(std::move(delegate), *stage);
     host.choose(*settings, *camera);
 
-    if (!render.silent && !render.describe) {
+    if (!render.silent && !render.describe && !render.hits) {
         std::cout << "Rendering scene file: " << render.file << " with " << named(*settings, "settings prim") << " and " << named(*camera, "camera") <<
             "\n" << std::flush;
     }
@@ -356,26 +408,14 @@ int renderStage(const StageRender & render, const boost::shared_ptr<v3d::log::Lo
             std::cout << statOf(host.delegate(), "moya:scene") << std::flush;
             continue;
         }
-        if (render.count > 1 && !render.silent) {
-            std::cout << "Rendering frame " << frameNumber(frame) << "\n" << std::flush;
+        // a frame that fails does not stop the frames after it
+        if (std::string failed = render.hits ? traceFrame(host, render, frame, logger) : renderFrame(host, render, frame, *resolution, logger);
+            !failed.empty()) {
+            failure = std::move(failed);
         }
-        const std::string fallback = stemOf(render.file) + ".exr";
-        PXR_NS::HdCommandArgs files;
-        files["file"] = PXR_NS::VtValue(render.output.empty() || render.count == 1 ? render.output : numbered(render.output, frame));
-        files["fallback"] = PXR_NS::VtValue(render.count == 1 ? fallback : numbered(fallback, frame));
-        host.delegate().InvokeCommand(PXR_NS::TfToken("moya:write"), files);
-        const auto started = std::chrono::steady_clock::now();
-        host.converge();
-        if (const std::string failed = statOf(host.delegate(), "moya:failure"); !failed.empty()) {
-            logger->get()->error("frame {} could not be rendered or written - {}", frameNumber(frame), failed);
-            failure = failed;
-            continue;
-        }
-        const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
-        logger->get()->info("rendered frame {} at {} by {} pixels in {:.3f} s", frameNumber(frame), resolution->x, resolution->y, took.count());
     }
     if (!failure.empty()) {
-        std::cout << "error rendering the stage - " << failure << "\n";
+        std::cout << (render.hits ? "error writing the hit view - " : "error rendering the stage - ") << failure << "\n";
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;

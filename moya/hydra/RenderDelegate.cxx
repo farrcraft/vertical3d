@@ -6,8 +6,13 @@
 #include "RenderDelegate.h"
 
 #include <api/log/Logger.h>
+#include <api/type/Failure.h>
+#include <moya/libmoya/device/Devices.h>
+#include <moya/libmoya/device/GpuChoice.h>
+#include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/scene/Description.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/gf/vec2f.h>
 #include <pxr/base/gf/vec3f.h>
@@ -16,6 +21,7 @@
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/base/vt/value.h>
+#include <pxr/usd/sdf/assetPath.h>
 #include <pxr/imaging/hd/aov.h>
 #include <pxr/imaging/hd/command.h>
 #include <pxr/imaging/hd/bprim.h>
@@ -32,6 +38,9 @@
 #include <pxr/usd/sdf/path.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <expected>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -86,6 +95,36 @@ const PXR_NS::TfToken & RenderDelegate::denoise() {
     return token;
 }
 
+const PXR_NS::TfToken & RenderDelegate::device() {
+    static const PXR_NS::TfToken token("moya:device");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::gpu() {
+    static const PXR_NS::TfToken token("moya:gpu");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::checkpoint() {
+    static const PXR_NS::TfToken token("moya:checkpoint");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::checkpointInterval() {
+    static const PXR_NS::TfToken token("moya:checkpointInterval");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::resume() {
+    static const PXR_NS::TfToken token("moya:resume");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::hits() {
+    static const PXR_NS::TfToken token("moya:hits");
+    return token;
+}
+
 const PXR_NS::TfToken & RenderDelegate::write() {
     static const PXR_NS::TfToken token("moya:write");
     return token;
@@ -104,9 +143,7 @@ RenderDelegate::RenderDelegate(const PXR_NS::HdRenderSettingsMap & settings) :
     renderer_(scene_, logger_) {
     _PopulateDefaultSettings(GetRenderSettingDescriptors());
     scene_.commit();
-    renderer_.interactive(GetRenderSetting<bool>(interactive(), true));
-    walk_.denoise(GetRenderSetting<bool>(denoise(), false));
-    settings_ = GetRenderSettingsVersion();
+    settled();
 }
 
 RenderDelegate::~RenderDelegate() {
@@ -136,7 +173,12 @@ PXR_NS::HdResourceRegistrySharedPtr RenderDelegate::GetResourceRegistry() const 
 
 PXR_NS::HdRenderSettingDescriptorList RenderDelegate::GetRenderSettingDescriptors() const {
     return { PXR_NS::HdRenderSettingDescriptor { .name = "Interactive", .key = interactive(), .defaultValue = PXR_NS::VtValue(true) },
-        PXR_NS::HdRenderSettingDescriptor { .name = "Denoise", .key = denoise(), .defaultValue = PXR_NS::VtValue(false) } };
+        PXR_NS::HdRenderSettingDescriptor { .name = "Denoise", .key = denoise(), .defaultValue = PXR_NS::VtValue(false) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "Device", .key = device(), .defaultValue = PXR_NS::VtValue(std::string()) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "GPU", .key = gpu(), .defaultValue = PXR_NS::VtValue(std::string()) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "Checkpoint", .key = checkpoint(), .defaultValue = PXR_NS::VtValue(std::string()) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "Checkpoint Interval", .key = checkpointInterval(), .defaultValue = PXR_NS::VtValue(0.0) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "Resume", .key = resume(), .defaultValue = PXR_NS::VtValue(false) } };
 }
 
 PXR_NS::TfTokenVector RenderDelegate::GetRenderSettingsNamespaces() const {
@@ -150,11 +192,35 @@ PXR_NS::VtDictionary RenderDelegate::GetRenderStats() const {
     if (failure.empty()) {
         failure = renderer_.unwritten();
     }
+    if (failure.empty()) {
+        failure = untraced_;
+    }
     if (!failure.empty()) {
         stats["moya:failure"] = PXR_NS::VtValue(failure);
     }
     if (!description_.empty()) {
         stats["moya:scene"] = PXR_NS::VtValue(description_);
+    }
+    const Renderer::Stats rendering = renderer_.stats();
+    if (!rendering.device.empty()) {
+        stats["moya:device"] = PXR_NS::VtValue(rendering.device);
+    }
+    if (!rendering.unopened.empty()) {
+        stats["moya:unopened"] = PXR_NS::VtValue(rendering.unopened);
+    }
+    if (rendering.built) {
+        const integrate::Built & built = *rendering.built;
+        PXR_NS::VtDictionary record;
+        record["geometries"] = PXR_NS::VtValue(static_cast<std::uint64_t>(built.geometries));
+        record["groups"] = PXR_NS::VtValue(static_cast<std::uint64_t>(built.groups));
+        record["compiled"] = PXR_NS::VtValue(static_cast<std::uint64_t>(built.compiled));
+        record["madeLights"] = PXR_NS::VtValue(static_cast<std::uint64_t>(built.madeLights));
+        record["tree"] = PXR_NS::VtValue(built.tree);
+        record["laidOut"] = PXR_NS::VtValue(built.laidOut);
+        record["madeFilm"] = PXR_NS::VtValue(built.madeFilm);
+        record["madeSurfaces"] = PXR_NS::VtValue(built.madeSurfaces);
+        record["madeFilter"] = PXR_NS::VtValue(built.madeFilter);
+        stats["moya:built"] = PXR_NS::VtValue(record);
     }
     return stats;
 }
@@ -230,7 +296,9 @@ PXR_NS::HdCommandDescriptors RenderDelegate::GetCommandDescriptors() const {
     return { PXR_NS::HdCommandDescriptor(write(), "Write the outputs once the render holds every sample",
                  { PXR_NS::HdCommandArgDescriptor(file, PXR_NS::VtValue(std::string())),
                      PXR_NS::HdCommandArgDescriptor(fallback, PXR_NS::VtValue(std::string())) }),
-        PXR_NS::HdCommandDescriptor(describe(), "Describe the scene in the render stats") };
+        PXR_NS::HdCommandDescriptor(describe(), "Describe the scene in the render stats"),
+        PXR_NS::HdCommandDescriptor(hits(), "Write the hit view to an EXR file in place of rendering",
+            { PXR_NS::HdCommandArgDescriptor(file, PXR_NS::VtValue(std::string())) }) };
 }
 
 bool RenderDelegate::InvokeCommand(const PXR_NS::TfToken & command, const PXR_NS::HdCommandArgs & args) {
@@ -245,6 +313,16 @@ bool RenderDelegate::InvokeCommand(const PXR_NS::TfToken & command, const PXR_NS
             return false;
         }
         describing_ = true;
+        return true;
+    }
+    if (command == hits()) {
+        const std::string file = PXR_NS::VtDictionaryGet<std::string>(args, "file", PXR_NS::VtDefault = std::string());
+        // the render's thread alone reads the scene once a pass has started it
+        if (renderer_.running() || file.empty()) {
+            return false;
+        }
+        tracing_ = file;
+        untraced_.clear();
         return true;
     }
     return false;
@@ -324,12 +402,55 @@ void RenderDelegate::SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr 
     terminal_->AddObserver(PXR_NS::HdSceneIndexObserverPtr(&observer_));
 }
 
+bool RenderDelegate::settled() {
+    settings_ = GetRenderSettingsVersion();
+    renderer_.interactive(GetRenderSetting<bool>(interactive(), true));
+    std::map<std::string, scene::Value> options;
+    if (GetRenderSetting<bool>(denoise(), false)) {
+        options.emplace("denoise", scene::Value::integer(1));
+    }
+    const std::string named = stringOf(device());
+    if (device::kindNamed(named)) {
+        options.emplace("device", scene::Value::string(named));
+    }
+    Renderer::Making making { .gpu = stringOf(gpu()), .checkpoint = stringOf(checkpoint()),
+        .interval = GetRenderSetting<double>(checkpointInterval(), 0.0), .resume = GetRenderSetting<bool>(resume(), false) };
+    // a setting that names nothing moya has is left out, and logged once
+    std::string unnamed;
+    if (!named.empty() && !device::kindNamed(named)) {
+        unnamed = "moya:device names " + named + ", which is neither cpu nor gpu";
+    }
+    if (!making.gpu.empty() && !device::gpuNamed(making.gpu)) {
+        unnamed += (unnamed.empty() ? "" : "; ") + std::string("moya:gpu names ") + making.gpu + ", which is no GPU";
+        making.gpu.clear();
+    }
+    if (!unnamed.empty() && unnamed != unnamed_) {
+        logger_->get()->warn("a setting is left out - {}", unnamed);
+    }
+    unnamed_ = unnamed;
+    making.interval = std::max(making.interval, 0.0);
+    renderer_.make(making);
+    return walk_.override(options);
+}
+
+std::string RenderDelegate::stringOf(const PXR_NS::TfToken & key) const {
+    const PXR_NS::VtValue value = GetRenderSetting(key);
+    if (value.IsHolding<std::string>()) {
+        return value.UncheckedGet<std::string>();
+    }
+    if (value.IsHolding<PXR_NS::TfToken>()) {
+        return value.UncheckedGet<PXR_NS::TfToken>().GetString();
+    }
+    if (value.IsHolding<PXR_NS::SdfAssetPath>()) {
+        return value.UncheckedGet<PXR_NS::SdfAssetPath>().GetAssetPath();
+    }
+    return {};
+}
+
 void RenderDelegate::Update() {
     bool edited = false;
-    if (const unsigned int version = GetRenderSettingsVersion(); version != settings_) {
-        settings_ = version;
-        renderer_.interactive(GetRenderSetting<bool>(interactive(), true));
-        edited = walk_.denoise(GetRenderSetting<bool>(denoise(), false));
+    if (GetRenderSettingsVersion() != settings_) {
+        edited = settled();
     }
     if (terminal_ != nullptr) {
         edited = walk_.take(observer_.take(), terminal_) || edited;
@@ -366,6 +487,18 @@ bool RenderDelegate::described() {
     // before the render's thread starts, the delegate's caller owns the scene
     scene_.apply();
     description_ = scene::describe(scene_);
+    return true;
+}
+
+bool RenderDelegate::traced() {
+    if (tracing_.empty() || renderer_.running()) {
+        return false;
+    }
+    const std::string file = std::exchange(tracing_, std::string());
+    if (const std::expected<void, v3d::type::Failure> written = renderer_.hits(file); !written) {
+        logger_->get()->error("the hit view could not be written - {}", written.error().describe());
+        untraced_ = written.error().describe();
+    }
     return true;
 }
 

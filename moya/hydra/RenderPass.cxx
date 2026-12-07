@@ -74,7 +74,7 @@ void RenderPass::_Execute(const PXR_NS::HdRenderPassStateSharedPtr & renderPassS
     if (framed.resolution.x > 0 && framed.resolution.y > 0) {
         delegate_.frame(framed);
     }
-    if (delegate_.described()) {
+    if (delegate_.described() || delegate_.traced()) {
         return;
     }
 

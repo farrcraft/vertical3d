@@ -48,6 +48,9 @@ namespace v3d::moya::hydra {
  * **Settings are compared by value**, so an unchanged setting edits nothing. The settings that
  * changed since the last Update() take effect there.
  *
+ * **The options' `device` names the device**, unless the setting `moya:device` names one. A GPU
+ * that does not open renders on the CPU, and the render stats say so.
+ *
  * **It pauses, resumes, stops and restarts.** A restart starts the film again with a new version of
  * the scene, which keeps every structure the session built.
  **/
@@ -75,6 +78,28 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     static const PXR_NS::TfToken & denoise();
 
     /**
+     * The setting `moya:device`: `cpu` or `gpu`, the device that renders whatever the options
+     * say, as moya.exe's `--device` asks. Empty, the default, leaves the options' device.
+     **/
+    static const PXR_NS::TfToken & device();
+
+    /**
+     * The setting `moya:gpu`: the GPU that renders what asks for the GPU, as
+     * device::gpuNamed() reads it, in place of the machine's choice. Empty by default.
+     **/
+    static const PXR_NS::TfToken & gpu();
+
+    /**
+     * The settings `moya:checkpoint`, `moya:checkpointInterval` and `moya:resume`: the checkpoint
+     * the render writes after each pass, the least seconds between two, and whether the render
+     * continues from it, as moya.exe's `--checkpoint`, `--checkpoint-interval` and `--resume`
+     * ask. No checkpoint is written by default.
+     **/
+    static const PXR_NS::TfToken & checkpoint();
+    static const PXR_NS::TfToken & checkpointInterval();
+    static const PXR_NS::TfToken & resume();
+
+    /**
      * The command `moya:write`, which writes the scene's outputs once the version holds every
      * sample, through the writer a RIB render uses. Its argument `file` names the file the first
      * output is written to in place of the scene's own, and `fallback` the file a scene with no
@@ -91,6 +116,14 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
      **/
     static const PXR_NS::TfToken & describe();
 
+    /**
+     * The command `moya:hits`, which writes the scene's hit view to the EXR file its argument
+     * `file` names, as moya.exe's `--hits` does. The next pass frames the options and traces the
+     * hit view in place of starting the render. It fails once a pass has started the render, and
+     * the render stats' `moya:failure` says why a hit view could not be written.
+     **/
+    static const PXR_NS::TfToken & hits();
+
     const PXR_NS::TfTokenVector & GetSupportedRprimTypes() const override;
     const PXR_NS::TfTokenVector & GetSupportedSprimTypes() const override;
     const PXR_NS::TfTokenVector & GetSupportedBprimTypes() const override;
@@ -102,6 +135,9 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     /**
      * percentDone, as a double from 0 to 100. `moya:failure`, when the render failed or an output
      * could not be written, says why. `moya:scene` holds the description `moya:describe` last made.
+     * `moya:device` names the device the render runs on, and `moya:unopened` says why the GPU
+     * asked for did not open. `moya:built` says what the last build rebuilt, as
+     * integrate::Built's counts and flags of the same names.
      **/
     PXR_NS::VtDictionary GetRenderStats() const override;
     /**
@@ -168,10 +204,22 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
      **/
     bool described();
 
+    /**
+     * Writes the hit view, when moya:hits asked for it since the last pass, and the render has not
+     * started. Whether it did, in which case the pass starts no render.
+     **/
+    bool traced();
+
     /** The renderer a pass starts and binds its buffers to. **/
     Renderer & renderer();
 
  private:
+    /** Takes the settings that changed since the last. Whether they edited the scene. **/
+    bool settled();
+
+    /** A setting's string, from a string, a token or an asset's path, or empty. **/
+    std::string stringOf(const PXR_NS::TfToken & key) const;
+
     boost::shared_ptr<v3d::log::Logger> logger_;
     scene::Scene scene_ { scene::kinds() };
     Walk walk_;
@@ -181,6 +229,12 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     // pass makes one
     std::string description_;
     bool describing_ { false };
+    // the file moya:hits asked for since the last pass, or empty, and why the last could not be
+    // written
+    std::string tracing_;
+    std::string untraced_;
+    // the settings the last warning named, so that a setting that names nothing is logged once
+    std::string unnamed_;
 
     Observer observer_;
     // the scene index the walk reads: the terminal one, filtered

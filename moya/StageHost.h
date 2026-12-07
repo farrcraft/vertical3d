@@ -20,6 +20,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 
 namespace v3d::moya {
 
@@ -60,6 +61,12 @@ class StageHost final {
      * and describes the scene in place of rendering it. Whether the delegate described it.
      **/
     bool describe();
+
+    /**
+     * Asks the delegate to write the hit view to a file, and executes the pass once, which frames
+     * the options and traces the hit view in place of rendering. Whether the delegate traced it.
+     **/
+    bool hits(const std::string & file);
 
     /** Executes the pass until it converges, as a host that waits for a batch render does. **/
     void converge();

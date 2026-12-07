@@ -9,6 +9,9 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/Transform.h>
+#include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Devices.h>
+#include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/integrate/Picture.h>
 #include <moya/libmoya/integrate/Pictures.h>
 #include <moya/libmoya/integrate/Session.h>
@@ -50,6 +53,11 @@ namespace v3d::moya::hydra {
  * device's next block of work, and a resume samples on from the passes the film holds. A stop does
  * the same, and only a restart, which the delegate makes with a new version of the scene, renders
  * again. A render ends when the film holds every sample, or every pixel has stopped.
+ *
+ * **The options' `device` names the device**, the CPU or the GPU. A GPU that does not open renders
+ * on the CPU, and stats() says why. A session renders on one device for as long as it lives, so a
+ * version that names another device, or a change to how sessions are made, ends the session. The
+ * next renders the scene from nothing.
  **/
 class Renderer final {
  public:
@@ -64,6 +72,30 @@ class Renderer final {
         std::string channel;
 
         bool operator==(const Binding & other) const = default;
+    };
+
+    /** How the render's sessions are made, as a host's settings give it. **/
+    struct Making {
+        /** The GPU chosen, as device::gpuNamed() reads it, or empty for the machine's choice. **/
+        std::string gpu;
+        /** The checkpoint written after each pass, or empty to write none. **/
+        std::string checkpoint;
+        /** The least seconds between two checkpoints. **/
+        double interval { 0.0 };
+        /** Whether the first session continues from the checkpoint, in place of starting. **/
+        bool resume { false };
+
+        bool operator==(const Making & other) const = default;
+    };
+
+    /** What the render reports of its device and its last build. **/
+    struct Stats {
+        /** The device the session renders on, or empty before one is made. **/
+        std::string device;
+        /** Why the GPU asked for did not open, or empty when it did or was not asked for. **/
+        std::string unopened;
+        /** What the session's last build rebuilt, once it has built. **/
+        std::optional<integrate::Built> built;
     };
 
     /** A renderer of the scene, whose thread starts at the first run(). **/
@@ -94,6 +126,24 @@ class Renderer final {
 
     /** Whether coarse pictures are made after each edit, from the next pass. **/
     void interactive(bool on);
+
+    /**
+     * How the sessions are made. A change ends the session in progress, and the next pass makes
+     * another. Only the first session resumes from the checkpoint.
+     **/
+    void make(const Making & making);
+
+    /**
+     * Writes the hit view of the scene to an EXR file, on the caller's thread, through the device
+     * the options name. Only before the render's thread has started, which alone reads the scene
+     * from then on.
+     *
+     * @return nothing, or why the hit view could not be traced or written
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> hits(const std::string & file);
+
+    /** The device the render runs on, and what it last built. **/
+    Stats stats() const;
 
     /**
      * Writes the scene's outputs once the version holds every sample, on the render's thread. The
@@ -132,17 +182,33 @@ class Renderer final {
     void restart();
 
  private:
-    /** Makes the session and runs its passes until the thread is stopped. **/
+    /** Makes one session after another and runs their passes until the thread is stopped. **/
     void loop(const std::stop_token & token);
 
     /**
-     * Runs the session's passes until the thread is stopped, waiting whenever the render has
-     * ended or stopped.
+     * Makes a session on the device the options name, and runs its passes until the thread is
+     * stopped or the session has to be made again.
      *
-     * @return nothing, or why the session cannot go on
+     * @param first whether this is the render's first session, the only one that resumes
+     * @return whether another session is needed, or why the session cannot go on
      **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> passes(integrate::Session & session, const colour::Transform & display,
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> session(bool first, const colour::Transform & display, const std::stop_token & token);
+
+    /**
+     * Runs the session's passes until the thread is stopped, waiting whenever the render has
+     * ended or stopped. Each pass first applies the scene, and a version whose options name
+     * another kind of device than the session's ends the session.
+     *
+     * @return whether another session is needed, or why the session cannot go on
+     **/
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> passes(integrate::Session & session, device::Kind kind, const colour::Transform & display,
         const std::stop_token & token);
+
+    /**
+     * The device that renders what asks for a kind, from devices that choose the GPU the making
+     * names. The stats record it, and why a GPU asked for did not open.
+     **/
+    device::Device & chosen(const Making & making, device::Kind kind);
 
     /**
      * Waits, once the film holds every sample or the render was paused or stopped, for an edit, a
@@ -152,6 +218,9 @@ class Renderer final {
      * @return whether a buffer was bound while no edit came, which the film is written to at once
      **/
     bool settle(std::uint64_t seen, const std::stop_token & token);
+
+    /** The kind of device the applied scene's options name. **/
+    device::Kind kindOf() const;
 
     /** How the session makes pictures: coarse ones first after each edit while interactive. **/
     integrate::Pictures picturesOf(bool interactive);
@@ -199,6 +268,10 @@ class Renderer final {
     bool converged_ { false };
     double done_ { 0.0 };
     std::string failure_;
+    Making making_;
+    // whether making_ changed since the session was made, which ends it
+    bool remake_ { false };
+    Stats stats_;
     // the outputs deliver() asked for and the render's thread has not written: the first output's
     // file, or empty, and the fallback
     std::optional<std::pair<std::string, std::string>> delivery_;
@@ -215,6 +288,10 @@ class Renderer final {
     bool idle_ { false };
     // the session of the render's thread, which makes and ends it. It is null outside the thread
     integrate::Session * session_ { nullptr };
+    // the devices, made by the first session or hit view, and the GPU they were made to choose.
+    // Only the render's thread uses them once it has started, and only the caller's before
+    std::optional<device::Devices> devices_;
+    std::string choosing_;
     std::jthread worker_;
 };
 

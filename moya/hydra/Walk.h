@@ -140,10 +140,10 @@ class Walk final {
     std::string read(const std::string & aov) const;
 
     /**
-     * Whether the beauty is written denoised whatever the settings prim says, from the next
-     * take(). Whether it changed.
+     * The options parameters a host's settings set, whatever the settings prim says, from the
+     * next take(). Whether they changed.
      **/
-    bool denoise(bool on);
+    bool override(const std::map<std::string, scene::Value> & options);
 
  private:
     /** A camera prim the walk read, its object, and the parameters it last set there. **/
@@ -337,8 +337,8 @@ class Walk final {
     std::optional<Framing> framing_;
     // the options' parameters the active settings prim's moya: settings last set
     std::set<std::string> settingsGave_;
-    // whether the host asks for the beauty denoised
-    bool denoise_ { false };
+    // the options parameters the host's settings set
+    std::map<std::string, scene::Value> overridden_;
     // whether an object was made or removed, or geometry edited, since the last apply()
     bool made_ { false };
 };

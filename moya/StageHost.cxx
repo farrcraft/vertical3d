@@ -6,7 +6,9 @@
 #include "StageHost.h"
 
 #include <pxr/base/tf/token.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/imaging/cameraUtil/framing.h>
+#include <pxr/imaging/hd/command.h>
 #include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/renderIndex.h>
@@ -22,6 +24,7 @@
 #include <pxr/usdImaging/usdImaging/sceneIndex.h>
 
 #include <chrono>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -79,6 +82,16 @@ void StageHost::sync(double frame, const Framing & framing) {
 
 bool StageHost::describe() {
     if (!delegate_->InvokeCommand(PXR_NS::TfToken("moya:describe"))) {
+        return false;
+    }
+    pass_->Execute(state_, {});
+    return true;
+}
+
+bool StageHost::hits(const std::string & file) {
+    PXR_NS::HdCommandArgs args;
+    args[PXR_NS::TfToken("file")] = PXR_NS::VtValue(file);
+    if (!delegate_->InvokeCommand(PXR_NS::TfToken("moya:hits"), args)) {
         return false;
     }
     pass_->Execute(state_, {});

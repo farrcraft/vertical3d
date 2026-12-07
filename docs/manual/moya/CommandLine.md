@@ -7,8 +7,12 @@ moya.exe --file <scene.rib> [--output <image>] [--width <n> --height <n>] [--sil
 moya.exe --file <scene.rib> --scene
 moya.exe --file <scene.rib> --hits [--output <image.exr>] [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
 moya.exe --file <stage.usd> [--output <image>] [--width <n> --height <n>] [--silent] [--denoise]
+         [--checkpoint <file> [--checkpoint-interval <seconds>] [--resume]]
+         [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
          [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
 moya.exe --file <stage.usd> --scene [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
+moya.exe --file <stage.usd> --hits [--output <image.exr>] [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
+         [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
 moya.exe --maketexture <image> <texture> [--swrap <mode>] [--twrap <mode>] [--filter <name>]
          [--swidth <n>] [--twidth <n>] [--colorspace <space>]
 moya.exe --help
@@ -77,9 +81,7 @@ the directories on a search path. Give full paths to work with files elsewhere.
   not read or in a colour space the configuration lacks, prints `error making the texture - ` and
   the reason, and moya exits with failure.
 - `--settings`, `--camera`, `--frame`, `--frame-count` and `--frame-inc` are refused with a RIB
-  file. `--hits`, `--checkpoint`, `--checkpoint-interval`, `--resume`, `--device` and `--gpu`
-  are refused with a USD file. A `--frame-count` below 1 and a `--frame-inc` that is
-  not above zero are refused.
+  file. A `--frame-count` below 1 and a `--frame-inc` that is not above zero are refused.
 - An option moya does not recognise, or one with a value that is not a number where a number is
   needed, prints `error:` and the reason, and moya exits with failure.
 
@@ -142,6 +144,14 @@ materials and its lights.
   a var set its output's or channel's parameters, such as `uniform token moya:precision = "float"`
   or `uniform token moya:filter = "min"`. Every placement of an instanced prim has one Cryptomatte
   object ID.
+- **`--device` and `--gpu` choose the device** as they do for a RIB file. `--device` replaces
+  the device the settings prim's `string moya:device` names, and without either the CPU renders.
+- **`--checkpoint`, `--checkpoint-interval` and `--resume`** keep and continue a render as they
+  do for a RIB file. In a range of frames the first frame resumes, and each frame's checkpoint is
+  written over the one before.
+- **`--hits` writes what the rays hit**, in place of rendering, to the `--output` file or to
+  `hits.exr`, framed by the settings prim. A range of frames writes a file for each, with the
+  frame's number before its extension.
 - **`--denoise` writes the beauty denoised** beside it in each EXR product, as `beauty_denoised`,
   as `int moya:denoise = 1` on the settings prim does. A var with `uniform int moya:denoise = 1`
   is written denoised beside it too.
@@ -211,7 +221,7 @@ end of the file.
 
 | Level | Means |
 |---|---|
-| `[info]` | How long the render took: `rendered 320 by 240 pixels in 5.570 s`, or for a USD file `rendered frame 0001 at 320 by 240 pixels in 5.570 s` |
+| `[info]` | How long the render took and on which device: `rendered 320 by 240 pixels in 5.570 s on CPU`, or for a USD file `rendered frame 0001 at 320 by 240 pixels in 5.570 s on CPU` |
 | `[warning]` | Something in the scene moya skipped or changed, such as an unknown request, a parameter with no type, or a surface moya does not have |
 | `[error]` | Something that failed, such as a picture that could not be written |
 | `[debug]` | Detail, such as which file a texture was read from |

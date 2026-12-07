@@ -21,6 +21,20 @@ namespace {
 /** The scene every case reads, from the suite's data. **/
 const char * const kScene = "--file data/raytrace-spheres.rib";
 
+/** A stage of a wall that fills its camera's view, lit by a distant light. **/
+const char * const kLitWall = R"(def Camera "camera" {
+}
+def Mesh "wall" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+def DistantLight "sun" {
+    float inputs:intensity = 1
+}
+)";
+
 /** What a run of moya printed, and whether it exited with success. **/
 struct Run {
     bool succeeded { false };
@@ -1325,8 +1339,107 @@ def RenderSettings "settings" {
     }
 }
 
-// what a USD file names is refused with a RIB file, and what the delegate does not take is
-// refused with a USD file
+// a stage renders on the device --device names, in place of the one the settings prim names, and
+// the log names the device. A stage asked of the GPU renders on the GPU, or on the CPU, saying
+// why, where no GPU opens
+BOOST_AUTO_TEST_CASE(moya_command_line_renders_a_stage_on_the_device_asked_for_test) {
+    const boost::filesystem::path stage = stageOf("device", std::string(kLitWall) + R"(def Scope "Render" {
+    def RenderSettings "settings" {
+        rel camera = </camera>
+        int moya:samples = 1
+        string moya:device = "gpu"
+    }
+}
+)");
+    const boost::filesystem::path written = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_stage_device.exr";
+    const std::string arguments = "--file \"" + stage.string() + "\" --width 8 --height 8 --output \"" + written.string() + "\"";
+
+    Run cpu;
+    const std::string onCpu = logged(arguments + " --device cpu", &cpu);
+    BOOST_TEST(cpu.succeeded, cpu.printed);
+    BOOST_TEST(onCpu.find("rendered frame") != std::string::npos, onCpu);
+    BOOST_TEST(onCpu.find("s on CPU") != std::string::npos, onCpu);
+    BOOST_TEST(onCpu.find("no GPU could be opened") == std::string::npos, onCpu);
+
+    for (const std::string & asked : { std::string(" --device gpu"), std::string() }) {
+        Run gpu;
+        const std::string onGpu = logged(arguments + asked, &gpu);
+        BOOST_TEST(gpu.succeeded, asked << ": " << gpu.printed);
+        const bool opened = onGpu.find("s on HIP on ") != std::string::npos || onGpu.find("s on CUDA on ") != std::string::npos;
+        const bool fell = onGpu.find("no GPU could be opened, so the CPU renders - ") != std::string::npos && onGpu.find("s on CPU") != std::string::npos;
+        BOOST_TEST(opened != fell, asked << ": " << onGpu);
+    }
+    // hip:7 names a GPU no machine of the suite has, and a build without HIP opens none
+    Run named;
+    const std::string onNamed = logged(arguments + " --gpu hip:7", &named);
+    BOOST_TEST(named.succeeded, named.printed);
+    BOOST_TEST(onNamed.find("no GPU could be opened, so the CPU renders - ") != std::string::npos, onNamed);
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, written }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// --checkpoint with a USD file writes the checkpoint beside the picture, and --resume continues
+// from it to the same picture
+BOOST_AUTO_TEST_CASE(moya_command_line_resumes_a_stage_from_its_checkpoint_test) {
+    const boost::filesystem::path stage = stageOf("checkpoint", std::string(kLitWall) + R"(def Scope "Render" {
+    def RenderSettings "settings" {
+        rel camera = </camera>
+        int moya:samples = 4
+    }
+}
+)");
+    const boost::filesystem::path written = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_stage_resumed.exr";
+    const boost::filesystem::path kept = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_stage_checkpoint.exr";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(written, ignored);
+    boost::filesystem::remove(kept, ignored);
+    const std::string arguments = "--file \"" + stage.string() + "\" --width 8 --height 8 --output \"" + written.string() + "\" --checkpoint \"" +
+        kept.string() + "\" --checkpoint-interval 0";
+    const Run run = moya(arguments);
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST(boost::filesystem::exists(kept));
+    const std::string picture = bytesOf(written);
+    boost::filesystem::remove(written, ignored);
+    const Run resumed = moya(arguments + " --resume");
+    BOOST_TEST(resumed.succeeded, resumed.printed);
+    BOOST_TEST((!picture.empty() && bytesOf(written) == picture));
+
+    boost::filesystem::remove(kept, ignored);
+    const Run unread = moya(arguments + " --resume");
+    BOOST_TEST(!unread.succeeded, unread.printed);
+    printedIn(unread, "error rendering the stage - cannot read the checkpoint " + kept.string());
+    for (const boost::filesystem::path & file : { stage, written, kept }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// --hits with a USD file writes the stage's hit view in place of rendering it
+BOOST_AUTO_TEST_CASE(moya_command_line_writes_a_stage_hit_view_test) {
+    const boost::filesystem::path stage = stageOf("hits", std::string(kLitWall) + R"(def Scope "Render" {
+    def RenderSettings "settings" {
+        rel camera = </camera>
+        int2 resolution = (8, 6)
+    }
+}
+)");
+    const boost::filesystem::path written = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_stage_hits.exr";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(written, ignored);
+    const Run run = moya("--file \"" + stage.string() + "\" --hits --output \"" + written.string() + "\"");
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST(run.printed.find("Rendering scene file") == std::string::npos, run.printed);
+    const std::string bytes = bytesOf(written);
+    BOOST_TEST(bytes.find("depth") != std::string::npos);
+    BOOST_TEST(bytes.find("instance") != std::string::npos);
+    for (const boost::filesystem::path & file : { stage, written }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// what a USD file names is refused with a RIB file, and frames a USD file cannot render are
+// refused with it
 BOOST_AUTO_TEST_CASE(moya_command_line_refuses_options_the_file_cannot_take_test) {
     for (const std::string option : { "--settings /Render", "--camera /camera", "--frame 1", "--frame-count 2", "--frame-inc 1" }) {
         const Run run = moya(std::string(kScene) + " " + option);
@@ -1334,11 +1447,6 @@ BOOST_AUTO_TEST_CASE(moya_command_line_refuses_options_the_file_cannot_take_test
         printedIn(run, option.substr(0, option.find(' ')) + " can only be given with a USD file");
     }
     const boost::filesystem::path stage = stageOf("refused", "");
-    for (const std::string option : { "--hits", "--checkpoint a.exr", "--device cpu", "--gpu cuda" }) {
-        const Run run = moya("--file \"" + stage.string() + "\" " + option);
-        BOOST_TEST(!run.succeeded, option);
-        printedIn(run, option.substr(0, option.find(' ')) + " cannot be given with a USD file");
-    }
     const Run count = moya("--file \"" + stage.string() + "\" --frame-count 0");
     BOOST_TEST(!count.succeeded);
     printedIn(count, "--frame-count has to be at least 1");

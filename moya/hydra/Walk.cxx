@@ -856,8 +856,8 @@ bool Walk::apply() {
         options.emplace_back("pixelAspect", scene::Value::number(pixelAspect));
     }
     std::map<std::string, scene::Value> given = fromSettings(settings);
-    if (denoise_) {
-        given.insert_or_assign("denoise", scene::Value::integer(1));
+    for (const auto & [name, value] : overridden_) {
+        given.insert_or_assign(name, value);
     }
     for (const std::string & name : settingsGave_) {
         if (!given.contains(name)) {
@@ -881,8 +881,8 @@ std::string Walk::read(const std::string & aov) const {
     return products_.read(aov);
 }
 
-bool Walk::denoise(bool on) {
-    return std::exchange(denoise_, on) != on;
+bool Walk::override(const std::map<std::string, scene::Value> & options) {
+    return std::exchange(overridden_, options) != options;
 }
 
 const Walk::Held * Walk::looking() const {

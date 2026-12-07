@@ -187,9 +187,7 @@ std::string deviceConflict(const boost::program_options::variables_map& var_map)
  * Why the options cannot be used with the file named, or empty when they can.
  *
  * --settings, --camera, --frame, --frame-count and --frame-inc name what a USD file holds, so each
- * is refused with a RIB file. A USD file renders through the delegate, which takes neither the
- * device, checkpoints nor --hits, so those are refused with it. --frame-count is at
- * least one, and --frame-inc is above zero.
+ * is refused with a RIB file. --frame-count is at least one, and --frame-inc is above zero.
  **/
 std::string stageConflict(const boost::program_options::variables_map& var_map, const std::string & infile) {
     if (!v3d::moya::isStage(infile)) {
@@ -199,11 +197,6 @@ std::string stageConflict(const boost::program_options::variables_map& var_map, 
             }
         }
         return {};
-    }
-    for (const char* const option : { "hits", "checkpoint", "checkpoint-interval", "resume", "device", "gpu" }) {
-        if (var_map.count(option) > 0) {
-            return "--" + std::string(option) + " cannot be given with a USD file";
-        }
     }
     if (var_map.count("width") > 0 && (var_map["width"].as<int>() < 1 || var_map["height"].as<int>() < 1)) {
         return "--width and --height have to be at least 1";
@@ -243,6 +236,20 @@ v3d::moya::StageRender stageRenderOf(const boost::program_options::variables_map
     out.describe = var_map.count("scene") != 0;
     out.silent = var_map.count("silent") != 0;
     out.denoise = var_map.count("denoise") != 0;
+    out.hits = var_map.count("hits") != 0;
+    if (var_map.count("device") != 0) {
+        out.device = var_map["device"].as<std::string>();
+    }
+    if (var_map.count("gpu") != 0) {
+        out.gpu = var_map["gpu"].as<std::string>();
+    }
+    if (var_map.count("checkpoint") != 0) {
+        out.checkpoint = var_map["checkpoint"].as<std::string>();
+    }
+    if (var_map.count("checkpoint-interval") != 0) {
+        out.interval = var_map["checkpoint-interval"].as<double>();
+    }
+    out.resume = var_map.count("resume") != 0;
     return out;
 }
 
@@ -573,7 +580,7 @@ int run(int argc, char *argv[]) {
 
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
     if (v3d::moya::isStage(infile)) {
-        if (var_map.count("scene") == 0) {
+        if (var_map.count("scene") == 0 && var_map.count("hits") == 0) {
             notice();
         }
         return v3d::moya::renderStage(stageRenderOf(var_map, infile, outfile), logger);

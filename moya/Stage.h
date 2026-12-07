@@ -39,6 +39,18 @@ struct StageRender {
     bool silent { false };
     /** Whether the beauty is written denoised beside it, whatever the settings prim says. **/
     bool denoise { false };
+    /** Whether each frame's hit view is written in place of rendering it. **/
+    bool hits { false };
+    /** The device --device names, cpu or gpu, or empty for the options'. **/
+    std::string device;
+    /** The GPU --gpu names, or empty for the machine's choice. **/
+    std::string gpu;
+    /** The checkpoint written after each pass, or empty to write none. **/
+    std::string checkpoint;
+    /** The least seconds between two checkpoints. **/
+    double interval { 0.0 };
+    /** Whether the render continues from the checkpoint. **/
+    bool resume { false };
 };
 
 /** Whether a file is a USD file, by its extension: .usd, .usda, .usdc or .usdz, in any case. **/
@@ -51,7 +63,8 @@ bool isStage(const std::string & file);
  * **The delegate is loaded through Plug** from hdMoya/ beside the executable. One delegate, one
  * render index and one render pass render every frame, and the stage's time moves between frames.
  * The render is a batch, so `moya:interactive` is off. `moya:denoise` is on when the beauty is
- * written denoised.
+ * written denoised. The device, the GPU and the checkpoints named are the delegate's settings of
+ * the same names.
  *
  * **The settings prim** is the one named, then the one the stage's `renderSettingsPrimPath` names,
  * then the first under /Render. **The camera** is the one named, then the settings prim's, then
@@ -64,6 +77,9 @@ bool isStage(const std::string & file);
  * **The outputs** are written by the delegate once each frame holds every sample. A scene with no
  * output writes its beauty to the file named, or else to the USD file's name with `.exr`. When more
  * than one frame is rendered, each frame's file has the frame number before its extension.
+ *
+ * **The hit view** is written in place of rendering, through `moya:hits`, to the file named or
+ * else to `hits.exr`, numbered as an output is.
  *
  * A stage that cannot be opened, a prim named that is not of its type, a frame that cannot be
  * rendered and an output that cannot be written are printed, and the render fails. A frame that

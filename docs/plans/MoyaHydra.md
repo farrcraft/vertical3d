@@ -187,7 +187,7 @@ listed as a number with no record, as the ADR index requires.
 | [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | done |
 | [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | done |
 | [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | done |
-| [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | open |
+| [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | done |
 | [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | open |
 | [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | open |
 | [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | open |
@@ -1187,6 +1187,32 @@ from USD as its RIB file does, in every channel.
 
 **Tests:** an edit to a transformation, a material input, a light and a camera each rebuilds only
 what the session's `lastBuild()` names; the edited stage ends on the bytes of a fresh render.
+
+**Done, on 2026-12-06.**
+
+* **Edits were already one batch each**, from step 7's `Update()`, and a removed prim already
+  removed its objects. The cases now hold both: an edit that moves nothing leaves the pass
+  converged, and a mesh and a light removed and made again under their paths are made again.
+* **The device is the options' `device`**, which the settings prim's `moya:device` sets, or the
+  delegate's setting `moya:device` in its place, as `moya:denoise` overrides the options'
+  `denoise`. The walk now takes every such override as one map. `moya:gpu` names the GPU in
+  place of the machine's choice. The render stats' `moya:device` and `moya:unopened` name the
+  device and say why a GPU did not open.
+* **A session renders on one device for as long as it lives**, as the editor's does. The render's
+  thread applies the commits before each pass, and a version that names another device, or a
+  change to `moya:gpu` or the checkpoint settings, ends the session. The next renders from
+  nothing on the device named.
+* **What a build rebuilt is the render stats' `moya:built`**, `integrate::Built`'s counts and
+  flags, so a host's case reads it as the session's suite reads `lastBuild()`. Any edit but a
+  camera's makes the surfaces again, as the session's builder decides.
+* **moya.exe's `--device`, `--gpu`, `--checkpoint`, `--checkpoint-interval` and `--resume`**
+  are the delegate's settings of the same names. `--hits` is a command, `moya:hits`, that traces
+  the hit view in place of starting the render, as `moya:describe` describes the scene. One
+  session renders a range of frames, so only the first frame resumes, as a RIB file's does. A
+  range of frames writes a hit view for each, numbered as an output is.
+* **On each device** means the CPU here, where no GPU opens in this tree's build: a case asked of
+  the GPU checks that the CPU renders and the stats say why. A build with a GPU back end runs the
+  same cases on the GPU.
 
 ### Step 19 — USD against RIB
 

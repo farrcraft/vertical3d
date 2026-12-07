@@ -55,7 +55,9 @@ that section to its version, and the section becomes the release's notes.
   Transforms, points, widths and instances move over the shutter, by their samples and their
   velocities. Render products are outputs, and their vars channels of raw values, primvars and
   light path expressions, Cryptomatte layers among them. An interactive render shows its beauty
-  denoised, and `moya --denoise` takes a USD file.
+  denoised, and `moya --denoise` takes a USD file. It renders on the device the settings prim's
+  `moya:device` or the host's settings name, the CPU where no GPU opens, and an edit to the stage
+  rebuilds only what it touched.
 - A MaterialX connection from a vector to a colour of as many floats, or from a colour to such a
   vector, is converted, as USD connects them, where it was left out and reported.
 - A MaterialX document's `filename` input keeps its colour space, its own or its document's, so
@@ -64,7 +66,8 @@ that section to its version, and the section becomes the release's notes.
   render settings prim and the camera, and `--frame`, `--frame-count` and `--frame-inc` a range
   of frames, each written to a file with its frame number. The settings prim's data window crops
   the picture, its pixel aspect and conform policy fit the camera to it, and its `moya:` settings,
-  such as `moya:samples`, set moya's options.
+  such as `moya:samples`, set moya's options. `--device`, `--gpu`, `--checkpoint`,
+  `--checkpoint-interval`, `--resume` and `--hits` take a USD file as they take a RIB file.
 
 ### Changed
 

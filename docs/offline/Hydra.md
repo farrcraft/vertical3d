@@ -424,8 +424,18 @@ neither is logged, and has no terminal.
 - **One delegate is one scene and one session.** The session renders on a thread of the
   delegate's, which the first `Execute()` starts. The thread owns the scene while it lives: it
   applies the commits and is the only thread that reads the scene. The thread ends, and the
-  session with it, when the delegate is destroyed, before the scene is released. It renders on the
-  CPU.
+  session with it, when the delegate is destroyed, before the scene is released.
+- **The options' `device` names the device**, `cpu` or `gpu`, as the settings prim's
+  `moya:device` sets it, unless the delegate's setting `moya:device` names one. The GPU is the
+  one `moya:gpu` names, or else the machine's choice, as
+  [Devices.md](Devices.md#choosing-a-device) says. A GPU that does not open renders on the CPU,
+  and the render stats say why.
+- **A session renders on one device for as long as it lives.** Before each pass the thread
+  applies the commits, and a version whose options name another device ends the session. A change
+  to `moya:gpu` or to the checkpoint settings ends it too. The next session renders the scene from
+  nothing, and ends where a fresh render on its device does.
+- **A session that took edits ends where a fresh render does**, on each device, as
+  [Interactive.md](Interactive.md#a-render-session) says of a session.
 - **`Execute()` returns at once.** It gives the options the pass's framing, binds the pass's
   buffers and starts the thread, and a host calls it again until the pass has converged. A batch
   committed while the thread renders drops the pass in progress, and the next pass applies it.
@@ -448,6 +458,11 @@ neither is logged, and has no terminal.
   the session built.
 - **`percentDone`** is the share of the version's passes the film holds, as a double from 0 to
   100, in the delegate's render stats.
+- **`moya:device`** in the render stats names the device the session renders on, and
+  **`moya:unopened`** says why the GPU asked for did not open.
+- **`moya:built`** in the render stats says what the session's last build rebuilt, as a
+  dictionary of `integrate::Built`'s counts, `geometries`, `groups`, `compiled` and
+  `madeLights`, and its flags, `tree`, `laidOut`, `madeFilm`, `madeSurfaces` and `madeFilter`.
 
 Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md)
 
@@ -500,9 +515,14 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   `moya:scene`. The next `Execute()` frames the options, and then describes the scene in place of
   starting the render, so that the description holds the pass's framing. It fails once a pass has
   started the render, since the render's thread alone reads the scene from then on.
+- **`moya:hits` writes the scene's hit view** to the EXR file its argument `file` names, as a
+  RIB file's `--hits` does, through the device the options name. The next `Execute()` frames the
+  options, and then traces the hit view in place of starting the render. It fails once a pass has
+  started the render.
 - **The render stats' `moya:failure`** says why the render failed, or else why an output
-  `moya:write` asked for could not be written. A render that failed takes no edit and writes
-  nothing, and its pass stays converged, so that a host stops waiting for it.
+  `moya:write` asked for, or the hit view `moya:hits` asked for, could not be written. A render
+  that failed takes no edit and writes nothing, and its pass stays converged, so that a host stops
+  waiting for it.
 
 ## Settings
 
@@ -518,6 +538,15 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   one sees the first pictures, turns it off. The film's bytes are the same either way.
 - **`moya:denoise`**, false unless a host turns it on, writes the beauty denoised beside it
   whatever the settings prim says, as the options' `denoise` does.
+- **`moya:device`**, empty unless a host names `cpu` or `gpu`, is the options' `device`
+  whatever the settings prim says. Any other name is logged once and leaves the options' device.
+- **`moya:gpu`**, empty unless a host names one, is the GPU that renders what asks for the GPU,
+  as `device::gpuNamed()` reads it, in place of the machine's choice. A name that is no GPU is
+  logged once and left out.
+- **`moya:checkpoint`, `moya:checkpointInterval` and `moya:resume`** are the session's
+  checkpoint, the least seconds between two writes, and whether the render continues from it, as
+  [Integrator.md](Integrator.md#checkpoint-and-resume) says. Only the delegate's first session
+  resumes. No checkpoint is written unless a host names one.
 
 ## moya.exe as a host
 
@@ -525,7 +554,10 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   itself with Plug, and makes the delegate through `HdRendererPluginRegistry` with
   `moya:interactive` off, and `moya:denoise` on under `--denoise`. Its render index holds the
   stage's `UsdImagingSceneIndex` under an `HdsiSceneGlobalsSceneIndex`, whose
-  `timeCodesPerSecond` is the stage's, and its one render pass binds no buffer.
+  `timeCodesPerSecond` is the stage's, and its one render pass binds no buffer. Its
+  `--device`, `--gpu`, `--checkpoint`, `--checkpoint-interval` and `--resume` are the
+  delegate's settings `moya:device`, `moya:gpu`, `moya:checkpoint`, `moya:checkpointInterval`
+  and `moya:resume`.
 - **It chooses the settings prim and the camera** and gives them to the delegate through the scene
   globals, as `activeRenderSettingsPrim` and `primaryCameraPrim`. The settings prim is the one
   `--settings` names, then the one the stage's `renderSettingsPrimPath` names, then the first
@@ -541,7 +573,8 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   that makes the frame the camera's aperture.
 - **One delegate renders every frame.** For each, moya.exe moves the stage's time and the scene
   globals' `currentFrame` to the frame, syncs, asks for `moya:write`, and executes the pass until
-  it converges. moya writes no file itself and reads no buffer back.
+  it converges. moya writes no file itself and reads no buffer back. Under `--hits` it asks for
+  `moya:hits` and executes the pass once, in place of rendering.
 
 Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md)
 
@@ -583,7 +616,13 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   once the light's link holds nothing. A fifth binds buffers to `depth`, `cameraDepth`, `primId`,
   `elementId`, a primvar, a var's channel and `instanceId`, and reads each back. A sixth renders a
   wall a small light lights, interactively and as a batch, into an 8-bit buffer whose colour differs
-  once the interactive render denoises it.
+  once the interactive render denoises it. A seventh renders a lit wall on each device. It edits a
+  transformation, a material input, a light and a camera, and checks after each what `moya:built`
+  says was rebuilt. It ends on the floats of a fresh delegate's render of the edited stage. An
+  eighth moves the render to the GPU through `moya:device`, which ends where a fresh render on that
+  device does, and names a device moya has no name for. A ninth makes an edit that moves nothing,
+  which leaves the pass converged. A described case removes a mesh and a light, and makes a sphere
+  and a light again under their paths.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera
@@ -602,6 +641,9 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   blocks of a `Translate` and of a `Polygon`. A ninth holds a USD product of raw values with
   their filters, of light path expressions and of a Cryptomatte layer to a RIB file's
   `DisplayChannel`s, `Display` and `PxrCryptomatte`, their channels and outputs. A tenth renders
-  a stage with `--denoise`, and finds the denoised beauty in the file.
+  a stage with `--denoise`, and finds the denoised beauty in the file. Others render a stage on
+  the device `--device`, the settings prim and `--gpu` ask for. They resume a stage from its
+  checkpoint to the same picture, fail on a checkpoint that cannot be read, and write a stage's
+  hit view.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.
