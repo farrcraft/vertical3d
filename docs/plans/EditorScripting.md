@@ -121,7 +121,7 @@ the options before the record is drafted.
 | [4](#step-4--the-record-a-headless-run) | The record: a headless run | `docs/adr` | **0220** | accepted |
 | [5](#step-5--the-record-a-parallel-batch) | The record: a parallel batch | `docs/adr` | **0221** | accepted |
 | [6](#step-6--rotation-order-in-the-model) | Rotation order in the model | `src/scene`, `src/app` | 0217 | done |
-| [7](#step-7--shared-geometry-in-the-model) | Shared geometry in the model | `src/scene`, `src/command` | 0218 | open |
+| [7](#step-7--shared-geometry-in-the-model) | Shared geometry in the model | `src/scene`, `src/command` | 0218 | done |
 | [8](#step-8--the-scene-document) | The scene document: orders and shared geometry | `src/store` | 0217, 0218 | open |
 | [9](#step-9--changing-an-items-order) | Changing an item's order | `src/command`, `src/app`, `src/control` | 0217 | open |
 | [10](#step-10--shared-geometry-in-renders) | Shared geometry in renders | `src/render` | 0218 | open |
@@ -351,6 +351,36 @@ quaternion. An item in each order keyed and evaluated holds its rotation.
 
 **Tests:** an import of a glTF mesh on two nodes gives two items with one geometry. An edit of one
 changes what the record says it changes, and an undo restores both.
+
+**Done, on 2026-12-07.**
+
+* **The scene holds geometry as a record items refer to.** A mesh item holds its `BRep` through
+  a `boost::shared_ptr`, which import already shared. `Scene::sharing()` lists the mesh items
+  that show a geometry, in the scene's order, and an edit of it changes each of them. A modelling
+  operation and a move of components already acted on the geometry once, and one undo puts it
+  back for every item, so neither needed a change.
+* **Make Unique is the record's command that gives an item a copy of its own.** No other step
+  named it, so it is here. `edit::make_unique` takes `items`, the selection by default, and is on
+  the Edit menu. Each item given that shares its geometry takes a copy. When every item that shows
+  a geometry is given, the first keeps it. It is one change, `command::Unique`, and undo gives
+  each item its shared geometry again. An item that shares nothing is refused.
+  `data/scripts/editor.d.ts` declares it.
+* **`Mesh::geometry()` has a setter.** An item keeps the change counts of the geometry it lets
+  go, so its revision moves up even when the new geometry has changed fewer times. The scene's
+  revision and a save's check of what to write follow from that.
+* **The outliner and the properties editor show sharing.** A shared mesh's row reads
+  `Cube (shared by 3)`, counting itself, and the filter still reads only the name. The Mesh tab
+  says `Shared by 3 items`, with a Make Unique button for the item it shows.
+* **The rest is for steps 8 and 10.** The document still writes each mesh's geometry in full.
+  The translator and the RIB export still make one prototype for each mesh item. A copy made by
+  Make Unique therefore saves and renders as any mesh does.
+* **Seven cases in the editor's suite.** The scene lists the items that share a geometry, and an
+  item's revision moves when it takes other geometry. A glTF file of one mesh on two nodes imports
+  as two items with one geometry, a split through one changes both, and one undo puts both
+  back. Make Unique copies, leaves the shared geometry alone under an edit of the copy, undoes,
+  keeps the first when all are given, and refuses what shares nothing. The command table runs it
+  from a key and from a script. The outliner's row and the properties editor's tab show the
+  count, and the tab's button makes the item unique as one change.
 
 ### Step 8 — The scene document
 

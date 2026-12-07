@@ -28,6 +28,7 @@
 #include <vertical3d/src/command/Show.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Timeline.h>
+#include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
@@ -330,6 +331,14 @@ Outcome Document::units(scene::Length unit) {
         return v3d::type::fail("the scene's unit of length is already " + std::string(scene::name(unit)));
     }
     return commit(boost::make_shared<command::Units>(scene_, unit), "set the unit of length to " + std::string(scene::name(unit)));
+}
+
+Outcome Document::makeUnique(const scene::Items& items) {
+    const boost::shared_ptr<command::Unique> command = boost::make_shared<command::Unique>(scene_, items);
+    if (command->empty()) {
+        return v3d::type::fail("make unique: no mesh given shares its geometry");
+    }
+    return commit(command, "gave " + Document::items(command->size()) + " geometry of " + (command->size() == 1 ? "its" : "their") + " own");
 }
 
 Outcome Document::splitEdges() {

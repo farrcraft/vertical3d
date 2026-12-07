@@ -104,7 +104,7 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
             itemTab(ui, scene, item);
         }
         if (item->kind() == scene::item::Item::Kind::Mesh && ui->tab("Mesh")) {
-            meshCounts(ui, *item);
+            meshCounts(ui, *scene, item);
         }
         if (ui->tab("Keys")) {
             keys(ui, *scene, *item);
@@ -288,13 +288,20 @@ void PropertiesEditor::sceneSettings(v3d::ui::Immediate* ui, const boost::shared
 
 /**
  **/
-void PropertiesEditor::meshCounts(v3d::ui::Immediate* ui, const scene::item::Item& item) {
-    const auto* mesh = dynamic_cast<const scene::item::Mesh*>(&item);
-    if (mesh == nullptr || !mesh->geometry()) {
+void PropertiesEditor::meshCounts(v3d::ui::Immediate* ui, const scene::Scene& scene, const boost::shared_ptr<scene::item::Item>& item) {
+    const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
+    if (!mesh) {
         return;
     }
     ui->text("Vertices " + std::to_string(mesh->geometry()->vertexCount()));
     ui->text("Faces " + std::to_string(mesh->geometry()->faceCount()));
+    const std::size_t sharing = scene.sharing(mesh->geometry().get()).size();
+    if (sharing > 1) {
+        ui->text("Shared by " + document::counted(sharing, "item", "items"));
+        if (ui->button("Make Unique")) {
+            run(document_->makeUnique({ item }));
+        }
+    }
 }
 
 /**

@@ -243,6 +243,12 @@ class Scene final {
     boost::shared_ptr<item::Mesh> mesh(unsigned int id) const;
 
     /**
+     * @return every mesh item that shows a geometry, in insertion order. Geometry two or more
+     *         items show is shared, and an edit of it changes each of them
+     **/
+    Meshes sharing(const v3d::brep::BRep* geometry) const;
+
+    /**
      * @return every selected item, of every kind, in insertion order
      **/
     Items selection() const;

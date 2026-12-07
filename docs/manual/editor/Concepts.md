@@ -34,6 +34,10 @@ An item can be placed under another item, its **parent**. It then moves, turns a
 its parent. The items under a parent are its **children**. In the editor, Create > Group is how
 you give items a parent. An imported file can bring its own parents with it.
 
+Several mesh items can **share** one shape. A file you import that places one mesh in several
+places comes in this way. A change to a shared shape changes every item that shows it, and
+Edit > Make Unique gives an item a copy of its own.
+
 ## Selection and select masks
 
 The **selection** is what the next command acts on. You select by clicking in a view, by

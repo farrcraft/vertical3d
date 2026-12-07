@@ -143,6 +143,7 @@ add_library("v3dlib_editor"
 	"src/command/Transform.h" "src/command/Transform.cxx"
 	"src/command/Vertex.h" "src/command/Vertex.cxx"
 	"src/command/Topology.h" "src/command/Topology.cxx"
+	"src/command/Unique.h" "src/command/Unique.cxx"
 
 	"src/tool/Tool.h"
 	"src/tool/Router.h" "src/tool/Router.cxx"

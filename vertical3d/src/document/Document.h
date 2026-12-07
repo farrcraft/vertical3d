@@ -179,6 +179,13 @@ class Document final {
     Outcome units(scene::Length unit);
 
     /**
+     * Give each mesh item that shares its geometry a copy of its own, as one change, so an edit
+     * of it changes no other item. When every item that shows a geometry is given, the first
+     * keeps it. An item that shares nothing is left alone.
+     **/
+    Outcome makeUnique(const scene::Items& items);
+
+    /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their
      * middles, split a face between its two selected vertices, merge the selected vertices,
      * and extrude or inset the selected faces.

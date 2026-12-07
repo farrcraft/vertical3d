@@ -37,7 +37,9 @@ namespace v3d::editor::control {
  * It shows one item, when exactly one is selected, and otherwise says how many are. Each number
  * a curve can drive is shown as the current frame shows it, so a keyed number follows playback.
  * A camera adds its lens and projection, and a light its emission and type. A curve item adds
- * whether a render draws it, and its width. A new parent is a change of its own, which keeps the
+ * whether a render draws it, and its width. A mesh's tab counts its vertices and faces, and says
+ * how many items share its geometry when others show it too, with a button that gives the item
+ * a copy of its own. A new parent is a change of its own, which keeps the
  * item where it is in the world.
  *
  * An edit is written into the item as it happens, so the views follow a drag of a number. When
@@ -188,9 +190,10 @@ class PropertiesEditor final : public Panel {
     void sceneSettings(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::Scene>& scene);
 
     /**
-     * Draw a mesh's counts of vertices and faces.
+     * Draw a mesh's counts of vertices and faces, and how many items share its geometry when
+     * others show it too. Its button gives the item a copy of its own.
      **/
-    static void meshCounts(v3d::ui::Immediate* ui, const scene::item::Item& item);
+    void meshCounts(v3d::ui::Immediate* ui, const scene::Scene& scene, const boost::shared_ptr<scene::item::Item>& item);
 
     /**
      * Draw each curve an item has: the property it drives and how many keys it holds.

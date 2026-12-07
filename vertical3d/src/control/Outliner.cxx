@@ -5,15 +5,18 @@
 
 #include "Outliner.h"
 
+#include <api/brep/BRep.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/control/Text.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -28,6 +31,13 @@ namespace v3d::editor::control {
  **/
 std::string Outliner::label(const scene::item::Item& item) {
     return item.name().empty() ? scene::item::name(item.kind()) : item.name();
+}
+
+/**
+ **/
+std::string Outliner::text(const Row& row) {
+    const std::string named = label(*row.item);
+    return row.sharing > 1 ? named + " (shared by " + std::to_string(row.sharing) + ")" : named;
 }
 
 /**
@@ -76,7 +86,13 @@ v3d::ui::Image Outliner::image(const Mark& mark) const {
  **/
 std::vector<Outliner::Row> Outliner::rows(const scene::Scene& scene, const std::string& filter, const std::set<std::int64_t>& folded) {
     const std::vector<std::string> wanted = words(filter);
-    const Walk walk{ .scene = scene, .words = wanted, .folded = folded };
+    std::map<const v3d::brep::BRep*, std::size_t> sharing;
+    for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
+        if (const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item)) {
+            sharing[mesh->geometry().get()]++;
+        }
+    }
+    const Walk walk{ .scene = scene, .words = wanted, .folded = folded, .sharing = sharing };
     std::vector<Row> made;
     for (const boost::shared_ptr<scene::item::Item>& item : scene.children(0)) {
         gather(walk, item, 0, &made);
@@ -107,7 +123,7 @@ void Outliner::draw(v3d::ui::Immediate* ui, scene::Scene* scene, std::size_t edi
         const Mark marked = mark(row.item->kind());
         bool eyed = false;
         const v3d::ui::Image eye = image({ .icon = row.item->shown().views ? "icon:eye" : "icon:eye-closed", .colour = glm::vec4(1.0F) });
-        const bool clicked = ui->treeRow(label(*row.item), { .depth = row.depth + 1, .open = row.parent ? &open : nullptr,
+        const bool clicked = ui->treeRow(text(row), { .depth = row.depth + 1, .open = row.parent ? &open : nullptr,
             .selected = row.item->selected(), .icon = image(marked), .iconTint = marked.colour,
             .dimmed = !scene->shown(row.item->id()).views, .end = eye, .endClicked = &eyed });
         if (eyed && eye_) {
@@ -171,6 +187,9 @@ bool Outliner::gather(const Walk& walk, const boost::shared_ptr<scene::item::Ite
     // a filtered tree shows each item it keeps where it sits, with nothing folded
     const bool filtering = !walk.words.empty();
     Row row{ .item = item, .depth = depth };
+    if (const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item)) {
+        row.sharing = walk.sharing.at(mesh->geometry().get());
+    }
     row.parent = !filtering && !children.empty();
     row.open = filtering ? any : !walk.folded.contains(item->documentId());
     into->push_back(row);

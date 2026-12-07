@@ -108,6 +108,10 @@ particular mask, and refuses with a notice under any other.
 | Split Edge | Edge | | One or more edges | Adds a vertex at the middle of each edge |
 | Merge Vertices | Vertex | J | Two or more vertices of one mesh | Merges them into one vertex at their centre |
 
+A mesh that shares its shape with other items changes in each of them, and so does a move of
+its vertices, edges or faces. The outliner shows which meshes share. To change one alone, select
+it and choose **Edit > Make Unique** first.
+
 ### Extrude a face
 
 1. Select the mesh, then press 8 for the Face mask.

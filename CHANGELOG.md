@@ -12,6 +12,10 @@ that section to its version, and the section becomes the release's notes.
 
 ### Added
 
+- The editor shows which meshes share one shape: the outliner's row of a shared mesh and its
+  Mesh tab in the properties editor say how many items share it. Edit > Make Unique, and the
+  tab's button, give a mesh a copy of its own, and `edit.make_unique()` does the same from a
+  script.
 - moya's path tracer lights a scene by RI's standard and area lights, and by RenderMan's
   `PxrRectLight`, `PxrDiskLight`, `PxrSphereLight`, `PxrCylinderLight`, `PxrDistantLight`,
   `PxrDomeLight` and `PxrMeshLight` through the `Light` request, with cones and IES profiles.

@@ -515,6 +515,43 @@ BOOST_FIXTURE_TEST_CASE(shown_in_renders_is_one_change, Panel) {
 }
 
 /**
+ * A mesh whose geometry another item shows says how many items share it on its Mesh tab, and
+ * Make Unique there gives it a copy of its own as one change.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_shared_mesh_is_made_unique_from_its_tab, Panel) {
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> twin = boost::make_shared<v3d::editor::scene::item::Mesh>(cube->geometry());
+    scene->add(twin);
+    cube->selected(true);
+    const auto tab = [this]() {
+        frame({});
+        frame({});
+        const std::optional<glm::vec2> mesh = at("Mesh");
+        BOOST_REQUIRE(mesh);
+        frame(input(*mesh, false, false, false));
+        frame(input(*mesh, true, true, false));
+        frame(input(*mesh, false, false, true));
+        frame({});
+    };
+    tab();
+    BOOST_CHECK(wrote("Vertices 8"));
+    BOOST_CHECK(wrote("Shared by 2 items"));
+    const std::optional<glm::vec2> button = at("Make Unique");
+    BOOST_REQUIRE(button);
+    frame(input(*button, false, false, false));
+    frame(input(*button, true, true, false));
+    frame(input(*button, false, false, true));
+    BOOST_CHECK(cube->geometry() != twin->geometry());
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_REQUIRE_EQUAL(reported.size(), 1U);
+    BOOST_CHECK(reported.back().has_value());
+
+    frame({});
+    BOOST_CHECK(wrote("Vertices 8"));
+    BOOST_CHECK(!wrote("Shared by 2 items"));
+    BOOST_CHECK(!wrote("Make Unique"));
+}
+
+/**
  * A properties editor that closes takes its folds with it.
  **/
 BOOST_FIXTURE_TEST_CASE(a_closed_properties_editor_is_forgotten, Panel) {

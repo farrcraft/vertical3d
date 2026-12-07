@@ -479,6 +479,19 @@ boost::shared_ptr<item::Mesh> Scene::mesh(unsigned int id) const {
 
 /**
  **/
+Meshes Scene::sharing(const v3d::brep::BRep* geometry) const {
+    Meshes found;
+    for (const boost::shared_ptr<item::Item>& each : items_) {
+        const boost::shared_ptr<item::Mesh> mesh = as<item::Mesh>(each);
+        if (mesh && mesh->geometry().get() == geometry) {
+            found.push_back(mesh);
+        }
+    }
+    return found;
+}
+
+/**
+ **/
 Items Scene::selection() const {
     Items selected;
     std::copy_if(items_.begin(), items_.end(), std::back_inserter(selected),

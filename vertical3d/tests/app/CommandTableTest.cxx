@@ -22,6 +22,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
@@ -391,6 +392,32 @@ BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
     BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::extrude_face", boost::json::parse(R"({"parts": ["Cube.f[99]"]})").as_object())),
         "extrude face: Cube has no part 99 of the kind Cube.f[99] names");
     BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "extrude face: Cube has no part 99 of the kind Cube.f[99] names");
+}
+
+/**
+ * Make Unique from a key gives the selected items geometry of their own, and is listed with them.
+ * From a script it takes the items it names, and one that shares nothing is refused.
+ **/
+BOOST_FIXTURE_TEST_CASE(make_unique_takes_its_items, Edits) {
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> shown = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(cube);
+    BOOST_REQUIRE(shown);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> twin = boost::make_shared<v3d::editor::scene::item::Mesh>(shown->geometry());
+    twin->name("Twin");
+    document->scene()->add(twin);
+    document->scene()->deselect();
+    twin->selected(true);
+    BOOST_CHECK(commands.invoke(v3d::event::Event("edit::make_unique")));
+    const std::vector<std::string> made = journal();
+    BOOST_REQUIRE_GE(made.size(), 2U);
+    BOOST_CHECK_EQUAL(made[made.size() - 2], R"(edit.make_unique({ items: ["Twin"] }))");
+    BOOST_CHECK(shown->geometry() != twin->geometry());
+
+    BOOST_CHECK_EQUAL(refusal(table.run("edit::make_unique", boost::json::parse(R"({"items": ["Twin"]})").as_object())),
+        "make unique: no mesh given shares its geometry");
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK(shown->geometry() == twin->geometry());
+    BOOST_CHECK(table.run("edit::make_unique", boost::json::parse(R"({"items": ["Twin"]})").as_object()));
+    BOOST_CHECK(shown->geometry() != twin->geometry());
 }
 
 /**

@@ -18,7 +18,8 @@ its name.
 - **Click the eye** at the end of a row to hide its item from the views, or show it again.
 
 Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a
-light yellow and a group a darker grey.
+light yellow and a group a darker grey. A mesh that shares its shape with other items says how
+many share it, counting itself, as in `Cube (shared by 3)`.
 
 To show an outliner in an area, move the cursor over it and press Shift+F9.
 
@@ -57,7 +58,9 @@ Select one item. The properties editor shows it under three tabs:
   - **Transform** holds the translation, rotation and scale.
   - **Camera**, **Light** or **Curve** holds what that kind of item has of its own.
   - **Item** holds its name, its parent and **Shown in renders**.
-- **Mesh**, for a mesh, counts its vertices and faces.
+- **Mesh**, for a mesh, counts its vertices and faces. For a mesh that shares its shape with
+  other items, it says how many share it and has a **Make Unique** button, which gives the mesh
+  a copy of its own.
 - **Keys** lists each property that has keys, with how many it has.
 
 The Item tab shows these values:
