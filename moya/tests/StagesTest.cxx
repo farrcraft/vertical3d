@@ -3,15 +3,33 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/channel/Cryptomatte.h>
+#include <moya/libmoya/channel/Raw.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/exr/Header.h>
+#include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Compare.h>
+#include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <Imath/ImathBox.h>
+#include <OpenEXR/ImfChannelList.h>
+#include <OpenEXR/ImfDeepFrameBuffer.h>
+#include <OpenEXR/ImfDeepScanLineInputFile.h>
+#include <OpenEXR/ImfFrameBuffer.h>
+#include <OpenEXR/ImfHeader.h>
+#include <OpenEXR/ImfInputFile.h>
+#include <OpenEXR/ImfPixelType.h>
+#include <OpenEXR/ImfStringAttribute.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <set>
@@ -311,8 +329,12 @@ std::map<std::string, std::string> differencesOf(const Objects & usd, const Obje
     return out;
 }
 
-/** A stage's scene and its RIB file's make the same scene, but for the differences listed. **/
-void describedAlike(const Stage & stage) {
+/**
+ * A stage's scene and its RIB file's make the same scene, but for the differences listed.
+ *
+ * @return the stage's objects, named as the RIB scene names them
+ **/
+Objects describedAlike(const Stage & stage) {
     const Run usd = moya("--file data/" + stage.name + ".usda --scene");
     BOOST_TEST_REQUIRE(usd.succeeded, usd.printed);
     const Run rib = moya("--file data/" + stage.name + ".rib --scene");
@@ -329,6 +351,7 @@ void describedAlike(const Stage & stage) {
     for (const auto & [where, reason] : stage.differences) {
         BOOST_TEST(found.contains(where), where << " is listed as differing, because " << reason << ", but the two agree");
     }
+    return ours;
 }
 
 #ifndef MOYA_RGB
@@ -360,23 +383,352 @@ void renderedAlike(const Stage & stage) {
     boost::filesystem::remove(picture, ignored);
 }
 
+/** Whether a data window starts at the image's top left, as moya writes one with no crop. **/
+bool fromCorner(const Imath::Box2i & window) {
+    return window.min.x == 0 && window.min.y == 0;
+}
+
+/**
+ * Reads an EXR file moya wrote into a render laid out as the film: the beauty, each of the film's
+ * channels the file holds, and each Cryptomatte layer's manifest. A channel of several floats is
+ * named in the file with .R, .G, .B and .A after it.
+ **/
+void readFlat(const std::string & file, film::Snapshot & into) {
+    Imf::InputFile input(file.c_str());
+    const Imath::Box2i & window = input.header().dataWindow();
+    BOOST_TEST_REQUIRE(fromCorner(window));
+    const std::size_t width = into.resolution.x;
+    char * const values = reinterpret_cast<char *>(into.values.data());
+    Imf::FrameBuffer frame;
+    const auto read = [&](const std::string & name, std::uint32_t offset) {
+        if (input.header().channels().findChannel(name) != nullptr) {
+            frame.insert(name, Imf::Slice(Imf::FLOAT, values + (offset * sizeof(float)), sizeof(float) * into.stride, sizeof(float) * into.stride * width));
+        }
+    };
+    for (std::uint32_t i = 0; i < v3d::moya::exr::kRgba.size(); ++i) {
+        read(v3d::moya::exr::kRgba.at(i), i);
+    }
+    for (std::size_t index = 0; index < into.channels.size(); ++index) {
+        const film::Channel & channel = into.channels[index];
+        for (std::uint32_t i = 0; i < channel.components; ++i) {
+            read(channel.components == 1U ? channel.name : v3d::moya::exr::componentOf(channel.name, i), into.offsets[index] + i);
+        }
+    }
+    input.setFrameBuffer(frame);
+    input.readPixels(window.min.y, window.max.y);
+    const std::string layers = "cryptomatte/";
+    for (auto attribute = input.header().begin(); attribute != input.header().end(); ++attribute) {
+        const std::string key = attribute.name();
+        if (key.starts_with(layers) && key.ends_with("/name")) {
+            const std::string prefix = key.substr(0, key.size() - std::string_view("name").size());
+            const auto * name = input.header().findTypedAttribute<Imf::StringAttribute>(key);
+            const auto * manifest = input.header().findTypedAttribute<Imf::StringAttribute>(prefix + "manifest");
+            BOOST_TEST_REQUIRE((name != nullptr && manifest != nullptr), key);
+            into.manifests[name->value()] = manifest->value();
+        }
+    }
+}
+
+/** Reads a deep EXR file moya wrote into a render's deep samples: each one's colour and alpha. **/
+void readDeep(const std::string & file, film::Snapshot & into) {
+    Imf::DeepScanLineInputFile input(file.c_str());
+    const Imath::Box2i & window = input.header().dataWindow();
+    BOOST_TEST_REQUIRE(fromCorner(window));
+    const std::size_t width = into.resolution.x;
+    const std::size_t pixels = width * into.resolution.y;
+    std::vector<unsigned int> counts(pixels, 0U);
+    std::array<std::vector<float *>, v3d::moya::exr::kRgba.size()> where;
+    Imf::DeepFrameBuffer frame;
+    frame.insertSampleCountSlice(Imf::Slice(Imf::UINT, reinterpret_cast<char *>(counts.data()), sizeof(unsigned int), sizeof(unsigned int) * width));
+    for (std::size_t i = 0; i < where.size(); ++i) {
+        where[i].assign(pixels, nullptr);
+        frame.insert(v3d::moya::exr::kRgba.at(i),
+            Imf::DeepSlice(Imf::FLOAT, reinterpret_cast<char *>(where[i].data()), sizeof(float *), sizeof(float *) * width, sizeof(float)));
+    }
+    input.setFrameBuffer(frame);
+    input.readPixelSampleCounts(window.min.y, window.max.y);
+    std::size_t total = 0;
+    for (const unsigned int count : counts) {
+        total += count;
+    }
+    std::array<std::vector<float>, v3d::moya::exr::kRgba.size()> floats;
+    for (std::size_t i = 0; i < floats.size(); ++i) {
+        floats[i].assign(total, 0.0F);
+        std::size_t at = 0;
+        for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
+            where[i][pixel] = floats[i].data() + at;
+            at += counts[pixel];
+        }
+    }
+    input.readPixels(window.min.y, window.max.y);
+    into.deep.assign(pixels, {});
+    std::size_t at = 0;
+    for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
+        for (std::size_t sample = at; sample < at + counts[pixel]; ++sample) {
+            into.deep[pixel].push_back(film::DeepSample { .red = floats[0][sample], .green = floats[1][sample], .blue = floats[2][sample], .alpha = floats[3][sample] });
+        }
+        at += counts[pixel];
+    }
+}
+
+/** The names a Cryptomatte manifest names: the first of each pair of its quoted strings. **/
+std::vector<std::string> namesIn(const std::string & manifest) {
+    std::vector<std::string> out;
+    bool name = true;
+    for (std::size_t open = manifest.find('"'); open != std::string::npos; open = manifest.find('"', open + 1)) {
+        const std::size_t close = manifest.find('"', open + 1);
+        if (close == std::string::npos) {
+            break;
+        }
+        if (name) {
+            out.push_back(manifest.substr(open + 1, close - open - 1));
+        }
+        name = !name;
+        open = close;
+    }
+    return out;
+}
+
+/** Whether a film channel holds a Cryptomatte layer's ranks: the layer's name and two digits. **/
+bool ranksOf(const std::string & layer, const std::string & channel) {
+    return channel.size() == layer.size() + 2U && channel.starts_with(layer) && std::isdigit(static_cast<unsigned char>(channel[layer.size()])) != 0 &&
+        std::isdigit(static_cast<unsigned char>(channel[layer.size() + 1U])) != 0;
+}
+
+/**
+ * Where each of a pixel's ranks of a Cryptomatte layer sits, in the order of the layer's
+ * channels. Each rank is an ID, then its coverage.
+ **/
+std::vector<std::size_t> rankPlaces(const film::Snapshot & render, const std::string & layer) {
+    std::map<std::string, std::size_t> channels;
+    for (std::size_t index = 0; index < render.channels.size(); ++index) {
+        if (ranksOf(layer, render.channels[index].name)) {
+            channels[render.channels[index].name] = index;
+        }
+    }
+    std::vector<std::size_t> out;
+    for (const auto & [name, index] : channels) {
+        for (std::size_t rank = 0; rank < render.channels[index].components; rank += 2U) {
+            out.push_back(render.offsets[index] + rank);
+        }
+    }
+    return out;
+}
+
+/**
+ * Gives each pixel's ranks at the places given the IDs the map names in place of their own. An ID
+ * the map does not name is left as it is. The ranks are then put in moya's order again. The rank
+ * of the most coverage is first, and ranks of equal coverage are ordered by ID, the least first.
+ **/
+void reranked(film::Snapshot & render, const std::vector<std::size_t> & places, const std::map<std::uint32_t, std::uint32_t> & ids) {
+    std::vector<std::pair<std::uint32_t, float>> ranks(places.size());
+    for (std::size_t pixel = 0; pixel < render.values.size(); pixel += render.stride) {
+        for (std::size_t rank = 0; rank < places.size(); ++rank) {
+            const auto id = std::bit_cast<std::uint32_t>(render.values[pixel + places[rank]]);
+            const auto renamed = ids.find(id);
+            ranks[rank] = { renamed == ids.end() ? id : renamed->second, render.values[pixel + places[rank] + 1U] };
+        }
+        std::ranges::sort(ranks, [](const auto & left, const auto & right) { return left.second != right.second ? left.second > right.second : left.first < right.first; });
+        for (std::size_t rank = 0; rank < places.size(); ++rank) {
+            render.values[pixel + places[rank]] = v3d::moya::channel::floatOf(ranks[rank].first);
+            render.values[pixel + places[rank] + 1U] = ranks[rank].second;
+        }
+    }
+}
+
+/**
+ * Names each Cryptomatte ID and manifest of a stage's render as the RIB scene names its object.
+ * An ID is the hash of its object's name, and a stage names an object by its prim's path where
+ * the RIB file names it otherwise. Ranks of equal coverage are ordered by ID, so a pixel's ranks
+ * are put in order again.
+ **/
+void renamedIds(film::Snapshot & render, const Stage & stage) {
+    for (auto & [layer, manifest] : render.manifests) {
+        std::map<std::uint32_t, std::uint32_t> ids;
+        std::vector<std::string> names;
+        for (const std::string & name : namesIn(manifest)) {
+            const auto pair = std::ranges::find_if(stage.names, [&name](const auto & each) { return each.first == name; });
+            const std::string theirs = pair == stage.names.end() ? name : pair->second;
+            ids[v3d::moya::channel::idOf(name)] = v3d::moya::channel::idOf(theirs);
+            names.push_back(theirs);
+        }
+        manifest = v3d::moya::channel::manifestOf(names);
+        reranked(render, rankPlaces(render, layer), ids);
+    }
+}
+
+/**
+ * Gives a render that denoises the guides of its RIB render. The film holds the albedo and the
+ * normals that guide the denoiser, and no product writes them.
+ **/
+void guidesOf(film::Snapshot & render, const film::Snapshot & reference) {
+    for (std::size_t index = 0; index < render.channels.size(); ++index) {
+        const std::string & name = render.channels[index].name;
+        const auto guides = [&name](const v3d::moya::channel::Raw & raw) {
+            return !raw.guide.empty() && raw.guide == name;
+        };
+        if (std::ranges::none_of(v3d::moya::channel::kRaws, guides)) {
+            continue;
+        }
+        for (std::size_t at = render.offsets[index]; at < render.values.size(); at += render.stride) {
+            std::copy_n(reference.values.begin() + static_cast<std::ptrdiff_t>(at), render.channels[index].components, render.values.begin() + static_cast<std::ptrdiff_t>(at));
+        }
+    }
+}
+
+/**
+ * Gives each pixel of a stage's render the instance's index the RIB render gives it, in each
+ * channel of the raw value `instance`, where the two renders' indices map one to one. An index is
+ * the instance's place among every object its scene made, and Hydra makes a stage's objects in an
+ * order of its own, so the two scenes number the same instances differently.
+ *
+ * @return where a channel's indices first fail to map one to one, or empty
+ **/
+std::string renumbered(film::Snapshot & render, const film::Snapshot & reference, const Objects & described) {
+    for (std::size_t index = 0; index < render.channels.size(); ++index) {
+        const std::string & name = render.channels[index].name;
+        const auto channel = described.find("channel \"" + name + "\"");
+        if (channel == described.end() || valueOf(channel->second, "sourceName") != "\"instance\"") {
+            continue;
+        }
+        std::map<float, float> ours;
+        std::map<float, float> theirs;
+        for (std::size_t at = render.offsets[index]; at < render.values.size(); at += render.stride) {
+            const float one = render.values[at];
+            const float other = reference.values[at];
+            if (ours.try_emplace(one, other).first->second != other || theirs.try_emplace(other, one).first->second != one) {
+                return name + " at pixel " + std::to_string(at / render.stride) + ", whose index " + std::to_string(one) + " and the RIB render's " +
+                    std::to_string(other) + " map to others elsewhere";
+            }
+            render.values[at] = other;
+        }
+    }
+    return {};
+}
+
+/** A quoted value of a description, without its quotes. **/
+std::string unquoted(const std::string & value) {
+    return value.size() >= 2U && value.front() == '"' && value.back() == '"' ? value.substr(1, value.size() - 2U) : value;
+}
+
+/**
+ * A compositing stage's products hold what its RIB file's render on the CPU holds. moya.exe
+ * writes them, and the case reads them back channel by channel. They are held by the bounds a
+ * compositing render is held to its committed one: the beauty, every channel, each Cryptomatte
+ * layer's IDs and manifest, and the deep samples. The products are written in floats, and
+ * moya.exe writes them where it runs, in the suite's directory. A product that differs is kept in
+ * data_out/ with -usd before its extension.
+ **/
+void writtenAlike(const Stage & stage, const Objects & described) {
+    std::vector<std::pair<std::string, bool>> products;
+    boost::system::error_code ignored;
+    for (const auto & [line, parameters] : described) {
+        if (line.starts_with("output ")) {
+            products.emplace_back(unquoted(valueOf(parameters, "file")), valueOf(parameters, "format") == "\"deepexr\"");
+            boost::filesystem::remove(products.back().first, ignored);
+        }
+    }
+    BOOST_TEST_REQUIRE(!products.empty());
+    const Run run = moya("--file data/" + stage.name + ".usda");
+    BOOST_TEST_REQUIRE(run.succeeded, run.printed);
+    v3d::moya::device::CpuDevice cpu;
+    const film::Snapshot reference = references::rendered(cpu, stage.name);
+    film::Snapshot written = reference;
+    std::ranges::fill(written.values, std::numeric_limits<float>::quiet_NaN());
+    std::ranges::fill(written.errors, 0.0F);
+    written.deep.clear();
+    written.manifests.clear();
+    for (const auto & [file, deep] : products) {
+        BOOST_TEST_REQUIRE(boost::filesystem::exists(file), file << " was not written: " << run.printed);
+        if (deep) {
+            readDeep(file, written);
+        } else {
+            readFlat(file, written);
+        }
+    }
+    renamedIds(written, stage);
+    guidesOf(written, reference);
+    const std::string unmapped = renumbered(written, reference, described);
+    const std::string where = unmapped.empty() ? references::compositingDiffers(written, reference) : unmapped;
+    BOOST_TEST(where.empty(), "the products differ from the RIB render at " << where);
+    for (const auto & [file, deep] : products) {
+        if (!where.empty()) {
+            boost::filesystem::create_directories("data_out");
+            const boost::filesystem::path path(file);
+            boost::filesystem::copy_file(path, "data_out/" + path.stem().string() + "-usd" + path.extension().string(),
+                boost::filesystem::copy_options::overwrite_existing);
+        }
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
 #endif
 
 /**
- * Each stage makes the scene its RIB file makes, and a stage of a path scene renders as its RIB
- * file does.
+ * Each stage makes the scene its RIB file makes. A stage of a path scene renders as its RIB file
+ * does, and a stage of a compositing scene writes products that hold what its RIB file's render
+ * holds.
  **/
 void holdEach(const std::vector<Stage> & stages) {
     for (const Stage & stage : stages) {
         BOOST_TEST_CONTEXT(stage.name) {
-            describedAlike(stage);
+            [[maybe_unused]] const Objects described = describedAlike(stage);
 #ifndef MOYA_RGB
             if (std::ranges::find(references::pathScenes(), stage.name) != references::pathScenes().end()) {
                 renderedAlike(stage);
             }
+            if (std::ranges::find(references::compositingScenes(), stage.name) != references::compositingScenes().end()) {
+                writtenAlike(stage, described);
+            }
 #endif
         }
     }
+}
+
+/**
+ * The compositing scenes. Each product is written in floats, where RIB's display writes halves
+ * unless it holds a Cryptomatte layer, so that the case reads back what the film held.
+ **/
+const std::vector<Stage> & compositingStages() {
+    static const std::string kFloats = "the stage writes its product in floats, which the case reads back, where RIB's display writes halves";
+    static const std::vector<Stage> stages {
+        Stage { .name = "compositing-hits",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/panel", "light panel" }, { "/room/floor", "Polygon 1" }, { "/room/wall", "Polygon 2" },
+                { "/spheres/left", "Sphere 1" }, { "/spheres/right", "Sphere 2" }, { "/Looks/floor", "material" }, { "/Looks/mirror", "material 2" },
+                { "/Looks/glass", "material 3" }, { "/Looks/floor/surface", "floor" }, { "/Looks/mirror/surface", "mirror" },
+                { "/Looks/glass/surface", "glass" }, { "/Render/hits", "compositing-hits.exr" } },
+            .differences = { { "output \"compositing-hits.exr\" precision", kFloats } } },
+        Stage { .name = "compositing-lpe",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/panel", "light panel" }, { "/room/floor", "Polygon 1" }, { "/room/wall", "Polygon 2" },
+                { "/spheres/left", "Sphere 1" }, { "/spheres/right", "Sphere 2" }, { "/Looks/floor", "material" }, { "/Looks/mirror", "material 2" },
+                { "/Looks/glass", "material 3" }, { "/Looks/floor/surface", "floor" }, { "/Looks/mirror/surface", "mirror" },
+                { "/Looks/glass/surface", "glass" }, { "/Render/lpe", "compositing-lpe.exr" } },
+            .differences = { { "output \"compositing-lpe.exr\" precision", kFloats } } },
+        Stage { .name = "compositing-groups",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/warm", "light warm" }, { "/cool", "light cool" }, { "/floor", "Polygon 1" },
+                { "/wall", "Polygon 2" }, { "/ball", "Sphere 1" }, { "/Looks/floor", "material" }, { "/Looks/grey", "material 2" },
+                { "/Looks/floor/surface", "floor" }, { "/Looks/grey/surface", "grey" }, { "/Render/groups", "compositing-groups.exr" } },
+            .differences = { { "output \"compositing-groups.exr\" precision", kFloats } } },
+        Stage { .name = "compositing-crypto",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/floor/ground", "floor" }, { "/floor/wall", "floor 2" }, { "/left", "left" },
+                { "/right", "right" }, { "/front", "front" }, { "/Looks/floor", "material" }, { "/Looks/red", "material 2" }, { "/Looks/blue", "material 3" },
+                { "/Looks/floor/surface", "floor" }, { "/Looks/red/surface", "red" }, { "/Looks/blue/surface", "blue" },
+                { "/Render/beauty", "compositing-crypto.exr" }, { "/Render/objects", "compositing-crypto-objects.exr" },
+                { "/Render/materials", "compositing-crypto-materials.exr" } },
+            .differences = { { "output \"compositing-crypto.exr\" precision", kFloats } } },
+        Stage { .name = "compositing-deep",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/backdrop", "wall" }, { "/pane", "pane" }, { "/veil", "card" },
+                { "/Looks/grey", "material" }, { "/Looks/glass", "material 2" }, { "/Looks/red", "material 3" }, { "/Looks/grey/surface", "grey" },
+                { "/Looks/glass/surface", "glass" }, { "/Looks/red/surface", "red" }, { "/Render/flat", "compositing-deep.exr" },
+                { "/Render/deep", "compositing-deep-samples.exr" } },
+            .differences = { { "output \"compositing-deep.exr\" precision", kFloats }, { "output \"compositing-deep-samples.exr\" precision", kFloats } } },
+        Stage { .name = "compositing-denoise",
+            .names = { { "/camera", "camera" }, { "/panel", "light panel" }, { "/floor", "Polygon 1" }, { "/wall", "Polygon 2" }, { "/ball", "Sphere 1" },
+                { "/Looks/floor", "material" }, { "/Looks/grey", "material 2" }, { "/Looks/floor/surface", "floor" }, { "/Looks/grey/surface", "grey" },
+                { "/Render/denoise", "compositing-denoise.exr" } },
+            .differences = { { "output \"compositing-denoise.exr\" precision", kFloats } } },
+    };
+    return stages;
 }
 
 /** The materials scenes. **/
@@ -593,7 +945,7 @@ const std::vector<Stage> & volumesStages() {
 
 /** Every stage of every case. **/
 std::vector<const std::vector<Stage> *> everyFamily() {
-    return { &materialsStages(), &pathsStages(), &raytraceStages(), &referenceStages(), &volumesStages() };
+    return { &compositingStages(), &materialsStages(), &pathsStages(), &raytraceStages(), &referenceStages(), &volumesStages() };
 }
 
 /**
@@ -614,6 +966,20 @@ BOOST_AUTO_TEST_CASE(moya_stages_every_stage_is_held_to_its_rib_file_test) {
             BOOST_TEST(held.contains(entry.path().stem().string()), entry.path().filename().string() << " is held to nothing");
         }
     }
+}
+
+/**
+ * The compositing scenes in USD: render products of channels of the first hit by every combine,
+ * light path expressions, light groups, Cryptomatte layers, a deep file, and a denoised beauty.
+ * A stage's object IDs hash its prims' paths, so the case reads each ID as the RIB file names its
+ * object.
+ *
+ * Fails before the change: the deep scene's card kept other hits in the stage than in the RIB
+ * file. Whether a ray keeps a hit on a translucent surface was hashed from the instance's index
+ * among every object its scene made, and the two scenes make their objects in different orders.
+ **/
+BOOST_AUTO_TEST_CASE(moya_stages_the_compositing_scenes_agree_with_their_rib_files_test) {
+    holdEach(compositingStages());
 }
 
 /**

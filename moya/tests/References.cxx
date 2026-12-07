@@ -235,7 +235,8 @@ std::string channelsDiffer(const Picture & got, const Picture & want) {
                 const float right = want.snapshot.values[at];
                 const bool same = ids ? sameRank(left, right, i % 2U == 0U) : near(left, right, want.snapshot.errors[pixel]);
                 if (!same) {
-                    return channel.name + " at pixel " + std::to_string(pixel);
+                    return channel.name + " at pixel " + std::to_string(pixel) + ", float " + std::to_string(i) + ": " + std::to_string(left) + " against " +
+                        std::to_string(right);
                 }
             }
         }
@@ -421,6 +422,13 @@ float apart(const film::Snapshot & picture, const film::Snapshot & reference) {
 std::string compositingDiffers(const std::string & name, const film::Snapshot & snapshot) {
     const Picture got = picture(snapshot);
     return differs(got, readCompositing("data/" + name + ".exr", got));
+}
+
+std::string compositingDiffers(const film::Snapshot & snapshot, const film::Snapshot & reference) {
+    if (snapshot.deep.size() != reference.deep.size()) {
+        return "the deep samples, held for " + std::to_string(snapshot.deep.size()) + " pixels against " + std::to_string(reference.deep.size());
+    }
+    return differs(picture(snapshot), picture(reference));
 }
 
 void pathsAsCommitted(device::Device & device, const Known & known) {

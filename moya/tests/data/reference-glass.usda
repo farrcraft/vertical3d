@@ -91,9 +91,9 @@ def Mesh "plane" (
     int[] faceVertexIndices = [0, 1, 2, 3]
 }
 
-# Whether a ray keeps a hit on a translucent surface is hashed from the index of the instance it
-# met, and indices follow the order objects are made in. Hydra makes prims in the order of their
-# paths, so the quad's path sorts after the plane's, as RIB makes the two
+# Whether a ray keeps a hit on a translucent surface is hashed from the place among the world's
+# instances of the instance it met. Hydra makes prims in the order of their paths, so the quad's
+# path sorts after the plane's, as RIB makes the two
 def Mesh "veil" (
     prepend apiSchemas = ["MaterialBindingAPI"]
 )

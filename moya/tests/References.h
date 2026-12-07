@@ -102,6 +102,13 @@ float apart(const film::Snapshot & picture, const film::Snapshot & reference);
 /** Where a render of a compositing scene first differs from its committed render, or empty. **/
 std::string compositingDiffers(const std::string & name, const film::Snapshot & snapshot);
 
+/**
+ * Where a render of a compositing scene first differs from another render of it, or empty, by the
+ * bounds compositingAsCommitted() holds a render to. The other render's errors give the bounds. A
+ * render that holds deep samples for fewer pixels than the other differs.
+ **/
+std::string compositingDiffers(const film::Snapshot & snapshot, const film::Snapshot & reference);
+
 #endif
 
 };  // namespace v3d::moya::tracing::references

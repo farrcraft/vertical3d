@@ -1,0 +1,149 @@
+#usda 1.0
+(
+    doc = "A plastic floor and wall and a grey sphere under a warm key light, a cool fill light and a dim dome, split into channels by light group"
+    upAxis = "Y"
+)
+
+# The product is written in floats, which the case reads back
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (48, 32)
+        int moya:samples = 16
+        rel products = </Render/groups>
+    }
+
+    def RenderProduct "groups"
+    {
+        token productName = "compositing-groups.exr"
+        rel orderedVars = [</Render/Vars/Ci>, </Render/Vars/key>, </Render/Vars/fill>, </Render/Vars/rest>]
+        uniform token moya:precision = "float"
+    }
+
+    def Scope "Vars"
+    {
+        def RenderVar "Ci"
+        {
+            string sourceName = "Ci"
+        }
+        def RenderVar "key"
+        {
+            string sourceName = "C.*<L.'key'>"
+            uniform token sourceType = "lpe"
+        }
+        def RenderVar "fill"
+        {
+            string sourceName = "C.*<L.'fill'>"
+            uniform token sourceType = "lpe"
+        }
+        def RenderVar "rest"
+        {
+            string sourceName = "C.*<L.[^'key''fill']>"
+            uniform token sourceType = "lpe"
+        }
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 54.59553
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    float xformOp:rotateX = 20
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+}
+
+# RenderMan's dome has its pole on +z, where UsdLux's has it on +y
+def DomeLight "sky"
+{
+    float inputs:intensity = 0.2
+    matrix4d xformOp:transform = ( (0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# A RenderMan light is mirrored through its origin to face UsdLux's -z
+def SphereLight "warm"
+{
+    float inputs:intensity = 60
+    color3f inputs:color = (1, 0.7, 0.4)
+    string lightGroup = "key"
+    double3 xformOp:translate = (-0.9, 0.6, -0.4)
+    float3 xformOp:scale = (-0.2, -0.2, -0.2)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+}
+
+def SphereLight "cool"
+{
+    float inputs:intensity = 30
+    color3f inputs:color = (0.4, 0.6, 1)
+    string lightGroup = "fill"
+    double3 xformOp:translate = (0.9, 0.6, -0.4)
+    float3 xformOp:scale = (-0.2, -0.2, -0.2)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+}
+
+def Scope "Looks"
+{
+    def Material "floor"
+    {
+        token outputs:mtlx:surface.connect = </Looks/floor/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.6, 0.6, 0.6)
+            float inputs:specular_roughness = 0.4
+            token outputs:out
+        }
+    }
+    def Material "grey"
+    {
+        token outputs:mtlx:surface.connect = </Looks/grey/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.5, 0.5, 0.5)
+            float inputs:specular_roughness = 0.3
+            token outputs:out
+        }
+    }
+}
+
+def Mesh "floor" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/floor>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-2, -1, -2), (2, -1, -2), (2, -1, 2), (-2, -1, 2)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/floor>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-2, -1, 2), (2, -1, 2), (2, 1.5, 2), (-2, 1.5, 2)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+def Sphere "ball" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/grey>
+    double radius = 0.4
+    double3 xformOp:translate = (0, -0.6, 0.2)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}

@@ -672,11 +672,19 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   object of a kind, as `meshLight "/glow"`, where a mesh light shares its mesh's path. A stage of
   a path scene renders through moya.exe, and its picture lies within the bounds `References.h`
   holds a RIB render to. The bound is taken against the RIB file's render on the CPU, which draws
-  the same samples. It draws them only while the stage makes its objects in the RIB file's order.
-  Whether a ray keeps a hit on a translucent surface is hashed from the index of the instance it
-  met. Hydra makes prims in the order of their paths, so a stage names a translucent prim's path
-  to sort where RIB makes the object. The materials, paths, raytrace, reference and volume scenes
-  are written, with the specification's cube and the textured quad.
+  the same samples. It draws them only while the stage makes its instances in the RIB file's
+  order. Whether a ray keeps a hit on a translucent surface is hashed from the place among the
+  world's instances of the instance it met. Hydra makes prims in the order of their paths, so a
+  stage names a translucent prim's path to sort where RIB makes the object. A stage of a
+  compositing scene writes its products through moya.exe in floats, and the case reads them back
+  channel by channel, with each Cryptomatte manifest and each pixel's deep samples. They lie
+  within the bounds a compositing render is held to its committed one. The raw `instance` is an
+  instance's index among every object its scene made, and Hydra makes them in an order of its
+  own. The case holds that the stage's indices map one to one onto the RIB render's. A Cryptomatte
+  ID hashes its object's name, so the case names each ID as the RIB file names its object, and
+  puts a pixel's ranks in moya's order again. Every reference scene is written: the compositing,
+  materials, paths, raytrace, reference and volume scenes, the specification's cube and the
+  textured quad.
 - **A stage says what a RIB file says in USD's terms.** An RI surface is a shader whose `info:id`
   is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. RI's default surface,
   `defaultsurface`, has no definition of its own and is `matte`. RI's point light is a sphere
@@ -704,7 +712,12 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   material of a MaterialX document is its network written out as shader prims, since the port
   builds no `usdMtlx` file format to reference the document by. RIB's
   `Attribute "shade" "intersectpriority"` is `primvars:moya:priority`, and RIB's curves, which
-  are ribbons that face the ray, say `primvars:moya:profile` of `flat`.
+  are ribbons that face the ray, say `primvars:moya:profile` of `flat`. RIB's `Display` is a
+  render product of its file, and each `DisplayChannel` a render var. A `PxrCryptomatte`
+  sample filter is a product of a var of `crypto_object` or `crypto_material`, and a
+  `deepexr` display a product of the type `deepRaster`. RIB's `Option "moya" "denoise"` is
+  the settings prim's `moya:denoise`. A light's `lightGroup` is a string `lightGroup`
+  attribute.
 - **What the two descriptions say alike is not a difference.** A field of view is a screen at
   90 degrees, and an RI surface its definition. An RI surface's `Cs` and `Os` of 1, which RIB's
   graphics state always gives, are left out of both, since an unset input renders as 1. A

@@ -159,6 +159,14 @@ struct Surfaces {
     }
 
     /**
+     * An instance's place among the instances, by its index in the scene. An index no instance
+     * has is its own place.
+     **/
+    MOYA_KERNEL std::uint32_t placeOf(std::uint32_t id) const {
+        return id < byId.size && byId[id] != geometry::kNoPrimitive ? byId[id] : id;
+    }
+
+    /**
      * The material a hit's shading point takes, as at() gives it, read from the hit's chain alone:
      * that of the innermost instance that names one, or kNoMaterial. A hit that found nothing, or
      * whose chain or geometry the surfaces do not hold, gives kNoMaterial.

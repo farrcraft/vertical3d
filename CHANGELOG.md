@@ -110,6 +110,8 @@ that section to its version, and the section becomes the release's notes.
 - The editor's startup script runs after the offer to recover an autosave is answered, so
   Recover no longer replaces what the script did.
 - moya's adaptive sampling stops pixels in a profiled render, as it does in one that is not.
+- moya's noise on a translucent surface no longer changes with the other objects a scene makes,
+  such as its outputs and channels, so a USD stage and a RIB file of one scene render alike.
 - A glossy, specular or transmitted bounce in moya past the diffuse depth limit is lit by light
   samples, where it came out too dark.
 - The far side of a cut-out sphere, quadric or curve in moya is seen, and casts its shadow,

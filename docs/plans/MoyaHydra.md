@@ -188,7 +188,7 @@ listed as a number with no record, as the ADR index requires.
 | [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | done |
 | [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | done |
 | [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | done |
-| [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | in progress |
+| [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | done |
 | [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | open |
 | [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | open |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | open |
@@ -1228,7 +1228,7 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
 
 **Tests:** the cases above, for every reference scene.
 
-**In progress.** The scenes are written by hand, one family to a commit.
+**Done, on 2026-12-06.** The scenes are written by hand, one family to a commit.
 
 * **The materials scenes are done**: `materials-furnace`, `-lobes`, `-surfaces`, `-displaced`
   and `-network`, in `moya_stages_the_materials_scenes_agree_with_their_rib_files_test`. The
@@ -1256,7 +1256,9 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   while its description agreed. Whether a ray keeps a hit on a translucent surface is hashed from
   the instance's index, and Hydra makes prims in the order of their paths, which put the quad
   before the plane. Naming the quad `/veil`, which sorts after `/plane`, makes the two renders
-  agree.
+  agree. The compositing scenes showed that the index was the instance's place among every object
+  its scene made, not among its instances. The hash now takes its place among the instances,
+  which the rename orders as RIB does.
 * **The volume scenes are done**: `volumes-chromatic`, `-fire`, `-fog`, `-glass`, `-hair`,
   `-marble`, `-skin` and `-smoke`, in
   `moya_stages_the_volume_scenes_agree_with_their_rib_files_test`. A `Bxdf` that names a VDF is
@@ -1299,7 +1301,27 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   each `MotionBegin` block a transform op sampled at the block's times. The turning quad's
   cosine, `-4e-8` from RI's floats and `-2e-16` from OpenUSD's doubles, agrees within the
   description's rounding, which already took RIB's floats against OpenUSD's doubles.
-* **Left**: the compositing scenes in every channel.
+* **The compositing scenes are done**: `compositing-hits`, `-lpe`, `-groups`, `-crypto`,
+  `-deep` and `-denoise`, in `moya_stages_the_compositing_scenes_agree_with_their_rib_files_test`.
+  The delegate needed nothing new. Each stage writes its products in floats, which the case reads
+  back channel by channel against the RIB render on the CPU, through the comparison a
+  compositing render is held to its committed one by. Each product's precision is listed as a
+  difference, since RIB's displays write halves. What the scenes say differently:
+  * **The raw `instance` is the instance's scene handle**, its index among every object the scene
+    made, channels and outputs included. Hydra makes a stage's objects in an order of its own, so
+    one instance is 13 in the stage and 19 in RIB. The case holds that the two map one to one,
+    pixel by pixel.
+  * **A Cryptomatte ID hashes its object's name**, a prim's path in a stage. The case names each ID
+    and manifest as the RIB file names its object, and puts a pixel's ranks in moya's order
+    again, since ranks of equal coverage are ordered by ID.
+  * **Whether a ray keeps a hit on a translucent surface was hashed from the same handle**, so the
+    deep scene's card drew other decisions in the stage, 10 errors away at one pixel. The owner
+    chose to hash the instance's place among the world's instances, through `Surfaces::placeOf()`,
+    so that the noise no longer moves with a scene's other objects. The handle stays the
+    instance's ID, which edits and every device's traversal rely on. Of the committed renders,
+    only `compositing-deep`'s moved, by one deep sample at one pixel, and is made again.
+  * The denoised scene's film holds the denoiser's guides, which no product writes, so the case
+    takes them from the RIB render.
 
 ### Step 20 — CI, the Flatpak and the install
 
