@@ -5,13 +5,16 @@
 
 #pragma once
 
-#include <moya/libmoya/scene/build/Parameters.h>
+#include <moya/libmoya/scene/Samples.h>
+#include <moya/libmoya/scene/Value.h>
 #include <pxr/imaging/cameraUtil/conformWindow.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/pxr.h>
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
+
+#include "Motion.h"
 
 namespace v3d::moya::hydra::prim {
 
@@ -52,11 +55,14 @@ struct Camera {
     float focusDistance { 0.0F };
     /** When the shutter opens and closes, in frames from the frame. **/
     glm::vec2 shutter { 0.0F };
-    /** From the camera's space to the world, as USD's camera looks: down -z, with y up. **/
-    glm::mat4 transform { 1.0F };
+    /**
+     * From the camera's space to the world, as USD's camera looks: down -z, with y up, over the
+     * sampling interval.
+     **/
+    scene::Samples transform { still(scene::Value::matrix(glm::mat4(1.0F))) };
 
-    /** The camera a prim's data source gives. **/
-    static Camera read(const PXR_NS::HdContainerDataSourceHandle & prim);
+    /** The camera a prim's data source gives, its transform sampled over an interval. **/
+    static Camera read(const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval);
 
     /**
      * The camera's parameters, its transform included.
@@ -72,7 +78,7 @@ struct Camera {
      * **A camera is a pinhole** when its f-stop is zero or the look turns depth of field off, and
      * its shutter closes when it opens when the look turns motion blur off.
      **/
-    scene::build::Parameters parameters(const Look & look) const;
+    Sampled parameters(const Look & look) const;
 };
 
 };  // namespace v3d::moya::hydra::prim

@@ -120,7 +120,7 @@ Shape quadricOf(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourc
     }
 
     std::vector<Primvar> constant;
-    for (Primvar & primvar : Primvar::readAll(prim, shape.notes)) {
+    for (Primvar & primvar : Primvar::readAll(prim, 0.0F, shape.notes)) {
         if (primvar.interpolation == scene::Interpolation::Constant) {
             constant.push_back(std::move(primvar));
         } else {

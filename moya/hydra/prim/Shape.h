@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "Motion.h"
 #include "Placing.h"
 #include "Primvar.h"
 
@@ -33,6 +34,11 @@ namespace v3d::moya::hydra::prim {
  * volumes.
  * OpenUSD's implicit surface scene index has made cubes, capsules and planes meshes, and turned
  * each cone and cylinder to lie along z.
+ *
+ * **A prim moves over the sampling interval** by its transform, its points and its widths, each
+ * sampled at the times the scene index gives over the interval. The rest of the prim is read at
+ * the frame. Points or widths whose number changes over the interval are
+ * noted, and hold the frame's alone.
  **/
 struct Shape {
     /** One object of geometry. **/
@@ -41,6 +47,8 @@ struct Shape {
         std::string suffix;
         std::string kind;
         scene::build::Parameters parameters;
+        /** Its parameters over the sampling interval, each in place of the frame's of its name. **/
+        Sampled motion;
         /** Its primvars other than those its parameters hold. **/
         std::vector<Primvar> primvars;
         /** Where it lies in the prim's space, in a prim of several parts. **/
@@ -60,8 +68,8 @@ struct Shape {
     /** Whether a prim of a type is geometry the walk reads. **/
     static bool reads(const PXR_NS::TfToken & type);
 
-    /** The shape a prim of a type it reads gives. **/
-    static Shape read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim);
+    /** The shape a prim of a type it reads gives, sampled over an interval. **/
+    static Shape read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval);
 };
 
 };  // namespace v3d::moya::hydra::prim

@@ -130,11 +130,13 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
     void CommitResources(PXR_NS::HdChangeTracker * tracker) override;
 
     /**
-     * Observes the terminal scene index through OpenUSD's light linking scene index, then its
-     * implicit surface scene index. The first gives each light the categories of its light and
-     * shadow links, and each geometry prim and instancer the categories it is in. The second
-     * makes cubes, capsules and planes meshes, and turns each cone and cylinder to lie along z.
-     * Spheres, cones and cylinders stay prims of their own, for moya's quadrics.
+     * Observes the terminal scene index through four of OpenUSD's scene indices. The render
+     * settings filter gives each settings prim its unioned sampling interval. The light linking
+     * scene index gives each light the categories of its light and shadow links, and each
+     * geometry prim and instancer the categories it is in. The implicit surface scene index makes
+     * cubes, capsules and planes meshes, and turns each cone and cylinder to lie along z. Spheres,
+     * cones and cylinders stay prims of their own, for moya's quadrics. The velocity motion scene
+     * index moves points and a point instancer's instances by their velocities over the shutter.
      **/
     void SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr & terminalSceneIndex) override;
 

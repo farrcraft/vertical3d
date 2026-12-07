@@ -33,7 +33,9 @@ namespace v3d::moya::hydra::prim {
  * **Curves without normals are tubes, and with normals are ribbons**, as USD images them: a
  * `round` profile, or a `flat` one. moya's flat curves face the ray, so a ribbon's normals shade
  * it as its `N`, and do not turn it.
+ *
+ * **Its primvars are read at a time from the frame.**
  **/
-Shape curvesOf(const PXR_NS::HdContainerDataSourceHandle & prim);
+Shape curvesOf(const PXR_NS::HdContainerDataSourceHandle & prim, float time);
 
 };  // namespace v3d::moya::hydra::prim

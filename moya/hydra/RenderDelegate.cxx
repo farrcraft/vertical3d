@@ -24,6 +24,8 @@
 #include <pxr/imaging/hd/tokens.h>
 #include <pxr/imaging/hdsi/implicitSurfaceSceneIndex.h>
 #include <pxr/imaging/hdsi/lightLinkingSceneIndex.h>
+#include <pxr/imaging/hdsi/renderSettingsFilteringSceneIndex.h>
+#include <pxr/imaging/hdsi/velocityMotionResolvingSceneIndex.h>
 #include <pxr/usd/sdf/path.h>
 
 #include <memory>
@@ -280,8 +282,12 @@ void RenderDelegate::SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr 
     const PXR_NS::HdContainerDataSourceHandle modes = PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::HdPrimTypeTokens->cube, toMesh,
         PXR_NS::HdPrimTypeTokens->capsule, toMesh, PXR_NS::HdPrimTypeTokens->plane, toMesh, PXR_NS::HdPrimTypeTokens->cone, alongZ,
         PXR_NS::HdPrimTypeTokens->cylinder, alongZ);
-    const PXR_NS::HdSceneIndexBaseRefPtr linked = PXR_NS::HdsiLightLinkingSceneIndex::New(terminalSceneIndex, linkedTypes());
-    terminal_ = PXR_NS::HdsiImplicitSurfaceSceneIndex::New(linked, modes);
+    // the settings filter gives each settings prim its unioned sampling interval
+    const PXR_NS::HdSceneIndexBaseRefPtr settings = PXR_NS::HdsiRenderSettingsFilteringSceneIndex::New(terminalSceneIndex, nullptr);
+    const PXR_NS::HdSceneIndexBaseRefPtr linked = PXR_NS::HdsiLightLinkingSceneIndex::New(settings, linkedTypes());
+    const PXR_NS::HdSceneIndexBaseRefPtr implicit = PXR_NS::HdsiImplicitSurfaceSceneIndex::New(linked, modes);
+    // velocities move points and instances, in the scene globals' time codes per second
+    terminal_ = PXR_NS::HdsiVelocityMotionResolvingSceneIndex::New(implicit);
     terminal_->AddObserver(PXR_NS::HdSceneIndexObserverPtr(&observer_));
 }
 

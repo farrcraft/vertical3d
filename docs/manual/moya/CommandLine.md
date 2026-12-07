@@ -178,6 +178,13 @@ materials and its lights.
   USD resolves it, and its `fieldName` is the grid's name in that file. The volume's medium is
   its material's `volume` output, such as `outputs:mtlx:volume`. A Field3D field is not read, and
   a `fieldIndex` above zero reads the first grid of its name, and the log says so of each.
+- **What moves is blurred over the camera's shutter**, from `shutter:open` to `shutter:close` in
+  frames from the frame, or over the settings prim's cameras' shutters together. Transforms of
+  geometry, cameras, lights and instances move, as do a mesh's, curves' or points' `points` and
+  `widths`, at the times the stage gives within the shutter. Everything else is read at the frame.
+  `velocities`, `accelerations` and `angularVelocities` move points and a point instancer's
+  instances, in the stage's `timeCodesPerSecond`. A settings prim's `disableMotionBlur` blurs
+  nothing. Points whose number changes within the shutter are not blurred, and the log says so.
 - **More than one frame** writes a file for each, with the frame's number before its extension,
   four digits for a whole frame: `--frame 1 --frame-count 3` writes `shot.0001.exr`,
   `shot.0002.exr` and `shot.0003.exr`.

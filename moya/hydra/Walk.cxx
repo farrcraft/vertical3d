@@ -15,8 +15,10 @@
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Parameters.h>
+#include <pxr/base/gf/vec2d.h>
 #include <pxr/imaging/hd/dataSourceLegacyPrim.h>
 #include <pxr/imaging/hd/materialBindingsSchema.h>
+#include <pxr/imaging/hd/renderSettingsSchema.h>
 #include <pxr/imaging/hd/sceneGlobalsSchema.h>
 #include <pxr/imaging/hd/sceneIndex.h>
 #include <pxr/imaging/hd/tokens.h>
@@ -41,6 +43,7 @@
 #include "prim/Instancer.h"
 #include "prim/Light.h"
 #include "prim/Material.h"
+#include "prim/Motion.h"
 #include "Observer.h"
 #include "prim/Placing.h"
 #include "prim/Primvar.h"
@@ -49,6 +52,7 @@
 #include "prim/Volume.h"
 
 #include <boost/shared_ptr.hpp>
+#include <glm/vec2.hpp>
 
 namespace v3d::moya::hydra {
 
@@ -105,6 +109,10 @@ bool Walk::take(const std::vector<Observer::Notice> & notices, const PXR_NS::HdS
                 dirtied(notice.path, index);
                 break;
         }
+    }
+    if (const prim::Interval interval = intervalOf(index); interval != interval_) {
+        interval_ = interval;
+        sampleAgain(index);
     }
     return apply();
 }
@@ -231,7 +239,7 @@ void Walk::readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index) {
 }
 
 void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    const prim::Camera camera = prim::Camera::read(index->GetPrim(path).dataSource);
+    const prim::Camera camera = prim::Camera::read(index->GetPrim(path).dataSource, interval_);
     if (const auto held = cameras_.find(path); held != cameras_.end()) {
         held->second.camera = camera;
         return;
@@ -241,7 +249,7 @@ void Walk::readCamera(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBa
 }
 
 void Walk::readLight(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    prim::Light light = prim::Light::read(type, index->GetPrim(path).dataSource);
+    prim::Light light = prim::Light::read(type, index->GetPrim(path).dataSource, interval_);
     for (const std::string & note : light.notes) {
         setter_.warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
     }
@@ -258,7 +266,7 @@ void Walk::readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS:
         }
         return;
     }
-    prim::Light light = prim::Light::read(type, prim);
+    prim::Light light = prim::Light::read(type, prim, interval_);
     for (const std::string & note : light.notes) {
         setter_.warn("hdMoya: the " + type.GetString() + " " + path.GetString() + " " + note);
     }
@@ -270,7 +278,7 @@ void Walk::readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS:
 }
 
 void Walk::readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    prim::Instancer instancer = prim::Instancer::read(index->GetPrim(path).dataSource);
+    prim::Instancer instancer = prim::Instancer::read(index->GetPrim(path).dataSource, interval_);
     for (const std::string & note : instancer.notes) {
         setter_.warn("hdMoya: the instancer " + path.GetString() + " " + note);
     }
@@ -318,7 +326,7 @@ Walk::Shaped Walk::make(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & ty
 
 void Walk::readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     const PXR_NS::HdContainerDataSourceHandle prim = index->GetPrim(path).dataSource;
-    const prim::Shape shape = prim::Shape::read(type, prim);
+    const prim::Shape shape = prim::Shape::read(type, prim, interval_);
     const std::string about = "hdMoya: the " + type.GetString() + " " + path.GetString() + " ";
     for (const std::string & note : shape.notes) {
         setter_.warn(about + note);
@@ -380,7 +388,7 @@ bool Walk::remakes(const Shaped & shaped, const prim::Shape & shape, const std::
 void Walk::write(const scene::Handle & group, Made & made, const prim::Shape::Part & part, const Admitted & primvars) {
     // a volume's fields are named by bindAll(), once every field prim of the batch is read
     made.fields = part.fields;
-    made_ = setter_.reassign(made.geometry, made.kind, made.set, part.parameters) || made_;
+    made_ = setter_.reassign(made.geometry, made.kind, made.set, prim::sampledOf(part.parameters, part.motion)) || made_;
     for (const auto & [name, declaration] : primvars) {
         if (const auto declared = made.declared.find(name); declared != made.declared.end() && sameAs(declared->second, declaration)) {
             continue;
@@ -580,8 +588,8 @@ bool Walk::removePrototypes() {
     return edited;
 }
 
-std::map<std::string, scene::build::Parameters> Walk::instancesOf(const PXR_NS::SdfPath & path, const prim::Instancer & instancer, const std::vector<std::string> & purposes) {
-    std::map<std::string, scene::build::Parameters> wanted;
+std::map<std::string, prim::Sampled> Walk::instancesOf(const PXR_NS::SdfPath & path, const prim::Instancer & instancer, const std::vector<std::string> & purposes) {
+    std::map<std::string, prim::Sampled> wanted;
     const std::optional<scene::Handle> group = groupOf(path, instancer.placing);
     if (!group || !rendered(instancer.placing, purposes)) {
         return wanted;
@@ -593,11 +601,13 @@ std::map<std::string, scene::build::Parameters> Walk::instancesOf(const PXR_NS::
                 continue;
             }
             const std::string name = nameOf(path, instancer, index);
-            scene::build::Parameters parameters { { "prototype", scene::Value::handle(placed) }, { "transform", scene::Value::matrix(instancer.transformAt(index)) } };
+            scene::build::Parameters parameters { { "prototype", scene::Value::handle(placed) } };
             if (group->valid()) {
                 parameters.emplace_back("group", scene::Value::handle(*group));
             }
-            if (!wanted.emplace(name, std::move(parameters)).second) {
+            prim::Sampled sampled = prim::sampledOf(parameters);
+            sampled.emplace_back("transform", instancer.transformAt(index));
+            if (!wanted.emplace(name, std::move(sampled)).second) {
                 setter_.warn("hdMoya: the instancer " + path.GetString() + " places the instance " + name + " twice, so only once");
             }
         }
@@ -605,7 +615,7 @@ std::map<std::string, scene::build::Parameters> Walk::instancesOf(const PXR_NS::
     return wanted;
 }
 
-bool Walk::unplace(Instancing & instancing, const std::map<std::string, scene::build::Parameters> & wanted) {
+bool Walk::unplace(Instancing & instancing, const std::map<std::string, prim::Sampled> & wanted) {
     bool edited = false;
     for (auto placement = instancing.placements.begin(); placement != instancing.placements.end();) {
         if (wanted.contains(placement->first)) {
@@ -619,7 +629,7 @@ bool Walk::unplace(Instancing & instancing, const std::map<std::string, scene::b
     return edited;
 }
 
-bool Walk::place(const PXR_NS::SdfPath & path, Instancing & instancing, const std::map<std::string, scene::build::Parameters> & wanted) {
+bool Walk::place(const PXR_NS::SdfPath & path, Instancing & instancing, const std::map<std::string, prim::Sampled> & wanted) {
     bool edited = false;
     for (const auto & [name, parameters] : wanted) {
         auto placement = instancing.placements.find(name);
@@ -656,12 +666,14 @@ bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const prim::Sett
         shaped.placed.clear();
         edited = true;
     }
-    scene::build::Parameters parameters { { "prototype", scene::Value::handle(shaped.prototype()) }, { "transform", scene::Value::matrix(placing.transform) },
-        { "doubleSided", scene::Value::integer(placing.doubleSided ? 1 : 0) }, { "material", scene::Value::handle(materialOf(path, placing, settings.bindingPurposes)) } };
+    scene::build::Parameters parameters { { "prototype", scene::Value::handle(shaped.prototype()) }, { "doubleSided", scene::Value::integer(placing.doubleSided ? 1 : 0) },
+        { "material", scene::Value::handle(materialOf(path, placing, settings.bindingPurposes)) } };
     if (group->valid()) {
         parameters.emplace_back("group", scene::Value::handle(*group));
     }
-    return setter_.reassign(shaped.instance, "instance", shaped.placed, parameters) || edited;
+    prim::Sampled sampled = prim::sampledOf(parameters);
+    sampled.emplace_back("transform", placing.transform);
+    return setter_.reassign(shaped.instance, "instance", shaped.placed, sampled) || edited;
 }
 
 Walk::Categorised Walk::categorised() const {
@@ -709,7 +721,6 @@ bool Walk::shine(Lit & lit, const std::string & name, bool wanted, const scene::
         return scene::Value::handles(found != linked.end() ? found->second : std::vector<scene::Handle> {});
     };
     scene::build::Parameters parameters = lit.light.parameters;
-    parameters.emplace_back("transform", scene::Value::matrix(lit.light.placing.transform));
     if (geometry.valid()) {
         parameters.emplace_back("geometry", scene::Value::handle(geometry));
     }
@@ -724,7 +735,9 @@ bool Walk::shine(Lit & lit, const std::string & name, bool wanted, const scene::
         parameters.emplace_back("shadowIncludeRoot", scene::Value::integer(0));
         parameters.emplace_back("shadowInstances", instancesIn(lit.light.shadowLink));
     }
-    return setter_.reassign(lit.handle, lit.kind, lit.set, parameters) || edited;
+    prim::Sampled sampled = prim::sampledOf(parameters);
+    sampled.emplace_back("transform", lit.light.placing.transform);
+    return setter_.reassign(lit.handle, lit.kind, lit.set, sampled) || edited;
 }
 
 bool Walk::shineAll() {
@@ -788,7 +801,7 @@ bool Walk::placeAll(const prim::Settings & rendering) {
         edited = place(path, shaped, rendering) || edited;
     }
     // every instancer lets its instances go before any makes one, so a name one gives up is free
-    std::map<PXR_NS::SdfPath, std::map<std::string, scene::build::Parameters>> instances;
+    std::map<PXR_NS::SdfPath, std::map<std::string, prim::Sampled>> instances;
     for (auto & [path, instancing] : instancers_) {
         instances[path] = instancesOf(path, instancing.instancer, purposes);
         edited = unplace(instancing, instances[path]) || edited;
@@ -832,15 +845,8 @@ bool Walk::apply() {
     edited = shineAll() || edited;
 
     scene::build::Parameters options;
-    scene::Handle camera;
-    if (const auto primary = cameras_.find(primaryCamera_); primary != cameras_.end()) {
-        camera = primary->second.handle;
-    } else if (settings != nullptr) {
-        if (const auto named = cameras_.find(settings->camera); named != cameras_.end()) {
-            camera = named->second.handle;
-        }
-    }
-    options.emplace_back("camera", scene::Value::handle(camera));
+    const Held * camera = looking();
+    options.emplace_back("camera", scene::Value::handle(camera != nullptr ? camera->handle : scene::Handle {}));
     const v3d::type::Range<std::int32_t> frames { .minimum = std::numeric_limits<std::int32_t>::lowest(), .maximum = std::numeric_limits<std::int32_t>::max() };
     options.emplace_back("frame", scene::Value::integer(v3d::type::toInteger(static_cast<float>(std::round(frame_)), frames).value_or(0)));
     if (framing_) {
@@ -861,6 +867,59 @@ bool Walk::apply() {
     }
     edited = setter_.assign(options_, optionsSet_, options) || edited;
     return std::exchange(made_, false) || edited;
+}
+
+const Walk::Held * Walk::looking() const {
+    if (const auto primary = cameras_.find(primaryCamera_); primary != cameras_.end()) {
+        return &primary->second;
+    }
+    const auto active = settings_.find(activeSettings_);
+    if (active == settings_.end()) {
+        return nullptr;
+    }
+    const auto named = cameras_.find(active->second.camera);
+    return named != cameras_.end() ? &named->second : nullptr;
+}
+
+prim::Interval Walk::intervalOf(const PXR_NS::HdSceneIndexBaseRefPtr & index) const {
+    const auto active = settings_.find(activeSettings_);
+    if (active != settings_.end()) {
+        const PXR_NS::HdRenderSettingsSchema schema = PXR_NS::HdRenderSettingsSchema::GetFromParent(index->GetPrim(activeSettings_).dataSource);
+        if (const PXR_NS::HdVec2dDataSourceHandle unioned = schema.GetUnionedSamplingInterval()) {
+            const PXR_NS::GfVec2d given = unioned->GetTypedValue(0.0F);
+            return prim::Interval { .open = static_cast<float>(given[0]), .close = static_cast<float>(given[1]) };
+        }
+    }
+    const Held * camera = looking();
+    if (camera == nullptr) {
+        return {};
+    }
+    const glm::vec2 shutter = camera->camera.shutter;
+    const bool blurred = active == settings_.end() || active->second.motionBlur;
+    return prim::Interval { .open = shutter.x, .close = blurred ? shutter.y : shutter.x };
+}
+
+void Walk::sampleAgain(const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    // the paths are copied first, since a prim read again may be made again
+    std::vector<PXR_NS::SdfPath> paths;
+    paths.reserve(cameras_.size() + shapes_.size() + lights_.size() + instancers_.size());
+    for (const auto & [path, held] : cameras_) {
+        paths.push_back(path);
+    }
+    for (const auto & [path, shaped] : shapes_) {
+        paths.push_back(path);
+    }
+    for (const auto & [path, lit] : lights_) {
+        paths.push_back(path);
+    }
+    for (const auto & [path, instancing] : instancers_) {
+        paths.push_back(path);
+    }
+    std::ranges::sort(paths);
+    paths.erase(std::ranges::unique(paths).begin(), paths.end());
+    for (const PXR_NS::SdfPath & path : paths) {
+        dirtied(path, index);
+    }
 }
 
 std::map<std::string, scene::Value> Walk::fromSettings(const prim::Settings * active) {

@@ -49,10 +49,10 @@ struct Primvar {
     std::vector<std::string> strings;
 
     /**
-     * The primvar a schema gives, by a name, or why moya cannot hold it: a type it does not hold,
-     * an interpolation by instance, or an element size above one.
+     * The primvar a schema gives, by a name, its value at a time from the frame. Or why moya cannot
+     * hold it: a type it does not hold, an interpolation by instance, or an element size above one.
      **/
-    static std::expected<Primvar, v3d::type::Failure> read(const std::string & name, const PXR_NS::HdPrimvarSchema & schema);
+    static std::expected<Primvar, v3d::type::Failure> read(const std::string & name, const PXR_NS::HdPrimvarSchema & schema, float time);
 
     /**
      * A constant primvar of a value, whose vector of three takes its type from a role of
@@ -61,10 +61,11 @@ struct Primvar {
     static std::expected<Primvar, v3d::type::Failure> of(const std::string & name, const PXR_NS::VtValue & value, const PXR_NS::TfToken & role);
 
     /**
-     * Every primvar of a prim that moya can hold, by the names nameOf() gives them. A primvar moya
-     * cannot hold is left out, and noted as a phrase about the prim.
+     * Every primvar of a prim that moya can hold, by the names nameOf() gives them, each value at
+     * a time from the frame. A primvar moya cannot hold is left out, and noted as a phrase about
+     * the prim.
      **/
-    static std::vector<Primvar> readAll(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes);
+    static std::vector<Primvar> readAll(const PXR_NS::HdContainerDataSourceHandle & prim, float time, std::vector<std::string> & notes);
 
     /**
      * The name moya's scene gives a primvar USD names: `P` for `points`, `N` for `normals`,

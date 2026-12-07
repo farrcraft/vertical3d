@@ -185,7 +185,7 @@ listed as a number with no record, as the ADR index requires.
 | [13](#step-13--materials) | Materials | `moya/hydra` | 0202 | done |
 | [14](#step-14--lights-and-linking) | Lights and linking | `moya/hydra` | 0264 | done |
 | [15](#step-15--volumes) | Volumes | `moya/hydra` | 0242 | done |
-| [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | open |
+| [16](#step-16--motion-over-the-shutter) | Motion over the shutter | `moya/hydra` | 0201 | done |
 | [17](#step-17--products-vars-and-channels) | Products, vars and channels | `moya/hydra` | 0230 | open |
 | [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | open |
 | [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | open |
@@ -1101,6 +1101,31 @@ RIB file does.
 **Tests:** described scenes for a moving transformation, a deforming mesh, a moving instancer and
 a moving camera; the motion scene renders from USD as its RIB file does.
 
+**Done, on 2026-12-06.**
+
+* **The interval is the active settings prim's `unionedSamplingInterval`**, which OpenUSD's
+  `HdsiRenderSettingsFilteringSceneIndex` computes from the products' cameras or the prim's own,
+  as hdPrman reads it. The delegate now observes the scene index through that filter first.
+  Without it, the interval is the shutter of the camera the options look through. The walk finds
+  it at the end of each batch, and reads every camera, geometry prim, light and instancer again
+  when it changes.
+* **Times are in frames from the frame**, as Hydra gives every sampled value and the camera's
+  shutter, so moya's samples and its shutter agree. UsdImaging samples an interval at its ends
+  and at the stage's samples between them, not at the samples that bracket it.
+* **Transforms, `P` and `width` move, and nothing else**, as RIB's motion blocks move only what
+  moya declares for motion. Every prim reader takes the time its primvars are read at, and a
+  shape is read again at each time to take its points and widths. Points whose number changes are
+  logged and hold the frame's. Samples that are all alike are one value.
+* **An instancer is a pose at each time** its transform or any of its four instance arrays gives.
+* **Velocities come from `HdsiVelocityMotionResolvingSceneIndex`**, last in the chain, as Storm's
+  plugin inserts it. It reads `timeCodesPerSecond` from the scene globals, which moya.exe and the
+  delegate suite set from the stage.
+* **The render moved to step 19**, as the materials and volume scenes' did. The command line case
+  holds the motion scene's sliding quad and a deforming quad to a RIB file's motion blocks by
+  description. The scene's turning quad is left to the render: a quarter turn's cosine is
+  `6e-17` from OpenUSD's doubles and `-4e-8` from RI's floats, so the descriptions differ in a
+  digit no picture shows.
+
 ### Step 17 — Products, vars and channels
 
 * **A render product is an `output`**, through the `Output` builder, with its file and format.
@@ -1144,7 +1169,7 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   difference written into the case with its reason.
 * **Each USD scene's render is held to the RIB scene's committed EXR** within the tolerance
   `film/Compare.h` measures. The materials scene is the first, which step 13 left here for its
-  lights, and the volume scenes follow, which step 15 left here.
+  lights. The volume scenes follow, from step 15, and the motion scene, from step 16.
 * **One picture on every run**, through the delegate as through RIB.
 
 **Tests:** the cases above, for every reference scene.

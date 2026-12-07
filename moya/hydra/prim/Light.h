@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "Motion.h"
 #include "Placing.h"
 
 namespace v3d::moya::hydra::prim {
@@ -73,8 +74,11 @@ struct Light {
     /** Whether a geometry prim is a mesh light. **/
     static bool glows(const PXR_NS::HdContainerDataSourceHandle & prim);
 
-    /** The light a light prim gives, or a mesh light when the prim is geometry that glows. **/
-    static Light read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim);
+    /**
+     * The light a light prim gives, or a mesh light when the prim is geometry that glows, its
+     * transform sampled over an interval.
+     **/
+    static Light read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval);
 };
 
 };  // namespace v3d::moya::hydra::prim

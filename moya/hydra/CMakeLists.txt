@@ -17,13 +17,13 @@ add_library(hdMoya MODULE
 	"prim/Light.h" "prim/Light.cxx"
 	"prim/Material.h" "prim/Material.cxx"
 	"prim/Mesh.h" "prim/Mesh.cxx"
+	"prim/Motion.h" "prim/Motion.cxx"
 	"prim/Placing.h" "prim/Placing.cxx"
 	"prim/Points.h" "prim/Points.cxx"
 	"prim/Primvar.h" "prim/Primvar.cxx"
 	"prim/Quadric.h" "prim/Quadric.cxx"
 	"prim/Settings.h" "prim/Settings.cxx"
 	"prim/Shape.h" "prim/Shape.cxx"
-	"prim/Transform.h" "prim/Transform.cxx"
 	"prim/Volume.h" "prim/Volume.cxx"
 	"prim/Value.h")
 
@@ -51,8 +51,8 @@ target_compile_definitions(hdMoya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 # through cameraUtil. The walk reads an asset's path from a setting or a material, and a material
 # parameter's role, through sdf, and gives a material's file in its generic form through
 # Boost.Filesystem. It reads a mesh's subdivision scheme and tags by pxOsd's tokens. The delegate
-# observes the terminal scene index through hdsi's light linking and implicit surface scene
-# indices.
+# observes the terminal scene index through hdsi's render settings filtering, light linking,
+# implicit surface and velocity motion scene indices.
 target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_log v3dlib_type hd glm::glm)
 target_link_libraries(hdMoya PRIVATE cameraUtil hdsi pxOsd sdf Boost::filesystem)
 

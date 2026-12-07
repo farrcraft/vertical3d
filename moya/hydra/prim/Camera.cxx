@@ -5,9 +5,7 @@
 
 #include "Camera.h"
 
-#include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Lens.h>
-#include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/gf/range2d.h>
 #include <pxr/base/gf/vec2d.h>
 #include <pxr/base/gf/vec2f.h>
@@ -21,7 +19,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 
-#include "Transform.h"
+#include "Motion.h"
 
 namespace v3d::moya::hydra::prim {
 
@@ -43,7 +41,7 @@ float positive(float given, float fallback) {
 
 };  // namespace
 
-Camera Camera::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
+Camera Camera::read(const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval) {
     Camera camera;
     const PXR_NS::HdCameraSchema schema = PXR_NS::HdCameraSchema::GetFromParent(prim);
     if (schema) {
@@ -58,11 +56,11 @@ Camera Camera::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
         camera.focusDistance = valueOf(schema.GetFocusDistance(), 0.0F);
         camera.shutter = glm::vec2 { static_cast<float>(valueOf(schema.GetShutterOpen(), 0.0)), static_cast<float>(valueOf(schema.GetShutterClose(), 0.0)) };
     }
-    camera.transform = transformOf(prim);
+    camera.transform = transformsOf(prim, interval);
     return camera;
 }
 
-scene::build::Parameters Camera::parameters(const Look & look) const {
+Sampled Camera::parameters(const Look & look) const {
     const PXR_NS::GfRange2d given(PXR_NS::GfVec2d(offset.x - (aperture.x / 2.0F), offset.y - (aperture.y / 2.0F)),
         PXR_NS::GfVec2d(offset.x + (aperture.x / 2.0F), offset.y + (aperture.y / 2.0F)));
     PXR_NS::GfRange2d window = PXR_NS::CameraUtilConformedWindow(given, look.policy, look.aspect);
@@ -81,11 +79,11 @@ scene::build::Parameters Camera::parameters(const Look & look) const {
         .focalDistance = focusDistance };
     lens.shutter = look.motionBlur ? shutter : glm::vec2(shutter.x);
 
-    scene::build::Parameters made = lens.parameters();
+    Sampled made = sampledOf(lens.parameters());
     // moya's camera looks down +z and USD's down -z, so the camera's z is turned round
-    glm::mat4 turned = transform;
-    turned[2] = -turned[2];
-    made.emplace_back("transform", scene::Value::matrix(turned));
+    glm::mat4 turn { 1.0F };
+    turn[2][2] = -1.0F;
+    made.emplace_back("transform", after(transform, turn));
     return made;
 }
 

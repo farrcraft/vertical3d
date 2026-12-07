@@ -26,7 +26,7 @@ namespace v3d::moya::hydra::prim {
 Shape volumeOf(const PXR_NS::HdContainerDataSourceHandle & prim) {
     Shape shape;
     shape.placing = Placing::read(prim, shape.notes);
-    Shape::Part part { .suffix = {}, .kind = "volume", .parameters = {}, .primvars = Primvar::readAll(prim, shape.notes) };
+    Shape::Part part { .suffix = {}, .kind = "volume", .parameters = {}, .primvars = Primvar::readAll(prim, 0.0F, shape.notes) };
     const PXR_NS::HdVolumeFieldBindingSchema bindings = PXR_NS::HdVolumeFieldBindingSchema::GetFromParent(prim);
     if (bindings) {
         for (const PXR_NS::TfToken & name : bindings.GetVolumeFieldBindingNames()) {

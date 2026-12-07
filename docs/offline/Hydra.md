@@ -40,12 +40,15 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   copies each point instancer's prototypes for it, and makes an instancer for each set of native
   instances that share a prototype, with that prototype copied under it. The prims the delegate
   reads are those copies.
-- **It observes the terminal scene index through two of OpenUSD's filters.** The light linking
-  scene index comes first. It gives each light the categories of its light and shadow links, and
-  each geometry prim and instancer the categories it is in, as [the section on
-  lights](#lights) says. The implicit surface scene index follows. It makes cubes, capsules and
-  planes meshes, and turns each cone and cylinder to lie along z. It leaves spheres, cones and
-  cylinders prims of their own, which become moya's quadrics.
+- **It observes the terminal scene index through four of OpenUSD's filters.** The render settings
+  filter comes first. It gives each settings prim its `unionedSamplingInterval`, as [the section
+  on motion](#motion-over-the-shutter) says. The light linking scene index follows. It gives each
+  light the categories of its light and shadow links, and each geometry prim and instancer the
+  categories it is in, as [the section on lights](#lights) says. The implicit surface scene index
+  follows that. It makes cubes, capsules and planes meshes, and turns each cone and cylinder to
+  lie along z. It leaves spheres, cones and cylinders prims of their own, which become moya's
+  quadrics. The velocity motion scene index comes last, and moves points and instances by their
+  velocities.
 - **It makes no Rprims and no Sprims.** It names no Rprim or Sprim type as supported, so the
   render index makes none of either. Its one Bprim is the render buffer.
 - **`Update()` takes the notices gathered since the last.** The render index calls it at the start
@@ -255,6 +258,36 @@ in its `instancedBy` schema.
 - **An instancer's other primvars are logged and left out**, such as a colour for each instance,
   since moya's instances hold no primvars.
 
+## Motion over the shutter
+
+- **What moves is sampled over the sampling interval**, in frames from the frame, as Hydra gives
+  every time and the camera's shutter. The interval is the active settings prim's
+  `unionedSamplingInterval`. OpenUSD's render settings filter gives it from the shutters of the
+  cameras the prim's products name, or else of the prim's own camera, closed where motion blur
+  is disabled. Without one, the interval is the shutter of the camera the options look through,
+  closed when the active settings prim disables motion blur. With no camera it has no length.
+- **Transforms, points, widths and instances are sampled.** These are the `transform` of each
+  camera, light and geometry prim's instance, and each instance an instancer places. They are a
+  geometry prim's `P` and its `width` too. Each is sampled at the times the scene index gives
+  over the interval: the stage's samples within it, and its ends or the samples beyond them. Each
+  object keeps its own times. A value that does not vary over the interval, or whose samples are
+  all alike, is one value at every time. An interval of no length samples nothing.
+- **Everything else is read at the frame**: a geometry prim's topology and its other primvars, a
+  quadric's dimensions, a `constantWidth`, and where a part lies in its prim's group. RIB's motion
+  blocks move only what moya declares for motion, and the delegate moves the same.
+- **Points or widths whose number changes over the interval are logged**, and hold the frame's
+  alone, since every sample of a parameter has the same size.
+- **An instancer is sampled at every time its transform or any of its instance arrays gives**, so
+  that its instances move as both do.
+- **Velocities move points and instances.** OpenUSD's velocity motion scene index gives a
+  points-based prim's points, and a point instancer's translations and rotations, at the times
+  its velocities, accelerations and angular velocities need. Velocities are per second, and the
+  scene globals' `timeCodesPerSecond` makes them per frame. moya.exe gives it the stage's.
+- **A change of interval reads every camera, geometry prim, light and instancer again**, so that
+  each is sampled over the new one.
+
+Background: [ADR-0201](../adr/offline/0201-offline-each-scene-object-keeps-its-own-sample-times.md)
+
 ## Materials
 
 A `material` prim holds a network for each render context. The delegate reads MaterialX's
@@ -437,7 +470,8 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
 - **moya.exe renders a USD file as a Hydra host of the delegate.** It registers `hdMoya/` beside
   itself with Plug, and makes the delegate through `HdRendererPluginRegistry` with
   `moya:interactive` off. Its render index holds the stage's `UsdImagingSceneIndex` under an
-  `HdsiSceneGlobalsSceneIndex`, and its one render pass binds no buffer.
+  `HdsiSceneGlobalsSceneIndex`, whose `timeCodesPerSecond` is the stage's, and its one render
+  pass binds no buffer.
 - **It chooses the settings prim and the camera** and gives them to the delegate through the scene
   globals, as `activeRenderSettingsPrim` and `primaryCameraPrim`. The settings prim is the one
   `--settings` names, then the one the stage's `renderSettingsPrimPath` names, then the first
@@ -482,7 +516,11 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   its pole, lights linked to meshes and an instancer, a light hidden and shown, and a mesh light
   that loses its schema. They describe a volume of two fields, with a field edited, a binding taken
   away and a field removed. A binding to a prim that is no field follows. They also describe a
-  volume bound to a material with a `volume` terminal. One case renders a mesh that fills the
+  volume bound to a material with a `volume` terminal. They describe a mesh and a light under a
+  moving Xform with no camera, over a camera's shutter, half a frame on, and with motion blur
+  turned off. They describe a deforming mesh, points whose widths move, and a mesh whose number of
+  points changes. They describe a point instancer whose positions move, one moved by its
+  velocities, and a moving camera. One case renders a mesh that fills the
   camera's view, and checks that it covers every pixel. Another renders a cylinder whose top
   fills the view, which only the disk its group places can cover. A third renders a wall that
   fills the view with a material that emits, which lights every pixel until its binding is taken
@@ -502,5 +540,7 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   the shader prims' paths. A sixth holds a USD rect light linked to one of two meshes to a RIB
   file's `PxrRectLight`, which `Illuminate` turns off for the other. A seventh holds a USD volume
   of two OpenVDB fields to a RIB file's `Volume` of the same grids, its fields and its instance.
+  An eighth holds a USD quad under a moving Xform and a deforming USD quad to a RIB file's motion
+  blocks of a `Translate` and of a `Polygon`.
 - **A case fills a buffer with a value no render writes** before it renders, so that what it reads
   back is what the render wrote.

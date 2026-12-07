@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Samples.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/scene/build/Parameters.h>
@@ -28,6 +29,7 @@
 #include "prim/Instancer.h"
 #include "prim/Light.h"
 #include "Materials.h"
+#include "prim/Motion.h"
 #include "Observer.h"
 #include "prim/Placing.h"
 #include "prim/Settings.h"
@@ -91,6 +93,12 @@ namespace v3d::moya::hydra {
  * of each geometry prim in it, and every instance of each instancer in it. Its shadow link names
  * what casts its shadows alike, and a light that casts no shadows names none.
  *
+ * **What moves is sampled over the sampling interval**: the active settings prim's unioned
+ * sampling interval, or else the shutter of the camera the options look through, or else none.
+ * A transform, a geometry prim's points and widths, and an instancer's instances are sampled at
+ * the times the scene index gives over it, and hold one value when they do not vary. Every
+ * camera, geometry prim, light and instancer is read again when the interval changes.
+ *
  * **A parameter is set only when its value changed**, so a prim read again with nothing new edits
  * nothing.
  **/
@@ -126,7 +134,7 @@ class Walk final {
     struct Held {
         scene::Handle handle;
         prim::Camera camera;
-        std::map<std::string, scene::Value> set;
+        std::map<std::string, scene::Samples> set;
     };
 
     /**
@@ -136,7 +144,7 @@ class Walk final {
     struct Made {
         std::string kind;
         scene::Handle geometry;
-        std::map<std::string, scene::Value> set;
+        std::map<std::string, scene::Samples> set;
         std::map<std::string, scene::Declaration> declared;
         scene::Handle member;
         std::map<std::string, scene::Value> placedIn;
@@ -157,7 +165,7 @@ class Walk final {
         /** Its object, or the null handle while it is not rendered. **/
         scene::Handle handle;
         std::string kind;
-        std::map<std::string, scene::Value> set;
+        std::map<std::string, scene::Samples> set;
     };
 
     /** A geometry prim the walk read: its objects, its group, and the instance that places it. **/
@@ -169,7 +177,7 @@ class Walk final {
         prim::Placing placing;
         /** The instance that places it, or the null handle while it is not rendered. **/
         scene::Handle instance;
-        std::map<std::string, scene::Value> placed;
+        std::map<std::string, scene::Samples> placed;
         /** Its mesh light, while it is one. **/
         std::optional<Lit> glow;
 
@@ -180,7 +188,7 @@ class Walk final {
     /** One instance an instancer places, and the parameters the walk last set on it. **/
     struct Placement {
         scene::Handle instance;
-        std::map<std::string, scene::Value> set;
+        std::map<std::string, scene::Samples> set;
     };
 
     /** An instancer prim the walk read, and its instances by their names. **/
@@ -248,11 +256,11 @@ class Walk final {
      **/
     bool place(const PXR_NS::SdfPath & path, Shaped & shaped, const prim::Settings & settings);
     /** The instances an instancer places, by their names, with their parameters. **/
-    std::map<std::string, scene::build::Parameters> instancesOf(const PXR_NS::SdfPath & path, const prim::Instancer & instancer, const std::vector<std::string> & purposes);
+    std::map<std::string, prim::Sampled> instancesOf(const PXR_NS::SdfPath & path, const prim::Instancer & instancer, const std::vector<std::string> & purposes);
     /** Removes an instancer's instances it no longer places. Whether it edited. **/
-    bool unplace(Instancing & instancing, const std::map<std::string, scene::build::Parameters> & wanted);
+    bool unplace(Instancing & instancing, const std::map<std::string, prim::Sampled> & wanted);
     /** Makes or sets the instances an instancer places. Whether it edited. **/
-    bool place(const PXR_NS::SdfPath & path, Instancing & instancing, const std::map<std::string, scene::build::Parameters> & wanted);
+    bool place(const PXR_NS::SdfPath & path, Instancing & instancing, const std::map<std::string, prim::Sampled> & wanted);
     /** Makes a group for each prototype an instancer names that has none. Whether it edited. **/
     bool makePrototypes();
     /**
@@ -277,6 +285,15 @@ class Walk final {
     bool placeAll(const prim::Settings & rendering);
     /** Writes the cameras and the options from what the walk holds. Whether it edited. **/
     bool apply();
+    /**
+     * The camera the options look through: the primary camera, or else the one the active
+     * settings prim names, or none.
+     **/
+    const Held * looking() const;
+    /** The interval the scene index gives what moves over, as the walk's globals name it. **/
+    prim::Interval intervalOf(const PXR_NS::HdSceneIndexBaseRefPtr & index) const;
+    /** Reads every camera, geometry prim, light and instancer again, over a new interval. **/
+    void sampleAgain(const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** The options' parameters the active settings prim's `moya:` settings give. **/
     std::map<std::string, scene::Value> fromSettings(const prim::Settings * active);
     scene::Scene & scene_;
@@ -298,6 +315,8 @@ class Walk final {
     PXR_NS::SdfPath activeSettings_;
     PXR_NS::SdfPath primaryCamera_;
     double frame_ { 0.0 };
+    // what moves is sampled over it
+    prim::Interval interval_;
     std::optional<Framing> framing_;
     // the options' parameters the active settings prim's moya: settings last set
     std::set<std::string> settingsGave_;

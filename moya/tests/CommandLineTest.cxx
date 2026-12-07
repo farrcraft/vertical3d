@@ -1108,6 +1108,77 @@ BOOST_AUTO_TEST_CASE(moya_command_line_frames_the_settings_prims_data_window_tes
     }
 }
 
+// a USD quad that slides over the shutter and one that deforms, and a RIB file's motion blocks of
+// the same, make the same samples at the same times
+BOOST_AUTO_TEST_CASE(moya_command_line_motion_and_its_rib_file_agree_test) {
+    const boost::filesystem::path stage = stageOf("motion_usd", R"(def Xform "slide" {
+    double3 xformOp:translate.timeSamples = { 0: (0, 0, 0), 1: (0.5, 0, 0) }
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    def Mesh "quad" {
+        uniform token subdivisionScheme = "none"
+        point3f[] points = [(-1.2, 0.1, 5), (-0.4, 0.1, 5), (-0.4, 0.8, 5), (-1.2, 0.8, 5)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+}
+def Mesh "bend" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points.timeSamples = { 0: [(0, 0, 5), (1, 0, 5), (1, 1, 5), (0, 1, 5)], 1: [(0, 0, 5), (1, 0, 5), (1, 1, 6), (0, 1, 6)] }
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+def Camera "camera" {
+    double shutter:open = 0
+    double shutter:close = 1
+}
+def RenderSettings "settings" {
+    rel camera = </camera>
+}
+)");
+    const boost::filesystem::path rib = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_motion_rib.rib";
+    {
+        std::ofstream written(rib.string(), std::ios::binary);
+        written << "Shutter 0 1\n"
+                   "WorldBegin\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/slide/quad\"]\n"
+                   "MotionBegin [0 1]\n"
+                   "Translate 0 0 0\n"
+                   "Translate 0.5 0 0\n"
+                   "MotionEnd\n"
+                   "Polygon \"P\" [-1.2 0.1 5  -0.4 0.1 5  -0.4 0.8 5  -1.2 0.8 5]\n"
+                   "AttributeEnd\n"
+                   "AttributeBegin\n"
+                   "Attribute \"identifier\" \"name\" [\"/bend\"]\n"
+                   "MotionBegin [0 1]\n"
+                   "Polygon \"P\" [0 0 5  1 0 5  1 1 5  0 1 5]\n"
+                   "Polygon \"P\" [0 0 5  1 0 5  1 1 6  0 1 6]\n"
+                   "MotionEnd\n"
+                   "AttributeEnd\n"
+                   "WorldEnd\n";
+    }
+
+    const Run usd = moya("--file \"" + stage.string() + "\" --settings /settings --scene");
+    BOOST_TEST(usd.succeeded, usd.printed);
+    const Run ri = moya("--file \"" + rib.string() + "\" --scene");
+    BOOST_TEST(ri.succeeded, ri.printed);
+    const auto transformIn = [](const std::string & parameters) { return parameters.substr(parameters.find("    transform matrix")); };
+    const std::string slid = parametersIn(usd.printed, "instance \"/slide/quad\"");
+    BOOST_TEST(slid.find("    transform matrix @ 0 = ") != std::string::npos, usd.printed);
+    BOOST_TEST(transformIn(slid) == transformIn(parametersIn(ri.printed, "instance \"/slide/quad\"")));
+    for (const char * const object : { "mesh \"/slide/quad\"", "mesh \"/bend\"" }) {
+        const std::string made = parametersIn(usd.printed, object);
+        BOOST_TEST(!made.empty(), usd.printed);
+        BOOST_TEST(made == parametersIn(ri.printed, object));
+    }
+    BOOST_TEST(parametersIn(usd.printed, "mesh \"/bend\"").find("    P point[4] @ 0 = ") != std::string::npos, usd.printed);
+
+    boost::system::error_code ignored;
+    for (const boost::filesystem::path & file : { stage, rib }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
 // what a USD file names is refused with a RIB file, and what the delegate does not take is
 // refused with a USD file
 BOOST_AUTO_TEST_CASE(moya_command_line_refuses_options_the_file_cannot_take_test) {

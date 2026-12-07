@@ -61,8 +61,8 @@ struct Mesh {
     /** What was noted of the prim, as phrases about it. **/
     std::vector<std::string> notes;
 
-    /** The mesh a prim's data source gives. **/
-    static Mesh read(const PXR_NS::HdContainerDataSourceHandle & prim);
+    /** The mesh a prim's data source gives, its primvars at a time from the frame. **/
+    static Mesh read(const PXR_NS::HdContainerDataSourceHandle & prim, float time);
 };
 
 };  // namespace v3d::moya::hydra::prim

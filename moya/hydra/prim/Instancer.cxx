@@ -5,6 +5,8 @@
 
 #include "Instancer.h"
 
+#include <moya/libmoya/scene/Samples.h>
+#include <moya/libmoya/scene/Value.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/matrix4f.h>
 #include <pxr/base/gf/quatd.h>
@@ -23,15 +25,17 @@
 #include <pxr/imaging/hd/primvarSchema.h>
 #include <pxr/imaging/hd/primvarsSchema.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hd/xformSchema.h>
 #include <pxr/usd/sdf/path.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "Motion.h"
 #include "Placing.h"
-#include "Transform.h"
 #include "Value.h"
 
 #include <glm/gtc/quaternion.hpp>
@@ -42,10 +46,22 @@ namespace v3d::moya::hydra::prim {
 
 namespace {
 
-/** An instance primvar's value, flattened, or an empty value when the prim gives none. **/
-PXR_NS::VtValue primvarOf(const PXR_NS::HdContainerDataSourceHandle & prim, const PXR_NS::TfToken & name) {
-    const PXR_NS::HdSampledDataSourceHandle value = PXR_NS::HdPrimvarsSchema::GetFromParent(prim).GetPrimvar(name).GetFlattenedPrimvarValue();
-    return value ? value->GetValue(0.0F) : PXR_NS::VtValue();
+/** The primvars that place an instance. **/
+const std::vector<PXR_NS::TfToken> & placingNames() {
+    static const std::vector<PXR_NS::TfToken> names { PXR_NS::HdInstancerTokens->instanceTranslations, PXR_NS::HdInstancerTokens->instanceRotations,
+        PXR_NS::HdInstancerTokens->instanceScales, PXR_NS::HdInstancerTokens->instanceTransforms };
+    return names;
+}
+
+/** An instance primvar's flattened value, or none when the prim gives none. **/
+PXR_NS::HdSampledDataSourceHandle primvarOf(const PXR_NS::HdContainerDataSourceHandle & prim, const PXR_NS::TfToken & name) {
+    return PXR_NS::HdPrimvarsSchema::GetFromParent(prim).GetPrimvar(name).GetFlattenedPrimvarValue();
+}
+
+/** An instance primvar's value at a time, or an empty value when the prim gives none. **/
+PXR_NS::VtValue primvarOf(const PXR_NS::HdContainerDataSourceHandle & prim, const PXR_NS::TfToken & name, float time) {
+    const PXR_NS::HdSampledDataSourceHandle value = primvarOf(prim, name);
+    return value ? value->GetValue(time) : PXR_NS::VtValue();
 }
 
 /** Each element of an array of one of the types, converted, when the value holds one. **/
@@ -107,26 +123,49 @@ T at(const std::vector<T> & values, int index, const T & fallback) {
     return index >= 0 && static_cast<std::size_t>(index) < values.size() ? values[static_cast<std::size_t>(index)] : fallback;
 }
 
+/** The instancer's pose at a time. **/
+Instancer::Pose poseOf(const PXR_NS::HdContainerDataSourceHandle & prim, float time, std::vector<std::string> & notes) {
+    const PXR_NS::HdMatrixDataSourceHandle matrix = PXR_NS::HdXformSchema::GetFromParent(prim).GetMatrix();
+    Instancer::Pose pose;
+    pose.transform = matrix ? matrixOf(matrix->GetTypedValue(time)) : glm::mat4(1.0F);
+    pose.translations = vectorsOf(primvarOf(prim, PXR_NS::HdInstancerTokens->instanceTranslations, time), "translations", notes);
+    pose.rotations = rotationsOf(primvarOf(prim, PXR_NS::HdInstancerTokens->instanceRotations, time), notes);
+    pose.scales = vectorsOf(primvarOf(prim, PXR_NS::HdInstancerTokens->instanceScales, time), "scales", notes);
+    pose.transforms = matricesOf(primvarOf(prim, PXR_NS::HdInstancerTokens->instanceTransforms, time), notes);
+    return pose;
+}
+
+/** Where a pose places the instance of an index. **/
+glm::mat4 placedBy(const Instancer::Pose & pose, int index) {
+    glm::mat4 transform { 1.0F };
+    transform[3] = glm::vec4(at(pose.translations, index, glm::vec3(0.0F)), 1.0F);
+    // a rotation is normalised, as a half's rounding leaves it a little off unit length
+    transform = transform * glm::mat4_cast(glm::normalize(at(pose.rotations, index, glm::quat(1.0F, 0.0F, 0.0F, 0.0F))));
+    const glm::vec3 scale = at(pose.scales, index, glm::vec3(1.0F));
+    transform[0] *= scale.x;
+    transform[1] *= scale.y;
+    transform[2] *= scale.z;
+    return pose.transform * transform * at(pose.transforms, index, glm::mat4(1.0F));
+}
+
 };  // namespace
 
 bool Instancer::placed(int index) const {
     return at(mask, index, true);
 }
 
-glm::mat4 Instancer::transformAt(int index) const {
-    glm::mat4 transform { 1.0F };
-    transform[3] = glm::vec4(at(translations, index, glm::vec3(0.0F)), 1.0F);
-    // a rotation is normalised, as a half's rounding leaves it a little off unit length
-    transform = transform * glm::mat4_cast(glm::normalize(at(rotations, index, glm::quat(1.0F, 0.0F, 0.0F, 0.0F))));
-    const glm::vec3 scale = at(scales, index, glm::vec3(1.0F));
-    transform[0] *= scale.x;
-    transform[1] *= scale.y;
-    transform[2] *= scale.z;
-    return placing.transform * transform * at(transforms, index, glm::mat4(1.0F));
+scene::Samples Instancer::transformAt(int index) const {
+    scene::Samples out { .times = times, .values = {} };
+    out.values.reserve(poses.size());
+    for (const Pose & pose : poses) {
+        out.values.push_back(scene::Value::matrix(placedBy(pose, index)));
+    }
+    return settled(out);
 }
 
-Instancer Instancer::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
+Instancer Instancer::read(const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval) {
     Instancer instancer;
+    // its placing's transform is the frame's, and its poses hold its transform over the interval
     instancer.placing = Placing::read(prim, instancer.notes);
     const PXR_NS::HdInstancerTopologySchema topology = PXR_NS::HdInstancerTopologySchema::GetFromParent(prim);
     const PXR_NS::VtArray<PXR_NS::SdfPath> roots = valueOf(topology.GetPrototypes(), PXR_NS::VtArray<PXR_NS::SdfPath>());
@@ -144,13 +183,20 @@ Instancer Instancer::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
     const PXR_NS::VtArray<PXR_NS::SdfPath> locations = valueOf(topology.GetInstanceLocations(), PXR_NS::VtArray<PXR_NS::SdfPath>());
     instancer.locations.assign(locations.begin(), locations.end());
 
-    instancer.translations = vectorsOf(primvarOf(prim, PXR_NS::HdInstancerTokens->instanceTranslations), "translations", instancer.notes);
-    instancer.rotations = rotationsOf(primvarOf(prim, PXR_NS::HdInstancerTokens->instanceRotations), instancer.notes);
-    instancer.scales = vectorsOf(primvarOf(prim, PXR_NS::HdInstancerTokens->instanceScales), "scales", instancer.notes);
-    instancer.transforms = matricesOf(primvarOf(prim, PXR_NS::HdInstancerTokens->instanceTransforms), instancer.notes);
+    std::vector<PXR_NS::HdSampledDataSourceHandle> sources { PXR_NS::HdXformSchema::GetFromParent(prim).GetMatrix() };
+    for (const PXR_NS::TfToken & name : placingNames()) {
+        sources.push_back(primvarOf(prim, name));
+    }
+    instancer.times = timesOf(sources, interval);
+    if (instancer.times.empty()) {
+        instancer.poses.push_back(poseOf(prim, 0.0F, instancer.notes));
+    }
+    for (const float time : instancer.times) {
+        // each time notes what the frame would, and a note is logged once
+        instancer.poses.push_back(poseOf(prim, time, instancer.notes));
+    }
     for (const PXR_NS::TfToken & name : PXR_NS::HdPrimvarsSchema::GetFromParent(prim).GetPrimvarNames()) {
-        if (name != PXR_NS::HdInstancerTokens->instanceTranslations && name != PXR_NS::HdInstancerTokens->instanceRotations &&
-            name != PXR_NS::HdInstancerTokens->instanceScales && name != PXR_NS::HdInstancerTokens->instanceTransforms) {
+        if (std::ranges::find(placingNames(), name) == placingNames().end()) {
             instancer.notes.push_back("has the primvar " + name.GetString() + ", which moya's instances do not hold, so it is left out");
         }
     }

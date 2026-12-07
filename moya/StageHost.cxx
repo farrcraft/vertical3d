@@ -39,6 +39,8 @@ StageHost::StageHost(PXR_NS::HdPluginRenderDelegateUniqueHandle delegate, const 
     stage_ = PXR_NS::UsdImagingSceneIndex::New(nullptr, {});
     stage_->SetStage(stage);
     globals_ = PXR_NS::HdsiSceneGlobalsSceneIndex::New(stage_);
+    // velocities are per second, which the stage's time codes per second make per frame
+    globals_->SetTimeCodesPerSecond(stage->GetTimeCodesPerSecond());
     index_->InsertSceneIndex(globals_, PXR_NS::SdfPath::AbsoluteRootPath());
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) - OpenUSD never frees its tokens
     const PXR_NS::HdRprimCollection collection(PXR_NS::HdTokens->geometry, PXR_NS::HdReprSelector(PXR_NS::HdReprTokens->hull));

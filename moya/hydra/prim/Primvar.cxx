@@ -202,7 +202,7 @@ bool valuesOf(const PXR_NS::VtValue & value, const PXR_NS::TfToken & role, Primv
 
 };  // namespace
 
-std::expected<Primvar, v3d::type::Failure> Primvar::read(const std::string & name, const PXR_NS::HdPrimvarSchema & schema) {
+std::expected<Primvar, v3d::type::Failure> Primvar::read(const std::string & name, const PXR_NS::HdPrimvarSchema & schema, float time) {
     Primvar primvar;
     primvar.name = name;
     const PXR_NS::HdTokenDataSourceHandle interpolation = schema.GetInterpolation();
@@ -219,7 +219,7 @@ std::expected<Primvar, v3d::type::Failure> Primvar::read(const std::string & nam
     if (!source) {
         return v3d::type::fail("has no value");
     }
-    const PXR_NS::VtValue value = source->GetValue(0.0F);
+    const PXR_NS::VtValue value = source->GetValue(time);
     const PXR_NS::HdTokenDataSourceHandle role = schema.GetRole();
     if (!valuesOf(value, role ? role->GetTypedValue(0.0F) : PXR_NS::TfToken(), primvar)) {
         return v3d::type::fail("holds a " + value.GetTypeName() + ", which moya does not hold");
@@ -248,14 +248,14 @@ std::string Primvar::nameOf(const std::string & name) {
     return found != renamed.end() ? found->second : name;
 }
 
-std::vector<Primvar> Primvar::readAll(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes) {
+std::vector<Primvar> Primvar::readAll(const PXR_NS::HdContainerDataSourceHandle & prim, float time, std::vector<std::string> & notes) {
     std::vector<Primvar> primvars;
     const PXR_NS::HdPrimvarsSchema schema = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
     if (!schema) {
         return primvars;
     }
     for (const PXR_NS::TfToken & name : schema.GetPrimvarNames()) {
-        std::expected<Primvar, v3d::type::Failure> read = Primvar::read(nameOf(name.GetString()), schema.GetPrimvar(name));
+        std::expected<Primvar, v3d::type::Failure> read = Primvar::read(nameOf(name.GetString()), schema.GetPrimvar(name), time);
         if (!read) {
             notes.push_back("has the primvar " + name.GetString() + ", which " + read.error().describe() + ", so it is left out");
             continue;

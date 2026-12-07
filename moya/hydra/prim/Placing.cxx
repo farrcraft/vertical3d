@@ -5,6 +5,7 @@
 
 #include "Placing.h"
 
+#include <moya/libmoya/scene/Value.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/imaging/hd/categoriesSchema.h>
@@ -19,14 +20,14 @@
 #include <string>
 #include <vector>
 
-#include "Transform.h"
+#include "Motion.h"
 #include "Value.h"
 
 namespace v3d::moya::hydra::prim {
 
 Placing Placing::read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes) {
     Placing placing;
-    placing.transform = transformOf(prim);
+    placing.transform = still(scene::Value::matrix(transformOf(prim)));
     placing.visible = valueOf(PXR_NS::HdVisibilitySchema::GetFromParent(prim).GetVisibility(), true);
     placing.purpose = valueOf(PXR_NS::HdPurposeSchema::GetFromParent(prim).GetPurpose(), PXR_NS::TfToken("default"));
     const PXR_NS::HdInstancedBySchema instancedBy = PXR_NS::HdInstancedBySchema::GetFromParent(prim);

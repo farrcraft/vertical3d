@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <moya/libmoya/scene/Samples.h>
+#include <moya/libmoya/scene/Value.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/imaging/hd/dataSource.h>
 #include <pxr/pxr.h>
@@ -14,13 +16,19 @@
 #include <string>
 #include <vector>
 
+#include "Motion.h"
+
 #include <glm/mat4x4.hpp>
 
 namespace v3d::moya::hydra::prim {
 
 /** What places a geometry prim, and whether it is rendered. **/
 struct Placing {
-    glm::mat4 transform { 1.0F };
+    /**
+     * Its transform, at the frame as read() reads it. The reader of a prim that moves sets it
+     * over the sampling interval.
+     **/
+    scene::Samples transform { still(scene::Value::matrix(glm::mat4(1.0F))) };
     bool doubleSided { false };
     bool visible { true };
     /** Its purpose, as USD names it, `default` when it gives none. **/

@@ -26,8 +26,8 @@
 #include <string>
 #include <vector>
 
+#include "Motion.h"
 #include "Placing.h"
-#include "Transform.h"
 #include "Value.h"
 
 #include <glm/vec3.hpp>
@@ -212,9 +212,10 @@ bool Light::glows(const PXR_NS::HdContainerDataSourceHandle & prim) {
     return isLight && isLight->IsHolding<bool>() && isLight->UncheckedGet<bool>();
 }
 
-Light Light::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim) {
+Light Light::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval) {
     Light light { .kind = reads(type) ? type.GetString() : "meshLight" };
     light.placing = Placing::read(prim, light.notes);
+    light.placing.transform = transformsOf(prim, interval);
     const PXR_NS::HdLightSchema schema = PXR_NS::HdLightSchema::GetFromParent(prim);
     if (!schema) {
         return light;
@@ -233,7 +234,7 @@ Light Light::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSou
     }
     // a DomeLight_1's offset puts its pole on the axis its poleAxis names
     if (const std::optional<PXR_NS::VtValue> offset = valueIn(container, PXR_NS::HdLightTokens->domeOffset.GetText()); offset && offset->IsHolding<PXR_NS::GfMatrix4d>()) {
-        light.placing.transform = light.placing.transform * matrixOf(offset->UncheckedGet<PXR_NS::GfMatrix4d>());
+        light.placing.transform = after(light.placing.transform, matrixOf(offset->UncheckedGet<PXR_NS::GfMatrix4d>()));
     }
     if (const std::optional<PXR_NS::VtValue> enabled = valueIn(container, PXR_NS::HdLightTokens->shadowEnable.GetText()); enabled && enabled->IsHolding<bool>()) {
         light.shadows = enabled->UncheckedGet<bool>();

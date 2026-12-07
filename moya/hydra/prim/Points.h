@@ -17,8 +17,9 @@ namespace v3d::moya::hydra::prim {
  * give it: one part, of moya's `points`, each point a sphere.
  *
  * **Its widths are diameters**: a constant width is its `constantWidth`, and a width for each
- * point its `width`. Its normals are its `N`, which shade each point.
+ * point its `width`. Its normals are its `N`, which shade each point. Its primvars are read at a
+ * time from the frame.
  **/
-Shape pointsOf(const PXR_NS::HdContainerDataSourceHandle & prim);
+Shape pointsOf(const PXR_NS::HdContainerDataSourceHandle & prim, float time);
 
 };  // namespace v3d::moya::hydra::prim

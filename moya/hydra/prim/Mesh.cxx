@@ -175,9 +175,9 @@ void reorder(const Mesh::Order & order, Mesh & mesh) {
     }
 }
 
-/** Reads the prim's primvars into the mesh, its points into its shape. **/
-void readPrimvars(const PXR_NS::HdContainerDataSourceHandle & prim, Mesh & mesh) {
-    mesh.primvars = Primvar::readAll(prim, mesh.notes);
+/** Reads the prim's primvars at a time into the mesh, its points into its shape. **/
+void readPrimvars(const PXR_NS::HdContainerDataSourceHandle & prim, float time, Mesh & mesh) {
+    mesh.primvars = Primvar::readAll(prim, time, mesh.notes);
     if (mesh.shape.subdivision) {
         Primvar::take(mesh.primvars, "N");
     }
@@ -202,7 +202,7 @@ void readPrimvars(const PXR_NS::HdContainerDataSourceHandle & prim, Mesh & mesh)
 
 };  // namespace
 
-Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
+Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim, float time) {
     Mesh mesh;
     const PXR_NS::HdMeshSchema schema = PXR_NS::HdMeshSchema::GetFromParent(prim);
     const PXR_NS::HdMeshTopologySchema topology = schema.GetTopology();
@@ -214,7 +214,7 @@ Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim) {
         mesh.shape.subdivision = tagsOf(schema.GetSubdivisionTags(), *scheme, holes, mesh.notes);
     }
 
-    readPrimvars(prim, mesh);
+    readPrimvars(prim, time, mesh);
 
     const std::set<std::int32_t> leftOut = mesh.shape.subdivision ? std::set<std::int32_t> {} : std::set<std::int32_t>(holes.begin(), holes.end());
     if (leftHanded || !leftOut.empty()) {
