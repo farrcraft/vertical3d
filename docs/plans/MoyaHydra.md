@@ -1252,11 +1252,11 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
 * **The reference scenes are done**, with `spec-cube` and `textured`: `reference-area`, `-bump`,
   `-displaced`, `-focus`, `-glass`, `-polygon`, `-shaded` and `-shadow`, in
   `moya_stages_the_reference_scenes_agree_with_their_rib_files_test`. The delegate needed
-  nothing new. `reference-motion` is the motion scene, and waits with it. `reference-glass`
-  rendered 5.4 errors away at one pixel of its translucent quad while its description agreed.
-  Whether a ray keeps a hit on a translucent surface is hashed from the instance's index, and
-  Hydra makes prims in the order of their paths, which put the quad before the plane. Naming the
-  quad `/veil`, which sorts after `/plane`, makes the two renders agree.
+  nothing new. `reference-glass` rendered 5.4 errors away at one pixel of its translucent quad
+  while its description agreed. Whether a ray keeps a hit on a translucent surface is hashed from
+  the instance's index, and Hydra makes prims in the order of their paths, which put the quad
+  before the plane. Naming the quad `/veil`, which sorts after `/plane`, makes the two renders
+  agree.
 * **The volume scenes are done**: `volumes-chromatic`, `-fire`, `-fog`, `-glass`, `-hair`,
   `-marble`, `-skin` and `-smoke`, in
   `moya_stages_the_volume_scenes_agree_with_their_rib_files_test`. A `Bxdf` that names a VDF is
@@ -1294,7 +1294,12 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
   every RI surface a `Cs` and an `Os`, which the cases leave out of both where they are 1. RI's
   `defaultsurface` has no MaterialX definition, and a stage names `matte`'s. UsdLux gives a
   distant light an `intensity` of 50000, which a stage sets to RI's.
-* **Left**: the motion scene, `reference-motion`, then the compositing scenes in every channel.
+* **The motion scene is done**: `reference-motion`, in the reference scenes' case. The delegate
+  needed nothing new. RIB's `Shutter` is the camera's `shutter:open` and `shutter:close`, and
+  each `MotionBegin` block a transform op sampled at the block's times. The turning quad's
+  cosine, `-4e-8` from RI's floats and `-2e-16` from OpenUSD's doubles, agrees within the
+  description's rounding, which already took RIB's floats against OpenUSD's doubles.
+* **Left**: the compositing scenes in every channel.
 
 ### Step 20 — CI, the Flatpak and the install
 

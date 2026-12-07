@@ -676,7 +676,7 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   Whether a ray keeps a hit on a translucent surface is hashed from the index of the instance it
   met. Hydra makes prims in the order of their paths, so a stage names a translucent prim's path
   to sort where RIB makes the object. The materials, paths, raytrace, reference and volume scenes
-  are written so far, with the specification's cube and the textured quad.
+  are written, with the specification's cube and the textured quad.
 - **A stage says what a RIB file says in USD's terms.** An RI surface is a shader whose `info:id`
   is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. RI's default surface,
   `defaultsurface`, has no definition of its own and is `matte`. RI's point light is a sphere
@@ -689,6 +689,8 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   since UsdLux's default is 50000. RI's ambient light is a dome with `shadow:enable` off and
   `inputs:moya:camera` of 0, since it casts no shadow and the camera does not see it. An
   orthographic camera's aperture is in tenths of a unit, so RIB's screen times 10. RIB's
+  `Shutter` is the camera's `shutter:open` and `shutter:close`, and a transformation in a
+  `MotionBegin` block is a transform op with a time sample at each of the block's times. RIB's
   `DepthOfField` is the camera's `fStop`, its `focalLength` in tenths of a unit, and its
   `focusDistance`. RIB's varying `N` is a mesh's `normals` of `varying` interpolation. RIB's
   `PixelSamples` is the settings prim's `moya:samples`, their product, whose fallback of 4 is

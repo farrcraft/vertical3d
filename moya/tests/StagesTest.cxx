@@ -500,6 +500,9 @@ const std::vector<Stage> & referenceStages() {
             .names = { { "/camera", "camera" }, { "/ambient", "light 0" }, { "/sun", "light 1" }, { "/plane", "Polygon 1" }, { "/veil", "Polygon 2" },
                 { "/Looks/checked", "checked" }, { "/Looks/checked/surface", "checked" }, { "/Looks/tinted", "constant" },
                 { "/Looks/tinted/surface", "constant" } } },
+        Stage { .name = "reference-motion",
+            .names = { { "/camera", "camera" }, { "/slide", "Polygon 1" }, { "/turn", "Polygon 2" }, { "/Looks/yellow", "constant" },
+                { "/Looks/yellow/surface", "constant" }, { "/Looks/blue", "constant 2" }, { "/Looks/blue/surface", "constant 2" } } },
         Stage { .name = "reference-polygon",
             .names = { { "/camera", "camera" }, { "/quad", "Polygon 1" }, { "/Looks/constant", "constant" }, { "/Looks/constant/surface", "constant" } } },
         Stage { .name = "reference-shaded",
@@ -649,8 +652,8 @@ BOOST_AUTO_TEST_CASE(moya_stages_the_raytrace_scenes_agree_with_their_rib_files_
 }
 
 /**
- * The reference scenes in USD: an area light, a bump, a displacement, depth of field, opacity,
- * varying normals, a background, the specification's cube and a texture.
+ * The reference scenes in USD: an area light, a bump, a displacement, depth of field, motion over
+ * the shutter, opacity, varying normals, a background, the specification's cube and a texture.
  *
  * Passes before the change: the stages are the fixtures the change adds, and the delegate has read
  * everything they use since earlier steps. The case holds what it reads to what the RIB client
