@@ -71,7 +71,7 @@ boost::filesystem::path file(cpu::Isa isa) {
 #else
     const char * extension = ".so";
 #endif
-    return executableDirectory() / ("moya_cpu_" + isaName(isa) + extension);
+    return runtimeDirectory() / ("moya_cpu_" + isaName(isa) + extension);
 }
 
 };  // namespace

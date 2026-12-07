@@ -32,6 +32,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -47,6 +48,12 @@ using Identifiers = std::map<std::string, std::string>;
 
 /** The definition of a material's displacement node when UsdPreviewSurface displaces it. **/
 constexpr const char * kDisplacement = "ND_displacement_float";
+
+/**
+ * A network a host gives as a legacy material holds each parameter's value type as a
+ * parameter of its own, typeName: and the parameter's name, which is no input.
+ **/
+constexpr std::string_view kTyped = "typeName:";
 
 /** MaterialX's definition of a node of UsdPreviewSurface's, by the node's identifier. **/
 std::optional<std::string> previewDefinitionOf(const std::string & identifier) {
@@ -121,8 +128,13 @@ scene::Declaration inputOf(const std::string & name, const scene::Value & value,
         .interpolation = scene::Interpolation::Constant };
 }
 
-/** A parameter's value as an input of a node, or why moya cannot hold it. **/
-std::expected<scene::Declaration, v3d::type::Failure> inputOf(const std::string & name, const PXR_NS::HdMaterialNodeParameterSchema & parameter) {
+/**
+ * A parameter's value as an input of a node, or why moya cannot hold it. Its value type is the
+ * schema's, or the one given when the schema has none. A colour that names no space takes the
+ * unnamed space.
+ **/
+std::expected<scene::Declaration, v3d::type::Failure> inputOf(const std::string & name, const PXR_NS::HdMaterialNodeParameterSchema & parameter, const PXR_NS::TfToken & given,
+    const std::string & unnamed) {
     const PXR_NS::HdSampledDataSourceHandle source = parameter.GetValue();
     if (!source) {
         return v3d::type::fail("has no value");
@@ -134,12 +146,12 @@ std::expected<scene::Declaration, v3d::type::Failure> inputOf(const std::string 
         return inputOf(name, scene::Value::string(fileOf(value.UncheckedGet<PXR_NS::SdfAssetPath>()), imageSpaceOf(space)), 1);
     }
     const PXR_NS::HdTokenDataSourceHandle typeName = parameter.GetTypeName();
-    std::expected<Primvar, v3d::type::Failure> read = Primvar::of(name, value, roleOf(typeName ? typeName->GetTypedValue(0.0F) : PXR_NS::TfToken()));
+    std::expected<Primvar, v3d::type::Failure> read = Primvar::of(name, value, roleOf(typeName ? typeName->GetTypedValue(0.0F) : given));
     if (!read) {
         return std::unexpected(read.error());
     }
     if (read->type == scene::Type::Colour) {
-        read->space = space;
+        read->space = space.empty() ? unnamed : space;
     }
     const scene::Declaration declared = read->declaration();
     return inputOf(name, declared.fallback, declared.width);
@@ -178,14 +190,40 @@ void translate(const std::string & identifier, const std::string & shader, std::
     }
 }
 
+/** The value types a node's typeName: parameters give, by the name of the parameter each types. **/
+std::map<std::string, PXR_NS::TfToken> typesOf(const PXR_NS::HdMaterialNodeParameterContainerSchema & parameters) {
+    std::map<std::string, PXR_NS::TfToken> types;
+    for (const PXR_NS::TfToken & parameter : parameters.GetNames()) {
+        if (!parameter.GetString().starts_with(kTyped)) {
+            continue;
+        }
+        if (const PXR_NS::HdSampledDataSourceHandle source = parameters.Get(parameter).GetValue()) {
+            const PXR_NS::VtValue value = source->GetValue(0.0F);
+            if (value.IsHolding<PXR_NS::TfToken>()) {
+                types.emplace(parameter.GetString().substr(kTyped.size()), value.UncheckedGet<PXR_NS::TfToken>());
+            } else if (value.IsHolding<std::string>()) {
+                types.emplace(parameter.GetString().substr(kTyped.size()), PXR_NS::TfToken(value.UncheckedGet<std::string>()));
+            }
+        }
+    }
+    return types;
+}
+
 /** Reads a node of a material's network into it, with the connections that feed it. **/
-void readNode(const PXR_NS::SdfPath & path, Material & material, const Identifiers & identifiers, const std::string & name, const PXR_NS::HdMaterialNodeSchema & schema) {
+void readNode(const PXR_NS::SdfPath & path, Material & material, const Identifiers & identifiers, const std::string & name, const PXR_NS::HdMaterialNodeSchema & schema,
+    const std::string & unnamed) {
     const std::string object = objectOf(path, name);
     const std::string & identifier = identifiers.at(name);
     Material::Node node { .name = object, .shader = previewDefinitionOf(identifier).value_or(identifier), .inputs = {} };
     const PXR_NS::HdMaterialNodeParameterContainerSchema parameters = schema.GetParameters();
+    const std::map<std::string, PXR_NS::TfToken> types = typesOf(parameters);
     for (const PXR_NS::TfToken & parameter : parameters.GetNames()) {
-        std::expected<scene::Declaration, v3d::type::Failure> input = inputOf(parameter.GetString(), parameters.Get(parameter));
+        if (parameter.GetString().starts_with(kTyped)) {
+            continue;
+        }
+        const auto type = types.find(parameter.GetString());
+        std::expected<scene::Declaration, v3d::type::Failure> input =
+            inputOf(parameter.GetString(), parameters.Get(parameter), type != types.end() ? type->second : PXR_NS::TfToken(), unnamed);
         if (!input) {
             material.notes.push_back("has the node " + name + ", whose input " + parameter.GetString() + " " + input.error().describe() + ", so it is left out");
             continue;
@@ -275,7 +313,7 @@ void readTerminals(const PXR_NS::SdfPath & path, Material & material, const Iden
 
 };  // namespace
 
-Material Material::read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerDataSourceHandle & prim) {
+Material Material::read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerDataSourceHandle & prim, const std::string & unnamed) {
     Material material;
     const PXR_NS::HdMaterialSchema schema = PXR_NS::HdMaterialSchema::GetFromParent(prim);
     static const PXR_NS::TfToken kMaterialX("mtlx");
@@ -297,7 +335,7 @@ Material Material::read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerD
         named.push_back(name);
     }
     for (const PXR_NS::TfToken & name : named) {
-        readNode(path, material, identifiers, name.GetString(), nodes.Get(name));
+        readNode(path, material, identifiers, name.GetString(), nodes.Get(name), unnamed);
     }
     readTerminals(path, material, identifiers, network.GetTerminals());
     return material;

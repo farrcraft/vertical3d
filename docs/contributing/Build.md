@@ -34,8 +34,12 @@ configured with. Each preset builds into `out/build/<preset name>`:
 | `ci-release` | `ci`, in Release | the Windows CI job's Release build |
 | `ci-hip` | `ci`, with moya alone and `V3D_MOYA_HIP=ON` | the Windows half of the hip CI job |
 | `ci-cuda` | `ci`, with moya alone and `V3D_MOYA_CUDA=ON` | the Windows half of the cuda CI job |
+| `blender` | `x64-Release`, with moya alone and Blender's libraries and executable from the environment | moya's add-on for Blender ([Hydra.md](../offline/Hydra.md#blender)) |
+| `ci-blender` | `ci`, in Release, with moya alone and Blender's libraries and executable from the environment | the blender CI job |
 
-Every preset but `x64-Release` and `ci-release` is Debug. Every one uses the `x64-windows`
+Every preset but `x64-Release`, `ci-release`, `blender` and `ci-blender` is Debug. `blender` and
+`ci-blender` set `V3D_BLENDER_LIBRARIES` and `V3D_BLENDER` from the environment variables of
+those names. Every one uses the `x64-windows`
 triplet, which holds the Debug and the Release libraries, and generates for Ninja.
 `x64-Release` installs its packages into `x64-Debug`'s `vcpkg_installed` rather than a second
 copy. Every preset but the three `ci` ones uses the vcpkg in `vendor/vcpkg`. The `ci` presets
@@ -244,6 +248,8 @@ than an imported target, so it never appears in a link line.
 | `V3D_MOYA_RGB` | `OFF` | moya's colour as three ACEScg channels rather than four wavelengths. See [Spectra.md](../offline/Spectra.md#the-rgb-build) |
 | `V3D_MOYA_HIP` | `OFF` | moya's HIP back end, which needs ROCm at `V3D_HIP_PATH`. See [Devices.md](../offline/Devices.md#the-hip-back-end) |
 | `V3D_MOYA_CUDA` | `OFF` | moya's CUDA back end, which needs the CUDA toolkit at `V3D_CUDA_PATH`. See [Devices.md](../offline/Devices.md#the-cuda-back-end) |
+| `V3D_BLENDER_LIBRARIES` | empty | A checkout of Blender's prebuilt libraries for Windows, which moya's add-on for Blender is built against. Release only. See [Dependencies.md](Dependencies.md#blenders-libraries) |
+| `V3D_BLENDER` | empty | Blender's executable, which moya's suite renders through with the add-on. See [Hydra.md](../offline/Hydra.md#testing) |
 | `V3D_RELEASE` | `OFF` | A release build, whose version is the bare number. See [api/engine/README.md](../api/engine/README.md#the-version) |
 | `V3D_WARNINGS_AS_ERRORS` | top level | `/WX`, and whether an analyser finding stops the build |
 | `V3D_DYNAMIC_DEBUGGING` | `OFF` | MSVC's dynamic debugging, which `x64-Debug` turns on. See [Compiler settings](#compiler-settings) |

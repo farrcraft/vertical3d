@@ -19,6 +19,8 @@
 #endif
 
 #include <cstddef>
+#include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -26,6 +28,24 @@
 #include <boost/filesystem/path.hpp>
 
 namespace v3d::moya {
+
+namespace {
+
+/**
+ * The directory a host placed moya's run-time files in, or nothing, once the directory given, if
+ * any, is placed.
+ **/
+std::optional<boost::filesystem::path> placement(const std::optional<boost::filesystem::path> & place) {
+    static std::mutex placing;  // process-wide: guards placed
+    static std::optional<boost::filesystem::path> placed;  // process-wide: a process loads each run-time file once, from where its host placed them
+    const std::lock_guard lock(placing);
+    if (place) {
+        placed = place;
+    }
+    return placed;
+}
+
+};  // namespace
 
 boost::filesystem::path executableDirectory() {
 #ifdef _WIN32
@@ -48,6 +68,17 @@ boost::filesystem::path executableDirectory() {
     }
     return boost::filesystem::path(std::string(buffer.data(), static_cast<std::size_t>(length))).parent_path();
 #endif
+}
+
+boost::filesystem::path runtimeDirectory() {
+    if (const std::optional<boost::filesystem::path> placed = placement(std::nullopt)) {
+        return *placed;
+    }
+    return executableDirectory();
+}
+
+void placeRuntime(const boost::filesystem::path & directory) {
+    placement(directory);
 }
 
 };  // namespace v3d::moya

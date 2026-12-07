@@ -84,6 +84,11 @@ class Renderer final {
         double interval { 0.0 };
         /** Whether the first session continues from the checkpoint, in place of starting. **/
         bool resume { false };
+        /**
+         * The linear space a float buffer's beauty is written in, by its Color Interop Forum ID or
+         * its name, or empty for ACEScg, the film's.
+         **/
+        std::string space;
 
         bool operator==(const Making & other) const = default;
     };
@@ -279,6 +284,9 @@ class Renderer final {
     // asked by the session before each pass and each block of work
     std::atomic<bool> stopping_ { false };
 
+    // the conversion out of ACEScg the session's making names for a float buffer's beauty, which
+    // the render's thread alone reads and writes
+    std::optional<colour::Transform> linear_;
     // the version whose denoised picture fills the 8-bit buffers of the beauty, which the
     // render's thread alone reads and writes
     std::optional<std::uint64_t> previewed_;

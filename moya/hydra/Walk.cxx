@@ -114,6 +114,10 @@ bool Walk::take(const std::vector<Observer::Notice> & notices, const PXR_NS::HdS
         interval_ = interval;
         sampleAgain(index);
     }
+    if (!respaced_) {
+        respaced_ = true;
+        respace(index);
+    }
     return apply();
 }
 
@@ -301,7 +305,7 @@ void Walk::readField(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBas
 }
 
 void Walk::readMaterial(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    const prim::Material material = prim::Material::read(path, index->GetPrim(path).dataSource);
+    const prim::Material material = prim::Material::read(path, index->GetPrim(path).dataSource, unnamed_);
     for (const std::string & note : material.notes) {
         setter_.warn("hdMoya: the material " + path.GetString() + " " + note);
     }
@@ -886,7 +890,25 @@ bool Walk::override(const std::map<std::string, scene::Value> & options) {
     return std::exchange(overridden_, options) != options;
 }
 
+void Walk::unnamedSpace(const std::string & space) {
+    if (space != unnamed_) {
+        unnamed_ = space;
+        respaced_ = false;
+    }
+}
+
+void Walk::respace(const PXR_NS::HdSceneIndexBaseRefPtr & index) {
+    for (const PXR_NS::SdfPath & path : materials_.paths()) {
+        readMaterial(path, index);
+    }
+}
+
 const Walk::Held * Walk::looking() const {
+    if (framing_) {
+        if (const auto passes = cameras_.find(framing_->camera); passes != cameras_.end()) {
+            return &passes->second;
+        }
+    }
     if (const auto primary = cameras_.find(primaryCamera_); primary != cameras_.end()) {
         return &primary->second;
     }

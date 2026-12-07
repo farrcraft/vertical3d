@@ -75,6 +75,12 @@ that section to its version, and the section becomes the release's notes.
 - The Windows installer, the install tree and the Flatpak ship `hdMoya` in `hdMoya/` beside moya,
   with every library of OpenUSD's, so an installed moya renders a USD file. moya's demo scene
   `raytrace-scene.usda` is the stage of `raytrace-scene.rib`.
+- moya renders in Blender 5.3 on Windows, through an add-on, `moya_blender.zip`, that adds it as
+  a render engine. The final render and the viewport render through `hdMoya`, built against
+  Blender's own OpenUSD, and Blender's Z, Normal, Position, UV and Vector passes are moya's
+  channels. `hdMoya` looks through the camera a host's render pass names. `moya:samples` sets the
+  samples, and `moya:bufferSpace` the space a float buffer's beauty is written in.
+  `moya:materialSpace` sets the space of a material's colour that names none.
 
 ### Changed
 

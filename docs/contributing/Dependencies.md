@@ -356,6 +356,36 @@ build.sh's `cuda` stage does. They name the same release and components in `CUDA
 update of Visual Studio can bring an MSVC that nvcc does not yet accept. The configure compiles a
 probe with nvcc, and stops with nvcc's reason when it fails.
 
+## Blender's libraries
+
+moya's add-on for Blender builds its module against the libraries a Blender release ships, so
+that it loads in that release. It is needed only with `V3D_BLENDER_LIBRARIES` set, and only on
+Windows.
+
+**The release is Blender 5.3.0.** Its OpenUSD is 26.08, built as one library, `usd_ms`, in the
+namespace `pxrBlender_v26_08__pxrReserved__`, with Python. Its TBB is 2022.3, its MaterialX
+1.39.4 and its OpenVDB 13.0, where the tree's are TBB 2023.2, MaterialX 1.39.5 and OpenVDB 12.0.
+Blender's own libraries load from its `blender.shared` directory.
+
+**The libraries are Blender's `lib-windows_x64` repository at the release's tag**, `v5.3.0`, whose
+files are served through Git LFS. The build reads `usd/`, `tbb/`, and `python/313/`'s `include/`
+and `libs/`, about 614 MB. Fetch only those:
+
+```
+git clone --filter=blob:none --no-checkout --depth 1 --branch v5.3.0 https://projects.blender.org/blender/lib-windows_x64.git <directory>
+git -C <directory> sparse-checkout set --no-cone /usd/ /tbb/ /python/313/include/ /python/313/libs/
+git -C <directory> checkout v5.3.0
+```
+
+From Git Bash, set `MSYS_NO_PATHCONV=1` first, since it turns each pattern into a Windows path.
+Configure with `-DV3D_BLENDER_LIBRARIES=<directory>`, or with the `blender` preset and the
+environment variable of that name. The suite's Blender case also needs the release's Blender, as
+`V3D_BLENDER`. [blender.yml](../../.github/workflows/blender.yml) fetches both on each run, and
+names the release in `BLENDER_VERSION`, which moves with the release above.
+
+**A new release is a new build of the add-on.** Its OpenUSD's namespace names its version, and
+the module links its Python, so a module built for one release loads in no other.
+
 ## FMOD Studio
 
 FMOD Studio backs `api/audio`'s event interface. It is optional, and the tree builds without it:

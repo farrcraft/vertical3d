@@ -22,6 +22,12 @@
 #include <pxr/imaging/cameraUtil/conformWindow.h>
 #include <pxr/imaging/cameraUtil/framing.h>
 #include <pxr/imaging/hd/aov.h>
+#include <pxr/imaging/hd/camera.h>
+#include <pxr/imaging/hd/materialConnectionSchema.h>
+#include <pxr/imaging/hd/materialNetworkSchema.h>
+#include <pxr/imaging/hd/materialNodeParameterSchema.h>
+#include <pxr/imaging/hd/materialNodeSchema.h>
+#include <pxr/imaging/hd/materialSchema.h>
 #include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
 #include <pxr/imaging/hd/renderBuffer.h>
 #include <pxr/imaging/hd/renderDelegate.h>
@@ -30,6 +36,8 @@
 #include <pxr/imaging/hd/renderPassState.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
 #include <pxr/imaging/hd/repr.h>
+#include <pxr/imaging/hd/retainedDataSource.h>
+#include <pxr/imaging/hd/retainedSceneIndex.h>
 #include <pxr/imaging/hd/rprimCollection.h>
 #include <pxr/imaging/hd/task.h>
 #include <pxr/imaging/hd/tokens.h>
@@ -370,6 +378,23 @@ class Host {
         globals_->SetCurrentFrame(frame);
     }
 
+    /** The camera the pass looks through, as a host's task gives it, once the stage is synced. **/
+    void look(const std::string & camera) {
+        scene_->ApplyPendingUpdates();
+        const auto * sprim = dynamic_cast<const PXR_NS::HdCamera *>(index_->GetSprim(PXR_NS::HdPrimTypeTokens->camera, PXR_NS::SdfPath(camera)));
+        BOOST_REQUIRE(sprim != nullptr);
+        state_->SetCamera(sprim);
+    }
+
+    /** A scene index of prims given as data sources, beside the stage's, made at its first use. **/
+    PXR_NS::HdRetainedSceneIndex & retained() {
+        if (!retained_) {
+            retained_ = PXR_NS::HdRetainedSceneIndex::New();
+            index_->InsertSceneIndex(retained_, PXR_NS::SdfPath::AbsoluteRootPath());
+        }
+        return *retained_;
+    }
+
     /** The framing the pass gives, and the policy it conforms a camera with. **/
     void frame(const PXR_NS::CameraUtilFraming & framing, const std::optional<PXR_NS::CameraUtilConformWindowPolicy> & policy = std::nullopt) {
         state_->SetFraming(framing);
@@ -446,6 +471,7 @@ class Host {
     std::unique_ptr<PXR_NS::HdRenderIndex> index_;
     PXR_NS::UsdImagingSceneIndexRefPtr scene_;
     PXR_NS::HdsiSceneGlobalsSceneIndexRefPtr globals_;
+    PXR_NS::HdRetainedSceneIndexRefPtr retained_;
     PXR_NS::HdRenderBuffer * buffer_ { nullptr };
     std::vector<PXR_NS::HdRenderBuffer *> added_;
     PXR_NS::HdRenderPassSharedPtr pass_;
@@ -1961,6 +1987,123 @@ BOOST_AUTO_TEST_CASE(hydra_the_denoise_setting_denoises_the_beauty_test) {
     holds(host.describe(), "options \"options\"", "denoise integer = 1");
     host.setting("moya:denoise", PXR_NS::VtValue(false));
     holds(host.describe(), "options \"options\"", "denoise integer = 0");
+}
+
+// moya:samples counts the samples whatever the settings prim says, and 0 leaves the prim's
+BOOST_AUTO_TEST_CASE(hydra_the_samples_setting_counts_the_samples_test) {
+    Host host(stageOf(R"(def RenderSettings "settings" {
+    int moya:samples = 8
+}
+)"),
+        4, 4);
+    host.choose("/settings", "");
+    holds(host.describe(), "options \"options\"", "samples integer = 8");
+    host.setting("moya:samples", PXR_NS::VtValue(32));
+    holds(host.describe(), "options \"options\"", "samples integer = 32");
+    host.setting("moya:samples", PXR_NS::VtValue(0));
+    holds(host.describe(), "options \"options\"", "samples integer = 8");
+}
+
+// the camera a pass looks through is the options' camera, before the primary camera
+BOOST_AUTO_TEST_CASE(hydra_the_pass_camera_is_the_options_camera_test) {
+    Host host(stageOf(R"(def Camera "primary" {
+}
+def Camera "passes" {
+}
+)"),
+        4, 4);
+    host.choose("", "/primary");
+    holds(host.describe(), "options \"options\"", "camera handle = camera \"/primary\"");
+    host.look("/passes");
+    holds(host.describe(), "options \"options\"", "camera handle = camera \"/passes\"");
+}
+
+// moya:bufferSpace writes a float buffer's beauty in the space it names, in place of ACEScg
+BOOST_AUTO_TEST_CASE(hydra_the_buffer_space_setting_converts_the_beauty_test) {
+    Host host(stageOf(R"(def Camera "camera" {
+}
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    rel material:binding = </Glow>
+}
+def Material "Glow" {
+    token outputs:mtlx:surface.connect = </Glow/Surface.outputs:out>
+    def Shader "Surface" {
+        uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+        float inputs:base_weight = 0
+        float inputs:specular_weight = 0
+        float inputs:emission_luminance = 1
+        color3f inputs:emission_color = (1, 0.5, 0.25)
+        token outputs:out
+    }
+}
+)"),
+        4, 3);
+    host.choose("", "/camera");
+    BOOST_REQUIRE(host.converge());
+    const std::vector<float> acescg = host.floats();
+    host.setting("moya:bufferSpace", PXR_NS::VtValue(std::string("lin_rec709_scene")));
+    host.fill(0.5F);
+    BOOST_REQUIRE(host.converge());
+    const std::vector<float> rec709 = host.floats();
+    // ACEScg to linear Rec. 709, through the Bradford adaptation from ACES' white to D65's
+    const float matrix[3][3] = { { 1.70505F, -0.62179F, -0.08326F }, { -0.13026F, 1.14080F, -0.01055F }, { -0.02400F, -0.12897F, 1.15297F } };
+    for (std::size_t pixel = 0; pixel < acescg.size() / 4; pixel++) {
+        const float * from = acescg.data() + (pixel * 4);
+        for (std::size_t row = 0; row < 3; row++) {
+            const float expected = (matrix[row][0] * from[0]) + (matrix[row][1] * from[1]) + (matrix[row][2] * from[2]);
+            BOOST_TEST(rec709[(pixel * 4) + row] == expected, boost::test_tools::tolerance(2e-3F));
+        }
+        BOOST_TEST(rec709[(pixel * 4) + 3] == from[3]);
+    }
+}
+
+// moya:materialSpace names the space of a material's colour that names none, and a legacy
+// network's typeName: parameter gives its parameter's value type
+BOOST_AUTO_TEST_CASE(hydra_the_material_space_setting_names_an_unnamed_colour_test) {
+    Host host(stageOf(R"(def Material "Named" {
+    token outputs:surface.connect = </Named/Surface.outputs:surface>
+    def Shader "Surface" {
+        uniform token info:id = "UsdPreviewSurface"
+        color3f inputs:diffuseColor = (0.5, 0.25, 0.125)
+        token outputs:surface
+    }
+}
+)"),
+        4, 4);
+    const auto token = [](const char * value) { return PXR_NS::HdRetainedTypedSampledDataSource<PXR_NS::TfToken>::New(PXR_NS::TfToken(value)); };
+    const PXR_NS::HdContainerDataSourceHandle colour =
+        PXR_NS::HdMaterialNodeParameterSchema::Builder().SetValue(PXR_NS::HdRetainedTypedSampledDataSource<PXR_NS::GfVec3f>::New(PXR_NS::GfVec3f(0.8F, 0.1F, 0.1F))).Build();
+    const PXR_NS::HdContainerDataSourceHandle type = PXR_NS::HdMaterialNodeParameterSchema::Builder().SetValue(token("color3f")).Build();
+    const PXR_NS::HdContainerDataSourceHandle node =
+        PXR_NS::HdMaterialNodeSchema::Builder()
+            .SetNodeIdentifier(token("UsdPreviewSurface"))
+            .SetParameters(PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::TfToken("diffuseColor"), colour, PXR_NS::TfToken("typeName:diffuseColor"), type))
+            .Build();
+    const PXR_NS::HdContainerDataSourceHandle network =
+        PXR_NS::HdMaterialNetworkSchema::Builder()
+            .SetNodes(PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::TfToken("Surface"), node))
+            .SetTerminals(PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::HdMaterialTerminalTokens->surface,
+                PXR_NS::HdMaterialConnectionSchema::Builder().SetUpstreamNodePath(token("Surface")).SetUpstreamNodeOutputName(token("surface")).Build()))
+            .Build();
+    const PXR_NS::TfToken context = PXR_NS::HdMaterialSchemaTokens->universalRenderContext;
+    const PXR_NS::HdDataSourceBaseHandle contexts = network;
+    host.retained().AddPrims({ { PXR_NS::SdfPath("/Legacy"), PXR_NS::HdPrimTypeTokens->material,
+        PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::HdMaterialSchemaTokens->material, PXR_NS::HdMaterialSchema::BuildRetained(1, &context, &contexts)) } });
+
+    std::string described = host.describe();
+    holds(described, "shader \"/Named/Surface\"", "diffuseColor colour = (0.5, 0.25, 0.125)");
+    holds(described, "shader \"/Legacy/Surface\"", "diffuseColor colour = (0.8, 0.1, 0.1)");
+    BOOST_TEST(described.find("typeName") == std::string::npos, described);
+    host.setting("moya:materialSpace", PXR_NS::VtValue(std::string("lin_rec709_scene")));
+    described = host.describe();
+    holds(described, "shader \"/Named/Surface\"", "diffuseColor colour = (0.5, 0.25, 0.125) in \"lin_rec709_scene\"");
+    holds(described, "shader \"/Legacy/Surface\"", "diffuseColor colour = (0.8, 0.1, 0.1) in \"lin_rec709_scene\"");
 }
 
 // each AOV a pass binds reads its channel: depth in clip space, the IDs as integers, and a var's

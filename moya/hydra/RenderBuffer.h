@@ -96,9 +96,11 @@ class RenderBuffer final : public PXR_NS::HdRenderBuffer {
      * Writes the film's beauty, its top left pixel at the buffer's top left. A float buffer takes
      * its values, and an 8-bit buffer the bytes the display gives.
      *
+     * @param linear the conversion a float buffer's red, green and blue take out of ACEScg, or
+     *        null to keep them in ACEScg
      * @param colour false to leave an 8-bit buffer's colour as it is, as a denoised picture left it
      **/
-    void beauty(const film::Snapshot & snapshot, const colour::Transform & display, bool colour = true);
+    void beauty(const film::Snapshot & snapshot, const colour::Transform & display, const colour::Transform * linear = nullptr, bool colour = true);
 
     /**
      * Writes one of the film's channels, its top left pixel at the buffer's top left, as many of

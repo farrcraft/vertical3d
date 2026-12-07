@@ -45,6 +45,7 @@ Start with the tutorial if you have not used moya before.
 | [Textures.md](Textures.md) | How-to | Put an image on a surface |
 | [Output.md](Output.md) | How-to | Choose the output file, its format and its size, render part of the picture, and add channels |
 | [Quality.md](Quality.md) | How-to | Trade speed for quality: samples, adaptive sampling, filters, bounces and denoising |
+| [Blender.md](Blender.md) | How-to | Render in Blender through moya's add-on |
 | [CommandLine.md](CommandLine.md) | Reference | Every option moya takes, and what it prints and logs |
 | [Rib.md](Rib.md) | Reference | Each RIB request moya reads, and what it does with it |
 | [HowMoyaRenders.md](HowMoyaRenders.md) | Explanation | How a RIB file becomes an image: the scene, the path tracer, the film and the outputs |

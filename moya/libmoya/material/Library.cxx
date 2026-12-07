@@ -94,7 +94,7 @@ std::expected<Library, v3d::type::Failure> Library::read(const boost::filesystem
 }
 
 const std::expected<Library, v3d::type::Failure> & Library::installed() {
-    static const std::expected<Library, v3d::type::Failure> library = read(executableDirectory() / kDirectory);
+    static const std::expected<Library, v3d::type::Failure> library = read(runtimeDirectory() / kDirectory);
     return library;
 }
 

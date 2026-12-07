@@ -1,6 +1,6 @@
 # hdMoya, moya's Hydra render delegate: a module that Plug loads through the plugInfo.json beside
 # it, which names the module and its renderer plugin's type. prim/ reads each prim type the walk
-# takes from the scene index.
+# takes from the scene index. The same sources build the module for Blender, in Blender.cmake.
 add_library(hdMoya MODULE
 	"Materials.h" "Materials.cxx"
 	"Observer.h" "Observer.cxx"
@@ -53,9 +53,10 @@ target_compile_definitions(hdMoya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 # parameter's role, through sdf, and gives a material's file in its generic form through
 # Boost.Filesystem. It reads a mesh's subdivision scheme and tags by pxOsd's tokens. The delegate
 # observes the terminal scene index through hdsi's render settings filtering, light linking,
-# implicit surface and velocity motion scene indices.
+# implicit surface and velocity motion scene indices. The renderer plugin reads its plugInfo.json
+# through plug and js.
 target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_log v3dlib_type hd glm::glm)
-target_link_libraries(hdMoya PRIVATE cameraUtil hdsi pxOsd sdf Boost::filesystem)
+target_link_libraries(hdMoya PRIVATE cameraUtil hdsi js plug pxOsd sdf Boost::filesystem)
 # The module links libmoya and the tree's other static libraries in, which Linux needs compiled
 # position independent.
 if(NOT WIN32)
@@ -101,6 +102,10 @@ function(v3d_moya_hydra_plugin target)
 	add_dependencies(${copier} hdMoya)
 	add_dependencies(${target} ${copier})
 endfunction()
+
+if(V3D_BLENDER_LIBRARIES)
+	include("${CMAKE_CURRENT_SOURCE_DIR}/Blender.cmake")
+endif()
 
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")

@@ -190,7 +190,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--edits-while-rendering-and-the-device) | Edits while rendering, and the device | `moya/hydra` | 0253, 0282 | done |
 | [19](#step-19--usd-against-rib) | USD against RIB | `moya/tests` | 0194 | done |
 | [20](#step-20--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0280 | done |
-| [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | open |
+| [21](#step-21--blender) | Blender | `moya/hydra`, `cmake/` | 0280 | done |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | open |
 | [23](#step-23--the-documents) | The documents | `docs` | — | open |
 
@@ -1409,6 +1409,72 @@ what the session's `lastBuild()` names; the edited stage ends on the bytes of a 
 **Tests:** Blender, run in the background with the add-on, renders a scene through the delegate
 to a file. That picture and moya.exe's render of the same scene exported to USD agree within the
 tolerance of step 19.
+
+**Done, on 2026-12-07**, but for what only a pull request's run shows.
+
+* **The release is Blender 5.3.0**, the one installed here, not 5.2. Its OpenUSD is 26.08 in one
+  library, `usd_ms`, in the namespace `pxrBlender_v26_08__pxrReserved__`, built with Python.
+  Its libraries are `lib-windows_x64` at the tag `v5.3.0`. A blobless sparse clone of `usd/`,
+  `tbb/` and `python/313/`'s `include/` and `libs/` fetched about 614 MB, with no account.
+* **The delegate's sources built against Blender's OpenUSD unchanged**, through
+  `PXR_NS` alone. `Blender.cmake` builds `hdMoya_blender` from `V3D_MOYA_HYDRA_SOURCES`, with
+  Blender's headers before vcpkg's. Two things needed the build's help. Blender's TBB 2022.3
+  includes `windows.h`, whose `near` and `far` broke moya's kernel headers and whose `interface`
+  broke OpenUSD's token lists, so the module force-includes `blender/Windows.h`. OpenUSD's
+  headers name Python's library, which Blender's `python/313/libs` gives. The module is Release
+  only, since Blender's libraries are.
+* **Four of moya's DLLs collide with Blender's**: `tbb12`, `MaterialXCore`, `MaterialXFormat` and
+  `openvdb`, of moya's Release closure of 26. Blender's are TBB 2022.3, MaterialX 1.39.4 and
+  OpenVDB 13.0, and the tree's TBB 2023.2, MaterialX 1.39.5 and OpenVDB 12.0. OpenEXR, Imath,
+  OpenColorIO and the rest share no name. Every TBB function moya.exe, openvdb and the `usd_*`
+  libraries import is exported by Blender's `tbb12`, and every `msvcp140`, `vcruntime` and
+  `python313` import of the module and its libraries by Blender's 14.44 CRT and its Python.
+* **Each loads the library it was built against through a private assembly.** The module's
+  manifest names `hdMoya.shared`, which holds every library it loads but `tbb12`, and each of
+  those libraries is given the same manifest. Before that, Plug's load failed with 126 and then
+  127: the assembly's libraries resolved their own imports by name, and MaterialXFormat bound to
+  Blender's MaterialXCore. `tbb12` is Blender's, since OpenUSD's headers compile TBB into the
+  module, which shares it with `usd_ms`.
+* **moya's run-time files are placeable.** libmoya found its CPU libraries, MaterialX's
+  libraries and the GPU's beside the running executable, which in Blender is Blender's.
+  `placeRuntime()` moves that directory, and the renderer plugin places it where its
+  `plugInfo.json`'s `moya`, `runtime` says. The CUDA and HIP devices read it too, and neither
+  was built here.
+* **Four of the delegate's gaps showed only in Blender.**
+  * Blender's final render looks through `/freeCamera`, a camera Sprim of
+    `HdxFreeCameraSceneDelegate` that the render pass state names. The delegate made no Sprims,
+    so the camera was never made, and it read no pass camera. It now makes `HdCamera` Sprims, and
+    the options look through the pass's camera first.
+  * Every render failed with "bad allocation". Blender's process uses TBB's allocator proxy, which
+    gives no memory for an aligned request of no bytes, and the CPU device asked for one for an
+    empty array. `HostBuffer` now asks for at least one byte.
+  * Blender read the float buffer's ACEScg as its own working space, and its Hydra export gives a
+    material's colours in that space without naming it, as a `typeName:` parameter beside each.
+    `moya:bufferSpace` and `moya:materialSpace` name the space, and the delegate reads a
+    `typeName:` parameter as its parameter's type. The add-on gives Blender's working space as
+    both.
+  * A setting that remade the session left the pass converged until the thread started the next,
+    so a host saw the old picture as done. `Renderer::make()` now unconverges it.
+* **The add-on** is `moya/hydra/blender/__init__.py`. It names the plugin, registers `hdMoya/`
+  with Blender's Plug, gives `moya:device`, `moya:interactive`, `moya:samples`,
+  `moya:denoise`, the two spaces and an `aovToken:` for each pass, and registers Z, Normal,
+  Position, UV and Vector as moya's channels. `moya_blender` makes it and `moya_blender.zip`.
+* **The final render and the viewport render through the delegate.** The case renders the final
+  render. The viewport was rendered here in Blender's window, in Rendered shading through the
+  scene's camera, and showed moya's picture. No case holds the viewport, since Blender draws it
+  only with a window.
+* **Blender's render agrees with moya.exe's.** `make_blender_scene.py` makes
+  `data/blender/scene.blend` and its USD export, which it gives a settings prim of the same
+  resolution and samples. Blender's render, by its Hydra export and by its USD export, differs
+  from moya.exe's by 3e-7 a channel on average, the same samples drawn. The case holds it within
+  `kAllowed` of the errors of moya.exe's checkpoint. With `moya:bufferSpace` left out, it lies 17
+  errors away. The stage is under `data/blender/`, since every stage in `data/` is held to a RIB
+  file.
+* **blender.yml builds the add-on** against `v5.3.0`'s libraries, with Blender 5.3.0 from
+  download.blender.org, through the preset `ci-blender`, and runs the delegate's suite and the
+  Blender case. It restores ctest's packages and caches nothing.
+* **What only a pull request shows**: that the job fetches the libraries and Blender, builds, and
+  passes on a hosted runner with no GPU, and how long it takes.
 
 ### Step 22 — Speed
 

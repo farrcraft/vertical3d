@@ -18,10 +18,16 @@ namespace v3d::moya::hydra {
  * hdMoya's renderer plugin, which Plug finds through the plugInfo.json beside the module. Hosts
  * name it by its type, `v3d::moya::hydra::RendererPlugin`, and show it as `moya`. It makes one
  * RenderDelegate for each render.
+ *
+ * **plugInfo.json may place moya's run-time files.** The `runtime` path under the `moya` key
+ * of the plugin's `Info` is relative to the plugin's directory. moya loads its CPU libraries,
+ * its GPU libraries and MaterialX's standard libraries from there, in place of the executable's
+ * directory. A host that loads the module from a directory of its own, as Blender does, carries
+ * them there.
  **/
 class RendererPlugin final : public PXR_NS::HdRendererPlugin {
  public:
-    RendererPlugin() = default;
+    RendererPlugin();
     ~RendererPlugin() override = default;
 
     RendererPlugin(const RendererPlugin &) = delete;

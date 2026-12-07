@@ -79,8 +79,11 @@ struct Material {
     /** What was noted of the prim, as phrases about it. **/
     std::vector<std::string> notes;
 
-    /** The material a material prim's data source gives, by the prim's path. **/
-    static Material read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerDataSourceHandle & prim);
+    /**
+     * The material a material prim's data source gives, by the prim's path. A colour parameter
+     * that names no colour space takes the space given, unless it is empty.
+     **/
+    static Material read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerDataSourceHandle & prim, const std::string & unnamed = {});
 };
 
 };  // namespace v3d::moya::hydra::prim

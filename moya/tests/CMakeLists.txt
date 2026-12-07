@@ -17,7 +17,7 @@ v3d_test_parts(moya
 	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
 		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_checkpoint_*
 	PART tools RENDERS CASES moya_bench_* moya_command_*
-	PART stages RENDERS CASES moya_stages_*)
+	PART stages RENDERS CASES moya_stages_* moya_blender_*)
 
 # Moya is an offline renderer and links nothing from the realtime stack. Its suite needs
 # neither a window nor a device.
@@ -27,6 +27,7 @@ v3d_add_test(moya
 	"AssemblerTest.cxx"
 	"Benched.h" "Benched.cxx"
 	"BenchTest.cxx"
+	"BlenderTest.cxx"
 	"BsdfTest.cxx"
 	"BuilderTest.cxx"
 	"ColourTest.cxx"
@@ -130,6 +131,13 @@ target_compile_definitions(v3dtest_moya PRIVATE NANOVDB_USE_OPENVDB)
 # moya_bench, each by its path in the build tree, so both are built before the suite.
 add_dependencies(v3dtest_moya moya moya_bench)
 target_compile_definitions(v3dtest_moya PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>" V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
+
+# A build that names Blender and builds moya's add-on for it runs Blender with the add-on, which
+# Blender loads from the build tree through BLENDER_USER_SCRIPTS.
+if(V3D_BLENDER AND TARGET moya_blender)
+	add_dependencies(v3dtest_moya moya_blender)
+	target_compile_definitions(v3dtest_moya PRIVATE V3D_MOYA_BLENDER="${V3D_BLENDER}" V3D_MOYA_BLENDER_SCRIPTS="$<TARGET_PROPERTY:moya_blender,V3D_SCRIPTS>")
+endif()
 
 # The reference image is resolved against the working directory. v3d_add_test sets that to the
 # directory of the executable, so the fixtures are copied beside it.

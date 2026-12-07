@@ -11,6 +11,7 @@
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/imaging/cameraUtil/framing.h>
 #include <pxr/imaging/hd/aov.h>
+#include <pxr/imaging/hd/camera.h>
 #include <pxr/imaging/hd/renderIndex.h>
 #include <pxr/imaging/hd/renderPassState.h>
 #include <pxr/imaging/hd/tokens.h>
@@ -56,6 +57,9 @@ bool RenderPass::IsConverged() const {
 void RenderPass::_Execute(const PXR_NS::HdRenderPassStateSharedPtr & renderPassState, const PXR_NS::TfTokenVector & /*renderTags*/) {
     // the crop window is RI's, the share of the resolution from the left and from the top
     Walk::Framing framed { .policy = renderPassState->GetOverrideWindowPolicy() };
+    if (const PXR_NS::HdCamera * camera = renderPassState->GetCamera()) {
+        framed.camera = camera->GetId();
+    }
     if (const PXR_NS::CameraUtilFraming & framing = renderPassState->GetFraming(); framing.IsValid()) {
         const PXR_NS::GfVec2f min = framing.displayWindow.GetMin();
         const PXR_NS::GfVec2f size = framing.displayWindow.GetSize();

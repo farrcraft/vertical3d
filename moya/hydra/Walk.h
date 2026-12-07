@@ -54,8 +54,9 @@ namespace v3d::moya::hydra {
  * the scene globals.** A `camera` prim is a camera. A geometry prim, as `Shape` reads one, is
  * its geometry with an `instance` that places it. A `material` prim is moya's material and its
  * network, as `Materials` makes them. The root prim's scene globals name the active settings
- * prim, the primary camera and the current frame. The options look through the primary camera,
- * or else the one the active settings prim names. Their frame is the current frame, rounded.
+ * prim, the primary camera and the current frame. The options look through the camera the pass
+ * names, or else the primary camera, or else the one the active settings prim names. Their frame
+ * is the current frame, rounded.
  *
  * **The active settings prim's `moya:` settings are options parameters** of the same name, such
  * as `moya:samples`. A setting the options do not declare, or of a type they do not hold, is
@@ -110,13 +111,15 @@ class Walk final {
  public:
     /**
      * What a render pass frames: the options' resolution, crop window and pixel aspect, and the
-     * policy that makes an aperture the frame's aspect, when the host gives one.
+     * policy that makes an aperture the frame's aspect, when the host gives one. It names the
+     * camera the pass looks through, or the empty path when the pass names none.
      **/
     struct Framing {
         glm::ivec2 resolution { 0 };
         glm::vec4 crop { 0.0F, 1.0F, 0.0F, 1.0F };
         float pixelAspect { 1.0F };
         std::optional<PXR_NS::CameraUtilConformWindowPolicy> policy;
+        PXR_NS::SdfPath camera;
 
         bool operator==(const Framing & other) const = default;
     };
@@ -144,6 +147,12 @@ class Walk final {
      * next take(). Whether they changed.
      **/
     bool override(const std::map<std::string, scene::Value> & options);
+
+    /**
+     * The colour space a material's colour that names none is in, or empty for moya's working
+     * space, from the next take(), which reads every material again when it changed.
+     **/
+    void unnamedSpace(const std::string & space);
 
  private:
     /** A camera prim the walk read, its object, and the parameters it last set there. **/
@@ -302,14 +311,16 @@ class Walk final {
     /** Writes the cameras and the options from what the walk holds. Whether it edited. **/
     bool apply();
     /**
-     * The camera the options look through: the primary camera, or else the one the active
-     * settings prim names, or none.
+     * The camera the options look through: the pass's, or else the primary camera, or else the
+     * one the active settings prim names, or none.
      **/
     const Held * looking() const;
     /** The interval the scene index gives what moves over, as the walk's globals name it. **/
     prim::Interval intervalOf(const PXR_NS::HdSceneIndexBaseRefPtr & index) const;
     /** Reads every camera, geometry prim, light and instancer again, over a new interval. **/
     void sampleAgain(const PXR_NS::HdSceneIndexBaseRefPtr & index);
+    /** Reads every material again, in a new unnamed space. **/
+    void respace(const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** The options' parameters the active settings prim's `moya:` settings give. **/
     std::map<std::string, scene::Value> fromSettings(const prim::Settings * active);
     scene::Scene & scene_;
@@ -335,6 +346,10 @@ class Walk final {
     // what moves is sampled over it
     prim::Interval interval_;
     std::optional<Framing> framing_;
+    // the space a material's colour that names none is in, and whether the materials were read
+    // in it
+    std::string unnamed_;
+    bool respaced_ { true };
     // the options' parameters the active settings prim's moya: settings last set
     std::set<std::string> settingsGave_;
     // the options parameters the host's settings set

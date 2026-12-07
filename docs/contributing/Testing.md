@@ -173,9 +173,11 @@ glTF by hand through `gltf_writer.ts`, and Node runs it from the root of the tre
 `node api/asset/tests/data/make_skin_fixture.ts`. `make_blender_fixture.py` builds a rig in
 Blender and exports it with Blender's own exporter. moya's `make_blender_smoke.py` simulates a
 puff of smoke in Blender and keeps the grid Blender's own OpenVDB cache writes, and
-`make_blender_fire.py` does the same for a small fire, whose flame grid lights it. Blender scripts
-only in Python, so its generators are written in Python. Each one's header gives the command
-line.
+`make_blender_fire.py` does the same for a small fire, whose flame grid lights it.
+`make_blender_scene.py` makes a scene in Blender, saves it as `blender/scene.blend`, and writes it
+with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for Blender is held to.
+Blender scripts only in Python, so its generators are written in Python, as is the add-on itself.
+Each generator's header gives the command line.
 
 ### Patterns the suites use
 

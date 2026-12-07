@@ -43,10 +43,10 @@ Choosing Choosing::machine() {
     Choosing out;
     out.gpu = variable(kGpuVariable);
 #ifdef V3D_MOYA_CUDA
-    out.cuda = gpu::CudaDevice::besideExecutable();
+    out.cuda = gpu::CudaDevice::inRuntimeDirectory();
 #endif
 #ifdef V3D_MOYA_HIP
-    out.hip = gpu::HipDevice::besideExecutable();
+    out.hip = gpu::HipDevice::inRuntimeDirectory();
 #endif
     return out;
 }

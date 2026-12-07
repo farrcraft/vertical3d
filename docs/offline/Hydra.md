@@ -30,6 +30,12 @@ and [Scene.md](Scene.md) the scene it fills.
   that directory with Plug, or by naming it in `PXR_PLUGINPATH_NAME`.
 - **On Linux the module links the tree's static libraries in**, so
   `v3d_position_independent(hdMoya)` compiles each of them position independent.
+- **moya's run-time files are found in its run-time directory**: the CPU's instruction set
+  libraries, MaterialX's libraries and the GPU's libraries. It is the running executable's
+  directory unless `plugInfo.json` says otherwise. The key `moya`, `runtime` in the plugin's
+  `Info` names a directory relative to the module's, and the renderer plugin places the run-time
+  directory there when it is made. The module built for Blender names `.`, its own directory,
+  since Blender's executable is not moya's. The tree's `plugInfo.json` names none.
 - **OpenUSD's Hydra headers need `V3D_MOYA_HYDRA_DEFINITIONS`.** Hydra's data sources hold a
   `std::shared_ptr` through the atomic overloads C++20 deprecates, which MSVC reports in its own
   `<memory>`. Every target that includes Hydra's headers compiles with the definition that
@@ -57,8 +63,10 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   lie along z. It leaves spheres, cones and cylinders prims of their own, which become moya's
   quadrics. The velocity motion scene index comes last, and moves points and instances by their
   velocities.
-- **It makes no Rprims and no Sprims.** It names no Rprim or Sprim type as supported, so the
-  render index makes none of either. Its one Bprim is the render buffer.
+- **It makes no Rprims, and its one Sprim is Hydra's own camera.** A host's task finds the
+  camera a pass looks through as a camera Sprim, so the render index makes an `HdCamera` for each
+  camera prim. The delegate reads every camera from the scene index, as it reads every other prim,
+  and takes only the Sprim's path from the pass. Its one Bprim is the render buffer.
 - **`Update()` takes the notices gathered since the last.** The render index calls it at the start
   of each `SyncAll()`. It reads each prim a notice names from the scene index, edits the scene,
   and commits the edits as one batch. A notice that edits nothing commits nothing. Each notice is
@@ -96,8 +104,10 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
   settings prim that disables motion blur closes it when it opens.
 - **The root prim's scene globals** name the active settings prim, the primary camera and the
   current frame. A host sets them, as moya.exe does through an `HdsiSceneGlobalsSceneIndex`.
-- **The options look through the primary camera**, or else the camera the active settings prim
-  names, or else none. Their `frame` is the current frame, rounded.
+- **The options look through the pass's camera**, the camera the render pass state names, or
+  else the primary camera, or else the camera the active settings prim names, or else none. A
+  host such as Blender names the camera of its view in the pass state, and moya.exe names none.
+  The options' `frame` is the current frame, rounded.
 - **The active settings prim's `moya:` settings are options parameters** of the same name:
   `int moya:samples = 64` sets `samples`. A setting takes the parameter's type. An integer takes a
   bool or an integer, and a float a number. A string takes a string, a token or an asset's path.
@@ -363,8 +373,13 @@ neither is logged, and has no terminal.
   and logged. An input fed by a node outside the network is logged and left out.
 - **Each parameter of a node is an input**, a constant primvar of the shader, as RIB's are. A
   parameter takes the types a geometry's primvar takes. A vector of three takes its type from the
-  parameter's role, so a `color3f` is a colour and keeps the colour space it names. A parameter of
-  another type is logged and left out.
+  parameter's role, so a `color3f` is a colour and keeps the colour space it names. A colour that
+  names none is in the space `moya:materialSpace` names, or else in moya's working space. A
+  parameter of another type is logged and left out.
+- **A legacy network's `typeName:` parameters give their parameters' types.** A host that gives
+  its materials through Hydra's legacy scene delegate, as Blender's Hydra export does, holds each
+  parameter's value type as a parameter of its own, `typeName:` and the parameter's name. The
+  delegate reads it as the parameter's type when the schema gives none, and reads it as no input.
 - **An asset is the file USD resolves it to**, with its directories separated by slashes, or the
   path as written when it resolves to none. A relative path is resolved beside the layer that
   names it.
@@ -511,9 +526,10 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   `depth` cleared to 1, and a 32-bit integer for `primId` and `elementId`, cleared to -1. A raw
   value's are its own floats, and an expression's or a primvar's three floats, each cleared to
   zero. It gives none for any other AOV.
-- **A float buffer holds the film's values with no view applied**: the beauty's red, green and
-  blue in ACEScg and its alpha, or a channel's values, as many of them as the format has
-  components. A component the channel does not hold is zero. Float16 and Float32 are written.
+- **A float buffer holds the film's values with no view applied.** It holds the beauty's red,
+  green and blue and its alpha, or a channel's values, as many of them as the format has
+  components. The beauty is in ACEScg, or in the space `moya:bufferSpace` names. A component the
+  channel does not hold is zero. Float16 and Float32 are written.
 - **A 32-bit integer buffer holds a channel's values rounded**, as an ID is, and -1 where a value
   is no integer.
 - **An 8-bit buffer holds the beauty through the colour configuration's default display and
@@ -563,6 +579,16 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   one sees the first pictures, turns it off. The film's bytes are the same either way.
 - **`moya:denoise`**, false unless a host turns it on, writes the beauty denoised beside it
   whatever the settings prim says, as the options' `denoise` does.
+- **`moya:samples`**, 0 unless a host names a count, is the options' `samples` whatever the
+  settings prim says. 0 leaves the options' samples.
+- **`moya:bufferSpace`**, empty unless a host names one, is the linear colour space a float
+  buffer's beauty is written in, by its Color Interop Forum ID, such as `lin_rec709_scene`, or
+  its name in the colour configuration. Empty leaves the beauty in ACEScg. A space the
+  configuration cannot reach from ACEScg is logged, and leaves it in ACEScg. A change ends the
+  session, and the next renders from nothing.
+- **`moya:materialSpace`**, empty unless a host names one, is the colour space of a material's
+  colour that names none, as `moya:bufferSpace` names a space. A change reads every material
+  again.
 - **`moya:device`**, empty unless a host names `cpu` or `gpu`, is the options' `device`
   whatever the settings prim says. Any other name is logged once and leaves the options' device.
 - **`moya:gpu`**, empty unless a host names one, is the GPU that renders what asks for the GPU,
@@ -602,6 +628,57 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   `moya:hits` and executes the pass once, in place of rendering.
 
 Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md)
+
+## Blender
+
+- **The add-on is a Python package, `moya`**, in `moya/hydra/blender/`, that subclasses
+  Blender's `HydraRenderEngine`. Blender exports its scene to Hydra and renders it through the
+  delegate, for the final render and for the viewport. It names the plugin by its type,
+  `v3d::moya::hydra::RendererPlugin`, and registers the directory `hdMoya/` beside it with
+  Blender's Plug when Blender registers the add-on.
+- **It gives moya's settings through `get_render_settings`.** The scene's `moya` settings are
+  the device, the samples and the denoise, which the add-on's panel shows. It gives `moya:device`
+  and `moya:interactive`, on in the viewport. The final render adds `moya:samples` and
+  `moya:denoise`. Both name Blender's working space, which Blender reads its pictures in, as
+  `moya:bufferSpace` and `moya:materialSpace`.
+- **It registers moya's channels as Blender's passes.** Combined reads `color`, Depth
+  `cameraDepth`, Normal `normal`, Position `position`, UV `st` and Vector `motion`, each the
+  setting `aovToken:` and the pass's name. Hydra's `depth` is clip-space depth, where Blender's
+  Depth pass is the distance along the view.
+- **Either export method renders the same picture.** Blender's Hydra export gives materials
+  through Hydra's legacy scene delegate, with each colour in Blender's working space and naming
+  none. Its USD export writes a stage whose root names the space. MaterialX's export is off,
+  since its networks render other than the stage Blender's USD export writes.
+- **The add-on's module is hdMoya built a second time**, `hdMoya_blender`, from the delegate's
+  own sources. `moya/hydra/Blender.cmake` builds it when `V3D_BLENDER_LIBRARIES` names a checkout
+  of Blender's prebuilt libraries for Windows, at the tag of the release the add-on is for. It
+  compiles against Blender's OpenUSD, which is one library, `usd_ms`, in a namespace of Blender's
+  own, and against Blender's TBB and Python, which OpenUSD's headers include. The sources name
+  OpenUSD's namespace through its macros alone, so they build against either OpenUSD. It is built
+  only in Release, since Blender's libraries are.
+- **The module force-includes `blender/Windows.h`.** Blender's TBB includes `windows.h`, whose
+  `near` and `far` macros break moya's headers, and whose `interface` breaks OpenUSD's token
+  lists. The header includes it lean and takes `near` and `far` away.
+- **Each library the module loads is the one it was built against.** Blender's process has
+  already loaded a library of the same name as four of those moya loads: `tbb12`,
+  `MaterialXCore`, `MaterialXFormat` and `openvdb`. Windows gives a library that asks for a name
+  already loaded the library loaded, wherever it lies, unless a manifest redirects the name. The
+  module's manifest names a private assembly, `hdMoya.shared`, a directory beside the module that
+  holds every library the module loads but `tbb12` and Blender's own. A manifest redirects only
+  the libraries its own module loads, so each library of the assembly is given the module's
+  manifest too, and the libraries it loads come from the assembly as well. `tbb12` is Blender's:
+  OpenUSD's headers compile TBB's code into the module, which shares it with `usd_ms`, and
+  Blender's `tbb12` exports every function the tree's libraries import from theirs.
+- **A buffer of no bytes still takes one.** Blender's process replaces the C runtime's allocator
+  with TBB's, which gives no memory for an aligned request of none, so the CPU device's buffer
+  asks for at least one byte.
+- **`moya_blender` makes the add-on** in `blender/addons/moya/` under the build's `moya/hydra/`:
+  `__init__.py`, and `hdMoya/` with the module, its `plugInfo.json`, the CPU's libraries,
+  MaterialX's libraries and `hdMoya.shared`. `moya_blender.zip` is the same package, which
+  Blender's add-on preferences install. Blender loads the add-on in place when
+  `BLENDER_USER_SCRIPTS` names `blender/`.
+
+Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md)
 
 ## Testing
 
@@ -649,8 +726,20 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   says was rebuilt. It ends on the floats of a fresh delegate's render of the edited stage. An
   eighth moves the render to the GPU through `moya:device`, which ends where a fresh render on that
   device does, and names a device moya has no name for. A ninth makes an edit that moves nothing,
-  which leaves the pass converged. A described case removes a mesh and a light, and makes a sphere
-  and a light again under their paths.
+  which leaves the pass converged. A tenth renders an emitting wall, then writes its beauty in the
+  space `moya:bufferSpace` names. Described cases count the samples through `moya:samples`, and
+  look through the camera the pass names. Another names the space of a material's colour that
+  names none through `moya:materialSpace`. It does so in a stage's network, and in a legacy
+  network that gives its parameter's type as a `typeName:` parameter. A described case removes a
+  mesh and a light, and makes a sphere and a light again under their paths.
+- **Blender renders a scene through the add-on**, in `v3dtest_moya`'s case
+  `moya_blender_renders_a_scene_as_moya_renders_its_export_test`, which a build that names
+  Blender's executable in `V3D_BLENDER` and builds the add-on compiles. Blender renders
+  `data/blender/scene.blend` in the background with the add-on, by its Hydra export. moya.exe
+  renders `data/blender/scene.usda`, the same scene as Blender's USD exporter writes it, with a
+  checkpoint, which holds each pixel's error. Blender's picture, in its working space, is taken
+  into ACEScg, and lies within the bounds `References.h` holds a stage's render to. The two draw
+  the same samples. `make_blender_scene.py` makes both files in Blender.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
   They render a range of frames, and the settings prim's framing. One case describes a USD camera

@@ -28,6 +28,8 @@
 #include <vector>
 
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace v3d::moya::hydra {
 
@@ -63,6 +65,18 @@ void store(std::uint8_t * to, PXR_NS::HdFormat component, float value) {
         }
         default:
             return;
+    }
+}
+
+/**
+ * A component of a beauty pixel. An 8-bit buffer takes its colour from the display's bytes
+ * in shown, and keeps what it holds when shown is null; any other component is the pixel's.
+ **/
+void place(std::uint8_t * to, PXR_NS::HdFormat component, std::size_t channel, const glm::vec4 & pixel, const std::uint8_t * shown) {
+    if (component != PXR_NS::HdFormatUNorm8 || channel >= 3U) {
+        store(to, component, pixel[static_cast<glm::length_t>(channel)]);
+    } else if (shown != nullptr) {
+        *to = shown[channel];
     }
 }
 
@@ -179,7 +193,7 @@ std::size_t RenderBuffer::at(const glm::uvec2 & pixel) const {
     return ((row * width_) + pixel.x) * PXR_NS::HdDataSizeOfFormat(format_);
 }
 
-void RenderBuffer::beauty(const film::Snapshot & snapshot, const colour::Transform & display, bool colour) {
+void RenderBuffer::beauty(const film::Snapshot & snapshot, const colour::Transform & display, const colour::Transform * linear, bool colour) {
     const std::scoped_lock lock(mutex_);
     const std::size_t size = componentSize();
     if (size == 0 || data_.empty()) {
@@ -198,14 +212,15 @@ void RenderBuffer::beauty(const film::Snapshot & snapshot, const colour::Transfo
         for (std::uint32_t x = 0; x < width; x++) {
             std::uint8_t * pixel = data_.data() + at(glm::uvec2 { x, y });
             const std::size_t source = (static_cast<std::size_t>(y) * snapshot.resolution.x) + x;
+            const float * values = snapshot.values.data() + (source * snapshot.stride);
+            glm::vec3 rgb { values[0], values[1], values[2] };
+            if (linear != nullptr) {
+                rgb = linear->apply(rgb);
+            }
+            const glm::vec4 converted { rgb, components > 3U ? values[3] : 0.0F };
+            const std::uint8_t * display8 = shown.empty() ? nullptr : shown.data() + (source * 3U);
             for (std::size_t channel = 0; channel < components; channel++) {
-                if (component == PXR_NS::HdFormatUNorm8 && channel < 3U) {
-                    if (colour) {
-                        pixel[channel] = shown[(source * 3U) + channel];
-                    }
-                } else {
-                    store(pixel + (channel * size), component, snapshot.values[(source * snapshot.stride) + channel]);
-                }
+                place(pixel + (channel * size), component, channel, converted, display8);
             }
         }
     }

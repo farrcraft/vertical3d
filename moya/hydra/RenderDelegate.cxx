@@ -25,6 +25,7 @@
 #include <pxr/imaging/hd/aov.h>
 #include <pxr/imaging/hd/command.h>
 #include <pxr/imaging/hd/bprim.h>
+#include <pxr/imaging/hd/camera.h>
 #include <pxr/imaging/hd/renderDelegate.h>
 #include <pxr/imaging/hd/resourceRegistry.h>
 #include <pxr/imaging/hd/retainedDataSource.h>
@@ -95,6 +96,21 @@ const PXR_NS::TfToken & RenderDelegate::denoise() {
     return token;
 }
 
+const PXR_NS::TfToken & RenderDelegate::samples() {
+    static const PXR_NS::TfToken token("moya:samples");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::bufferSpace() {
+    static const PXR_NS::TfToken token("moya:bufferSpace");
+    return token;
+}
+
+const PXR_NS::TfToken & RenderDelegate::materialSpace() {
+    static const PXR_NS::TfToken token("moya:materialSpace");
+    return token;
+}
+
 const PXR_NS::TfToken & RenderDelegate::device() {
     static const PXR_NS::TfToken token("moya:device");
     return token;
@@ -158,8 +174,8 @@ const PXR_NS::TfTokenVector & RenderDelegate::GetSupportedRprimTypes() const {
 }
 
 const PXR_NS::TfTokenVector & RenderDelegate::GetSupportedSprimTypes() const {
-    static const PXR_NS::TfTokenVector none;
-    return none;
+    static const PXR_NS::TfTokenVector types { PXR_NS::HdPrimTypeTokens->camera };
+    return types;
 }
 
 const PXR_NS::TfTokenVector & RenderDelegate::GetSupportedBprimTypes() const {
@@ -174,6 +190,9 @@ PXR_NS::HdResourceRegistrySharedPtr RenderDelegate::GetResourceRegistry() const 
 PXR_NS::HdRenderSettingDescriptorList RenderDelegate::GetRenderSettingDescriptors() const {
     return { PXR_NS::HdRenderSettingDescriptor { .name = "Interactive", .key = interactive(), .defaultValue = PXR_NS::VtValue(true) },
         PXR_NS::HdRenderSettingDescriptor { .name = "Denoise", .key = denoise(), .defaultValue = PXR_NS::VtValue(false) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "Samples", .key = samples(), .defaultValue = PXR_NS::VtValue(0) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "Buffer colour space", .key = bufferSpace(), .defaultValue = PXR_NS::VtValue(std::string()) },
+        PXR_NS::HdRenderSettingDescriptor { .name = "Material colour space", .key = materialSpace(), .defaultValue = PXR_NS::VtValue(std::string()) },
         PXR_NS::HdRenderSettingDescriptor { .name = "Device", .key = device(), .defaultValue = PXR_NS::VtValue(std::string()) },
         PXR_NS::HdRenderSettingDescriptor { .name = "GPU", .key = gpu(), .defaultValue = PXR_NS::VtValue(std::string()) },
         PXR_NS::HdRenderSettingDescriptor { .name = "Checkpoint", .key = checkpoint(), .defaultValue = PXR_NS::VtValue(std::string()) },
@@ -346,15 +365,21 @@ PXR_NS::HdRprim * RenderDelegate::CreateRprim(const PXR_NS::TfToken & /*typeId*/
 void RenderDelegate::DestroyRprim(PXR_NS::HdRprim * /*rPrim*/) {
 }
 
-PXR_NS::HdSprim * RenderDelegate::CreateSprim(const PXR_NS::TfToken & /*typeId*/, const PXR_NS::SdfPath & /*sprimId*/) {
+PXR_NS::HdSprim * RenderDelegate::CreateSprim(const PXR_NS::TfToken & typeId, const PXR_NS::SdfPath & sprimId) {
+    // a host's task finds the camera a pass looks through as a Sprim, and the walk reads the
+    // camera's prim from the scene index
+    if (typeId == PXR_NS::HdPrimTypeTokens->camera) {
+        return new PXR_NS::HdCamera(sprimId);
+    }
     return nullptr;
 }
 
-PXR_NS::HdSprim * RenderDelegate::CreateFallbackSprim(const PXR_NS::TfToken & /*typeId*/) {
-    return nullptr;
+PXR_NS::HdSprim * RenderDelegate::CreateFallbackSprim(const PXR_NS::TfToken & typeId) {
+    return CreateSprim(typeId, PXR_NS::SdfPath::EmptyPath());
 }
 
-void RenderDelegate::DestroySprim(PXR_NS::HdSprim * /*sprim*/) {
+void RenderDelegate::DestroySprim(PXR_NS::HdSprim * sprim) {
+    delete sprim;
 }
 
 PXR_NS::HdBprim * RenderDelegate::CreateBprim(const PXR_NS::TfToken & typeId, const PXR_NS::SdfPath & bprimId) {
@@ -409,12 +434,15 @@ bool RenderDelegate::settled() {
     if (GetRenderSetting<bool>(denoise(), false)) {
         options.emplace("denoise", scene::Value::integer(1));
     }
+    if (const int count = GetRenderSetting<int>(samples(), 0); count > 0) {
+        options.emplace("samples", scene::Value::integer(count));
+    }
     const std::string named = stringOf(device());
     if (device::kindNamed(named)) {
         options.emplace("device", scene::Value::string(named));
     }
     Renderer::Making making { .gpu = stringOf(gpu()), .checkpoint = stringOf(checkpoint()),
-        .interval = GetRenderSetting<double>(checkpointInterval(), 0.0), .resume = GetRenderSetting<bool>(resume(), false) };
+        .interval = GetRenderSetting<double>(checkpointInterval(), 0.0), .resume = GetRenderSetting<bool>(resume(), false), .space = stringOf(bufferSpace()) };
     // a setting that names nothing moya has is left out, and logged once
     std::string unnamed;
     if (!named.empty() && !device::kindNamed(named)) {
@@ -430,6 +458,7 @@ bool RenderDelegate::settled() {
     unnamed_ = unnamed;
     making.interval = std::max(making.interval, 0.0);
     renderer_.make(making);
+    walk_.unnamedSpace(stringOf(materialSpace()));
     return walk_.override(options);
 }
 

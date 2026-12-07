@@ -105,6 +105,16 @@ Transform Config::output() const {
     return transformOf(ocio::Config::GetProcessorFromBuiltinColorSpace(kAcescg, config_->get(), workingSpace().c_str()));
 }
 
+std::expected<Transform, v3d::type::Failure> Config::outputIn(const std::string & space) const {
+    const std::string identified = spaceOf(space);
+    const std::string named = identified.empty() ? space : identified;
+    try {
+        return transformOf(ocio::Config::GetProcessorFromBuiltinColorSpace(kAcescg, config_->get(), named.c_str()));
+    } catch (const ocio::Exception & error) {
+        return v3d::type::fail("the colour space " + space + " cannot be converted: " + error.what());
+    }
+}
+
 std::string Config::defaultDisplay() const {
     return config_->get()->getDefaultDisplay();
 }

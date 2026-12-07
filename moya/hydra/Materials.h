@@ -15,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "prim/Material.h"
 #include "Setter.h"
@@ -45,6 +46,9 @@ class Materials final {
 
     /** The `material` object of a material prim, or nothing when it holds none of that path. **/
     std::optional<scene::Handle> find(const PXR_NS::SdfPath & path) const;
+
+    /** The path of every material prim it holds a material of. **/
+    std::vector<PXR_NS::SdfPath> paths() const;
 
  private:
     /** A node of a material's network: its object, its definition, what was set and declared. **/

@@ -35,7 +35,7 @@ namespace v3d::moya::device::gpu {
 class CudaDevice final : public GpuDevice {
  public:
     /**
-     * The device on the first GPU, through the CUDA library beside the running executable.
+     * The device on the first GPU, through the CUDA library in moya's run-time directory.
      *
      * @param host the CPU that runs host work, which outlives the device
      * @return the device, or why there is none, as internal::GpuLibrary::open() says
@@ -49,8 +49,8 @@ class CudaDevice final : public GpuDevice {
     [[nodiscard]] static std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> open(CpuDevice & host, const boost::filesystem::path & library,
         std::uint32_t index = 0);
 
-    /** The CUDA library beside the running executable, which open() loads. **/
-    static boost::filesystem::path besideExecutable();
+    /** The CUDA library in moya's run-time directory, which open() loads. **/
+    static boost::filesystem::path inRuntimeDirectory();
 
     std::string name() const override;
 

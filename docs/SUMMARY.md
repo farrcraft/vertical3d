@@ -29,6 +29,7 @@
     - [Put an image on a surface](manual/moya/Textures.md)
     - [Choose the output file, its format and its size](manual/moya/Output.md)
     - [Control quality and speed](manual/moya/Quality.md)
+    - [Render in Blender](manual/moya/Blender.md)
     - [The command line](manual/moya/CommandLine.md)
     - [RIB requests](manual/moya/Rib.md)
 

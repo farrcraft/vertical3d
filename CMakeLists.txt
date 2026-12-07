@@ -55,6 +55,11 @@ option(V3D_MOYA_HIP "Build moya's HIP back end, which renders on AMD GPUs" OFF)
 # CUDA toolkit, whose nvcc compiles the GPU's programs, at V3D_CUDA_PATH, which is CUDA_PATH unless
 # it is set.
 option(V3D_MOYA_CUDA "Build moya's CUDA back end, which renders on NVIDIA GPUs" OFF)
+# moya's Hydra render delegate is built for Blender too, as the add-on moya_blender, when this
+# names a checkout of Blender's prebuilt libraries for Windows at the tag of a release. The case
+# that renders through it runs Blender from V3D_BLENDER, and is left out when that is empty.
+set(V3D_BLENDER_LIBRARIES "" CACHE PATH "Blender's prebuilt libraries for Windows, which moya's add-on for Blender is built against, or empty")
+set(V3D_BLENDER "" CACHE FILEPATH "Blender's executable, which the add-on's case renders through, or empty")
 
 # A release build shows the bare version. Any other build adds the commit it was built from, so
 # a bug report names it.

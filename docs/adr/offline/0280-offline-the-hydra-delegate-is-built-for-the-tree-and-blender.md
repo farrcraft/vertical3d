@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-12-05
 **Tags**: offline, build, interchange
-**Documented in**: [contributing/Dependencies.md](../../contributing/Dependencies.md#the-openusd-overlay-port)
+**Documented in**: [contributing/Dependencies.md](../../contributing/Dependencies.md#the-openusd-overlay-port), [offline/Hydra.md](../../offline/Hydra.md#blender)
 
 ## Context
 

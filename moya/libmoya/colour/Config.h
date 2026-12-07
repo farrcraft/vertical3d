@@ -84,6 +84,17 @@ class Config final {
     /** Converts the film's ACEScg into the working space, which outputs are written in. **/
     Transform output() const;
 
+    /**
+     * Converts the film's ACEScg into another linear space, such as the one a host's own
+     * pictures are in.
+     *
+     * @param space a colour space's Color Interop Forum ID, such as lin_rec709_scene, or its
+     *        name or role
+     * @return the conversion, or OpenColorIO's reason the configuration has no such space or
+     *         cannot reach it from ACEScg
+     **/
+    [[nodiscard]] std::expected<Transform, v3d::type::Failure> outputIn(const std::string & space) const;
+
     /** The display a picture is shown on when none is named. **/
     std::string defaultDisplay() const;
 

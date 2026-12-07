@@ -23,6 +23,7 @@ moved off pull requests, so a pull request that passes has passed everything CI 
 | [portable.yml](../../.github/workflows/portable.yml) | yes | yes | | | |
 | [hip.yml](../../.github/workflows/hip.yml) | yes | yes | | | |
 | [cuda.yml](../../.github/workflows/cuda.yml) | yes | yes | | | |
+| [blender.yml](../../.github/workflows/blender.yml) | yes | yes | | | |
 | [flatpak.yml](../../.github/workflows/flatpak.yml) | yes | yes | through release.yml | through scheduled.yml | |
 | [cpplint.yml](../../.github/workflows/cpplint.yml) | yes | yes | | | |
 | [codeql.yml](../../.github/workflows/codeql.yml) | yes | yes | | Monday | |
@@ -37,10 +38,10 @@ moved off pull requests, so a pull request that passes has passed everything CI 
 - **A push to a branch with no pull request runs nothing.** A branch in this repository fires
   both a push and a pull request, so each workflow filters pushes to `main`. Open a pull request
   to run CI on a branch.
-- **A push that supersedes an earlier one cancels its run** in the long workflows: ctest, portable,
-  hip, cuda, flatpak and codeql. A run called by another workflow is grouped under its caller's
-  name, so a push to `main` never cancels the scheduled run. A release and a scheduled run are never
-  cancelled.
+- **A push that supersedes an earlier one cancels its run** in the long workflows: ctest,
+  portable, hip, cuda, blender, flatpak and codeql. A run called by another workflow is grouped
+  under its caller's name, so a push to `main` never cancels the scheduled run. A release and a
+  scheduled run are never cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
   describes. release.yml calls ctest.yml and flatpak.yml, and publishes once both pass.
 
@@ -68,6 +69,7 @@ wait in the same way for a `linux-packages` job of their own.
 | hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
 | hip `linux-packages` | Ubuntu | ROCm, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
 | hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
+| blender `windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | � | 90 |
 | cuda `windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
 | cuda `linux-packages` | Ubuntu | The CUDA toolkit, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
 | cuda `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
@@ -132,6 +134,10 @@ read only by runs on its own branch and on `main`.
   prefix, `vcpkg-hip-` or `vcpkg-cuda-`, which no other workflow prunes.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
+- **Blender and its libraries are not cached.** The blender job fetches the libraries the build
+  reads, about 614 MB through Git LFS, and Blender's archive on every run, at the release
+  blender.yml names. An entry would hold over 1 GB of the cache's 10 GB. The job restores
+  ctest's packages and saves nothing, since it adds none.
 - **The CUDA toolkit is not cached.** The five archives the build needs download in seconds from
   NVIDIA, so an entry would save no time and take room from the packages. Each cuda job installs
   them on every run, at the release cuda.yml names, and checks each against its sha256.

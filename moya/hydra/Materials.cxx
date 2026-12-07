@@ -19,6 +19,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "prim/Material.h"
 #include "Setter.h"
@@ -77,6 +78,15 @@ bool Materials::removeUnder(const PXR_NS::SdfPath & path) {
 std::optional<scene::Handle> Materials::find(const PXR_NS::SdfPath & path) const {
     const auto held = materials_.find(path);
     return held == materials_.end() ? std::nullopt : std::optional<scene::Handle>(held->second.material);
+}
+
+std::vector<PXR_NS::SdfPath> Materials::paths() const {
+    std::vector<PXR_NS::SdfPath> held;
+    held.reserve(materials_.size());
+    for (const auto & [path, shading] : materials_) {
+        held.push_back(path);
+    }
+    return held;
 }
 
 bool Materials::unshade(Shading & shading, const prim::Material & material) {

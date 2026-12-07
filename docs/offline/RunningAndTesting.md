@@ -8,12 +8,13 @@ moya is five CMake targets, and it is built on one api library:
 
 | Directory | Target | Contents |
 |---|---|---|
-| `moya/libmoya` | `v3dlib_moya` | The renderer. At its root, the directory of the running executable, beside which the CPU device and the material library find their files. Namespace `v3d::moya` |
+| `moya/libmoya` | `v3dlib_moya` | The renderer. At its root, moya's run-time directory, where the CPU device, the GPU devices and the material library find their files: the running executable's directory, unless a host such as hdMoya places it elsewhere. Namespace `v3d::moya` |
 | `moya/libmoya/ri` | `v3dlib_moya` | The RenderMan Interface: the scene client that RIB requests reach. Namespace `v3d::moya::ri` |
 | `moya` | `moya` | The command-line driver, `moya.cxx`, and its demo scenes in `moya/data/` |
 | `moya/tests` | `v3dtest_moya` | The test suite, run by ctest as the parts named `moya_<part>`, labelled `moya` |
 | `moya/hydra` | `hdMoya` | The Hydra render delegate, a module Plug loads, as [Hydra.md](Hydra.md) says. Namespace `v3d::moya::hydra` |
 | `moya/hydra/tests` | `v3dtest_moya_hydra` | The delegate's suite, run by ctest as `moya_hydra`, which loads the delegate through Plug |
+| `moya/hydra/blender` | `hdMoya_blender`, `moya_blender` | moya's add-on for Blender and the files its module is built with, built against Blender's libraries, as [Hydra.md](Hydra.md#blender) says |
 | `api/rib` | `v3dlib_rib` | RIB: the lexer, reader, writer and recorder, the handler they call, and the names and limits of the sampling requests. Namespace `v3d::rib` |
 | `api/rib/source` | `v3dlib_rib` | What the RIB lexer reads through: the character stream, a token's kind and text, and its position. Namespace `v3d::rib::source` |
 

@@ -109,6 +109,13 @@ void Renderer::make(const Making & making) {
     }
     making_ = making;
     remake_ = true;
+    // the next session renders from nothing, so the render has not converged, unless it failed and
+    // has no thread to make one
+    if (failure_.empty()) {
+        converged_ = false;
+        done_ = 0.0;
+        converge(false);
+    }
     // a pass in progress is dropped, as an edit drops it
     if (session_ != nullptr) {
         session_->edited();
@@ -276,6 +283,15 @@ std::expected<bool, v3d::type::Failure> Renderer::session(bool first, const colo
     // the render's thread owns the scene, so it applies what was committed before it reads the
     // device the options name
     scene_.apply();
+    linear_.reset();
+    if (!making.space.empty()) {
+        std::expected<colour::Transform, v3d::type::Failure> converted = colours_.outputIn(making.space);
+        if (converted) {
+            linear_ = std::move(*converted);
+        } else {
+            logger_->get()->warn("the buffers' beauty is left in ACEScg - {}", converted.error().describe());
+        }
+    }
     const device::Kind kind = kindOf();
     device::Device & device = chosen(making, kind);
     const integrate::Checkpoints checkpoints { .path = making.checkpoint, .interval = making.interval, .resume = making.resume && first,
@@ -429,7 +445,7 @@ void Renderer::write(const integrate::Session & session, const colour::Transform
     for (const Binding & binding : bound()) {
         switch (binding.holds) {
             case Binding::Holds::Beauty:
-                binding.buffer->beauty(snapshot, display, colour);
+                binding.buffer->beauty(snapshot, display, linear_ ? &*linear_ : nullptr, colour);
                 break;
             case Binding::Holds::Channel:
                 binding.buffer->channel(snapshot, binding.channel, std::nullopt);

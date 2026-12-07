@@ -36,11 +36,11 @@
 
 namespace v3d::moya::device::gpu {
 
-boost::filesystem::path CudaDevice::besideExecutable() {
+boost::filesystem::path CudaDevice::inRuntimeDirectory() {
 #ifdef _WIN32
-    return executableDirectory() / "moya_cuda.dll";
+    return runtimeDirectory() / "moya_cuda.dll";
 #else
-    return executableDirectory() / "moya_cuda.so";
+    return runtimeDirectory() / "moya_cuda.so";
 #endif
 }
 
@@ -49,7 +49,7 @@ CudaDevice::CudaDevice(CpuDevice & host, const boost::shared_ptr<internal::GpuLi
 }
 
 std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> CudaDevice::open(CpuDevice & host) {
-    return open(host, besideExecutable());
+    return open(host, inRuntimeDirectory());
 }
 
 std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> CudaDevice::open(CpuDevice & host, const boost::filesystem::path & library, std::uint32_t index) {

@@ -38,9 +38,11 @@ namespace v3d::moya::hydra {
  * moya as a Hydra render delegate: one retained scene, and one session that renders it.
  *
  * **It reads the scene index, not Hydra 1.0's prims.** It observes the terminal scene index, and
- * makes no Rprims or Sprims. Update() takes the notices gathered since the last, turns them into
- * edits of the scene, and commits them as one batch. Its only Bprim is the render buffer, and
- * Hydra 1.0 is kept for the render pass, its buffers and the renderer's settings.
+ * makes no Rprims. Update() takes the notices gathered since the last, turns them into edits of
+ * the scene, and commits them as one batch. Its only Bprim is the render buffer, and Hydra 1.0 is
+ * kept for the render pass, its buffers and the renderer's settings. Its only Sprim is Hydra's own
+ * camera, which reads nothing for the scene, so that a host's task can name the camera a pass
+ * looks through.
  *
  * **Its session renders on a thread of its own**, which a render pass starts and the delegate's
  * destruction ends, before the scene it reads is released.
@@ -76,6 +78,28 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
      * settings prim says, as moya.exe's `--denoise` asks. False unless a host turns it on.
      **/
     static const PXR_NS::TfToken & denoise();
+
+    /**
+     * The setting `moya:samples`: the samples each pixel takes, whatever the settings prim says,
+     * as the options' `samples` count them. 0, the default, leaves the options' samples.
+     **/
+    static const PXR_NS::TfToken & samples();
+
+    /**
+     * The setting `moya:bufferSpace`: the linear colour space a float buffer's beauty is written
+     * in, by its Color Interop Forum ID, such as `lin_rec709_scene`, or its name in the colour
+     * configuration. Empty, the default, leaves it in ACEScg, the film's. A host whose pictures
+     * are in another space, as Blender's working space is, names that space.
+     **/
+    static const PXR_NS::TfToken & bufferSpace();
+
+    /**
+     * The setting `moya:materialSpace`: the colour space a material's colour that names none is
+     * in, by its Color Interop Forum ID or its name. Empty, the default, leaves such a colour in
+     * moya's working space. A host that gives its materials' colours in its own space without
+     * naming it, as Blender's Hydra export does, names that space.
+     **/
+    static const PXR_NS::TfToken & materialSpace();
 
     /**
      * The setting `moya:device`: `cpu` or `gpu`, the device that renders whatever the options
