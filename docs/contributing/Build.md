@@ -369,7 +369,9 @@ A release ships the install tree. `cmake --install out/build/x64-Release` writes
   registers it with Plug;
 - MaterialX's standard libraries in `materialx/`, beside moya, where it reads them;
 - with `V3D_MOYA_OSL` on, `moya_osl` beside moya, which moya loads while running, OSL's standard
-  headers in `osl/`, and in a Release install `oslc` and `oslinfo`;
+  headers in `osl/`, where moya finds `stdosl.h` to compile a shader's source, and in a Release
+  install `oslc` and `oslinfo`. A build copies `moya_osl` and the headers beside moya and its suites
+  the same way;
 - `NOTICES.txt`, which [scripts/notices.ts](../../scripts/notices.ts) writes as the tree is
   installed. Installing needs Node on the `PATH` for it.
 

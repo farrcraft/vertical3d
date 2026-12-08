@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace v3d::moya::material::internal {
+namespace v3d::moya::material::internal::ri {
 
 /**
  * What a MaterialX definition of an RI shader is: the shader as a surface, as a displacement, or
@@ -30,4 +30,4 @@ std::string riDefinition(std::string_view shader, RiRole role);
  **/
 std::optional<std::string> riShaderOf(std::string_view definition, RiRole role);
 
-};  // namespace v3d::moya::material::internal
+};  // namespace v3d::moya::material::internal::ri

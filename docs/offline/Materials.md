@@ -15,7 +15,9 @@ update, so a changed material takes effect as the hierarchy does. A material who
 of language `materialx` is compiled, as [Compiling a material](#compiling-a-material) says, and
 one of language `ri` too, as [RI's built-in surfaces](#ris-built-in-surfaces) says. Any other
 material is diffuse: a `kernel::surface::Material` holds the colour its surface node's `Cs`
-input gives, converted into ACEScg from the space the value names, and whether it gives one. It
+input gives, converted into ACEScg from the space the value names, and whether it gives one. A
+diffuse material whose surface node is of language `osl` also reports what reading its network
+found, as [OSL nodes](#osl-nodes) says. It
 also holds the closures its BSDF is built from, at most `kMostMaterialClosures`. Each is a model
 and a scale, and a conductor's also holds its roughness, its anisotropy and its F82 tint. A
 layered material holds OpenPBR's parameters in a `surface::OpenPbr` in place of its closures, as
@@ -39,10 +41,10 @@ let its exception through.
   connections. Each node becomes the MaterialX node of the definition its `shader` names, such as
   `ND_open_pbr_surface_surfaceshader`, with the inputs its primvars give. The colour space a
   value names is its input's, so a file's string names the colour space of the image it names.
-- **What cannot be read is left out and reported.** That is a node of another language, or of a
-  definition the libraries do not hold. It is an input the definition does not take, or a value
-  not of its type. It is a connection between names or types that do not match. An input fed by
-  a node left out keeps its own value.
+- **What cannot be read is left out and reported.** That is a node of another language, an OSL
+  node as [OSL nodes](#osl-nodes) says, or a node of a definition the libraries do not hold. It
+  is an input the definition does not take, or a value not of its type. It is a connection
+  between names or types that do not match. An input fed by a node left out keeps its own value.
 - **A colour and a vector of as many floats feed each other through MaterialX's `convert`
   node**, as USD connects them. A `vector3` feeds a `color3`, a `color3` a `vector3`, and the
   same for `vector4` and `color4`. Any other pair of types that differ does not match.
@@ -168,6 +170,37 @@ equal to it.
   is. moya defines no RI displacement of its own. A name no document defines is reported once,
   and the material does not displace. A node of language `materialx` that names
   `ND_ri_<shader>_displacementshader` reads the same document first.
+
+### OSL nodes
+
+A node of language `osl` names a shader written in Open Shading Language. moya finds the shader
+and reads its parameters through `moya_osl`, the library a build with `V3D_MOYA_OSL` on loads from
+beside moya. moya does not run OSL, so every OSL node is left out of its material and reported,
+and an input it feeds keeps its own value. A material whose surface or displacement node is an
+OSL node takes the fallback of a surface that is not compiled, or does not displace, and the
+gather reports what reading its network found. `material::internal::readOsl()` reads a node, and
+`osl::read()` a shader.
+
+- **A shader is found by name or by path.** A shader that ends in `.oso` or `.osl` is a file.
+  An absolute file is itself. A relative one is in the first directory of the options'
+  `shaderSearchPath` that holds it, or in the folder moya runs from when the search path is
+  empty. Any other shader is a name. It is `<name>.osl` or `<name>.oso` in the first directory of
+  `shaderSearchPath` that holds either, the source when it holds both. An empty search path
+  finds no name. A shader not found is reported by its name.
+- **A source is compiled in memory**, as `oslc` compiles it, unless an `.oso` of its name beside
+  it was written after it, which is read in its place. The source includes `stdosl.h` from `osl/`
+  in moya's run-time directory, and its own directory is searched for the files it includes. A
+  source that does not compile is reported with OSL's messages.
+- **A compiled shader's parameters are read through OSL's query**: each one's name, type, length,
+  whether it is an output, and its default. A file OSL cannot parse is reported.
+- **Each input is checked against the parameters.** An input the shader has no parameter of, an
+  output, and a value not of the parameter's type or length are each reported, and left out. A
+  colour, a point, a vector and a normal are each given to a parameter of any of the four, as
+  OSL assigns them. A float array of a width other than one is given to none.
+- **A build without OSL finds the shader and reports that it cannot read it**, with the reason
+  `moya_osl` does not load.
+
+Background: [ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md)
 
 ### Compiling a displacement
 

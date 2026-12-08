@@ -1,6 +1,6 @@
-# What moya_osl shares with libmoya: the table of entry points it exports. A header alone, built
-# whether or not OSL is, since libmoya's loader reads the table.
-add_library("v3dlib_moya_osl" INTERFACE "Module.h")
+# What moya_osl shares with libmoya: the table of entry points it exports and the types it passes.
+# Headers alone, built whether or not OSL is, since libmoya's loader reads the table.
+add_library("v3dlib_moya_osl" INTERFACE "Module.h" "Parameter.h" "Shader.h")
 target_include_directories("v3dlib_moya_osl" INTERFACE "${V3D_ROOT}")
 
 if(NOT V3D_MOYA_OSL)
@@ -14,11 +14,13 @@ find_package(OSL CONFIG REQUIRED)
 # The library that holds OSL's shading system. libmoya loads it from moya's run-time directory, as
 # it loads the CPU's libraries, and reaches it through the table it exports alone. It links OSL and
 # OpenImageIO, and never libmoya.
-add_library("moya_osl" SHARED "Entry.cxx" "internal/Errors.h" "internal/Errors.cxx" "internal/Shading.h" "internal/Shading.cxx")
+add_library("moya_osl" SHARED "Entry.cxx" "internal/Errors.h" "internal/Errors.cxx" "internal/Shading.h" "internal/Shading.cxx"
+	"internal/Shaders.h" "internal/Shaders.cxx")
 set_target_properties("moya_osl" PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 # PRIVATE: the library exports the table, and its shading system is OSL's, made with one of
-# OpenImageIO's texture systems.
-target_link_libraries("moya_osl" PRIVATE v3dlib_moya_osl OSL::oslexec OpenImageIO::OpenImageIO)
+# OpenImageIO's texture systems. It compiles a shader's source with OSL's compiler and reads a
+# compiled shader's parameters with OSL's query.
+target_link_libraries("moya_osl" PRIVATE v3dlib_moya_osl OSL::oslexec OSL::oslcomp OSL::oslquery OpenImageIO::OpenImageIO)
 if(MSVC)
 	target_compile_options("moya_osl" PRIVATE /EHsc /utf-8)
 endif()
@@ -33,14 +35,16 @@ if(NOT EXISTS "${V3D_OSL_TOOLS}/oslc${CMAKE_EXECUTABLE_SUFFIX}" OR NOT EXISTS "$
 endif()
 
 # Builds moya_osl before an executable that loads it, and copies it beside the executable with the
-# libraries it loads: OSL's, OpenImageIO's and theirs, which vcpkg copies beside moya_osl. The copy
-# is a target of its own that runs on every build, so a library that changed is copied even when
-# the executable is not linked again.
+# libraries it loads: OSL's, OpenImageIO's and theirs, which vcpkg copies beside moya_osl. OSL's
+# standard headers are copied into osl/ beside them, where moya_osl's compiler finds stdosl.h, as
+# an install places them. The copy is a target of its own that runs on every build, so a library
+# that changed is copied even when the executable is not linked again.
 #
 # @param target the executable
 function(v3d_moya_osl_library target)
 	add_custom_target("${target}_osl_library"
 		COMMAND ${CMAKE_COMMAND} "-DFROM=$<TARGET_FILE_DIR:moya_osl>" "-DTO=$<TARGET_FILE_DIR:${target}>" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CopyLibraries.cmake"
+		COMMAND ${CMAKE_COMMAND} -E copy_directory "${V3D_OSL_HEADERS}" "$<TARGET_FILE_DIR:${target}>/osl"
 		VERBATIM)
 	add_dependencies("${target}_osl_library" moya_osl)
 	add_dependencies(${target} "${target}_osl_library")

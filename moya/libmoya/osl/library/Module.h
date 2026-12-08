@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <moya/libmoya/osl/library/Shader.h>
+
 #include <cstddef>
 #include <cstdint>
 
@@ -27,8 +29,30 @@ using Destroy = void (*)(internal::Shading * shading);
 /** The type of the entry point that loads a compiled shader into one. **/
 using Load = const char * (*)(internal::Shading * shading, const char * name, const char * oso, std::size_t size);
 
+/**
+ * Receives text a call gives: a compiled shader, or why a call failed. The text lives until the
+ * function returns.
+ **/
+using Text = void (*)(void * context, const char * text, std::size_t size);
+
+/** Receives the shader a query read. **/
+using Read = void (*)(void * context, const Shader * shader);
+
+/**
+ * The type of the entry point that compiles a shader's source into an .oso. It gives the .oso, or
+ * why the source does not compile, to the functions given, and returns 1 when it compiles.
+ **/
+using Compile = std::uint32_t (*)(const char * source, std::size_t size, const char * file, const char * headers, void * context, Text compiled,
+    Text failed);
+
+/**
+ * The type of the entry point that reads a compiled shader's parameters. It gives the shader, or
+ * why the bytes are not a compiled shader, to the functions given, and returns 1 when it reads.
+ **/
+using Query = std::uint32_t (*)(const char * oso, std::size_t size, void * context, Read read, Text failed);
+
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 1;
+inline constexpr std::uint32_t kModuleVersion = 2;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";
@@ -55,6 +79,17 @@ struct Module {
      * shading system.
      **/
     Load load { nullptr };
+
+    /**
+     * Compiles the text of a shader's source, as oslc compiles it, with no shading system.
+     *
+     * file names the source in OSL's messages, and its directory is searched for the files the
+     * source includes. headers is the path of OSL's stdosl.h, which every shader includes.
+     **/
+    Compile compile { nullptr };
+
+    /** Reads the parameters of the bytes of a compiled shader, an .oso, with no shading system. **/
+    Query query { nullptr };
 };
 
 /** The type of the function moya_osl exports. **/

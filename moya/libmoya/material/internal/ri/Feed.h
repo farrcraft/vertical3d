@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace v3d::moya::material::internal {
+namespace v3d::moya::material::internal::ri {
 
 /**
  * An output of an RI shader's translation: the OpenPBR input it feeds, its type, and the node that
@@ -19,4 +19,4 @@ struct Feed {
     std::string node;
 };
 
-};  // namespace v3d::moya::material::internal
+};  // namespace v3d::moya::material::internal::ri

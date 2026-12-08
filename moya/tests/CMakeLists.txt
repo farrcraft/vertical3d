@@ -73,6 +73,7 @@ v3d_add_test(moya
 	"MotionTest.cxx"
 	"NormalMapTest.cxx"
 	"OpacityTest.cxx"
+	"OslNodeTest.cxx"
 	"OutputsTest.cxx"
 	"PathsReferenceTest.cxx"
 	"PathsTest.cxx"
@@ -267,15 +268,21 @@ if(V3D_MOYA_CUDA)
 endif()
 
 # Cases that run OSL through moya_osl, built when OSL is on. oslc compiles the suite's shaders
-# while building, and moya_osl is copied beside the suite with OSL's libraries.
+# while building, and moya_osl is copied beside the suite with OSL's libraries and headers.
 if(V3D_MOYA_OSL)
 	v3d_add_test(moya_osl
 		"osl/TestMain.cxx"
+		"osl/ShaderReadTest.cxx"
 		"osl/ShadingSystemTest.cxx")
 	v3d_moya_osl_compile(v3dtest_moya_osl_constant "${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl" constant)
-	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant)
+	v3d_moya_osl_compile(v3dtest_moya_osl_kinds "${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl" kinds)
+	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_OSL_CONSTANT="${constant}"
-		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl")
+		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl"
+		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl")
 	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_osl v3dlib_type Boost::filesystem)
 	v3d_moya_osl_library(v3dtest_moya_osl)
+	# the material cases read MaterialX's libraries, which moya's suite copies into the directory
+	# both suites are built in
+	add_dependencies(v3dtest_moya_osl v3dtest_moya_materialx_libraries)
 endif()

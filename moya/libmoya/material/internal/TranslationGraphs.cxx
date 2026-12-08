@@ -5,7 +5,7 @@
 
 #include <moya/libmoya/material/internal/TranslationGraphs.h>
 
-#include <moya/libmoya/material/internal/RiSurfaces.h>
+#include <moya/libmoya/material/internal/ri/Surfaces.h>
 
 #include <string>
 
@@ -340,7 +340,7 @@ constexpr const char * kGltf = R"(
 };  // namespace
 
 const char * translationGraphs() {
-    static const std::string document = std::string("<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n") + kUsd + kGltf + riSurfaces() + "</materialx>\n";
+    static const std::string document = std::string("<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n") + kUsd + kGltf + ri::riSurfaces() + "</materialx>\n";
     return document.c_str();
 }
 

@@ -73,8 +73,9 @@ then derived as RI derives it.
   `background` holds the colour each output is composited over, or none, the fallback, as
   [Output.md](Output.md#a-background) says. `textureSearchPath` holds the directories a texture's
   relative path is looked for in, and
-  `shaderSearchPath` those an RI shader's document is looked for in, as
-  [Materials.md](Materials.md#ris-built-in-surfaces) says.
+  `shaderSearchPath` those an RI shader's document and an OSL shader are looked for in, as
+  [Materials.md](Materials.md#ris-built-in-surfaces) and
+  [Materials.md](Materials.md#osl-nodes) say.
   `textureMemory` is the most kilobytes the texture tiles held take, 1 GiB until a client sets
   it. `textureDirectory` is where an image that is not a texture is made into one, as
   [Textures.md](Textures.md#finding-a-texture) says.

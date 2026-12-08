@@ -82,6 +82,11 @@ std::expected<Library, v3d::type::Failure> Library::open(const boost::filesystem
     return loaded;
 }
 
+const std::expected<Library, v3d::type::Failure> & Library::installed() {
+    static const std::expected<Library, v3d::type::Failure> library = open();
+    return library;
+}
+
 Library::Library(void * handle, const library::Module * module) : handle_(handle), module_(module) {
 }
 
@@ -120,6 +125,10 @@ const library::Module & Library::module() const {
 
 std::string Library::path() {
     return file().string();
+}
+
+boost::filesystem::path Library::headers() {
+    return runtimeDirectory() / "osl" / "stdosl.h";
 }
 
 };  // namespace v3d::moya::osl

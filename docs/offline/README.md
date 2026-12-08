@@ -232,6 +232,8 @@ built:
   coordinate.
 - Displacement of any geometry but a subdivision surface, and shaders written in RenderMan's
   shading language. A surface shader moya cannot find shades as `matte`.
+- Shaders written in Open Shading Language. moya finds and reads one, and leaves it out of its
+  material, as [Materials.md](Materials.md#osl-nodes) says.
 - Any request the reader does not recognise, such as `Orientation`, `ReadArchive`,
   `Patch` and `NuPatch`.
 - Binary and gzipped RIB.

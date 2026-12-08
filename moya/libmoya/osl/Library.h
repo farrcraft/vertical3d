@@ -37,6 +37,12 @@ class Library final {
      **/
     [[nodiscard]] static std::expected<Library, v3d::type::Failure> open();
 
+    /**
+     * The library loaded from moya's run-time directory the first time it is asked for, and kept
+     * loaded. Every later call gives what the first gave: the library, or why there is none.
+     **/
+    [[nodiscard]] static const std::expected<Library, v3d::type::Failure> & installed();
+
     /** Loads the library from the given file, and fails as open() does. **/
     [[nodiscard]] static std::expected<Library, v3d::type::Failure> open(const boost::filesystem::path & at);
 
@@ -50,6 +56,12 @@ class Library final {
 
     /** The file the library is loaded from, as UTF-8. **/
     static std::string path();
+
+    /**
+     * OSL's stdosl.h, which every shader includes, in the directory osl in moya's run-time
+     * directory, where an install puts OSL's standard headers.
+     **/
+    static boost::filesystem::path headers();
 
  private:
     Library(void * handle, const library::Module * module);

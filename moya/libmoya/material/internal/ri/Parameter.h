@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace v3d::moya::material::internal {
+namespace v3d::moya::material::internal::ri {
 
 /** A parameter of an RI shader: its name, its MaterialX type and its default. **/
 struct Parameter {
@@ -16,4 +16,4 @@ struct Parameter {
     std::string value;
 };
 
-};  // namespace v3d::moya::material::internal
+};  // namespace v3d::moya::material::internal::ri

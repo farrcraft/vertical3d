@@ -195,7 +195,7 @@ listed as a number with no record, as the ADR index requires.
 | [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | done |
 | [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | done |
 | [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | done |
-| [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | |
+| [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | done |
 | [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | |
 | [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | |
 | [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285 | |
@@ -753,6 +753,42 @@ configured and built.
 * **A `.osl` file is compiled** in memory when no newer `.oso` of its name is beside it.
 
 **Tests:** shaders found on the search path and by path; each refusal reported with its reason.
+
+**Landed, on 2026-12-08:**
+
+* **`moya_osl`'s table is of version 2**, with `compile` and `query`. Neither needs a shading
+  system: `compile` runs OSL's compiler on a source in memory, and `query` runs OSL's query on
+  an `.oso`'s bytes. Each gives its result through functions libmoya passes it, so nothing the
+  library allocates crosses to libmoya. The types they pass are in `library/Parameter.h` and
+  `library/Shader.h`. `moya_osl` links `OSL::oslcomp` and `OSL::oslquery` too.
+* **`osl::read()` reads a shader from a file**, and `osl::Library::installed()` loads `moya_osl`
+  once for every material. A name is `<name>.osl` or `<name>.oso` in the first directory of the
+  search path that holds either, the source when it holds both. A source is compiled unless the
+  `.oso` beside it is newer, by the seconds the file system gives. A name ending in `.oso` or
+  `.osl` is a path, found as `scene::found()` finds a texture.
+* **`stdosl.h` is read from `osl/` beside the executable.** An install already put OSL's standard
+  headers there. `v3d_moya_osl_library` now copies them beside moya and the OSL suite too.
+* **An OSL node is checked and left out.** Each input is checked against the parameter of its
+  name: one the shader lacks, an output, and a value not of its type or length are reported. A
+  colour, a point, a vector and a normal each take one another's values, as OSL's
+  `TypeDesc::equivalent` allows. The node is then reported as read and not run, since step 10
+  runs it. The defaults are read and kept on `osl::Parameter`, and nothing checks against them
+  yet.
+* **The surface's fallback is the diffuse one of a surface that is not compiled**, with the `Cs`
+  colour as before, and `geometry::internal::Programs` keeps the reports of reading its network
+  for the gather. An OSL displacement is compiled as a displacement that does not displace, so
+  its reports reach the gather through the path a failed displacement already takes.
+* **A connection to or from an OSL node is not checked yet**, since the network record's join is
+  step 10's. A connection naming a parameter the shader lacks is left out without a report.
+* **OSL's reader writes why it cannot parse an `.oso` to its default error handler**, the
+  console, and keeps no reason for the query. The report then says OSL cannot parse it.
+* **The tests:** the OSL suite gains seven cases in `osl/ShaderReadTest.cxx`. They cover the
+  query's parameters, compiling unless a newer `.oso` is beside the source, and includes from the
+  source's directory. They cover the refusals, the search path, the inputs' checks and a shader
+  not read. A shader of every type, `osl/kinds.osl`, is compiled while the suite builds. moya's
+  suite gains two cases in `OslNodeTest.cxx`, built with OSL off as well as on. One reports a
+  shader not found by name or by path. The other has the gather report an OSL surface and
+  displacement, with the surface's colour kept.
 
 ### Step 9 — The shading point and the services
 

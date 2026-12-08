@@ -352,6 +352,9 @@ std::uint32_t Walk::material(const scene::Handle & handle) {
             report(message);
         }
     } else if (surface) {
+        for (const std::string & message : programs_.fallback(handle.index)) {
+            report(message);
+        }
         for (const scene::Declaration & declaration : scene_.primvars(*surface)) {
             if (declaration.name != "Cs" || scene::floatsOf(declaration.type) != 3U) {
                 continue;

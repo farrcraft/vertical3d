@@ -82,6 +82,8 @@ class Cache final {
         std::optional<material::Compiled> displacement;
         std::optional<material::Compiled> surface;
         std::optional<material::Compiled> volume;
+        /** The reports of a surface that takes the fallback, as Programs::fallback() gives them. **/
+        std::vector<std::string> fallback;
     };
 
     std::unique_ptr<internal::Pieces> pieces_;

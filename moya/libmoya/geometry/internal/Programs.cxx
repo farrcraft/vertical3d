@@ -74,13 +74,14 @@ bool boundedBy(const std::vector<kernel::program::Instruction> & instructions) {
 }
 
 /**
- * A material's displacement compiled, when its displacement node is a MaterialX or an RI node.
- * One that does not compile does not displace, and its report says why.
+ * A material's displacement compiled, when its displacement node is a MaterialX, an RI or an OSL
+ * node. One that does not compile does not displace, and its report says why. An OSL node is
+ * never compiled, and its reports say what reading it found.
  **/
 std::optional<material::Compiled> displacementOf(const scene::Scene & scene, const scene::Handle & handle, std::vector<std::string> & names) {
     const std::optional<scene::Handle> displacement = scene.target(handle, "displacement");
     const std::string displacedBy = displacement ? scene.value(*displacement, "language").stringArray().front() : std::string();
-    if (displacedBy != "materialx" && displacedBy != "ri") {
+    if (displacedBy != "materialx" && displacedBy != "ri" && displacedBy != "osl") {
         return std::nullopt;
     }
     const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
@@ -120,6 +121,24 @@ std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const sc
     material::Compiled out = material::compile(*library, scene, handle, names);
     medium = enclose(scene, handle, out, names);
     return out;
+}
+
+/**
+ * The reports of a material whose surface node is an OSL node, from reading the nodes of its
+ * network, or none for any other material. The surface is not compiled, so the primvars it names
+ * are not kept.
+ **/
+std::vector<std::string> fallbackOf(const scene::Scene & scene, const scene::Handle & handle) {
+    const std::optional<scene::Handle> surface = scene.target(handle, "surface");
+    if (!surface || scene.value(*surface, "language").stringArray().front() != "osl") {
+        return {};
+    }
+    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
+    if (!library) {
+        return { "material " + scene.name(handle) + " is diffuse, because " + library.error().reason };
+    }
+    std::vector<std::string> unused;
+    return material::compile(*library, scene, handle, unused).reports;
 }
 
 /** The scene's shader search path. **/
@@ -206,6 +225,7 @@ Programs::Programs(const scene::Scene & scene, Cache * cache) : names_ { "N", "C
                 program.displacement = std::move(held.displacement);
                 program.surface = std::move(held.surface);
                 program.volume = std::move(held.volume);
+                program.fallback = std::move(held.fallback);
                 names_ = program.after;
             }
         }
@@ -213,6 +233,7 @@ Programs::Programs(const scene::Scene & scene, Cache * cache) : names_ { "N", "C
             program.before = names_;
             program.displacement = displacementOf(scene, handle, names_);
             program.surface = surfaceOf(scene, handle, names_, program.volume);
+            program.fallback = fallbackOf(scene, handle);
             program.after = names_;
             if (cache != nullptr) {
                 cache->compiled_.insert(handle.index);
@@ -226,6 +247,9 @@ Programs::Programs(const scene::Scene & scene, Cache * cache) : names_ { "N", "C
         }
         if (program.volume) {
             volumes_.emplace(handle.index, *program.volume);
+        }
+        if (!program.fallback.empty()) {
+            fallbacks_.emplace(handle.index, program.fallback);
         }
         if (cache != nullptr) {
             kept.emplace(handle.index, std::move(program));

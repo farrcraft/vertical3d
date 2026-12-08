@@ -75,6 +75,17 @@ class Programs final {
     }
 
     /**
+     * The reports of the material at a scene's index whose surface node is an OSL node: what
+     * reading the OSL nodes of its network found. moya does not run OSL, so the surface is not
+     * compiled, and takes the fallback of a surface that is not. Empty for any other material.
+     **/
+    const std::vector<std::string> & fallback(std::uint32_t material) const {
+        static const std::vector<std::string> kNone;
+        const auto found = fallbacks_.find(material);
+        return found == fallbacks_.end() ? kNone : found->second;
+    }
+
+    /**
      * Appends a compiled program to the prototypes', after every other, with its images and its
      * colour constants, and gives the material with its program's first instruction and value
      * where they now lie.
@@ -92,6 +103,7 @@ class Programs final {
     std::map<std::uint32_t, material::Compiled> compiled_;
     std::map<std::uint32_t, material::Compiled> displacements_;
     std::map<std::uint32_t, material::Compiled> volumes_;
+    std::map<std::uint32_t, std::vector<std::string>> fallbacks_;
 };
 
 };  // namespace v3d::moya::geometry::internal

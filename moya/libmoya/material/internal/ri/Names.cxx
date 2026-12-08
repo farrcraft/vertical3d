@@ -3,13 +3,13 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/material/internal/RiNames.h>
+#include <moya/libmoya/material/internal/ri/Names.h>
 
 #include <optional>
 #include <string>
 #include <string_view>
 
-namespace v3d::moya::material::internal {
+namespace v3d::moya::material::internal::ri {
 
 namespace {
 
@@ -41,4 +41,4 @@ std::optional<std::string> riShaderOf(std::string_view definition, RiRole role) 
     return std::string(definition.substr(kPrefix.size(), definition.size() - kPrefix.size() - suffix.size()));
 }
 
-};  // namespace v3d::moya::material::internal
+};  // namespace v3d::moya::material::internal::ri

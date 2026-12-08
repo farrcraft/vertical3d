@@ -4,10 +4,13 @@
  */
 
 #include <moya/libmoya/osl/library/Module.h>
+#include <moya/libmoya/osl/library/internal/Shaders.h>
 #include <moya/libmoya/osl/library/internal/Shading.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <exception>
+#include <string>
 
 #ifdef _WIN32
 #define MOYA_OSL_EXPORT extern "C" __declspec(dllexport)
@@ -19,7 +22,7 @@ namespace v3d::moya::osl::library {
 
 namespace {
 
-/** What load() returns when it fails with no reason it can give. **/
+/** What a call gives when it fails with no reason it can give. **/
 constexpr const char * kUnknown = "the shading system failed with no reason it can give";
 
 internal::Shading * create() noexcept {
@@ -42,6 +45,24 @@ const char * load(internal::Shading * shading, const char * name, const char * o
     }
 }
 
+std::uint32_t compile(const char * source, std::size_t size, const char * file, const char * headers, void * context, Text compiled, Text failed) noexcept {
+    try {
+        return internal::compile(source, size, file, headers, context, compiled, failed);
+    } catch (const std::exception &) {
+        failed(context, kUnknown, std::char_traits<char>::length(kUnknown));
+        return 0;
+    }
+}
+
+std::uint32_t query(const char * oso, std::size_t size, void * context, Read read, Text failed) noexcept {
+    try {
+        return internal::query(oso, size, context, read, failed);
+    } catch (const std::exception &) {
+        failed(context, kUnknown, std::char_traits<char>::length(kUnknown));
+        return 0;
+    }
+}
+
 };  // namespace
 
 };  // namespace v3d::moya::osl::library
@@ -51,6 +72,8 @@ MOYA_OSL_EXPORT const v3d::moya::osl::library::Module * moya_osl_module() {
     static const v3d::moya::osl::library::Module module { .version = v3d::moya::osl::library::kModuleVersion,
         .create = &v3d::moya::osl::library::create,
         .destroy = &v3d::moya::osl::library::destroy,
-        .load = &v3d::moya::osl::library::load };
+        .load = &v3d::moya::osl::library::load,
+        .compile = &v3d::moya::osl::library::compile,
+        .query = &v3d::moya::osl::library::query };
     return &module;
 }

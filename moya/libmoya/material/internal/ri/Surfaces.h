@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace v3d::moya::material::internal {
+namespace v3d::moya::material::internal::ri {
 
 /**
  * The MaterialX elements that define RI's built-in surfaces and translate each onto OpenPBR
@@ -39,4 +39,4 @@ namespace v3d::moya::material::internal {
  **/
 std::string riSurfaces();
 
-};  // namespace v3d::moya::material::internal
+};  // namespace v3d::moya::material::internal::ri

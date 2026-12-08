@@ -6,7 +6,7 @@
 #include <moya/libmoya/material/internal/Translate.h>
 
 #include <moya/libmoya/material/internal/Network.h>
-#include <moya/libmoya/material/internal/RiNames.h>
+#include <moya/libmoya/material/internal/ri/Names.h>
 #include <moya/libmoya/material/internal/Translation.h>
 #include <MaterialXCore/Definition.h>
 #include <MaterialXCore/Document.h>
@@ -63,8 +63,8 @@ std::string translatorOf(const std::string & definition) {
     if (translation != nullptr) {
         return translation->translator;
     }
-    if (const std::optional<std::string> shader = riShaderOf(definition, RiRole::Surface)) {
-        return riDefinition(*shader, RiRole::Translation);
+    if (const std::optional<std::string> shader = ri::riShaderOf(definition, ri::RiRole::Surface)) {
+        return ri::riDefinition(*shader, ri::RiRole::Translation);
     }
     return {};
 }

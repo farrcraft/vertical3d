@@ -19,7 +19,8 @@
 #include <moya/libmoya/material/internal/Emitter.h>
 #include <moya/libmoya/material/internal/Medium.h>
 #include <moya/libmoya/material/internal/Network.h>
-#include <moya/libmoya/material/internal/RiNames.h>
+#include <moya/libmoya/material/internal/OslNode.h>
+#include <moya/libmoya/material/internal/ri/Names.h>
 #include <moya/libmoya/material/internal/TerminalInput.h>
 #include <moya/libmoya/material/internal/Translate.h>
 #include <moya/libmoya/material/Library.h>
@@ -78,7 +79,7 @@ bool shading(const mx::NodePtr & node) {
  * graph is flattened into the network, so the displacement it ends in is the terminal.
  **/
 bool riDisplacement(const mx::NodePtr & node) {
-    return internal::riShaderOf(node->getNodeDefString(), internal::RiRole::Displacement).has_value();
+    return internal::ri::riShaderOf(node->getNodeDefString(), internal::ri::RiRole::Displacement).has_value();
 }
 
 std::string firstString(const scene::Scene & scene, const scene::Handle & object, const std::string & parameter) {
@@ -165,12 +166,12 @@ void readShaderDocument(Network & network, const scene::Scene & scene, const std
  **/
 std::string riDefinition(Network & network, const scene::Scene & scene, const scene::Handle & handle) {
     const std::string shader = firstString(scene, handle, "shader");
-    std::string matte = internal::riDefinition("matte", internal::RiRole::Surface);
+    std::string matte = internal::ri::riDefinition("matte", internal::ri::RiRole::Surface);
     if (shader == "defaultsurface") {
         return matte;
     }
     readShaderDocument(network, scene, shader);
-    std::string definition = internal::riDefinition(shader, internal::RiRole::Surface);
+    std::string definition = internal::ri::riDefinition(shader, internal::ri::RiRole::Surface);
     if (!network.document->getDataLibrary()->getNodeDef(definition)) {
         network.report("shader " + scene.name(handle) + " is RI's " + shader + ", which moya does not define, so it shades as RI's matte");
         return matte;
@@ -186,7 +187,7 @@ std::string riDefinition(Network & network, const scene::Scene & scene, const sc
 std::optional<std::string> riDisplacementDefinition(Network & network, const scene::Scene & scene, const scene::Handle & handle) {
     const std::string shader = firstString(scene, handle, "shader");
     readShaderDocument(network, scene, shader);
-    std::string definition = internal::riDefinition(shader, internal::RiRole::Displacement);
+    std::string definition = internal::ri::riDefinition(shader, internal::ri::RiRole::Displacement);
     if (!network.document->getDataLibrary()->getNodeDef(definition)) {
         network.report("shader " + scene.name(handle) + " is RI's displacement " + shader + ", which moya does not define, so it does not displace");
         return std::nullopt;
@@ -195,16 +196,33 @@ std::optional<std::string> riDisplacementDefinition(Network & network, const sce
 }
 
 /**
+ * Whether a scene's shader node of a language is compiled: a MaterialX node or an RI shader. An
+ * OSL node is read and checked, as internal::readOsl() says. A node of any other language is
+ * reported.
+ **/
+bool compiled(Network & network, const scene::Scene & scene, const scene::Handle & handle, const std::string & language) {
+    if (language == "materialx" || language == "ri") {
+        return true;
+    }
+    if (language == "osl") {
+        internal::readOsl(network, scene, handle);
+    } else {
+        network.report("shader " + scene.name(handle) + " is not a MaterialX node, so it is left out of its material");
+    }
+    return false;
+}
+
+/**
  * Adds the MaterialX node a scene's shader node names, with the inputs its primvars give, or
  * nothing when it names no definition or is neither a MaterialX node nor an RI shader. An RI node
  * is a surface, or a displacement when it is a displacement terminal. A MaterialX node that names
- * an RI shader's definition reads the shader's document first, as an RI node does.
+ * an RI shader's definition reads the shader's document first, as an RI node does. An OSL node is
+ * read and checked, as internal::readOsl() says, and adds nothing.
  **/
 mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::Handle & handle, bool displacing = false) {
     const std::string & name = scene.name(handle);
     const std::string language = firstString(scene, handle, "language");
-    if (language != "materialx" && language != "ri") {
-        network.report("shader " + name + " is not a MaterialX node, so it is left out of its material");
+    if (!compiled(network, scene, handle, language)) {
         return nullptr;
     }
     std::string definition = firstString(scene, handle, "shader");
@@ -217,8 +235,8 @@ mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::
     } else if (language == "ri") {
         definition = riDefinition(network, scene, handle);
     } else {
-        for (const internal::RiRole role : { internal::RiRole::Surface, internal::RiRole::Displacement }) {
-            if (const std::optional<std::string> shader = internal::riShaderOf(definition, role)) {
+        for (const internal::ri::RiRole role : { internal::ri::RiRole::Surface, internal::ri::RiRole::Displacement }) {
+            if (const std::optional<std::string> shader = internal::ri::riShaderOf(definition, role)) {
                 readShaderDocument(network, scene, *shader);
             }
         }
@@ -230,7 +248,7 @@ mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::
     }
     const mx::NodePtr node = network.document->addNodeInstance(def, network.document->createValidChildName(name));
     // an RI shader that shades as RI's matte was reported once, and its own parameters are its
-    const bool standsIn = language == "ri" && !displacing && definition != internal::riDefinition(firstString(scene, handle, "shader"), internal::RiRole::Surface);
+    const bool standsIn = language == "ri" && !displacing && definition != internal::ri::riDefinition(firstString(scene, handle, "shader"), internal::ri::RiRole::Surface);
     for (const scene::Declaration & declaration : scene.primvars(handle)) {
         const mx::InputPtr declared = def->getActiveInput(declaration.name);
         if (!declared) {

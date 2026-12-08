@@ -3,16 +3,16 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/material/internal/RiSurfaces.h>
+#include <moya/libmoya/material/internal/ri/Surfaces.h>
 
-#include <moya/libmoya/material/internal/RiFeed.h>
-#include <moya/libmoya/material/internal/RiNames.h>
-#include <moya/libmoya/material/internal/RiParameter.h>
+#include <moya/libmoya/material/internal/ri/Feed.h>
+#include <moya/libmoya/material/internal/ri/Names.h>
+#include <moya/libmoya/material/internal/ri/Parameter.h>
 
 #include <string>
 #include <vector>
 
-namespace v3d::moya::material::internal {
+namespace v3d::moya::material::internal::ri {
 
 namespace {
 
@@ -216,4 +216,4 @@ std::string riSurfaces() {
     return constant() + matte() + plastic() + paintedplastic() + metal() + shinymetal() + glass();
 }
 
-};  // namespace v3d::moya::material::internal
+};  // namespace v3d::moya::material::internal::ri
