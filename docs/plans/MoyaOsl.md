@@ -188,7 +188,7 @@ listed as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--osl-built-and-run-here) | OSL built and run here | this plan | — | |
+| [1](#step-1--osl-built-and-run-here) | OSL built and run here | this plan | — | done |
 | [2](#step-2--the-record-the-build) | The record: the build | `docs/adr` | **0284** | |
 | [3](#step-3--the-record-osl-on-the-cpu) | The record: OSL on the CPU | `docs/adr` | **0285** | |
 | [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | |
@@ -294,6 +294,167 @@ The facts the records rest on, measured and written into this step.
 
 **Recorded** here, as findings the records of steps 2 to 6 cite. If OSL does not build or run here,
 this step says what it needs, and the plan stops for the owner.
+
+**Found, on 2026-12-07**, with Visual Studio 18, MSVC 14.52 (cl 19.52.37029), vcpkg's CMake 4.4.4,
+a Ryzen 7 5800X of 16 threads with AVX2 and no AVX-512, and the vcpkg baseline `b58529e3`. The
+probe port, its manifest, the two small hosts and the builds are not kept in the tree. They were
+built under `D:\osl-probe`, since the tree's disk had 30 GB free.
+
+**What builds:**
+
+* **OSL 1.15.9 builds as an overlay port** over vcpkg's `llvm[clang,tools,target-x86,target-nvptx]`
+  with no default features, `openimageio` with none, `imath`, `pugixml`, `robin-map` and `zlib`.
+  The manifest has to name `llvm` with `default-features: false` itself. The port's own
+  dependency does not turn LLVM's default features off, and they add lld, libxml2, zstd and the
+  bindings.
+* **OSL needs Clang's libraries, not only LLVM's.** `oslc` preprocesses with Clang, so
+  `oslcomp.dll` links `clangFrontend` and its kin. vcpkg's LLVM is static only, and OSL links it
+  into its own DLLs: `oslexec.dll` is 44 MB and `oslcomp.dll` 27 MB in Release.
+* **LLVM needs no RTTI.** vcpkg builds it without, and OSL compiles the one file that derives
+  from LLVM's classes with `/GR-`.
+* **Flex and Bison come from vcpkg.** `vcpkg_find_acquire_program(FLEX)` and `(BISON)` download
+  winflexbison 2.5.24.
+* **Building it needs four fixes.** Each configuration is given its own `llvm-config`, the Release
+  one under `tools/llvm` and the Debug one under `debug/tools/llvm`, or the Debug build links
+  Release LLVM and fails on `_ITERATOR_DEBUG_LEVEL`. `oslc` compiles OSL's standard shaders
+  while building, and starts only with vcpkg's `bin` on the path, so the shaders are built in
+  Release alone. `OSLConfig.cmake` computes its prefix by hand, three directories above
+  `lib/cmake/OSL`, and is edited to two after vcpkg moves it to `share/OSL`. A build directory
+  with LLVM's tools on the path has to name `cl` as its compiler, or CMake takes LLVM's
+  `clang++`, which fails on OSL's `alignas`.
+* **`OSL_NO_DEFAULT_TEXTURESYSTEM` builds, and needs a patch to run in Debug.** The renderer
+  passes OSL an OpenImageIO `TextureSystem` all the same, since `ShadingSystem` and
+  `RendererServices` take one. `RuntimeOptimizer` holds a `RendererServices` of its own made with
+  none, so every group it optimises reports "RendererServices was not passed a working
+  TextureSystem". A Release OSL prints the report and goes on. A Debug OSL aborts there. 1.16.1's
+  release candidate holds the same member. A one-line patch gives the member the shading
+  system's texture system.
+* **OSL 1.16.1's release candidate builds the same way**, with tests and batched execution, in
+  7.5 minutes.
+
+**What it costs:**
+
+* **A cold install takes 2 hours 10 minutes**, Debug and Release together: LLVM 2 hours,
+  OpenImageIO 4.9 minutes, tiff 2.5 minutes and OSL 6.8 minutes. The rest are already in the
+  tree.
+* **LLVM's build tree is 141 GB**, and OSL's 5 GB. A build of the port needs that much free, or
+  vcpkg's `--clean-after-build`.
+* **vcpkg's archives are 3.93 GB for LLVM**, 673 MB for OSL and 48 MB for OpenImageIO. The whole
+  binary cache is 9.2 GB today.
+* **The installed root is 23 GB**: 12 GB of Debug libraries and 5.9 GB of Release ones, nearly all
+  LLVM's and Clang's, and 1.6 GB of LLVM's tools. `x64-Debug`'s `vcpkg_installed` is 5.3 GB today.
+  moya would ship OSL's DLLs alone, since LLVM is linked into them.
+
+**Its tests:**
+
+* **OSL's suite runs here.** It needs Python, which runs each case's `runtest.py`, and
+  OpenImageIO's `oiiotool` and `idiff`. Of 1314 cases in 1.15.9, 1258 pass. Of 1330 in 1.16.1's
+  release candidate, 1274 pass.
+* **One failure is in an answer the shading system gives, and it is small.** Of the 56 failures
+  in 1.15.9:
+  * 31 are `rs_bitcode` cases, which need `USE_LLVM_BITCODE`, off by default on Windows.
+  * 10 are the harness on Windows. cmd's `echo` keeps quotes and trailing spaces, and `oslc -M`
+    writes a dependency's full path. `color-reg` and `transformc-reg` write `out_rgb_…` and
+    `out_RGB_…`, which a case-insensitive file system holds as one file. The `example-*` cases
+    do not find OSL's package.
+  * 12 are OpenImageIO 3.2. Its message for a missing file differs from the reference in 8, and
+    `texture-udim`'s 4 draw text, which needs OpenImageIO's `freetype` feature.
+  * 2 are `osl-imageio`, which needs OSL's OpenImageIO plugin, not built here.
+  * `render-displacement.opt` differs from its reference by at most 0.11 at one pixel. It passes
+    in 1.16.1.
+* **1.16.1 fails 32 `rs_bitcode` cases and the same others**, but for `param-hints-layers` and
+  `render-displacement.opt`, which pass, and two failures of its own. `backend-cpp` compiles a
+  group's C++ with `c++` and an unquoted path holding a space, which fails on Windows.
+  `example-tinyrender.opt` fails as the other examples do.
+
+**A group runs from moya's side:**
+
+* **A host at `/W4 /WX` builds against OSL's and OpenImageIO's headers** with no warning.
+* **MaterialX's OSL implementations run.** A shader that includes MaterialX 1.39's `mx_funcs.h`
+  and its `mx_noise2d_float`, `mx_noise3d_vector3`, `mx_fractal3d_float`, `mx_cellnoise3d_float`
+  and `mx_worleynoise3d_vector3` compiles with `oslc`. The host builds a group of it, and runs it
+  at ProgramTest's eight points. Each point is shaded through a function of a static library
+  compiled with `/arch:AVX2`, which is given the host's function by address, as a texture lookup
+  reaches the cache.
+* **The group is built, optimised and compiled in 16 to 21 ms**, and a point then takes 170 to
+  190 ns on each of 16 threads.
+* **It agrees with moya's noises, but not bit for bit.** Of 72 values, 54 have the same bits as
+  `kernel/program/Noise.h` gives at the same point. The others differ by 1 or 2 units in the last
+  place, at most 6 × 10⁻⁸. OSL's noises are not JIT code. They are compiled by MSVC into
+  `oslexec.dll` and called from the group, so moya's and OSL's differ as two compilations of the
+  same arithmetic do.
+
+**One answer on every run:**
+
+* **The same group gives the same bits** on 16 threads, 16000 points each, and in five runs of
+  the host, which all give the same hash of the answers.
+* **OSL's JIT does not fuse multiplies and adds by default.** `llvm_jit_fma` is 0 by default since
+  1.15.2. Setting it to 1, and setting `llvm_jit_target` to `""`, `x64` or `AVX2`, gives the same
+  bits for this group, since its arithmetic is in the noises MSVC compiled.
+
+**Batched execution:**
+
+* **It builds with MSVC**, as `lib_b8_AVX2_oslexec.dll`, `lib_b8_AVX2_noFMA_oslexec.dll` and
+  `lib_b16_AVX512_oslexec.dll`, modules `oslexec` loads while running. Issue #1645's unresolved
+  externals do not occur. OSL gives its vectorising flags, `-fopenmp` and `-march`, only to Clang
+  and Intel's compilers, so under MSVC these modules are compiled without them.
+* **Its cases pass at a width of 8.** Of the suite's 393 `.batched` cases, 384 pass, and the nine
+  that fail are the harness failures above. A width of 16 needs AVX-512, which this machine does
+  not have, so it was built and not run.
+
+**The free-function services:**
+
+* **They do not run on Windows.** With `USE_LLVM_BITCODE` on, Clang compiles OSL's own operations
+  and `testshade`'s `rs_*` services to bitcode against MSVC's headers without an error. Every JIT
+  then fails: LLVM reports "module flag identifiers must be unique: Debug Info Version" and
+  "Broken module found". Every case of the suite fails that way, with or without `rs_bitcode`.
+  That is why the option is off on Windows by default. The cause was not found.
+
+**OptiX:**
+
+* **OSL builds with OptiX on** against CUDA 13.5 and OptiX 9.1 from `C:\code\3rd_party`, with two
+  changes to 1.15.9's build. Its CMake links `dl` and `rt` for CUDA on every platform, which fails
+  `testshade` and `testrender` on Windows, so issue #2039 still holds. nvcc's front end rejects
+  fmt's headers without `/utf-8`, given through `OSL_EXTRA_NVCC_ARGS` as `-DFMT_UNICODE=0`. 1.15's
+  CMake declares that variable as `$OSL_EXTRA_NVCC_ARGS`, but a `-D` on the command line still
+  reaches it.
+* **A group's PTX is made with no GPU.** A host whose services say they support `OptiX` gets a
+  group's PTX of 5.5 KB from `ptx_compiled_version`, for `sm_75`, with the entry
+  `__direct_callable__osl_layer_group_probe_name_layer`. OSL's own PTX library,
+  `shadeops_cuda_ptx`, is 4.1 MB. Nothing was run.
+
+**Linux:**
+
+* **The same port builds in the portable image under Clang 20**, with two changes. The image
+  needs `flex` and `bison`, which `vcpkg_find_acquire_program` takes from the system on Linux.
+  OSL turns `USE_LLVM_BITCODE` on there by default, and looks for `clang++`, `llvm-as`,
+  `llvm-link`, `llc` and `opt` beside the Debug `llvm-config`, whose prefix holds no tools, so the
+  port names vcpkg's own, of LLVM 23.
+* **A cold install takes 1 hour 10 minutes**: LLVM 1 hour, OpenImageIO 3.5 minutes and OSL 4.3
+  minutes. LLVM's build tree is 51 GB, the installed root 14 GB, and the binary cache of every
+  package the probe built 3.4 GB.
+* **OpenImageIO has to be in the program once.** The `x64-linux` triplet builds OpenImageIO
+  static. A shared OSL then holds a copy of it, and the program another, each with its own table
+  of `ustring`s, so `find_symbol` finds no output the program names and the host crashes. A
+  static OSL works, linked as `OSL::oslexec` and `OSL::oslcomp`, since the static `oslexec`
+  needs `oslcomp` and its target does not name it. The host is then 95 MB.
+* **The host builds at `-Wall -Wextra -Werror`**, once a `memset` of `ShaderGlobals` is a value
+  initialisation instead, which Clang 20 reports as `-Wnontrivial-memcall`.
+* **It gives the same bits as on Windows.** The answers' hash is the one Windows gives, with and
+  without `llvm_jit_fma`, and 16 threads agree with it, though OSL's noises are compiled by MSVC
+  on Windows and by Clang on Linux. The group is built in 14 to 15 ms, and a point takes 130 to
+  170 ns.
+
+**The C++ back end:**
+
+* **It is in 1.16 only**, behind the `debug_output_cpp` attribute or `OSL_DEBUG_OUTPUT_CPP`. The
+  noise group is written as 185 lines of C++ that include `osl_cpp_runtime.h`, a header OSL keeps
+  in its source and does not install.
+* **ROCm 10.2's clang compiles it for the host, and not for the RX 6600.** For gfx1032 the
+  group's code refers to OpenImageIO's `ustring` and its hash, which are host functions, and
+  calls OSL's operations, such as `osl_snoise_vv` and `osl_cellnoise_vv`, which OSL builds for
+  the host and for CUDA only. A HIP build would need strings as hashes, as OSL's OptiX path holds
+  them, and OSL's operations compiled for HIP.
 
 ### Step 2 — The record: the build
 
