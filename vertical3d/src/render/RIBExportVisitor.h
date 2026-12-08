@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/brep/BRep.h>
 #include <api/rib/Accepted.h>
 #include <api/rib/Handler.h>
 #include <api/rib/Parameters.h>
@@ -20,10 +21,13 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
+#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Visitor.h>
 
 #include <expected>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -65,6 +69,12 @@ namespace v3d::editor::render {
  *
  * **A mesh is one PointsPolygons**: every vertex of the mesh, and the triangles each face is
  * cut into, since RI draws a polygon only when it is flat and convex.
+ *
+ * **Geometry several items show is written once.** A geometry that share() names is an object:
+ * the block of the first item the walk meets that shows it holds an ObjectBegin, the geometry's
+ * PointsPolygons and an ObjectEnd, then an ObjectInstance. The block of each later item that
+ * shows it holds an ObjectInstance alone. Objects are numbered from 1 in the order they are
+ * written. A geometry one item shows is written in that item's block.
  *
  * **A refusal ends the export.** The handler sees no request after the first it refuses, and
  * end() returns the refusal.
@@ -139,6 +149,21 @@ class RIBExportVisitor final : public scene::Visitor {
      **/
     void leave(const boost::shared_ptr<scene::item::Item>& item) override;
 
+    /** Geometry, by where it is held. **/
+    using Geometries = std::set<const v3d::brep::BRep*>;
+
+    /**
+     * @return the geometry two or more of the mesh items a render of the scene shows have in
+     *         common
+     **/
+    static Geometries shared(const scene::Scene& scene);
+
+    /**
+     * Write each of these geometries once, as an object every mesh item that shows it places.
+     * Given before the scene is visited. Without it, each mesh is written in full.
+     **/
+    void share(const Geometries& geometries);
+
  private:
     /** The version of RIB the export is written in. **/
     static constexpr float RIB_VERSION = 3.03F;
@@ -181,6 +206,9 @@ class RIBExportVisitor final : public scene::Visitor {
     // where the camera is and the way it looks, for the light a scene with none is given
     glm::vec3 eye_{ 0.0F };
     glm::vec3 looks_{ 0.0F, 0.0F, 1.0F };
+    // the geometry written once as an object, and the handle of each object written so far
+    Geometries shared_;
+    std::map<const v3d::brep::BRep*, std::string> objects_;
 };
 
 };  // namespace v3d::editor::render

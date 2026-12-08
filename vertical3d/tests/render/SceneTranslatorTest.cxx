@@ -12,6 +12,7 @@
 #include <moya/libmoya/ri/SceneClient.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Description.h>
+#include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <vertical3d/src/render/MoyaDelegate.h>
@@ -25,7 +26,9 @@
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,6 +43,23 @@ namespace {
 namespace moya = v3d::moya::scene;
 namespace scene = v3d::editor::scene;
 typedef v3d::editor::render::RIBExportVisitor::Output Output;
+
+/** Two mesh items that show one cube, the second three units along x. **/
+struct Shared {
+    Shared() :
+        left(boost::make_shared<scene::item::Mesh>(v3d::brep::cube())),
+        right(boost::make_shared<scene::item::Mesh>(left->geometry())) {
+        left->name("Left");
+        right->name("Right");
+        right->translation(glm::vec3(3.0F, 0.0F, 0.0F));
+        editor.add(left);
+        editor.add(right);
+    }
+
+    scene::Scene editor;
+    boost::shared_ptr<scene::item::Mesh> left;
+    boost::shared_ptr<scene::item::Mesh> right;
+};
 
 /** The camera every case renders from. **/
 v3d::type::camera::Profile view() {
@@ -256,6 +276,74 @@ BOOST_AUTO_TEST_CASE(translator_a_camera_made_orthographic_loses_its_field_of_vi
     direct.update(editor, editor.evaluate(), flat, output());
     fresh.apply();
     BOOST_TEST(moya::describe(made) == moya::describe(fresh));
+}
+
+/** The names of the instances that place an object. **/
+std::vector<std::string> placing(const moya::Scene& made, const moya::Handle& placed) {
+    std::vector<std::string> found;
+    for (const moya::Handle& instance : made.objects("instance")) {
+        const std::optional<moya::Handle> prototype = made.target(instance, "prototype");
+        if (prototype && prototype->index == placed.index && prototype->generation == placed.generation) {
+            found.push_back(made.name(instance));
+        }
+    }
+    std::sort(found.begin(), found.end());
+    return found;
+}
+
+BOOST_FIXTURE_TEST_CASE(translator_a_shared_mesh_is_one_prototype_placed_twice_test, Shared) {
+    moya::Scene made(moya::kinds());
+    v3d::editor::render::SceneTranslator translator(&made);
+    translator.update(editor, editor.evaluate(), view(), output());
+    made.apply();
+    BOOST_TEST(moya::describe(made) == exported(editor));
+
+    // one group named after the first item, which holds the one mesh and is placed by each item
+    const std::vector<moya::Handle> groups = made.objects("group");
+    BOOST_REQUIRE_EQUAL(groups.size(), 1U);
+    BOOST_TEST(made.name(groups[0]) == "Left");
+    const std::vector<moya::Handle> meshes = made.objects("mesh");
+    BOOST_REQUIRE_EQUAL(meshes.size(), 1U);
+    BOOST_TEST(placing(made, groups[0]) == (std::vector<std::string> { "Left 2", "Right" }), boost::test_tools::per_element());
+    BOOST_TEST(placing(made, meshes[0]) == (std::vector<std::string> { "Left" }), boost::test_tools::per_element());
+
+    // a geometry only one item renders is a mesh and an instance, as a cube of its own is
+    right->shown({ .views = true, .renders = false });
+    scene::Scene alone;
+    const boost::shared_ptr<scene::item::Mesh> copy = boost::make_shared<scene::item::Mesh>(v3d::brep::cube());
+    copy->name("Left");
+    alone.add(copy);
+    const std::string direct = translated(editor);
+    BOOST_TEST(direct == translated(alone));
+    BOOST_TEST(direct == exported(editor));
+}
+
+BOOST_FIXTURE_TEST_CASE(translator_a_shared_mesh_keeps_in_step_test, Shared) {
+    moya::Scene made(moya::kinds());
+    v3d::editor::render::SceneTranslator translator(&made);
+    translator.update(editor, editor.evaluate(), view(), output());
+    made.apply();
+    const std::uint64_t built = made.version();
+
+    // moving an item that places the group sets its instance's transformation alone
+    right->translation(glm::vec3(4.0F, 0.0F, 0.0F));
+    BOOST_TEST(translator.update(editor, editor.evaluate(), view(), output()));
+    made.apply();
+    BOOST_TEST(changes(made, built) == (std::vector<std::string> { "instance modified transform" }), boost::test_tools::per_element());
+
+    // an item given geometry of its own leaves the group, and the scene is as one made afresh
+    right->geometry(v3d::brep::cube());
+    BOOST_TEST(translator.update(editor, editor.evaluate(), view(), output()));
+    made.apply();
+    BOOST_TEST(moya::describe(made) == translated(editor));
+    BOOST_TEST(made.objects("group").empty());
+
+    // and shared again, it places the group once more
+    right->geometry(left->geometry());
+    BOOST_TEST(translator.update(editor, editor.evaluate(), view(), output()));
+    made.apply();
+    BOOST_TEST(moya::describe(made) == translated(editor));
+    BOOST_TEST(made.objects("group").size() == 1U);
 }
 
 BOOST_AUTO_TEST_CASE(translator_the_moya_delegate_keeps_its_scene_in_step_test) {

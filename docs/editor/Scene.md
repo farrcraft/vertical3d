@@ -365,6 +365,9 @@ owns it, and none follows another.
 - **A save keeps it.** The scene document writes each geometry once, as a record every item that
   shows it names, and a read gives those items one `BRep` again, as
   [Files.md](Files.md#scene-documents) describes.
+- **A render sends it once.** The RIB export writes it as one object and the translator makes one
+  prototype of it, which each item that shows it places, as
+  [Rendering.md](Rendering.md#what-is-rendered) describes.
 
 Background: [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md)
 

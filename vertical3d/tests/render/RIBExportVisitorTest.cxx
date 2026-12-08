@@ -135,6 +135,20 @@ class ImportHandler final : public v3d::rib::Handler {
         shape_ += ")";
         return {};
     }
+    v3d::rib::Accepted objectBegin(const std::string & handle) override {
+        shape_ += "{";
+        objects_.push_back(handle);
+        return {};
+    }
+    v3d::rib::Accepted objectEnd() override {
+        shape_ += "}";
+        return {};
+    }
+    v3d::rib::Accepted objectInstance(const std::string & handle) override {
+        shape_ += "I";
+        instances_.push_back(handle);
+        return {};
+    }
     v3d::rib::Accepted attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override {
         (void)name;
         names_.push_back(parameters.string("name"));
@@ -195,8 +209,11 @@ class ImportHandler final : public v3d::rib::Handler {
     std::vector<float> cones_;
     std::vector<float> intensities_;
     std::string order_;
-    // each block as brackets, with a P inside for the polygons a block holds
+    // each block as brackets, with a P inside for the polygons a block holds, an object as
+    // braces and an I for each instance of one
     std::string shape_;
+    std::vector<std::string> objects_;
+    std::vector<std::string> instances_;
     std::vector<glm::mat4x4> placements_;
     std::vector<std::string> names_;
     std::vector<glm::vec3> points_;
@@ -600,6 +617,43 @@ BOOST_AUTO_TEST_CASE(ribexport_hierarchy_test) {
     BOOST_REQUIRE_EQUAL(handler.froms_.size(), 1U);
     BOOST_CHECK_SMALL(glm::distance(handler.froms_[0], glm::vec3(0.0F, 10.0F, 3.0F)), 0.0001F);
     BOOST_CHECK_EQUAL(handler.order_, "LPPPP");
+}
+
+/**
+ * Geometry two items show is one object, written in the first item's block and placed by each.
+ * Once one of them is left out of renders, the other writes it as any mesh.
+ **/
+BOOST_AUTO_TEST_CASE(ribexport_a_shared_mesh_is_one_object_placed_twice_test) {
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> left = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> right = boost::make_shared<v3d::editor::scene::item::Mesh>(left->geometry());
+    right->translation(glm::vec3(3.0F, 0.0F, 0.0F));
+    scene->add(left);
+    scene->add(right);
+    const auto shot = [&scene](ImportHandler * handler) {
+        std::ostringstream stream;
+        v3d::editor::render::RIBExportVisitor::Output output;
+        output.settings.size = glm::uvec2(320, 240);
+        BOOST_REQUIRE(v3d::editor::render::writeShot(&stream, *scene, scene->evaluate(), camera(false).profile(), output).has_value());
+        BOOST_REQUIRE(reimport(stream.str(), handler));
+    };
+
+    ImportHandler shared;
+    shot(&shared);
+    BOOST_CHECK_EQUAL(shared.shape_, "({P}I)(I)");
+    BOOST_CHECK(shared.objects_ == std::vector<std::string>{ "1" });
+    BOOST_CHECK(shared.instances_ == (std::vector<std::string>{ "1", "1" }));
+    // the cube's twelve triangles, once
+    BOOST_CHECK_EQUAL(shared.faces_, 12U);
+    BOOST_REQUIRE_EQUAL(shared.placements_.size(), 2U);
+    BOOST_CHECK(shared.placements_[1] == right->matrix());
+
+    right->shown({ .views = true, .renders = false });
+    ImportHandler alone;
+    shot(&alone);
+    BOOST_CHECK_EQUAL(alone.shape_, "(P)");
+    BOOST_CHECK(alone.objects_.empty());
+    BOOST_CHECK_EQUAL(alone.faces_, 12U);
 }
 
 /**

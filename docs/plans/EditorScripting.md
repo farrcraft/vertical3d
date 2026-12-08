@@ -124,7 +124,7 @@ the options before the record is drafted.
 | [7](#step-7--shared-geometry-in-the-model) | Shared geometry in the model | `src/scene`, `src/command` | 0218 | done |
 | [8](#step-8--the-scene-document) | The scene document: orders and shared geometry | `src/store` | 0217, 0218 | done |
 | [9](#step-9--changing-an-items-order) | Changing an item's order | `src/command`, `src/app`, `src/control` | 0217 | done |
-| [10](#step-10--shared-geometry-in-renders) | Shared geometry in renders | `src/render` | 0218 | open |
+| [10](#step-10--shared-geometry-in-renders) | Shared geometry in renders | `src/render` | 0218 | done |
 | [11](#step-11--placing-an-item-by-value) | Placing an item by value | `src/script`, `src/command`, `src/app` | 0219 | open |
 | [12](#step-12--a-keys-interpolation) | A key's interpolation | `src/command`, `src/app`, `src/control` | — | open |
 | [13](#step-13--commands-with-no-views) | Commands with no views | `src/app` | — | open |
@@ -496,6 +496,44 @@ the editor does not take is refused, and nothing changes.
 **Tests:** a scene with a shared mesh gives one prototype with two instances, and a RIB file with
 one object placed twice. moya's picture of it is the same as the picture of the two copies.
 Every committed translator description stays as it is.
+
+**Done, on 2026-12-08.**
+
+* **Shared means shared among what a render shows.** `RIBExportVisitor::shared()` gives the
+  geometry two or more mesh items show, counting only the items renders show. A geometry one
+  rendered item shows is translated and written as before, whether the others are hidden from
+  renders or nothing else shares it.
+* **The RIB export writes a shared geometry once.** `shoot()` gives the export the shared geometry
+  through `share()` before the walk. The block of the first item the walk meets that shows one
+  holds `ObjectBegin`, its `PointsPolygons` and `ObjectEnd`, then `ObjectInstance`. Each later
+  item's block holds `ObjectInstance` alone. Objects are numbered from `1`. An export made
+  without `share()` writes every mesh in full, as the export's own suite does.
+* **The translator makes what moya's RIB client makes of that object.** The client makes an
+  object a `group`, which holds the mesh and an instance of it with no material. It places the
+  group with an instance for each `ObjectInstance`. The translator makes the same objects under
+  the same names, so the two still describe alike. The group, its mesh and the mesh's instance
+  take the first item's name, and that item's own instance is its name and `2`. A geometry that
+  becomes an item's own, or shared again, keeps the scene in step: the group goes or comes, and
+  the items' instances change what they place.
+* **The order is the walk's.** The step's "scene's order" is taken as the order the walk meets
+  items, depth first, since the RIB export defines an object in the block where it first meets
+  it. Among items with no parent it is the insertion order `Scene::sharing()` gives.
+* **Four cases.** In the translator's suite, a shared cube is one group named after the first
+  item, placed by two instances and holding one mesh, and it describes as the export does. With
+  one of its items hidden from renders it describes as a cube of its own. A second case moves an
+  item that places the group, which sets its transformation alone. It then gives the item
+  geometry of its own and shares it again, and each matches a scene translated afresh. In the
+  export's suite, the RIB is one object of the cube's twelve triangles placed twice, and a plain
+  mesh once an item is hidden. In the delegate's suite, the editor's picture of a shared cube is
+  byte for byte the picture of two copies and moya.exe's render of the export.
+* **failsfirst.ts** compares committed revisions only, so the same check was made by hand: the
+  render sources at their base version, the new tests kept, built and run. The translator's two
+  cases and the export's case fail there. The delegate's picture case passes, as its comment
+  says, since it checks that sending the geometry once changes no byte of the picture.
+* **Verified:** the editor and its suite build at `/W4 /WX`, and the verify preset is clean over
+  every file the step touched. cpplint and the review gates are clean over them, and the
+  editor's suite and its device suite pass. Every existing translator case passes unchanged, and
+  each compares the translator's description with the export's.
 
 ### Step 11 — Placing an item by value
 

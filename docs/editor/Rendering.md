@@ -87,10 +87,16 @@ file stands between the render and its picture.
   is one of UsdLux's. Every surface takes one `matte` material, and a scene with no light gets the
   camera's distant light. Every instance is two-sided, as RI's default `Sides` is, since the
   export names none.
+- **Geometry several items show is one prototype**, as the export's object is through moya's RIB
+  client. It is a `group`, which holds a mesh of the geometry and an instance of that mesh, and
+  each item that shows the geometry places the group with an instance of its own. The group's
+  instance of the mesh takes no material, since each instance that places the group gives one.
 - **Each object is named after its item**, and kept by its kind and name from one render to the
   next. A name its kind already holds gets a number after it, from `2`, in the order the walk
   meets them, as moya's RIB client numbers it. A curve's second run is then its name and `2`,
   and a mesh named that way after it gets its own instance. The camera's light is `camera light`.
+  A shared geometry's group, mesh and instance of the mesh are named after the first item the
+  walk meets that shows it, so that item's own instance is its name and `2`.
 - **An update sets only what changed.** A parameter is set when its value differs from the one
   set before, so moving one item sets its instance's transformation alone. An object no item
   makes any more is removed. An update that changes nothing commits nothing.
@@ -128,6 +134,13 @@ gives the camera both a shot and the translator look through.
   `camera light`.
 - **A mesh is one `PointsPolygons`**: every vertex, and the triangles each face is cut into,
   since RI draws a polygon only when it is flat and convex.
+- **Geometry two or more rendered items show is written once**, as an object. The block of the
+  first item the walk meets that shows it holds `ObjectBegin`, the geometry's `PointsPolygons`
+  and `ObjectEnd`, then `ObjectInstance`, and the block of each later item holds `ObjectInstance`
+  alone. Objects are numbered from `1` in the order they are written. A geometry only one
+  rendered item shows, because the others are left out of renders or because no other item
+  shares it, is written in that item's block as any mesh is. `RIBExportVisitor::shared()` finds
+  the shared geometry, and `shoot()` gives it to the export before the walk.
 
 **Render settings** belong to the document and are saved with it:
 

@@ -5,6 +5,7 @@
 
 #include "RIBExportVisitor.h"
 
+#include <api/brep/BRep.h>
 #include <api/curve/Basis.h>
 #include <api/curve/Curves.h>
 #include <api/rib/Bases.h>
@@ -27,12 +28,16 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
+#include <vertical3d/src/scene/Scene.h>
 
 #include <expected>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
+#include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -52,6 +57,22 @@ const Declaration UNIFORM_POINT(Declaration::Storage::UNIFORM, Declaration::Type
 const Declaration UNIFORM_STRING(Declaration::Storage::UNIFORM, Declaration::Type::STRING, 1);
 
 };  // namespace
+
+RIBExportVisitor::Geometries RIBExportVisitor::shared(const scene::Scene& scene) {
+    std::map<const v3d::brep::BRep*, unsigned int> counts;
+    Geometries found;
+    for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
+        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
+        if (mesh && scene.shown(mesh->id()).renders && ++counts[mesh->geometry().get()] == 2) {
+            found.insert(mesh->geometry().get());
+        }
+    }
+    return found;
+}
+
+void RIBExportVisitor::share(const Geometries& geometries) {
+    shared_ = geometries;
+}
 
 /**
  **/
@@ -177,6 +198,12 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
         return;
     }
     open();
+    const v3d::brep::BRep* geometry = item->geometry().get();
+    const auto written = objects_.find(geometry);
+    if (written != objects_.end()) {
+        send(body_.objectInstance(written->second));
+        return;
+    }
     const Triangles cut = Triangles::of(*item->geometry());
     if (cut.indices.empty()) {
         return;
@@ -191,7 +218,16 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
     }
     ParameterList list;
     list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), points, {});
+    if (!shared_.contains(geometry)) {
+        send(body_.pointsPolygons(faces, list));
+        return;
+    }
+    const std::string handle = std::to_string(objects_.size() + 1);
+    objects_.emplace(geometry, handle);
+    send(body_.objectBegin(handle));
     send(body_.pointsPolygons(faces, list));
+    send(body_.objectEnd());
+    send(body_.objectInstance(handle));
 }
 
 /**

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/brep/BRep.h>
 #include <api/type/camera/Profile.h>
 #include <moya/libmoya/scene/build/Light.h>
 #include <moya/libmoya/scene/build/Parameters.h>
@@ -42,6 +43,12 @@ namespace v3d::editor::render {
  * and an instance, and each run of a curve's curves is a prototype and an instance. Every surface
  * takes one material of RI's `matte`, and a scene with no light gets the camera's distant light.
  *
+ * **Geometry several items show is one prototype**, as the RIB export's object is through moya's
+ * RIB client. The prototype is a group that holds a mesh of the geometry and an instance of the
+ * mesh. All three are named after the first item the walk meets that shows the geometry. Each
+ * item that shows it places the group with an instance of its own. A geometry one item shows is
+ * a mesh and an instance as any other.
+ *
  * **An update changes only what moved.** Each object is kept by its kind and name, which come
  * from the item, and a parameter is set only when its value differs from the one set before. A
  * parameter set before that an update no longer gives goes back to its kind's fallback.
@@ -77,7 +84,10 @@ class SceneTranslator final {
      **/
     class Walk final : public scene::Visitor {
      public:
-        explicit Walk(SceneTranslator* translator);
+        /**
+         * @param shared the geometry two or more of the items the walk visits show
+         **/
+        Walk(SceneTranslator* translator, RIBExportVisitor::Geometries shared);
 
         unsigned int lights() const;
 
@@ -92,8 +102,17 @@ class SceneTranslator final {
         /** An instance of a prototype at an item's placement, with the one material. **/
         void place(const v3d::moya::scene::Handle& prototype, const std::string& name, const scene::Placed& placed);
 
+        /**
+         * The group of a geometry several items show, made with its mesh and the mesh's instance
+         * the first time an item shows it. An empty handle for a geometry of no triangle.
+         **/
+        v3d::moya::scene::Handle group(const v3d::brep::BRep& geometry, const std::string& name);
+
         SceneTranslator* translator_;
         unsigned int lights_ = 0;
+        RIBExportVisitor::Geometries shared_;
+        /** The group of each shared geometry, or an empty handle for one of no triangle. **/
+        std::map<const v3d::brep::BRep*, v3d::moya::scene::Handle> groups_;
 
         /** The curve basis each block the walk is inside holds, outermost first. **/
         std::vector<std::string> bases_ { "bezier" };

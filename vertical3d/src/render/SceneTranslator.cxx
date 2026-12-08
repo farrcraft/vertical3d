@@ -5,6 +5,7 @@
 
 #include "SceneTranslator.h"
 
+#include <api/brep/BRep.h>
 #include <api/curve/Basis.h>
 #include <api/curve/Curves.h>
 #include <api/rib/requests/ScreenWindow.h>
@@ -49,6 +50,7 @@
 #include "Triangles.h"
 
 #include <boost/shared_ptr.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -73,9 +75,15 @@ build::Light::Type typeOf(scene::item::Light::Type type) {
     return build::Light::Type::Point;
 }
 
+/** A mesh of a geometry's triangles. **/
+build::Parameters meshOf(const Triangles& cut) {
+    const std::vector<std::int32_t> vertices(cut.indices.size() / 3, 3);
+    return build::Mesh{ .points = moya::Value::points(cut.points), .vertices = vertices, .indices = cut.indices }.parameters();
+}
+
 };  // namespace
 
-SceneTranslator::Walk::Walk(SceneTranslator* translator) : translator_(translator) {
+SceneTranslator::Walk::Walk(SceneTranslator* translator, RIBExportVisitor::Geometries shared) : translator_(translator), shared_(std::move(shared)) {
 }
 
 unsigned int SceneTranslator::Walk::lights() const {
@@ -87,14 +95,42 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Mesh>& it
     if (!item) {
         return;
     }
+    if (shared_.contains(item->geometry().get())) {
+        const moya::Handle placing = group(*item->geometry(), item->name());
+        if (placing.valid()) {
+            place(placing, item->name(), placed);
+        }
+        return;
+    }
     const Triangles cut = Triangles::of(*item->geometry());
     if (cut.indices.empty()) {
         return;
     }
     const moya::Handle prototype = translator_->object("mesh", translator_->unique("mesh", item->name()));
-    const std::vector<std::int32_t> vertices(cut.indices.size() / 3, 3);
-    translator_->assign(prototype, build::Mesh{ .points = moya::Value::points(cut.points), .vertices = vertices, .indices = cut.indices }.parameters());
+    translator_->assign(prototype, meshOf(cut));
     place(prototype, item->name(), placed);
+}
+
+v3d::moya::scene::Handle SceneTranslator::Walk::group(const v3d::brep::BRep& geometry, const std::string& name) {
+    const auto found = groups_.find(&geometry);
+    if (found != groups_.end()) {
+        return found->second;
+    }
+    const Triangles cut = Triangles::of(geometry);
+    if (cut.indices.empty()) {
+        groups_.emplace(&geometry, moya::Handle());
+        return {};
+    }
+    // the group, its mesh, then the mesh's instance, in the order moya's RIB client names them
+    const moya::Handle made = translator_->object("group", translator_->unique("group", name));
+    const moya::Handle mesh = translator_->object("mesh", translator_->unique("mesh", name));
+    translator_->assign(mesh, meshOf(cut));
+    const moya::Handle held = translator_->object("instance", translator_->unique("instance", name));
+    // the mesh's instance takes no material, since each instance that places the group gives one
+    translator_->assign(held, { { "prototype", moya::Value::handle(mesh) }, { "group", moya::Value::handle(made) },
+        { "transform", moya::Value::matrix(glm::mat4(1.0F)) }, { "doubleSided", moya::Value::integer(1) } });
+    groups_.emplace(&geometry, made);
+    return made;
 }
 
 void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) {
@@ -269,7 +305,7 @@ bool SceneTranslator::update(const scene::Scene& scene, const scene::Evaluation&
     written.emplace_back("channels", moya::Value::handles({}));
     assign(object("output", file), written);
 
-    Walk walk(this);
+    Walk walk(this, RIBExportVisitor::shared(scene));
     scene.accept(&walk, evaluation, scene::Scene::Showing::Renders);
     if (walk.lights() == 0) {
         const glm::vec3 eye = profile.eye();
