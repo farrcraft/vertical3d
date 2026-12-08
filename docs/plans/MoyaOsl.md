@@ -192,7 +192,7 @@ listed as a number with no record, as the ADR index requires.
 | [2](#step-2--the-record-the-build) | The record: the build | `docs/adr` | **0284** | done |
 | [3](#step-3--the-record-osl-on-the-cpu) | The record: OSL on the CPU | `docs/adr` | **0285** | done |
 | [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | done |
-| [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | |
+| [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | done |
 | [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | |
 | [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | |
 | [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | |
@@ -631,6 +631,32 @@ takes.
 * What a closure's `label` adds to a light path expression.
 * Whether RI's built-in surfaces become OSL shaders, as ADR-0236's "Revisit when" asks.
 
+**Decided, on 2026-12-07**, in
+[ADR-0287](../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md):
+
+* **Each leaf becomes a closure of moya's list**, weighted by the products above it, as Cycles and
+  OSL's `testrender` flatten a tree. A `layer` scales its base by one less its top's albedo, the
+  rule moya's layering already holds. A MaterialX OpenPBR written in OSL renders close to moya's
+  own, since MaterialX's graph computes the coat's darkening and roughening as patterns.
+* **The closures registered** are MaterialX's, `chiang_hair_bsdf` among them, and OSL's older
+  standard ones from `stdosl.h`: `diffuse`, `oren_nayar`, `microfacet`, `reflection`,
+  `refraction`, `translucent`, `transparent`, `emission` and `background`, onto the same models.
+  Cycles' own closures are not registered, and a shader that uses one is reported.
+* **The library gains a model for each closure it has none for**: Burley's diffuse, Lambert's
+  translucency and Schlick's Fresnel for `generalized_schlick_bsdf`. MaterialX's nodes of the
+  same names take them too.
+* **`transparent_bsdf` is a dielectric of index one**, which passes light straight through.
+* **`uniform_edf` follows the rule for emission**: a constant emission makes the material's
+  light, and one that varies gives its default and is reported, as MaterialX's does.
+* **`anisotropic_vdf`, `medium_vdf` and `subsurface_bssrdf` make moya's media**, as a MaterialX
+  volume and OpenPBR's subsurface make them.
+* **`holdout` is a matte**, new to moya: its weight's share is cut from the pixel's colour and
+  its alpha, as Cycles, Arnold and RenderMan cut it.
+* **A closure's `label` is its event's label** in a light path expression, so `<RG'coat'>`
+  picks it out, as OSL's expressions define.
+* **RI's built-in surfaces stay MaterialX definitions.** OSL is off by default, so RI has to
+  render without it, and ADR-0236's "Revisit when" is not met.
+
 ### Step 6 — The record: a device without OSL
 
 **The question.** What a render on the HIP device, and on any later GPU OSL does not run on, does
@@ -720,22 +746,28 @@ UDIM image; a missing file giving its default.
 
 ### Step 12 — Closures on the CPU
 
-* **The closures the closure record named are registered**, and an OSL surface's `Ci` becomes the
-  shading point's BSDF, as that record decided.
+* **The library's new models**: Burley's diffuse, Lambert's translucency and Schlick's Fresnel,
+  in `kernel/bsdf/scattering/`, each with its value, density, sample and albedo, and reached by
+  MaterialX's nodes of the same names.
+* **MaterialX's closures and OSL's older standard ones are registered**, and an OSL surface's
+  `Ci` is flattened into the shading point's BSDF, a `layer` by its top's albedo.
 * **MaterialX's surfaces written in OSL** render as their MaterialX documents do, within the
   tolerance.
 
-**Tests:** each closure alone against moya's model of the same parameters; a layered tree; a
-closure moya does not take reported.
+**Tests:** each new model's energy, reciprocity and sampling against its value; each closure alone
+against moya's model of the same parameters; a layered tree; a Cycles closure reported.
 
 ### Step 13 — Displacement, opacity, light and media
 
 * **A displacement shader written in OSL** moves `P`, as a MaterialX displacement does.
-* **Emission, holdout, transparency and media** from closures, as the closure record decided.
-* **Light path expressions** read closure labels, if the record took them.
+* **Emission, transparency and media** from closures, as the closure record decided.
+* **A holdout is a matte**: its weight's share is cut from the pixel's colour and alpha, in the
+  beauty and in every output that writes an alpha.
+* **Light path expressions read closure labels**, so a quoted label matches a closure's event.
 
 **Tests:** a displaced sphere against its MaterialX twin; an emitting OSL material lighting a
-room; a medium from `medium_vdf`.
+room; a medium from `medium_vdf`; a holdout's alpha and colour; an expression of a closure's
+label against the beauty.
 
 ### Step 14 — RIB names OSL shaders
 

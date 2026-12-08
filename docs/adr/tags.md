@@ -200,6 +200,7 @@ reported, so the table lists only tags in use.
 | [0249](offline/0249-offline-a-collision-in-a-medium-is-a-first-hit.md) | Offline: a collision in a medium is a first hit |
 | [0250](offline/0250-offline-a-volumes-deep-samples-are-cut-by-the-tolerance.md) | Offline: a volume's deep samples are cut by the tolerance |
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
+| [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 
 ### docs
 
@@ -502,6 +503,7 @@ reported, so the table lists only tags in use.
 | [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
 | [0285](offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md) | Offline: OSL shades one point at a time on the CPU |
 | [0286](offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md) | Offline: OSL nodes run as groups inside the node program |
+| [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 
 ### particles
 
@@ -588,6 +590,7 @@ reported, so the table lists only tags in use.
 | [0228](offline/0228-offline-fuzz-is-openpbrs-sheen-not-reciprocal.md) | Offline: fuzz is OpenPBR's sheen, not reciprocal |
 | [0236](offline/0236-offline-ris-built-in-surfaces-are-materialx-definitions.md) | Offline: RI's built-in surfaces are MaterialX definitions |
 | [0286](offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md) | Offline: OSL nodes run as groups inside the node program |
+| [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 
 ### shell
 
@@ -691,6 +694,7 @@ reported, so the table lists only tags in use.
 | [0250](offline/0250-offline-a-volumes-deep-samples-are-cut-by-the-tolerance.md) | Offline: a volume's deep samples are cut by the tolerance |
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
 | [0252](offline/0252-offline-a-walk-leaves-its-surface-by-a-lambertian-lobe.md) | Offline: a walk leaves its surface by a Lambertian lobe |
+| [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 
 ### vulkan
 

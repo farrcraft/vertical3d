@@ -289,6 +289,7 @@
     - [ADR-0284: Offline: OSL comes from an overlay port, off by default](adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md)
     - [ADR-0285: Offline: OSL shades one point at a time on the CPU](adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md)
     - [ADR-0286: Offline: OSL nodes run as groups inside the node program](adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md)
+    - [ADR-0287: Offline: OSL closures flatten into moya's closure list](adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)
