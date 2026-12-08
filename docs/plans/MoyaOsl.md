@@ -191,7 +191,7 @@ listed as a number with no record, as the ADR index requires.
 | [1](#step-1--osl-built-and-run-here) | OSL built and run here | this plan | — | done |
 | [2](#step-2--the-record-the-build) | The record: the build | `docs/adr` | **0284** | done |
 | [3](#step-3--the-record-osl-on-the-cpu) | The record: OSL on the CPU | `docs/adr` | **0285** | done |
-| [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | |
+| [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | done |
 | [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | |
 | [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | |
 | [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | |
@@ -580,6 +580,29 @@ runs.
   names no input of the shader is reported, as a MaterialX node's is.
 * What `material::fold()` does with an OSL node: OSL's own optimiser holds a constant parameter
   constant.
+
+**Decided, on 2026-12-07**, in
+[ADR-0286](../adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md), which
+amends ADR-0223:
+
+* **Each set of OSL nodes joined without a MaterialX node between them is one group**, and the
+  group is one instruction of the program. Arnold and RenderMan link OSL nodes to their own in
+  the same way. Cycles compiles every node of a material to OSL once OSL is on, which would give
+  a MaterialX node two implementations, whose answers step 1 found differ in the last bits.
+* **A MaterialX output that feeds an OSL input** reaches the group as per-point user data, read
+  from its registers. The group's outputs are written to registers. A network of OSL, then
+  MaterialX, then OSL makes two groups, in the program's order.
+* **The types:** `float` and `int` take one register, `color`, `point`, `vector` and `normal`
+  three, and `matrix` sixteen. A `color` meets only a `color3`, and the three geometric types
+  only a `vector3`, by MaterialX's rule. `string` and arrays are constant parameters, and a
+  connection that carries one is refused with a report.
+* **Parameters and connections are named as a MaterialX node's**, by the shader's parameter
+  names and `node:output` references. A parameter the shader does not have is reported.
+* **`fold()` runs a group on the host** when its inputs are all constant and OSL reports that it
+  reads no globals and no user data. Otherwise the instruction stays, and OSL's optimiser holds
+  its constant parameters constant.
+* **The MaterialX part of a material runs on every device.** Only the group's instruction needs
+  OSL, which [step 6](#step-6--the-record-a-device-without-osl) takes up.
 
 ### Step 5 — The record: closures become moya's BSDF
 

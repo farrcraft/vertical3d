@@ -501,6 +501,7 @@ reported, so the table lists only tags in use.
 | [0283](offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md) | Offline: moya.exe renders a USD stage through the delegate |
 | [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
 | [0285](offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md) | Offline: OSL shades one point at a time on the CPU |
+| [0286](offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md) | Offline: OSL nodes run as groups inside the node program |
 
 ### particles
 
@@ -586,6 +587,7 @@ reported, so the table lists only tags in use.
 | [0227](offline/0227-offline-opacity-is-tested-inside-the-traversal.md) | Offline: opacity is tested inside the traversal |
 | [0228](offline/0228-offline-fuzz-is-openpbrs-sheen-not-reciprocal.md) | Offline: fuzz is OpenPBR's sheen, not reciprocal |
 | [0236](offline/0236-offline-ris-built-in-surfaces-are-materialx-definitions.md) | Offline: RI's built-in surfaces are MaterialX definitions |
+| [0286](offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md) | Offline: OSL nodes run as groups inside the node program |
 
 ### shell
 

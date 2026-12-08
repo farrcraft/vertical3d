@@ -1,8 +1,9 @@
 # ADR-0223: Offline: a material is an interpreted node program
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-11-11
 **Tags**: offline, shaders
+**Amended by**: ADR-0286
 **Documented in**: [offline/Materials.md](../../offline/Materials.md)
 
 ## Context
