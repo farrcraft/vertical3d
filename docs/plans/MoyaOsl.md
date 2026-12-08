@@ -193,7 +193,7 @@ listed as a number with no record, as the ADR index requires.
 | [3](#step-3--the-record-osl-on-the-cpu) | The record: OSL on the CPU | `docs/adr` | **0285** | done |
 | [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | done |
 | [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | done |
-| [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | |
+| [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | done |
 | [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | |
 | [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | |
 | [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | |
@@ -677,6 +677,21 @@ with a material that needs OSL.
 * Whether a scene can name one of the options.
 * How a picture of an OSL material on that device is checked, given ADR-0194.
 
+**Decided, on 2026-12-07**, in
+[ADR-0288](../adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md):
+
+* **Each group's instruction writes its outputs' defaults** on a device that cannot run OSL, and
+  the rest of the program runs, as Cycles renders its own nodes on such a device. An OSL surface
+  takes moya's fallback there. The render stays on the device.
+* **The render reports each material whose OSL it left out**, once, with the gather's other
+  reports. moya.exe, the editor's render and the Hydra delegate do the same.
+* **A scene cannot ask for another choice.** A user who needs the OSL part asks for the CPU device.
+* **The HIP device's picture of an OSL material is its own**, as ADR-0194 allows, and a reference
+  render of it holds the defaults, beside the CPU's of the same scene.
+* **Running groups on the host for the GPU's paths was weighed and left out**: each wave would
+  wait for the host, and a group that traces would need the scene on the CPU too. OSL's C++ back
+  end is the record's "Revisit when", once it compiles for an AMD GPU.
+
 ### Step 7 — The port and the build
 
 * **The port `ports/openshadinglanguage`** of OSL 1.16, with step 1's patches, and features for
@@ -803,10 +818,12 @@ label against the beauty.
 
 ### Step 17 — The HIP device
 
-* **A material that needs OSL on the HIP device** does what the record of step 6 decided, and the
-  log, moya.exe's output, the editor's status and the delegate's say so.
+* **On the HIP device, each OSL group's instruction writes its outputs' defaults**, an OSL surface
+  takes the fallback, and the MaterialX part of each material runs. The log, moya.exe's output,
+  the editor's status and the delegate's say which materials lost their OSL.
 
-**Tests:** an OSL scene asked of the HIP device on the RX 6600, giving what the record decided.
+**Tests:** an OSL scene asked of the HIP device on the RX 6600, with a pattern and a surface in
+OSL, held to a reference render with the defaults; the report given once.
 
 ### Step 18 — OSL through OptiX
 
