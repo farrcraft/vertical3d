@@ -141,6 +141,7 @@ reported, so the table lists only tags in use.
 | [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 | [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
+| [0285](offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md) | Offline: OSL shades one point at a time on the CPU |
 
 ### camera
 
@@ -499,6 +500,7 @@ reported, so the table lists only tags in use.
 | [0282](offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md) | Offline: a Hydra render pass runs a session on its own thread |
 | [0283](offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md) | Offline: moya.exe renders a USD stage through the delegate |
 | [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
+| [0285](offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md) | Offline: OSL shades one point at a time on the CPU |
 
 ### particles
 

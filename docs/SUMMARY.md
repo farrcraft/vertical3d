@@ -287,6 +287,7 @@
     - [ADR-0282: Offline: a Hydra render pass runs a session on its own thread](adr/offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md)
     - [ADR-0283: Offline: moya.exe renders a USD stage through the delegate](adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md)
     - [ADR-0284: Offline: OSL comes from an overlay port, off by default](adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md)
+    - [ADR-0285: Offline: OSL shades one point at a time on the CPU](adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)

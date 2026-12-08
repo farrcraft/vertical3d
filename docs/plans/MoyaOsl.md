@@ -190,7 +190,7 @@ listed as a number with no record, as the ADR index requires.
 |---|---|---|---|---|
 | [1](#step-1--osl-built-and-run-here) | OSL built and run here | this plan | — | done |
 | [2](#step-2--the-record-the-build) | The record: the build | `docs/adr` | **0284** | done |
-| [3](#step-3--the-record-osl-on-the-cpu) | The record: OSL on the CPU | `docs/adr` | **0285** | |
+| [3](#step-3--the-record-osl-on-the-cpu) | The record: OSL on the CPU | `docs/adr` | **0285** | done |
 | [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | |
 | [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | |
 | [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | |
@@ -531,6 +531,30 @@ without OSL lose.
 * Whether the services are virtual, free functions inlined as bitcode, or both.
 * How a group's state is held per thread.
 
+**Decided, on 2026-12-07**, in
+[ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md):
+
+* **One point at a time**, through `ShadingSystem::execute`, as Cycles shades. The shade stage
+  calls a function its library is given by address, as a texture lookup reaches the cache.
+  RenderMan's RIS shades batches by default, and says the gain is least where rays diverge.
+  Batches would need a queue that gathers paths by material, against the CPU's one path per
+  thread, and OSL has no batched library for SSE4.2. The port's batched feature is not asked for.
+* **The JIT's target follows the device's instruction set**, with `llvm_jit_fma` 0, and a case
+  holds every instruction set to the same bytes.
+* **`moya_osl` is a library of its own**, which libmoya loads the first time a scene holds an OSL
+  node, from the executable's directory, as it loads the CPU's libraries. It holds the shading
+  system, the groups and moya's `RendererServices`, and gives libmoya a table of functions.
+  libmoya never links OSL.
+* **A host with its own OpenImageIO cannot load it.** Blender holds its own OSL, LLVM and
+  OpenImageIO, so the delegate's Blender build renders an OSL material as moya does without OSL.
+* **The services are virtual**, since step 1 found the free-function services break every JIT on
+  Windows. The `rs_*` services for CUDA are [step 18's](#step-18--osl-through-optix).
+* **Each TBB worker holds a `PerThreadInfo` and a `ShadingContext`** in an
+  `enumerable_thread_specific`, made when the worker first shades OSL. A group is built once for
+  each material and version and shared by every thread.
+* **`trace()` traces** through the device's traversal, given to `moya_osl` by address, as Cycles
+  serves it.
+
 ### Step 4 — The record: an OSL node in a material's network
 
 **The question.** How one material's network of MaterialX and OSL nodes becomes what a device
@@ -609,7 +633,8 @@ with a material that needs OSL.
 * **The port `ports/openshadinglanguage`** of OSL 1.16, with step 1's patches, and features for
   OptiX and batched execution. The manifest's feature `osl` asks for it, with LLVM's and
   OpenImageIO's features named, and `V3D_MOYA_OSL`, off by default, asks for the feature.
-* **A target for OSL's side of moya** that links OSL, where the CPU record put it.
+* **`moya_osl`**, a shared library that links OSL, installed beside the CPU's libraries. libmoya
+  loads it at run time and never links it.
 * **`oslc`, `oslinfo` and the standard headers** are installed beside moya.exe.
 * **A build without OSL** neither builds nor links any of it.
 * **Dependencies.md** gains the port's section: what it patches, and what an update of OSL
@@ -639,10 +664,12 @@ configured and built.
   screen spaces, and named coordinate systems from the scene, at the point's time.
 * **`getattribute` reads primvars**, as `geompropvalue` reads them, and the attributes RenderMan
   and Cycles name, such as the object's name and the camera's resolution.
-* **`trace` is refused** with a report, unless the CPU record took it.
+* **`trace` traces** through the device's traversal, and gives the hit's distance and its
+  values through `getmessage("trace", ...)`.
 
 **Tests:** a shader that writes each global and each matrix to its outputs, checked against the
-shading point's values at known points.
+shading point's values at known points. A shader that traces towards a known surface, and one
+that misses.
 
 ### Step 10 — Patterns on the CPU
 
