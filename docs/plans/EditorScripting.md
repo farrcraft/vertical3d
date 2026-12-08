@@ -125,7 +125,7 @@ the options before the record is drafted.
 | [8](#step-8--the-scene-document) | The scene document: orders and shared geometry | `src/store` | 0217, 0218 | done |
 | [9](#step-9--changing-an-items-order) | Changing an item's order | `src/command`, `src/app`, `src/control` | 0217 | done |
 | [10](#step-10--shared-geometry-in-renders) | Shared geometry in renders | `src/render` | 0218 | done |
-| [11](#step-11--placing-an-item-by-value) | Placing an item by value | `src/script`, `src/command`, `src/app` | 0219 | open |
+| [11](#step-11--placing-an-item-by-value) | Placing an item by value | `src/script`, `src/command`, `src/app` | 0219 | done |
 | [12](#step-12--a-keys-interpolation) | A key's interpolation | `src/command`, `src/app`, `src/control` | — | open |
 | [13](#step-13--commands-with-no-views) | Commands with no views | `src/app` | — | open |
 | [14](#step-14--the-batch-out-of-the-render-view) | The batch out of the render view | `src/app`, `src/control`, `src/Controller.*` | — | open |
@@ -551,6 +551,50 @@ Every committed translator description stays as it is.
 **Tests:** each value and space, from a script and from the command table. A rotation in each
 order sets the angles the properties editor then shows. Auto key keys what was set and nothing
 else. A value of two numbers is refused.
+
+**Done, on 2026-12-08.**
+
+* **`transform::place` is the command.** It takes `items`, the selection by default, and
+  `translation`, `rotation` and `scale`, each a `Vector` and none filled. It also takes `space`,
+  `"parent"` by default or `"scene"`. The rotation is turned in each item's own order. It is in
+  `EditCommands`, beside the other commands that change the document, and
+  `data/scripts/editor.d.ts` declares it. No menu item runs it, since a menu item gives no values.
+  `script::Type::Vector` already refused a list of two numbers, so `src/script` needed no change.
+* **`command::place()` sets the placements.** Each item starts from the placement the current
+  frame shows and takes the values given, as the properties editor does. The change is a
+  `command::Transform` named `place`, passed through `Keyed::record()` with the shown placement
+  as its start, so auto key keys only the paths whose values moved. `Document::place()` pushes
+  it. No item, and no value, are refused. Values every item already holds change nothing and say
+  so, which is not a refusal, so a script that places an item where it stands does not stop.
+* **The scene's space is record 0219's.** The parent's world matrix comes from the current frame's
+  evaluation. A translation is taken through its inverse. A rotation is turned back by the
+  parent's orientation, and a scale divided by its amount, when the parent's scale is even: the
+  same positive amount on every axis, with no shear. Otherwise a rotation or a scale is refused,
+  and a parent of no size on an axis refuses every value. A refusal sets nothing on any item.
+  Items are placed in order of depth. An item under one placed before it is placed under where
+  that one was put, so a parent and its child given together both end where the values say.
+* **Camera and light creation are unchanged.** They read their rotation in `XYZ`, the order the
+  item they make takes, so their angles are already in that item's own order.
+* **Eight cases.** In `place_test`, each value in the parent's space with undo and redo. A rotation
+  in each order sets those angles, and `values()` at the current frame, which the properties
+  editor shows, reads them back. Each value in the scene's space under a moved, turned and scaled
+  parent ends where it was given. A parent and its child given child first both end at the values.
+  An uneven parent refuses a rotation and a scale, leaving both items given as they were, and
+  takes a translation. A parent of no size refuses a translation. Auto key keys only what was
+  set, nothing when it is off, and values already held make no change. The command table's case
+  holds the refusals, among them a vector of two numbers, and the journal's line, the history and
+  undo. The script's case gives the same placement, curves and history as the table's.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Every `place_test` case includes `command/Place.h`, which the base lacks, so it fails
+  to build there. The command table's and the script's cases run a command the base does not
+  have, so each is refused. Mutations in the debug tree showed what the cases hold. Placing items
+  in the order given fails the parent and child case. Leaving out `Keyed::record()` fails the auto
+  key and script cases. Taking every scale as even fails the refusal case. Reading every rotation
+  in `XYZ` fails the order case, and a scale in the scene's space taken as the item's own fails
+  the scene's space case.
+* **Verified:** the editor and its suites build at `/W4 /WX` and pass. The verify preset is clean
+  over every file the step touched, and cpplint, the review gates, the type check, oxlint and
+  oxfmt are clean over them.
 
 ### Step 12 — A key's interpolation
 

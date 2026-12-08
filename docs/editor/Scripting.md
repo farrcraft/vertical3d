@@ -51,6 +51,7 @@ dialog's button.
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` |
+| `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` |
 
 Every other command a script can run takes nothing.
@@ -78,6 +79,35 @@ them are selected, and nothing else of any item. A refused list changes neither 
 selection. Selection is not history, so undo leaves it as the script left it.
 
 Background: [ADR-0152](../adr/editor/0152-editor-scripts-call-named-commands-with-typed-arguments.md)
+
+## Placing an item by value
+
+`transform::place` sets the placements of the items it is given, the selection by default, as
+one change. `translation`, `rotation` and `scale` are each three numbers, and each is optional.
+A value left out keeps what the current frame shows of each item, and is not filled. The
+rotation is three angles in degrees, turned in each item's own order. With no value given, the
+command is refused.
+
+**The space.** `space` is `"parent"` by default, or `"scene"`.
+
+- **In the parent's space** the values are the item's own placement. They are the numbers the
+  properties editor shows and a key holds.
+- **In the scene's space** the values say where the item stands, how it is turned and how large
+  it is in the scene. The command sets the placement in the parent's space that puts it there. A
+  value left out keeps the item's own. An item is placed after the items above it that are
+  given too, so each ends where the values say.
+- **What the scene's space cannot hold.** A rotation or a scale in the scene's space is refused
+  under parents that do not scale the item evenly. A scale is even when it is the same positive
+  amount on every axis, with no shear. Under parents that scale the item by nothing on some axis,
+  any value in the scene's space is refused. A translation alone is set under any other parent.
+
+**What it changes.** When one item cannot take the values, the command is refused, and no item
+is placed. When every item already stands where the values put it, it changes nothing and says
+so, which is not a refusal. Otherwise each item takes its new placement, and auto key keys what
+was set, as [Animation.md](Animation.md#auto-key) describes. Undo puts back each item's
+placement and the keys together.
+
+Background: [ADR-0219](../adr/editor/0219-editor-a-placement-is-set-in-the-parents-space-or-the-scenes.md)
 
 ## Text forms
 

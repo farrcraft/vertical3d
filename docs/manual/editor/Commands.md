@@ -57,6 +57,13 @@ A command that takes arguments takes one object, and each argument can be left o
 out is taken from the editor as it is: the selected items, the selected parts, or the current
 frame. A toggle such as Auto Key flips when `on` is left out.
 
+`transform.place()` sets where items stand, how they are turned and how large they are. Each of
+`translation`, `rotation` and `scale` is three numbers, and one left out keeps what the item
+has. The rotation is in degrees, in the item's rotation order. The values are measured from the
+item's parent, as the properties editor shows them. Give `space: "scene"` to measure them in the
+scene instead. A rotation or a scale in the scene is refused under a parent stretched more on
+one axis than another.
+
 The console lists each command you run from a menu or a key as the script line that does the
 same thing. Copy a line from the list to learn a command's script name and arguments.
 

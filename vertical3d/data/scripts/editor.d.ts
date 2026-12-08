@@ -91,6 +91,7 @@ declare namespace timeline.playback {
 }
 
 declare namespace transform {
+    function place(args?: { items?: string[]; translation?: [number, number, number]; rotation?: [number, number, number]; scale?: [number, number, number]; space?: string }): void;
     function rotate(): void;
     function scale(): void;
     function select(): void;

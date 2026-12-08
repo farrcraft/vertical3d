@@ -457,6 +457,47 @@ BOOST_FIXTURE_TEST_CASE(a_rotation_order_takes_its_items_and_its_name, Edits) {
 }
 
 /**
+ * A placement is set on the items a script names, in the parent's space unless it names the
+ * scene's, as one change. A vector of two numbers, a space that is not one, no value and no item
+ * are each refused, and nothing changes. A value the item holds already changes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_placement_takes_its_items_values_and_space, Edits) {
+    const std::size_t made = document->history()->undoDepth();
+    const auto refused = [this, made](const std::string& given, const std::string& reason) {
+        BOOST_TEST_CONTEXT(given) {
+            BOOST_CHECK_EQUAL(refusal(table.run("transform::place", boost::json::parse(given).as_object())), reason);
+            BOOST_CHECK(cube->translation() == glm::vec3(0.0F));
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), made);
+        }
+    };
+    refused(R"({"items": ["Cube"], "translation": [1, 2]})", "transform.place: translation is a list of three numbers");
+    refused(R"({"items": ["Cube"], "translation": [1, 2, 3], "space": "world"})", "place: world is not a space, which is parent or scene");
+    refused(R"({"items": ["Cube"]})", "place: give a translation, a rotation or a scale");
+    document->scene()->deselect();
+    refused(R"({"translation": [1, 2, 3]})", "place: a placement is set on items, and none was given");
+
+    BOOST_CHECK(table.run("transform::place", boost::json::parse(R"({"items": ["Cube"], "translation": [1, 2, 3], "scale": [2, 2, 2]})").as_object()));
+    BOOST_CHECK(cube->translation() == glm::vec3(1.0F, 2.0F, 3.0F));
+    BOOST_CHECK(cube->scale() == glm::vec3(2.0F));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+    std::vector<std::string> lines = journal();
+    BOOST_REQUIRE_GE(lines.size(), 2U);
+    BOOST_CHECK_EQUAL(lines[lines.size() - 2], R"(transform.place({ items: ["Cube"], translation: [1, 2, 3], scale: [2, 2, 2], space: "parent" }))");
+    BOOST_CHECK_EQUAL(lines.back(), "placed 1 item");
+
+    BOOST_CHECK(table.run("transform::place", boost::json::parse(R"({"items": ["Cube"], "translation": [1, 2, 3], "space": "scene"})").as_object()));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+    lines = journal();
+    BOOST_CHECK_EQUAL(lines.back(), "everything given stands where the values put it already");
+
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK(cube->translation() == glm::vec3(0.0F));
+    BOOST_CHECK(cube->scale() == glm::vec3(1.0F));
+    BOOST_REQUIRE(document->redo().has_value());
+    BOOST_CHECK(cube->translation() == glm::vec3(1.0F, 2.0F, 3.0F));
+}
+
+/**
  * The + on a tabbed area's strip adds a tab of the kind chosen, which the area then shows. A
  * viewport added so starts from the perspective view.
  **/

@@ -9,6 +9,7 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Subjects.h>
+#include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
@@ -52,6 +53,28 @@ std::expected<scene::item::Item::Order, v3d::type::Failure> order(script::Argume
         return v3d::type::fail("rotation order: " + named + " is not an order, which is one of " + orders);
     }
     return *found;
+}
+
+/**
+ * The values a placement command's arguments give, and the space they are in, which is the
+ * parent's unless "space" names the scene's. A value not given is not filled.
+ * @return the values, or why the space is not one, which it has not reported
+ **/
+std::expected<command::Placing, v3d::type::Failure> placing(script::Arguments* arguments) {
+    command::Placing values;
+    for (const auto& [name, value] : { std::pair{ "translation", &values.translation }, std::pair{ "rotation", &values.rotation },
+        std::pair{ "scale", &values.scale } }) {
+        if (arguments->has(name)) {
+            *value = arguments->vector(name, {});
+        }
+    }
+    const std::string space = arguments->text("space", []() { return std::string("parent"); });
+    if (space == "scene") {
+        values.space = command::Placing::Space::Scene;
+    } else if (space != "parent") {
+        return v3d::type::fail("place: " + space + " is not a space, which is parent or scene");
+    }
+    return values;
 }
 
 };  // namespace
@@ -117,6 +140,14 @@ void EditCommands::registerCommands(CommandTable* table) const {
                     const bool pose = arguments->boolean("keep_pose", []() { return false; });
                     return parts.document->reorder(items, order, pose ? command::Reorder::Keep::Pose : command::Reorder::Keep::Angles);
                 });
+            }));
+        });
+    // a value left out keeps what each item shows, so it is not filled. The rotation is in each
+    // item's own order
+    table->script("transform::place", { { "items", script::Type::Items }, { "translation", script::Type::Vector }, { "rotation", script::Type::Vector },
+        { "scale", script::Type::Vector }, { "space", script::Type::Text } }, [parts](script::Arguments* arguments) -> Ran {
+            return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "place").and_then([parts, arguments](const scene::Items& items) {
+                return placing(arguments).and_then([parts, &items](const command::Placing& values) { return parts.document->place(items, values); });
             }));
         });
     table->script("edit::undo", [parts]() { return parts.reporter.report(parts.document->undo()); });

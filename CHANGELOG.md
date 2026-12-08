@@ -19,6 +19,9 @@ that section to its version, and the section becomes the release's notes.
 - An item's rotation order is chosen from the Order list under its rotation in the properties
   editor, which keeps its angles. `edit.rotation_order()` does the same from a script, and with
   `keep_pose: true` keeps the item where it is and keys its rotation again in the new order.
+- `transform.place()` sets items' translation, rotation and scale from a script, as one change
+  that auto key keys. The values are in each item's parent's space, or with `space: "scene"` in
+  the scene's, and a rotation turns in each item's own order.
 - moya's path tracer lights a scene by RI's standard and area lights, and by RenderMan's
   `PxrRectLight`, `PxrDiskLight`, `PxrSphereLight`, `PxrCylinderLight`, `PxrDistantLight`,
   `PxrDomeLight` and `PxrMeshLight` through the `Light` request, with cones and IES profiles.

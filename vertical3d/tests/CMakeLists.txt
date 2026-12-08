@@ -72,6 +72,7 @@ v3d_add_test(vertical3d
 	"command/SettingsTest.cxx"
 	"command/UnitsTest.cxx"
 	"command/ReorderTest.cxx"
+	"command/PlaceTest.cxx"
 
 	"render/DelegateTest.cxx"
 	"render/BatchTest.cxx"

@@ -191,6 +191,13 @@ five kinds:
   them as translation × rotation × scale, which is the item's local matrix. Where the item is in
   the world comes from the scene's evaluation. `translation(v)` sets the position, and
   `translate(v)` adds an offset to it. A camera and a light ignore their scale.
+  - **A placement is set to values by one command.** `transform::place` takes `items`, the
+    selection by default, and `translation`, `rotation` and `scale`, each three numbers. Each value
+    left out keeps what the current frame shows of each item. The rotation is three angles in
+    degrees, turned in each item's own order. `command::place()` sets them, as one change named
+    `place`, and auto key keys what it set, as [Animation.md](Animation.md#auto-key) describes.
+    The space the values are in, and when an item cannot take them, are in
+    [Scripting.md](Scripting.md#placing-an-item-by-value).
 - **Rotation order.** `order()` is one of the six orders of x, y and z, `Item::Order::XYZ` to
   `ZYX`, read from the axis turned first to the one turned last. The rotation itself is a
   quaternion, so the order changes only how it reads as three angles, which

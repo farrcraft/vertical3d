@@ -11,6 +11,7 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Modelling.h>
+#include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
@@ -193,6 +194,13 @@ class Document final {
      * is left alone.
      **/
     Outcome reorder(const scene::Items& items, scene::item::Item::Order order, command::Reorder::Keep keep);
+
+    /**
+     * Set items' placements to values, as one change, keyed when auto key is on. A value left out
+     * keeps what each item shows. When one item cannot take the values, none is placed. Items that
+     * stand where the values put them already change nothing, and that is not a refusal.
+     **/
+    Outcome place(const scene::Items& items, const command::Placing& placing);
 
     /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their

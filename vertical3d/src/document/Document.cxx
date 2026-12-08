@@ -24,6 +24,7 @@
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
+#include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Settings.h>
 #include <vertical3d/src/command/Show.h>
@@ -353,6 +354,25 @@ Outcome Document::reorder(const scene::Items& items, scene::item::Item::Order or
     }
     const std::string kept = keep == command::Reorder::Keep::Pose ? ", keeping the pose" : ", keeping the angles";
     return commit(command, "gave " + Document::items(command->size()) + " the rotation order " + named + kept);
+}
+
+Outcome Document::place(const scene::Items& items, const command::Placing& placing) {
+    if (items.empty()) {
+        return v3d::type::fail("place: a placement is set on items, and none was given");
+    }
+    if (!placing.translation && !placing.rotation && !placing.scale) {
+        return v3d::type::fail("place: give a translation, a rotation or a scale");
+    }
+    const std::expected<boost::shared_ptr<command::Command>, v3d::type::Failure> placed = command::place(scene_, items, placing);
+    if (!placed) {
+        return std::unexpected(placed.error());
+    }
+    if (!*placed) {
+        return Done{ .message = "everything given stands where the values put it already", .undoable = false };
+    }
+    history_->push(*placed);
+    const char* space = placing.space == command::Placing::Space::Scene ? " in the scene's space" : "";
+    return Done{ .message = "placed " + Document::items(items.size()) + space, .undoable = true };
 }
 
 Outcome Document::splitEdges() {

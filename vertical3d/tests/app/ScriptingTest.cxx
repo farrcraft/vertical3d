@@ -226,6 +226,39 @@ BOOST_AUTO_TEST_CASE(a_rotation_order_from_a_script_is_the_tables) {
 }
 
 /**
+ * A script's placement and the command table's run of it give the same scene and history. The
+ * rotation is turned in the item's own order, and auto key keys what was set in both.
+ **/
+BOOST_AUTO_TEST_CASE(a_placement_from_a_script_is_the_tables) {
+    Console scripted;
+    Console run;
+    for (const Console* console : { &scripted, &run }) {
+        console->cube->order(v3d::editor::scene::item::Item::Order::YZX);
+        BOOST_REQUIRE(console->document->autoKey(true).has_value());
+    }
+    const Added lines = scripted.typed("transform.place({ items: ['Cube'], translation: [1, 2, 3], rotation: [10, 20, 30] })");
+    BOOST_REQUIRE_GE(lines.size(), 3U);
+    BOOST_CHECK(lines.back().first == Journal::Kind::Done);
+    const boost::json::object given = boost::json::parse(R"({"items": ["Cube"], "translation": [1, 2, 3], "rotation": [10, 20, 30]})").as_object();
+    BOOST_REQUIRE(run.table.run("transform::place", given));
+    BOOST_CHECK_EQUAL(lines[1].second, run.table.journal()->entries().at(run.table.journal()->entries().size() - 2).text);
+
+    for (const Console* console : { &scripted, &run }) {
+        BOOST_CHECK(console->cube->translation() == glm::vec3(1.0F, 2.0F, 3.0F));
+        BOOST_CHECK(console->cube->rotation() == v3d::editor::scene::fromEuler(glm::vec3(10.0F, 20.0F, 30.0F), v3d::editor::scene::item::Item::Order::YZX));
+        BOOST_CHECK_EQUAL(console->document->scene()->curves(console->cube->id()).size(), 6U);
+    }
+    BOOST_CHECK(scripted.document->scene()->curves(scripted.cube->id()) == run.document->scene()->curves(run.cube->id()));
+    BOOST_CHECK_EQUAL(scripted.document->history()->undoDepth(), run.document->history()->undoDepth());
+    const boost::shared_ptr<v3d::editor::command::Command> first = scripted.document->history()->undo();
+    const boost::shared_ptr<v3d::editor::command::Command> second = run.document->history()->undo();
+    BOOST_REQUIRE(first);
+    BOOST_REQUIRE(second);
+    BOOST_CHECK_EQUAL(first->name(), "place");
+    BOOST_CHECK_EQUAL(second->name(), "place");
+}
+
+/**
  * Each example script the editor ships runs to its end on a document holding a cube, and runs at
  * least one command. A refusal it catches is allowed, and one it does not catch fails the case.
  **/
