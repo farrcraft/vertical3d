@@ -140,6 +140,7 @@ reported, so the table lists only tags in use.
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 | [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
+| [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
 
 ### camera
 
@@ -497,6 +498,7 @@ reported, so the table lists only tags in use.
 | [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
 | [0282](offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md) | Offline: a Hydra render pass runs a session on its own thread |
 | [0283](offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md) | Offline: moya.exe renders a USD stage through the delegate |
+| [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
 
 ### particles
 

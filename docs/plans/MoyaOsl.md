@@ -189,7 +189,7 @@ listed as a number with no record, as the ADR index requires.
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--osl-built-and-run-here) | OSL built and run here | this plan | — | done |
-| [2](#step-2--the-record-the-build) | The record: the build | `docs/adr` | **0284** | |
+| [2](#step-2--the-record-the-build) | The record: the build | `docs/adr` | **0284** | done |
 | [3](#step-3--the-record-osl-on-the-cpu) | The record: OSL on the CPU | `docs/adr` | **0285** | |
 | [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | |
 | [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | |
@@ -481,6 +481,33 @@ without OSL lose.
 * Whether OpenImageIO, once in the tree, replaces any reader moya has now. ADR-0187 leaves
   formats to libraries.
 
+**Decided, on 2026-12-07**, in
+[ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md):
+
+* **An overlay port, `ports/openshadinglanguage`**, over vcpkg's LLVM and OpenImageIO. Arnold
+  and RenderMan ship OSL built into their own trees, and Cycles takes it from Blender's prebuilt
+  libraries. A build by moya's CMake would build LLVM in each build directory, and a prebuilt OSL
+  would bring a second OpenImageIO, which step 1 found breaks a program.
+* **OSL 1.16**, due on 2026-12-10, before the port lands. The port carries step 1's patches:
+  each configuration's `llvm-config`, the standard shaders built in Release, `OSLConfig.cmake`'s
+  prefix, the Debug texture system, and OptiX's `dl` and `rt` on Windows.
+* **LLVM's features are `clang`, `tools`, `target-x86` and `target-nvptx`**, with no default
+  features, named by the manifest itself. NVPTX is in every build, so that a tree with CUDA does
+  not build LLVM a second time.
+* **The port's features build OptiX and batched execution.** The manifest's `cuda` feature asks
+  for OptiX when OSL is on. Whether batched execution is asked for is
+  [step 3's](#step-3--the-record-osl-on-the-cpu).
+* **`V3D_MOYA_OSL`, off by default**, asks for the manifest feature `osl`, as `V3D_MOYA_HIP` asks
+  for `hip`. This machine's `x64-Debug` tree and a CI job turn it on.
+* **moya compiles `.osl` itself.** A `.osl` on the shader search path with no newer `.oso` beside
+  it is compiled in memory through `oslcomp`, as Arnold and Cycles compile one. `oslc`, `oslinfo`
+  and `stdosl.h` with its kin are installed beside moya.exe, as Arnold and RenderMan ship them.
+* **MaterialX's `.oso` files** are compiled by `LibsToOso` in the tree for step 19's suite, and
+  shipped only if [step 4](#step-4--the-record-an-osl-node-in-a-materials-network) runs MaterialX
+  nodes through OSL.
+* **OpenImageIO is OSL's dependency alone**, with no default features. moya's image readers
+  stay, since which formats moya reads is a question of its own.
+
 ### Step 3 — The record: OSL on the CPU
 
 **The question.** How the CPU's fused stages run an OSL group at a shading point.
@@ -579,12 +606,14 @@ with a material that needs OSL.
 
 ### Step 7 — The port and the build
 
-* **The port, the manifest and the option** the build record chose, with the LLVM and
-  OpenImageIO features it named.
+* **The port `ports/openshadinglanguage`** of OSL 1.16, with step 1's patches, and features for
+  OptiX and batched execution. The manifest's feature `osl` asks for it, with LLVM's and
+  OpenImageIO's features named, and `V3D_MOYA_OSL`, off by default, asks for the feature.
 * **A target for OSL's side of moya** that links OSL, where the CPU record put it.
-* **`oslc`, the standard headers and MaterialX's `.oso` files** are installed beside moya.exe,
-  if the record ships them.
+* **`oslc`, `oslinfo` and the standard headers** are installed beside moya.exe.
 * **A build without OSL** neither builds nor links any of it.
+* **Dependencies.md** gains the port's section: what it patches, and what an update of OSL
+  checks again.
 
 **Tests:** a case that makes a shading system and loads one `.oso`; the build without OSL
 configured and built.
@@ -598,7 +627,7 @@ configured and built.
   shader's parameters, types and defaults, as a MaterialX node's are.
 * **A shader that is not found, does not load or has no such parameter is reported** once, with
   the gather's other reports, and the material takes its fallback.
-* **A `.osl` file is compiled**, if the build record chose that.
+* **A `.osl` file is compiled** in memory when no newer `.oso` of its name is beside it.
 
 **Tests:** shaders found on the search path and by path; each refusal reported with its reason.
 
