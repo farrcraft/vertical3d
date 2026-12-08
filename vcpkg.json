@@ -81,6 +81,26 @@
         }
       ]
     },
+    "osl": {
+      "description": "What moya's support for Open Shading Language alone uses: OSL, from the tree's overlay port, with LLVM, which compiles shaders while running and whose Clang preprocesses them, built with x86 and NVPTX and none of its default features, and OpenImageIO with none of its features, whose texture system OSL is made with. V3D_MOYA_OSL asks for it",
+      "dependencies": [
+        {
+          "name": "llvm",
+          "default-features": false,
+          "features": [
+            "clang",
+            "target-nvptx",
+            "target-x86",
+            "tools"
+          ]
+        },
+        {
+          "name": "openimageio",
+          "default-features": false
+        },
+        "openshadinglanguage"
+      ]
+    },
     "platform": {
       "description": "The window, the device and the audio: what the realtime renderer, the engine, input, the ui and audio need",
       "dependencies": [

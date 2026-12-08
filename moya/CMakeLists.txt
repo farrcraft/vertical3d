@@ -51,6 +51,11 @@ if(V3D_MOYA_HIP)
 	v3d_moya_hip_libraries(moya)
 endif()
 
+# Built with OSL, moya loads moya_osl from beside itself, with OSL's libraries.
+if(V3D_MOYA_OSL)
+	v3d_moya_osl_library(moya)
+endif()
+
 # The icon is drawn by imagetool's appicon, and a release installs every app together, so a
 # build of moya without the other apps has neither.
 if(V3D_BUILD_APPS)
@@ -60,6 +65,9 @@ if(V3D_BUILD_APPS)
 		install(TARGETS "moya_cpu_${isa}" RUNTIME DESTINATION "${V3D_INSTALL_APP_DIR}" LIBRARY DESTINATION "${V3D_INSTALL_APP_DIR}")
 	endforeach()
 	install(DIRECTORY "${CMAKE_BINARY_DIR}/materialx/" DESTINATION "${V3D_INSTALL_APP_DIR}/materialx")
+	if(V3D_MOYA_OSL)
+		v3d_install_moya_osl()
+	endif()
 	v3d_install_moya_hydra()
 	v3d_install_usd_plugins()
 endif()

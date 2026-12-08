@@ -15,6 +15,10 @@ add_subdirectory("device/hip")
 # what compiles OptiX's programs.
 add_subdirectory("device/cuda")
 
+# What the library moya_osl shares with libmoya, a target of headers alone. With OSL on, moya_osl
+# itself, which holds OSL's shading system. libmoya loads it while running and never links it.
+add_subdirectory("osl/library")
+
 # The RGB-to-spectrum table, which moya_rgbtable fits when the tool or the kernel's colour code
 # changes. The output is generated, so it is not linted: clang-tidy and /analyze would spend
 # minutes on its millions of literals, which hold no code.
@@ -245,6 +249,9 @@ add_library("v3dlib_moya"
 	"material/internal/TerminalInput.h"
 	"material/internal/Operation.h" "material/internal/Operation.cxx"
 
+	"osl/Library.h" "osl/Library.cxx"
+	"osl/ShadingSystem.h" "osl/ShadingSystem.cxx"
+
 	"output/Checkpoint.h" "output/Checkpoint.cxx"
 	"output/DeepExr.h" "output/DeepExr.cxx"
 	"output/internal/Entries.h"
@@ -335,7 +342,7 @@ endif()
 # integrator include the log's. moya's headers name glm types, and the device's headers name
 # kernel types. The CPU device's header names the instruction sets its libraries are built for,
 # and the CUDA device's headers name the CUDA library's builds and the traversal its programs take.
-# The scene's headers return api/type's Failure.
+# The scene's headers return api/type's Failure. The OSL loader's headers name moya_osl's table.
 # PRIVATE: the PNG writer encodes an image with image and writes the file through asset, and the
 # texture maker reads one with image.
 # Only the CPU device's and the texture maker's sources include TBB, and only the EXR files'
@@ -346,7 +353,7 @@ endif()
 # OpenVDB, and converts its grids through NanoVDB's tools, which build from OpenVDB's grids only
 # when they are told to.
 # OpenSubdiv is linked static on every platform, as vcpkg builds it on Windows.
-target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_rib v3dlib_type glm::glm)
+target_link_libraries("v3dlib_moya" PUBLIC v3dlib_log v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_moya_osl v3dlib_rib v3dlib_type glm::glm)
 target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image Imath::Imath OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 set_source_files_properties("volume/Grid.cxx" PROPERTIES COMPILE_DEFINITIONS NANOVDB_USE_OPENVDB)
 

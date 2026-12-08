@@ -63,6 +63,22 @@ long that takes and why that directory must be kept.
 An option given on the command line after `--preset`, such as `-DV3D_WARNINGS_AS_ERRORS=OFF`,
 overrides the preset. It stays in that directory's cache until it is named again.
 
+A tree with `V3D_MOYA_OSL` on builds LLVM, which needs about 141 GB of build tree and installs
+about 23 GB ([Dependencies.md](Dependencies.md#the-osl-overlay-port)). On a machine short of space,
+configure such a tree on another disk, and give vcpkg's build trees, packages and downloads to that
+disk too. This configures moya alone, with OSL, under `E:\v3d-osl`:
+
+```
+cmake -S . -B E:\v3d-osl\build -G Ninja ^
+  -DCMAKE_TOOLCHAIN_FILE=vendor\vcpkg\scripts\buildsystems\vcpkg.cmake ^
+  -DVCPKG_TARGET_TRIPLET=x64-windows -DCMAKE_BUILD_TYPE=Debug ^
+  -DV3D_BUILD_APPS=OFF -DV3D_BUILD_MOYA=ON -DV3D_LIBRARIES=log -DV3D_MOYA_OSL=ON ^
+  -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON -DVCPKG_MANIFEST_FEATURES=moya ^
+  "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=E:/v3d-osl/buildtrees;--x-packages-root=E:/v3d-osl/packages;--downloads-root=E:/v3d-osl/downloads;--clean-buildtrees-after-build"
+```
+
+vcpkg's archives still go to its binary cache, wherever that is.
+
 `ninja`, `cmake` and `ctest` are on the PATH only inside a developer environment. Two scripts
 enter one for you:
 
@@ -253,6 +269,7 @@ than an imported target, so it never appears in a link line.
 | `V3D_MOYA_RGB` | `OFF` | moya's colour as three ACEScg channels rather than four wavelengths. See [Spectra.md](../offline/Spectra.md#the-rgb-build) |
 | `V3D_MOYA_HIP` | `OFF` | moya's HIP back end, which needs ROCm at `V3D_HIP_PATH`. See [Devices.md](../offline/Devices.md#the-hip-back-end) |
 | `V3D_MOYA_CUDA` | `OFF` | moya's CUDA back end, which needs the CUDA toolkit at `V3D_CUDA_PATH`. See [Devices.md](../offline/Devices.md#the-cuda-back-end) |
+| `V3D_MOYA_OSL` | `OFF` | moya's support for shaders written in Open Shading Language, which installs OSL, LLVM and OpenImageIO through the manifest's `osl` feature. See [Dependencies.md](Dependencies.md#the-osl-overlay-port) |
 | `V3D_BLENDER_LIBRARIES` | empty | A checkout of Blender's prebuilt libraries for Windows, which moya's add-on for Blender is built against. Release only. See [Dependencies.md](Dependencies.md#blenders-libraries) |
 | `V3D_BLENDER` | empty | Blender's executable, which moya's suite renders through with the add-on. See [Hydra.md](../offline/Hydra.md#testing) |
 | `V3D_RELEASE` | `OFF` | A release build, whose version is the bare number. See [api/engine/README.md](../api/engine/README.md#the-version) |
@@ -351,6 +368,8 @@ A release ships the install tree. `cmake --install out/build/x64-Release` writes
 - hdMoya, moya's Hydra render delegate, with its `plugInfo.json` in `hdMoya/`, where moya
   registers it with Plug;
 - MaterialX's standard libraries in `materialx/`, beside moya, where it reads them;
+- with `V3D_MOYA_OSL` on, `moya_osl` beside moya, which moya loads while running, OSL's standard
+  headers in `osl/`, and in a Release install `oslc` and `oslinfo`;
 - `NOTICES.txt`, which [scripts/notices.ts](../../scripts/notices.ts) writes as the tree is
   installed. Installing needs Node on the `PATH` for it.
 
@@ -363,7 +382,7 @@ The rules are in [cmake/v3dInstall.cmake](../../cmake/v3dInstall.cmake):
   is in place. In the build, vcpkg copies each DLL beside every app that loads it. Beside the
   installed apps there is none, so each DLL resolves to vcpkg's own copy. A module in a
   directory of its own, such as hdMoya, loads its DLLs from beside the apps, so they are found
-  from it too.
+  from it too. They are found from moya's own libraries beside the apps too, such as `moya_osl`.
 - **Every library of OpenUSD's is installed with its plugins.** Plug loads a library when a plugin
   it holds is asked for. usdImaging loads each of its scene index plugins when a stage's scene
   index is made, so the libraries the apps link are not all it needs.

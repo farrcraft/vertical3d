@@ -29,6 +29,9 @@ if(V3D_MOYA_CUDA)
 	endif()
 	set(ENV{VCPKG_KEEP_ENV_VARS} "V3D_CUDA_PATH;$ENV{VCPKG_KEEP_ENV_VARS}")
 endif()
+if(V3D_MOYA_OSL)
+	list(APPEND VCPKG_MANIFEST_FEATURES "osl")
+endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
@@ -55,6 +58,9 @@ option(V3D_MOYA_HIP "Build moya's HIP back end, which renders on AMD GPUs" OFF)
 # CUDA toolkit, whose nvcc compiles the GPU's programs, at V3D_CUDA_PATH, which is CUDA_PATH unless
 # it is set.
 option(V3D_MOYA_CUDA "Build moya's CUDA back end, which renders on NVIDIA GPUs" OFF)
+# moya runs shaders written in Open Shading Language when this is on. The build then installs OSL,
+# with LLVM and OpenImageIO, through the manifest's osl feature.
+option(V3D_MOYA_OSL "Build moya's support for shaders written in Open Shading Language" OFF)
 # moya's Hydra render delegate is built for Blender too, as the add-on moya_blender, when this
 # names a checkout of Blender's prebuilt libraries for Windows at the tag of a release. The case
 # that renders through it runs Blender from V3D_BLENDER, and is left out when that is empty.

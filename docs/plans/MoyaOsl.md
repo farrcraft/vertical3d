@@ -194,7 +194,7 @@ listed as a number with no record, as the ADR index requires.
 | [4](#step-4--the-record-an-osl-node-in-a-materials-network) | The record: an OSL node in a material's network | `docs/adr` | **0286** | done |
 | [5](#step-5--the-record-closures-become-moyas-bsdf) | The record: closures become moya's BSDF | `docs/adr` | **0287** | done |
 | [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | done |
-| [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | |
+| [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | done |
 | [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | |
 | [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | |
 | [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | |
@@ -706,6 +706,40 @@ with a material that needs OSL.
 
 **Tests:** a case that makes a shading system and loads one `.oso`; the build without OSL
 configured and built.
+
+**Landed, on 2026-12-08:**
+
+* **The port builds OSL 1.16.1's release candidate**, `v1.16.1.0-RC1`, since 1.16.1 is not yet
+  released. Moving to the release is a change of the port's `version-string` and hash.
+* **Of step 1's patches, three are the portfile's and one is a patch.** Each configuration's
+  `llvm-config` is a cache value. `OSLConfig.cmake`'s prefix is replaced after the config is
+  moved. The shaders are built in Release, with vcpkg's Release `bin` put on the path by the
+  portfile. The texture system is a one-line patch. OptiX's `dl` and `rt` need no
+  change: 1.16 links CUDA's imported targets. The portfile also strips the package's own path from
+  `oslversion.h`.
+* **The port's `optix` and `batched` features are written and not built.** `optix` turns on
+  `USE_LLVM_BITCODE`, which OSL needs for OptiX. Step 1 found that option breaks the CPU's JIT on
+  Windows, and no manifest feature asks for `optix`. Step 18 settles that.
+* **`moya_osl`** is built from `moya/libmoya/osl/library`, beside `v3dlib_moya_osl`, a target of
+  the table it exports alone. It makes a shading system with an OpenImageIO texture system and
+  OSL's own services, sets `llvm_jit_fma` to 0, and loads an `.oso`. libmoya's `osl::Library`
+  loads it from the run-time directory, with its imports found beside it, and
+  `osl::ShadingSystem` holds a shading system it made. Nothing in libmoya calls them yet.
+* **`v3d_moya_osl_library`** copies `moya_osl` beside an executable with every DLL vcpkg copied
+  beside it, and moya.exe has it. **`v3d_install_moya_osl`** installs `moya_osl` beside the apps,
+  OSL's headers in `osl/`, and `oslc` and `oslinfo` in a Release install. The install's search
+  for DLLs now reads `moya_*.dll` beside the apps too. The installed tree was not built here.
+* **A build without OSL is unchanged.** Reconfiguring `x64-Debug` with the manifest's new
+  feature installed and rebuilt no package. Its libmoya compiles the loader, which holds no OSL.
+* **What it costs**, measured on E:, since C: had 33 GB free: LLVM's cold build took 1.4 hours,
+  Debug and Release, OpenImageIO 3.1 minutes, tiff 1.3 and OSL 4.7 to 5 minutes. LLVM's archive is
+  3.93 GB and OSL's 113 MB. The `moya` and `osl` features install 25 GB: 12 GB of Debug
+  libraries, 6.1 GB of Release ones and 1.6 GB of LLVM's tools. `oslexec.dll` is 42 MB and
+  `oslcomp.dll` 26 MB in Release.
+* **The tests:** `moya_osl` is a suite of four cases, built only with OSL on. It opens
+  `moya_osl` and loads an `.oso` that `oslc` compiles while the suite builds. It checks that a
+  source file and a missing file are refused with their reasons. It passes. The cases compile
+  clean under clang-tidy and `/analyze` in an analysis tree with OSL on.
 
 ### Step 8 — A shader is found and read
 

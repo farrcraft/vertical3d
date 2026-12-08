@@ -1,0 +1,10 @@
+--- a/src/liboslexec/runtimeoptimize.cpp
++++ b/src/liboslexec/runtimeoptimize.cpp
+@@ -116,6 +116,7 @@
+     , m_stop_optimizing(false)
+     , m_raytypes_on(group.raytypes_on())
+     , m_raytypes_off(group.raytypes_off())
++    , m_rendererservices(shadingsys.texturesys())
+ {
+     memset((char*)&m_shaderglobals, 0, sizeof(ShaderGlobals));
+     m_shaderglobals.context = shadingcontext();

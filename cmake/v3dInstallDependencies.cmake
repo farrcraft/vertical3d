@@ -23,6 +23,11 @@ endif()
 # apps, since Windows looks for them beside the executable.
 file(GLOB modules "${root}/*/*.dll")
 
+# moya loads its own libraries beside the apps while running, and no app imports them. moya_osl
+# loads OSL's and OpenImageIO's DLLs.
+file(GLOB moya "${root}/moya_*.dll")
+list(APPEND modules ${moya})
+
 # OpenUSD's plugInfo.json files name every library of OpenUSD's, and Plug loads one when a plugin
 # it holds is asked for, as usdImaging loads each of its scene index plugins. With OpenUSD's
 # plugins installed, so is every library of OpenUSD's, with the DLLs those load.

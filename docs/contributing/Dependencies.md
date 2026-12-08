@@ -53,12 +53,15 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | icu | `v3dlib_font` finds grapheme clusters, words and line breaks through it. It comes from the tree's [overlay port](#the-icu-overlay-port), not vcpkg's own. It is the `ICU::uc` and `ICU::data` targets of `find_package(ICU COMPONENTS uc data)`, linked PRIVATE because no public header includes it |
 | libjpeg-turbo | |
 | libpng | |
+| llvm | LLVM with Clang's libraries, its tools, and the x86 and NVPTX targets, in the `osl` feature, which `V3D_MOYA_OSL` asks for. **The manifest names it with `default-features: false` itself**, since a port's own dependency does not turn LLVM's default features off, and they add lld, libxml2, zstd and the bindings. vcpkg builds it static, and OSL links it into its own DLLs, so nothing in the tree links it |
 | materialx | MaterialX, in the `moya` feature, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
 | nanosvg | `v3dlib_image` rasterises SVG through it, as the `NanoSVG::nanosvg` and `NanoSVG::nanosvgrast` targets of the `NanoSVG` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
 | oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it static. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
 | opencolorio | OpenColorIO, in the `moya` feature. moya converts between colour spaces through it. It is the `OpenColorIO::OpenColorIO` target. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
 | opensubdiv | OpenSubdiv, in the `moya` feature, with none of its features, so it has no OpenGL or GPU backend. moya evaluates subdivision surfaces through it. vcpkg builds it static on Windows, and it is linked as the `OpenSubdiv::osdCPU_static` target on every platform, PRIVATE because only the subdivision surface's source includes it. Its scheme headers use `M_PI`, so that source is compiled with `_USE_MATH_DEFINES` on MSVC. The Flatpak builds it as a module |
 | openexr | OpenEXR, in the `moya` feature. moya writes its pictures through it. It is the `OpenEXR::OpenEXR` target. It brings libdeflate and OpenJPH, which the Flatpak builds as modules, and zstd, which it takes from the runtime |
+| openimageio | OpenImageIO, in the `osl` feature, with none of its features. OSL's shading system is made with one of its texture systems, and `moya_osl` links it as the `OpenImageIO::OpenImageIO` target. It is OSL's dependency alone: moya reads no image through it |
+| openshadinglanguage | Open Shading Language, in the `osl` feature. It comes from the tree's [overlay port](#the-osl-overlay-port). `moya_osl` links it as the `OSL::oslexec` target of the `OSL` config package, and nothing else in the tree does |
 | openvdb | OpenVDB 12, in the `moya` feature, with NanoVDB. moya reads grids through OpenVDB and converts them to NanoVDB, whose headers kernel code reads them through. It comes from the tree's [overlay port](#the-openvdb-overlay-port), which builds NanoVDB without CUDA. It is the `OpenVDB::openvdb` and `OpenVDB::nanovdb` targets of `find_package(OpenVDB COMPONENTS openvdb nanovdb)`. OpenVDB installs a find module and no package configuration, so the search is in module mode. vcpkg's wrapper puts that module on the module path, and any other install, such as the Flatpak's, is found through the module it installs under `lib/cmake/OpenVDB`. A source that includes NanoVDB's headers is compiled with `/Zc:__cplusplus` on MSVC, since NanoVDB chooses its type traits by `__cplusplus`, and switches off C4702 around them, which MSVC reports from them once inlined. It brings Blosc and boost's iostreams, which the Flatpak builds as modules |
 | optix | NVIDIA's OptiX headers, in the `cuda` feature, which `V3D_MOYA_CUDA` asks for. moya's CUDA back end compiles its programs and its library against them. It comes from the tree's [overlay port](#the-optix-overlay-port), which builds nothing. It is the `optix::headers` target of the `optix` config package, which also gives their directory as `optix_INCLUDE_DIR` |
 | quickjs-ng | `v3dlib_script` runs scripts on it, as the `qjs` target of the `qjs` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
@@ -272,6 +275,71 @@ from NVIDIA's `NVIDIA/optix-dev` repository, at the commit of a release tag.
   need a newer driver than the last, which its release notes name.
 
 Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
+
+### The OSL overlay port
+
+vcpkg's registry holds no port for Open Shading Language. [ports/openshadinglanguage/](../../ports/openshadinglanguage/)
+builds it from the archive of a release tag, over vcpkg's LLVM and OpenImageIO.
+
+- **The package is in the manifest's `osl` feature**, which the top-level CMakeLists.txt asks
+  for when `V3D_MOYA_OSL` is on. It is off by default. A build without it installs no LLVM, and
+  builds and links nothing of OSL's.
+- **LLVM is the largest package in the tree.** A cold install of the feature builds LLVM for
+  about two hours on Windows, with a build tree of about 141 GB, and installs about 23 GB. Its
+  archive in the binary cache is about 3.9 GB. A machine short of space gives vcpkg's build
+  trees, packages and downloads to another disk through `VCPKG_INSTALL_OPTIONS`, as
+  [Build.md](Build.md#configure-and-build) shows.
+- **OSL links LLVM into its own DLLs.** vcpkg builds LLVM static, so `oslexec` and `oslcomp`
+  hold all of it, with Clang's libraries, which `oslc` preprocesses with. Nothing else links
+  LLVM, and a release ships OSL's DLLs alone.
+- **OSL is built without a texture system of its own**, with `OSL_NO_DEFAULT_TEXTURESYSTEM`.
+  `moya_osl` makes each shading system with one of OpenImageIO's.
+- **The port builds no tests, plugins, Python bindings, osltoy or documents.** It installs the
+  shading system's libraries, `oslc` and `oslinfo` among vcpkg's tools, and the standard headers
+  and example shaders under `share/OSL/shaders`.
+- **Flex and Bison** come from `vcpkg_find_acquire_program`, which downloads winflexbison on
+  Windows and takes the system's elsewhere. A Linux machine that builds the port needs `flex`
+  and `bison` installed.
+- **The port's `optix` feature** builds OSL's OptiX support, which compiles a group to PTX, with
+  nvcc from the toolkit at `V3D_CUDA_PATH`, passed to the port untracked as OIDN's CUDA device
+  takes it. It turns on `USE_LLVM_BITCODE`, which OSL needs for OptiX. No manifest feature asks
+  for it yet.
+- **The port's `batched` feature** builds batched execution, as modules for 8 points with AVX2
+  and 16 with AVX-512 that the shading system loads while running. No manifest feature asks for
+  it.
+
+The port carries these changes to OSL's build:
+
+- **Each configuration is given its own `llvm-config`**, the Release one under `tools/llvm` and
+  the Debug one under `debug/tools/llvm`. OSL finds LLVM's libraries through it, and a Debug
+  build that finds the Release one links Release LLVM and fails on `_ITERATOR_DEBUG_LEVEL`.
+- **The standard shaders are compiled in Release alone.** `oslc` compiles them while OSL
+  builds, and runs only with vcpkg's `bin` on its path, which vcpkg gives a Release build. The
+  shaders are the same in either configuration.
+- **`OSLConfig.cmake` finds its prefix two directories above itself**, where vcpkg moves it, not
+  the three OSL computes for `lib/cmake/OSL`.
+- **A patch gives the optimiser's services the shading system's texture system.** OSL's
+  `RuntimeOptimizer` holds services of its own made with none. Built without a default texture
+  system, a Release OSL prints "RendererServices was not passed a working TextureSystem" for
+  every group it optimises, and a Debug OSL stops there.
+- **The port names the robin-map vcpkg installs**, and turns off OSL's download of its own, and
+  its search for partio, Qt and Python.
+
+To update OSL, change the port's `version-string` and the archive's hash, which vcpkg prints
+when it does not match. Then check each change above against the new release:
+
+- whether `FindLLVM.cmake` still takes `LLVM_CONFIG`, and the LLVM versions OSL accepts, which
+  bound the LLVM a new baseline may bring;
+- whether the shaders still need `oslc` to run while building;
+- whether `Config.cmake.in` still computes its prefix three directories up;
+- whether `RuntimeOptimizer` still makes its `RendererServices` with no texture system, and
+  whether the patch still applies;
+- what `OSL_USE_OPTIX` needs on Windows, and whether it still needs `USE_LLVM_BITCODE`;
+- the options the port turns off, against OSL's top-level `CMakeLists.txt`.
+
+Then build moya's OSL suite, `v3dtest_moya_osl`, in a tree with `V3D_MOYA_OSL` on.
+
+Background: [ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md)
 
 ## The Vulkan SDK
 
