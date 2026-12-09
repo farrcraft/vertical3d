@@ -4,12 +4,17 @@
  */
 
 #include <moya/libmoya/osl/library/Module.h>
+#include <moya/libmoya/osl/library/internal/Group.h>
 #include <moya/libmoya/osl/library/internal/Shaders.h>
 #include <moya/libmoya/osl/library/internal/Shading.h>
+#include <moya/libmoya/osl/library/Point.h>
+#include <moya/libmoya/osl/library/Services.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
+#include <memory>
 #include <string>
 
 #ifdef _WIN32
@@ -63,6 +68,34 @@ std::uint32_t query(const char * oso, std::size_t size, void * context, Read rea
     }
 }
 
+internal::Group * group(internal::Shading * shading, const char * shader, const char * const * outputs, std::uint32_t count, std::uint32_t * floats,
+    void * context, Text failed) noexcept {
+    try {
+        std::expected<std::unique_ptr<internal::Group>, std::string> made = shading->group(shader, outputs, count, floats);
+        if (!made) {
+            failed(context, made.error().c_str(), made.error().size());
+            return nullptr;
+        }
+        return made->release();
+    } catch (const std::exception &) {
+        failed(context, kUnknown, std::char_traits<char>::length(kUnknown));
+        return nullptr;
+    }
+}
+
+void endGroup(internal::Shading * /*shading*/, internal::Group * group) noexcept {
+    delete group;  // NOLINT(cppcoreguidelines-owning-memory)
+}
+
+std::uint32_t execute(internal::Shading * shading, const internal::Group * group, const Point * point, const Services * services, float * out,
+    std::size_t size) noexcept {
+    try {
+        return shading->execute(*group, *point, *services, out, size) ? 1U : 0U;
+    } catch (const std::exception &) {
+        return 0U;
+    }
+}
+
 };  // namespace
 
 };  // namespace v3d::moya::osl::library
@@ -74,6 +107,9 @@ MOYA_OSL_EXPORT const v3d::moya::osl::library::Module * moya_osl_module() {
         .destroy = &v3d::moya::osl::library::destroy,
         .load = &v3d::moya::osl::library::load,
         .compile = &v3d::moya::osl::library::compile,
-        .query = &v3d::moya::osl::library::query };
+        .query = &v3d::moya::osl::library::query,
+        .group = &v3d::moya::osl::library::group,
+        .endGroup = &v3d::moya::osl::library::endGroup,
+        .execute = &v3d::moya::osl::library::execute };
     return &module;
 }

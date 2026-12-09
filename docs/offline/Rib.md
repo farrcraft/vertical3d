@@ -320,7 +320,9 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   constant `textureColor`. No cone or profile shapes it.
 - **`CoordinateSystem` names the current transformation**, and `CoordSysTransform` makes a named
   one current. `"world"` is the identity, and `"camera"` is the camera's own space. Another name
-  is logged.
+  is logged. A space named inside the world is also a `coordinateSystem` of the scene, by its
+  name and with the current transformation, so a shader can name it. A name given again in the
+  same world moves the one it made.
 - **A new world replaces the one before it.** `WorldBegin` removes every object the world before
   it made, and keeps the options, the camera and the outputs.
 - **A block the world opened ends with it.** An `AttributeBegin` or `ObjectBegin` still open at

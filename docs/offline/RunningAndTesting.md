@@ -10,11 +10,11 @@ moya is five CMake targets, and it is built on one api library:
 |---|---|---|
 | `moya/libmoya` | `v3dlib_moya` | The renderer. At its root, moya's run-time directory, where the CPU device, the GPU devices and the material library find their files: the running executable's directory, unless a host such as hdMoya places it elsewhere. Namespace `v3d::moya` |
 | `moya/libmoya/ri` | `v3dlib_moya` | The RenderMan Interface: the scene client that RIB requests reach. Namespace `v3d::moya::ri` |
-| `moya/libmoya/osl` | `v3dlib_moya` | Open Shading Language: what loads `moya_osl`, holds the shading systems it makes, and reads a shader's parameters through it. Namespace `v3d::moya::osl` |
-| `moya/libmoya/osl/library` | `v3dlib_moya_osl`, `moya_osl` | The table of entry points `moya_osl` exports, and with `V3D_MOYA_OSL` on, `moya_osl` itself, which links OSL's shading system, compiler and query and is loaded from moya's run-time directory. Namespace `v3d::moya::osl::library` |
+| `moya/libmoya/osl` | `v3dlib_moya` | Open Shading Language: what loads `moya_osl`, holds the shading systems and groups it makes, reads a shader's parameters through it, and gives a shader the shading point and moya's services. Namespace `v3d::moya::osl` |
+| `moya/libmoya/osl/library` | `v3dlib_moya_osl`, `moya_osl` | The table of entry points `moya_osl` exports, and with `V3D_MOYA_OSL` on, `moya_osl` itself, which links OSL's shading system, compiler and query, holds moya's renderer services, and is loaded from moya's run-time directory. Namespace `v3d::moya::osl::library` |
 | `moya` | `moya` | The command-line driver, `moya.cxx`, and its demo scenes in `moya/data/` |
 | `moya/tests` | `v3dtest_moya` | The test suite, run by ctest as the parts named `moya_<part>`, labelled `moya` |
-| `moya/tests/osl` | `v3dtest_moya_osl` | The cases that run OSL through `moya_osl`, and those of a material's OSL nodes that need a shader read, built with `V3D_MOYA_OSL` on and run by ctest as `moya_osl` |
+| `moya/tests/osl` | `v3dtest_moya_osl` | The cases that run OSL through `moya_osl`, among them a shader's globals, spaces, attributes and traces, and those of a material's OSL nodes that need a shader read, built with `V3D_MOYA_OSL` on and run by ctest as `moya_osl` |
 | `moya/hydra` | `hdMoya` | The Hydra render delegate, a module Plug loads, as [Hydra.md](Hydra.md) says. Namespace `v3d::moya::hydra` |
 | `moya/hydra/tests` | `v3dtest_moya_hydra` | The delegate's suite, run by ctest as `moya_hydra`, which loads the delegate through Plug |
 | `moya/hydra/blender` | `hdMoya_blender`, `moya_blender` | moya's add-on for Blender and the files its module is built with, built against Blender's libraries, as [Hydra.md](Hydra.md#blender) says |

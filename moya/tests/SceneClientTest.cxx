@@ -200,6 +200,30 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_a_block_whose_times_do_not_rise_keeps_its_
     BOOST_TEST(read.warned());
 }
 
+// a space the world names is a coordinate system of the scene, which a name given again moves
+// and a motion block samples over the shutter. A space named before the world, and the spaces of
+// a world a later one replaced, are not in the scene
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_space_the_world_names_is_a_coordinate_system_test) {
+    const std::string world =
+        "CoordinateSystem \"before\"\n"
+        "WorldBegin\n"
+        "Translate 1 2 3\nCoordinateSystem \"lamp\"\n"
+        "AttributeBegin\nTranslate 0 0 4\nCoordinateSystem \"lamp\"\nAttributeEnd\n"
+        "MotionBegin [0 1]\nTranslate 0 0 1\nTranslate 0 0 2\nMotionEnd\nCoordinateSystem \"moving\"\n"
+        "WorldEnd\n";
+    const Read read(world);
+    BOOST_TEST(read.scene().objects("coordinateSystem").size() == 2U);
+    BOOST_TEST(!read.scene().find("coordinateSystem", "before").has_value());
+    BOOST_TEST((read.value("coordinateSystem", "lamp", "transform").matrixAt(0)[3] == glm::vec4(1.0F, 2.0F, 7.0F, 1.0F)));
+    const scene::Samples & moving = read.scene().samples(*read.scene().find("coordinateSystem", "moving"), "transform");
+    BOOST_TEST(moving.times == (std::vector<float> { 0.0F, 1.0F }), boost::test_tools::per_element());
+    BOOST_TEST_REQUIRE(moving.values.size() == 2U);
+    BOOST_TEST((moving.values[1].matrixAt(0)[3] == glm::vec4(1.0F, 2.0F, 5.0F, 1.0F)));
+
+    const Read replaced(world + "WorldBegin\nWorldEnd\n");
+    BOOST_TEST(replaced.scene().objects("coordinateSystem").empty());
+}
+
 BOOST_AUTO_TEST_CASE(moya_sceneclient_displays_add_and_replace_outputs_test) {
     const Read read(
         "Display \"first.exr\" \"file\" \"rgba\"\n"

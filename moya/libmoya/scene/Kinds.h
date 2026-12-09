@@ -20,6 +20,8 @@ class Value;
  * - **camera**: a projection, a field of view, a screen window, clipping, depth of field, a
  *   shutter, and its transformation from camera space to world space over the shutter. Camera
  *   space is RI's: x to the right, y up, looking down z.
+ * - **coordinateSystem**: a space a shader names by the object's name, as its transformation to
+ *   world space over the shutter.
  * - **options**: the picture's resolution and aspect, the crop window, samples per pixel and the
  *   noise they may stop at, and the pixel filter. Also the frame number the sampler is seeded
  *   by, and the camera the render looks through. Where textures are found and made, and how

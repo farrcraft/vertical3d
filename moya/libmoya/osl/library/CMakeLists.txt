@@ -1,6 +1,6 @@
 # What moya_osl shares with libmoya: the table of entry points it exports and the types it passes.
 # Headers alone, built whether or not OSL is, since libmoya's loader reads the table.
-add_library("v3dlib_moya_osl" INTERFACE "Module.h" "Parameter.h" "Shader.h")
+add_library("v3dlib_moya_osl" INTERFACE "Hit.h" "Module.h" "Parameter.h" "Point.h" "Services.h" "Shader.h")
 target_include_directories("v3dlib_moya_osl" INTERFACE "${V3D_ROOT}")
 
 if(NOT V3D_MOYA_OSL)
@@ -10,17 +10,19 @@ endif()
 # OSL, from the manifest's osl feature. Its package finds OpenImageIO, which OSL's shading system
 # needs a texture system of.
 find_package(OSL CONFIG REQUIRED)
+find_package(TBB CONFIG REQUIRED)
 
 # The library that holds OSL's shading system. libmoya loads it from moya's run-time directory, as
 # it loads the CPU's libraries, and reaches it through the table it exports alone. It links OSL and
 # OpenImageIO, and never libmoya.
-add_library("moya_osl" SHARED "Entry.cxx" "internal/Errors.h" "internal/Errors.cxx" "internal/Shading.h" "internal/Shading.cxx"
-	"internal/Shaders.h" "internal/Shaders.cxx")
+add_library("moya_osl" SHARED "Entry.cxx" "internal/Errors.h" "internal/Errors.cxx" "internal/Group.h" "internal/Renderer.h" "internal/Renderer.cxx"
+	"internal/Shading.h" "internal/Shading.cxx" "internal/Shaders.h" "internal/Shaders.cxx")
 set_target_properties("moya_osl" PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 # PRIVATE: the library exports the table, and its shading system is OSL's, made with one of
 # OpenImageIO's texture systems. It compiles a shader's source with OSL's compiler and reads a
-# compiled shader's parameters with OSL's query.
-target_link_libraries("moya_osl" PRIVATE v3dlib_moya_osl OSL::oslexec OSL::oslcomp OSL::oslquery OpenImageIO::OpenImageIO)
+# compiled shader's parameters with OSL's query. Each thread's shading context is held through
+# TBB.
+target_link_libraries("moya_osl" PRIVATE v3dlib_moya_osl OSL::oslexec OSL::oslcomp OSL::oslquery OpenImageIO::OpenImageIO TBB::tbb)
 if(MSVC)
 	target_compile_options("moya_osl" PRIVATE /EHsc /utf-8)
 endif()

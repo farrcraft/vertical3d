@@ -231,6 +231,7 @@ v3d::rib::Accepted SceneClient::worldBegin() {
     state_->made.clear();
     state_->lights.clear();
     state_->objects.clear();
+    state_->spaces.clear();
     state_->current.lights.clear();
     internal::shading::Materials::reshade(&state_->current);
     state_->worldAttributes = state_->attributes.size();
@@ -470,6 +471,13 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
 
 v3d::rib::Accepted SceneClient::coordinateSystem(const std::string & space) {
     state_->transformations.name(space);
+    if (state_->world && !space.empty()) {
+        auto held = state_->spaces.find(space);
+        if (held == state_->spaces.end()) {
+            held = state_->spaces.emplace(space, state_->made.make("coordinateSystem", space)).first;
+        }
+        state_->transformations.current().set(&scene_, held->second, "transform", logger_);
+    }
     return {};
 }
 

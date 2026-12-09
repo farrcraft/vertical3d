@@ -250,8 +250,11 @@ add_library("v3dlib_moya"
 	"material/internal/TerminalInput.h"
 	"material/internal/Operation.h" "material/internal/Operation.cxx"
 
+	"osl/Globals.h" "osl/Globals.cxx"
+	"osl/Group.h" "osl/Group.cxx"
 	"osl/Library.h" "osl/Library.cxx"
 	"osl/Parameter.h" "osl/Parameter.cxx"
+	"osl/Services.h" "osl/Services.cxx"
 	"osl/Shader.h" "osl/Shader.cxx"
 	"osl/ShadingSystem.h" "osl/ShadingSystem.cxx"
 

@@ -1,0 +1,54 @@
+// A shader that writes each of its globals, and the matrix of each space moya names, to an
+// output of its own, which the OSL suite checks against the shading point.
+shader globals(output point position = 0,
+               output normal shading = 0,
+               output normal geometric = 0,
+               output vector incident = 0,
+               output float surfaceU = 0,
+               output float surfaceV = 0,
+               output vector alongU = 0,
+               output vector alongV = 0,
+               output vector acrossX = 0,
+               output vector acrossY = 0,
+               output float uAcrossX = 0,
+               output float uAcrossY = 0,
+               output float vAcrossX = 0,
+               output float vAcrossY = 0,
+               output float when = 0,
+               output int cameraRay = 0,
+               output int shadowRay = 0,
+               output int back = 0,
+               output matrix objectToWorld = 0,
+               output matrix worldToCamera = 0,
+               output matrix worldToScreen = 0,
+               output matrix worldToNdc = 0,
+               output matrix worldToRaster = 0,
+               output matrix lampToWorld = 0,
+               output point inLamp = 0)
+{
+    position = P;
+    shading = N;
+    geometric = Ng;
+    incident = I;
+    surfaceU = u;
+    surfaceV = v;
+    alongU = dPdu;
+    alongV = dPdv;
+    acrossX = Dx(P);
+    acrossY = Dy(P);
+    uAcrossX = Dx(u);
+    uAcrossY = Dy(u);
+    vAcrossX = Dx(v);
+    vAcrossY = Dy(v);
+    when = time;
+    cameraRay = raytype("camera");
+    shadowRay = raytype("shadow");
+    back = backfacing();
+    objectToWorld = matrix("object", "common");
+    worldToCamera = matrix("common", "camera");
+    worldToScreen = matrix("common", "screen");
+    worldToNdc = matrix("common", "NDC");
+    worldToRaster = matrix("common", "raster");
+    lampToWorld = matrix("lamp", "common");
+    inLamp = transform("lamp", P);
+}

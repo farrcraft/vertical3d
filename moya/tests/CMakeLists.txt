@@ -272,15 +272,21 @@ endif()
 if(V3D_MOYA_OSL)
 	v3d_add_test(moya_osl
 		"osl/TestMain.cxx"
+		"osl/ServicesTest.cxx"
 		"osl/ShaderReadTest.cxx"
 		"osl/ShadingSystemTest.cxx")
 	v3d_moya_osl_compile(v3dtest_moya_osl_constant "${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl" constant)
 	v3d_moya_osl_compile(v3dtest_moya_osl_kinds "${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl" kinds)
-	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds)
+	v3d_moya_osl_compile(v3dtest_moya_osl_globals "${CMAKE_CURRENT_SOURCE_DIR}/osl/globals.osl" globals)
+	v3d_moya_osl_compile(v3dtest_moya_osl_attributes "${CMAKE_CURRENT_SOURCE_DIR}/osl/attributes.osl" attributes)
+	v3d_moya_osl_compile(v3dtest_moya_osl_traced "${CMAKE_CURRENT_SOURCE_DIR}/osl/traced.osl" traced)
+	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds v3dtest_moya_osl_globals v3dtest_moya_osl_attributes
+		v3dtest_moya_osl_traced)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_OSL_CONSTANT="${constant}"
 		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl"
-		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl")
-	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_osl v3dlib_type Boost::filesystem)
+		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl"
+		V3D_MOYA_OSL_GLOBALS="${globals}" V3D_MOYA_OSL_ATTRIBUTES="${attributes}" V3D_MOYA_OSL_TRACED="${traced}")
+	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_kernel v3dlib_moya_osl v3dlib_type Boost::filesystem)
 	v3d_moya_osl_library(v3dtest_moya_osl)
 	# the material cases read MaterialX's libraries, which moya's suite copies into the directory
 	# both suites are built in

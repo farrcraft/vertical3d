@@ -273,6 +273,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
     /**
      * A space a scene names, or `"world"` and `"camera"`. Another of RI's own spaces is logged
      * and changes nothing.
+     *
+     * A space named inside the world is also a `coordinateSystem` of the scene by its name, with
+     * the current transformation, which a shader reads. A name given again moves the one it made.
      **/
     [[nodiscard]] v3d::rib::Accepted coordinateSystem(const std::string & space) override;
     [[nodiscard]] v3d::rib::Accepted coordSysTransform(const std::string & space) override;

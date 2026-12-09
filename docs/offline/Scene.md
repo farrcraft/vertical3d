@@ -48,6 +48,8 @@ then derived as RI derives it.
   field, with an infinite f-stop for a pinhole. `shutter`, its open and close times. Until a
   client sets them, a camera is orthographic with a field of view of 90 degrees, clips from
   `1e-10` to `1e38`, and has a shutter of 0 to 0, which blurs nothing.
+- **`coordinateSystem`**: a space a shader names by the object's name. `transform` takes it to
+  world space, over the shutter.
 - **`options`**: `resolution` in pixels, 320 by 240 until a client sets it, `pixelAspect`, 1
   until a client sets it, and `frameAspect`, which is derived from the resolution while it is
   zero. `crop` as RI's crop window. `samples` per pixel, the most a pixel takes, which is 4,

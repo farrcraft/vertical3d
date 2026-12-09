@@ -202,6 +202,58 @@ gather reports what reading its network found. `material::internal::readOsl()` r
 
 Background: [ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md)
 
+### What an OSL shader reads
+
+No material runs an OSL group yet. `osl::ShadingSystem::group()` makes a group of one loaded
+shader, with its parameters' defaults, and `osl::Group::run()` runs it at a point and gives the
+floats of the outputs it was asked for. OSL optimises and compiles the group when it is made.
+Many threads may run one group at once. Each thread holds a shading context of its own, made the
+first time it runs a group.
+
+- **The shader globals come from the shading point.** `osl::globalsOf()` makes them from a hit,
+  its ray and the shading point the surfaces made of it. `P`, `N` and `Ng` are the point's
+  position, shading normal and geometric normal. `N` is not turned to face the ray, and
+  `backfacing()` is 1 where the ray met the back of the surface. `I` is the ray's direction, of
+  unit length. `time` is the point's.
+- **`u` and `v` are the hit's parameters on its primitive.** On a triangle they are the weights of
+  its second and third corners, and `dPdu` and `dPdv` are its edges from the first corner to
+  them, in the world. On any other primitive `dPdu` and `dPdv` are the shading frame's tangent
+  and bitangent.
+- **The derivatives come from the footprint.** `Dx(P)` and `Dy(P)` are the footprint's two axes,
+  and `Dx(u)`, `Dy(u)`, `Dx(v)` and `Dy(v)` are the parts of each axis along `dPdu` and `dPdv`. A
+  primitive other than a triangle, and a point with a footprint of no area, have no derivatives
+  of `u` and `v`. `I` has no derivatives.
+- **`raytype()` names the ray types Cycles names**: `camera`, `reflection`, `refraction`,
+  `diffuse`, `glossy`, `singular`, `transparent`, `shadow` and `volume_scatter`.
+- **The common space is the world.** `object` and `shader` are the point's geometry's space at
+  its time. `camera` is the camera's space. `screen` is RI's: a perspective camera divides by
+  depth and scales by the tangent of half its field of view, and depth runs from 0 at the near
+  plane to 1 at the far one. `NDC` spans the screen window from 0 to 1, from its upper left, and
+  `raster` is `NDC` in pixels. Any other name is a `coordinateSystem` of the scene, at the
+  point's time.
+- **`getattribute()` reads the camera, the instance and primvars.** The camera's attributes are
+  `camera:resolution`, `camera:pixelaspect`, `camera:projection`, `camera:fov` in degrees,
+  `camera:clip_near`, `camera:clip_far`, `camera:clip`, `camera:shutter_open`,
+  `camera:shutter_close`, `camera:shutter` and `camera:screen_window`. The name of the innermost
+  instance that places the point is `geom:name`, as Cycles names it, and `identifier:name`, as
+  RenderMan does. `object:location` is where that instance places its geometry's origin. Any
+  other name is a primvar of the point's geometry, read as `geompropvalue` reads one, of the
+  floats the shader asks for. An attribute of another object is not given, and derivatives asked
+  for are zero.
+- **`trace()` traces through the device's traversal**, through the function `osl::Services` is
+  given. The ray meets what every kind of ray meets. A ray that starts at the shading point
+  starts just off its surface, on the side it leaves by. `getmessage("trace", ...)` then gives
+  `hit`, and for a ray that met a surface `hitdist`, `P`, `N`, `Ng`, `u`, `v` and `geom:name`
+  there.
+- **OSL's optimiser is given no attribute and no matrix**, so nothing the scene holds is folded
+  into a group.
+
+`osl::Services` serves the spaces, attributes and traces from the scene, the surfaces and a
+tracer, through the table `osl::library::Services` that `moya_osl` calls. Inside `moya_osl`,
+`osl::library::internal::Renderer` is the `RendererServices` that calls it.
+
+Background: [ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md)
+
 ### Compiling a displacement
 
 `material::compileDisplacement()` compiles a material's `displacement` terminal whose node is

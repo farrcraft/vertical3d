@@ -1,0 +1,29 @@
+// A shader that reads the attributes moya gives through getattribute(), which the OSL suite
+// checks against the scene.
+shader attributes(output int named = 0,
+                  output int resolution[2] = { 0, 0 },
+                  output float pixelAspect = 0,
+                  output int perspective = 0,
+                  output float fov = 0,
+                  output float clip[2] = { 0, 0 },
+                  output float shutter[2] = { 0, 0 },
+                  output float window[4] = { 0, 0, 0, 0 },
+                  output point location = 0,
+                  output color colour = 0,
+                  output int unknown = 1)
+{
+    string name = "";
+    named = getattribute("geom:name", name) && name == "panel";
+    getattribute("camera:resolution", resolution);
+    getattribute("camera:pixelaspect", pixelAspect);
+    string projection = "";
+    perspective = getattribute("camera:projection", projection) && projection == "perspective";
+    getattribute("camera:fov", fov);
+    getattribute("camera:clip", clip);
+    getattribute("camera:shutter", shutter);
+    getattribute("camera:screen_window", window);
+    getattribute("object:location", location);
+    getattribute("Cs", colour);
+    float nothing = 0;
+    unknown = getattribute("nothing", nothing);
+}

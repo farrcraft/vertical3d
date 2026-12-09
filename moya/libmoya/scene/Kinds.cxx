@@ -100,6 +100,15 @@ Kind camera() {
             Declaration { .name = "shutter", .type = Type::Float, .count = 2, .fallback = Value::floats({ 0.0F, 0.0F }) } } };
 }
 
+/**
+ * A coordinate system a shader names: its transformation from its own space to world space over
+ * the shutter. Its name is the object's.
+ **/
+Kind coordinateSystem() {
+    return Kind { .name = "coordinateSystem",
+        .parameters = { Declaration { .name = "transform", .type = Type::Matrix, .motion = true, .fallback = Value::matrix(glm::mat4(1.0F)) } } };
+}
+
 Kind options() {
     return Kind { .name = "options",
         .parameters = {
@@ -457,6 +466,7 @@ std::vector<Kind> lights(const Schema & schema) {
 Schema kinds() {
     Schema schema;
     schema.add(camera());
+    schema.add(coordinateSystem());
     schema.add(options());
     schema.add(channel());
     schema.add(output());

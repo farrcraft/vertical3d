@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <moya/libmoya/osl/library/Point.h>
+#include <moya/libmoya/osl/library/Services.h>
 #include <moya/libmoya/osl/library/Shader.h>
 
 #include <cstddef>
@@ -17,6 +19,7 @@
 namespace v3d::moya::osl::library {
 
 namespace internal {
+struct Group;
 class Shading;
 };  // namespace internal
 
@@ -51,8 +54,26 @@ using Compile = std::uint32_t (*)(const char * source, std::size_t size, const c
  **/
 using Query = std::uint32_t (*)(const char * oso, std::size_t size, void * context, Read read, Text failed);
 
+/**
+ * The type of the entry point that makes a group of one shader, whose outputs libmoya reads. It
+ * writes the floats each output holds to floats, one for each output, and gives why it cannot
+ * make the group to the function given.
+ **/
+using MakeGroup = internal::Group * (*)(internal::Shading * shading, const char * shader, const char * const * outputs, std::uint32_t count,
+    std::uint32_t * floats, void * context, Text failed);
+
+/** The type of the entry point that ends a group. **/
+using EndGroup = void (*)(internal::Shading * shading, internal::Group * group);
+
+/**
+ * The type of the entry point that runs a group at a point. It writes each of the group's outputs
+ * to out, one after another, and returns 1 when the group runs.
+ **/
+using Execute = std::uint32_t (*)(internal::Shading * shading, const internal::Group * group, const Point * point, const Services * services,
+    float * out, std::size_t size);
+
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 2;
+inline constexpr std::uint32_t kModuleVersion = 3;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";
@@ -90,6 +111,24 @@ struct Module {
 
     /** Reads the parameters of the bytes of a compiled shader, an .oso, with no shading system. **/
     Query query { nullptr };
+
+    /**
+     * Makes a group of one shader the shading system loaded, by the shader's name, with the
+     * defaults of its parameters. outputs names count of its outputs. Each is of floats or
+     * integers, which a group gives as floats, and OSL keeps each as the group's result. The
+     * group is optimised and compiled before it returns.
+     **/
+    MakeGroup group { nullptr };
+
+    /** Ends a group group() made, before the shading system that made it ends. **/
+    EndGroup endGroup { nullptr };
+
+    /**
+     * Runs a group at a point, which reaches the services while it runs, and writes the floats of
+     * its outputs to out, of size floats. Many threads may run groups of one shading system at
+     * once.
+     **/
+    Execute execute { nullptr };
 };
 
 /** The type of the function moya_osl exports. **/

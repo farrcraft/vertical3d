@@ -196,7 +196,7 @@ listed as a number with no record, as the ADR index requires.
 | [6](#step-6--the-record-a-device-without-osl) | The record: a device without OSL | `docs/adr` | **0288** | done |
 | [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | done |
 | [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | done |
-| [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | |
+| [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | done |
 | [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | |
 | [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285 | |
 | [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | |
@@ -804,6 +804,42 @@ configured and built.
 **Tests:** a shader that writes each global and each matrix to its outputs, checked against the
 shading point's values at known points. A shader that traces towards a known surface, and one
 that misses.
+
+**Landed, on 2026-12-08:**
+
+* **`moya_osl`'s table is of version 3**, with `group`, `endGroup` and `execute`. A group is of
+  one loaded shader with its parameters' defaults, the outputs libmoya names kept as OSL's
+  renderer outputs, and is optimised and compiled when it is made. `execute` runs it at a
+  `library::Point` and writes the outputs' floats, integers as floats. Step 10 makes groups of a
+  material's nodes and their connections. libmoya holds a group as `osl::Group`, made by
+  `osl::ShadingSystem::group()`.
+* **Each TBB thread that runs a group holds a `PerThreadInfo` and a `ShadingContext`**, in an
+  `enumerable_thread_specific` of the shading system's, ended with it. `moya_osl` links TBB.
+* **`osl::globalsOf()` makes the globals** from a hit, its ray and its shading point, in libmoya,
+  as host code. A triangle's `dPdu` and `dPdv` are its edges, and `u`'s and `v`'s derivatives
+  the footprint's axes along them. Another primitive's `dPdu` and `dPdv` are its frame's tangent
+  and bitangent, with no derivatives of `u` and `v`, since the surfaces hold no parametric
+  derivatives of a quadric or a curve. `I` has no derivatives. The ray types are Cycles' names.
+* **The services are `osl::Services` in libmoya**, reached through the plain table
+  `library::Services`, and `library::internal::Renderer` in `moya_osl` calls it. The camera's
+  spaces follow RI's screen, NDC and raster, held to the kernel camera's `raster()`.
+* **The scene had no named coordinate systems, so it gains the kind `coordinateSystem`**: a name
+  and a `transform` over the shutter. RI's `CoordinateSystem` inside the world makes one, and a
+  name given again in the world moves it. UsdShade's coordinate system bindings are not read.
+* **`getattribute` gives the camera's attributes by OSL's names**, the innermost instance's name
+  as `geom:name` and `identifier:name`, `object:location`, and any primvar the surfaces hold by
+  name. The surfaces hold only the primvars a material's program reads, so step 10 adds the
+  names OSL reports a group needs. An attribute of a named object, and `get_array_attribute`, are
+  not served.
+* **`trace` traces through a function libmoya's services are given**, which the cases give the
+  CPU device's traversal through `view::trace()`. Step 10 gives the CPU libraries' own.
+  `getmessage("trace", ...)` gives `hit`, `hitdist`, `P`, `N`, `Ng`, `u`, `v` and `geom:name`.
+* **The tests:** the OSL suite gains four cases in `osl/ServicesTest.cxx`, over the shaders
+  `globals.osl`, `attributes.osl` and `traced.osl`. Each runs at points on a turned and stretched
+  panel, from in front of it and behind it, at two times. They check each global against the
+  shading point, each space against the kernel camera and a moving coordinate system, the
+  attributes against the scene, and a trace that meets a wall and one that misses. moya's suite
+  gains a case for RI's coordinate systems in `SceneClientTest.cxx`.
 
 ### Step 10 — Patterns on the CPU
 
