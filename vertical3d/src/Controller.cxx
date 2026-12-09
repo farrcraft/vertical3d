@@ -35,6 +35,10 @@
 #include <api/ui/shell/Prompt.h>
 #include <api/version/Version.h>
 #include <api/window/Window.h>
+#include <vertical3d/src/app/CommandSet.h>
+#include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/ProjectFiles.h>
+#include <vertical3d/src/app/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/CommandSearch.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
@@ -111,15 +115,8 @@ curveKey_(boost::make_shared<selection::ChosenCurveKey>()),
 shell_(this, shellOptions()),
 table_(&commands(), [this]() { commandRan(); }),
 scripting_(&table_),
-edits_({ .reporter = reporter_, .places = places_, .tools = toolset_, .document = document_, .keys = keys_, .curveKey = curveKey_, .settings = settings() }),
-toolCommands_({ .tools = toolset_, .pointer = places_.pointer }),
-viewCommands_({ .reporter = reporter_, .places = places_, .profiles = profiles_ }),
-areaCommands_(places_),
-workspaces_({ .reporter = reporter_, .places = places_, .document = document_, .chooser = chooser_ }),
-files_({ .reporter = reporter_, .places = places_, .document = document_, .transform = toolset_.transform, .chooser = chooser_, .prompt = prompt_ },
-    &workspaces_),
-playbackCommands_({ .reporter = reporter_, .document = document_, .playback = playback_ }),
-renderCommands_({ .reporter = reporter_, .places = places_, .document = document_, .view = renderView_ }) {
+commandSet_({ .reporter = reporter_, .places = places_, .tools = toolset_, .document = document_, .playback = playback_, .keys = keys_,
+    .curveKey = curveKey_, .settings = settings(), .profiles = profiles_, .renderView = renderView_, .chooser = chooser_, .prompt = prompt_ }) {
     places_.areasChanged = [this]() { areasChanged(); };
     registerCommands();
 }
@@ -144,14 +141,7 @@ v3d::shell::Shell::Options Controller::shellOptions() {
 /**
  **/
 void Controller::registerCommands() {
-    edits_.registerCommands(&table_);
-    toolCommands_.registerCommands(&table_);
-    viewCommands_.registerCommands(&table_);
-    areaCommands_.registerCommands(&table_);
-    workspaces_.registerCommands(&table_);
-    files_.registerCommands(&table_);
-    playbackCommands_.registerCommands(&table_);
-    renderCommands_.registerCommands(&table_);
+    commandSet_.registerCommands(&table_);
 
     scripting_.bind();
     table_.press("search::open", [this]() { openSearch(); });
@@ -188,8 +178,8 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     if (std::expected<void, v3d::type::Failure> built = buildDocument(); !built) {
         return built;
     }
-    edits_.restore();
-    if (std::expected<void, v3d::type::Failure> started = workspaces_.start(document(view::AreaLayout::DOCUMENT), settings()); !started) {
+    commandSet_.edits().restore();
+    if (std::expected<void, v3d::type::Failure> started = commandSet_.workspaces().start(document(view::AreaLayout::DOCUMENT), settings()); !started) {
         return started;
     }
     if (std::expected<void, v3d::type::Failure> built = buildViews(); !built) {
@@ -225,7 +215,7 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     // and works on the scene it leaves, so a Recover cannot replace what the script did. Once the
     // editor is open, a script that stops on a problem quits it rather than leaving it open on
     // a scene the script did not finish.
-    const bool asked = files_.offerRecovery([this]() {
+    const bool asked = commandSet_.files().offerRecovery([this]() {
         // the answer comes once the editor is open, so there is no caller to return the
         // script's failure to
         if (const std::expected<void, v3d::type::Failure> ran = scripting_.startup(launch(), *logger()); !ran) {
@@ -670,9 +660,9 @@ control::GraphEditor::Navigate Controller::graphNavigation() const {
 /**
  **/
 control::chrome::TopBar::State Controller::topState() const {
-    control::chrome::TopBar::State state{ .workspaces = {}, .shown = workspaces_.shown(),
+    control::chrome::TopBar::State state{ .workspaces = {}, .shown = commandSet_.workspaces().shown(),
         .project = document_->project()->directory().filename().string(), .dirty = document_->dirty() };
-    for (const boost::json::object& workspace : workspaces_.workspaces()->all()) {
+    for (const boost::json::object& workspace : commandSet_.workspaces().workspaces()->all()) {
         state.workspaces.emplace_back(v3d::asset::readString(workspace, "name").value_or(std::string()));
     }
     return state;
@@ -684,11 +674,11 @@ void Controller::openSearch() {
     std::vector<boost::shared_ptr<v3d::ui::component::menu::Bar>> bars{ menu_ };
     // an area's commands are on its header, and run from the search they act on the area a key
     // acts on: the active area of the window the keyboard is in
-    const app::Places::Placed at = places_.placeOf(v3d::event::Event());
-    const auto opened = std::ranges::find(windows_.opened(), at.layout, &Windows::Opened::layout);
+    const std::optional<app::Places::Placed> at = places_.placeOf(v3d::event::Event());
+    const auto opened = at ? std::ranges::find(windows_.opened(), at->layout, &Windows::Opened::layout) : windows_.opened().end();
     const boost::shared_ptr<v3d::ui::Interface> ui = opened != windows_.opened().end() ? opened->ui : shell_.ui();
-    if (at.area < at.layout->areas().size()) {
-        const boost::shared_ptr<v3d::ui::Container> area = ui->container(control::chrome::Area::name(at.layout->areas()[at.area].id));
+    if (at && at->area < at->layout->areas().size()) {
+        const boost::shared_ptr<v3d::ui::Container> area = ui->container(control::chrome::Area::name(at->layout->areas()[at->area].id));
         // a tabbed area's own menu is on its strip, and its header holds only its view's
         for (const char* holding : { "strip-menu", "header" }) {
             const boost::shared_ptr<v3d::ui::component::menu::Bar> bar =
@@ -745,7 +735,7 @@ bool Controller::quitRequested() {
     if (prompt_ && prompt_->visible()) {
         return false;
     }
-    files_.askBeforeDiscarding([this]() { quit(); });
+    commandSet_.files().askBeforeDiscarding([this]() { quit(); });
     return false;
 }
 
@@ -845,7 +835,7 @@ std::expected<void, v3d::type::Failure> Controller::render() {
 /**
  **/
 bool Controller::release() {
-    workspaces_.record();
+    commandSet_.workspaces().record();
     if (document_) {
         document_->close();
     }

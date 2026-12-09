@@ -18,19 +18,12 @@
 #include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Keyboard.h>
 #include <api/ui/shell/Prompt.h>
-#include <vertical3d/src/app/AreaCommands.h>
+#include <vertical3d/src/app/CommandSet.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/EditCommands.h>
 #include <vertical3d/src/app/Places.h>
-#include <vertical3d/src/app/PlaybackCommands.h>
-#include <vertical3d/src/app/ProjectFiles.h>
-#include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
-#include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/Tools.h>
-#include <vertical3d/src/app/ViewCommands.h>
-#include <vertical3d/src/app/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/chrome/CameraMenu.h>
 #include <vertical3d/src/control/CommandSearch.h>
@@ -391,14 +384,8 @@ class Controller final : public v3d::engine::Engine {
     app::CommandTable table_;
     // runs scripts and console lines against the commands in the table
     app::Scripting scripting_;
-    app::EditCommands edits_;
-    app::ToolCommands toolCommands_;
-    app::ViewCommands viewCommands_;
-    app::AreaCommands areaCommands_;
-    app::WorkspaceSwitcher workspaces_;
-    app::ProjectFiles files_;
-    app::PlaybackCommands playbackCommands_;
-    app::RenderCommands renderCommands_;
+    // every class of commands, registered from the constructor
+    app::CommandSet commandSet_;
 
     boost::shared_ptr<v3d::ui::shell::Keyboard> uiKeys_;
     boost::shared_ptr<v3d::ui::component::menu::Bar> menu_;

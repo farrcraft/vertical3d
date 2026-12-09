@@ -18,7 +18,8 @@ namespace v3d::editor::app {
 /**
  * The Render menu's commands: a render of the shot, a stop, a batch of every frame, and the render
  * settings. A render shows a render view, in a window of its own when no area holds one. The
- * settings command shows their editor.
+ * settings command shows their editor. With no render view, a render and a batch are refused,
+ * and with no areas the settings are.
  **/
 class RenderCommands final {
  public:
@@ -31,6 +32,7 @@ class RenderCommands final {
         // the active view, which the shot is chosen from, and the areas a render view shows in
         const Places& places;
         const boost::shared_ptr<document::Document>& document;
+        // the render view, which runs a render and a batch, or null with no window
         const boost::shared_ptr<control::RenderView>& view;
     };
 

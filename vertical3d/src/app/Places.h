@@ -29,6 +29,9 @@ namespace v3d::editor::app {
  * The editor's windows and the areas in them: the layout of its own window and of each window
  * it opened, the views their areas show, and the pointer that chooses the active area. A
  * command finds the area it acts on here.
+ *
+ * Each of these is optional. An editor with no window has no layout, views or pointer, and then
+ * no command finds an area or a view here. A command that needs one refuses.
  **/
 struct Places final {
     /**
@@ -49,19 +52,20 @@ struct Places final {
     };
 
     /**
-     * @return the view the pointer last chose, or nothing before there is one
+     * @return the view the pointer last chose, or nothing before there is one or with no pointer
      **/
     boost::shared_ptr<view::ViewPort> activeView() const;
 
     /**
      * @return the area a command acts on, in whichever window's layout holds the area whose id
      *         it carries. One that carries none, as a key's does, acts on the active area of the
-     *         window the keyboard is in
+     *         window the keyboard is in. Nothing when the editor's own window has no layout
      **/
-    Placed placeOf(const v3d::event::Event& event) const;
+    std::optional<Placed> placeOf(const v3d::event::Event& event) const;
 
     /**
      * @return the area and layout an editor is in, by its id, or nothing when no layout holds it
+     *         or there is no layout
      **/
     std::optional<Placed> editorOf(std::size_t editor) const;
 
@@ -69,11 +73,13 @@ struct Places final {
      * Show an editor of a kind: the first one an area holds. When no area holds one, it is shown
      * in a window of its own when windowed asks for one and a window can be opened, and as a new
      * tab of the active area otherwise. A window that cannot be opened is logged with the reason.
+     * @return false when the editor's own window has no layout, which shows nothing
      **/
-    void show(std::string_view kind, bool windowed = false) const;
+    [[nodiscard]] bool show(std::string_view kind, bool windowed = false) const;
 
     boost::shared_ptr<v3d::log::Logger> logger;
-    // the layout of the editor's own window, and the views its areas show
+    // the layout of the editor's own window, and the views its areas show. Both are null with
+    // no window
     boost::shared_ptr<view::AreaLayout> layout;
     boost::shared_ptr<view::AreaViews> views;
     // the areas of the windows the editor opened beside its own

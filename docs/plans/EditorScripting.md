@@ -127,7 +127,7 @@ the options before the record is drafted.
 | [10](#step-10--shared-geometry-in-renders) | Shared geometry in renders | `src/render` | 0218 | done |
 | [11](#step-11--placing-an-item-by-value) | Placing an item by value | `src/script`, `src/command`, `src/app` | 0219 | done |
 | [12](#step-12--a-keys-interpolation) | A key's interpolation | `src/command`, `src/app`, `src/control` | — | done |
-| [13](#step-13--commands-with-no-views) | Commands with no views | `src/app` | — | open |
+| [13](#step-13--commands-with-no-views) | Commands with no views | `src/app` | — | done |
 | [14](#step-14--the-batch-out-of-the-render-view) | The batch out of the render view | `src/app`, `src/control`, `src/Controller.*` | — | open |
 | [15](#step-15--the-headless-run) | The headless run | `src/Controller.*`, `src/app` | 0220 | open |
 | [16](#step-16--a-thread-count-for-moyaexe) | A thread count for moya.exe | `moya/moya.cxx` | 0221 | open |
@@ -667,6 +667,41 @@ under each setting takes it. A frame with no key is refused.
   it.
 
 **Tests:** the test over the table, and the commands that need a view each refusing.
+
+**Done, on 2026-12-09.**
+
+* **`app::Places` holds its parts as optional.** With no window the editor's own layout, views
+  and pointer are null. `placeOf()` returns `std::optional<Placed>`, nothing without a layout,
+  and `editorOf()` finds nothing. `show()` returns false and shows nothing, and `activeView()`
+  gives nothing. The area and view commands and the command search act on nothing then. None of
+  them is a command a script can run.
+* **The commands that need a view refuse.** Render View refuses with no active view, as before,
+  and with no render view. The render settings refuse with no areas. A batch refuses with no
+  render view, since the render view runs it until step 14 moves it out. A camera or a light
+  refuses with no active view for a parameter left out, as before. Render Stop with no render view
+  has nothing to stop, and acts. Every other command a script can run acts on the document, the
+  tools or the playback, and needed no change.
+* **`app::CommandSet` holds every class of commands.** It takes one `Parts` of everything the
+  classes read, and registers them all. The controller registers through it, and reaches the
+  edit commands, the workspaces and the project's files through it. The test makes one with no
+  window, so a command added to any class is in the test without a change to it. The tools,
+  the playback and the camera profiles are made in the test, since none is a view.
+* **Four cases.** In `command_set_test`, the set's commands are those a never-started controller
+  declares, so a command a script can run registered outside the set fails it. Every command a
+  script can run is run with nothing given, a document holding a cube and no window: each acts,
+  or refuses with the refusal as the journal's last notice, and none throws. Render View, the
+  render settings, a batch, both cameras and the three lights each refuse with their reason and
+  make nothing, and Render Stop acts. In `places_test`, places with no window find no area and no
+  editor, show nothing and have no active view.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Every new case fails to build on the base: the set's three use `CommandSet`, and
+  the places case reads `placeOf()` as optional. Mutations in the debug tree showed what the
+  cases hold. `show()` without its check of the layout crashes the render settings in the case
+  over every command and in the case of commands that need a view. Render Stop without its check
+  of the render view crashes both as well.
+* **Verified:** the editor and its suite build at `/W4 /WX`, and the suite passes. Every file the
+  step touched is clean at clang-tidy and `/analyze` with the verify preset's commands, and
+  cpplint and the review gates are clean over them.
 
 ### Step 14 — The batch out of the render view
 

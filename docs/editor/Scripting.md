@@ -72,6 +72,21 @@ the parameters only then. Render View takes nothing. The render view renders the
 whenever the shot or the scene changes, so its line starts the same live render from whatever
 view is active, as [Rendering.md](Rendering.md#what-is-rendered) says.
 
+**With no views.** Every command a script can run acts or refuses with a notice when the editor
+has no window. It then has no areas, views or pointer, and no render view, file chooser or
+prompt. A command that needs one of them refuses:
+
+- **Render View** needs an active view and the render view.
+- **The render settings** need an area to show their editor in.
+- **A batch** needs the render view, which runs it.
+- **A camera or a light** needs an active view for any parameter a script leaves out.
+
+Render Stop has nothing to stop with no render view, and is not refused. Every other command a
+script can run acts on the document, the tools or the playback, and needs no view.
+`app::CommandSet` holds every class of commands the editor registers. The editor's suite runs
+each command a script can run through one made with no window, so a command added to any of
+those classes is held to the rule.
+
 **A modelling operation and its parts.** From a menu or a key, a modelling operation needs the
 select mask that selects the parts it works on, as
 [Scene.md](Scene.md#modelling-operations) says, and runs on the selected parts. From a script it

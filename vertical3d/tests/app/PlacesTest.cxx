@@ -10,6 +10,7 @@
 #include <vertical3d/src/view/AreaLayout.h>
 
 #include <cstddef>
+#include <limits>
 #include <expected>
 #include <optional>
 #include <string>
@@ -76,6 +77,20 @@ v3d::event::Event carrying(int area) {
     return made;
 }
 
+/**
+ * @return the layout a command was placed in, or null when it was placed nowhere
+ **/
+boost::shared_ptr<AreaLayout> layoutOf(const std::optional<v3d::editor::app::Places::Placed>& placed) {
+    return placed ? placed->layout : nullptr;
+}
+
+/**
+ * @return the area a command was placed in, or the largest index when it was placed nowhere
+ **/
+std::size_t areaOf(const std::optional<v3d::editor::app::Places::Placed>& placed) {
+    return placed ? placed->area : std::numeric_limits<std::size_t>::max();
+}
+
 BOOST_AUTO_TEST_SUITE(places_test)
 
 /**
@@ -83,7 +98,7 @@ BOOST_AUTO_TEST_SUITE(places_test)
  **/
 BOOST_AUTO_TEST_CASE(an_editor_an_area_holds_is_chosen) {
     const Shown shown;
-    shown.places.show("properties", true);
+    BOOST_CHECK(shown.places.show("properties", true));
     BOOST_CHECK_EQUAL(shown.layout->areas()[1].chosen, 1U);
     BOOST_CHECK(shown.asked.empty());
     BOOST_CHECK_EQUAL(shown.changes, 1);
@@ -94,7 +109,7 @@ BOOST_AUTO_TEST_CASE(an_editor_an_area_holds_is_chosen) {
  **/
 BOOST_AUTO_TEST_CASE(an_editor_no_area_holds_opens_a_window) {
     const Shown shown;
-    shown.places.show("render-view", true);
+    BOOST_CHECK(shown.places.show("render-view", true));
     BOOST_CHECK(shown.asked == std::vector<std::string>({ "render-view" }));
     BOOST_CHECK(shown.kinds(0) == std::vector<std::string>({ "viewport" }));
     BOOST_CHECK_EQUAL(shown.changes, 0);
@@ -106,7 +121,7 @@ BOOST_AUTO_TEST_CASE(an_editor_no_area_holds_opens_a_window) {
 BOOST_AUTO_TEST_CASE(an_editor_with_no_window_becomes_a_tab) {
     Shown shown;
     shown.windows = false;
-    shown.places.show("render-view", true);
+    BOOST_CHECK(shown.places.show("render-view", true));
     BOOST_CHECK(shown.kinds(0) == std::vector<std::string>({ "viewport", "render-view" }));
     BOOST_CHECK_EQUAL(shown.changes, 1);
 }
@@ -116,7 +131,7 @@ BOOST_AUTO_TEST_CASE(an_editor_with_no_window_becomes_a_tab) {
  **/
 BOOST_AUTO_TEST_CASE(an_editor_not_windowed_becomes_a_tab) {
     const Shown shown;
-    shown.places.show("render-settings");
+    BOOST_CHECK(shown.places.show("render-settings"));
     BOOST_CHECK(shown.asked.empty());
     BOOST_CHECK(shown.kinds(0) == std::vector<std::string>({ "viewport", "render-settings" }));
 }
@@ -131,16 +146,16 @@ BOOST_AUTO_TEST_CASE(a_command_finds_its_areas_window) {
     BOOST_REQUIRE(other->load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})").as_object()));
     shown.places.others.push_back({ .layout = other, .views = nullptr });
 
-    const v3d::editor::app::Places::Placed there = shown.places.placeOf(carrying(5000));
-    BOOST_CHECK(there.layout == other);
-    BOOST_CHECK_EQUAL(there.area, 0U);
+    const std::optional<v3d::editor::app::Places::Placed> there = shown.places.placeOf(carrying(5000));
+    BOOST_CHECK(layoutOf(there) == other);
+    BOOST_CHECK_EQUAL(areaOf(there), 0U);
 
     const std::size_t first = shown.layout->areas()[1].id;
-    const v3d::editor::app::Places::Placed here = shown.places.placeOf(carrying(static_cast<int>(first)));
-    BOOST_CHECK(here.layout == shown.layout);
-    BOOST_CHECK_EQUAL(here.area, 1U);
+    const std::optional<v3d::editor::app::Places::Placed> here = shown.places.placeOf(carrying(static_cast<int>(first)));
+    BOOST_CHECK(layoutOf(here) == shown.layout);
+    BOOST_CHECK_EQUAL(areaOf(here), 1U);
 
-    BOOST_CHECK(shown.places.placeOf(v3d::event::Event("area::maximise")).layout == shown.layout);
+    BOOST_CHECK(layoutOf(shown.places.placeOf(v3d::event::Event("area::maximise"))) == shown.layout);
 }
 
 /**
@@ -158,9 +173,9 @@ BOOST_AUTO_TEST_CASE(a_key_acts_in_the_window_it_was_typed_in) {
         }
         return v3d::editor::app::Places::Placed{ .layout = other, .views = nullptr, .area = 0 };
     };
-    BOOST_CHECK(shown.places.placeOf(v3d::event::Event("area::maximise")).layout == other);
+    BOOST_CHECK(layoutOf(shown.places.placeOf(v3d::event::Event("area::maximise"))) == other);
     there = false;
-    BOOST_CHECK(shown.places.placeOf(v3d::event::Event("area::maximise")).layout == shown.layout);
+    BOOST_CHECK(layoutOf(shown.places.placeOf(v3d::event::Event("area::maximise"))) == shown.layout);
 }
 
 /**
@@ -175,6 +190,21 @@ BOOST_AUTO_TEST_CASE(an_editor_is_found_in_its_window) {
     const std::optional<v3d::editor::app::Places::Placed> found = shown.places.editorOf(5000);
     BOOST_CHECK(found && found->layout == other);
     BOOST_CHECK(!shown.places.editorOf(4999));
+}
+
+/**
+ * With no window there are no areas: no command finds one, no editor is found, nothing is
+ * shown, and there is no active view.
+ **/
+BOOST_AUTO_TEST_CASE(places_with_no_window_hold_nothing) {
+    v3d::editor::app::Places places;
+    places.logger = boost::make_shared<v3d::log::Logger>();
+    BOOST_CHECK(!places.placeOf(carrying(0)));
+    BOOST_CHECK(!places.placeOf(v3d::event::Event("area::maximise")));
+    BOOST_CHECK(!places.editorOf(0));
+    BOOST_CHECK(!places.show("render-settings"));
+    BOOST_CHECK(!places.show("render-view", true));
+    BOOST_CHECK(!places.activeView());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

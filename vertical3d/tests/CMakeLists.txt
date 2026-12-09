@@ -50,6 +50,7 @@ v3d_add_test(vertical3d
 	"control/TimelineEditorTest.cxx"
 	"control/GraphEditorTest.cxx"
 	"control/ConsoleEditorTest.cxx"
+	"app/CommandSetTest.cxx"
 	"app/CommandTableTest.cxx"
 	"app/ProjectFilesTest.cxx"
 	"app/ScriptingTest.cxx"

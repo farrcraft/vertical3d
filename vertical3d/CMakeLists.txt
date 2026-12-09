@@ -5,6 +5,7 @@ add_library("v3dlib_editor"
 	"src/Windows.h" "src/Windows.cxx"
 
 	"src/app/AreaCommands.h" "src/app/AreaCommands.cxx"
+	"src/app/CommandSet.h" "src/app/CommandSet.cxx"
 	"src/app/CommandTable.h" "src/app/CommandTable.cxx"
 	"src/app/EditCommands.h" "src/app/EditCommands.cxx"
 	"src/app/PlaybackCommands.h" "src/app/PlaybackCommands.cxx"
