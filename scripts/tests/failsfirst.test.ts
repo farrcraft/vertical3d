@@ -241,6 +241,15 @@ test('failsfirst reads each dependency on a target a failed configure cannot fin
     assert.deepEqual(missingDependencies('-- Configuring done'), []);
 });
 
+test('failsfirst reads a dependency whose message CMake wrapped', () => {
+    const output = [
+        'CMake Error at vertical3d/tests/CMakeLists.txt:116 (add_dependencies):',
+        '  The dependency target "vertical3d-headless" of target "v3dtest_vertical3d"',
+        '  does not exist.',
+    ].join('\r\n');
+    assert.deepEqual(missingDependencies(output), [{ file: 'vertical3d/tests/CMakeLists.txt', line: 116, target: 'vertical3d-headless' }]);
+});
+
 test('failsfirst reads each generator expression that names a target the generate cannot find', () => {
     const output = [
         'CMake Error at moya/tests/CMakeLists.txt:73 (target_compile_definitions):',
