@@ -3,7 +3,8 @@
 # check one piece of moya at a time. A new case's name starts with its file's prefix, which
 # puts it in that file's part.
 v3d_test_parts(moya
-	PART scattering CASES moya_bsdf_* moya_conductor_* moya_dielectric_* moya_fuzz_* moya_hair_* moya_layering_* moya_thin_* moya_geometric_*
+	PART scattering CASES moya_bsdf_* moya_burley_* moya_conductor_* moya_dielectric_* moya_flattened_* moya_fuzz_* moya_hair_* moya_layering_*
+		moya_schlick_* moya_thin_* moya_geometric_*
 	PART lights RENDERS CASES moya_lights_*
 	PART paths RENDERS CASES moya_paths_*
 	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
@@ -29,6 +30,7 @@ v3d_add_test(moya
 	"BenchTest.cxx"
 	"BlenderTest.cxx"
 	"BsdfTest.cxx"
+	"BurleyTest.cxx"
 	"BuilderTest.cxx"
 	"ColourTest.cxx"
 	"ConeTest.cxx"
@@ -41,6 +43,7 @@ v3d_add_test(moya
 	"ConductorTest.cxx"
 	"DielectricTest.cxx"
 	"DisplacementTest.cxx"
+	"FlattenedTest.cxx"
 	"FuzzTest.cxx"
 	"GeometricNodesTest.cxx"
 	"GridTest.cxx"
@@ -81,6 +84,7 @@ v3d_add_test(moya
 	"TriangulateTest.cxx"
 	"TraversalTest.cxx"
 	"RgbTest.cxx"
+	"SchlickTest.cxx"
 	"SceneClientTest.cxx"
 	"SessionTest.cxx"
 	"Denoising.h" "Denoising.cxx"
@@ -272,6 +276,7 @@ endif()
 if(V3D_MOYA_OSL)
 	v3d_add_test(moya_osl
 		"osl/TestMain.cxx"
+		"osl/ClosureTest.cxx"
 		"osl/PatternTest.cxx"
 		"osl/ServicesTest.cxx"
 		"osl/ShaderReadTest.cxx"
@@ -289,15 +294,19 @@ if(V3D_MOYA_OSL)
 	v3d_moya_osl_compile(v3dtest_moya_osl_textured "${CMAKE_CURRENT_SOURCE_DIR}/osl/textured.osl" textured)
 	v3d_moya_osl_compile(v3dtest_moya_osl_sized "${CMAKE_CURRENT_SOURCE_DIR}/osl/sized.osl" sized)
 	v3d_moya_osl_compile(v3dtest_moya_osl_painted "${CMAKE_CURRENT_SOURCE_DIR}/osl/painted.osl" painted)
+	v3d_moya_osl_compile(v3dtest_moya_osl_closures "${CMAKE_CURRENT_SOURCE_DIR}/osl/closures.osl" closures)
+	v3d_moya_osl_compile(v3dtest_moya_osl_layered "${CMAKE_CURRENT_SOURCE_DIR}/osl/layered.osl" layered)
+	v3d_moya_osl_compile(v3dtest_moya_osl_cycles "${CMAKE_CURRENT_SOURCE_DIR}/osl/cycles.osl" cycles)
 	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds v3dtest_moya_osl_globals v3dtest_moya_osl_attributes
 		v3dtest_moya_osl_traced v3dtest_moya_osl_ramp v3dtest_moya_osl_tint v3dtest_moya_osl_scaled v3dtest_moya_osl_dirt v3dtest_moya_osl_textured
-		v3dtest_moya_osl_sized v3dtest_moya_osl_painted)
+		v3dtest_moya_osl_sized v3dtest_moya_osl_painted v3dtest_moya_osl_closures v3dtest_moya_osl_layered v3dtest_moya_osl_cycles)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_OSL_CONSTANT="${constant}"
 		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl"
 		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl"
 		V3D_MOYA_OSL_GLOBALS="${globals}" V3D_MOYA_OSL_ATTRIBUTES="${attributes}" V3D_MOYA_OSL_TRACED="${traced}"
 		V3D_MOYA_OSL_RAMP="${ramp}" V3D_MOYA_OSL_TINT="${tint}" V3D_MOYA_OSL_SCALED="${scaled}" V3D_MOYA_OSL_DIRT="${dirt}"
-		V3D_MOYA_OSL_TEXTURED="${textured}" V3D_MOYA_OSL_SIZED="${sized}" V3D_MOYA_OSL_PAINTED="${painted}")
+		V3D_MOYA_OSL_TEXTURED="${textured}" V3D_MOYA_OSL_SIZED="${sized}" V3D_MOYA_OSL_PAINTED="${painted}"
+		V3D_MOYA_OSL_CLOSURES="${closures}" V3D_MOYA_OSL_LAYERED="${layered}" V3D_MOYA_OSL_CYCLES="${cycles}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger
 	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_type Boost::filesystem
 		OpenEXR::OpenEXR)

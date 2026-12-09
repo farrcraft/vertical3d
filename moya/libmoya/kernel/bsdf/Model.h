@@ -26,6 +26,10 @@ namespace v3d::moya::kernel::bsdf {
  * - Fuzz is OpenPBR's fuzz, Zeltner, Burley and Chiang's sheen of a layer of fibres.
  * - Hair is Chiang and others' far-field model of a hair fibre, in a frame whose tangent runs
  *   along the fibre. It scatters by the fibre its BSDF holds.
+ * - Burley is the diffuse reflection of Disney's principled model, whose retroreflection grows
+ *   with its roughness.
+ * - Schlick is a GGX reflection by the generalised Schlick Fresnel factor of MaterialX's
+ *   generalized_schlick_bsdf, with the energy a single scattering loses given back.
  **/
 enum class Model : std::uint8_t {
     Diffuse,
@@ -35,7 +39,9 @@ enum class Model : std::uint8_t {
     OrenNayar,
     Specular,
     Fuzz,
-    Hair
+    Hair,
+    Burley,
+    Schlick
 };
 
 };  // namespace v3d::moya::kernel::bsdf

@@ -1,0 +1,11 @@
+// A surface of a smooth dielectric's reflection layered over an Oren-Nayar base, as OpenPBR's
+// opaque base is, which the OSL suite renders against its twin in MaterialX.
+surface layered(color base_color = color(0.8, 0.4, 0.2),
+                float base_diffuse_roughness = 0.0,
+                float specular_roughness = 0.3,
+                float specular_ior = 1.5)
+{
+    float alpha = specular_roughness * specular_roughness;
+    Ci = layer(dielectric_bsdf(N, normalize(dPdu), color(1), color(0), alpha, alpha, specular_ior, "ggx"),
+               oren_nayar_diffuse_bsdf(N, base_color, base_diffuse_roughness, "energy_compensation", 1));
+}

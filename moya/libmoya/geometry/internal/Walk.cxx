@@ -351,10 +351,11 @@ std::uint32_t Walk::material(const scene::Handle & handle) {
         for (const std::string & message : said) {
             report(message);
         }
-    } else if (surface) {
-        for (const std::string & message : programs_.fallback(handle.index)) {
-            report(message);
-        }
+    }
+    // a surface that is not compiled is diffuse, and so is an OSL surface where no OSL runs, each
+    // of the surface node's colour
+    const bool osl = surface && scene_.value(*surface, "language").stringArray().front() == "osl";
+    if (surface && (!programs_.compiles(handle.index) || osl)) {
         for (const scene::Declaration & declaration : scene_.primvars(*surface)) {
             if (declaration.name != "Cs" || scene::floatsOf(declaration.type) != 3U) {
                 continue;

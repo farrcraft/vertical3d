@@ -5,9 +5,10 @@
 
 #pragma once
 
-#include <moya/libmoya/kernel/bsdf/scattering/F82.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/GeneralSchlick.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
-#include <moya/libmoya/kernel/bsdf/scattering/ThinFilm.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/ThinFilm.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -31,7 +32,9 @@ inline constexpr float kLeastBend = 1.0e-3F;
  * works in its frame turned over, so the ratio it reads is at least one. Its reflection is tinted
  * by its colour and its transmission by its transmitted colour. A specular reflection reads its
  * index and its colour. An Oren-Nayar lobe reads its colour as its reflectance, and its roughness,
- * and fuzz reads its colour and its roughness. A hair reads the fibre its BSDF holds, and its
+ * and fuzz reads its colour and its roughness. A Burley lobe reads its colour as its reflectance,
+ * and its roughness. A Schlick reflection reads its alphas, its colour, which tints it, and its
+ * generalised Schlick factor. A hair reads the fibre its BSDF holds, and its
  * roughness is the root of its R lobe's longitudinal variance. A conductor's or a specular
  * reflection's Fresnel factor is mixed towards a thin film's by the film's weight. A coated
  * closure is the coat, which works in the coat's frame.
@@ -44,16 +47,17 @@ inline constexpr float kLeastBend = 1.0e-3F;
  **/
 struct Closure {
     Model model { Model::Diffuse };
+    bool thin { false };
     spectrum::SampledSpectrum weight { 0.0F };
     float albedo { 0.0F };
     glm::vec2 alpha { 0.5F, 0.5F };
-    scattering::F82 fresnel;
+    reflectance::F82 fresnel;
+    reflectance::GeneralSchlick schlick;
     float ior { 1.5F };
-    bool thin { false };
     spectrum::SampledSpectrum colour { 1.0F };
     spectrum::SampledSpectrum transmitted { 1.0F };
     float roughness { 0.0F };
-    scattering::ThinFilm film;
+    reflectance::ThinFilm film;
     float filmWeight { 0.0F };
     bool coated { false };
     bool flipped { false };
@@ -79,6 +83,7 @@ struct Closure {
                 return true;
             case Model::Conductor:
             case Model::Specular:
+            case Model::Schlick:
                 return scattering::Ggx::smooth(alpha);
             case Model::Dielectric:
                 return scattering::Ggx::smooth(alpha) || !(ior > 1.0F + kLeastBend);
@@ -86,6 +91,7 @@ struct Closure {
             case Model::OrenNayar:
             case Model::Fuzz:
             case Model::Hair:
+            case Model::Burley:
                 break;
         }
         return false;
@@ -104,6 +110,7 @@ struct Closure {
             case Model::Conductor:
             case Model::Specular:
             case Model::Dielectric:
+            case Model::Schlick:
                 return std::sqrt(alpha.x * alpha.y);
             case Model::Mirror:
                 return 0.0F;
@@ -112,14 +119,15 @@ struct Closure {
             case Model::Diffuse:
             case Model::OrenNayar:
             case Model::Fuzz:
+            case Model::Burley:
                 break;
         }
         return 1.0F;
     }
 
-    /** Whether it is a diffuse, Oren-Nayar or fuzz lobe. **/
+    /** Whether it is a diffuse, Oren-Nayar, Burley or fuzz lobe. **/
     MOYA_KERNEL bool diffuse() const {
-        return model == Model::Diffuse || model == Model::OrenNayar || model == Model::Fuzz;
+        return model == Model::Diffuse || model == Model::OrenNayar || model == Model::Fuzz || model == Model::Burley;
     }
 
     /** The kind of bounce its sample makes: one that crosses the surface is a transmission. **/

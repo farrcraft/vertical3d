@@ -6,9 +6,9 @@
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Layering.h>
-#include <moya/libmoya/kernel/bsdf/scattering/F82.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
-#include <moya/libmoya/kernel/bsdf/scattering/ThinFilm.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/ThinFilm.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
@@ -40,7 +40,7 @@ spectrum::SampledWavelengths wavelengths() {
 float lambdaAt(const spectrum::SampledWavelengths & drawn, int index) {
 #ifdef MOYA_RGB
     static_cast<void>(drawn);
-    return bsdf::scattering::kRgbWavelengths[index];
+    return bsdf::reflectance::kRgbWavelengths[index];
 #else
     return drawn.lambda[index];
 #endif
@@ -71,19 +71,19 @@ BOOST_AUTO_TEST_CASE(moya_thin_film_meets_its_closed_forms_test) {
     const float film = std::sqrt(kBase);
     for (int i = 0; i < spectrum::kSamples; ++i) {
         BOOST_TEST_CONTEXT("wavelength " << lambdaAt(drawn, i)) {
-            const bsdf::scattering::ThinFilm quarter { .thickness = lambdaAt(drawn, i) / (4.0F * film), .ior = film };
+            const bsdf::reflectance::ThinFilm quarter { .thickness = lambdaAt(drawn, i) / (4.0F * film), .ior = film };
             BOOST_TEST(quarter.overDielectric(1.0F, kBase, drawn)[i] < 1.0e-6F);
-            const bsdf::scattering::ThinFilm half { .thickness = lambdaAt(drawn, i) / (2.0F * film), .ior = film };
-            BOOST_TEST(half.overDielectric(1.0F, kBase, drawn)[i] == bsdf::scattering::Fresnel::reflected(1.0F, kBase), boost::test_tools::tolerance(1.0e-4F));
+            const bsdf::reflectance::ThinFilm half { .thickness = lambdaAt(drawn, i) / (2.0F * film), .ior = film };
+            BOOST_TEST(half.overDielectric(1.0F, kBase, drawn)[i] == bsdf::reflectance::Fresnel::reflected(1.0F, kBase), boost::test_tools::tolerance(1.0e-4F));
         }
     }
-    const bsdf::scattering::ThinFilm vanishing { .thickness = 1.0e-4F, .ior = 1.3F };
+    const bsdf::reflectance::ThinFilm vanishing { .thickness = 1.0e-4F, .ior = 1.3F };
     for (const float cosine : { 1.0F, 0.8F, 0.5F, 0.2F }) {
         BOOST_TEST_CONTEXT("cosine " << cosine) {
-            BOOST_TEST(vanishing.overDielectric(cosine, 1.5F, drawn)[0] == bsdf::scattering::Fresnel::reflected(cosine, 1.5F), boost::test_tools::tolerance(1.0e-4F));
+            BOOST_TEST(vanishing.overDielectric(cosine, 1.5F, drawn)[0] == bsdf::reflectance::Fresnel::reflected(cosine, 1.5F), boost::test_tools::tolerance(1.0e-4F));
         }
     }
-    const bsdf::scattering::ThinFilm none;
+    const bsdf::reflectance::ThinFilm none;
     BOOST_TEST(!none.present());
 }
 
@@ -91,8 +91,8 @@ BOOST_AUTO_TEST_CASE(moya_thin_film_meets_its_closed_forms_test) {
 // share at each of a path's wavelengths, and each lies within [0, 1], over a dielectric or a metal
 BOOST_AUTO_TEST_CASE(moya_thin_film_reflects_by_the_wavelength_test) {
     const spectrum::SampledWavelengths drawn = wavelengths();
-    const bsdf::scattering::ThinFilm film { .thickness = 500.0F, .ior = 1.4F };
-    const bsdf::scattering::F82 gold { .normal = spectrum::SampledSpectrum(0.8F), .tint = spectrum::SampledSpectrum(0.9F) };
+    const bsdf::reflectance::ThinFilm film { .thickness = 500.0F, .ior = 1.4F };
+    const bsdf::reflectance::F82 gold { .normal = spectrum::SampledSpectrum(0.8F), .tint = spectrum::SampledSpectrum(0.9F) };
     for (const float cosine : { 0.9F, 0.4F }) {
         const spectrum::SampledSpectrum over = film.overDielectric(cosine, 1.5F, drawn);
         const spectrum::SampledSpectrum metal = film.overConductor(cosine, gold.normal, [&gold](float inside) { return gold(inside); }, drawn);

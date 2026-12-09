@@ -1,0 +1,393 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <api/type/Failure.h>
+#include <moya/libmoya/colour/Config.h>
+#include <moya/libmoya/colour/RgbTables.h>
+#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/integrate/Render.h>
+#include <moya/libmoya/kernel/bsdf/Bsdf.h>
+#include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Flattened.h>
+#include <moya/libmoya/kernel/bsdf/Model.h>
+#include <moya/libmoya/kernel/bsdf/Nodes.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/GeneralSchlick.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
+#include <moya/libmoya/kernel/spectrum/Rgb.h>
+#include <moya/libmoya/kernel/spectrum/Spectrum.h>
+#include <moya/libmoya/kernel/spectrum/Wavelengths.h>
+#include <moya/libmoya/kernel/surface/Frame.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
+#include <moya/libmoya/material/Albedos.h>
+#include <moya/libmoya/material/Compile.h>
+#include <moya/libmoya/material/Library.h>
+#include <moya/libmoya/osl/Description.h>
+#include <moya/libmoya/osl/Group.h>
+#include <moya/libmoya/osl/Library.h>
+#include <moya/libmoya/osl/library/Point.h>
+#include <moya/libmoya/osl/Services.h>
+#include <moya/libmoya/osl/ShadingSystem.h>
+#include <moya/libmoya/scene/Declaration.h>
+#include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kinds.h>
+#include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Value.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <boost/test/unit_test.hpp>
+
+#include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+
+#include "../Tracing.h"
+
+namespace v3d::moya::tracing {
+namespace {
+
+namespace bsdf = v3d::moya::kernel::bsdf;
+namespace device = v3d::moya::device;
+namespace material = v3d::moya::material;
+namespace osl = v3d::moya::osl;
+namespace scene = v3d::moya::scene;
+namespace spectrum = v3d::moya::kernel::spectrum;
+
+/** The parameters closures.osl is given beside its kind. **/
+constexpr glm::vec3 kAlbedo { 0.8F, 0.5F, 0.3F };
+constexpr glm::vec3 kTint { 0.9F, 0.8F, 0.7F };
+constexpr float kRoughness = 0.4F;
+constexpr float kIor = 1.5F;
+
+/** The side of the pictures rendered, in pixels. **/
+constexpr std::int32_t kSide = 16;
+
+/** The wavelengths every BSDF here is shaded at. **/
+spectrum::SampledWavelengths wavelengths() {
+    return spectrum::SampledWavelengths::visible(0.5F);
+}
+
+/** A colour as a reflectance at the wavelengths. **/
+spectrum::SampledSpectrum reflectance(const glm::vec3 & colour) {
+    return spectrum::reflectance(colour::acescgTable(), colour, wavelengths());
+}
+
+/** A weight as a node's weight becomes a spectrum. **/
+spectrum::SampledSpectrum weighed(const glm::vec3 & weight) {
+    return spectrum::unbounded(colour::acescgTable(), weight, wavelengths());
+}
+
+/** A direction of a polar cosine about z, turned about it. **/
+glm::vec3 towards(float cosine, float turn) {
+    const float across = std::sqrt(1.0F - (cosine * cosine));
+    return glm::vec3 { across * std::cos(turn), across * std::sin(turn), cosine };
+}
+
+/** A BSDF shaded about +z with the albedo tables the build integrated, and no closures. **/
+bsdf::Bsdf shaded() {
+    bsdf::Bsdf out;
+    out.frame = kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F });
+    out.coatFrame = out.frame;
+    out.geometric = glm::vec3 { 0.0F, 0.0F, 1.0F };
+    out.albedos = v3d::moya::material::ggxAlbedos();
+    out.wavelengths = wavelengths();
+    return out;
+}
+
+/** The flattened closures of closures.osl of a kind, run at a point facing +z. **/
+std::vector<float> closuresOf(std::int32_t kind) {
+    const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
+    BOOST_TEST_REQUIRE(library.has_value(), (library.has_value() ? std::string() : library.error().reason));
+    std::expected<osl::ShadingSystem, v3d::type::Failure> system = osl::ShadingSystem::make(*library);
+    BOOST_TEST_REQUIRE(system.has_value(), (system.has_value() ? std::string() : system.error().reason));
+    const std::expected<void, v3d::type::Failure> loaded = system->load("closures", V3D_MOYA_OSL_CLOSURES);
+    BOOST_TEST_REQUIRE(loaded.has_value(), (loaded.has_value() ? std::string() : loaded.error().reason));
+    osl::Description description;
+    description.layers.push_back(osl::Description::Layer { .shader = "closures",
+        .name = "layer",
+        .values = { osl::Description::Value { .name = "kind", .type = "int", .length = 0, .floats = {}, .integers = { kind }, .strings = {} } } });
+    description.closures = true;
+    const std::expected<osl::Group, v3d::type::Failure> group = system->group(description);
+    BOOST_TEST_REQUIRE(group.has_value(), (group.has_value() ? std::string() : group.error().reason));
+    scene::Scene empty(scene::kinds());
+    const scene::Handle options = empty.create("options", "options");
+    empty.set(options, "camera", scene::Value::handle(empty.create("camera", "camera")));
+    empty.commit();
+    empty.apply();
+    const osl::Services services(empty, kernel::surface::Surfaces {}, {}, osl::Tracer());
+    const std::expected<std::vector<float>, v3d::type::Failure> ran = group->run(osl::library::Point {}, services.table());
+    BOOST_TEST_REQUIRE(ran.has_value(), (ran.has_value() ? std::string() : ran.error().reason));
+    BOOST_TEST_REQUIRE(ran->size() == bsdf::kFlattenedFloats);
+    return *ran;
+}
+
+/** The BSDF a flattened tree makes at a point facing +z, for light leaving along outgoing. **/
+bsdf::Bsdf flattened(const std::vector<float> & tree, const glm::vec3 & outgoing) {
+    bsdf::Bsdf out = shaded();
+    bsdf::Flattened::add(out, tree.data(), colour::acescgTable(), wavelengths(), kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F }), outgoing);
+    return out;
+}
+
+/** A BSDF of closures, shaded about +z. **/
+bsdf::Bsdf of(const std::vector<bsdf::Closure> & closures) {
+    bsdf::Bsdf out = shaded();
+    for (const bsdf::Closure & closure : closures) {
+        out.add(closure);
+    }
+    return out;
+}
+
+/** A closure of a model, of the weight a node of white weight gives it. **/
+bsdf::Closure closureOf(bsdf::Model model) {
+    bsdf::Closure out;
+    out.model = model;
+    out.weight = weighed(glm::vec3 { 1.0F });
+    return out;
+}
+
+/** Checks that two BSDFs give one value, reflecting and transmitting, from above and below. **/
+void same(const bsdf::Bsdf & made, const bsdf::Bsdf & expected, const glm::vec3 & outgoing) {
+    BOOST_TEST_REQUIRE(made.count == expected.count);
+    for (const glm::vec3 & incoming : { towards(0.6F, 2.4F), towards(0.95F, 4.0F), towards(-0.5F, 1.0F), towards(-0.9F, 3.5F) }) {
+        const spectrum::SampledSpectrum one = made.evaluate(outgoing, incoming);
+        const spectrum::SampledSpectrum other = expected.evaluate(outgoing, incoming);
+        for (int i = 0; i < spectrum::kSamples; ++i) {
+            BOOST_TEST(one[i] == other[i], boost::test_tools::tolerance(1.0e-4F));
+        }
+    }
+}
+
+/** The F82 factor of a complex index at each wavelength, as moya takes a conductor's. **/
+bsdf::reflectance::F82 conductor(const glm::vec3 & index, const glm::vec3 & extinction) {
+    glm::vec3 normal { 0.0F };
+    glm::vec3 tint { 0.0F };
+    for (int i = 0; i < 3; ++i) {
+        normal[i] = bsdf::reflectance::Fresnel::conductor(1.0F, index[i], extinction[i]);
+        tint[i] = bsdf::reflectance::Fresnel::conductor(bsdf::reflectance::kTintCosine, index[i], extinction[i]) /
+            bsdf::reflectance::F82::schlick(normal[i], bsdf::reflectance::kTintCosine);
+    }
+    return bsdf::reflectance::F82 { .normal = reflectance(normal), .tint = reflectance(tint) };
+}
+
+/** The closure a kind of closures.osl that is not a tree makes, as moya's own model gives it. **/
+bsdf::Closure expectedOf(std::int32_t kind) {
+    switch (kind) {
+        case 0:
+        case 1:
+        case 3: {
+            constexpr std::array<bsdf::Model, 4> kModels { bsdf::Model::OrenNayar, bsdf::Model::Burley, bsdf::Model::Diffuse, bsdf::Model::Fuzz };
+            bsdf::Closure out = closureOf(kModels.at(static_cast<std::size_t>(kind)));
+            out.colour = reflectance(kAlbedo);
+            out.roughness = kRoughness;
+            return out;
+        }
+        case 2: {
+            bsdf::Closure out = closureOf(bsdf::Model::Diffuse);
+            out.weight = out.weight * reflectance(kAlbedo);
+            out.through = true;
+            return out;
+        }
+        case 4:
+        case 5: {
+            bsdf::Closure out = closureOf(kind == 4 ? bsdf::Model::Specular : bsdf::Model::Dielectric);
+            out.alpha = glm::vec2 { kRoughness };
+            out.ior = kIor;
+            out.colour = reflectance(kTint);
+            out.transmitted = reflectance(kAlbedo);
+            return out;
+        }
+        case 6: {
+            bsdf::Closure out = closureOf(bsdf::Model::Conductor);
+            out.alpha = glm::vec2 { kRoughness };
+            out.fresnel = conductor(glm::vec3 { 0.2F, 0.9F, 1.1F }, glm::vec3 { 3.9F, 2.4F, 2.2F });
+            return out;
+        }
+        case 7: {
+            bsdf::Closure out = closureOf(bsdf::Model::Schlick);
+            out.alpha = glm::vec2 { kRoughness };
+            out.colour = reflectance(kTint);
+            out.schlick = bsdf::reflectance::GeneralSchlick { .normal = reflectance(glm::vec3 { 0.04F }), .grazing = reflectance(glm::vec3 { 1.0F }),
+                .exponent = 5.0F };
+            return out;
+        }
+        default: {
+            bsdf::Closure out = closureOf(bsdf::Model::Diffuse);
+            out.weight = weighed(kAlbedo) * reflectance(glm::vec3 { 1.0F });
+            return out;
+        }
+    }
+}
+
+// each closure of MaterialX's that moya renders, and OSL's older diffuse, run alone through
+// moya_osl, makes the BSDF of moya's own model of the same parameters
+BOOST_AUTO_TEST_CASE(moya_osl_each_closure_alone_is_moyas_model_test) {
+    const glm::vec3 outgoing = towards(0.7F, 0.3F);
+    for (const std::int32_t kind : { 0, 1, 2, 3, 4, 5, 6, 7, 8 }) {
+        BOOST_TEST_CONTEXT("kind " << kind) {
+            same(flattened(closuresOf(kind), outgoing), of({ expectedOf(kind) }), outgoing);
+        }
+    }
+}
+
+// OSL's older reflection of no index is a mirror, which scatters singularly
+BOOST_AUTO_TEST_CASE(moya_osl_a_reflection_is_a_mirror_test) {
+    const bsdf::Bsdf made = flattened(closuresOf(9), towards(0.7F, 0.3F));
+    BOOST_TEST_REQUIRE(made.count == 1U);
+    BOOST_TEST((made.closures[0].model == bsdf::Model::Mirror));
+}
+
+// a layer of a dielectric's reflection over an Oren-Nayar base scales the base by one less the
+// reflection's albedo, and a sum is weighed by each of its products, an emission adding no closure
+BOOST_AUTO_TEST_CASE(moya_osl_a_layered_tree_flattens_into_weighted_closures_test) {
+    const spectrum::SampledSpectrum whole = weighed(glm::vec3 { 1.0F });
+    for (const float cosine : { 0.9F, 0.4F }) {
+        BOOST_TEST_CONTEXT("cosine " << cosine) {
+            const glm::vec3 outgoing = towards(cosine, 0.3F);
+            bsdf::Closure top = expectedOf(4);
+            top.colour = reflectance(glm::vec3 { 1.0F });
+            top.weight = whole * whole;
+            const float covered = bsdf::scattering::Specular::albedo(v3d::moya::material::ggxAlbedos(), cosine, kRoughness, kIor);
+            bsdf::Closure base = expectedOf(0);
+            for (int i = 0; i < spectrum::kSamples; ++i) {
+                base.weight[i] = whole[i] * whole[i] * (1.0F - std::fmin(whole[i] * covered, 1.0F));
+            }
+            same(flattened(closuresOf(10), outgoing), of({ top, base }), outgoing);
+        }
+    }
+
+    const glm::vec3 outgoing = towards(0.7F, 0.3F);
+    const std::vector<float> sum = closuresOf(11);
+    BOOST_TEST(sum[0] == 2.0F);
+    bsdf::Closure quarter = expectedOf(0);
+    quarter.weight = weighed(glm::vec3 { 0.25F });
+    bsdf::Closure half = expectedOf(1);
+    half.colour = reflectance(glm::vec3 { 1.0F });
+    half.weight = weighed(0.5F * kTint);
+    same(flattened(sum, outgoing), of({ quarter, half }), outgoing);
+}
+
+/** A node of a definition, or of an OSL shader where the language is osl, with its inputs. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the name, then the shader
+scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & shader, const std::string & language,
+    const std::vector<std::pair<std::string, scene::Value>> & inputs = {}) {
+    const scene::Handle out = scene.create("shader", name);
+    scene.set(out, "shader", scene::Value::string(shader));
+    scene.set(out, "language", scene::Value::string(language));
+    for (const auto & [input, value] : inputs) {
+        scene.declare(out, scene::Declaration { .name = input, .type = value.type(), .count = static_cast<std::uint32_t>(value.size()), .fallback = value });
+        scene.set(out, input, value);
+    }
+    return out;
+}
+
+/** A material whose surface is a node. **/
+scene::Handle surfacedBy(scene::Scene & scene, const scene::Handle & surface) {
+    const scene::Handle out = scene.create("material", "surfaced");
+    scene.set(out, "surface", scene::Value::handle(surface));
+    return out;
+}
+
+/** How many of the reports hold a text. **/
+std::size_t mentioning(const std::vector<std::string> & reports, const std::string & text) {
+    return static_cast<std::size_t>(std::ranges::count_if(reports, [&](const std::string & report) {
+        return report.find(text) != std::string::npos;
+    }));
+}
+
+// a surface whose closure is one Cycles names and moya does not register is reported, naming
+// the closure, and the material is diffuse
+BOOST_AUTO_TEST_CASE(moya_osl_a_cycles_closure_is_reported_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle held = surfacedBy(scene, node(scene, "principled", V3D_MOYA_OSL_CYCLES, "osl"));
+    scene.commit();
+    scene.apply();
+    std::vector<std::string> primvars { "N", "Cs", "tangent", "st" };
+    const material::Compiled compiled = material::compile(material::Library::installed().value(), scene, held, primvars);
+    BOOST_TEST(compiled.material.closured == 0U);
+    BOOST_TEST(mentioning(compiled.reports, "material surfaced's OSL surface is not run, because ") == 1U, compiled.reports.size());
+    BOOST_TEST(mentioning(compiled.reports, "principled_diffuse") == 1U);
+}
+
+// a surface whose closures are run is closured, with its group and no report
+BOOST_AUTO_TEST_CASE(moya_osl_a_surface_is_closured_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle held = surfacedBy(scene, node(scene, "layered", V3D_MOYA_OSL_LAYERED, "osl"));
+    scene.commit();
+    scene.apply();
+    std::vector<std::string> primvars { "N", "Cs", "tangent", "st" };
+    const material::Compiled compiled = material::compile(material::Library::installed().value(), scene, held, primvars);
+    BOOST_TEST(compiled.reports.empty(), (compiled.reports.empty() ? std::string() : compiled.reports.front()));
+    BOOST_TEST(compiled.material.closured == 1U);
+    BOOST_TEST(compiled.groups.size() == 1U);
+}
+
+/**
+ * A scene of a square that fills the picture, lit by a dome, under the material given, seen by a
+ * camera along -z whose screen runs from -1 to 1.
+ **/
+void stage(scene::Scene & scene, const scene::Handle & held) {
+    const scene::Handle options = scene.create("options", "options");
+    const scene::Handle camera = scene.create("camera", "camera");
+    scene.set(options, "camera", scene::Value::handle(camera));
+    scene.set(options, "resolution", scene::Value::integers({ kSide, kSide }));
+    scene.set(options, "samples", scene::Value::integer(64));
+    scene.set(options, "maxDepth", scene::Value::integer(2));
+    scene.set(options, "rouletteDepth", scene::Value::integer(3));
+    scene.set(camera, "transform", scene::Value::matrix(moved(0.0F, 0.0F, -5.0F)));
+    scene.create("domeLight", "sky");
+    const scene::Handle square = scene.create("mesh", "square");
+    scene.set(square, "P", scene::Value::points({ { -1.0F, -1.0F, 0.0F }, { 1.0F, -1.0F, 0.0F }, { 1.0F, 1.0F, 0.0F }, { -1.0F, 1.0F, 0.0F } }));
+    scene.set(square, "vertices", scene::Value::integers({ 3, 3 }));
+    scene.set(square, "indices", scene::Value::integers({ 0, 2, 1, 0, 3, 2 }));
+    scene.set(instanced(scene, "placed", square, {}, glm::mat4(1.0F)), "material", scene::Value::handle(held));
+    scene.commit();
+    scene.apply();
+}
+
+/** The mean of each channel of a staged scene's picture, rendered on the CPU. **/
+glm::vec3 meanOf(const scene::Scene & scene) {
+    device::CpuDevice device(0);
+    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
+    const std::size_t channels = picture->values.size() / static_cast<std::size_t>(kSide * kSide);
+    BOOST_TEST_REQUIRE(channels >= 3U);
+    glm::vec3 out { 0.0F };
+    for (std::size_t i = 0; i < picture->values.size(); i += channels) {
+        out += glm::vec3 { picture->values[i], picture->values[i + 1U], picture->values[i + 2U] };
+    }
+    return out / static_cast<float>(kSide * kSide);
+}
+
+// a surface written in OSL of a dielectric's reflection over an Oren-Nayar base renders as its
+// twin in MaterialX, OpenPBR's opaque base of the same parameters, does
+BOOST_AUTO_TEST_CASE(moya_osl_a_layered_surface_renders_as_its_openpbr_twin_test) {
+    const std::vector<std::pair<std::string, scene::Value>> inputs { { "base_color", scene::Value::colour(glm::vec3 { 0.8F, 0.4F, 0.2F }) },
+        { "base_diffuse_roughness", scene::Value::number(0.0F) }, { "specular_roughness", scene::Value::number(0.3F) },
+        { "specular_ior", scene::Value::number(1.5F) } };
+    scene::Scene written(scene::kinds());
+    stage(written, surfacedBy(written, node(written, "layered", V3D_MOYA_OSL_LAYERED, "osl", inputs)));
+    scene::Scene twin(scene::kinds());
+    stage(twin, surfacedBy(twin, node(twin, "plastic", "ND_open_pbr_surface_surfaceshader", "materialx", inputs)));
+
+    const glm::vec3 one = meanOf(written);
+    const glm::vec3 other = meanOf(twin);
+    BOOST_TEST(one.x > 0.1F);
+    for (int i = 0; i < 3; ++i) {
+        BOOST_TEST(one[i] == other[i], boost::test_tools::tolerance(0.02F));
+    }
+}
+
+};  // namespace
+};  // namespace v3d::moya::tracing

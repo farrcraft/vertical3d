@@ -10,7 +10,7 @@
 #include <moya/libmoya/kernel/bsdf/Drawn.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
@@ -71,7 +71,7 @@ struct Dielectric {
         if (closure.thin) {
             const bool crossed = incoming.z < 0.0F;
             const glm::vec3 mirrored { incoming.x, incoming.y, std::fabs(incoming.z) };
-            const float reflected = Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), index(closure));
+            const float reflected = reflectance::Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), index(closure));
             const float share = crossed ? 1.0F - albedos.slabAt(index(closure)) : albedos.slabAt(index(closure));
             const float value = ((crossed ? 1.0F - reflected : reflected) * ggx.reflected(outgoing, mirrored)) +
                 (share * Compensation::shape(albedos, alpha, outgoing.z, mirrored.z));
@@ -82,12 +82,12 @@ struct Dielectric {
         if (incoming.z > 0.0F) {
             const glm::vec3 normal = glm::normalize(outgoing + incoming);
             const float compensation = lost.own * lost.reflected * (1.0F - albedos.dielectricAt(incoming.z, alpha, index(closure), inside));
-            return closure.colour * ((Fresnel::reflected(glm::dot(outgoing, normal), eta) * ggx.reflected(outgoing, incoming)) + compensation);
+            return closure.colour * ((reflectance::Fresnel::reflected(glm::dot(outgoing, normal), eta) * ggx.reflected(outgoing, incoming)) + compensation);
         }
         const Refraction through = refraction(outgoing, incoming, eta);
         float single = 0.0F;
         if (through.found) {
-            const float transmitted = 1.0F - Fresnel::reflected(through.outgoing, eta);
+            const float transmitted = 1.0F - reflectance::Fresnel::reflected(through.outgoing, eta);
             single = transmitted * ggx.distribution(through.normal) * ggx.shadowing(outgoing, incoming) * std::fabs(through.incoming) * through.outgoing /
                 (outgoing.z * -incoming.z * through.denominator * through.denominator);
         }
@@ -108,7 +108,7 @@ struct Dielectric {
             const bool crossed = incoming.z < 0.0F;
             const glm::vec3 mirrored { incoming.x, incoming.y, std::fabs(incoming.z) };
             const float single = Compensation::share(albedos, Compensation::alphaOf(closure.alpha), outgoing.z);
-            const float reflected = Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), index(closure));
+            const float reflected = reflectance::Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), index(closure));
             const float side = crossed ? 1.0F - albedos.slabAt(index(closure)) : albedos.slabAt(index(closure));
             return (single * (crossed ? 1.0F - reflected : reflected) * ggx.reflectedDensity(outgoing, mirrored)) + ((1.0F - single) * side * cosine);
         }
@@ -117,13 +117,13 @@ struct Dielectric {
         const float single = 1.0F - lost.own;
         if (incoming.z > 0.0F) {
             const glm::vec3 normal = glm::normalize(outgoing + incoming);
-            const float reflected = Fresnel::reflected(glm::dot(outgoing, normal), eta);
+            const float reflected = reflectance::Fresnel::reflected(glm::dot(outgoing, normal), eta);
             return (single * reflected * ggx.reflectedDensity(outgoing, incoming)) + (lost.own * (1.0F - lost.crosses) * cosine);
         }
         const Refraction through = refraction(outgoing, incoming, eta);
         float drawn = 0.0F;
         if (through.found) {
-            const float transmitted = 1.0F - Fresnel::reflected(through.outgoing, eta);
+            const float transmitted = 1.0F - reflectance::Fresnel::reflected(through.outgoing, eta);
             drawn = single * transmitted * ggx.visible(outgoing, through.normal) * std::fabs(through.incoming) / (through.denominator * through.denominator);
         }
         return drawn + (lost.own * lost.crosses * cosine);
@@ -156,11 +156,11 @@ struct Dielectric {
         if (u.x < single) {
             const glm::vec3 normal = ggx.sampleVisible(up, glm::vec2 { u.x / single, u.y });
             const float facing = glm::dot(up, normal);
-            const float reflected = closure.thin ? Fresnel::slab(facing, eta) : Fresnel::reflected(facing, eta);
+            const float reflected = closure.thin ? reflectance::Fresnel::slab(facing, eta) : reflectance::Fresnel::reflected(facing, eta);
             out = (2.0F * facing * normal) - up;
             const bool crossed = !(choice < reflected);
             if (crossed && !closure.thin) {
-                if (!Fresnel::refract(up, normal, eta, out) || !(out.z < 0.0F)) {
+                if (!reflectance::Fresnel::refract(up, normal, eta, out) || !(out.z < 0.0F)) {
                     return Drawn {};
                 }
             } else if (!(out.z > 0.0F)) {
@@ -186,7 +186,7 @@ struct Dielectric {
         const bool inside = outgoing.z < 0.0F;
         const float cosine = std::fabs(outgoing.z);
         const float eta = closure.thin || !inside ? index(closure) : 1.0F / index(closure);
-        const float reflected = closure.thin ? Fresnel::slab(cosine, eta) : Fresnel::reflected(cosine, eta);
+        const float reflected = closure.thin ? reflectance::Fresnel::slab(cosine, eta) : reflectance::Fresnel::reflected(cosine, eta);
         Singular out;
         if (choice < reflected) {
             out.direction = glm::vec3 { -outgoing.x, -outgoing.y, outgoing.z };
@@ -203,7 +203,7 @@ struct Dielectric {
         }
         const float side = inside ? -1.0F : 1.0F;
         glm::vec3 bent { 0.0F };
-        Fresnel::refract(glm::vec3 { outgoing.x, outgoing.y, cosine }, glm::vec3 { 0.0F, 0.0F, 1.0F }, eta, bent);
+        reflectance::Fresnel::refract(glm::vec3 { outgoing.x, outgoing.y, cosine }, glm::vec3 { 0.0F, 0.0F, 1.0F }, eta, bent);
         out.direction = glm::vec3 { bent.x, bent.y, bent.z * side };
         out.value = closure.transmitted * (transmitted / (eta * eta));
         return out;

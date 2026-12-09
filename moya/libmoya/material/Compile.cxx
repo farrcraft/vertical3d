@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/material/Compile.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/OpenPbr.h>
 #include <moya/libmoya/kernel/program/Displacement.h>
@@ -45,6 +46,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <initializer_list>
 #include <map>
 #include <optional>
@@ -600,6 +602,31 @@ void compileHair(Network & held, const scene::Scene & scene, const scene::Handle
     out.material.haired = 1;
 }
 
+/**
+ * Compiles a material whose surface is an OSL node into a closured material. The program gathers
+ * the inputs of the group of the surface and the OSL nodes joined to it, and the group's closures
+ * make the BSDF. A group that is not made, or a program that needs more registers than one holds,
+ * is reported, and the material is diffuse.
+ **/
+void compileClosures(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
+    const std::string & name = scene.name(material);
+    internal::Emitter emitter(held, primvars, 0);
+    const std::expected<internal::Emitter::Closed, v3d::type::Failure> closed = emitter.closures(held.terminal);
+    if (!closed) {
+        held.report("material " + name + "'s OSL surface is not run, because " + closed.error().reason + ", so it is diffuse");
+        return;
+    }
+    if (emitter.overflowed()) {
+        held.report("material " + name + " needs more registers than a program holds, so it is diffuse");
+        return;
+    }
+    programInto(out, emitter);
+    out.material.closured = 1;
+    out.material.closureGroup = closed->group;
+    out.material.closureInputs = closed->inputs;
+    out.material.closureInputCount = closed->count;
+}
+
 };  // namespace
 
 bool steadied(const Folded & folded, kernel::surface::OpenPbr & surface) {
@@ -636,7 +663,9 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
     Compiled out;
     if (held.terminal) {
         const std::string definition = held.terminal->getNodeDefString();
-        if (definition == kSurface) {
+        if (held.osl.contains(held.terminal->getName())) {
+            compileClosures(held, scene, material, primvars, out);
+        } else if (definition == kSurface) {
             compileHair(held, scene, material, primvars, out);
         } else if (definition != kOpenPbr) {
             held.report("material " + scene.name(material) + "'s surface is " + definition + ", which moya does not render, so it takes OpenPBR's defaults");

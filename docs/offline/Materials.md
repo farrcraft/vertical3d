@@ -12,12 +12,12 @@ evaluated at, [Patterns.md](Patterns.md) the noises a program runs, and
 
 The gather reads the material each instance names, once per material, and reads it again on every
 update, so a changed material takes effect as the hierarchy does. A material whose surface node is
-of language `materialx` is compiled, as [Compiling a material](#compiling-a-material) says, and
-one of language `ri` too, as [RI's built-in surfaces](#ris-built-in-surfaces) says. Any other
-material is diffuse: a `kernel::surface::Material` holds the colour its surface node's `Cs`
-input gives, converted into ACEScg from the space the value names, and whether it gives one. A
-diffuse material whose surface node is of language `osl` also reports what reading its network
-found, as [OSL nodes](#osl-nodes) says. It
+of language `materialx` is compiled, as [Compiling a material](#compiling-a-material) says. One of
+language `ri` is compiled too, as [RI's built-in surfaces](#ris-built-in-surfaces) says, and one
+of language `osl`, as [OSL surfaces](#osl-surfaces) says. Any other material is diffuse: a
+`kernel::surface::Material` holds the colour its surface node's `Cs` input gives, converted into
+ACEScg from the space the value names, and whether it gives one. A material whose surface node is
+of language `osl` holds that colour too, which a device that runs no OSL renders it with. It
 also holds the closures its BSDF is built from, at most `kMostMaterialClosures`. Each is a model
 and a scale, and a conductor's also holds its roughness, its anisotropy and its F82 tint. A
 layered material holds OpenPBR's parameters in a `surface::OpenPbr` in place of its closures, as
@@ -178,9 +178,10 @@ A node of language `osl` names a shader written in Open Shading Language. moya f
 and reads its parameters through `moya_osl`, the library a build with `V3D_MOYA_OSL` on loads from
 beside moya. A node read is a pattern of its material's network, as [OSL patterns](#osl-patterns)
 says. A node that is not read is left out of its material and reported, and an input it feeds
-keeps its own value. moya runs OSL as patterns alone. A material whose surface node is an OSL
-node takes the fallback of a surface that is not compiled, and one whose displacement node is
-does not displace. The gather reports what reading its network found.
+keeps its own value. A material whose surface node is an OSL node takes its BSDF from the
+closures the shader gives, as [OSL surfaces](#osl-surfaces) says. One whose displacement or
+volume node is an OSL node reports it and leaves it out. The gather reports what reading its
+network found.
 `material::internal::addOsl()` reads a node, and `osl::read()` a shader.
 
 - **A shader is found by name or by path.** A shader that ends in `.oso` or `.osl` is a file.
@@ -254,6 +255,57 @@ Background: [ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-tim
 [ADR-0286](../adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md),
 [ADR-0288](../adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md),
 [ADR-0289](../adr/offline/0289-offline-an-osl-group-is-never-folded.md)
+
+### OSL surfaces
+
+A material whose surface node is an OSL node is closured: its BSDF is made of the closures its
+shader leaves in `Ci`. `material::compile()` compiles it through `Emitter::closures()`. Its
+definition is a `surfaceshader` whose inputs are the shader's inputs a connection can carry.
+
+- **The surface and the OSL nodes joined to it are one group**, made as a pattern's group is,
+  which reads its closures and gives no outputs. An input a MaterialX node feeds is an input of
+  the group, and the material's program gathers each into registers of the group's own, one after
+  another. `surface::Material` holds the group's number and where its inputs lie.
+- **The group runs after the program**, at the shading point, through the texture access's
+  `shade()`. moya_osl flattens its `Ci` into at most `kMostNodes` nodes of `kNodeFloats` floats
+  each, as `kernel/bsdf/Nodes.h` lays them out. `bsdf::Flattened::add()` makes them the BSDF's
+  closures, as [The BSDF](#the-bsdf) sets out after the models.
+- **A sum adds its two closures, and a product scales one by its weight.** Each closure is
+  weighted by every weight above it.
+- **`layer(top, base)` scales its base by one less its top's albedo** at outgoing's cosine, each
+  wavelength held to [0, 1]. The albedo is what a white closure of the top's parameters reflects.
+- **A closure of a model moya does not hold adds nothing.** An emission, a background, a holdout,
+  an EDF and a VDF give no closure of the BSDF.
+- **A group that OSL does not make is reported, and the material is diffuse.** A group that needs
+  a closure moya does not register, such as one of Cycles', is reported in the same way, naming
+  the closure. A program that needs more registers than a shading point holds is reported, and the
+  material is diffuse.
+- **A device that runs no OSL renders a closured material diffuse**, of its surface node's `Cs`.
+
+moya_osl registers MaterialX's closures and OSL's older standard ones, each as moya renders it:
+
+| Closure | moya's model |
+|---|---|
+| `oren_nayar_diffuse_bsdf`, `oren_nayar` | `OrenNayar`, of its albedo and its roughness, or of sigma |
+| `burley_diffuse_bsdf` | `Burley`, of its albedo and its roughness |
+| `diffuse` | `Diffuse`, white |
+| `translucent_bsdf`, `translucent` | `Diffuse` through the surface, of its albedo |
+| `sheen_bsdf` | `Fuzz`, of its albedo and its roughness |
+| `dielectric_bsdf` | `Specular` of its reflection tint while its transmission tint is black, otherwise `Dielectric`; its roughnesses are GGX's alphas, and its thin film is the reflection's |
+| `conductor_bsdf` | `Conductor`, its complex index made OpenPBR's F82 factor: the reflectance at normal incidence, and the tint that meets the exact Fresnel factor at a cosine of one seventh |
+| `generalized_schlick_bsdf` | `Schlick` while its transmission tint is black, otherwise `Dielectric` of the index its f0's mean gives |
+| `microfacet` | `Specular` when it does not refract, otherwise `Dielectric`, reflecting nothing when refract is 1 |
+| `reflection` | `Mirror` of no index, otherwise a smooth `Specular` |
+| `refraction` | a smooth `Dielectric` that reflects nothing |
+| `transparent_bsdf`, `transparent` | a thin `Dielectric` of index one, which passes light straight through |
+| `subsurface_bssrdf` | `Diffuse`, of its albedo |
+| `layer` | its top over its base, as above |
+
+`uniform_edf`, `anisotropic_vdf`, `medium_vdf`, `emission`, `background` and `holdout` are
+registered and add nothing. The keywords `label`, `energy_compensation`, `thinfilm_thickness` and
+`thinfilm_ior` are taken where MaterialX names them.
+
+Background: [ADR-0287](../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)
 
 ### What an OSL shader reads
 
@@ -560,8 +612,10 @@ comes from.
   holds. Every model gives what it reflects at each wavelength, which the BSDF estimates the
   closure's albedo by. A model that spreads light gives its value, its density, a sample and the
   kind of bounce between two directions. A model whose closure can be singular gives where it
-  scatters. Each model, and the GGX distribution, the Fresnel factors and the energy compensation
-  they share, is in `kernel/bsdf/scattering/`, in the namespace `bsdf::scattering`.
+  scatters. Each model, and the GGX distribution and the energy compensation they share, is in
+  `kernel/bsdf/scattering/`, in the namespace `bsdf::scattering`. The Fresnel factors the models
+  weigh by, `Fresnel`, `F82`, `GeneralSchlick` and `ThinFilm`, are in `kernel/bsdf/reflectance/`,
+  in the namespace `bsdf::reflectance`.
 - **Each closure works in a frame around a normal.** A coated closure, the coat, works in the
   BSDF's `coatFrame`, and every other closure in its `frame`. A sample is drawn and weighed in the
   picked closure's frame.
@@ -600,10 +654,16 @@ The library's models:
 - **`Hair` is Chiang and others' far-field model of a hair fibre**, as pbrt-v4 gives it, with
   MaterialX's tints and a roughness for each lobe. Its bounces are glossy, but for TT's, which
   are transmissions. It is set out [below](#hair).
+- **`Burley` is Burley's diffuse reflection**, as MaterialX's `burley_diffuse_bsdf` gives it, on
+  either side, and its bounces are diffuse. It samples by the cosine. It is set out after fuzz.
+- **`Schlick` is MaterialX's `generalized_schlick_bsdf` reflection**: GGX's, by a generalised
+  Schlick factor of its own reflectances and exponent, tinted by its colour, on either side. Its
+  bounces are glossy, or specular while both its alphas are below `kSmoothest`. It is set out
+  after Burley's.
 
 A conductor's or a specular reflection's Fresnel factor can carry a thin film, mixed in by the
-film's weight. The film is set out after fuzz. The BSDF holds the path's wavelengths, which the
-film reads. Neither compensation takes the film.
+film's weight. The film is set out after the Schlick reflection. The BSDF holds the path's
+wavelengths, which the film reads. Neither compensation takes the film.
 
 A conductor is made of four parts:
 
@@ -691,7 +751,30 @@ Fuzz's closure reads its colour and its roughness, held to [0.01, 1], where its 
 
 Background: [ADR-0228](../adr/offline/0228-offline-fuzz-is-openpbrs-sheen-not-reciprocal.md)
 
-A `scattering::ThinFilm` is a film over a surface, in nanometres thick, of an index relative to
+A Burley lobe reads its colour and its roughness, held to [0, 1].
+
+- **Its value** is its colour over pi, times Schlick's factor from one towards F90 at each
+  direction's cosine. F90 is one half plus twice the roughness times the square of the cosine of
+  half the angle between the two directions. It is reciprocal.
+- **Its albedo** is MaterialX's fit: a smooth lobe's and a rough one's, mixed by the roughness. A
+  smooth lobe loses light at grazing and a rough one gains it there, so its albedo can exceed one.
+- **A sample** draws by the cosine, as Lambert's does. Its estimated albedo is its weight's mean
+  times its colour's.
+
+A Schlick reflection reads its colour, its alphas and a `reflectance::GeneralSchlick`: its
+reflectances at normal and at grazing incidence, and an exponent, five for Schlick's own.
+
+- **A single scattering** is GGX's, as a conductor's is, times the factor at the angle between
+  outgoing and the microfacet normal.
+- **What it loses** is given back as a conductor's is, coloured by the factor's mean over the
+  bounces between microfacets. The factor's mean over the hemisphere, weighed by the cosine, has a
+  closed form. Both parts are reciprocal.
+- **A sample** draws as a conductor's does. Its estimated albedo is its weight's mean times its
+  colour's, times the factor's mean.
+- **Its albedo**, which a layer below it is scaled by, is the reflection table's albedo times the
+  factor at outgoing's cosine, plus what the compensation gives back, as a conductor's is.
+
+A `reflectance::ThinFilm` is a film over a surface, in nanometres thick, of an index relative to
 the medium over it. Its reflectance at each of the path's wavelengths is Airy's sum over the light
 bouncing inside it. Each polarisation is summed from the amplitudes each interface reflects, and
 the two are averaged.
@@ -705,6 +788,27 @@ the two are averaged.
 - **Light that cannot enter the film** is all reflected, and a film of no thickness is no film.
 - **An RGB build** has no wavelengths, so it evaluates the film at 630, 532 and 465 nanometres for
   ACEScg's red, green and blue.
+
+**A tree of closures flattened by moya_osl becomes a BSDF's closures** through
+`bsdf::Flattened::add()`. Each closure node becomes one closure, weighted by its node's weight
+times the scale of the group it lies in, the root's scale being one.
+
+- **A layer's top is scaled by the layer's group's scale times its weight**, and its base by that
+  times one less the top's albedo, held to [0, 1] at each wavelength. A group's albedo is the sum
+  over its nodes of each weight times what the node covers at outgoing's cosine. A layer covers its
+  top's albedo plus its base's times one less its top's.
+- **A diffuse, Oren-Nayar, Burley, translucent or mirror closure covers all.** Sheen covers fuzz's
+  albedo, a specular reflection and a dielectric their reflection's albedo, and a conductor and a
+  Schlick reflection the albedo of their Fresnel factor, compensation and all.
+- **Each colour becomes a reflectance** through the RGB table, and each weight an unbounded
+  spectrum. An index is taken relative to the medium outside.
+- **A BSDF holds two frames**, so closures that name more than two normals share them. The first
+  closure's normal and tangent make the shading frame, and the first that names another makes the
+  coat frame. A closure of a third takes the frame whose normal lies nearer its own. An isotropic
+  closure names another frame only by its normal. Each frame is made as `surface::frameAbout()`
+  makes one.
+- **A BSDF keeps its largest closures**, so a tree of more than `kMostClosures` closures loses its
+  smallest.
 
 **The albedo tables are integrated when moya is built.** `moya_albedo`, in `moya/tools/albedo/`,
 integrates them at 32 cosines and 32 roughnesses, the roughness being the square root of the

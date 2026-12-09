@@ -8,12 +8,15 @@
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
-#include <moya/libmoya/kernel/bsdf/scattering/F82.h>
+#include <moya/libmoya/kernel/bsdf/Flattened.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
 #include <moya/libmoya/kernel/bsdf/Layering.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
+#include <moya/libmoya/kernel/bsdf/Nodes.h>
 #include <moya/libmoya/kernel/program/Hair.h>
+#include <moya/libmoya/kernel/program/Program.h>
 #include <moya/libmoya/kernel/program/Run.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
@@ -38,6 +41,32 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::moya::kernel::bsdf {
+
+/**
+ * Adds the closures a closured material's group gives at a shading point to a BSDF, and gives
+ * whether the group ran. It runs only through a texture access that runs groups, and never for a
+ * material that is not closured. The program runs first, so the registers hold the group's inputs.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL bool closed([[maybe_unused]] Bsdf & out, [[maybe_unused]] const surface::Surfaces & surfaces, [[maybe_unused]] const X & textures,
+    [[maybe_unused]] const surface::ShadingPoint & point, [[maybe_unused]] const surface::Material & material, [[maybe_unused]] const spectrum::RgbTable & table,
+    [[maybe_unused]] const spectrum::SampledWavelengths & wavelengths, [[maybe_unused]] const glm::vec3 & outgoing) {
+    if constexpr (requires(float * floats) { textures.shade(0U, surfaces, point, floats, 0U, floats, 0U); }) {
+        if (material.closured == 0U || material.closureInputs + material.closureInputCount > program::kRegisters) {
+            return false;
+        }
+        float registers[program::kRegisters] {};
+        program::run(surfaces, textures, point, material.program, registers);
+        float flat[kFlattenedFloats] {};
+        if (!textures.shade(material.closureGroup, surfaces, point, registers + material.closureInputs, material.closureInputCount, flat, kFlattenedFloats)) {
+            return false;
+        }
+        Flattened::add(out, flat, table, wavelengths, surfaces.tangentFrame(point), outgoing);
+        return true;
+    } else {
+        return false;
+    }
+}
 
 /**
  * The BSDF at a shading point, at a path's wavelengths: the closures its material names, or one
@@ -67,6 +96,12 @@ namespace v3d::moya::kernel::bsdf {
  * where the normal leans towards the bitangent away from the direction light leaves. On a curve it
  * works in the point's frame, whose tangent runs along the fibre. On any other surface it works in
  * the tangent frame Surfaces gives the point, at an offset of zero.
+ *
+ * A closured material's closures are those its group of OSL shaders gives at the point, flattened
+ * and added as Flattened adds them, after its program has gathered the group's inputs. That needs a
+ * texture access that runs groups. Through any other, or where the group does not run, the
+ * material's own closures make the BSDF, as they do for any material that is neither layered nor
+ * a hair's.
  **/
 template <texture::Texels X>
 MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const spectrum::RgbTable & table,
@@ -104,6 +139,9 @@ MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & texture
         texture::finished(textures, texture::Work::Hair, mark);
         return out;
     }
+    if (closed(out, surfaces, textures, point, material, table, wavelengths, outgoing)) {
+        return out;
+    }
     if (material.layered != 0U) {
         surface::OpenPbr layers = material.surface;
         if (material.program.count != 0U) {
@@ -138,7 +176,7 @@ MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & texture
             closure.colour = reflectance;
             closure.roughness = named.roughness;
         } else if (named.model == Model::Conductor) {
-            closure.fresnel = scattering::F82 { .normal = reflectance, .tint = spectrum::reflectance(table, named.tint, wavelengths) };
+            closure.fresnel = reflectance::F82 { .normal = reflectance, .tint = spectrum::reflectance(table, named.tint, wavelengths) };
         } else {
             closure.ior = named.ior / outside;
             closure.thin = named.thin != 0U;

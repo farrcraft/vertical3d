@@ -1,0 +1,35 @@
+// A surface whose Ci is one closure, or a tree of them, chosen by kind, of the parameters given,
+// which the OSL suite checks against moya's own models. The tangent runs along x.
+surface closures(int kind = 0,
+                 color albedo = color(0.8, 0.5, 0.3),
+                 float roughness = 0.4,
+                 float ior = 1.5,
+                 color tint = color(0.9, 0.8, 0.7))
+{
+    vector U = vector(1, 0, 0);
+    if (kind == 0) {
+        Ci = oren_nayar_diffuse_bsdf(N, albedo, roughness);
+    } else if (kind == 1) {
+        Ci = burley_diffuse_bsdf(N, albedo, roughness);
+    } else if (kind == 2) {
+        Ci = translucent_bsdf(N, albedo);
+    } else if (kind == 3) {
+        Ci = sheen_bsdf(N, albedo, roughness);
+    } else if (kind == 4) {
+        Ci = dielectric_bsdf(N, U, tint, color(0), roughness, roughness, ior, "ggx");
+    } else if (kind == 5) {
+        Ci = dielectric_bsdf(N, U, tint, albedo, roughness, roughness, ior, "ggx");
+    } else if (kind == 6) {
+        Ci = conductor_bsdf(N, U, roughness, roughness, color(0.2, 0.9, 1.1), color(3.9, 2.4, 2.2), "ggx");
+    } else if (kind == 7) {
+        Ci = generalized_schlick_bsdf(N, U, tint, color(0), roughness, roughness, color(0.04), color(1), 5, "ggx");
+    } else if (kind == 8) {
+        Ci = albedo * diffuse(N);
+    } else if (kind == 9) {
+        Ci = reflection(N);
+    } else if (kind == 10) {
+        Ci = layer(dielectric_bsdf(N, U, color(1), color(0), roughness, roughness, ior, "ggx"), oren_nayar_diffuse_bsdf(N, albedo, roughness));
+    } else if (kind == 11) {
+        Ci = 0.25 * oren_nayar_diffuse_bsdf(N, albedo, roughness) + 0.5 * tint * burley_diffuse_bsdf(N, color(1), roughness) + emission();
+    }
+}

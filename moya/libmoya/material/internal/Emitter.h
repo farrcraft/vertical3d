@@ -40,6 +40,16 @@ namespace v3d::moya::material::internal {
 class Emitter final {
  public:
     /**
+     * A group of OSL nodes whose closures make a surface's BSDF, as closures() compiles it: the
+     * group's number, and the first register and the count of the floats of its inputs.
+     **/
+    struct Closed {
+        std::uint32_t group { 0 };
+        std::uint32_t inputs { 0 };
+        std::uint32_t count { 0 };
+    };
+
+    /**
      * @param primvars the name of each primvar a program reads, by its number, to which a name read
      *        first is added
      * @param parameters the registers the terminal's parameters take, before every other
@@ -64,6 +74,17 @@ class Emitter final {
      * node is reported.
      **/
     std::uint32_t uncompiled(const MaterialX::NodePtr & node, const std::string & name);
+
+    /**
+     * Compiles the group of an OSL surface node and the OSL nodes joined to it, whose closures
+     * make the surface's BSDF, as group() compiles a group but for its outputs. The group reads
+     * its closures, and is run after the program, so no instruction runs it. The program gathers
+     * each input a node outside the group feeds into registers of the group's own, one after
+     * another.
+     *
+     * @return the group's number and its inputs' registers, or why it is not made
+     **/
+    std::expected<Closed, v3d::type::Failure> closures(const MaterialX::NodePtr & surface);
 
     /** Whether the program needs more registers than a shading point holds. **/
     bool overflowed() const {
@@ -133,7 +154,8 @@ class Emitter final {
 
     /**
      * The number of the group of OSL nodes of names, made through the shading system every
-     * material shares the first time it is asked for, with each layer's shader loaded. Each
+     * material shares the first time it is asked for, with each layer's shader loaded. A group
+     * that reads its closures is apart from one of the same nodes that does not. Each
      * attribute the group reads of the point is read as a primvar, but those the services give
      * otherwise. Each texture it reads by a constant name is an image the program reads, as
      * osl::imageOf() gives it, and a gettextureinfo() of constant names reads the image's file as

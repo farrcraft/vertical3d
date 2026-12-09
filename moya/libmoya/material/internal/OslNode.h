@@ -64,8 +64,10 @@ std::string carried(const osl::Parameter & parameter);
  * Each output's default is the shader's. The network keeps the node and its shader in its osl
  * nodes. A shader with no such output is reported, and adds nothing.
  *
- * A node that is a material's terminal is read and checked, then reported and left out, since
- * moya runs OSL as patterns alone.
+ * A node that is a material's surface is a surface shader, whose closures make the material's
+ * BSDF. Its definition's inputs are the shader's inputs a connection can carry, and its one output
+ * is a surfaceshader. A node that is a material's displacement or volume is read and checked, then
+ * reported and left out.
  *
  * @param terminal the terminal the node is, `surface`, `displacement` or `volume`, or empty for a
  *        node that feeds another

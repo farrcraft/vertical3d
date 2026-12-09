@@ -67,13 +67,14 @@ using EndGroup = void (*)(internal::Shading * shading, internal::Group * group);
 
 /**
  * The type of the entry point that runs a group at a point, given its inputs' values there. It
- * writes each of the group's outputs to out, one after another, and returns 1 when the group runs.
+ * writes each of the group's outputs to out, one after another, then its closures for a group of
+ * them, and returns 1 when the group runs.
  **/
 using Execute = std::uint32_t (*)(internal::Shading * shading, const internal::Group * group, const Point * point, const Services * services,
     const float * inputs, std::size_t count, float * out, std::size_t size);
 
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 5;
+inline constexpr std::uint32_t kModuleVersion = 6;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";
@@ -117,8 +118,8 @@ struct Module {
      * parameter of a layer that the description gives no value, input or link takes its default.
      * Each input is a parameter OSL holds as varying from point to point, read from the values
      * execute() is given. Each output is of floats or integers, which a group gives as floats,
-     * and OSL keeps each as the group's result. The group is optimised and compiled before it
-     * returns.
+     * and OSL keeps each as the group's result. A group whose description reads its closures
+     * gives them after its outputs. The group is optimised and compiled before it returns.
      **/
     MakeGroup group { nullptr };
 
@@ -128,7 +129,8 @@ struct Module {
     /**
      * Runs a group at a point, which reaches the services while it runs, from the values of its
      * inputs there, count floats laid out as Input says. It writes the floats of its outputs to
-     * out, of size floats. Many threads may run groups of one shading system at once.
+     * out, of size floats, and then a group of closures' closures. Many threads may run groups of
+     * one shading system at once.
      **/
     Execute execute { nullptr };
 };

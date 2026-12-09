@@ -12,7 +12,7 @@
 
 #include <cmath>
 
-namespace v3d::moya::kernel::bsdf::scattering {
+namespace v3d::moya::kernel::bsdf::reflectance {
 
 /**
  * The wavelength in nanometres an RGB build evaluates a film at for each of ACEScg's channels:
@@ -139,4 +139,4 @@ struct ThinFilm {
     }
 };
 
-};  // namespace v3d::moya::kernel::bsdf::scattering
+};  // namespace v3d::moya::kernel::bsdf::reflectance

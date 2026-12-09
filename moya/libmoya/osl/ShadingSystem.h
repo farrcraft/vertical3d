@@ -102,7 +102,8 @@ class ShadingSystem final {
      * Makes a group of shaders this shading system loaded, as the description lays it out,
      * optimised and compiled. Each parameter of a layer that the description gives no value,
      * input or link takes its default. Group::attributes() gives the attributes OSL finds the group
-     * reads of the point, and Group::textures() the textures.
+     * reads of the point, and Group::textures() the textures. A group that reads its closures
+     * gives them as one output after the others, of kernel::bsdf::kFlattenedFloats floats.
      *
      * @param shaper what a gettextureinfo() of constant names reads, or empty to find no texture
      * @return the group, which this shading system outlives, or why OSL did not make it

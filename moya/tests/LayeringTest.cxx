@@ -7,7 +7,7 @@
 #include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
-#include <moya/libmoya/kernel/bsdf/scattering/F82.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/bsdf/Layering.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
@@ -214,7 +214,7 @@ BOOST_AUTO_TEST_CASE(moya_layering_openpbrs_limits_are_its_lobes_test) {
     bsdf::Closure conductor;
     conductor.model = bsdf::Model::Conductor;
     conductor.alpha = bsdf::scattering::Ggx::alphas(0.4F, 0.0F);
-    conductor.fresnel = bsdf::scattering::F82 { .normal = spectrum::reflectance(colour::acescgTable(), glm::vec3 { 0.6F }, wavelengths()),
+    conductor.fresnel = bsdf::reflectance::F82 { .normal = spectrum::reflectance(colour::acescgTable(), glm::vec3 { 0.6F }, wavelengths()),
         .tint = spectrum::reflectance(colour::acescgTable(), glm::vec3 { 0.9F }, wavelengths()) };
     const bsdf::Bsdf asMetal = layered(metal, outgoing);
     const bsdf::Bsdf asConductor = alone(conductor);

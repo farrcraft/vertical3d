@@ -12,6 +12,8 @@
 #include <OpenImageIO/typedesc.h>
 #include <OpenImageIO/ustring.h>
 
+#include <moya/libmoya/kernel/bsdf/Nodes.h>
+#include <moya/libmoya/osl/library/internal/Closures.h>
 #include <moya/libmoya/osl/library/internal/Group.h>
 #include <moya/libmoya/osl/library/internal/Renderer.h>
 #include <moya/libmoya/osl/library/Description.h>
@@ -74,6 +76,7 @@ Shading::Shading()
         names.emplace_back(name);
     }
     system_->attribute("raytypes", OSL::TypeDesc(OSL::TypeDesc::STRING, static_cast<int>(names.size())), names.data());
+    Closures::registerAll(*system_);
 }
 
 Shading::~Shading() {
@@ -99,6 +102,7 @@ std::expected<std::unique_ptr<Group>, std::string> Shading::group(const Descript
         return std::unexpected(std::string("a group of no layers, or one that names a layer it does not have, is not made"));
     }
     auto out = std::make_unique<Group>();
+    out->closures = description.closures != 0U;
     out->group = system_->ShaderGroupBegin(layers.back().name);
     if (!out->group) {
         return std::unexpected(failure(std::string("OSL begins no group for ") + layers.back().name));
@@ -117,6 +121,9 @@ std::expected<std::unique_ptr<Group>, std::string> Shading::group(const Descript
     system_->add_symlocs(out->group.get(), placed(*out, description));
     if (std::optional<std::string> why = outputsOf(*out, description, making)) {
         return std::unexpected(std::move(*why));
+    }
+    if (std::optional<std::string> why = out->closures ? unregistered(*out->group) : std::nullopt) {
+        return std::unexpected(std::string("the group of ") + layers.back().name + " " + *why);
     }
     needs(*out->group, making);
     return out;
@@ -207,6 +214,26 @@ std::optional<std::string> Shading::outputsOf(Group & out, const Description & d
     return std::nullopt;
 }
 
+std::optional<std::string> Shading::unregistered(OSL::ShaderGroup & group) {
+    int count = 0;
+    const OSL::ustring * needed = nullptr;
+    if (!system_->getattribute(&group, "num_closures_needed", OSL::TypeInt, &count) ||
+        !system_->getattribute(&group, "closures_needed", OSL::TypeDesc::PTR, static_cast<void *>(&needed)) || needed == nullptr) {
+        return std::nullopt;
+    }
+    std::string names;
+    for (const OSL::ustring & name : std::span<const OSL::ustring>(needed, static_cast<std::size_t>(std::max(count, 0)))) {
+        const char * asked = name.c_str();
+        if (!system_->query_closure(&asked, nullptr, nullptr)) {
+            names += (names.empty() ? "" : ", ") + name.string();
+        }
+    }
+    if (names.empty()) {
+        return std::nullopt;
+    }
+    return "needs closures moya does not render: " + names;
+}
+
 bool Shading::parameter(OSL::ShaderGroup & group, const Description::Value & value) {
     OSL::TypeDesc type(value.type);
     if (value.length > 0) {
@@ -278,6 +305,9 @@ bool Shading::execute(const Group & group, const Point & point, const Services &
     for (const std::uint32_t floats : group.floats) {
         needed += floats;
     }
+    if (group.closures) {
+        needed += kernel::bsdf::kFlattenedFloats;
+    }
     if (needed > size || count != group.integerInputs.size() || count > kMostInputs) {
         return false;
     }
@@ -335,6 +365,9 @@ bool Shading::execute(const Group & group, const Point & point, const Services &
             std::memcpy(out, at, floats * sizeof(float));
         }
         out = std::next(out, floats);
+    }
+    if (group.closures) {
+        Closures::flatten(sg.Ci, out);
     }
     return true;
 }

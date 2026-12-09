@@ -32,9 +32,10 @@ namespace v3d::moya::osl::library::internal {
  * texture system even where moya's own cache serves every lookup, so each shading system holds one
  * of OpenImageIO's.
  *
- * The shading system names the ray types kRayTypes lists, and its JIT fuses no multiply and add.
- * Each thread that runs a group holds a thread's information and a shading context of its own,
- * made the first time it runs one and ended with the shading system.
+ * The shading system names the ray types kRayTypes lists, registers the closures
+ * Closures::registerAll() names, and its JIT fuses no multiply and add. Each thread that runs a
+ * group holds a thread's information and a shading context of its own, made the first time it
+ * runs one and ended with the shading system.
  **/
 class Shading final {
  public:
@@ -111,6 +112,13 @@ class Shading final {
      * @return why an output is not one of floats or integers, or nothing
      **/
     std::optional<std::string> outputsOf(Group & out, const Description & description, Making & making);
+
+    /**
+     * Names each closure an optimised group needs that Closures::registerAll() does not register.
+     *
+     * @return why the group's closures are not read, or nothing
+     **/
+    std::optional<std::string> unregistered(OSL::ShaderGroup & group);
 
     /** Gives the next layer of a group a value, and returns false when OSL refuses it. **/
     bool parameter(OSL::ShaderGroup & group, const Description::Value & value);

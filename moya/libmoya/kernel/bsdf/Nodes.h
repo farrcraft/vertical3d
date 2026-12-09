@@ -1,0 +1,110 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <cstdint>
+
+namespace v3d::moya::kernel::bsdf {
+
+/**
+ * How a tree of closures is laid out as floats, flattened into the nodes Flattened adds to a BSDF.
+ * The first float is the count of nodes, and the nodes follow it, each of kNodeFloats floats.
+ *
+ * A node is a closure or a layer, and lies in a group. Group 0 is the tree's root. A layer makes
+ * two groups, its top and its base, numbered after every group made before it. Each node's weight
+ * is the product of the weights above it within its group. A node of the root holds the whole
+ * product, and a node of a layer's top or base holds the product below that layer. A layer comes
+ * before every node of its top and its base.
+ *
+ * Every direction is in world space, and every colour is in ACEScg.
+ **/
+
+/** The most nodes a flattened tree holds. **/
+inline constexpr std::uint32_t kMostNodes = 16;
+
+/** The floats of one node. **/
+inline constexpr std::uint32_t kNodeFloats = 26;
+
+/** The floats of a flattened tree: its count of nodes, then its nodes. **/
+inline constexpr std::uint32_t kFlattenedFloats = 1 + (kMostNodes * kNodeFloats);
+
+/** The most groups a tree's nodes lie in: the root, and a top and a base for each layer. **/
+inline constexpr std::uint32_t kMostGroups = 1 + (2 * kMostNodes);
+
+/**
+ * What a node is, as its first float holds it.
+ *
+ * - **Diffuse** is Lambert's reflection of its albedo, and **Translucent** the same lobe through
+ *   the surface.
+ * - **OrenNayar**, **Burley** and **Sheen** reflect their albedo, by their roughness. Sheen is
+ *   OpenPBR's fuzz.
+ * - **Specular** is a dielectric's reflection alone, tinted by its first colour, at its index.
+ * - **Dielectric** reflects, tinted by its first colour, and transmits, tinted by its second, at
+ *   its index.
+ * - **Conductor** is a metal of the complex index whose real part is its first colour and whose
+ *   imaginary part is its second.
+ * - **Schlick** is a reflection tinted by its first colour, by the generalised Schlick factor of
+ *   its second colour at normal incidence, its third at grazing, and the exponent its index holds.
+ * - **Mirror** reflects perfectly, and **Transparent** passes light straight through.
+ * - **Layer** lies over the nodes of its base, as kNodeTop names it.
+ **/
+enum class Node : std::uint8_t {
+    Diffuse,
+    Translucent,
+    OrenNayar,
+    Burley,
+    Sheen,
+    Specular,
+    Dielectric,
+    Conductor,
+    Schlick,
+    Mirror,
+    Transparent,
+    Layer
+};
+
+/** How many kinds of node there are. **/
+inline constexpr std::uint32_t kNodeKinds = static_cast<std::uint32_t>(Node::Layer) + 1U;
+
+/** The float that holds a node's kind. **/
+inline constexpr std::uint32_t kNodeKind = 0;
+
+/** The float that holds the group a node lies in. **/
+inline constexpr std::uint32_t kNodeGroup = 1;
+
+/** The first of a node's weight's three floats. **/
+inline constexpr std::uint32_t kNodeWeight = 2;
+
+/** The first of the three floats of a closure's normal. **/
+inline constexpr std::uint32_t kNodeNormal = 5;
+
+/** The first of the three floats of a closure's tangent, which none given leaves zero. **/
+inline constexpr std::uint32_t kNodeTangent = 8;
+
+/** The first of the three floats of each of a closure's colours. **/
+inline constexpr std::uint32_t kNodeFirst = 11;
+inline constexpr std::uint32_t kNodeSecond = 14;
+inline constexpr std::uint32_t kNodeThird = 17;
+
+/**
+ * The two floats of a closure's roughness: a microfacet lobe's GGX alphas along its tangent and
+ * its bitangent, or a diffuse or sheen lobe's roughness in the first.
+ **/
+inline constexpr std::uint32_t kNodeRoughness = 20;
+
+/** The float of a closure's index of refraction, or a Schlick reflection's exponent. **/
+inline constexpr std::uint32_t kNodeIor = 22;
+
+/** The float of the group a layer's top makes. Its base makes the group after it. **/
+inline constexpr std::uint32_t kNodeTop = 23;
+
+/**
+ * The two floats of a thin film over a specular reflection or a conductor: its thickness in
+ * nanometres, and its index. A film of no thickness is no film.
+ **/
+inline constexpr std::uint32_t kNodeFilm = 24;
+
+};  // namespace v3d::moya::kernel::bsdf

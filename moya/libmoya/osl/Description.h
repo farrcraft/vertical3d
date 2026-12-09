@@ -13,7 +13,8 @@ namespace v3d::moya::osl {
 
 /**
  * A group of shaders: its layers, each after every layer that feeds it, the links between them,
- * the inputs given at each point, and the outputs read after it runs.
+ * the inputs given at each point, and the outputs read after it runs. A surface's group also
+ * reads its closures.
  **/
 struct Description {
     /** A parameter of a layer given a value that holds for every point. **/
@@ -75,6 +76,12 @@ struct Description {
     std::vector<Link> links;
     std::vector<Input> inputs;
     std::vector<Output> outputs;
+
+    /**
+     * Whether the group's closures, its Ci once it runs, are read after its outputs, flattened as
+     * kernel/bsdf/Nodes.h lays them out.
+     **/
+    bool closures { false };
 };
 
 /**

@@ -6,6 +6,7 @@
 #include <moya/libmoya/osl/ShadingSystem.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/kernel/bsdf/Nodes.h>
 #include <moya/libmoya/osl/Description.h>
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Library.h>
@@ -199,7 +200,7 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
         .inputs = inputs.data(),
         .inputCount = inputs.size(),
         .outputs = outputs.data(),
-        .outputCount = outputs.size() };
+        .outputCount = outputs.size(), .closures = description.closures ? 1U : 0U };
 
     /** What making the group gives back through its functions. **/
     struct Told {
@@ -240,6 +241,8 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
     if (made == nullptr) {
         return v3d::type::fail(told.why.empty() ? std::string("OSL makes no group") : told.why);
     }
+    // a group's closures follow its outputs, as one output more
+    sizes.insert(sizes.end(), description.closures ? 1U : 0U, kernel::bsdf::kFlattenedFloats);
     Group out(module_, shading_, made, sizes, floats);
     out.reads(std::move(told.attributes), making.unknown != 0U);
     out.readsTextures(std::move(told.textures), making.unknownTextures != 0U);

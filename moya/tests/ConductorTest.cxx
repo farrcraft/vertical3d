@@ -6,7 +6,8 @@
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
-#include <moya/libmoya/kernel/bsdf/scattering/F82.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
@@ -58,7 +59,7 @@ bsdf::Bsdf metal(float roughness, float anisotropy, float normal = 1.0F, float t
     closure.model = bsdf::Model::Conductor;
     closure.weight = flat(1.0F);
     closure.alpha = bsdf::scattering::Ggx::alphas(roughness, anisotropy);
-    closure.fresnel = bsdf::scattering::F82 { .normal = flat(normal), .tint = flat(tint) };
+    closure.fresnel = bsdf::reflectance::F82 { .normal = flat(normal), .tint = flat(tint) };
     out.add(closure);
     return out;
 }
@@ -66,9 +67,9 @@ bsdf::Bsdf metal(float roughness, float anisotropy, float normal = 1.0F, float t
 // the F82 factor is the reflectance at normal incidence there, the tint times Schlick's at the
 // tint's cosine, and one at grazing. Its mean is twice its integral times the cosine
 BOOST_AUTO_TEST_CASE(moya_conductor_the_fresnel_factor_meets_its_reflectance_and_tint_test) {
-    const bsdf::scattering::F82 fresnel { .normal = flat(0.6F), .tint = flat(0.8F) };
+    const bsdf::reflectance::F82 fresnel { .normal = flat(0.6F), .tint = flat(0.8F) };
     BOOST_TEST(fresnel(1.0F)[0] == 0.6F, boost::test_tools::tolerance(1.0e-6F));
-    BOOST_TEST(fresnel(bsdf::scattering::kTintCosine)[0] == 0.8F * bsdf::scattering::F82::schlick(0.6F, bsdf::scattering::kTintCosine), boost::test_tools::tolerance(1.0e-5F));
+    BOOST_TEST(fresnel(bsdf::reflectance::kTintCosine)[0] == 0.8F * bsdf::reflectance::F82::schlick(0.6F, bsdf::reflectance::kTintCosine), boost::test_tools::tolerance(1.0e-5F));
     BOOST_TEST(fresnel(0.0F)[0] == 1.0F, boost::test_tools::tolerance(1.0e-6F));
     constexpr int kSteps = 20000;
     double integral = 0.0;
@@ -77,7 +78,7 @@ BOOST_AUTO_TEST_CASE(moya_conductor_the_fresnel_factor_meets_its_reflectance_and
         integral += 2.0 * static_cast<double>(fresnel(cosine)[0] * cosine) / kSteps;
     }
     BOOST_TEST(fresnel.average()[0] == integral, boost::test_tools::tolerance(1.0e-4));
-    const bsdf::scattering::F82 white;
+    const bsdf::reflectance::F82 white;
     BOOST_TEST(white(0.3F)[0] == 1.0F);
     BOOST_TEST(white.average()[0] == 1.0F);
 }
@@ -204,6 +205,20 @@ BOOST_AUTO_TEST_CASE(moya_conductor_a_sample_carries_its_own_closures_light_alon
         }
     }
     BOOST_TEST(diffuse / kDrawn == 0.5, boost::test_tools::tolerance(0.01));
+}
+
+// a conductor's exact Fresnel factor is a dielectric's when it has no extinction, and at normal
+// incidence is the reflectance its complex index gives
+BOOST_AUTO_TEST_CASE(moya_conductor_fresnel_is_exact_test) {
+    for (const float cosine : { 1.0F, 0.7F, 0.3F, 0.05F }) {
+        BOOST_TEST(bsdf::reflectance::Fresnel::conductor(cosine, 1.5F, 0.0F) == bsdf::reflectance::Fresnel::reflected(cosine, 1.5F),
+            boost::test_tools::tolerance(1.0e-4F));
+    }
+    const float index = 0.2F;
+    const float extinction = 3.9F;
+    const float normal = (((index - 1.0F) * (index - 1.0F)) + (extinction * extinction)) / (((index + 1.0F) * (index + 1.0F)) + (extinction * extinction));
+    BOOST_TEST(bsdf::reflectance::Fresnel::conductor(1.0F, index, extinction) == normal, boost::test_tools::tolerance(1.0e-4F));
+    BOOST_TEST(bsdf::reflectance::Fresnel::conductor(0.0F, index, extinction) == 1.0F, boost::test_tools::tolerance(1.0e-4F));
 }
 
 };  // namespace

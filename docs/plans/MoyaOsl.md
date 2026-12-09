@@ -199,7 +199,7 @@ listed as a number with no record, as the ADR index requires.
 | [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | done |
 | [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | done |
 | [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285, **0290**, **0291** | done |
-| [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | |
+| [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | in progress |
 | [13](#step-13--displacement-opacity-light-and-media) | Displacement, opacity, light and media | `moya/libmoya/material` | 0287 | |
 | [14](#step-14--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
 | [15](#step-15--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
@@ -969,6 +969,57 @@ UDIM image; a missing file giving its default.
 
 **Tests:** each new model's energy, reciprocity and sampling against its value; each closure alone
 against moya's model of the same parameters; a layered tree; a Cycles closure reported.
+
+**Landed, on 2026-12-09:**
+
+* **Two new models, `Burley` and `Schlick`.** `scattering::Burley` is MaterialX's
+  `burley_diffuse_bsdf`: Lambert's times Schlick's factor towards F90 at each cosine, sampled by
+  the cosine, with MaterialX's fit as its albedo. `scattering::Schlick` is
+  `generalized_schlick_bsdf`'s reflection: GGX's by a `reflectance::GeneralSchlick` factor,
+  compensated and sampled as a conductor is, with the albedo a layer below it is scaled by.
+  Lambert's translucency is `Diffuse` through the surface, which the BSDF already held.
+  `Fresnel::conductor()` gives a complex index's exact factor.
+* **The Fresnel factors have a directory of their own.** `Fresnel`, `F82`, `GeneralSchlick` and
+  `ThinFilm` moved from `kernel/bsdf/scattering/` to `kernel/bsdf/reflectance/`, in the namespace
+  `bsdf::reflectance`, so `scattering/` holds the models and what they share.
+* **An OSL surface is closured.** `material::compile()` compiles a surface node of language
+  `osl` through `Emitter::closures()`. The surface and the OSL nodes joined to it are one group
+  that reads its closures and gives no outputs. The program gathers the group's inputs into
+  registers of its own. `surface::Material` holds `closured`, the group and its inputs.
+  `bsdf::atSurface()` runs the program, then the group through the texture access's `shade()`,
+  and the walk still reads the node's `Cs`, which a device that runs no OSL renders diffuse.
+* **moya_osl registers MaterialX's closures and OSL's older standard ones** and flattens `Ci`
+  after the outputs. The tree is at most `kMostNodes` nodes of `kNodeFloats` floats, laid out
+  in `kernel/bsdf/Nodes.h`, each a closure or a layer with its group and its weight. Its table is
+  of version 6, and `osl::Description` gains `closures`. `bsdf::Flattened::add()` makes the
+  closures, a layer scaling its base by one less its top's albedo at outgoing's cosine. The
+  BSDF's two frames go to the first two normals, an isotropic closure naming a frame by its normal
+  alone. Materials.md's [OSL surfaces](../offline/Materials.md#osl-surfaces) holds the table of
+  closures and the models they become.
+* **A group that needs a closure moya does not register is refused**, naming it, since OSL makes
+  such a group and fails only when it compiles the closure. Its material is reported and diffuse.
+* **The tests:** moya's suite gains `BurleyTest.cxx`, `SchlickTest.cxx` and
+  `FlattenedTest.cxx`. They check each model's sampling by chi-squared, its reciprocity, and its
+  albedo against the furnace and the hemisphere's integral. They check the Schlick factor's mean,
+  a translucent node through the surface, a node against its model, a layer over a base, nested
+  layers' energy, and the frames. `ConductorTest.cxx` gains a case for `Fresnel::conductor()`.
+  The OSL suite gains `osl/ClosureTest.cxx` over `closures.osl`, `layered.osl` and
+  `cycles.osl`. It checks nine closures each alone against moya's model, a reflection as a
+  mirror, a layered tree and a weighted sum. It checks that a Cycles closure is reported and a
+  surface closured. It renders a dielectric over an Oren-Nayar base against OpenPBR of the same
+  parameters, each channel's mean within 2%.
+  `osl/ShaderReadTest.cxx` reads its shaders as displacements, which are still reported.
+
+**Left:**
+
+* **A MaterialX document's own BSDF nodes** do not reach the new models. moya compiles OpenPBR
+  and the surfaces translated onto it, and a hair, so a `surface` node over
+  `burley_diffuse_bsdf`, `translucent_bsdf` or `generalized_schlick_bsdf` is not compiled.
+  The models are reached through OSL's closures of those names.
+* **`chiang_hair_bsdf` is not registered.** A hair's BSDF holds its fibre beside its closures,
+  which a node of `kNodeFloats` floats does not carry.
+* **MaterialX's surfaces written in OSL** are checked for OpenPBR's opaque base alone. A whole
+  surface of MaterialX's OSL against its document is step 19's.
 
 ### Step 13 — Displacement, opacity, light and media
 

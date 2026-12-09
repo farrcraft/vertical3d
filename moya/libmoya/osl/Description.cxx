@@ -59,6 +59,9 @@ std::string textOf(const Description & description) {
     for (const Description::Output & output : description.outputs) {
         out << "output " << output.layer << '.' << output.parameter << '\n';
     }
+    if (description.closures) {
+        out << "closures\n";
+    }
     return out.str();
 }
 

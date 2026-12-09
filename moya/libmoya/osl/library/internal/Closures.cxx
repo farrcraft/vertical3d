@@ -1,0 +1,98 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "Closures.h"
+
+#include <OSL/genclosure.h>
+#include <OSL/oslclosure.h>
+#include <OSL/oslconfig.h>
+#include <OSL/oslexec.h>
+#include <OpenImageIO/typedesc.h>
+
+#include <moya/libmoya/kernel/bsdf/Nodes.h>
+
+#include <cstddef>
+#include <initializer_list>
+#include <span>
+#include <utility>
+
+namespace v3d::moya::osl::library::internal {
+
+// a parameter by its field, and a keyword parameter named as its field is, as OSL's own macros
+// give them
+#define V3D_PARAMETER(type, record, field) parameter(type, offsetof(record, field), sizeof(record::field))
+#define V3D_KEYWORD(type, record, field) parameter(type, offsetof(record, field), sizeof(record::field), #field)
+
+void Closures::registerAll(OSL::ShadingSystem & system) {
+    const OSL::TypeDesc vector = OSL::TypeVector;
+    const OSL::TypeDesc colour = OSL::TypeColor;
+    const OSL::TypeDesc number = OSL::TypeFloat;
+    const OSL::TypeDesc integer = OSL::TypeInt;
+    const OSL::TypeDesc text = OSL::TypeString;
+    const OSL::TypeDesc closure = OSL::TypeDesc::PTR;
+
+    add(system, "diffuse", kDiffuse, { V3D_PARAMETER(vector, Normal, N), finished<Normal>() });
+    add(system, "translucent", kTranslucent, { V3D_PARAMETER(vector, Normal, N), finished<Normal>() });
+    add(system, "oren_nayar", kOrenNayar, { V3D_PARAMETER(vector, Sigma, N), V3D_PARAMETER(number, Sigma, sigma), finished<Sigma>() });
+    add(system, "microfacet", kMicrofacet,
+        { V3D_PARAMETER(text, Microfacet, distribution), V3D_PARAMETER(vector, Microfacet, N), V3D_PARAMETER(vector, Microfacet, U),
+            V3D_PARAMETER(number, Microfacet, xalpha), V3D_PARAMETER(number, Microfacet, yalpha), V3D_PARAMETER(number, Microfacet, eta),
+            V3D_PARAMETER(integer, Microfacet, refract), finished<Microfacet>() });
+    add(system, "reflection", kReflection, { V3D_PARAMETER(vector, Indexed, N), V3D_PARAMETER(number, Indexed, eta), finished<Indexed>() });
+    add(system, "refraction", kRefraction, { V3D_PARAMETER(vector, Indexed, N), V3D_PARAMETER(number, Indexed, eta), finished<Indexed>() });
+    for (const auto & [name, id] : { std::pair { "transparent", kTransparent }, std::pair { "emission", kEmission }, std::pair { "background", kBackground },
+             std::pair { "holdout", kHoldout } }) {
+        add(system, name, id, { finished<Nothing>() });
+    }
+    for (const auto & [name, id] : { std::pair { "oren_nayar_diffuse_bsdf", kMxOrenNayar }, std::pair { "burley_diffuse_bsdf", kMxBurley },
+             std::pair { "sheen_bsdf", kMxSheen } }) {
+        add(system, name, id,
+            { V3D_PARAMETER(vector, Rough, N), V3D_PARAMETER(colour, Rough, albedo), V3D_PARAMETER(number, Rough, roughness),
+                V3D_KEYWORD(text, Rough, label), V3D_KEYWORD(integer, Rough, energy_compensation), finished<Rough>() });
+    }
+    add(system, "translucent_bsdf", kMxTranslucent,
+        { V3D_PARAMETER(vector, Albedo, N), V3D_PARAMETER(colour, Albedo, albedo), V3D_KEYWORD(text, Albedo, label), finished<Albedo>() });
+    add(system, "dielectric_bsdf", kMxDielectric,
+        { V3D_PARAMETER(vector, Dielectric, N), V3D_PARAMETER(vector, Dielectric, U), V3D_PARAMETER(colour, Dielectric, reflection_tint),
+            V3D_PARAMETER(colour, Dielectric, transmission_tint), V3D_PARAMETER(number, Dielectric, roughness_x), V3D_PARAMETER(number, Dielectric, roughness_y),
+            V3D_PARAMETER(number, Dielectric, ior), V3D_PARAMETER(text, Dielectric, distribution), V3D_KEYWORD(text, Dielectric, label),
+            V3D_KEYWORD(number, Dielectric, thinfilm_thickness), V3D_KEYWORD(number, Dielectric, thinfilm_ior), finished<Dielectric>() });
+    add(system, "conductor_bsdf", kMxConductor,
+        { V3D_PARAMETER(vector, Conductor, N), V3D_PARAMETER(vector, Conductor, U), V3D_PARAMETER(number, Conductor, roughness_x),
+            V3D_PARAMETER(number, Conductor, roughness_y), V3D_PARAMETER(colour, Conductor, ior), V3D_PARAMETER(colour, Conductor, extinction),
+            V3D_PARAMETER(text, Conductor, distribution), V3D_KEYWORD(text, Conductor, label), V3D_KEYWORD(number, Conductor, thinfilm_thickness),
+            V3D_KEYWORD(number, Conductor, thinfilm_ior), finished<Conductor>() });
+    add(system, "generalized_schlick_bsdf", kMxSchlick,
+        { V3D_PARAMETER(vector, Schlick, N), V3D_PARAMETER(vector, Schlick, U), V3D_PARAMETER(colour, Schlick, reflection_tint),
+            V3D_PARAMETER(colour, Schlick, transmission_tint), V3D_PARAMETER(number, Schlick, roughness_x), V3D_PARAMETER(number, Schlick, roughness_y),
+            V3D_PARAMETER(colour, Schlick, f0), V3D_PARAMETER(colour, Schlick, f90), V3D_PARAMETER(number, Schlick, exponent),
+            V3D_PARAMETER(text, Schlick, distribution), V3D_KEYWORD(text, Schlick, label), V3D_KEYWORD(number, Schlick, thinfilm_thickness),
+            V3D_KEYWORD(number, Schlick, thinfilm_ior), finished<Schlick>() });
+    add(system, "transparent_bsdf", kMxTransparent, { V3D_KEYWORD(text, Labelled, label), finished<Labelled>() });
+    add(system, "subsurface_bssrdf", kMxSubsurface,
+        { V3D_PARAMETER(vector, Subsurface, N), V3D_PARAMETER(colour, Subsurface, albedo), V3D_PARAMETER(colour, Subsurface, radius),
+            V3D_PARAMETER(number, Subsurface, anisotropy), V3D_KEYWORD(text, Subsurface, label), finished<Subsurface>() });
+    add(system, "uniform_edf", kMxUniformEdf, { V3D_PARAMETER(colour, Emittance, emittance), V3D_KEYWORD(text, Emittance, label), finished<Emittance>() });
+    add(system, "anisotropic_vdf", kMxAnisotropicVdf,
+        { V3D_PARAMETER(colour, Anisotropic, albedo), V3D_PARAMETER(colour, Anisotropic, extinction), V3D_PARAMETER(number, Anisotropic, anisotropy),
+            V3D_KEYWORD(text, Anisotropic, label), finished<Anisotropic>() });
+    add(system, "medium_vdf", kMxMediumVdf,
+        { V3D_PARAMETER(colour, Medium, albedo), V3D_PARAMETER(number, Medium, transmission_depth), V3D_PARAMETER(colour, Medium, transmission_color),
+            V3D_PARAMETER(number, Medium, anisotropy), V3D_PARAMETER(number, Medium, ior), V3D_PARAMETER(integer, Medium, priority),
+            V3D_KEYWORD(text, Medium, label), finished<Medium>() });
+    // a layer's parameters are pointers to closures, whose size OSL takes
+    add(system, "layer", kLayer,
+        { V3D_PARAMETER(closure, Layered, top), V3D_PARAMETER(closure, Layered, base), finished<Layered>() });  // NOLINT(bugprone-sizeof-expression)
+}
+
+#undef V3D_KEYWORD
+#undef V3D_PARAMETER
+
+void Closures::flatten(const OSL::ClosureColor * tree, float * out) {
+    Flattener flattener(std::span<float>(out, kernel::bsdf::kFlattenedFloats));
+    flattener.walk(tree, OSL::Color3(1.0F), 0U);
+}
+
+};  // namespace v3d::moya::osl::library::internal

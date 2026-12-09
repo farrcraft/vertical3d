@@ -38,6 +38,9 @@ inline constexpr std::uint32_t kMostMaterialClosures = 8;
  * program gives them at a shading point, and a program of no instructions gives the ones hair
  * holds.
  *
+ * A closured material's BSDF is the closures a group of OSL shaders gives at a shading point, on a
+ * device whose texture access runs groups. On any other its closures make its BSDF.
+ *
  * A layered material is cut out when its opacity may fall below one: when its program gives the
  * opacity, or the opacity it holds is less than one. A traversal asks about a hit on a surface
  * only when its material is cut out.
@@ -66,6 +69,17 @@ struct Material {
     /** A hair's parameters, and one when the material is a hair's. **/
     Hair hair;
     std::uint32_t haired { 0 };
+
+    /**
+     * One when the material's BSDF is the closures a group of OSL shaders gives, flattened as
+     * bsdf/Nodes.h lays them out. The group is of the number closureGroup, and runs after the
+     * program, from closureInputCount floats of the registers from closureInputs. Where the
+     * group does not run, the material is its closures, as one that is not closured is.
+     **/
+    std::uint32_t closured { 0 };
+    std::uint32_t closureGroup { 0 };
+    std::uint32_t closureInputs { 0 };
+    std::uint32_t closureInputCount { 0 };
 
     /** One when the program gives the opacity, from a node that feeds it. **/
     std::uint32_t programmedOpacity { 0 };

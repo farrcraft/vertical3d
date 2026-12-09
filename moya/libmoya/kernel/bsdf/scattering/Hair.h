@@ -10,7 +10,7 @@
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Fibre.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Float.h>
@@ -350,7 +350,7 @@ struct Hair {
         for (int w = 0; w < spectrum::kSamples; ++w) {
             through[w] = cosT > 0.0F ? std::exp(-fibre.absorption[w] * (2.0F * cosGammaT / cosT)) : 0.0F;
         }
-        const float reflected = Fresnel::reflected(out.cosine * rootOf(1.0F - (offset * offset)), fibre.ior);
+        const float reflected = reflectance::Fresnel::reflected(out.cosine * rootOf(1.0F - (offset * offset)), fibre.ior);
         out.attenuations[0] = spectrum::SampledSpectrum(reflected);
         out.attenuations[1] = through * ((1.0F - reflected) * (1.0F - reflected));
         out.attenuations[2] = out.attenuations[1] * through * reflected;

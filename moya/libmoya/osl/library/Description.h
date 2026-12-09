@@ -12,7 +12,8 @@ namespace v3d::moya::osl::library {
 
 /**
  * A group of shaders: its layers, each after every layer that feeds it, the links between them,
- * the inputs given at each point, and the outputs read after it runs.
+ * the inputs given at each point, and the outputs read after it runs. A group of a surface's
+ * closures has its closures read after it runs too.
  **/
 struct Description {
     /**
@@ -91,6 +92,12 @@ struct Description {
     std::size_t inputCount { 0 };
     const Output * outputs { nullptr };
     std::size_t outputCount { 0 };
+
+    /**
+     * 1 when the group's closures, its Ci once it runs, are read after its outputs, flattened as
+     * kernel/bsdf/Nodes.h lays them out in kernel::bsdf::kFlattenedFloats floats.
+     **/
+    std::uint32_t closures { 0 };
 };
 
 };  // namespace v3d::moya::osl::library

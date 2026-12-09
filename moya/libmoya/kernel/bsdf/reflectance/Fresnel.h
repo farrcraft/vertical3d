@@ -12,7 +12,7 @@
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::kernel::bsdf::scattering {
+namespace v3d::moya::kernel::bsdf::reflectance {
 
 /**
  * Fresnel's equations for an interface between two dielectrics. eta is the index of refraction of
@@ -34,6 +34,29 @@ struct Fresnel {
         const float parallel = ((eta * incident) - transmitted) / ((eta * incident) + transmitted);
         const float perpendicular = (incident - (eta * transmitted)) / (incident + (eta * transmitted));
         return 0.5F * ((parallel * parallel) + (perpendicular * perpendicular));
+    }
+
+    /**
+     * The share of unpolarised light a conductor reflects at a cosine to the normal. Its complex
+     * index of refraction has index as its real part and extinction as its imaginary part, each
+     * relative to the medium light comes from. It is exact for both polarisations.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the cosine, then the index's two parts
+    MOYA_KERNEL static float conductor(float cosine, float index, float extinction) {
+        const float incident = std::fmin(std::fmax(cosine, 1.0e-6F), 1.0F);
+        const float cosineSquared = incident * incident;
+        const float sineSquared = 1.0F - cosineSquared;
+        const float indexSquared = index * index;
+        const float extinctionSquared = extinction * extinction;
+        const float difference = indexSquared - extinctionSquared - sineSquared;
+        const float sum = std::sqrt((difference * difference) + (4.0F * indexSquared * extinctionSquared));
+        const float real = std::sqrt(std::fmax(0.5F * (sum + difference), 0.0F));
+        const float twice = 2.0F * real * incident;
+        const float perpendicular = (sum + cosineSquared - twice) / (sum + cosineSquared + twice);
+        const float grazing = (cosineSquared * sum) + (sineSquared * sineSquared);
+        const float across = twice * sineSquared;
+        const float parallel = perpendicular * (grazing - across) / (grazing + across);
+        return 0.5F * (perpendicular + parallel);
     }
 
     /**
@@ -69,4 +92,4 @@ struct Fresnel {
     }
 };
 
-};  // namespace v3d::moya::kernel::bsdf::scattering
+};  // namespace v3d::moya::kernel::bsdf::reflectance

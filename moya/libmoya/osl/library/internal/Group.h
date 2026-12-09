@@ -18,7 +18,7 @@ namespace v3d::moya::osl::library::internal {
  *
  * The inputs' values lie in the group's user data, one after another as Input lays them out, so
  * each input is the floats from a first. An input of integers is given them as floats, and holds
- * the whole numbers nearest them.
+ * the whole numbers nearest them. A group of closures has its Ci flattened after its outputs.
  **/
 struct Group {
     OSL::ShaderGroupRef group{};
@@ -28,6 +28,9 @@ struct Group {
 
     /** Whether each of the inputs' floats is held as an integer. **/
     std::vector<std::uint8_t> integerInputs{};
+
+    /** Whether the group's closures are read after its outputs. **/
+    bool closures{ false };
 };
 
 };  // namespace v3d::moya::osl::library::internal

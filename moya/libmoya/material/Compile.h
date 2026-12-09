@@ -49,7 +49,8 @@ struct Compiled {
 };
 
 /**
- * Compiles a scene's material whose surface terminal is a node of language `materialx` or `ri`.
+ * Compiles a scene's material whose surface terminal is a node of language `materialx`, `ri` or
+ * `osl`.
  *
  * The network is the surface node and every node that feeds it through the scene's connections.
  * Each node becomes the MaterialX node its `shader` names, a node definition such as
@@ -92,6 +93,12 @@ struct Compiled {
  * nodes by moya's graphs of them. A surface node's emission, an opacity other than one, and a
  * hair's normal or curve direction are reported, and a hair takes none of them. A surface node
  * over any other BSDF is reported, and the material is layered with OpenPBR's defaults.
+ *
+ * A surface of language `osl` makes the material closured: the closures of the group of the
+ * surface's shader and the OSL nodes joined to it make its BSDF, as Emitter::closures() compiles
+ * it. Its program gathers the group's inputs, which the nodes outside the group feed. A group
+ * that is not made is reported, and the material is diffuse. The surface node's `Cs` is the
+ * colour of the diffuse closure a device that runs no OSL renders it with.
  *
  * A material with a volume terminal and no surface terminal is a boundary, which has no BSDF.
  *

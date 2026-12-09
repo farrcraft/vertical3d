@@ -8,13 +8,13 @@
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
-#include <moya/libmoya/kernel/bsdf/scattering/F82.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Fuzz.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
-#include <moya/libmoya/kernel/bsdf/scattering/ThinFilm.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/ThinFilm.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
@@ -118,7 +118,7 @@ struct Layering {
             bsdf.add(layer);
             below = spectrum::SampledSpectrum(1.0F - (fuzz * scattering::Fuzz::albedo(cosine, layer.roughness)));
         }
-        const scattering::ThinFilm film { .thickness = std::fmax(surface.thinFilmThickness, 0.0F) * kNanometres,
+        const reflectance::ThinFilm film { .thickness = std::fmax(surface.thinFilmThickness, 0.0F) * kNanometres,
             .ior = relative(std::fmax(surface.thinFilmIor, 1.0F), coatIor, coat, bsdf.outside) };
         const float filmWeight = unit(surface.thinFilmWeight);
         if (coat > 0.0F) {
@@ -145,7 +145,7 @@ struct Layering {
             layer.model = Model::Conductor;
             layer.weight = below * (metal * std::fmax(surface.specularWeight, 0.0F));
             layer.alpha = alpha;
-            layer.fresnel = scattering::F82 { .normal = metallic, .tint = specularColour };
+            layer.fresnel = reflectance::F82 { .normal = metallic, .tint = specularColour };
             layer.film = film;
             layer.filmWeight = filmWeight;
             bsdf.add(layer);
@@ -225,7 +225,7 @@ struct Layering {
      **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the albedo, then the cosine
     MOYA_KERNEL static spectrum::SampledSpectrum filmed(const Closure & specular, float reflected, float cosine, const spectrum::SampledWavelengths & wavelengths) {
-        const float bare = scattering::Fresnel::reflected(cosine, std::fmax(specular.ior, 1.0F));
+        const float bare = reflectance::Fresnel::reflected(cosine, std::fmax(specular.ior, 1.0F));
         if (!specular.filmed() || !(bare > 0.0F)) {
             return spectrum::SampledSpectrum(1.0F - reflected);
         }
@@ -278,7 +278,7 @@ struct Layering {
     MOYA_KERNEL static spectrum::SampledSpectrum darkening(const Albedos & albedos, const spectrum::SampledSpectrum & base, float ior, float roughness, float cosine, float share) {
         const float squared = (1.0F - (cosine * cosine)) / (ior * ior);
         const float refracted = std::sqrt(std::fmax(0.0F, 1.0F - squared));
-        const float smooth = scattering::Fresnel::reflected(refracted, 1.0F / ior);
+        const float smooth = reflectance::Fresnel::reflected(refracted, 1.0F / ior);
         const float rough = 1.0F - (albedos.transmittedAt(ior) / (ior * ior));
         const float back = smooth + ((rough - smooth) * roughness);
         spectrum::SampledSpectrum out;

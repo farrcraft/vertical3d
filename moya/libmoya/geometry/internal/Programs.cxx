@@ -95,10 +95,10 @@ std::optional<material::Compiled> displacementOf(const scene::Scene & scene, con
 }
 
 /**
- * A material compiled with the medium it encloses, when its surface node is a MaterialX or an RI
- * node, or it has a volume and no surface, which makes it a boundary. A surface that does not
- * compile is diffuse, and its report says why. The volume's program, when it compiles, goes into
- * medium.
+ * A material compiled with the medium it encloses, when its surface node is a MaterialX, an RI or
+ * an OSL node, or it has a volume and no surface, which makes it a boundary. A surface that does
+ * not compile is diffuse, and its report says why. The volume's program, when it compiles, goes
+ * into medium.
  **/
 std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const scene::Handle & handle, std::vector<std::string> & names,
     std::optional<material::Compiled> & medium) {
@@ -109,7 +109,7 @@ std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const sc
         }
     } else {
         const std::string & language = scene.value(*surface, "language").stringArray().front();
-        if (language != "materialx" && language != "ri") {
+        if (language != "materialx" && language != "ri" && language != "osl") {
             return std::nullopt;
         }
     }
@@ -122,24 +122,6 @@ std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const sc
     material::Compiled out = material::compile(*library, scene, handle, names);
     medium = enclose(scene, handle, out, names);
     return out;
-}
-
-/**
- * The reports of a material whose surface node is an OSL node, from reading the nodes of its
- * network, or none for any other material. The surface is not compiled, so the primvars it names
- * are not kept.
- **/
-std::vector<std::string> fallbackOf(const scene::Scene & scene, const scene::Handle & handle) {
-    const std::optional<scene::Handle> surface = scene.target(handle, "surface");
-    if (!surface || scene.value(*surface, "language").stringArray().front() != "osl") {
-        return {};
-    }
-    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
-    if (!library) {
-        return { "material " + scene.name(handle) + " is diffuse, because " + library.error().reason };
-    }
-    std::vector<std::string> unused;
-    return material::compile(*library, scene, handle, unused).reports;
 }
 
 /** The scene's shader search path. **/
@@ -226,7 +208,6 @@ Programs::Programs(const scene::Scene & scene, Cache * cache) : names_ { "N", "C
                 program.displacement = std::move(held.displacement);
                 program.surface = std::move(held.surface);
                 program.volume = std::move(held.volume);
-                program.fallback = std::move(held.fallback);
                 names_ = program.after;
             }
         }
@@ -234,7 +215,6 @@ Programs::Programs(const scene::Scene & scene, Cache * cache) : names_ { "N", "C
             program.before = names_;
             program.displacement = displacementOf(scene, handle, names_);
             program.surface = surfaceOf(scene, handle, names_, program.volume);
-            program.fallback = fallbackOf(scene, handle);
             program.after = names_;
             if (cache != nullptr) {
                 cache->compiled_.insert(handle.index);
@@ -248,9 +228,6 @@ Programs::Programs(const scene::Scene & scene, Cache * cache) : names_ { "N", "C
         }
         if (program.volume) {
             volumes_.emplace(handle.index, *program.volume);
-        }
-        if (!program.fallback.empty()) {
-            fallbacks_.emplace(handle.index, program.fallback);
         }
         if (cache != nullptr) {
             kept.emplace(handle.index, std::move(program));
@@ -303,6 +280,9 @@ kernel::surface::Material Programs::append(const material::Compiled & held, Prot
             instruction.in[0] += groups;
         }
         prototypes.instructions.push_back(instruction);
+    }
+    if (out.closured != 0U) {
+        out.closureGroup += groups;
     }
     prototypes.images.insert(prototypes.images.end(), held.images.begin(), held.images.end());
     prototypes.oslGroups.insert(prototypes.oslGroups.end(), held.groups.begin(), held.groups.end());
