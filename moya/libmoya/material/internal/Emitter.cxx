@@ -17,10 +17,15 @@
 #include <moya/libmoya/material/internal/Operation.h>
 #include <moya/libmoya/osl/Description.h>
 #include <moya/libmoya/osl/Group.h>
+#include <moya/libmoya/osl/library/Shape.h>
 #include <moya/libmoya/osl/Parameter.h>
+#include <moya/libmoya/osl/Services.h>
 #include <moya/libmoya/osl/Shader.h>
 #include <moya/libmoya/osl/ShadingSystem.h>
+#include <moya/libmoya/texture/Options.h>
+#include <moya/libmoya/texture/Shape.h>
 #include <moya/libmoya/texture/Request.h>
+#include <moya/libmoya/texture/Textures.h>
 #include <MaterialXCore/Definition.h>
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Geom.h>
@@ -537,18 +542,22 @@ std::optional<Instruction> Emitter::image(const mx::NodePtr & node, std::uint32_
         const texture::Request request { .file = path,
             .colourSpace = (file ? file : def->getActiveInput("file"))->getActiveColorSpace(),
             .colour = type == "color3" || type == "color4" };
-        std::size_t at = 0;
-        while (at < images_.size() && !(images_[at] == request)) {
-            ++at;
-        }
-        if (at == images_.size()) {
-            images_.push_back(request);
-        }
-        out.in[2] = static_cast<std::uint32_t>(at);
+        out.in[2] = imageOf(request);
     }
     out.in[0] = operand(node, coordinate);
     out.in[1] = operand(node, fallback);
     return out;
+}
+
+std::uint32_t Emitter::imageOf(const texture::Request & request) {
+    std::size_t at = 0;
+    while (at < images_.size() && !(images_[at] == request)) {
+        ++at;
+    }
+    if (at == images_.size()) {
+        images_.push_back(request);
+    }
+    return static_cast<std::uint32_t>(at);
 }
 
 void Emitter::shift(std::uint32_t axis) {
@@ -737,9 +746,24 @@ std::expected<std::uint32_t, v3d::type::Failure> Emitter::madeGroup(const std::v
         }
         description.layers[i].shader = std::move(*loaded);
     }
-    const std::expected<boost::shared_ptr<const osl::Group>, v3d::type::Failure> made = osl::ShadingSystem::made(*system, description);
+    // a gettextureinfo() of constant names reads the image a texture would be made of now
+    const texture::Options & options = network_.textures;
+    const osl::Shaper shaper = [&options](const std::string & name) -> std::optional<osl::library::Shape> {
+        const std::optional<texture::Shape> shape = texture::shapeOf(osl::imageOf(name), options);
+        if (!shape) {
+            return std::nullopt;
+        }
+        return osl::library::Shape { .width = shape->width, .height = shape->height, .channels = shape->channels, .udim = shape->width == 0U ? 1U : 0U };
+    };
+    const std::expected<boost::shared_ptr<const osl::Group>, v3d::type::Failure> made = osl::ShadingSystem::made(*system, description, shaper);
     if (!made) {
         return std::unexpected(made.error());
+    }
+    for (const std::string & name : (*made)->textures()) {
+        imageOf(osl::imageOf(name));
+    }
+    if ((*made)->unknownTextures()) {
+        network_.report("the OSL nodes " + names + " read textures by names made while they run, and such a name reads only an image a material names otherwise");
     }
     for (const std::string & attribute : (*made)->attributes()) {
         if (!served(attribute)) {

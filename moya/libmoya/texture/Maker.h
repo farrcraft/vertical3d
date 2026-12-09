@@ -8,6 +8,7 @@
 #include <api/rib/Sampling.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/texture/Level.h>
+#include <moya/libmoya/texture/Shape.h>
 
 #include <cstdint>
 #include <expected>
@@ -91,6 +92,17 @@ bool widthAllowed(const glm::vec2 & width);
  *         of channels outside 1 to 4, or a width widthAllowed() refuses
  **/
 std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Making & making);
+
+/**
+ * The shape of the texture make() makes of an image: the image's size, and the channels make()
+ * writes. A colour image's texture holds R, G and B, and A where the image has an alpha. A data
+ * image's keeps the image's channels. An EXR file's header alone is read.
+ *
+ * @param picture the image, as UTF-8
+ * @param data whether the image is read as data
+ * @return the shape, or why the image cannot be read or holds no texels
+ **/
+[[nodiscard]] std::expected<Shape, v3d::type::Failure> shapeOf(const std::string & picture, bool data);
 
 /**
  * Makes a texture file from an image, as RI's MakeTexture does.

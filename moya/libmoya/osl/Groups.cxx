@@ -12,6 +12,7 @@
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/Services.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/texture/Request.h>
 
 #include <cstdint>
 #include <exception>
@@ -25,8 +26,8 @@
 namespace v3d::moya::osl {
 
 Groups::Groups(std::vector<boost::shared_ptr<const Group>> groups, const scene::Scene & scene, const kernel::surface::Surfaces & surfaces,
-    const std::vector<std::string> & primvarNames, const Tracer & tracer)
-    : groups_(std::move(groups)), services_(scene, surfaces, primvarNames, tracer) {
+    const std::vector<std::string> & primvarNames, const Tracer & tracer, const texture::Textures * textures, const std::vector<texture::Request> & images)
+    : groups_(std::move(groups)), services_(scene, surfaces, primvarNames, tracer, textures, images) {
 }
 
 std::uint32_t Groups::run(const void * groups, std::uint32_t group, const kernel::surface::Surfaces * surfaces, const kernel::surface::ShadingPoint * point,

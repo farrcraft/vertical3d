@@ -97,7 +97,10 @@ class Builder final {
      **/
     void hostCopies(const geometry::Prototypes & made, bool madeSurfaces);
 
-    /** Makes the groups of OSL shaders groups() gives, after the surfaces and the traversal. **/
+    /**
+     * Makes the groups of OSL shaders groups() gives, after the surfaces, the traversal and the
+     * textures.
+     **/
     void groupsOf(const scene::Scene & scene, const geometry::Prototypes & made);
 
     device::Device & device_;

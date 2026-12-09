@@ -70,6 +70,16 @@ class Group final {
         return unknown_;
     }
 
+    /** The name of each texture the group reads, as OSL's optimiser finds them. **/
+    const std::vector<std::string> & textures() const {
+        return textures_;
+    }
+
+    /** Whether the group reads textures whose names are known only while it runs. **/
+    bool unknownTextures() const {
+        return unknownTextures_;
+    }
+
     /** The description the group was made from, as textOf() gives it. **/
     const std::string & text() const {
         return text_;
@@ -99,6 +109,9 @@ class Group final {
     /** Takes what OSL's optimiser found the group reads. **/
     void reads(std::vector<std::string> attributes, bool unknown);
 
+    /** Takes what OSL's optimiser found of the textures the group reads. **/
+    void readsTextures(std::vector<std::string> textures, bool unknown);
+
     /** Takes the text of the description the group was made from. **/
     void describe(std::string text);
 
@@ -113,6 +126,8 @@ class Group final {
     std::uint32_t inputs_ { 0 };
     std::vector<std::string> attributes_;
     bool unknown_ { false };
+    std::vector<std::string> textures_;
+    bool unknownTextures_ { false };
     std::string text_;
 
     /** Ended after the group. **/

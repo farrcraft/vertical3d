@@ -34,7 +34,7 @@ Group::~Group() {
 Group::Group(Group && other) noexcept
     : module_(std::exchange(other.module_, nullptr)), shading_(std::exchange(other.shading_, nullptr)), group_(std::exchange(other.group_, nullptr)),
       floats_(std::move(other.floats_)), inputs_(other.inputs_), attributes_(std::move(other.attributes_)), unknown_(other.unknown_),
-      text_(std::move(other.text_)), held_(std::move(other.held_)) {
+      textures_(std::move(other.textures_)), unknownTextures_(other.unknownTextures_), text_(std::move(other.text_)), held_(std::move(other.held_)) {
 }
 
 Group & Group::operator=(Group && other) noexcept {
@@ -47,6 +47,8 @@ Group & Group::operator=(Group && other) noexcept {
         inputs_ = other.inputs_;
         attributes_ = std::move(other.attributes_);
         unknown_ = other.unknown_;
+        textures_ = std::move(other.textures_);
+        unknownTextures_ = other.unknownTextures_;
         text_ = std::move(other.text_);
         held_ = std::move(other.held_);
     }
@@ -96,6 +98,11 @@ void Group::describe(std::string text) {
 void Group::reads(std::vector<std::string> attributes, bool unknown) {
     attributes_ = std::move(attributes);
     unknown_ = unknown;
+}
+
+void Group::readsTextures(std::vector<std::string> textures, bool unknown) {
+    textures_ = std::move(textures);
+    unknownTextures_ = unknown;
 }
 
 };  // namespace v3d::moya::osl

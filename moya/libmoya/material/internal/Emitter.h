@@ -135,7 +135,9 @@ class Emitter final {
      * The number of the group of OSL nodes of names, made through the shading system every
      * material shares the first time it is asked for, with each layer's shader loaded. Each
      * attribute the group reads of the point is read as a primvar, but those the services give
-     * otherwise.
+     * otherwise. Each texture it reads by a constant name is an image the program reads, as
+     * osl::imageOf() gives it, and a gettextureinfo() of constant names reads the image's file as
+     * the group is made. A group that names textures while it runs is reported.
      *
      * @return the group's number, or why it is not made
      **/
@@ -205,6 +207,9 @@ class Emitter final {
      * anywhere else.
      **/
     std::optional<kernel::program::Instruction> heightToNormal(const MaterialX::NodePtr & node);
+
+    /** The number of an image the program reads, added the first time it is read. **/
+    std::uint32_t imageOf(const texture::Request & request);
 
     /** Adds a Shift along an axis, which the nodes compiled after it read. **/
     void shift(std::uint32_t axis);

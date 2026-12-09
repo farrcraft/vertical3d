@@ -84,7 +84,8 @@ Each level is made from the level above it, not from the image.
 
 `texture::Textures` turns the images every material's program reads into textures, when the
 surfaces are made for a render. Each image node names an image by its file, the colour space its
-file input names, and whether its output is a colour.
+file input names, and whether its output is a colour. Each constant name an OSL shader's
+`texture()` reads names an image by its file, with no colour space, as a colour.
 
 - **A file is found** as given when it is absolute. A relative file is looked for in each
   directory of the options' `textureSearchPath` in turn, or in the folder moya runs from when the
@@ -104,6 +105,11 @@ file input names, and whether its output is a colour.
 - **An image not found, or one that cannot be made or opened, is logged** with the reason, and
   reads as nothing, so its node gives its default.
 - **Images of one file read in one way share a texture.**
+- **`texture::shapeOf()` gives the size and channels of the texture a request's image makes**,
+  found as a texture is, without making it. A colour of an image with an alpha holds four
+  channels and any other colour three, and data keeps the image's. A UDIM image has no one size,
+  and gives an empty shape while any of its tiles is found. An image not found, or one that does
+  not read, gives nothing.
 
 ## The cache
 
@@ -117,6 +123,8 @@ file input names, and whether its output is a colour.
   not hold every level rounded down. It may hold neither `R`, `G` and `B` nor `Y`.
 - **A tile is held as four floats for each texel**: grey as red, green and blue, an alpha of one
   where the file has none, and two channels as grey and alpha. The limit counts those floats.
+- **`channels(texture)` gives the channels an open texture's file holds**, and none for a number
+  no open texture holds.
 - **A texel's value never depends on what the cache holds**, so a render gives the same picture
   with any limit.
 - **Any number of threads read at once**, while no thread opens or closes a texture. A thread
@@ -180,7 +188,9 @@ textures and each texture's size, and gives one texel of a texture's level. The 
 - **The CPU's access also runs groups of OSL shaders.** Given a scene's `osl::Groups`, its
   `shade()` runs an `Osl` instruction's group through the host function `osl::Groups::run()`, by
   its address. Given none, and on every other access, the instruction writes its outputs'
-  defaults. [Materials.md](Materials.md#osl-patterns) says how a group runs.
+  defaults. [Materials.md](Materials.md#osl-patterns) says how a group runs. An OSL shader's
+  `texture()` reads through the same access, as
+  [Materials.md](Materials.md#what-an-osl-shader-reads) says.
 - **`kernel::texture::Resident` holds every level of every texture in device memory.** It is the
   oracle every device's access is checked against.
 - **`kernel::texture::Untextured` holds no image**, so every lookup gives its default. A caller

@@ -6,6 +6,8 @@
 #include <moya/libmoya/osl/Services.h>
 
 #include <moya/libmoya/camera/Camera.h>
+#include <moya/libmoya/device/CpuTextures.h>
+#include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/geometry/Motion.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
@@ -14,19 +16,34 @@
 #include <moya/libmoya/kernel/surface/Primvar.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
+#include <moya/libmoya/kernel/surface/TextureFootprint.h>
+#include <moya/libmoya/kernel/texture/Address.h>
+#include <moya/libmoya/kernel/texture/Catalog.h>
+#include <moya/libmoya/kernel/texture/Filtering.h>
+#include <moya/libmoya/kernel/texture/Image.h>
+#include <moya/libmoya/kernel/texture/Lookup.h>
+#include <moya/libmoya/kernel/texture/Sampling.h>
+#include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/osl/library/Hit.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
+#include <moya/libmoya/osl/library/Shape.h>
+#include <moya/libmoya/osl/library/Texture.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Samples.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/texture/Cache.h>
+#include <moya/libmoya/texture/Request.h>
+#include <moya/libmoya/texture/Textures.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,6 +52,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -66,12 +84,32 @@ void assign(const glm::vec3 & from, float (&to)[3]) {
 
 };  // namespace
 
-Services::Services(const scene::Scene & scene, const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames, const Tracer & tracer)
+texture::Request imageOf(const std::string & file) {
+    return texture::Request { .file = file, .colourSpace = {}, .colour = true };
+}
+
+Services::Services(const scene::Scene & scene, const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames, const Tracer & tracer,
+    const texture::Textures * textures, const std::vector<texture::Request> & images)
     : camera_(camera::fromScene(scene)),
       pixelAspect_(scene::option(scene, "pixelAspect").floatArray().front()),
       surfaces_(surfaces),
       tracer_(tracer),
-      table_ { .context = this, .space = &Services::spaceOf, .attribute = &Services::attributeOf, .trace = &Services::traced } {
+      textures_(textures),
+      table_ { .context = this,
+          .space = &Services::spaceOf,
+          .attribute = &Services::attributeOf,
+          .trace = &Services::traced,
+          .texture = &Services::textured,
+          .shape = &Services::shaped } {
+    if (textures_ != nullptr) {
+        texels_ = device::cpuTextures(*textures_);
+        // the first image of a file read as a shader reads it is the file's texture
+        for (std::size_t i = 0; i < images.size(); ++i) {
+            if (images[i] == imageOf(images[i].file)) {
+                images_.emplace(images[i].file, static_cast<std::uint32_t>(i));
+            }
+        }
+    }
     for (const scene::Handle & handle : scene.objects("coordinateSystem")) {
         const scene::Samples & samples = scene.samples(handle, "transform");
         Space space;
@@ -222,7 +260,7 @@ bool Services::cameraAttribute(std::string_view name, library::Base base, std::u
 }
 
 bool Services::pointAttribute(const library::Point & point, std::string_view name, library::Base base, std::uint32_t components, std::uint32_t elements,
-    void * out) const {
+    void * out, float * derivatives) const {
     if (name == "geom:name" || name == "identifier:name") {
         return give(instanceName(point.instance), base, components, elements, out);
     }
@@ -236,7 +274,26 @@ bool Services::pointAttribute(const library::Point & point, std::string_view nam
         return false;
     }
     const kernel::surface::Primvar * primvar = surfaces_.primvar(point.geometry, found->second);
-    return primvar != nullptr && surfaces_.read(*primvar, point.primitive, vec3(point.weights), static_cast<float *>(out), components * elements);
+    const std::uint32_t count = components * elements;
+    const glm::vec3 weights = vec3(point.weights);
+    auto * values = static_cast<float *>(out);
+    if (primvar == nullptr || !surfaces_.read(*primvar, point.primitive, weights, values, count)) {
+        return false;
+    }
+    if (derivatives == nullptr) {
+        return true;
+    }
+    // a primvar is read linearly in the triangle's weights, whose changes along each axis of the
+    // footprint are u's and v's
+    const glm::vec3 changes[2] { { -point.dudx - point.dvdx, point.dudx, point.dvdx }, { -point.dudy - point.dvdy, point.dudy, point.dvdy } };
+    std::vector<float> moved(count, 0.0F);
+    for (std::uint32_t axis = 0; axis < 2U; ++axis) {
+        surfaces_.read(*primvar, point.primitive, weights + changes[axis], moved.data(), count);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            derivatives[(axis * count) + i] = moved[i] - values[i];
+        }
+    }
+    return true;
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the start, then the end, as a ray's
@@ -272,6 +329,99 @@ bool Services::trace(const library::Point & point, const float * origin, const f
     return true;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the coordinate, s then t
+bool Services::tileOf(std::uint32_t image, float & s, float & t, std::uint32_t & texture) const {
+    const kernel::texture::Catalog & catalog = texels_.catalog;
+    if (image >= catalog.images.size || !std::isfinite(s) || !std::isfinite(t)) {
+        return false;
+    }
+    const kernel::texture::Image & grid = catalog.images[image];
+    std::uint32_t tile = 0;
+    if (grid.columns > 1U || grid.rows > 1U) {
+        // a tile's row is t's whole part, and t runs down each tile from its top
+        const float column = std::floor(s);
+        const float row = std::floor(t);
+        if (column < 0.0F || row < 0.0F || column >= static_cast<float>(grid.columns) || row >= static_cast<float>(grid.rows)) {
+            return false;
+        }
+        // checked: both lie within the grid
+        tile = (static_cast<std::uint32_t>(row) * grid.columns) + static_cast<std::uint32_t>(column);
+        s -= column;
+        t -= row;
+    }
+    texture = catalog.tiles[grid.first + tile];
+    return texture != kernel::texture::kNoTexture;
+}
+
+bool Services::textureAt(std::string_view name, const library::Lookup & lookup, float * out, std::uint32_t & channels) const {
+    const auto found = images_.find(name);
+    float s = lookup.s;
+    float t = lookup.t;
+    std::uint32_t texture = 0;
+    if (found == images_.end() || !tileOf(found->second, s, t, texture)) {
+        return false;
+    }
+    const auto address = [](library::Wrap wrap) {
+        switch (wrap) {
+            case library::Wrap::Clamp:
+                return kernel::texture::Address::Clamp;
+            case library::Wrap::Periodic:
+                return kernel::texture::Address::Periodic;
+            case library::Wrap::Mirror:
+                return kernel::texture::Address::Mirror;
+            case library::Wrap::Black:
+                break;
+        }
+        return kernel::texture::Address::Constant;
+    };
+    const kernel::texture::Sampling sampling { .s = address(lookup.swrap),
+        .t = address(lookup.twrap),
+        .filtering = lookup.closest != 0U ? kernel::texture::Filtering::Closest : kernel::texture::Filtering::Linear };
+    channels = textures_->cache().channels(texture);
+    glm::vec4 texel { 0.0F };
+    const bool outsideS = s < 0.0F || s > 1.0F;
+    const bool outsideT = t < 0.0F || t > 1.0F;
+    const kernel::texture::Texture & held = texels_.catalog.textures[texture];
+    if ((sampling.s == kernel::texture::Address::Constant && outsideS) || (sampling.t == kernel::texture::Address::Constant && outsideT)) {
+        texel = glm::vec4 { 0.0F };
+    } else if (sampling.filtering == kernel::texture::Filtering::Closest) {
+        const std::int64_t column = kernel::texture::indexOf(std::floor(s * static_cast<float>(held.width)));
+        const std::int64_t row = kernel::texture::indexOf(std::floor(t * static_cast<float>(held.height)));
+        texel = texels_.texel(texture, 0U, kernel::texture::addressed(column, held.width, sampling.s), kernel::texture::addressed(row, held.height, sampling.t));
+    } else {
+        // a footprint's change in v runs up the texture, and t runs down it
+        const kernel::surface::TextureFootprint footprint { .major = glm::vec2 { lookup.dsdx, -lookup.dtdx }, .minor = glm::vec2 { lookup.dsdy, -lookup.dtdy } };
+        texel = kernel::texture::filtered(texels_, texture, glm::vec2 { s, t }, footprint, sampling);
+    }
+    out[0] = texel.x;
+    out[1] = texel.y;
+    out[2] = texel.z;
+    out[3] = texel.w;
+    return true;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the coordinate, s then t
+bool Services::shapeOf(std::string_view name, bool placed, float s, float t, library::Shape & out) const {
+    const auto found = images_.find(name);
+    if (found == images_.end() || found->second >= texels_.catalog.images.size) {
+        return false;
+    }
+    const kernel::texture::Image & grid = texels_.catalog.images[found->second];
+    if (!placed && (grid.columns > 1U || grid.rows > 1U)) {
+        // a UDIM image has no one size, and is held while any of its tiles is
+        const std::span<const std::uint32_t> tiles(&texels_.catalog.tiles[grid.first], static_cast<std::size_t>(grid.columns) * grid.rows);
+        out = library::Shape { .width = 0, .height = 0, .channels = 0, .udim = 1 };
+        return std::ranges::any_of(tiles, [](std::uint32_t tile) { return tile != kernel::texture::kNoTexture; });
+    }
+    std::uint32_t texture = 0;
+    if (!tileOf(found->second, s, t, texture)) {
+        return false;
+    }
+    const kernel::texture::Texture & held = texels_.catalog.textures[texture];
+    out = library::Shape { .width = held.width, .height = held.height, .channels = textures_->cache().channels(texture), .udim = 0 };
+    return true;
+}
+
 std::uint32_t Services::spaceOf(void * context, const char * name, float time, std::uint32_t inverse, float * out) noexcept {
     try {
         glm::mat4 matrix { 1.0F };
@@ -290,10 +440,12 @@ std::uint32_t Services::spaceOf(void * context, const char * name, float time, s
 }
 
 std::uint32_t Services::attributeOf(void * context, const library::Point * point, const char * name, library::Base base, std::uint32_t components,
-    std::uint32_t elements, void * out) noexcept {
+    std::uint32_t elements, void * out, float * derivatives) noexcept {
     try {
         const auto & self = *static_cast<const Services *>(context);
-        return self.cameraAttribute(name, base, components, elements, out) || self.pointAttribute(*point, name, base, components, elements, out) ? 1U : 0U;
+        return self.cameraAttribute(name, base, components, elements, out) || self.pointAttribute(*point, name, base, components, elements, out, derivatives)
+            ? 1U
+            : 0U;
     } catch (const std::exception &) {
         return 0U;
     }
@@ -303,6 +455,22 @@ std::uint32_t Services::traced(void * context, const library::Point * point, con
     library::Hit * out) noexcept {
     try {
         return static_cast<const Services *>(context)->trace(*point, origin, direction, start, end, *out) ? 1U : 0U;
+    } catch (const std::exception &) {
+        return 0U;
+    }
+}
+
+std::uint32_t Services::textured(void * context, const char * name, const library::Lookup * lookup, float * out, std::uint32_t * channels) noexcept {
+    try {
+        return static_cast<const Services *>(context)->textureAt(name, *lookup, out, *channels) ? 1U : 0U;
+    } catch (const std::exception &) {
+        return 0U;
+    }
+}
+
+std::uint32_t Services::shaped(void * context, const char * name, std::uint32_t placed, float s, float t, library::Shape * out) noexcept {
+    try {
+        return static_cast<const Services *>(context)->shapeOf(name, placed != 0U, s, t, *out) ? 1U : 0U;
     } catch (const std::exception &) {
         return 0U;
     }

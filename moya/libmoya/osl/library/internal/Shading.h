@@ -115,8 +115,11 @@ class Shading final {
     /** Gives the next layer of a group a value, and returns false when OSL refuses it. **/
     bool parameter(OSL::ShaderGroup & group, const Description::Value & value);
 
-    /** Gives making the attributes an optimised group reads of the point. **/
+    /** Gives making the attributes an optimised group reads of the point, and its textures. **/
     void needs(OSL::ShaderGroup & group, Making & making);
+
+    /** Gives making the names of the textures an optimised group reads. **/
+    void textures(OSL::ShaderGroup & group, Making & making);
 
     Errors errors_;
     std::shared_ptr<OIIO::TextureSystem> textures_;

@@ -275,7 +275,8 @@ if(V3D_MOYA_OSL)
 		"osl/PatternTest.cxx"
 		"osl/ServicesTest.cxx"
 		"osl/ShaderReadTest.cxx"
-		"osl/ShadingSystemTest.cxx")
+		"osl/ShadingSystemTest.cxx"
+		"osl/TextureTest.cxx")
 	v3d_moya_osl_compile(v3dtest_moya_osl_constant "${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl" constant)
 	v3d_moya_osl_compile(v3dtest_moya_osl_kinds "${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl" kinds)
 	v3d_moya_osl_compile(v3dtest_moya_osl_globals "${CMAKE_CURRENT_SOURCE_DIR}/osl/globals.osl" globals)
@@ -285,14 +286,21 @@ if(V3D_MOYA_OSL)
 	v3d_moya_osl_compile(v3dtest_moya_osl_tint "${CMAKE_CURRENT_SOURCE_DIR}/osl/tint.osl" tint)
 	v3d_moya_osl_compile(v3dtest_moya_osl_scaled "${CMAKE_CURRENT_SOURCE_DIR}/osl/scaled.osl" scaled)
 	v3d_moya_osl_compile(v3dtest_moya_osl_dirt "${CMAKE_CURRENT_SOURCE_DIR}/osl/dirt.osl" dirt)
+	v3d_moya_osl_compile(v3dtest_moya_osl_textured "${CMAKE_CURRENT_SOURCE_DIR}/osl/textured.osl" textured)
+	v3d_moya_osl_compile(v3dtest_moya_osl_sized "${CMAKE_CURRENT_SOURCE_DIR}/osl/sized.osl" sized)
+	v3d_moya_osl_compile(v3dtest_moya_osl_painted "${CMAKE_CURRENT_SOURCE_DIR}/osl/painted.osl" painted)
 	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds v3dtest_moya_osl_globals v3dtest_moya_osl_attributes
-		v3dtest_moya_osl_traced v3dtest_moya_osl_ramp v3dtest_moya_osl_tint v3dtest_moya_osl_scaled v3dtest_moya_osl_dirt)
+		v3dtest_moya_osl_traced v3dtest_moya_osl_ramp v3dtest_moya_osl_tint v3dtest_moya_osl_scaled v3dtest_moya_osl_dirt v3dtest_moya_osl_textured
+		v3dtest_moya_osl_sized v3dtest_moya_osl_painted)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_OSL_CONSTANT="${constant}"
 		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl"
 		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl"
 		V3D_MOYA_OSL_GLOBALS="${globals}" V3D_MOYA_OSL_ATTRIBUTES="${attributes}" V3D_MOYA_OSL_TRACED="${traced}"
-		V3D_MOYA_OSL_RAMP="${ramp}" V3D_MOYA_OSL_TINT="${tint}" V3D_MOYA_OSL_SCALED="${scaled}" V3D_MOYA_OSL_DIRT="${dirt}")
-	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_type Boost::filesystem)
+		V3D_MOYA_OSL_RAMP="${ramp}" V3D_MOYA_OSL_TINT="${tint}" V3D_MOYA_OSL_SCALED="${scaled}" V3D_MOYA_OSL_DIRT="${dirt}"
+		V3D_MOYA_OSL_TEXTURED="${textured}" V3D_MOYA_OSL_SIZED="${sized}" V3D_MOYA_OSL_PAINTED="${painted}")
+	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger
+	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_type Boost::filesystem
+		OpenEXR::OpenEXR)
 	v3d_moya_osl_library(v3dtest_moya_osl)
 	# the pattern cases render on the CPU device, which loads its libraries from beside the suite
 	v3d_moya_cpu_libraries(v3dtest_moya_osl)

@@ -18,7 +18,12 @@
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/texture/Level.h>
+#include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Maker.h>
+#include <moya/libmoya/texture/Options.h>
+#include <moya/libmoya/texture/Request.h>
+#include <moya/libmoya/texture/Shape.h>
+#include <moya/libmoya/texture/Textures.h>
 #include <Imath/ImathVec.h>
 #include <Imath/half.h>
 #include <OpenEXR/ImfChannelList.h>
@@ -487,6 +492,64 @@ BOOST_AUTO_TEST_CASE(moya_texture_rib_make_texture_makes_one_test) {
     BOOST_REQUIRE(reader.read(narrow, &client).has_value());
     BOOST_TEST(heard.said("filter widths have to be above zero and at most 64"));
     BOOST_TEST(!boost::filesystem::exists("narrow.tx"));
+}
+
+
+// an image's shape is its size and the channels its texture holds: R, G and B for a colour, with
+// A where the image has an alpha, and the image's own for data. The texture made holds them.
+BOOST_AUTO_TEST_CASE(moya_texture_an_images_shape_is_its_textures_test) {
+    const Sandbox sandbox("shape");
+    const std::string grey = sandbox.file("grey.exr");
+    writeSource(grey, 5, 3, { "Y", "A" }, std::vector<float>(30U, 0.5F), Imf::FLOAT, std::nullopt);
+    const std::string rgb = sandbox.file("rgb.png");
+    writePng(rgb, 3, 7, 3, std::vector<unsigned char>(63U, 100U));
+    const std::string one = sandbox.file("one.png");
+    writePng(one, 4, 2, 1, std::vector<unsigned char>(8U, 100U));
+
+    struct Expected {
+        std::string picture;
+        bool data;
+        std::uint32_t width;
+        std::uint32_t height;
+        std::uint32_t channels;
+    };
+    const Expected expected[] { { grey, false, 5, 3, 4 }, { grey, true, 5, 3, 2 }, { rgb, false, 3, 7, 3 }, { one, false, 4, 2, 3 }, { one, true, 4, 2, 3 } };
+    texture::Cache cache(1U << 20U);
+    for (const Expected & each : expected) {
+        const std::expected<texture::Shape, v3d::type::Failure> shape = texture::shapeOf(each.picture, each.data);
+        BOOST_TEST_REQUIRE(shape.has_value(), each.picture);
+        BOOST_TEST(shape->width == each.width, each.picture);
+        BOOST_TEST(shape->height == each.height, each.picture);
+        BOOST_TEST(shape->channels == each.channels, each.picture << (each.data ? " as data" : " as a colour"));
+
+        texture::Making making;
+        making.data = each.data;
+        const std::string made = sandbox.file(std::string(each.data ? "data-" : "colour-") + boost::filesystem::path(each.picture).stem().string() + ".tx");
+        BOOST_TEST_REQUIRE(texture::make(each.picture, made, making, v3d::moya::colour::Config(), logOf()).has_value());
+        const std::expected<std::uint32_t, v3d::type::Failure> opened = cache.open(made);
+        BOOST_TEST_REQUIRE(opened.has_value());
+        BOOST_TEST(cache.channels(*opened) == each.channels, made);
+    }
+    BOOST_TEST(cache.channels(99U) == 0U);
+    BOOST_TEST(!texture::shapeOf(sandbox.file("absent.png"), false).has_value());
+}
+
+// a request's shape is found along the search path, and a UDIM image's is empty while any tile is
+BOOST_AUTO_TEST_CASE(moya_texture_a_requests_shape_is_found_as_textures_find_it_test) {
+    const Sandbox sandbox("found");
+    writePng(sandbox.file("tiles.1013.png"), 2, 2, 1, std::vector<unsigned char>(4U, 100U));
+    writePng(sandbox.file("plain.png"), 6, 2, 4, std::vector<unsigned char>(48U, 100U));
+    texture::Options options;
+    options.searchPath = { sandbox.file("") };
+    const std::optional<texture::Shape> plain = texture::shapeOf(texture::Request { .file = "plain.png", .colourSpace = {}, .colour = true }, options);
+    BOOST_TEST_REQUIRE(plain.has_value());
+    BOOST_TEST(plain.value_or(texture::Shape {}).width == 6U);
+    BOOST_TEST(plain.value_or(texture::Shape {}).channels == 4U);
+    const std::optional<texture::Shape> tiles = texture::shapeOf(texture::Request { .file = "tiles.<UDIM>.png", .colourSpace = {}, .colour = true }, options);
+    BOOST_TEST_REQUIRE(tiles.has_value());
+    BOOST_TEST(tiles.value_or(texture::Shape { .width = 1, .height = 1, .channels = 1 }).width == 0U);
+    BOOST_TEST(!texture::shapeOf(texture::Request { .file = "absent.<UDIM>.png", .colourSpace = {}, .colour = true }, options).has_value());
+    BOOST_TEST(!texture::shapeOf(texture::Request { .file = "absent.png", .colourSpace = {}, .colour = true }, options).has_value());
 }
 
 };  // namespace

@@ -10,6 +10,7 @@
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Services.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/texture/Request.h>
 
 #include <cstdint>
 #include <string>
@@ -36,9 +37,12 @@ class Groups final {
      *        whose memory outlives this
      * @param primvarNames the name of each primvar the surfaces hold, by its number
      * @param tracer what a shader's trace() traces through
+     * @param textures the textures a shader's texture() reads, which outlive this, or null for none
+     * @param images every image the textures hold, by its number in their catalog
      **/
     Groups(std::vector<boost::shared_ptr<const Group>> groups, const scene::Scene & scene, const kernel::surface::Surfaces & surfaces,
-        const std::vector<std::string> & primvarNames, const Tracer & tracer);
+        const std::vector<std::string> & primvarNames, const Tracer & tracer, const texture::Textures * textures = nullptr,
+        const std::vector<texture::Request> & images = {});
 
     ~Groups() = default;
     Groups(const Groups &) = delete;

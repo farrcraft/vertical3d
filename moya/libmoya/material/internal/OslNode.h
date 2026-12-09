@@ -56,6 +56,8 @@ std::string carried(const osl::Parameter & parameter);
  * primvars against the shader's parameters. Each primvar the shader has no input of, or that
  * takes() refuses, is reported and left out, and each other gives its parameter's value. A
  * shader that is not found, or not read, is reported with the reason, and adds nothing.
+ * A shader that calls texture3d() or environment() is reported, since each call reads nothing
+ * moya holds.
  *
  * The node is of a definition the network's document holds for it alone, whose inputs and
  * outputs are the shader's parameters a connection can carry, as carried() names their types.

@@ -125,7 +125,6 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
     }
     hostCopies(made, record.madeSurfaces);
     record.volumes = lap();
-    groupsOf(scene, made);
     const texture::Options options = texture::optionsOf(scene);
     if (textures_ && textures_->options() == options) {
         textures_->update(device_, made.images);
@@ -133,6 +132,8 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
         textures_.reset();
         textures_.emplace(device_, made.images, options, config_, logger_);
     }
+    // a shader's texture() reads the textures, so the groups are made after them
+    groupsOf(scene, made);
     record.textures = lap();
     const light::Shading shading { .surfaces = (hostSurfaces_ ? *hostSurfaces_ : *surfaces_).view(),
         .textures = device::cpuTextures(*textures_, groups()),
@@ -160,7 +161,7 @@ void Builder::groupsOf(const scene::Scene & scene, const geometry::Prototypes & 
     }
     // a device that is its own host is a CPU, whose traversal is the CPU's
     const auto & traversal = static_cast<const device::CpuTraversal &>(tracing_->traversal());
-    groups_.emplace(made.oslGroups, scene, surfaces_->view(), made.primvarNames, traversal.nearest(host));
+    groups_.emplace(made.oslGroups, scene, surfaces_->view(), made.primvarNames, traversal.nearest(host), &*textures_, made.images);
 }
 
 const osl::Groups * Builder::groups() const {

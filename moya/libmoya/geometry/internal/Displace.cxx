@@ -91,7 +91,7 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & con
     // a trace while displacing meets nothing, since the scene's surfaces are not built yet
     std::optional<osl::Groups> groups;
     if (!held.oslGroups.empty()) {
-        groups.emplace(held.oslGroups, scene, view, primvarNames, osl::Tracer());
+        groups.emplace(held.oslGroups, scene, view, primvarNames, osl::Tracer(), &textures, held.images);
     }
     const device::cpu::Textures access = device::cpuTextures(textures, groups ? &*groups : nullptr);
 

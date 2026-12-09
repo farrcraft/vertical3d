@@ -61,7 +61,8 @@ inside each one, behind these calls beside memory.
   textures through `device::cpuTextures()`, the CPU's texture access.
 - **`paths()` takes the scene's groups of OSL shaders**, which the CPU's texture access runs. A
   render gives them only when the device is its own host, and a GPU's work runs none, as
-  [Materials.md](Materials.md#osl-patterns) says.
+  [Materials.md](Materials.md#osl-patterns) says. The groups read textures through the CPU's
+  access, so a render makes them after the textures.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
 

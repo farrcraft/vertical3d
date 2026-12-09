@@ -31,6 +31,7 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/texture/Options.h>
 #include <MaterialXCore/Definition.h>
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Exception.h>
@@ -379,6 +380,7 @@ std::multimap<std::uint32_t, scene::Handle> feedingOf(const scene::Scene & scene
 Network network(const Library & library, const scene::Scene & scene, const scene::Handle & material, const std::string & terminal) {
     Network out;
     out.document = mx::createDocument();
+    out.textures = texture::optionsOf(scene);
     out.document->setDataLibrary(library.definitions().get());
     const std::optional<scene::Handle> terminalNode = scene.target(material, terminal);
     if (!terminalNode) {

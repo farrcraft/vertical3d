@@ -15,12 +15,17 @@
 #include <OpenImageIO/ustring.h>
 
 #include <moya/libmoya/osl/library/Hit.h>
+#include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Services.h>
+#include <moya/libmoya/osl/library/Shape.h>
+#include <moya/libmoya/osl/library/Texture.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace v3d::moya::osl::library::internal {
@@ -35,6 +40,9 @@ constexpr int kMatrixRows = 4;
 
 /** The floats of a vector. **/
 constexpr std::uint32_t kVectorFloats = 3;
+
+/** The channels a texel is read as. **/
+constexpr int kTexelChannels = 4;
 
 /** A matrix of OSL's from sixteen floats, a row at a time, as glm's matrices lie in memory. **/
 OSL::Matrix44 matrixOf(const float * values) {
@@ -59,6 +67,28 @@ bool baseOf(const OSL::TypeDesc & type, Base & out) {
         return false;
     }
     return true;
+}
+
+/** The Making of the group the calling thread is optimising, or null. **/
+const Making *& optimising() {
+    static thread_local const Making * making = nullptr;  // process-wide: one for each thread, which optimises one group at a time
+    return making;
+}
+
+/** How a lookup reads beyond the edge along an axis, from OpenImageIO's wrap mode. **/
+Wrap wrapOf(OIIO::Tex::Wrap wrap) {
+    switch (wrap) {
+        case OIIO::Tex::Wrap::Clamp:
+            return Wrap::Clamp;
+        case OIIO::Tex::Wrap::Periodic:
+        case OIIO::Tex::Wrap::PeriodicPow2:
+        case OIIO::Tex::Wrap::PeriodicSharedBorder:
+            return Wrap::Periodic;
+        case OIIO::Tex::Wrap::Mirror:
+            return Wrap::Mirror;
+        default:
+            return Wrap::Black;
+    }
 }
 
 };  // namespace
@@ -113,7 +143,7 @@ bool Renderer::get_attribute(OSL::ShaderGlobals * sg, bool derivatives, OSL::ust
     const Services & services = *state->services;
     if (base == Base::String) {
         std::vector<const char *> texts(static_cast<std::size_t>(components) * elements, nullptr);
-        if (services.attribute(services.context, state->point, name.c_str(), base, components, elements, static_cast<void *>(texts.data())) == 0U) {
+        if (services.attribute(services.context, state->point, name.c_str(), base, components, elements, static_cast<void *>(texts.data()), nullptr) == 0U) {
             return false;
         }
         auto * hashes = static_cast<OSL::ustringhash *>(val);
@@ -122,14 +152,14 @@ bool Renderer::get_attribute(OSL::ShaderGlobals * sg, bool derivatives, OSL::ust
         }
         return true;
     }
-    if (services.attribute(services.context, state->point, name.c_str(), base, components, elements, val) == 0U) {
-        return false;
-    }
+    // the derivatives follow the value, each as large, and are zero where the services give none
+    float * changes = nullptr;
     if (derivatives && base == Base::Float) {
         const std::size_t size = type.size();
         std::memset(static_cast<char *>(val) + size, 0, 2 * size);
+        changes = static_cast<float *>(val) + (size / sizeof(float));
     }
-    return true;
+    return services.attribute(services.context, state->point, name.c_str(), base, components, elements, val, changes) != 0U;
 }
 
 bool Renderer::trace(OSL::RendererServices::TraceOpt & options, OSL::ShaderGlobals * sg, const OSL::Vec3 & from, const OSL::Vec3 & /*dPdx*/,
@@ -185,6 +215,149 @@ bool Renderer::getmessage(OSL::ShaderGlobals * sg, OSL::ustringhash source, OSL:
         return true;
     }
     return false;
+}
+
+Renderer::Optimising::Optimising(const Making & making) {
+    optimising() = &making;
+}
+
+Renderer::Optimising::~Optimising() {
+    optimising() = nullptr;
+}
+
+OSL::TextureSystem::TextureHandle * Renderer::get_texture_handle(OSL::ustring /*filename*/, OSL::ShadingContext * /*context*/,
+    const OSL::TextureOpt * /*options*/) {
+    // a lookup is found by its name, so OpenImageIO never opens the file
+    return nullptr;
+}
+
+OSL::TextureSystem::TextureHandle * Renderer::get_texture_handle(OSL::ustringhash /*filename*/, OSL::ShadingContext * /*context*/,
+    const OSL::TextureOpt * /*options*/) {
+    return nullptr;
+}
+
+bool Renderer::good(OSL::TextureSystem::TextureHandle * /*handle*/) {
+    return false;
+}
+
+bool Renderer::is_udim(OSL::TextureSystem::TextureHandle * /*handle*/) {
+    return false;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the result, then its derivatives
+bool Renderer::missing(const OSL::TextureOpt & options, int nchannels, float * result, float * dresultds, float * dresultdt) {
+    for (int i = 0; i < nchannels; ++i) {
+        result[i] = options.missingcolor != nullptr ? options.missingcolor[i] : options.fill;
+        if (dresultds != nullptr) {
+            dresultds[i] = 0.0F;
+            dresultdt[i] = 0.0F;
+        }
+    }
+    return options.missingcolor != nullptr;
+}
+
+bool Renderer::texture(OSL::ustringhash filename, OSL::TextureSystem::TextureHandle * /*handle*/, OSL::TextureSystem::Perthread * /*thread*/,
+    OSL::TextureOpt & options, OSL::ShaderGlobals * sg,
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - OSL fixes the parameters
+    float s, float t, float dsdx, float dtdx, float dsdy, float dtdy, int nchannels, float * result, float * dresultds, float * dresultdt,
+    OSL::ustringhash * /*errormessage*/) {
+    const State * state = stateOf(sg);
+    if (state == nullptr || state->services->texture == nullptr) {
+        return missing(options, nchannels, result, dresultds, dresultdt);
+    }
+    const Lookup lookup { .s = s,
+        .t = t,
+        .dsdx = dsdx * options.swidth,
+        .dtdx = dtdx * options.twidth,
+        .dsdy = dsdy * options.swidth,
+        .dtdy = dtdy * options.twidth,
+        .swrap = wrapOf(options.swrap),
+        .twrap = wrapOf(options.twrap),
+        .closest = options.interpmode == OIIO::Tex::InterpMode::Closest ? 1U : 0U };
+    float texel[kTexelChannels] {};
+    std::uint32_t channels = 0;
+    const Services & services = *state->services;
+    if (services.texture(services.context, filename.c_str(), &lookup, texel, &channels) == 0U) {
+        return missing(options, nchannels, result, dresultds, dresultdt);
+    }
+    for (int i = 0; i < nchannels; ++i) {
+        const int channel = options.firstchannel + i;
+        const bool held = channel >= 0 && channel < kTexelChannels && std::cmp_less(channel, channels);
+        result[i] = held ? texel[channel] : options.fill;
+        if (dresultds != nullptr) {
+            dresultds[i] = 0.0F;
+            dresultdt[i] = 0.0F;
+        }
+    }
+    return true;
+}
+
+bool Renderer::texture3d(OSL::ustringhash /*filename*/, OSL::TextureSystem::TextureHandle * /*handle*/, OSL::TextureSystem::Perthread * /*thread*/,
+    OSL::TextureOpt & options, OSL::ShaderGlobals * /*sg*/, const OSL::Vec3 & /*P*/, const OSL::Vec3 & /*dPdx*/, const OSL::Vec3 & /*dPdy*/,
+    const OSL::Vec3 & /*dPdz*/, int nchannels, float * result, float * dresultds, float * dresultdt, float * dresultdr, OSL::ustringhash * /*errormessage*/) {
+    if (dresultdr != nullptr) {
+        std::fill_n(dresultdr, nchannels, 0.0F);
+    }
+    return missing(options, nchannels, result, dresultds, dresultdt);
+}
+
+bool Renderer::environment(OSL::ustringhash /*filename*/, OSL::TextureSystem::TextureHandle * /*handle*/, OSL::TextureSystem::Perthread * /*thread*/,
+    OSL::TextureOpt & options, OSL::ShaderGlobals * /*sg*/, const OSL::Vec3 & /*R*/, const OSL::Vec3 & /*dRdx*/, const OSL::Vec3 & /*dRdy*/, int nchannels,
+    float * result, float * dresultds, float * dresultdt, OSL::ustringhash * /*errormessage*/) {
+    return missing(options, nchannels, result, dresultds, dresultdt);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the coordinate, s then t
+bool Renderer::shapeOf(const OSL::ShaderGlobals * sg, OSL::ustringhash filename, bool placed, float s, float t, Shape & out) {
+    const State * state = stateOf(sg);
+    if (state != nullptr) {
+        const Services & services = *state->services;
+        return services.shape != nullptr && services.shape(services.context, filename.c_str(), placed ? 1U : 0U, s, t, &out) != 0U;
+    }
+    // OSL's optimiser asks of a constant name, with no point and no coordinate
+    const Making * making = optimising();
+    return !placed && making != nullptr && making->shape != nullptr && making->shape(making->context, filename.c_str(), &out) != 0U;
+}
+
+bool Renderer::info(bool held, const Shape & shape, OSL::ustringhash dataname, OSL::TypeDesc datatype, void * data) {
+    const std::string_view asked = dataname.c_str();
+    if (asked == "exists" && datatype == OSL::TypeInt) {
+        *static_cast<int *>(data) = held ? 1 : 0;
+        return true;
+    }
+    if (!held || shape.udim != 0U) {
+        return false;
+    }
+    if (asked == "channels" && datatype == OSL::TypeInt) {
+        *static_cast<int *>(data) = static_cast<int>(shape.channels);
+        return true;
+    }
+    if (asked == "resolution" && datatype.basetype == OSL::TypeDesc::INT && datatype.aggregate == 1 && (datatype.arraylen == 2 || datatype.arraylen == 3)) {
+        auto * resolution = static_cast<int *>(data);
+        resolution[0] = static_cast<int>(shape.width);
+        resolution[1] = static_cast<int>(shape.height);
+        if (datatype.arraylen == 3) {
+            // a texture of two dimensions is one texel deep
+            resolution[2] = 1;
+        }
+        return true;
+    }
+    return false;
+}
+
+bool Renderer::get_texture_info(OSL::ustringhash filename, OSL::TextureSystem::TextureHandle * /*handle*/, OSL::TextureSystem::Perthread * /*thread*/,
+    OSL::ShaderGlobals * sg, int /*subimage*/, OSL::ustringhash dataname, OSL::TypeDesc datatype, void * data, OSL::ustringhash * /*errormessage*/) {
+    Shape shape;
+    const bool held = shapeOf(sg, filename, false, 0.0F, 0.0F, shape);
+    return info(held, shape, dataname, datatype, data);
+}
+
+bool Renderer::get_texture_info(OSL::ustringhash filename, OSL::TextureSystem::TextureHandle * /*handle*/, float s, float t,
+    OSL::TextureSystem::Perthread * /*thread*/, OSL::ShaderGlobals * sg, int /*subimage*/, OSL::ustringhash dataname, OSL::TypeDesc datatype, void * data,
+    OSL::ustringhash * /*errormessage*/) {
+    Shape shape;
+    const bool held = shapeOf(sg, filename, true, s, t, shape);
+    return info(held, shape, dataname, datatype, data);
 }
 
 bool Renderer::floats(const float * values, std::uint32_t count, OSL::TypeDesc type, void * val, bool derivatives) {

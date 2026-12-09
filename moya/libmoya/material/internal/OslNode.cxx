@@ -23,6 +23,7 @@
 #include <MaterialXCore/Node.h>
 #include <MaterialXCore/Value.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -79,6 +80,14 @@ std::string defaultOf(const osl::Parameter & parameter) {
         add(std::to_string(number));
     }
     return out;
+}
+
+/** Whether a compiled shader's code holds an operation of a name. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the code, then the operation
+bool calls(const std::string & oso, const std::string & operation) {
+    // each operation of an .oso is a line that starts with a tab and its name
+    const std::string ended[] { operation + "\t", operation + " " };
+    return std::ranges::any_of(ended, [&oso](const std::string & each) { return oso.find("\n\t" + each) != std::string::npos; });
 }
 
 /** How many elements a parameter takes, or nothing for an array of any length. **/
@@ -162,6 +171,11 @@ MaterialX::NodePtr addOsl(Network & network, const scene::Scene & scene, const s
         return nullptr;
     }
     Network::OslNode node { .shader = std::move(*read), .name = name, .values = {} };
+    for (const char * operation : { "texture3d", "environment" }) {
+        if (calls(node.shader.oso, operation)) {
+            network.report("shader " + name + "'s OSL shader calls " + operation + "(), which reads nothing moya holds, so each call gives its missing colour");
+        }
+    }
     for (const scene::Declaration & declaration : scene.primvars(handle)) {
         const osl::Parameter * parameter = node.shader.parameter(declaration.name);
         const scene::Value & value = scene.value(handle, declaration.name);

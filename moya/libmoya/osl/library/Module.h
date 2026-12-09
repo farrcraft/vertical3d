@@ -73,7 +73,7 @@ using Execute = std::uint32_t (*)(internal::Shading * shading, const internal::G
     const float * inputs, std::size_t count, float * out, std::size_t size);
 
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 4;
+inline constexpr std::uint32_t kModuleVersion = 5;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";

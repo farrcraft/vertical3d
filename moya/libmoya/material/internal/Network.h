@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/osl/Description.h>
 #include <moya/libmoya/osl/Shader.h>
+#include <moya/libmoya/texture/Options.h>
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Node.h>
 
@@ -25,6 +26,9 @@ struct Network {
     MaterialX::NodePtr terminal;
 
     std::vector<std::string> reports;
+
+    /** Where the scene finds its textures, which a group of OSL shaders reads the shapes of. **/
+    texture::Options textures;
 
     /**
      * An OSL node of a network: the shader it runs, the scene's name for it, and a value for

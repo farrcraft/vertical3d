@@ -10,11 +10,14 @@
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Library.h>
 #include <moya/libmoya/osl/library/Module.h>
+#include <moya/libmoya/osl/library/Shape.h>
 
 #include <expected>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,6 +25,12 @@
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::osl {
+
+/**
+ * The shape of the texture of a name, as a gettextureinfo() of constant names reads it while a
+ * group is optimised, or nothing for a texture that is not found.
+ **/
+using Shaper = std::function<std::optional<library::Shape>(const std::string & name)>;
 
 /**
  * An OSL shading system made by moya_osl, ended when this object ends. Moving one moves the
@@ -52,7 +61,7 @@ class ShadingSystem final {
      * it lives as long as any of its groups.
      **/
     [[nodiscard]] static std::expected<boost::shared_ptr<const Group>, v3d::type::Failure> made(const boost::shared_ptr<ShadingSystem> & system,
-        const Description & description);
+        const Description & description, const Shaper & shaper = {});
 
     ~ShadingSystem();
     ShadingSystem(const ShadingSystem &) = delete;
@@ -93,11 +102,12 @@ class ShadingSystem final {
      * Makes a group of shaders this shading system loaded, as the description lays it out,
      * optimised and compiled. Each parameter of a layer that the description gives no value,
      * input or link takes its default. Group::attributes() gives the attributes OSL finds the group
-     * reads of the point.
+     * reads of the point, and Group::textures() the textures.
      *
+     * @param shaper what a gettextureinfo() of constant names reads, or empty to find no texture
      * @return the group, which this shading system outlives, or why OSL did not make it
      **/
-    [[nodiscard]] std::expected<Group, v3d::type::Failure> group(const Description & description);
+    [[nodiscard]] std::expected<Group, v3d::type::Failure> group(const Description & description, const Shaper & shaper = {});
 
  private:
     /** The names texts were loaded as, each text once. Many threads may load at once. **/

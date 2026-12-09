@@ -12,14 +12,17 @@
 #include <moya/libmoya/osl/library/Description.h>
 #include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Module.h>
+#include <moya/libmoya/osl/library/Shape.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <expected>
 #include <ios>
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -62,8 +65,8 @@ std::expected<boost::shared_ptr<ShadingSystem>, v3d::type::Failure> ShadingSyste
 }
 
 std::expected<boost::shared_ptr<const Group>, v3d::type::Failure> ShadingSystem::made(const boost::shared_ptr<ShadingSystem> & system,
-    const Description & description) {
-    std::expected<Group, v3d::type::Failure> group = system->group(description);
+    const Description & description, const Shaper & shaper) {
+    std::expected<Group, v3d::type::Failure> group = system->group(description, shaper);
     if (!group) {
         return std::unexpected(group.error());
     }
@@ -144,7 +147,7 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const std::string 
     return made;
 }
 
-std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description & description) {
+std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description & description, const Shaper & shaper) {
     // the table's types point into the description, which outlives the call
     std::vector<std::vector<library::Description::Value>> values;
     std::vector<std::vector<const char *>> strings;
@@ -202,7 +205,10 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
     struct Told {
         std::string why;
         std::vector<std::string> attributes;
+        std::vector<std::string> textures;
+        const Shaper * shaper { nullptr };
     } told;
+    told.shaper = &shaper;
     std::vector<std::uint32_t> sizes(outputs.size(), 0U);
     library::Making making { .floats = sizes.data(),
         .context = &told,
@@ -212,13 +218,31 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
         .failed = [](void * context, const char * text, std::size_t size) noexcept {
             static_cast<Told *>(context)->why.assign(text, size);
         },
-        .unknown = 0 };
+        .unknown = 0,
+        .texture = [](void * context, const char * text, std::size_t size) noexcept {
+            static_cast<Told *>(context)->textures.emplace_back(text, size);
+        },
+        .unknownTextures = 0,
+        .shape = [](void * context, const char * name, library::Shape * out) noexcept -> std::uint32_t {
+            try {
+                const Shaper & shaped = *static_cast<Told *>(context)->shaper;
+                const std::optional<library::Shape> found = shaped ? shaped(name) : std::nullopt;
+                if (!found) {
+                    return 0U;
+                }
+                *out = *found;
+                return 1U;
+            } catch (const std::exception &) {
+                return 0U;
+            }
+        } };
     library::internal::Group * made = module_->group(shading_, &given, &making);
     if (made == nullptr) {
         return v3d::type::fail(told.why.empty() ? std::string("OSL makes no group") : told.why);
     }
     Group out(module_, shading_, made, sizes, floats);
     out.reads(std::move(told.attributes), making.unknown != 0U);
+    out.readsTextures(std::move(told.textures), making.unknownTextures != 0U);
     out.describe(textOf(description));
     return out;
 }

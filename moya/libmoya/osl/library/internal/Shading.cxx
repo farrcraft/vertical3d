@@ -187,7 +187,11 @@ std::optional<std::string> Shading::outputsOf(Group & out, const Description & d
     if (!names.empty()) {
         system_->attribute(out.group.get(), "renderer_outputs", OSL::TypeDesc(OSL::TypeDesc::STRING, static_cast<int>(names.size())), names.data());
     }
-    system_->optimize_group(out.group.get(), nullptr);
+    {
+        // a gettextureinfo() of constant names is answered through making while it is optimised
+        const Renderer::Optimising answered(making);
+        system_->optimize_group(out.group.get(), nullptr);
+    }
     for (std::size_t i = 0; i < outputs.size(); ++i) {
         const Description::Output & output = outputs[i];
         const OSL::ShaderSymbol * symbol = system_->find_symbol(*out.group, OSL::ustring(layers[output.layer].name), OSL::ustring(output.parameter));
@@ -227,6 +231,7 @@ void Shading::needs(OSL::ShaderGroup & group, Making & making) {
     system_->getattribute(&group, "num_attributes_needed", count);
     system_->getattribute(&group, "unknown_attributes_needed", unknown);
     making.unknown = unknown != 0 ? 1U : 0U;
+    textures(group, making);
     const OSL::ustring * names = nullptr;
     const OSL::ustring * scopes = nullptr;
     if (count <= 0 || !system_->getattribute(&group, "attributes_needed", OSL::TypeDesc::PTR, static_cast<void *>(&names)) ||
@@ -239,6 +244,22 @@ void Shading::needs(OSL::ShaderGroup & group, Making & making) {
         if (scoped[i].empty()) {
             making.needed(making.context, named[i].c_str(), named[i].size());
         }
+    }
+}
+
+void Shading::textures(OSL::ShaderGroup & group, Making & making) {
+    int count = 0;
+    int unknown = 0;
+    system_->getattribute(&group, "num_textures_needed", count);
+    system_->getattribute(&group, "unknown_textures_needed", unknown);
+    making.unknownTextures = unknown != 0 ? 1U : 0U;
+    const OSL::ustring * names = nullptr;
+    if (count <= 0 || making.texture == nullptr || !system_->getattribute(&group, "textures_needed", OSL::TypeDesc::PTR, static_cast<void *>(&names)) ||
+        names == nullptr) {
+        return;
+    }
+    for (const OSL::ustring & name : std::span<const OSL::ustring>(names, static_cast<std::size_t>(count))) {
+        making.texture(making.context, name.c_str(), name.size());
     }
 }
 

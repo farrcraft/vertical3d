@@ -198,7 +198,7 @@ listed as a number with no record, as the ADR index requires.
 | [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | done |
 | [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | done |
 | [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | done |
-| [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285 | |
+| [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285 | done |
 | [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | |
 | [13](#step-13--displacement-opacity-light-and-media) | Displacement, opacity, light and media | `moya/libmoya/material` | 0287 | |
 | [14](#step-14--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
@@ -910,6 +910,51 @@ bytes, and a render run twice gives the same bytes.
 
 **Tests:** an OSL texture read against the image node at the same coordinates and footprint; a
 UDIM image; a missing file giving its default.
+
+**Landed, on 2026-12-09:**
+
+* **`texture()` reads moya's textures through the CPU's access.** `moya_osl`'s table is of
+  version 5, and its services gain `texture` and `shape`. The `RendererServices` gives no texture
+  handle, so OIIO opens no file, and `texture()` hands the name, the coordinate, the footprint,
+  the wrap modes and `"closest"` to `osl::Services`. It reads the image through
+  `kernel::texture::filtered()` on `device::cpuTextures()`, at `(s, t)` with the footprint's `t`
+  turned to run up, so `texture(file, u, 1 - v)` reads what an image node reads at `(u, v)` to
+  1e-5. `periodic`, `clamp` and `mirror` are the image node's modes, and every other mode reads
+  zero outside the texture. A UDIM tile is OIIO's: column and row from `s`'s and `t`'s whole
+  parts, `t` down within the tile.
+* **OSL reads an image as a colour in its own colour space**, the request
+  `osl::imageOf(file)`. OSL drops the `"colorspace"` option before the services see it, so a
+  shader cannot name another. Each constant name a group reads, which OSL reports as
+  `textures_needed`, joins its material's images, so the image is made into a texture as any
+  other is.
+* **A name made while the group runs reads only an image a material names otherwise.** It reads
+  the first the scene's programs hold as OSL's kind of request. A group that OSL reports reads
+  unknown textures is reported when it is compiled. ADR-0285 settles where a group runs, not what it
+  reads, so this is the rule the step chose: a texture the render never made cannot be made while
+  a thread shades.
+* **A texture moya does not hold is missing**: a file not found, a tile not found, or a name no
+  material holds. It gives `"missingcolor"` and `"missingalpha"`, or the fill.
+* **`gettextureinfo()` gives `exists`, `channels` and `resolution`.** OSL's optimiser folds it
+  for a constant name with no shading state, so `osl::ShadingSystem::group()` takes a `Shaper`,
+  which the Emitter makes of `texture::shapeOf()`, and `moya_osl` answers the optimiser through
+  it. Given `s` and `t`, it is answered while the group runs, for the UDIM tile there.
+* **`texture3d()` and `environment()` read nothing** and give their missing colour or fill, and
+  a material whose OSL shader calls either is reported. moya holds no volume texture, and an
+  environment's lookup is a light's, not a pattern's.
+* **A primvar's derivatives are given.** `getattribute()` reads a primvar again where the
+  triangle's weights move by `u`'s and `v`'s derivatives, so a texture read at a primvar `st` is
+  filtered over the same footprint as the image node.
+* **`structures::Builder` makes the groups after the textures**, and `osl::Groups` and the
+  host's displacement pass the textures and the images to `osl::Services`. `texture::Cache`
+  gains `channels()`.
+* **The tests:** the OSL suite gains five cases in `osl/TextureTest.cxx`, over the shaders
+  `textured.osl`, `sized.osl` and `painted.osl`. One reads 384 points of a ramp under four wrap
+  modes and three interpolations against `kernel::texture::lookup()` at the same coordinates and
+  footprint. One reads two tiles of a UDIM image, and a gap and a point off the grid as missing.
+  One reads a file not found and a name no material holds as missing. One checks
+  `gettextureinfo()` folded and at a tile. One renders `painted.osl` against `ND_image_color3`
+  on a square, apart by less than 1e-4. moya's suite gains two cases in `TextureMakerTest.cxx`
+  for `texture::shapeOf()` and `Cache::channels()`.
 
 ### Step 12 — Closures on the CPU
 

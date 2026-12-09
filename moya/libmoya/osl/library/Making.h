@@ -5,14 +5,16 @@
 
 #pragma once
 
+#include <moya/libmoya/osl/library/Shape.h>
+
 #include <cstddef>
 #include <cstdint>
 
 namespace v3d::moya::osl::library {
 
 /**
- * Receives a text: the name of an attribute a group reads, or why a call failed. The text lives
- * until the function returns.
+ * Receives a text: the name of an attribute or a texture a group reads, or why a call failed.
+ * The text lives until the function returns.
  **/
 using Named = void (*)(void * context, const char * text, std::size_t size);
 
@@ -32,6 +34,20 @@ struct Making {
 
     /** Set to 1 when the group reads attributes whose names are known only while it runs. **/
     std::uint32_t unknown { 0 };
+
+    /** Given the name of each texture the group reads that OSL's optimiser finds. **/
+    Named texture { nullptr };
+
+    /** Set to 1 when the group reads textures whose names are known only while it runs. **/
+    std::uint32_t unknownTextures { 0 };
+
+    /**
+     * Writes the shape of the texture of a name, as Services::shape does with no coordinate, while
+     * the group is optimised. OSL's optimiser asks it of each gettextureinfo() whose names are
+     * constant, and holds the answer in the group. A texture that is not found returns 0, as
+     * every texture does when there is no function.
+     **/
+    std::uint32_t (*shape)(void * context, const char * name, Shape * out) noexcept { nullptr };
 };
 
 };  // namespace v3d::moya::osl::library

@@ -291,8 +291,36 @@ runs a group.
   instance that places the point is `geom:name`, as Cycles names it, and `identifier:name`, as
   RenderMan does. `object:location` is where that instance places its geometry's origin. Any
   other name is a primvar of the point's geometry, read as `geompropvalue` reads one, of the
-  floats the shader asks for. An attribute of another object is not given, and derivatives asked
-  for are zero.
+  floats the shader asks for. A primvar's derivatives are its change along each axis of the
+  footprint, read where the triangle's weights move by `u`'s and `v`'s derivatives, and are zero
+  on any other primitive. An attribute of another object is not given, and the derivatives of
+  any other attribute are zero.
+- **`texture()` reads moya's textures** through the CPU's texture access, as the image node reads
+  them. `s` runs across from the left and `t` down from the top, so `texture(file, u, 1 - v)`
+  reads what an image node reads at `(u, v)`. The lookup is filtered over the footprint the
+  shader gives, `Dx` and `Dy` of `s` and `t` scaled by `swidth` and `twidth`, and `"interp"`
+  `"closest"` reads the nearest texel of the finest level. `"wrap"` `"periodic"`, `"clamp"` and
+  `"mirror"` address the texture as the image node's modes of those names do, and any other
+  mode, `"black"` and `"default"` among them, reads zero outside the texture. A UDIM image's
+  tile is the one `s` and `t`'s whole parts name, with `t` running down within it. `blur` is not
+  read, and the result has no derivatives.
+- **OSL reads a texture as a colour, in its own colour space converted into ACEScg**, as an image
+  node with no colour space reads one. Every constant name a group reads is an image of its
+  material, made as any other. The channels past those the texture holds read as `"fill"`, and
+  `"alpha"` is the channel after the last asked for.
+- **A texture moya does not hold gives `"missingcolor"` and `"missingalpha"`**, or `"fill"` where
+  the shader gives no missing colour. A file not found, a UDIM tile not found and a name the
+  scene's materials do not hold are all missing.
+- **A name made while the group runs reads only an image a material names**, as a constant name
+  of an OSL node or as an image node's colour. The group is reported, since such a name reads
+  nothing that no material names.
+- **`gettextureinfo()` gives `exists`, `channels` and `resolution`.** A constant name is answered
+  when the group is made, from the image file, and the answer is folded into the group. A name
+  given with `s` and `t` is answered while it runs, for the UDIM tile at them. A UDIM image named
+  without a coordinate exists while any of its tiles is found, and has no size or channels. Any
+  other piece of information is not given.
+- **`texture3d()` and `environment()` read nothing**, and give their missing colour or their
+  fill. A material whose OSL shader calls either is reported.
 - **`trace()` traces through the device's traversal**, through the function `osl::Services` is
   given. A render gives it the CPU traversal's `nearest()`, through the CPU library's `nearest`
   entry. The ray meets what every kind of ray meets. A ray that starts at the shading point
@@ -300,7 +328,7 @@ runs a group.
   `hit`, and for a ray that met a surface `hitdist`, `P`, `N`, `Ng`, `u`, `v` and `geom:name`
   there.
 - **OSL's optimiser is given no attribute and no matrix**, so nothing the scene holds is folded
-  into a group.
+  into a group but what `gettextureinfo()` says of an image file.
 
 `osl::Services` serves the spaces, attributes and traces from the scene, the surfaces and a
 tracer, through the table `osl::library::Services` that `moya_osl` calls. Inside `moya_osl`,
