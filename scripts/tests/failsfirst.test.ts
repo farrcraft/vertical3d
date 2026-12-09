@@ -14,7 +14,7 @@ import process from 'node:process';
 import { test } from 'node:test';
 
 import { parseOptions } from '../failsfirst.ts';
-import { dropNote, failedSources, queriedExecutable } from '../failsfirst/build.ts';
+import { dropNote, failedSources, queriedExecutable, selectionOf } from '../failsfirst/build.ts';
 import { casesIn, inBase, namedCommit } from '../failsfirst/cases.ts';
 import {
     dropArgument,
@@ -123,6 +123,28 @@ test('failsfirst skips a case inside a comment', () => {
         casesIn(text).map((c) => c.path),
         ['real'],
     );
+});
+
+test("failsfirst configures the main build's choice of what to build, and none of how", () => {
+    const cache = new Map([
+        ['V3D_BUILD_APPS', 'OFF'],
+        ['V3D_BUILD_MOYA', 'ON'],
+        ['V3D_LIBRARIES', 'log'],
+        ['V3D_MOYA_OSL', 'ON'],
+        ['V3D_MOYA_HIP', 'OFF'],
+        ['V3D_ANALYZE', 'ON'],
+        ['V3D_SANITIZE', 'ON'],
+        ['V3D_WARNINGS_AS_ERRORS', 'ON'],
+        ['V3D_OSL_HEADERS', 'E:/osl/shaders'],
+        ['VCPKG_MANIFEST_INSTALL', 'ON'],
+    ]);
+    assert.deepEqual(selectionOf(cache), [
+        '-DV3D_BUILD_APPS=OFF',
+        '-DV3D_BUILD_MOYA=ON',
+        '-DV3D_LIBRARIES=log',
+        '-DV3D_MOYA_OSL=ON',
+        '-DV3D_MOYA_HIP=OFF',
+    ]);
 });
 
 test('failsfirst reads an unknown command from a failed configure', () => {

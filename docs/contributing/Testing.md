@@ -228,6 +228,11 @@ node scripts/failsfirst.ts --build <dir>    # reuse a build other than out/build
 node scripts/failsfirst.ts --fresh          # start again from no worktree and no build
 ```
 
+The worktree build reuses the packages the build `--build` names, and is configured with that
+build's choice of what to build: `V3D_BUILD_APPS`, `V3D_BUILD_MOYA`, `V3D_LIBRARIES` and moya's
+`V3D_MOYA_` options. A case in a suite that only an option builds, such as `moya_osl` with
+`V3D_MOYA_OSL`, is checked by naming a build with that option on.
+
 The worktree and its build stay between runs, in `v3d-failsfirst\<build name>` under the system
 temporary directory, or in the directory `--scratch` names. A run resets the worktree to its head
 and configures the build again from no cache. A file whose bytes are the same as on the last run

@@ -25,6 +25,20 @@ import {
 import { runLogged, tail } from './environment.ts';
 import { type Case, type Drop, type Env, FAILS_TO_BUILD, NOT_RUN } from './types.ts';
 
+// The definitions that give the worktree build the main build's choice of what to build: the apps,
+// moya, the api libraries and moya's options, such as OSL and the GPU back ends. A build of moya
+// alone, or one with OSL, then builds the same suites against the packages it installed. Settings
+// of how to build, such as the analysers and the sanitizers, are not carried.
+export function selectionOf(cache: Map<string, string>): string[] {
+    const selection: string[] = [];
+    for (const [name, value] of cache) {
+        if (/^V3D_(BUILD_APPS|BUILD_MOYA|LIBRARIES|MOYA_[A-Z]+)$/.test(name)) {
+            selection.push(`-D${name}=${value}`);
+        }
+    }
+    return selection;
+}
+
 // Configures the worktree. A source the configure cannot find is dropped from each head list that
 // names it and resolves to a file the worktree lacks, and the configure runs again. A list in
 // another directory that spells the name the same way names a different file, and keeps it. The
@@ -72,6 +86,7 @@ export function configure(
             command.push(`-D${name}=${value}`);
         }
     }
+    command.push(...selectionOf(cache));
     // a build kept from an earlier run is configured as if new, so no value cached for another
     // head survives. Its objects and ninja's log stay, and an edge whose command is unchanged
     // and whose inputs are older than its outputs does not run again

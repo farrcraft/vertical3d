@@ -54,7 +54,9 @@
  *    The configure reuses the packages the main build already installed: it points
  *    VCPKG_INSTALLED_DIR at that install, turns VCPKG_MANIFEST_INSTALL off, and uses the
  *    checkout's vcpkg toolchain file, so nothing is installed. The values come from the main
- *    build's CMakeCache.txt, which is out/build/x64-Debug unless --build names another. A link
+ *    build's CMakeCache.txt, which is out/build/x64-Debug unless --build names another. The
+ *    options that choose what is built are that build's too: V3D_BUILD_APPS, V3D_BUILD_MOYA,
+ *    V3D_LIBRARIES and moya's V3D_MOYA_ options, such as OSL and the GPU back ends. A link
  *    job pool the main build was configured with is configured here too, because the link
  *    edges it serialises also copy dlls. /WX is off, so that only an error counts as a
  *    failure to build.
