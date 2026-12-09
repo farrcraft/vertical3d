@@ -334,7 +334,9 @@ runs a group.
 tracer, through the table `osl::library::Services` that `moya_osl` calls. Inside `moya_osl`,
 `osl::library::internal::Renderer` is the `RendererServices` that calls it.
 
-Background: [ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md)
+Background: [ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md),
+[ADR-0290](../adr/offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md),
+[ADR-0291](../adr/offline/0291-offline-osl-reads-only-textures-made-before-the-render.md)
 
 ### Compiling a displacement
 

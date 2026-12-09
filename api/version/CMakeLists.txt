@@ -21,6 +21,10 @@ v3d_add_api_library(version
 )
 add_dependencies(v3dlib_version v3d_version_source)
 
+# clang-tidy reads its checks from the .clang-tidy above a source, and a build directory outside the
+# tree has none above the generated file, so clang-tidy would refuse it with no checks enabled.
+set_source_files_properties("${v3d_version_source}" PROPERTIES SKIP_LINTING ON)
+
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")
 endif()

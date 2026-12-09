@@ -198,7 +198,7 @@ listed as a number with no record, as the ADR index requires.
 | [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | done |
 | [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | done |
 | [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | done |
-| [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285 | done |
+| [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285, **0290**, **0291** | done |
 | [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | |
 | [13](#step-13--displacement-opacity-light-and-media) | Displacement, opacity, light and media | `moya/libmoya/material` | 0287 | |
 | [14](#step-14--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
@@ -924,14 +924,15 @@ UDIM image; a missing file giving its default.
   parts, `t` down within the tile.
 * **OSL reads an image as a colour in its own colour space**, the request
   `osl::imageOf(file)`. OSL drops the `"colorspace"` option before the services see it, so a
-  shader cannot name another. Each constant name a group reads, which OSL reports as
-  `textures_needed`, joins its material's images, so the image is made into a texture as any
-  other is.
+  shader cannot name another, as
+  [ADR-0290](../adr/offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md)
+  records. Each constant name a group reads, which OSL reports as `textures_needed`, joins its
+  material's images, so the image is made into a texture as any other is.
 * **A name made while the group runs reads only an image a material names otherwise.** It reads
   the first the scene's programs hold as OSL's kind of request. A group that OSL reports reads
-  unknown textures is reported when it is compiled. ADR-0285 settles where a group runs, not what it
-  reads, so this is the rule the step chose: a texture the render never made cannot be made while
-  a thread shades.
+  unknown textures is reported when it is compiled. No texture is made while a thread shades, as
+  [ADR-0291](../adr/offline/0291-offline-osl-reads-only-textures-made-before-the-render.md)
+  records.
 * **A texture moya does not hold is missing**: a file not found, a tile not found, or a name no
   material holds. It gives `"missingcolor"` and `"missingalpha"`, or the fill.
 * **`gettextureinfo()` gives `exists`, `channels` and `resolution`.** OSL's optimiser folds it

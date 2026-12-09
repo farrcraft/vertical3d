@@ -184,6 +184,7 @@ reported, so the table lists only tags in use.
 | [0189](offline/0189-offline-light-is-carried-as-sampled-spectra.md) | Offline: light is carried as sampled spectra |
 | [0198](offline/0198-offline-the-working-space-is-opencolorios-scene-linear-role.md) | Offline: the working space is OpenColorIO's scene-linear role |
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
+| [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 
 ### compositing
 
@@ -506,6 +507,8 @@ reported, so the table lists only tags in use.
 | [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 | [0288](offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md) | Offline: a device without OSL gives its outputs' defaults |
 | [0289](offline/0289-offline-an-osl-group-is-never-folded.md) | Offline: an OSL group is never folded |
+| [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
+| [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
 
 ### particles
 
@@ -652,6 +655,8 @@ reported, so the table lists only tags in use.
 | [0225](offline/0225-offline-textures-are-tiled-exr-cached-by-tile.md) | Offline: textures are tiled EXR, cached by tile |
 | [0229](offline/0229-offline-stages-take-their-texture-access-as-a-type.md) | Offline: stages take their texture access as a type |
 | [0268](offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md) | Offline: a GPU runs a sample again when a tile is missing |
+| [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
+| [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
 
 ### tooling
 

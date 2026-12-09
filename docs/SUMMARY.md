@@ -292,6 +292,8 @@
     - [ADR-0287: Offline: OSL closures flatten into moya's closure list](adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)
     - [ADR-0288: Offline: a device without OSL gives its outputs' defaults](adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md)
     - [ADR-0289: Offline: an OSL group is never folded](adr/offline/0289-offline-an-osl-group-is-never-folded.md)
+    - [ADR-0290: Offline: OSL reads a texture as colour in its file's space](adr/offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md)
+    - [ADR-0291: Offline: OSL reads only textures made before the render](adr/offline/0291-offline-osl-reads-only-textures-made-before-the-render.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)
