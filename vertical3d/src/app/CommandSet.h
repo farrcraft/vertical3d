@@ -24,6 +24,7 @@
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 
@@ -38,7 +39,7 @@ namespace v3d::editor::app {
  *
  * Each command a script can run acts, or refuses with a notice, when the parts are made with no
  * window. The places then hold no layout, views or pointer, and there is no render view, file
- * chooser or prompt.
+ * chooser or prompt. The batch is made with the document, window or not.
  **/
 class CommandSet final {
  public:
@@ -62,6 +63,8 @@ class CommandSet final {
         // the camera profiles a view can show
         const boost::shared_ptr<v3d::engine::CameraProfiles>& profiles;
         const boost::shared_ptr<control::RenderView>& renderView;
+        // what renders a batch of frames, which is made with the document
+        const boost::shared_ptr<render::Batch>& batch;
         const boost::shared_ptr<v3d::ui::shell::FileChooser>& chooser;
         const boost::shared_ptr<v3d::ui::shell::Prompt>& prompt;
     };

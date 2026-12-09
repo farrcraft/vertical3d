@@ -78,11 +78,13 @@ prompt. A command that needs one of them refuses:
 
 - **Render View** needs an active view and the render view.
 - **The render settings** need an area to show their editor in.
-- **A batch** needs the render view, which runs it.
+- **A batch of a scene with no camera** needs an active view for any parameter a script leaves
+  out, since it has nothing else to render from.
 - **A camera or a light** needs an active view for any parameter a script leaves out.
 
-Render Stop has nothing to stop with no render view, and is not refused. Every other command a
-script can run acts on the document, the tools or the playback, and needs no view.
+A batch of a scene with a camera needs no view. The editor holds the batch beside the document,
+so it runs with no window, and Render Stop stops it then. Every other command a script can run
+acts on the document, the tools or the playback, and needs no view.
 `app::CommandSet` holds every class of commands the editor registers. The editor's suite runs
 each command a script can run through one made with no window, so a command added to any of
 those classes is held to the rule.

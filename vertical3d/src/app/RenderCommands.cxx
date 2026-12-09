@@ -11,6 +11,9 @@
 #include <vertical3d/src/app/Subjects.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
+#include <vertical3d/src/document/Counted.h>
+#include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -20,7 +23,10 @@
 
 #include <algorithm>
 #include <expected>
+#include <string>
+#include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <boost/pointer_cast.hpp>
 #include <boost/shared_ptr.hpp>
 
@@ -50,11 +56,12 @@ void RenderCommands::registerCommands(CommandTable* table) const {
         }
         return {};
     });
-    // with no render view nothing renders, so there is nothing to stop
+    // with no render view only a batch can be running
     table->script("render::stop", [parts]() -> Ran {
         if (parts.view) {
             parts.view->stop();
         }
+        parts.batch->cancel();
         return {};
     });
     table->script("render::settings", [parts]() -> Ran {
@@ -64,19 +71,21 @@ void RenderCommands::registerCommands(CommandTable* table) const {
         return {};
     });
     // a batch renders from each scene camera, and a scene with none from the view the
-    // parameters describe, which only then are filled. The render view runs the batch
+    // parameters describe, which only then are filled
     table->script("render::batch", viewed(Seen::Projection), [parts](script::Arguments* arguments) -> Ran {
-        if (!parts.view) {
-            return parts.reporter.refuse("a batch is run by the render view, and there is none");
-        }
         const scene::Scene& scene = *parts.document->scene();
         const bool cameras = std::ranges::any_of(scene.items(), [](const boost::shared_ptr<scene::item::Item>& item) {
             return boost::dynamic_pointer_cast<scene::item::Camera>(item) != nullptr;
         });
         const std::expected<v3d::type::camera::Profile, v3d::type::Failure> seen = cameras ? v3d::type::camera::Profile("view")
             : viewpoint(parts.places, arguments, Seen::Projection, "a batch with no scene camera is seen");
-        return parts.reporter.report(seen.and_then([&parts](const v3d::type::camera::Profile& from) {
-            return parts.view->batch(parts.document->scene().get(), from, parts.document->project()->directory() / "renders");
+        return parts.reporter.report(seen.and_then([&parts, &scene](const v3d::type::camera::Profile& from) -> document::Outcome {
+            const boost::filesystem::path into = parts.document->project()->directory() / "renders";
+            const std::expected<std::vector<render::Batch::Job>, v3d::type::Failure> jobs = parts.batch->start(&scene, from, scene.renderSettings(), into);
+            if (!jobs) {
+                return v3d::type::fail("a batch " + jobs.error().reason);
+            }
+            return document::Done{ .message = "rendering " + document::counted(jobs->size(), "frame", "frames") + " into " + into.string() };
         }));
     });
 }

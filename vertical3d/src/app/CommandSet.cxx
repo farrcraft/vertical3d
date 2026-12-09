@@ -29,7 +29,7 @@ workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = pa
 files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .transform = parts.tools.transform, .chooser = parts.chooser, .prompt = parts.prompt },
     &workspaces_),
 playback_({ .reporter = parts.reporter, .document = parts.document, .playback = parts.playback }),
-render_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .view = parts.renderView }) {
+render_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .view = parts.renderView, .batch = parts.batch }) {
 }
 
 /**

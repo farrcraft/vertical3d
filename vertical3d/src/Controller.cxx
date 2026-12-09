@@ -116,7 +116,7 @@ shell_(this, shellOptions()),
 table_(&commands(), [this]() { commandRan(); }),
 scripting_(&table_),
 commandSet_({ .reporter = reporter_, .places = places_, .tools = toolset_, .document = document_, .playback = playback_, .keys = keys_,
-    .curveKey = curveKey_, .settings = settings(), .profiles = profiles_, .renderView = renderView_, .chooser = chooser_, .prompt = prompt_ }) {
+    .curveKey = curveKey_, .settings = settings(), .profiles = profiles_, .renderView = renderView_, .batch = batch_, .chooser = chooser_, .prompt = prompt_ }) {
     places_.areasChanged = [this]() { areasChanged(); };
     registerCommands();
 }
@@ -238,6 +238,8 @@ std::expected<void, v3d::type::Failure> Controller::buildDocument() {
     document_ = boost::make_shared<document::Document>(logger(),
         boost::filesystem::path(documents.empty() ? path_ : documents) / "project");
     playback_ = boost::make_shared<control::Playback>(document_);
+    // moya.exe is built beside the editor
+    batch_ = boost::make_shared<render::Batch>(logger(), boost::filesystem::path(path_) / MOYA);
     profiles_ = boost::make_shared<v3d::engine::CameraProfiles>(logger());
     const boost::json::object* cameras = document(v3d::engine::CameraProfiles::DOCUMENT);
     if (cameras == nullptr) {
@@ -338,9 +340,7 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
     search_ = boost::make_shared<control::CommandSearch>(vgui);
     topBar_ = boost::make_shared<control::chrome::TopBar>(vgui, firstDialog, renderer_->type(),
         [this](const boost::shared_ptr<v3d::ui::Component>& component) { renderer_->resolve(component); });
-    // moya.exe is built beside the editor
     renderView_ = boost::make_shared<control::RenderView>(boost::make_shared<render::MoyaDelegate>(logger()),
-        boost::make_shared<render::Batch>(logger(), boost::filesystem::path(path_) / MOYA),
         [this](const std::string& slot, const boost::shared_ptr<v3d::image::Image>& image) { return renderer_->picture(slot, image); });
     rendered_ = boost::make_shared<view::RenderedViews>([this] { return boost::make_shared<render::MoyaDelegate>(logger()); },
         [this](const std::string& view, const boost::shared_ptr<v3d::image::Image>& image) { renderer_->picture(view, image); });
@@ -551,7 +551,7 @@ void Controller::syncCaption() {
     }
     std::string caption = "Vertical|3D - " + document->project()->directory().filename().string() +
         (document->dirty() ? " *" : "") + " - frame " + std::to_string(document->scene()->timeline().frame);
-    const render::Batch::Status batch = renderView_ ? renderView_->batchStatus() : render::Batch::Status();
+    const render::Batch::Status batch = batch_ ? batch_->status() : render::Batch::Status();
     if (batch.running) {
         caption += " - rendering " + std::to_string(batch.done + 1) + " of " + std::to_string(batch.total);
     }
@@ -846,6 +846,9 @@ bool Controller::release() {
     // a render's thread and a batch's are waited for, before anything they report to goes
     if (renderView_) {
         renderView_->release();
+    }
+    if (batch_) {
+        batch_->cancel();
     }
     if (rendered_) {
         rendered_->release();

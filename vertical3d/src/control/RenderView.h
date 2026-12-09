@@ -11,8 +11,6 @@
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/control/Panel.h>
-#include <vertical3d/src/document/Document.h>
-#include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Delegate.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -26,7 +24,6 @@
 #include <string_view>
 #include <vector>
 
-#include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -36,7 +33,7 @@ namespace v3d::editor::control {
 
 /**
  * The render view: an editor that shows what the render is doing and its latest picture, and
- * what renders into it and a batch of frames.
+ * what renders into it.
  *
  * Its first row holds a button that renders again, one that stops the render, the channel the
  * view shows, and the render's state with the samples its picture holds. Below them the picture
@@ -92,10 +89,9 @@ class RenderView final : public Panel {
 
     /**
      * @param delegate what renders the view
-     * @param batch what renders a batch of frames
      * @param upload what turns a picture into a texture, which may be empty
      **/
-    RenderView(const boost::shared_ptr<render::Delegate>& delegate, const boost::shared_ptr<render::Batch>& batch, const Upload& upload);
+    RenderView(const boost::shared_ptr<render::Delegate>& delegate, const Upload& upload);
 
     /**
      * Render the scene from a camera.
@@ -103,20 +99,9 @@ class RenderView final : public Panel {
     void render(const scene::Scene& scene, const v3d::type::camera::Profile& from);
 
     /**
-     * Stop the render and the batch.
+     * Stop the render.
      **/
     void stop();
-
-    /**
-     * Render every frame of the timeline from each scene camera into a directory, or from a
-     * view when the scene has no camera.
-     **/
-    document::Outcome batch(const scene::Scene* scene, const v3d::type::camera::Profile& view, const boost::filesystem::path& into);
-
-    /**
-     * @return how the batch is getting on
-     **/
-    render::Batch::Status batchStatus() const;
 
     /**
      * Render again when the scene has changed, while a render view is shown, and take up the
@@ -170,8 +155,8 @@ class RenderView final : public Panel {
     const std::string& state() const noexcept;
 
     /**
-     * Stop the render's thread and the batch's. They report to what the editor is about to
-     * destroy, so they are waited for.
+     * Stop the render's thread. It reports to what the editor is about to destroy, so it is
+     * waited for.
      **/
     void release();
 
@@ -198,7 +183,6 @@ class RenderView final : public Panel {
     void sync();
 
     boost::shared_ptr<render::Delegate> delegate_;
-    boost::shared_ptr<render::Batch> batch_;
     Upload upload_;
     std::string state_;
     // by the channel's value

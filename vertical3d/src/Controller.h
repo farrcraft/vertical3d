@@ -37,6 +37,7 @@
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/control/chrome/TopBar.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/tool/CameraControl.h>
@@ -370,6 +371,8 @@ class Controller final : public v3d::engine::Engine {
     app::Places places_;
     app::Tools toolset_;
     boost::shared_ptr<document::Document> document_;
+    // what renders a batch of frames, made with the document, so a batch runs with no window
+    boost::shared_ptr<render::Batch> batch_;
     boost::shared_ptr<control::Playback> playback_;
     // the keys chosen in every timeline editor
     boost::shared_ptr<selection::ChosenKeys> keys_;

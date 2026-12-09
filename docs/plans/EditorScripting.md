@@ -128,7 +128,7 @@ the options before the record is drafted.
 | [11](#step-11--placing-an-item-by-value) | Placing an item by value | `src/script`, `src/command`, `src/app` | 0219 | done |
 | [12](#step-12--a-keys-interpolation) | A key's interpolation | `src/command`, `src/app`, `src/control` | — | done |
 | [13](#step-13--commands-with-no-views) | Commands with no views | `src/app` | — | done |
-| [14](#step-14--the-batch-out-of-the-render-view) | The batch out of the render view | `src/app`, `src/control`, `src/Controller.*` | — | open |
+| [14](#step-14--the-batch-out-of-the-render-view) | The batch out of the render view | `src/app`, `src/control`, `src/Controller.*` | — | done |
 | [15](#step-15--the-headless-run) | The headless run | `src/Controller.*`, `src/app` | 0220 | open |
 | [16](#step-16--a-thread-count-for-moyaexe) | A thread count for moya.exe | `moya/moya.cxx` | 0221 | open |
 | [17](#step-17--batches-in-parallel) | Batches in parallel | `src/render`, `src/control` | 0221 | open |
@@ -713,6 +713,36 @@ under each setting takes it. A frame with no key is refused.
 
 **Tests:** `render::batch` with no views and a scene camera writes its files. With no camera and no
 view it refuses.
+
+**Done, on 2026-12-09.**
+
+* **The controller holds the batch beside the document.** `buildDocument()` makes it with the
+  document, so it is there with no window, and `release()` waits for its thread after the render
+  view's. The caption reads its status from there.
+* **`RenderCommands` takes the batch.** Its parts hold the batch beside the render view, and
+  `app::CommandSet` passes it on. A batch starts it and gives the notice the render view gave.
+  Render Stop stops the render view's render when there is one, and the batch always. A batch no
+  longer needs the render view. It renders from each scene camera, and in a scene with none from
+  the view its parameters describe. With no camera and no view, `viewpoint()` refuses it: "a
+  batch with no scene camera is seen at a view, and there is no active view". A script that
+  gives every parameter describes a view, and batches from it.
+* **The render view no longer holds the batch.** It owns its renderer alone. Its Stop button
+  runs Render Stop, as before, which stops the batch too, and the caption shows a batch as before.
+  The render view never drew the batch's status, so nothing in it reads the batch.
+* **Three cases, and one changed.** In `command_set_test`, with no window: a scene with a camera
+  batches two frames, and both RIB files and both pictures are written and counted. Render Stop
+  ends a batch of fifty large frames before it is done. A scene with no camera refuses, with its
+  notice, writes no `renders/` directory and starts nothing. The case of commands that need a view
+  takes the batch's new refusal. `RenderViewTest` makes its view without a batch.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Every new case fails to build on the base, where the set's parts have no batch.
+  Mutations in the debug tree showed what the cases hold. A batch refused with no render view, as
+  on the base, fails the case of a scene with a camera and the case of a stop. Render Stop that
+  does not stop the batch fails the case of a stop. A batch that renders from a view whatever the
+  scene holds fails the case of a scene with no camera.
+* **Verified:** the editor and its suite build at `/W4 /WX`, and the suite passes. Every file the
+  step touched is clean at clang-tidy and `/analyze` with the verify preset's commands, and
+  cpplint and the review gates are clean over them.
 
 ### Step 15 — The headless run
 

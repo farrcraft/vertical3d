@@ -11,7 +11,6 @@
 #include <api/ui/Immediate.h>
 #include <api/ui/tests/Typeset.h>
 #include <vertical3d/src/control/RenderView.h>
-#include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Delegate.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -26,7 +25,6 @@
 #include <string>
 #include <vector>
 
-#include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -106,7 +104,7 @@ struct View {
     View() :
         delegate(boost::make_shared<Fake>()),
         layer(v3d::ui::typeset::mono(&written)),
-        view(delegate, boost::make_shared<v3d::editor::render::Batch>(boost::make_shared<v3d::log::Logger>(), boost::filesystem::path("moya.exe")),
+        view(delegate,
             [this](const std::string& /*slot*/, const boost::shared_ptr<v3d::image::Image>& image) {
                 uploaded.push_back(image);
                 return v3d::render::realtime::resource::TextureHandle(static_cast<std::uint32_t>(uploaded.size()));

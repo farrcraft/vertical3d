@@ -202,7 +202,8 @@ holds. The row names the device the render runs on, and adds ", as no GPU opened
 settings asked for a GPU and the CPU renders in its place. Below them is the latest picture,
 fitted to the rest of the area without changing its shape. While any area shows one, the editor
 brings the render up to date each tick, so an edit renders again, and each picture is shown as it
-comes. `RenderView` in `src/control/` draws it, and owns the renderer and the batch.
+comes. `RenderView` in `src/control/` draws it, and owns the renderer. Its Stop button runs
+Render Stop, which stops the batch as well.
 
 - **Every render view shows the same render, each in a channel of its own**: Beauty, Denoised,
   Albedo or Normal. The channel is kept in the editor's state as `channel`, with the value
@@ -224,6 +225,11 @@ undo puts it back.
 `RenderSettingsEditor` in `src/control/` draws it.
 
 Background: [ADR-0154](../adr/editor/0154-editor-the-render-view-is-an-editor-in-an-area-or-a-window.md)
+
+**The batch is held beside the document**, in the controller, and is made with it, so a batch
+runs with no window. `RenderCommands` starts and stops it, and the caption reads its status.
+A scene with a camera needs no view to batch. A scene with no camera and no view is refused,
+since it has nothing to render from, unless a script gives the whole view as parameters.
 
 **A batch** names each camera by its document id, as `camera3`. A scene with no camera is
 rendered from the active view, as `view`. Each camera has a directory under `renders/`, holding
