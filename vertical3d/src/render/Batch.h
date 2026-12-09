@@ -80,6 +80,12 @@ class Batch final {
      **/
     void cancel();
 
+    /**
+     * Wait until the batch has rendered every frame, or has been stopped.
+     * @return its status then. With no batch started, it counts no frames
+     **/
+    Status wait();
+
     Status status() const;
 
  private:

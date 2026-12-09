@@ -10,6 +10,7 @@
 #include <api/engine/Application.h>
 #include <api/engine/CameraProfiles.h>
 #include <api/engine/Engine.h>
+#include <api/engine/Feature.h>
 #include <api/event/Event.h>
 #include <api/event/State.h>
 #include <api/event/kind/MouseButton.h>
@@ -37,6 +38,7 @@
 #include <api/window/Window.h>
 #include <vertical3d/src/app/CommandSet.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/HeadlessRun.h>
 #include <vertical3d/src/app/ProjectFiles.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
@@ -89,6 +91,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <iostream>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -107,14 +110,16 @@ namespace v3d::editor {
 
 /**
  **/
-Controller::Controller(const std::string& path) :
+Controller::Controller(const std::string& path, Run run) :
 v3d::engine::Engine(path),
 path_(path),
+run_(run),
 keys_(boost::make_shared<selection::ChosenKeys>()),
 curveKey_(boost::make_shared<selection::ChosenCurveKey>()),
 shell_(this, shellOptions()),
 table_(&commands(), [this]() { commandRan(); }),
 scripting_(&table_),
+headless_({ .document = document_, .batch = batch_, .table = table_, .scripting = scripting_, .out = std::cout }),
 commandSet_({ .reporter = reporter_, .places = places_, .tools = toolset_, .document = document_, .playback = playback_, .keys = keys_,
     .curveKey = curveKey_, .settings = settings(), .profiles = profiles_, .renderView = renderView_, .batch = batch_, .chooser = chooser_, .prompt = prompt_ }) {
     places_.areasChanged = [this]() { areasChanged(); };
@@ -165,12 +170,19 @@ void Controller::registerCommands() {
 
 /**
  **/
+v3d::engine::Features Controller::features() const {
+    return run_ == Run::Headless ? v3d::engine::Features(v3d::engine::Feature::Config) : Engine::features();
+}
+
+/**
+ **/
 std::expected<void, v3d::type::Failure> Controller::start() {
     if (!manifest()) {
         return v3d::type::fail("the editor needs its config to know what to draw");
     }
     v3d::asset::media::registerLoaders(*assets(), logger());
     reporter_.logger = logger();
+    reporter_.journal = table_.journal();
     places_.logger = logger();
     places_.keptWindows = [this]() { return windows_.kept(); };
     places_.keyed = [this]() { return windows_.keyed(); };
@@ -179,6 +191,16 @@ std::expected<void, v3d::type::Failure> Controller::start() {
         return built;
     }
     commandSet_.edits().restore();
+    if (run_ == Run::Headless) {
+        buildTools();
+        reportCommands();
+        const std::expected<void, v3d::type::Failure> ran = headless_.run(launch(), *logger());
+        // there is nothing to show, so the loop never runs
+        if (ran) {
+            quit();
+        }
+        return ran;
+    }
     if (std::expected<void, v3d::type::Failure> started = commandSet_.workspaces().start(document(view::AreaLayout::DOCUMENT), settings()); !started) {
         return started;
     }
@@ -232,11 +254,12 @@ std::expected<void, v3d::type::Failure> Controller::start() {
 /**
  **/
 std::expected<void, v3d::type::Failure> Controller::buildDocument() {
-    // the user's documents hold the default project. An editor with no identity, as in a test,
-    // has none, and keeps it beside the executable
-    const std::string documents = v3d::engine::documentsPath(identity());
+    // a headless run works on the project its command line names. Otherwise the default project
+    // is in the user's documents, or beside the executable for an editor with no identity
+    const std::optional<std::string> named = run_ == Run::Headless ? HeadlessRun::project(launch()) : std::nullopt;
+    const std::string documents = named ? std::string() : v3d::engine::documentsPath(identity());
     document_ = boost::make_shared<document::Document>(logger(),
-        boost::filesystem::path(documents.empty() ? path_ : documents) / "project");
+        named ? boost::filesystem::path(*named) : boost::filesystem::path(documents.empty() ? path_ : documents) / "project");
     playback_ = boost::make_shared<control::Playback>(document_);
     // moya.exe is built beside the editor
     batch_ = boost::make_shared<render::Batch>(logger(), boost::filesystem::path(path_) / MOYA);
@@ -308,7 +331,6 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     renderer_->transformTool(toolset_.transform);
     renderer_->selectTool(toolset_.select);
     reporter_.notices = boost::make_shared<control::chrome::Notices>();
-    reporter_.journal = table_.journal();
     renderer_->notices(reporter_.notices);
     return {};
 }
@@ -364,7 +386,7 @@ void Controller::buildPanels() {
     timeline->icons(icons);
     timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });
     const boost::shared_ptr<control::GraphEditor> graph = boost::make_shared<control::GraphEditor>(document_, curveKey_, report);
-    graph->navigation([this]() { return graphNavigation(); });
+    graph->navigation([this]() { return control::GraphEditor::navigated(toolset_.camera->mode()); });
     console_ = boost::make_shared<control::ConsoleEditor>(table_.journal(), [this](const std::string& line) { scripting_.line(line); });
     panels_.add(control::Outliner::KIND, outliner);
     panels_.add(control::PropertiesEditor::KIND, properties);
@@ -538,6 +560,11 @@ void Controller::syncUi() {
 /**
  **/
 void Controller::commandRan() {
+    // a headless run has no ui or caption, and prints what the command added to the journal
+    if (run_ == Run::Headless) {
+        headless_.print();
+        return;
+    }
     syncUi();
     syncCaption();
 }
@@ -636,25 +663,6 @@ void Controller::drawAreas(v3d::ui::Immediate* layer, v3d::render::realtime::can
     if (pointer != nullptr) {
         pointer->settle();
     }
-}
-
-/**
- **/
-control::GraphEditor::Navigate Controller::graphNavigation() const {
-    // a graph moves its view by the camera move in force, as an orthographic view does
-    switch (toolset_.camera->mode()) {
-        case tool::CameraControl::CAMERA_MODE_TRUCK:
-            return control::GraphEditor::Navigate::Pan;
-        case tool::CameraControl::CAMERA_MODE_ZOOM:
-        case tool::CameraControl::CAMERA_MODE_DOLLY:
-            return control::GraphEditor::Navigate::Zoom;
-        // turning the camera has no meaning in a graph, so a drag there moves a key
-        case tool::CameraControl::CAMERA_MODE_PAN:
-        case tool::CameraControl::CAMERA_MODE_PITCH:
-        case tool::CameraControl::CAMERA_MODE_NONE:
-            break;
-    }
-    return control::GraphEditor::Navigate::None;
 }
 
 /**

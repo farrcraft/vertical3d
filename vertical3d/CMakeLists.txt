@@ -8,6 +8,7 @@ add_library("v3dlib_editor"
 	"src/app/CommandSet.h" "src/app/CommandSet.cxx"
 	"src/app/CommandTable.h" "src/app/CommandTable.cxx"
 	"src/app/EditCommands.h" "src/app/EditCommands.cxx"
+	"src/HeadlessRun.h" "src/HeadlessRun.cxx"
 	"src/app/PlaybackCommands.h" "src/app/PlaybackCommands.cxx"
 	"src/app/Places.h" "src/app/Places.cxx"
 	"src/app/ProjectFiles.h" "src/app/ProjectFiles.cxx"
@@ -231,6 +232,20 @@ v3d_install_app(vertical3d "Vertical3D Editor")
 # a windows subsystem executable, so no console opens beside the app's window. It starts in
 # the WinMain that SDL_main.h supplies, and WinMain calls main.
 set_target_properties(vertical3d PROPERTIES WIN32_EXECUTABLE TRUE)
+
+# The headless run: the editor as a console program, which runs a script against a project with
+# no window. A shell waits for it and reads its exit status. It shares the editor's user, so it
+# keeps the same log and settings
+add_executable("vertical3d-headless" "src/headless.cxx")
+target_link_libraries(vertical3d-headless PRIVATE v3dlib_editor v3dlib_engine)
+
+# it is built beside the editor, and runs the moya.exe the editor's build puts there, with the
+# libraries moya loads and OpenUSD's plugins
+add_dependencies(vertical3d-headless vertical3d)
+
+# it reads the editor's config from its own data directory
+v3d_add_app_data(vertical3d-headless)
+v3d_install_app(vertical3d-headless "Vertical3D Headless")
 
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")

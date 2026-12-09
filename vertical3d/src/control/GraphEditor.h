@@ -11,6 +11,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/selection/ChosenCurveKey.h>
+#include <vertical3d/src/tool/CameraControl.h>
 
 #include <array>
 #include <cstddef>
@@ -128,6 +129,13 @@ class GraphEditor final : public Panel {
      * a drag moves a key.
      **/
     void navigation(const Navigation& navigation);
+
+    /**
+     * @return what a drag on the graph does under a camera move, as an orthographic view does: a
+     *         truck pans, and a zoom or a dolly zooms. A graph cannot turn, so under any other
+     *         move a drag moves a key
+     **/
+    static Navigate navigated(tool::CameraControl::CameraMode mode);
 
     /**
      * Draw one graph editor into the region its area gives it.

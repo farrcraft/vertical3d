@@ -26,6 +26,9 @@ namespace v3d::editor::app {
  **/
 class Scripting final {
  public:
+    /** The option that names a script file to run at startup. **/
+    static constexpr const char* SCRIPT = "--script";
+
     /**
      * @param table the commands, which every command a script can run is registered in before
      *        bind() is called
@@ -61,9 +64,6 @@ class Scripting final {
     std::string declarations() const;
 
  private:
-    /** The option that names a script file to run at startup. **/
-    static constexpr const char* SCRIPT = "--script";
-
     CommandTable* table_;
     v3d::script::Runtime runtime_;
 };

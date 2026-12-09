@@ -123,6 +123,15 @@ void Batch::cancel() {
 
 /**
  **/
+Batch::Status Batch::wait() {
+    if (worker_.joinable()) {
+        worker_.join();
+    }
+    return status();
+}
+
+/**
+ **/
 Batch::Status Batch::status() const {
     const std::scoped_lock lock(mutex_);
     return status_;

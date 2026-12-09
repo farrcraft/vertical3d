@@ -129,7 +129,7 @@ the options before the record is drafted.
 | [12](#step-12--a-keys-interpolation) | A key's interpolation | `src/command`, `src/app`, `src/control` | — | done |
 | [13](#step-13--commands-with-no-views) | Commands with no views | `src/app` | — | done |
 | [14](#step-14--the-batch-out-of-the-render-view) | The batch out of the render view | `src/app`, `src/control`, `src/Controller.*` | — | done |
-| [15](#step-15--the-headless-run) | The headless run | `src/Controller.*`, `src/app` | 0220 | open |
+| [15](#step-15--the-headless-run) | The headless run | `src/Controller.*`, `src/app` | 0220 | done |
 | [16](#step-16--a-thread-count-for-moyaexe) | A thread count for moya.exe | `moya/moya.cxx` | 0221 | open |
 | [17](#step-17--batches-in-parallel) | Batches in parallel | `src/render`, `src/control` | 0221 | open |
 | [18](#step-18--a-script-that-finishes-a-scene) | A script that finishes a scene | `data/scripts/examples`, `tests` | — | open |
@@ -756,6 +756,53 @@ view it refuses.
 
 **Tests:** a headless run in ctest that creates and places items, keys them, saves, and exits 0.
 A script that throws exits non-zero. The run opens no window.
+
+**Done, on 2026-12-09.**
+
+* **`vertical3d-headless` is a console program of its own.** It is built beside the editor from
+  `src/headless.cxx`, and runs `Controller` with `Controller::Run::Headless` through `run<T>`'s
+  forwarded arguments. It shares the editor's identity, so it writes the same log and reads the
+  same settings. It reads the editor's config from its own data directory, which the build copies
+  and installs. It depends on the editor's target, which puts moya.exe, its libraries and
+  OpenUSD's plugins in the same directory. The engine needed no change.
+* **The editor chooses its features from how it runs.** `Controller::features()` asks for the
+  config alone when headless, so there is no window and no input. `start()` then builds the
+  document, the playback, the batch, the camera profiles and the tools. It builds no workspaces,
+  views, pointer, renderer, ui, render view, file chooser or prompt.
+* **`editor::HeadlessRun` is the run**, in `src/HeadlessRun.*` beside the controller that holds
+  it. `--project <directory>` opens the project a directory holds, or makes the directory a new
+  project that a save writes. `--script` is required. The script runs
+  as a startup script does. The run then waits for the batch through the new `Batch::wait()`, and
+  fails when any frame failed. `start()` quits on success, so the loop runs no frame, and returns
+  the failure otherwise, which `run<T>` turns into a failed exit status. A failed run stops its
+  batch in `release()`. No recovery is offered.
+* **The journal is printed on the standard output** after each command and at the end of the
+  run, through `script::printed()`. `editor::HeadlessRun` takes the stream it prints to. A command
+  prints as its line. Anything else prints as a `//` comment, a refusal after `refused: ` and the
+  problem the run stopped on after `failed: `. What a run prints is therefore a script that runs
+  its commands again. The log goes where it went.
+* **Two moves kept `Controller.cxx` under the size gate.** The mapping from a camera move to a
+  graph's navigation is `control::GraphEditor::navigated()`. The reporter takes the journal at
+  the top of `start()`. `Scripting::SCRIPT` is public, so the run can ask for it by name.
+* **Eight cases.** In `HeadlessTest`, through the built program: a script that creates, places,
+  keys and saves exits 0, and the project read back holds the items at their placements with keys
+  on both frames. A script that throws exits non-zero and saves nothing, and so does a refused
+  command. A run that batches a project with a camera exits 0 with both pictures written. A frame
+  whose picture cannot be written makes the run exit non-zero. In the suite's own process, a
+  headless controller starts with no window, quits, and saves. A run with no `--script`, or with
+  a manifest it cannot read, fails to start with its reason, and runs nothing. An
+  `editor::HeadlessRun` prints each entry once, and a run that fails prints why last. In
+  `script_arguments_test`, each kind of entry prints in its form.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Every new case fails to build on the base, which has no headless program, no
+  `Controller::Run`, no `editor::HeadlessRun` and no `script::printed()`. Mutations in the debug
+  tree showed what the cases hold. A run that does not wait for its batch fails the case of a batch,
+  and the case of a failed frame. A run that ignores a failed frame fails the case of a failed
+  frame. A headless controller that asks for a window fails the case of no window.
+* **Verified:** the editor, the headless program and the suite build at `/W4 /WX`, and the
+  editor's suites pass. A run by hand prints its commands and notices and exits 1 on a refusal the
+  script does not catch. Every file the step touched is clean at clang-tidy and `/analyze` with
+  the verify preset's commands, and cpplint and the review gates are clean over them.
 
 ### Step 16 — A thread count for moya.exe
 

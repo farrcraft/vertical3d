@@ -85,4 +85,14 @@ class Journal final {
     std::uint64_t revision_ = 0;
 };
 
+/**
+ * The lines an entry is printed as on a headless run's standard output, each ending in a line
+ * break. A command and a typed line are printed as they are, so they run again. Anything else is
+ * a TypeScript comment, with a comment line for each line of its text. A refusal begins
+ * "refused: ", and a problem a script stopped on begins "failed: ". A notice that something was
+ * done and what a script printed begin with nothing more. What is printed is therefore a script
+ * that runs the same commands again.
+ **/
+std::string printed(const Journal::Entry& entry);
+
 };  // namespace v3d::editor::script

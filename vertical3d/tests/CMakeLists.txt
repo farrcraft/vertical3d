@@ -1,8 +1,9 @@
 # The controller is built so its commands can be checked against the bindings the editor
-# ships, and is never started.
+# ships, and is started only headless, with no window.
 v3d_add_test(vertical3d
 	"TestMain.cxx"
 	"BindingsTest.cxx"
+	"HeadlessTest.cxx"
 
 	"view/AreaLayoutTest.cxx"
 	"view/AreaViewsTest.cxx"
@@ -109,6 +110,11 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 # the batch cases run moya.exe where the build puts it, beside the libraries it loads
 add_dependencies(v3dtest_vertical3d moya)
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA="$<TARGET_FILE:moya>")
+
+# the headless cases run the headless program where the build puts it, beside the editor, its
+# data and the moya.exe a batch runs
+add_dependencies(v3dtest_vertical3d vertical3d-headless)
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>")
 
 # the delegate's cases render through moya's CPU device, which loads its libraries from beside
 # the suite, and read materials against MaterialX's standard libraries, which it finds there too

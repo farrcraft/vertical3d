@@ -17,6 +17,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/selection/ChosenCurveKey.h>
+#include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/view/OverlayLook.h>
 
 #include <algorithm>
@@ -743,6 +744,23 @@ void GraphEditor::prune() {
  **/
 void GraphEditor::navigation(const Navigation& navigation) {
     navigation_ = navigation;
+}
+
+/**
+ **/
+GraphEditor::Navigate GraphEditor::navigated(tool::CameraControl::CameraMode mode) {
+    switch (mode) {
+        case tool::CameraControl::CAMERA_MODE_TRUCK:
+            return Navigate::Pan;
+        case tool::CameraControl::CAMERA_MODE_ZOOM:
+        case tool::CameraControl::CAMERA_MODE_DOLLY:
+            return Navigate::Zoom;
+        case tool::CameraControl::CAMERA_MODE_PAN:
+        case tool::CameraControl::CAMERA_MODE_PITCH:
+        case tool::CameraControl::CAMERA_MODE_NONE:
+            break;
+    }
+    return Navigate::None;
 }
 
 /**

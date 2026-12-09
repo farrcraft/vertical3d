@@ -234,3 +234,51 @@ cube. An example fails there when a problem stops it, or when it runs no command
 that no longer works does not ship.
 
 Background: [ADR-0153](../adr/editor/0153-editor-scripts-are-typescript-run-on-quickjs.md)
+
+## The headless run
+
+`vertical3d-headless` is the editor as a console program. It runs a script against a project
+with no window, and a shell, a build or a farm waits for it and reads its exit status. It is
+built beside `vertical3d.exe` from `src/headless.cxx`, and reads the editor's config from its own
+data directory. It runs as the same user as the editor, so it writes the same log and reads the
+same settings.
+
+```
+vertical3d-headless --script <file> [--project <directory>]
+```
+
+**What it builds.** The controller is made with `Controller::Run::Headless`, and its
+`features()` asks the engine for the config alone, with no window and no input. `start()` builds
+the document, the playback, the batch, the camera profiles and the tools. It builds no views,
+areas, pointer, ui, renderer, render view, file chooser or prompt. Every command a script can
+run acts or refuses as [With no views](#commands-a-script-can-run) says.
+
+**What it runs.** `start()` does the whole run through `editor::HeadlessRun`, in this order:
+
+1. **The project.** `--project` names a directory. One that holds a project's manifest is
+   opened. Any other is a new project, which a save writes there. With no `--project`, the run
+   works on the editor's default project. No recovery is offered.
+2. **The script.** `--script` is required, and runs as a startup script does, in the scope a
+   console's lines share.
+3. **The batch.** A batch the script started renders every frame before the run ends.
+
+It then quits, and the loop runs no frame.
+
+**The exit status** is 0 when every step does what it was asked. It is a failure when there is no
+`--script`, when the project cannot be opened, when the script stops on a problem, or when any
+frame of the batch fails. A command that refuses is an `Error` in the script, so a refusal the
+script does not catch fails the run. A run that fails ends at once, and a batch still rendering
+is stopped.
+
+**The output.** The log goes where the editor's goes. The journal is printed on the standard
+output as it grows, after each command and at the end of the run, through `script::printed()`:
+
+- A command and a typed line are printed as they are, as the line that runs it again.
+- Anything else is a comment, `// `, for each line of its text. A refusal begins `refused: `, and
+  the problem the run stopped on begins `failed: `. A notice that something was done and what a
+  script printed begin with nothing more.
+
+What a run prints is therefore a script that runs the same commands again, with what they said
+as comments. A run that fails prints why as its last line.
+
+Background: [ADR-0220](../adr/editor/0220-editor-a-headless-run-is-a-console-program-of-its-own.md)

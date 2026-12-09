@@ -1,0 +1,282 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <api/animation/Curve.h>
+#include <api/engine/Application.h>
+#include <api/engine/Launch.h>
+#include <api/event/Commands.h>
+#include <api/log/Logger.h>
+#include <api/type/Failure.h>
+#include <api/type/camera/Profile.h>
+#include <vertical3d/src/Controller.h>
+#include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/HeadlessRun.h>
+#include <vertical3d/src/app/Scripting.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/render/Batch.h>
+#include <vertical3d/src/render/Process.h>
+#include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/RenderSettings.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/store/Project.h>
+
+#include <expected>
+#include <fstream>
+#include <ios>
+#include <sstream>
+#include <stop_token>
+#include <string>
+#include <vector>
+
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/make_shared.hpp>
+#include <boost/pointer_cast.hpp>
+#include <boost/shared_ptr.hpp>
+#include <boost/system/error_code.hpp>
+#include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+
+namespace {
+
+/**
+ * A directory in the temporary directory, removed before and after the test, holding a script
+ * and the project a headless run works on.
+ **/
+class Scratch final {
+ public:
+    explicit Scratch(const std::string& name) :
+        path_(boost::filesystem::temp_directory_path() / ("v3d_headless_" + name)) {
+        boost::filesystem::remove_all(path_);
+        boost::filesystem::create_directories(path_);
+    }
+
+    ~Scratch() {
+        boost::system::error_code error;
+        boost::filesystem::remove_all(path_, error);
+    }
+
+    Scratch(const Scratch&) = delete;
+    Scratch& operator=(const Scratch&) = delete;
+
+    /**
+     * Write the script a run is given.
+     * @return its path
+     **/
+    boost::filesystem::path script(const std::string& source) const {
+        const boost::filesystem::path file = path_ / "script.ts";
+        std::ofstream(file.string(), std::ios::binary) << source;
+        return file;
+    }
+
+    /**
+     * @return the directory of the project a run works on
+     **/
+    boost::filesystem::path project() const {
+        return path_ / "project";
+    }
+
+ private:
+    boost::filesystem::path path_;
+};
+
+/**
+ * The script the cases run: two items, placed, keyed on two frames and saved.
+ **/
+const char* const BUILDS = R"(
+create.poly.cube();
+create.poly.plane();
+transform.place({ items: ['Cube'], translation: [1, 2, 3] });
+timeline.set({ items: ['Cube', 'Plane'], frame: 1 });
+transform.place({ items: ['Cube', 'Plane'], translation: [0, 0, 5] });
+timeline.set({ items: ['Cube', 'Plane'], frame: 10 });
+console.log('built');
+project.save();
+)";
+
+/**
+ * Run the headless program, where the build puts it, on a script and a project.
+ * @return its exit status
+ **/
+int headless(const boost::filesystem::path& script, const boost::filesystem::path& project) {
+    const std::stop_source never;
+    return v3d::editor::render::runProgram(boost::filesystem::path(V3D_HEADLESS),
+        { "--script", script.string(), std::string(v3d::editor::HeadlessRun::PROJECT), project.string() }, never.get_token());
+}
+
+/**
+ * Read a project a run saved.
+ **/
+boost::shared_ptr<v3d::editor::document::Document> saved(const boost::filesystem::path& project) {
+    const boost::shared_ptr<v3d::editor::document::Document> document =
+        boost::make_shared<v3d::editor::document::Document>(boost::make_shared<v3d::log::Logger>(), project);
+    BOOST_REQUIRE(document->open(project / v3d::editor::store::Project::MANIFEST).has_value());
+    return document;
+}
+
+/**
+ * Write a project of a cube and a perspective camera, whose batch renders two small frames.
+ * @return the directory a batch writes the camera's frames into
+ **/
+boost::filesystem::path filmed(const boost::filesystem::path& project) {
+    v3d::editor::document::Document document(boost::make_shared<v3d::log::Logger>(), project);
+    BOOST_REQUIRE(document.createPrimitive(v3d::editor::document::Document::Primitive::Cube).has_value());
+    BOOST_REQUIRE(document.createCamera(v3d::type::camera::Profile("front"), v3d::editor::scene::item::Camera::Projection::Perspective).has_value());
+    document.scene()->timeline({ .start = 1, .end = 2, .frame = 1 });
+    v3d::editor::scene::RenderSettings settings = document.scene()->renderSettings();
+    settings.size = glm::uvec2(32, 24);
+    settings.samples = 1;
+    document.scene()->renderSettings(settings);
+    BOOST_REQUIRE(document.save().has_value());
+    std::string camera;
+    for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item : document.scene()->items()) {
+        if (boost::dynamic_pointer_cast<v3d::editor::scene::item::Camera>(item)) {
+            camera = "camera" + std::to_string(item->documentId());
+        }
+    }
+    BOOST_REQUIRE(!camera.empty());
+    return project / "renders" / camera;
+}
+
+/**
+ * A run whose script creates, places, keys and saves exits 0, and the project holds what it did.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_saves_what_its_script_made) {
+    const Scratch scratch("saves");
+    BOOST_REQUIRE_EQUAL(headless(scratch.script(BUILDS), scratch.project()), 0);
+
+    const boost::shared_ptr<v3d::editor::document::Document> document = saved(scratch.project());
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = document->scene();
+    const boost::shared_ptr<v3d::editor::scene::item::Item> cube = scene->named("Cube");
+    const boost::shared_ptr<v3d::editor::scene::item::Item> plane = scene->named("Plane");
+    BOOST_REQUIRE(cube);
+    BOOST_REQUIRE(plane);
+    BOOST_CHECK(cube->translation() == glm::vec3(0.0F, 0.0F, 5.0F));
+    // each item is keyed where it was placed on each frame
+    const v3d::editor::scene::Curves curves = scene->curves(cube->id());
+    BOOST_REQUIRE_EQUAL(curves.at("translation.z").keys().size(), 2U);
+    BOOST_CHECK_EQUAL(curves.at("translation.z").keys()[0].frame, 1.0F);
+    BOOST_CHECK_EQUAL(curves.at("translation.z").keys()[0].value, 3.0F);
+    BOOST_CHECK_EQUAL(curves.at("translation.z").keys()[1].frame, 10.0F);
+    BOOST_CHECK_EQUAL(curves.at("translation.z").keys()[1].value, 5.0F);
+    BOOST_CHECK_EQUAL(scene->curves(plane->id()).at("translation.z").keys().size(), 2U);
+}
+
+/**
+ * A script that throws makes the run exit with a failure, and what came after the throw is not
+ * run.
+ **/
+BOOST_AUTO_TEST_CASE(a_script_that_throws_fails_the_run) {
+    const Scratch scratch("throws");
+    BOOST_CHECK_NE(headless(scratch.script("create.poly.cube();\nthrow new Error('stopped here');\nproject.save();\n"), scratch.project()), 0);
+    BOOST_CHECK(!boost::filesystem::exists(scratch.project() / v3d::editor::store::Project::MANIFEST));
+
+    // a refused command stops the script the same way
+    BOOST_CHECK_NE(headless(scratch.script("transform.place({ items: ['Nothing'], translation: [1, 2, 3] });\n"), scratch.project()), 0);
+}
+
+/**
+ * A run opens the project it names, and waits for the batch its script started before it exits.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_waits_for_its_batch) {
+    const Scratch scratch("batch");
+    const boost::filesystem::path frames = filmed(scratch.project());
+    BOOST_REQUIRE_EQUAL(headless(scratch.script("render.batch();\n"), scratch.project()), 0);
+
+    // a run that ended before its batch would stop it, and leave the pictures unwritten
+    const std::string camera = frames.filename().string();
+    BOOST_CHECK(boost::filesystem::exists(frames / (camera + ".0001.png")));
+    BOOST_CHECK(boost::filesystem::exists(frames / (camera + ".0002.png")));
+}
+
+/**
+ * A frame that fails makes the run exit with a failure.
+ **/
+BOOST_AUTO_TEST_CASE(a_failed_frame_fails_the_run) {
+    const Scratch scratch("failed_frame");
+    const boost::filesystem::path frames = filmed(scratch.project());
+    // a directory where the second frame's picture goes, so moya cannot write it
+    const std::string camera = frames.filename().string();
+    boost::filesystem::create_directories(frames / (camera + ".0002.png") / "taken");
+    BOOST_CHECK_NE(headless(scratch.script("render.batch();\n"), scratch.project()), 0);
+}
+
+/**
+ * A headless editor opens no window, runs its script as it starts and quits.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_opens_no_window) {
+    const Scratch scratch("no_window");
+    v3d::engine::Launch launch;
+    launch.rest = { "--script", scratch.script(BUILDS).string(), std::string(v3d::editor::HeadlessRun::PROJECT), scratch.project().string() };
+    v3d::editor::Controller engine(v3d::engine::appPath(), v3d::editor::Controller::Run::Headless);
+    engine.launch(launch);
+    BOOST_REQUIRE(engine.initialize().has_value());
+
+    BOOST_CHECK(!engine.window());
+    BOOST_CHECK(engine.quitting());
+    BOOST_CHECK(boost::filesystem::exists(scratch.project() / v3d::editor::store::Project::MANIFEST));
+}
+
+/**
+ * A headless editor with no script, or with a project it cannot open, fails to start and runs
+ * nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_needs_a_script_and_a_project_it_can_open) {
+    const Scratch scratch("refuses");
+    v3d::engine::Launch launch;
+    launch.rest = { std::string(v3d::editor::HeadlessRun::PROJECT), scratch.project().string() };
+    {
+        v3d::editor::Controller engine(v3d::engine::appPath(), v3d::editor::Controller::Run::Headless);
+        engine.launch(launch);
+        const std::expected<void, v3d::type::Failure> started = engine.initialize();
+        BOOST_REQUIRE(!started.has_value());
+        BOOST_CHECK_EQUAL(started.error().reason, "a headless run needs --script and the script to run");
+    }
+
+    // a manifest that cannot be read
+    boost::filesystem::create_directories(scratch.project());
+    std::ofstream((scratch.project() / v3d::editor::store::Project::MANIFEST).string()) << "not a manifest";
+    launch.rest.insert(launch.rest.begin(), { "--script", scratch.script(BUILDS).string() });
+    v3d::editor::Controller engine(v3d::engine::appPath(), v3d::editor::Controller::Run::Headless);
+    engine.launch(launch);
+    const std::expected<void, v3d::type::Failure> started = engine.initialize();
+    BOOST_REQUIRE(!started.has_value());
+    BOOST_CHECK(started.error().reason.starts_with("the project cannot be opened: "));
+    BOOST_CHECK(!boost::filesystem::exists(scratch.project() / "scenes"));
+}
+
+/**
+ * A run prints each entry of the journal once, as the run adds it, and a run that fails prints why
+ * last.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_prints_its_journal) {
+    const Scratch scratch("prints");
+    v3d::event::Commands commands;
+    v3d::editor::app::CommandTable table(&commands, []() {});
+    v3d::editor::app::Scripting scripting(&table);
+    scripting.bind();
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const boost::shared_ptr<v3d::editor::document::Document> document =
+        boost::make_shared<v3d::editor::document::Document>(logger, scratch.project());
+    const boost::shared_ptr<v3d::editor::render::Batch> batch = boost::make_shared<v3d::editor::render::Batch>(logger, scratch.project() / "moya.exe");
+    std::ostringstream out;
+    v3d::editor::HeadlessRun run({ .document = document, .batch = batch, .table = table, .scripting = scripting, .out = out });
+
+    v3d::engine::Launch launch;
+    launch.rest = { "--script", scratch.script("console.log('one');\nconsole.log('two\\nlines');\n").string() };
+    BOOST_REQUIRE(run.run(launch, *logger).has_value());
+    BOOST_CHECK_EQUAL(out.str(), "// one\n// two\n// lines\n");
+
+    launch.rest = { "--script", scratch.script("throw new Error('stopped here');\n").string() };
+    BOOST_REQUIRE(!run.run(launch, *logger).has_value());
+    const std::string text = out.str();
+    BOOST_CHECK(text.starts_with("// one\n// two\n// lines\n// failed: "));
+    BOOST_CHECK_EQUAL(text.find("// one", 1), std::string::npos);
+    BOOST_CHECK_NE(text.find("stopped here"), std::string::npos);
+}
+
+};  // namespace
