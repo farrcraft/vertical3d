@@ -34,6 +34,13 @@ namespace v3d::moya::kernel::program {
  * Shift moves the shading point that the instructions after it read. Its first operand is one
  * for a step along the first axis of its footprint, and two for the second. Zero moves it back to
  * where it lies. It has no output.
+ *
+ * Osl runs a group of OSL shaders at the shading point, through a device's texture access that
+ * can run one. Its first operand is not a register but the group's number among the scene's
+ * groups. Its second is the values of the group's inputs, read whole, and its third the defaults
+ * of its outputs, as wide as its output. Its output holds every output of the group, one after
+ * another, and may be wider than any other operation's. An access that cannot run the group, or
+ * a group that does not run, gives the defaults.
  **/
 enum class Op : std::uint8_t {
     Copy,        /**< the first operand: dot, constant and convert **/
@@ -123,7 +130,8 @@ enum class Op : std::uint8_t {
     TransformVector, /**< a direction from one space to another **/
     TransformNormal, /**< a normal from one space to another, of unit length **/
     Image,       /**< an image's texels at a coordinate, filtered over the shading point's footprint **/
-    Shift        /**< moves the shading point the instructions after it read **/
+    Shift,       /**< moves the shading point the instructions after it read **/
+    Osl          /**< a group of OSL shaders run at the shading point **/
 };
 
 /** The space a geometric operation gives its value in: the geometry's own, or the world. **/

@@ -39,8 +39,6 @@ namespace material = v3d::moya::material;
 namespace osl = v3d::moya::osl;
 namespace scene = v3d::moya::scene;
 
-constexpr const char * kOpenPbr = "ND_open_pbr_surface_surfaceshader";
-
 /** moya_osl, loaded from beside the suite. **/
 const osl::Library & loaded() {
     const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
@@ -73,22 +71,15 @@ std::string reasonOf(const std::expected<T, v3d::type::Failure> & given) {
 }
 
 /**
- * An OSL node of a shader, and a material of an OpenPBR surface whose base colour the node's Cout
- * feeds.
+ * An OSL node of a shader, and a material whose surface it is. moya runs OSL as patterns alone, so
+ * the node is read and checked, then reported and left out, and the report names its shader.
  **/
-scene::Handle fedMaterial(scene::Scene & scene, const std::string & shader, scene::Handle & node) {
+scene::Handle oslSurface(scene::Scene & scene, const std::string & shader, scene::Handle & node) {
     node = scene.create("shader", "pattern");
     scene.set(node, "shader", scene::Value::string(shader));
     scene.set(node, "language", scene::Value::string("osl"));
-    const scene::Handle surface = scene.create("shader", "plastic");
-    scene.set(surface, "shader", scene::Value::string(kOpenPbr));
-    const scene::Handle connection = scene.create("connection", "base_color");
-    scene.set(connection, "from", scene::Value::handle(node));
-    scene.set(connection, "to", scene::Value::handle(surface));
-    scene.set(connection, "input", scene::Value::string("base_color"));
-    scene.set(connection, "output", scene::Value::string("Cout"));
     const scene::Handle out = scene.create("material", "fed");
-    scene.set(out, "surface", scene::Value::handle(surface));
+    scene.set(out, "surface", scene::Value::handle(node));
     return out;
 }
 
@@ -257,7 +248,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_shader_refusals_name_the_file_and_the_reason_test)
 }
 
 // a node's shader is the first directory's of the search path that holds one, its source before
-// its .oso, or the file a path names. moya does not run it, so it is left out and reported
+// its .oso, or the file a path names. A surface is left out and reported, naming the file
 BOOST_AUTO_TEST_CASE(moya_osl_node_finds_its_shader_on_the_search_path_or_by_path_test) {
     const boost::filesystem::path first = emptied("v3d_osl_first");
     const boost::filesystem::path second = emptied("v3d_osl_second");
@@ -271,17 +262,17 @@ BOOST_AUTO_TEST_CASE(moya_osl_node_finds_its_shader_on_the_search_path_or_by_pat
         scene::Scene scene(scene::kinds());
         searching(scene, "nowhere;" + first.string() + ";" + second.string());
         scene::Handle node;
-        const scene::Handle held = fedMaterial(scene, shader, node);
+        const scene::Handle held = oslSurface(scene, shader, node);
         return reportsOf(scene, held);
     };
     const std::vector<std::string> named = reportsFor("pattern");
     BOOST_TEST(named.size() == 1U);
-    BOOST_TEST(mentioning(named, "shader pattern is OSL's constant from " + (second / "pattern.oso").string() + ", which moya does not run") == 1U);
+    BOOST_TEST(mentioning(named, "shader pattern is OSL's constant from " + (second / "pattern.oso").string() + ", which moya does not run as a material's surface") == 1U);
 
     // the first directory holds both, and its source is the newer
     const std::vector<std::string> source = reportsFor("kinds");
     BOOST_TEST(source.size() == 1U);
-    BOOST_TEST(mentioning(source, "shader pattern is OSL's kinds from " + (first / "kinds.osl").string() + ", which moya does not run") == 1U);
+    BOOST_TEST(mentioning(source, "shader pattern is OSL's kinds from " + (first / "kinds.osl").string() + ", which moya does not run as a material's surface") == 1U);
 
     const std::vector<std::string> byPath = reportsFor(V3D_MOYA_OSL_KINDS);
     BOOST_TEST(byPath.size() == 1U);
@@ -297,7 +288,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_node_finds_its_shader_on_the_search_path_or_by_pat
 BOOST_AUTO_TEST_CASE(moya_osl_node_inputs_are_checked_against_the_shaders_parameters_test) {
     scene::Scene scene(scene::kinds());
     scene::Handle node;
-    const scene::Handle held = fedMaterial(scene, V3D_MOYA_OSL_KINDS, node);
+    const scene::Handle held = oslSurface(scene, V3D_MOYA_OSL_KINDS, node);
     setInput(scene, node, "f", scene::Value::number(0.25F));
     setInput(scene, node, "i", scene::Value::integer(2));
     setInput(scene, node, "s", scene::Value::string("other"));
@@ -327,7 +318,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_node_whose_shader_is_not_read_is_reported_test) {
         scene::Scene scene(scene::kinds());
         searching(scene, directory.string());
         scene::Handle node;
-        const scene::Handle held = fedMaterial(scene, shader, node);
+        const scene::Handle held = oslSurface(scene, shader, node);
         const std::vector<std::string> reports = reportsOf(scene, held);
         BOOST_TEST(reports.size() == 1U, shader);
         BOOST_TEST(mentioning(reports, "shader pattern's OSL shader is not read, because " + (directory / shader).string()) == 1U, shader);

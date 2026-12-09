@@ -177,6 +177,10 @@ textures and each texture's size, and gives one texel of a texture's level. The 
   each texel through a host function in libmoya, `texture::Cache::fetch()`, which loads the tile
   when the cache does not hold it. The CPU's libraries call it by its address and compile none of
   it. Host work that runs kernel code reads textures through it, whichever device renders.
+- **The CPU's access also runs groups of OSL shaders.** Given a scene's `osl::Groups`, its
+  `shade()` runs an `Osl` instruction's group through the host function `osl::Groups::run()`, by
+  its address. Given none, and on every other access, the instruction writes its outputs'
+  defaults. [Materials.md](Materials.md#osl-patterns) says how a group runs.
 - **`kernel::texture::Resident` holds every level of every texture in device memory.** It is the
   oracle every device's access is checked against.
 - **`kernel::texture::Untextured` holds no image**, so every lookup gives its default. A caller

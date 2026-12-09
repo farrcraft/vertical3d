@@ -14,13 +14,17 @@
 #include <cstdint>
 #include <expected>
 #include <numeric>
+#include <span>
+#include <string>
 #include <utility>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::osl {
 
 Group::Group(const library::Module * module, library::internal::Shading * shading, library::internal::Group * group,
-    const std::vector<std::uint32_t> & floats) : module_(module), shading_(shading), group_(group), floats_(floats) {
+    const std::vector<std::uint32_t> & floats, std::uint32_t inputs) : module_(module), shading_(shading), group_(group), floats_(floats), inputs_(inputs) {
 }
 
 Group::~Group() {
@@ -29,7 +33,8 @@ Group::~Group() {
 
 Group::Group(Group && other) noexcept
     : module_(std::exchange(other.module_, nullptr)), shading_(std::exchange(other.shading_, nullptr)), group_(std::exchange(other.group_, nullptr)),
-      floats_(std::move(other.floats_)) {
+      floats_(std::move(other.floats_)), inputs_(other.inputs_), attributes_(std::move(other.attributes_)), unknown_(other.unknown_),
+      text_(std::move(other.text_)), held_(std::move(other.held_)) {
 }
 
 Group & Group::operator=(Group && other) noexcept {
@@ -39,6 +44,11 @@ Group & Group::operator=(Group && other) noexcept {
         shading_ = std::exchange(other.shading_, nullptr);
         group_ = std::exchange(other.group_, nullptr);
         floats_ = std::move(other.floats_);
+        inputs_ = other.inputs_;
+        attributes_ = std::move(other.attributes_);
+        unknown_ = other.unknown_;
+        text_ = std::move(other.text_);
+        held_ = std::move(other.held_);
     }
     return *this;
 }
@@ -59,12 +69,33 @@ std::size_t Group::size() const {
     return std::accumulate(floats_.begin(), floats_.end(), std::size_t { 0 });
 }
 
-std::expected<std::vector<float>, v3d::type::Failure> Group::run(const library::Point & point, const library::Services & services) const {
+std::expected<std::vector<float>, v3d::type::Failure> Group::run(const library::Point & point, const library::Services & services,
+    std::span<const float> inputs) const {
     std::vector<float> out(size(), 0.0F);
-    if (module_->execute(shading_, group_, &point, &services, out.data(), out.size()) == 0U) {
+    if (!run(point, services, inputs, out)) {
         return v3d::type::fail("OSL did not run the group");
     }
     return out;
+}
+
+bool Group::run(const library::Point & point, const library::Services & services, std::span<const float> inputs, std::span<float> out) const noexcept {
+    if (group_ == nullptr || inputs.size() != inputs_) {
+        return false;
+    }
+    return module_->execute(shading_, group_, &point, &services, inputs.data(), inputs.size(), out.data(), out.size()) != 0U;
+}
+
+void Group::keep(boost::shared_ptr<const void> held) {
+    held_ = std::move(held);
+}
+
+void Group::describe(std::string text) {
+    text_ = std::move(text);
+}
+
+void Group::reads(std::vector<std::string> attributes, bool unknown) {
+    attributes_ = std::move(attributes);
+    unknown_ = unknown;
 }
 
 };  // namespace v3d::moya::osl

@@ -14,6 +14,7 @@
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/integrate/internal/structures/Source.h>
 #include <moya/libmoya/light/Lights.h>
+#include <moya/libmoya/osl/Groups.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/texture/Textures.h>
 #include <moya/libmoya/view/Tracing.h>
@@ -77,6 +78,13 @@ class Builder final {
     const light::Lights & lights() const;
     const film::Filter & filter() const;
 
+    /**
+     * The scene's groups of OSL shaders as the CPU runs them, or null when the scene has none or
+     * the device is not its own host. A device that is not runs no OSL, and each group gives its
+     * outputs' defaults there. A shader's trace() traces through the CPU's traversal.
+     **/
+    const osl::Groups * groups() const;
+
     /** The tables kernel code reads, which no build changes. **/
     const Tables & tables() const {
         return tables_;
@@ -88,6 +96,9 @@ class Builder final {
      * own host, and holds none on one that is. The surfaces are made again when the device's were.
      **/
     void hostCopies(const geometry::Prototypes & made, bool madeSurfaces);
+
+    /** Makes the groups of OSL shaders groups() gives, after the surfaces and the traversal. **/
+    void groupsOf(const scene::Scene & scene, const geometry::Prototypes & made);
 
     device::Device & device_;
     const colour::Config & config_;
@@ -103,6 +114,7 @@ class Builder final {
     std::optional<texture::Textures> textures_;
     std::optional<light::Lights> lights_;
     std::optional<film::Filter> filter_;
+    std::optional<osl::Groups> groups_;
 };
 
 };  // namespace v3d::moya::integrate::internal::structures

@@ -1,0 +1,5 @@
+// A colour times another, which the OSL suite feeds from another OSL shader and from MaterialX.
+shader tint(color Cin = 1, color by = color(1, 0.5, 0.25), output color Cout = 0)
+{
+    Cout = Cin * by;
+}

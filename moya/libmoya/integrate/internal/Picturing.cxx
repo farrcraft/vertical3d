@@ -112,7 +112,7 @@ std::expected<bool, v3d::type::Failure> Picturing::coarsen(const structures::Bui
         params.trail = trail.view();
         params.expressions = paths.view();
         params.covered = records.view();
-        ran = work_->paths(size, params, structures.tracing().traversal(), structures.textures(), during);
+        ran = work_->paths(size, params, structures.tracing().traversal(), structures.textures(), structures.groups(), during);
     });
     if (!ran) {
         return false;

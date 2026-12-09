@@ -15,12 +15,19 @@ namespace v3d::moya::osl::library::internal {
 /**
  * A group OSL optimised and compiled, and the outputs read after it runs: each one's symbol, and
  * whether it holds integers rather than floats, with the number it holds.
+ *
+ * The inputs' values lie in the group's user data, one after another as Input lays them out, so
+ * each input is the floats from a first. An input of integers is given them as floats, and holds
+ * the whole numbers nearest them.
  **/
 struct Group {
     OSL::ShaderGroupRef group{};
     std::vector<const OSL::ShaderSymbol *> symbols{};
     std::vector<std::uint32_t> integers{};
     std::vector<std::uint32_t> floats{};
+
+    /** Whether each of the inputs' floats is held as an integer. **/
+    std::vector<std::uint8_t> integerInputs{};
 };
 
 };  // namespace v3d::moya::osl::library::internal

@@ -75,8 +75,9 @@ bool boundedBy(const std::vector<kernel::program::Instruction> & instructions) {
 
 /**
  * A material's displacement compiled, when its displacement node is a MaterialX, an RI or an OSL
- * node. One that does not compile does not displace, and its report says why. An OSL node is
- * never compiled, and its reports say what reading it found.
+ * node. One that does not compile does not displace, and its report says why. An OSL node at the
+ * terminal is never compiled, and its reports say what reading it found. OSL patterns that feed
+ * a MaterialX or RI displacement are compiled with it.
  **/
 std::optional<material::Compiled> displacementOf(const scene::Scene & scene, const scene::Handle & handle, std::vector<std::string> & names) {
     const std::optional<scene::Handle> displacement = scene.target(handle, "displacement");
@@ -291,15 +292,20 @@ kernel::surface::Material Programs::append(const material::Compiled & held, Prot
     const auto values = static_cast<std::uint32_t>(prototypes.programValues.size());
     out.program.instructions = static_cast<std::uint32_t>(prototypes.instructions.size());
     out.program.values = values;
-    // an image's number follows every other material's images
+    // an image's number follows every other material's images, and a group's every other group
     const auto images = static_cast<std::uint32_t>(prototypes.images.size());
+    const auto groups = static_cast<std::uint32_t>(prototypes.oslGroups.size());
     for (kernel::program::Instruction instruction : held.instructions) {
         if (instruction.op == kernel::program::Op::Image && instruction.in[2] != kernel::texture::kNoTexture) {
             instruction.in[2] += images;
         }
+        if (instruction.op == kernel::program::Op::Osl) {
+            instruction.in[0] += groups;
+        }
         prototypes.instructions.push_back(instruction);
     }
     prototypes.images.insert(prototypes.images.end(), held.images.begin(), held.images.end());
+    prototypes.oslGroups.insert(prototypes.oslGroups.end(), held.groups.begin(), held.groups.end());
     prototypes.programValues.insert(prototypes.programValues.end(), held.values.begin(), held.values.end());
     for (const std::uint32_t at : held.colours) {
         prototypes.programColours.push_back(values + at);

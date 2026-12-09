@@ -801,7 +801,8 @@ void Walk::displace(const Uncut & uncut, const subdivision::Tessellation & tesse
     const Mark & mark) {
     const scene::Samples & samples = scene_.samples(uncut.handle, "P");
     const std::vector<float> normals = uncut.surface.normals(floatsOf(samples.values.front()), tessellation);
-    std::vector<Lift> lifts = liftsOf(device_, config_, pieceOf(uncut.index, mark), displacement, tessellation.corners, normals, placement, texture::optionsOf(scene_), logger_);
+    std::vector<Lift> lifts = liftsOf(device_, config_, scene_, prototypes_.primvarNames, pieceOf(uncut.index, mark), displacement, tessellation.corners, normals,
+        placement, texture::optionsOf(scene_), logger_);
     const float bound = std::max(scene_.value(uncut.handle, "displacementBound").floatArray().front(), 0.0F);
     if (heldWithin(lifts, bound)) {
         std::ostringstream message;

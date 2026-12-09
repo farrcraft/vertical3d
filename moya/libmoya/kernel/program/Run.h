@@ -675,10 +675,38 @@ MOYA_KERNEL void imageOf(const Instruction & instruction, const float * register
     }
 }
 
+/**
+ * An Osl instruction's group run at a shading point, into its output's registers, through a
+ * texture access that runs groups, or the defaults of its outputs through any other. A group
+ * that does not run gives the defaults too.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL void groupOf(const Instruction & instruction, float * registers, const surface::Surfaces & surfaces, const X & textures,
+    const surface::ShadingPoint & point) {
+    const std::uint32_t width = instruction.width;
+    const bool within = instruction.out + width <= kRegisters && instruction.in[1] + instruction.widths[1] <= kRegisters &&
+        instruction.in[2] + width <= kRegisters;
+    if (!within) {
+        return;
+    }
+    if constexpr (requires { textures.shade(instruction.in[0], surfaces, point, registers, instruction.widths[1], registers, width); }) {
+        if (textures.shade(instruction.in[0], surfaces, point, registers + instruction.in[1], instruction.widths[1], registers + instruction.out, width)) {
+            return;
+        }
+    }
+    for (std::uint32_t component = 0; component < width; ++component) {
+        registers[instruction.out + component] = registers[instruction.in[2] + component];
+    }
+}
+
 /** Runs one instruction over the registers at a shading point, through a texture access. **/
 template <texture::Texels X>
 MOYA_KERNEL void execute(const Instruction & instruction, float * registers, const surface::Surfaces & surfaces, const X & textures,
     const surface::ShadingPoint & point) {
+    if (instruction.op == Op::Osl) {
+        groupOf(instruction, registers, surfaces, textures, point);
+        return;
+    }
     float out[kMostComponents] {};
     if (instruction.op == Op::Image) {
         imageOf(instruction, registers, surfaces, textures, point, out);

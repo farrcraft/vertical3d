@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/material/internal/Emitter.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/program/Instruction.h>
 #include <moya/libmoya/kernel/program/Op.h>
 #include <moya/libmoya/kernel/program/Pattern.h>
@@ -14,6 +15,11 @@
 #include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/material/internal/Network.h>
 #include <moya/libmoya/material/internal/Operation.h>
+#include <moya/libmoya/osl/Description.h>
+#include <moya/libmoya/osl/Group.h>
+#include <moya/libmoya/osl/Parameter.h>
+#include <moya/libmoya/osl/Shader.h>
+#include <moya/libmoya/osl/ShadingSystem.h>
 #include <moya/libmoya/texture/Request.h>
 #include <MaterialXCore/Definition.h>
 #include <MaterialXCore/Document.h>
@@ -22,12 +28,17 @@
 #include <MaterialXCore/Node.h>
 #include <MaterialXCore/Value.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::material::internal {
 
@@ -224,6 +235,26 @@ bool shaped(const Instruction & instruction, std::size_t operands) {
     }
 }
 
+/**
+ * Whether the services give an attribute a shader reads by its name: the camera's, the
+ * instance's name or its location. Every other name is a primvar.
+ **/
+bool served(const std::string & name) {
+    return name.starts_with("camera:") || name == "geom:name" || name == "identifier:name" || name == "object:location";
+}
+
+/** An OSL output's default as floats, an int as a float, or none for no parameter. **/
+std::vector<float> defaultsOf(const osl::Parameter * parameter) {
+    if (parameter == nullptr) {
+        return {};
+    }
+    std::vector<float> out = parameter->floats;
+    for (const std::int32_t whole : parameter->integers) {
+        out.push_back(static_cast<float>(whole));
+    }
+    return out;
+}
+
 /** A node's output of a name, or its first when the name is empty. **/
 mx::OutputPtr outputOf(const mx::NodeDefPtr & def, const std::string & name) {
     if (!def) {
@@ -234,6 +265,30 @@ mx::OutputPtr outputOf(const mx::NodeDefPtr & def, const std::string & name) {
         return outputs.empty() ? nullptr : outputs.front();
     }
     return def->getActiveOutput(name);
+}
+
+/**
+ * Adds to a description each output of a group's nodes that a node outside the group reads, as
+ * its node's layer and its name, once each.
+ **/
+void outputsRead(const std::vector<mx::NodePtr> & nodes, const std::map<std::string, std::uint32_t> & layers, osl::Description & description) {
+    for (const mx::NodePtr & node : nodes) {
+        for (const mx::PortElementPtr & port : node->getDownstreamPorts()) {
+            const mx::ElementPtr parent = port->getParent();
+            const mx::NodePtr reader = parent ? parent->asA<mx::Node>() : nullptr;
+            const mx::OutputPtr read = outputOf(node->getNodeDef(), port->getOutputString());
+            if ((reader && layers.contains(reader->getName())) || !read) {
+                continue;
+            }
+            const osl::Description::Output wanted { .layer = layers.at(node->getName()), .parameter = read->getName() };
+            const bool listed = std::ranges::any_of(description.outputs, [&](const osl::Description::Output & each) {
+                return each.layer == wanted.layer && each.parameter == wanted.parameter;
+            });
+            if (!listed) {
+                description.outputs.push_back(wanted);
+            }
+        }
+    }
 }
 
 };  // namespace
@@ -271,6 +326,9 @@ std::string Emitter::keyed(const std::string & name) const {
 }
 
 std::uint32_t Emitter::output(const mx::NodePtr & node, const std::string & name) {
+    if (network_.osl.contains(node->getName())) {
+        return oslOutput(node, name);
+    }
     const std::string key = keyed(node->getName() + "." + name);
     const auto found = outputs_.find(key);
     if (found != outputs_.end()) {
@@ -544,6 +602,218 @@ std::optional<Instruction> Emitter::heightToNormal(const mx::NodePtr & node) {
     out.in[2] = combined(coordinates, 2U);
     out.widths[2] = 3U * 2U;  // three coordinates of two components
     return out;
+}
+
+std::uint32_t Emitter::oslOutput(const mx::NodePtr & node, const std::string & name) {
+    const mx::OutputPtr declared = outputOf(node->getNodeDef(), name);
+    if (!declared) {
+        return uncompiled(node, name);
+    }
+    const std::string key = keyed(node->getName() + "." + declared->getName());
+    if (const auto found = outputs_.find(key); found != outputs_.end()) {
+        return found->second;
+    }
+    if (visiting_.contains(node->getName())) {
+        network_.report("node " + node->getName() + " reads its own output, and gives its output's default");
+        return uncompiled(node, name);
+    }
+    const std::vector<mx::NodePtr> nodes = joinedTo(node);
+    if (nodes.empty()) {
+        network_.report("OSL node " + node->getName() + " is one of OSL nodes that feed one another in a loop, and gives its output's default");
+        return uncompiled(node, name);
+    }
+    group(nodes);
+    if (const auto found = outputs_.find(key); found != outputs_.end()) {
+        return found->second;
+    }
+    return uncompiled(node, name);
+}
+
+std::vector<mx::NodePtr> Emitter::readersOf(const mx::NodePtr & node) {
+    std::vector<mx::NodePtr> out;
+    for (const mx::PortElementPtr & port : node->getDownstreamPorts()) {
+        const mx::ElementPtr parent = port->getParent();
+        if (const mx::NodePtr reader = parent ? parent->asA<mx::Node>() : nullptr) {
+            out.push_back(reader);
+        }
+    }
+    return out;
+}
+
+std::map<std::string, mx::NodePtr> Emitter::reachedFrom(const mx::NodePtr & node) const {
+    std::map<std::string, mx::NodePtr> out { { node->getName(), node } };
+    std::vector<mx::NodePtr> next { node };
+    const auto reach = [&](const mx::NodePtr & other) {
+        if (other && network_.osl.contains(other->getName()) && out.emplace(other->getName(), other).second) {
+            next.push_back(other);
+        }
+    };
+    while (!next.empty()) {
+        const mx::NodePtr at = next.back();
+        next.pop_back();
+        for (const mx::InputPtr & input : at->getInputs()) {
+            reach(input->getConnectedNode());
+        }
+        for (const mx::NodePtr & reader : readersOf(at)) {
+            reach(reader);
+        }
+    }
+    return out;
+}
+
+std::vector<mx::NodePtr> Emitter::joinedTo(const mx::NodePtr & node) const {
+    const std::map<std::string, mx::NodePtr> reached = reachedFrom(node);
+    // how many nodes of the group feed each, and those no node of it feeds
+    std::map<std::string, std::size_t> feeding;
+    std::vector<std::string> ready;
+    for (const auto & [name, each] : reached) {
+        const auto fed = std::ranges::count_if(each->getInputs(), [&](const mx::InputPtr & input) {
+            const mx::NodePtr from = input->getConnectedNode();
+            return from && reached.contains(from->getName());
+        });
+        feeding[name] = static_cast<std::size_t>(fed);
+        if (fed == 0) {
+            ready.push_back(name);
+        }
+    }
+    std::vector<mx::NodePtr> out;
+    while (!ready.empty()) {
+        const mx::NodePtr & at = reached.at(ready.back());
+        ready.pop_back();
+        out.push_back(at);
+        for (const mx::NodePtr & reader : readersOf(at)) {
+            if (reached.contains(reader->getName()) && --feeding[reader->getName()] == 0U) {
+                ready.push_back(reader->getName());
+            }
+        }
+    }
+    return out.size() == reached.size() ? out : std::vector<mx::NodePtr> {};
+}
+
+std::vector<std::pair<mx::NodePtr, std::string>> Emitter::layersOf(const std::vector<mx::NodePtr> & nodes, osl::Description & description) const {
+    std::map<std::string, std::uint32_t> layers;
+    for (const mx::NodePtr & node : nodes) {
+        layers.emplace(node->getName(), static_cast<std::uint32_t>(layers.size()));
+    }
+    std::vector<std::pair<mx::NodePtr, std::string>> fed;
+    for (const mx::NodePtr & node : nodes) {
+        const Network::OslNode & held = network_.osl.at(node->getName());
+        const std::uint32_t layer = layers.at(node->getName());
+        description.layers.push_back(osl::Description::Layer { .shader = {}, .name = node->getName(), .values = held.values });
+        for (const mx::InputPtr & input : node->getInputs()) {
+            const mx::NodePtr from = input->getConnectedNode();
+            const osl::Parameter * parameter = held.shader.parameter(input->getName());
+            const mx::OutputPtr source = from ? outputOf(from->getNodeDef(), input->getOutputString()) : nullptr;
+            if (!source || parameter == nullptr) {
+                continue;
+            }
+            if (const auto inside = layers.find(from->getName()); inside != layers.end()) {
+                description.links.push_back(
+                    osl::Description::Link { .from = inside->second, .output = source->getName(), .to = layer, .input = input->getName() });
+            } else {
+                description.inputs.push_back(osl::Description::Input { .layer = layer, .parameter = input->getName(), .type = parameter->type });
+                fed.emplace_back(from, input->getOutputString());
+            }
+        }
+    }
+    outputsRead(nodes, layers, description);
+    return fed;
+}
+
+std::expected<std::uint32_t, v3d::type::Failure> Emitter::madeGroup(const std::vector<mx::NodePtr> & nodes, osl::Description & description,
+    const std::string & names) {
+    if (const auto found = made_.find(names); found != made_.end()) {
+        return found->second;
+    }
+    const std::expected<boost::shared_ptr<osl::ShadingSystem>, v3d::type::Failure> system = osl::ShadingSystem::installed();
+    if (!system) {
+        return std::unexpected(system.error());
+    }
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        const osl::Shader & shader = network_.osl.at(nodes[i]->getName()).shader;
+        std::expected<std::string, v3d::type::Failure> loaded = (*system)->loaded(shader.name, shader.oso);
+        if (!loaded) {
+            return std::unexpected(loaded.error());
+        }
+        description.layers[i].shader = std::move(*loaded);
+    }
+    const std::expected<boost::shared_ptr<const osl::Group>, v3d::type::Failure> made = osl::ShadingSystem::made(*system, description);
+    if (!made) {
+        return std::unexpected(made.error());
+    }
+    for (const std::string & attribute : (*made)->attributes()) {
+        if (!served(attribute)) {
+            primvar(attribute);
+        }
+    }
+    const auto number = static_cast<std::uint32_t>(groups_.size());
+    groups_.push_back(*made);
+    made_.emplace(names, number);
+    return number;
+}
+
+void Emitter::group(const std::vector<mx::NodePtr> & nodes) {
+    std::string names;
+    for (const mx::NodePtr & node : nodes) {
+        names += names.empty() ? node->getName() : ", " + node->getName();
+    }
+    osl::Description description;
+    const std::vector<std::pair<mx::NodePtr, std::string>> fed = layersOf(nodes, description);
+    const std::expected<std::uint32_t, v3d::type::Failure> number = madeGroup(nodes, description, names);
+    if (!number) {
+        network_.report("the OSL nodes " + names + " are not run, because " + number.error().reason + ", so each gives its outputs' defaults");
+        for (const osl::Description::Output & each : description.outputs) {
+            const mx::NodePtr & node = nodes[each.layer];
+            outputs_.insert_or_assign(keyed(node->getName() + "." + each.parameter), uncompiled(node, each.parameter));
+        }
+        return;
+    }
+    // the inputs' values, gathered one after another, while the group's nodes are being compiled
+    for (const mx::NodePtr & node : nodes) {
+        visiting_.insert(node->getName());
+    }
+    std::vector<std::uint32_t> sources;
+    sources.reserve(fed.size());
+    for (const auto & [from, read] : fed) {
+        sources.push_back(output(from, read));
+    }
+    for (const mx::NodePtr & node : nodes) {
+        visiting_.erase(node->getName());
+    }
+    placeGroup(nodes, description, *number, sources);
+}
+
+void Emitter::placeGroup(const std::vector<mx::NodePtr> & nodes, const osl::Description & description, std::uint32_t number,
+    const std::vector<std::uint32_t> & sources) {
+    const osl::Group & made = *groups_[number];
+    Instruction out;
+    out.op = Op::Osl;
+    out.in[0] = number;
+    out.widths[1] = made.inputs();
+    out.in[1] = allocate(out.widths[1]);
+    std::uint32_t at = out.in[1];
+    for (std::size_t i = 0; i < sources.size(); ++i) {
+        const std::uint32_t width = osl::floatsOf(description.inputs[i].type);
+        copyValue(sources[i], at, width);
+        at += width;
+    }
+    out.width = static_cast<std::uint32_t>(made.size());
+    out.widths[2] = out.width;
+    out.in[2] = allocate(out.width);
+    out.out = allocate(out.width);
+    at = 0;
+    for (std::size_t i = 0; i < description.outputs.size(); ++i) {
+        const osl::Description::Output & each = description.outputs[i];
+        const mx::NodePtr & node = nodes[each.layer];
+        const std::vector<float> defaults = defaultsOf(network_.osl.at(node->getName()).shader.parameter(each.parameter));
+        const std::uint32_t floats = made.floats()[i];
+        for (std::uint32_t j = 0; j < floats && j < defaults.size() && out.in[2] + at + j < values_.size(); ++j) {
+            values_[out.in[2] + at + j] = defaults[j];
+        }
+        outputs_.insert_or_assign(keyed(node->getName() + "." + each.parameter), out.out + at);
+        at += floats;
+    }
+    instructions_.push_back(out);
 }
 
 std::optional<Instruction> Emitter::instruction(const mx::NodePtr & node) {

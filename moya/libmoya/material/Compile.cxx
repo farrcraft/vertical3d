@@ -24,6 +24,7 @@
 #include <moya/libmoya/material/internal/TerminalInput.h>
 #include <moya/libmoya/material/internal/Translate.h>
 #include <moya/libmoya/material/Library.h>
+#include <moya/libmoya/osl/Parameter.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
@@ -196,35 +197,13 @@ std::optional<std::string> riDisplacementDefinition(Network & network, const sce
 }
 
 /**
- * Whether a scene's shader node of a language is compiled: a MaterialX node or an RI shader. An
- * OSL node is read and checked, as internal::readOsl() says. A node of any other language is
- * reported.
+ * Adds the MaterialX node a scene's shader node of language `materialx` or `ri` names, with the
+ * inputs its primvars give, or nothing when it names no definition. An RI node is a surface, or a
+ * displacement when it is a displacement terminal. A MaterialX node that names an RI shader's
+ * definition reads the shader's document first, as an RI node does.
  **/
-bool compiled(Network & network, const scene::Scene & scene, const scene::Handle & handle, const std::string & language) {
-    if (language == "materialx" || language == "ri") {
-        return true;
-    }
-    if (language == "osl") {
-        internal::readOsl(network, scene, handle);
-    } else {
-        network.report("shader " + scene.name(handle) + " is not a MaterialX node, so it is left out of its material");
-    }
-    return false;
-}
-
-/**
- * Adds the MaterialX node a scene's shader node names, with the inputs its primvars give, or
- * nothing when it names no definition or is neither a MaterialX node nor an RI shader. An RI node
- * is a surface, or a displacement when it is a displacement terminal. A MaterialX node that names
- * an RI shader's definition reads the shader's document first, as an RI node does. An OSL node is
- * read and checked, as internal::readOsl() says, and adds nothing.
- **/
-mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::Handle & handle, bool displacing = false) {
+mx::NodePtr addMaterialX(Network & network, const scene::Scene & scene, const scene::Handle & handle, const std::string & language, bool displacing) {
     const std::string & name = scene.name(handle);
-    const std::string language = firstString(scene, handle, "language");
-    if (!compiled(network, scene, handle, language)) {
-        return nullptr;
-    }
     std::string definition = firstString(scene, handle, "shader");
     if (language == "ri" && displacing) {
         const std::optional<std::string> found = riDisplacementDefinition(network, scene, handle);
@@ -294,9 +273,46 @@ void feed(const mx::InputPtr & input, const mx::NodePtr & from, const std::strin
 }
 
 /**
+ * Adds the node a scene's shader node names to a network: a MaterialX or an RI node as
+ * addMaterialX() says, or an OSL node as internal::addOsl() says. A node of any other language is
+ * reported, and adds nothing.
+ *
+ * @param terminal the material's terminal the node is, or empty for a node that feeds another
+ **/
+mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::Handle & handle, const std::string & terminal = std::string()) {
+    const std::string language = firstString(scene, handle, "language");
+    if (language == "osl") {
+        return internal::addOsl(network, scene, handle, terminal);
+    }
+    if (language != "materialx" && language != "ri") {
+        network.report("shader " + scene.name(handle) + " is not a MaterialX node, so it is left out of its material");
+        return nullptr;
+    }
+    return addMaterialX(network, scene, handle, language, terminal == "displacement");
+}
+
+/**
+ * The type of an OSL node's parameter of a name that no connection carries, as OSL's source
+ * writes it, or nothing when the node is not an OSL node or has no such parameter.
+ **/
+std::optional<std::string> uncarried(const Network & network, const mx::NodePtr & node, const std::string & name) {
+    const auto found = network.osl.find(node->getName());
+    if (found == network.osl.end()) {
+        return std::nullopt;
+    }
+    const osl::Parameter * parameter = found->second.shader.parameter(name);
+    if (parameter == nullptr || !internal::carried(*parameter).empty()) {
+        return std::nullopt;
+    }
+    return parameter->written();
+}
+
+/**
  * Connects an input of one node to an output of another, as a scene's connection says, when both
  * nodes were read. A colour feeds a vector of as many floats, and a vector a colour, through
- * MaterialX's convert node, as USD connects them.
+ * MaterialX's convert node, as USD connects them. Between two OSL nodes they connect with no
+ * node between, and OSL converts one into the other. A connection to or from an OSL parameter of
+ * a type no connection carries is reported.
  **/
 void connect(Network & network, const scene::Scene & scene, const scene::Handle & connection, const std::map<std::uint32_t, mx::NodePtr> & nodes) {
     const mx::NodePtr & from = nodes.at(firstHandle(scene, connection, "from").index);
@@ -307,6 +323,12 @@ void connect(Network & network, const scene::Scene & scene, const scene::Handle 
     const std::string & name = scene.name(connection);
     const std::string inputName = firstString(scene, connection, "input");
     const std::string outputName = firstString(scene, connection, "output");
+    for (const auto & [node, parameter] : { std::pair { to, inputName }, std::pair { from, outputName } }) {
+        if (const std::optional<std::string> type = uncarried(network, node, parameter)) {
+            network.report(joined({ "connection ", name, " carries ", parameter, ", a ", *type, ", which a connection cannot carry, so it is left out" }));
+            return;
+        }
+    }
     const mx::NodeDefPtr toDef = to->getNodeDef();
     const mx::NodeDefPtr fromDef = from->getNodeDef();
     const mx::InputPtr declared = toDef->getActiveInput(inputName);
@@ -315,6 +337,7 @@ void connect(Network & network, const scene::Scene & scene, const scene::Handle 
         network.report("connection " + name + " names an input or an output its nodes do not have, so it is left out");
         return;
     }
+    const bool betweenOsl = network.osl.contains(from->getName()) && network.osl.contains(to->getName());
     mx::NodeDefPtr converter;
     if (declared->getType() != output->getType()) {
         const std::optional<std::string> conversion = conversionOf(output->getType(), declared->getType());
@@ -325,7 +348,7 @@ void connect(Network & network, const scene::Scene & scene, const scene::Handle 
         }
     }
     const mx::InputPtr input = to->getInput(inputName) ? to->getInput(inputName) : to->addInputFromNodeDef(inputName);
-    if (!converter) {
+    if (!converter || betweenOsl) {
         feed(input, from, outputName);
         return;
     }
@@ -367,7 +390,7 @@ Network network(const Library & library, const scene::Scene & scene, const scene
         // the surface node, then each node that feeds a node already read, each once
         std::map<std::uint32_t, mx::NodePtr> nodes;
         std::vector<scene::Handle> reached { surface };
-        nodes.emplace(surface.index, addNode(out, scene, surface, terminal == "displacement"));
+        nodes.emplace(surface.index, addNode(out, scene, surface, terminal));
         for (std::size_t i = 0; i < reached.size(); ++i) {
             const auto [first, last] = feeding.equal_range(reached[i].index);
             for (auto at = first; at != last; ++at) {
@@ -490,6 +513,7 @@ void programInto(Compiled & out, const internal::Emitter & emitter) {
     out.colours = emitter.colours();
     out.spaces = emitter.spaces();
     out.images = emitter.images();
+    out.groups = emitter.groups();
     out.material.program = kernel::program::Program { .instructions = 0,
         .count = static_cast<std::uint32_t>(out.instructions.size()),
         .values = 0,

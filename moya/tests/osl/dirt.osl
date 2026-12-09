@@ -1,0 +1,5 @@
+// A colour read from the point's primvar dirt, which the OSL suite checks is kept as a primvar.
+shader dirt(output color Cout = 0)
+{
+    getattribute("dirt", Cout);
+}

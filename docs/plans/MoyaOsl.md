@@ -197,7 +197,7 @@ listed as a number with no record, as the ADR index requires.
 | [7](#step-7--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0284 | done |
 | [8](#step-8--a-shader-is-found-and-read) | A shader is found and read | `moya/libmoya/material` | 0202, 0284 | done |
 | [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | done |
-| [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | |
+| [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | done |
 | [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285 | |
 | [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | |
 | [13](#step-13--displacement-opacity-light-and-media) | Displacement, opacity, light and media | `moya/libmoya/material` | 0287 | |
@@ -851,6 +851,50 @@ that misses.
 **Tests:** an OSL pattern feeding OpenPBR's base colour, rendered against the same material in
 MaterialX. OSL feeding MaterialX, and MaterialX feeding OSL. Every instruction set gives the same
 bytes, and a render run twice gives the same bytes.
+
+**Landed, on 2026-12-09:**
+
+* **An OSL node read joins its network as a MaterialX node** of a definition the network makes
+  for it alone, `ND_osl_<node>`. Its inputs and outputs are the parameters a connection can
+  carry: `float`, `int` as `integer`, `color` as `color3`, the geometric types as `vector3` and
+  `matrix` as `matrix44`. A connection that carries a string, an array or a closure is refused
+  with a report. Two OSL nodes connect directly, with no `convert` between. An OSL node that is a
+  terminal is still read, checked, reported and left out, until steps 12 and 13.
+* **The Emitter compiles each set of OSL nodes joined with no MaterialX node between them into
+  one `Osl` instruction**: the group's number, its inputs gathered into registers by `Copy`
+  instructions, and its outputs' defaults. `moya_osl`'s table is of version 4: `group` takes an
+  `osl::library::Description` of layers, links, inputs and outputs, and `execute` takes the
+  inputs' floats, which the group reads as OSL user data placed by `add_symlocs`. Each input is a
+  parameter given with `ParamHints::interpolated`.
+* **A group is made at compile time**, through the shading system every material shares,
+  `osl::ShadingSystem::installed()`, each shader's text loaded once. `material::Compiled` holds
+  the groups, so the material cache keeps one for each material and version, and
+  `geometry::Prototypes::oslGroups` holds every material's, renumbered as images are.
+* **The attributes OSL reports a group reads with no object become primvars**, but those the
+  services give. An attribute named only while the group runs is read where the surfaces hold it.
+* **The CPU runs a group through its texture access.** `device::cpu::Textures` gains `shade()`,
+  which calls `osl::Groups::run()` by its address, and `kernel::program::execute()` calls it for
+  an `Osl` instruction when the access has it, and writes the defaults otherwise. The CPU's table
+  is of version 23, with `nearest`, through which `trace()` traces in a render. The shading point
+  keeps the incident direction, the innermost instance and the ray's kind, so
+  `osl::globalsOf()` makes the globals from the point alone. A point an indirect ray met is of no
+  OSL ray type, since the point does not keep the kind of bounce.
+* **`structures::Builder` makes the scene's `osl::Groups`** when the device is its own host, and
+  `Work::paths()` and the lights' host shading take them. A GPU runs no OSL, and each group gives
+  its defaults there. A displacement's groups run on the host while it is diced, where a trace
+  meets nothing.
+* **`fold()` runs no group on the host**, unlike the rule step 4 records. OSL reports the globals
+  and attributes a group reads, but not a trace, a named space or a message. Each of those reads
+  the point while the group runs, so a group OSL reports reads nothing may still vary. An `Osl`
+  instruction varies, and OSL's optimiser holds the group's constant parameters constant.
+* **The tests:** the OSL suite gains seven cases in `osl/PatternTest.cxx`, over the shaders
+  `ramp.osl`, `tint.osl`, `scaled.osl` and `dirt.osl`. One renders an OSL pattern into
+  OpenPBR's base colour against its twin in MaterialX. One renders OSL into OSL into MaterialX,
+  and MaterialX into OSL, each against its twin. One renders the same bytes on every instruction
+  set and twice. Two check a pattern into opacity and into a displacement against their twins.
+  One compiles a pattern into a hair's tint as one group. The last keeps a primvar a shader
+  reads, and refuses a string connection. `osl/ShaderReadTest.cxx` reads its shaders as a
+  material's surface, which is still reported with the file it was read from.
 
 ### Step 11 — Textures through moya's cache
 

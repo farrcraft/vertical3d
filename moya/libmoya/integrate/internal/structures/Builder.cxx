@@ -14,6 +14,7 @@
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
+#include <moya/libmoya/device/CpuTraversal.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Filter.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -22,6 +23,7 @@
 #include <moya/libmoya/integrate/internal/structures/Source.h>
 #include <moya/libmoya/light/Lights.h>
 #include <moya/libmoya/light/Shading.h>
+#include <moya/libmoya/osl/Groups.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -84,6 +86,8 @@ Builder::Builder(device::Device & device, const colour::Config & config, const b
 }
 
 void Builder::build(const scene::Scene & scene, bool built, std::uint64_t version, Built & record, const std::function<double()> & lap) {
+    // the groups read the surfaces and the traversal, which may be made again below
+    groups_.reset();
     source_->update(scene);
     const geometry::Prototypes & made = source_->prototypes();
     const accel::Assembly & assembly = source_->assembly();
@@ -121,6 +125,7 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
     }
     hostCopies(made, record.madeSurfaces);
     record.volumes = lap();
+    groupsOf(scene, made);
     const texture::Options options = texture::optionsOf(scene);
     if (textures_ && textures_->options() == options) {
         textures_->update(device_, made.images);
@@ -130,7 +135,7 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
     }
     record.textures = lap();
     const light::Shading shading { .surfaces = (hostSurfaces_ ? *hostSurfaces_ : *surfaces_).view(),
-        .textures = device::cpuTextures(*textures_),
+        .textures = device::cpuTextures(*textures_, groups()),
         .volumes = (hostVolumes_ ? *hostVolumes_ : *volumes_).view() };
     if (!lights_) {
         lights_.emplace(device_, config_, logger_);
@@ -145,6 +150,21 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
         filterInto(filter_, device_, scene);
     }
     record.filter = lap();
+}
+
+void Builder::groupsOf(const scene::Scene & scene, const geometry::Prototypes & made) {
+    groups_.reset();
+    device::CpuDevice & host = device_.host();
+    if (made.oslGroups.empty() || static_cast<device::Device *>(&host) != &device_ || !tracing_ || !surfaces_) {
+        return;
+    }
+    // a device that is its own host is a CPU, whose traversal is the CPU's
+    const auto & traversal = static_cast<const device::CpuTraversal &>(tracing_->traversal());
+    groups_.emplace(made.oslGroups, scene, surfaces_->view(), made.primvarNames, traversal.nearest(host));
+}
+
+const osl::Groups * Builder::groups() const {
+    return groups_ ? &*groups_ : nullptr;
 }
 
 void Builder::hostCopies(const geometry::Prototypes & made, bool madeSurfaces) {

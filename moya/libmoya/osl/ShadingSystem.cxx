@@ -6,8 +6,11 @@
 #include <moya/libmoya/osl/ShadingSystem.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/osl/Description.h>
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Library.h>
+#include <moya/libmoya/osl/library/Description.h>
+#include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Module.h>
 
 #include <cstddef>
@@ -15,12 +18,17 @@
 #include <expected>
 #include <ios>
 #include <iterator>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <boost/filesystem/fstream.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
+#include <boost/weak_ptr.hpp>
 
 namespace v3d::moya::osl {
 
@@ -33,7 +41,39 @@ std::expected<ShadingSystem, v3d::type::Failure> ShadingSystem::make(const Libra
     return ShadingSystem(&module, shading);
 }
 
-ShadingSystem::ShadingSystem(const library::Module * module, library::internal::Shading * shading) : module_(module), shading_(shading) {
+std::expected<boost::shared_ptr<ShadingSystem>, v3d::type::Failure> ShadingSystem::installed() {
+    static std::mutex guard;  // process-wide: moya_osl is loaded once, and every material's groups share its one shading system
+    static boost::weak_ptr<ShadingSystem> shared;  // process-wide: as guard, held only while a group or a caller holds the system
+    const std::lock_guard<std::mutex> held(guard);
+    if (boost::shared_ptr<ShadingSystem> out = shared.lock()) {
+        return out;
+    }
+    const std::expected<Library, v3d::type::Failure> & library = Library::installed();
+    if (!library) {
+        return std::unexpected(library.error());
+    }
+    std::expected<ShadingSystem, v3d::type::Failure> made = make(*library);
+    if (!made) {
+        return std::unexpected(made.error());
+    }
+    auto out = boost::make_shared<ShadingSystem>(std::move(*made));
+    shared = out;
+    return out;
+}
+
+std::expected<boost::shared_ptr<const Group>, v3d::type::Failure> ShadingSystem::made(const boost::shared_ptr<ShadingSystem> & system,
+    const Description & description) {
+    std::expected<Group, v3d::type::Failure> group = system->group(description);
+    if (!group) {
+        return std::unexpected(group.error());
+    }
+    auto out = boost::make_shared<Group>(std::move(*group));
+    out->keep(system);
+    return out;
+}
+
+ShadingSystem::ShadingSystem(const library::Module * module, library::internal::Shading * shading)
+    : module_(module), shading_(shading), loaded_(std::make_unique<Loaded>()) {
 }
 
 ShadingSystem::~ShadingSystem() {
@@ -41,7 +81,7 @@ ShadingSystem::~ShadingSystem() {
 }
 
 ShadingSystem::ShadingSystem(ShadingSystem && other) noexcept
-    : module_(std::exchange(other.module_, nullptr)), shading_(std::exchange(other.shading_, nullptr)) {
+    : module_(std::exchange(other.module_, nullptr)), shading_(std::exchange(other.shading_, nullptr)), loaded_(std::move(other.loaded_)) {
 }
 
 ShadingSystem & ShadingSystem::operator=(ShadingSystem && other) noexcept {
@@ -49,6 +89,7 @@ ShadingSystem & ShadingSystem::operator=(ShadingSystem && other) noexcept {
         close();
         module_ = std::exchange(other.module_, nullptr);
         shading_ = std::exchange(other.shading_, nullptr);
+        loaded_ = std::move(other.loaded_);
     }
     return *this;
 }
@@ -74,23 +115,112 @@ std::expected<void, v3d::type::Failure> ShadingSystem::load(const std::string & 
     return {};
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the shader's name, then its text
+std::expected<std::string, v3d::type::Failure> ShadingSystem::loaded(const std::string & name, const std::string & oso) {
+    const std::lock_guard<std::mutex> held(loaded_->guard);
+    const auto found = loaded_->names.find(oso);
+    if (found != loaded_->names.end()) {
+        return found->second;
+    }
+    // a second text of the same shader's name is loaded beside the first, not over it
+    std::string as = name + "#" + std::to_string(loaded_->names.size());
+    if (const char * why = module_->load(shading_, as.c_str(), oso.data(), oso.size()); why != nullptr) {
+        return v3d::type::fail(name + " is not loaded: " + why);
+    }
+    loaded_->names.emplace(oso, as);
+    return as;
+}
+
 std::expected<Group, v3d::type::Failure> ShadingSystem::group(const std::string & shader, const std::vector<std::string> & outputs) {
-    std::vector<const char *> names;
-    names.reserve(outputs.size());
+    Description one;
+    one.layers.push_back(Description::Layer { .shader = shader, .name = "layer", .values = {} });
     for (const std::string & output : outputs) {
-        names.push_back(output.c_str());
+        one.outputs.push_back(Description::Output { .layer = 0, .parameter = output });
     }
-    std::vector<std::uint32_t> floats(outputs.size(), 0U);
-    std::string why;
-    const library::Text failed = [](void * context, const char * text, std::size_t size) noexcept {
-        static_cast<std::string *>(context)->assign(text, size);
-    };
-    library::internal::Group * made =
-        module_->group(shading_, shader.c_str(), names.data(), static_cast<std::uint32_t>(names.size()), floats.data(), &why, failed);
+    std::expected<Group, v3d::type::Failure> made = group(one);
+    if (!made) {
+        return v3d::type::fail(shader + " makes no group: " + made.error().reason);
+    }
+    return made;
+}
+
+std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description & description) {
+    // the table's types point into the description, which outlives the call
+    std::vector<std::vector<library::Description::Value>> values;
+    std::vector<std::vector<const char *>> strings;
+    for (const Description::Layer & layer : description.layers) {
+        std::vector<library::Description::Value> & given = values.emplace_back();
+        for (const Description::Value & value : layer.values) {
+            std::vector<const char *> & texts = strings.emplace_back();
+            for (const std::string & text : value.strings) {
+                texts.push_back(text.c_str());
+            }
+            given.push_back(library::Description::Value { .name = value.name.c_str(),
+                .type = value.type.c_str(),
+                .length = value.length,
+                .floats = value.floats.data(),
+                .floatCount = value.floats.size(),
+                .ints = value.integers.data(),
+                .intCount = value.integers.size(),
+                .strings = texts.data(),
+                .stringCount = texts.size() });
+        }
+    }
+    std::vector<library::Description::Layer> layers;
+    layers.reserve(description.layers.size());
+    for (std::size_t i = 0; i < description.layers.size(); ++i) {
+        const Description::Layer & layer = description.layers[i];
+        layers.push_back(library::Description::Layer { .shader = layer.shader.c_str(), .name = layer.name.c_str(), .values = values[i].data(), .count = values[i].size() });
+    }
+    std::vector<library::Description::Link> links;
+    links.reserve(description.links.size());
+    for (const Description::Link & link : description.links) {
+        links.push_back(library::Description::Link { .from = link.from, .output = link.output.c_str(), .to = link.to, .input = link.input.c_str() });
+    }
+    std::vector<library::Description::Input> inputs;
+    inputs.reserve(description.inputs.size());
+    std::uint32_t floats = 0;
+    for (const Description::Input & input : description.inputs) {
+        inputs.push_back(library::Description::Input { .layer = input.layer, .parameter = input.parameter.c_str(), .type = input.type.c_str() });
+        floats += floatsOf(input.type);
+    }
+    std::vector<library::Description::Output> outputs;
+    outputs.reserve(description.outputs.size());
+    for (const Description::Output & output : description.outputs) {
+        outputs.push_back(library::Description::Output { .layer = output.layer, .parameter = output.parameter.c_str() });
+    }
+    const library::Description given { .layers = layers.data(),
+        .layerCount = layers.size(),
+        .links = links.data(),
+        .linkCount = links.size(),
+        .inputs = inputs.data(),
+        .inputCount = inputs.size(),
+        .outputs = outputs.data(),
+        .outputCount = outputs.size() };
+
+    /** What making the group gives back through its functions. **/
+    struct Told {
+        std::string why;
+        std::vector<std::string> attributes;
+    } told;
+    std::vector<std::uint32_t> sizes(outputs.size(), 0U);
+    library::Making making { .floats = sizes.data(),
+        .context = &told,
+        .needed = [](void * context, const char * text, std::size_t size) noexcept {
+            static_cast<Told *>(context)->attributes.emplace_back(text, size);
+        },
+        .failed = [](void * context, const char * text, std::size_t size) noexcept {
+            static_cast<Told *>(context)->why.assign(text, size);
+        },
+        .unknown = 0 };
+    library::internal::Group * made = module_->group(shading_, &given, &making);
     if (made == nullptr) {
-        return v3d::type::fail(why.empty() ? shader + " makes no group" : why);
+        return v3d::type::fail(told.why.empty() ? std::string("OSL makes no group") : told.why);
     }
-    return Group(module_, shading_, made, floats);
+    Group out(module_, shading_, made, sizes, floats);
+    out.reads(std::move(told.attributes), making.unknown != 0U);
+    out.describe(textOf(description));
+    return out;
 }
 
 };  // namespace v3d::moya::osl

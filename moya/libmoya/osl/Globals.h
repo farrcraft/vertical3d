@@ -41,4 +41,12 @@ namespace v3d::moya::osl {
 library::Point globalsOf(const kernel::surface::Surfaces & surfaces, const kernel::geometry::Hit & hit, const kernel::geometry::Ray & ray,
     const kernel::surface::ShadingPoint & point, std::uint32_t rayType);
 
+/**
+ * The point OSL's shader globals are made from, for a shading point alone, as the other
+ * globalsOf() makes it. I and the instance are the ones the point holds. A camera ray is of the
+ * type `camera` and a shadow ray of the type `shadow`. Any other ray is of none of OSL's types,
+ * since the point does not hold the kind of bounce that sent it.
+ **/
+library::Point globalsOf(const kernel::surface::Surfaces & surfaces, const kernel::surface::ShadingPoint & point);
+
 };  // namespace v3d::moya::osl

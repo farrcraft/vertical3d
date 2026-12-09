@@ -83,7 +83,7 @@ class GpuWork : public Work {
      * @throws std::runtime_error when one sample reads more pages of texture than the pool holds
      **/
     bool paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
-        const std::function<bool()> & stop) override;
+        const osl::Groups * groups, const std::function<bool()> & stop) override;
 
     void resolve(glm::uvec2 size, const kernel::film::Resolving & inputs) override;
 

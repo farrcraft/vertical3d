@@ -14,17 +14,26 @@
 
 #include <moya/libmoya/osl/library/internal/Group.h>
 #include <moya/libmoya/osl/library/internal/Renderer.h>
+#include <moya/libmoya/osl/library/Description.h>
+#include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
 
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <expected>
 #include <iterator>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace v3d::moya::osl::library::internal {
@@ -33,6 +42,9 @@ namespace {
 
 /** The floats of a column of a matrix. **/
 constexpr int kColumns = 4;
+
+/** The most floats a group's inputs hold together, as many as a material's program holds. **/
+constexpr std::size_t kMostInputs = 256;
 
 /** A vector of the shader globals from three floats. **/
 OSL::Vec3 vec3(const float * values) {
@@ -80,32 +92,154 @@ const char * Shading::load(const char * name, const char * oso, std::size_t size
     return failure_.c_str();
 }
 
-std::expected<std::unique_ptr<Group>, std::string> Shading::group(const char * shader, const char * const * outputs, std::uint32_t count, std::uint32_t * floats) {
+std::expected<std::unique_ptr<Group>, std::string> Shading::group(const Description & description, Making & making) {
     errors_.clear();
+    const std::span<const Description::Layer> layers(description.layers, description.layerCount);
+    if (!named(description)) {
+        return std::unexpected(std::string("a group of no layers, or one that names a layer it does not have, is not made"));
+    }
     auto out = std::make_unique<Group>();
-    out->group = system_->ShaderGroupBegin(shader);
-    if (!out->group || !system_->Shader(*out->group, "surface", shader, "layer") || !system_->ShaderGroupEnd(*out->group)) {
-        return std::unexpected(std::string(shader) + " makes no group: " + (errors_.text().empty() ? std::string("OSL gives no reason") : errors_.text()));
+    out->group = system_->ShaderGroupBegin(layers.back().name);
+    if (!out->group) {
+        return std::unexpected(failure(std::string("OSL begins no group for ") + layers.back().name));
     }
+    if (std::optional<std::string> why = layered(*out, description)) {
+        return std::unexpected(std::move(*why));
+    }
+    for (const Description::Link & link : std::span<const Description::Link>(description.links, description.linkCount)) {
+        if (!system_->ConnectShaders(*out->group, layers[link.from].name, link.output, layers[link.to].name, link.input)) {
+            return std::unexpected(failure(std::string(layers[link.from].name) + "'s " + link.output + " does not feed " + layers[link.to].name + "'s " + link.input));
+        }
+    }
+    if (!system_->ShaderGroupEnd(*out->group)) {
+        return std::unexpected(failure(std::string("the group of ") + layers.back().name + " is not made"));
+    }
+    system_->add_symlocs(out->group.get(), placed(*out, description));
+    if (std::optional<std::string> why = outputsOf(*out, description, making)) {
+        return std::unexpected(std::move(*why));
+    }
+    needs(*out->group, making);
+    return out;
+}
+
+bool Shading::named(const Description & description) {
+    const auto within = [&](std::uint32_t layer) {
+        return layer < description.layerCount;
+    };
+    const std::span<const Description::Input> inputs(description.inputs, description.inputCount);
+    const std::span<const Description::Output> outputs(description.outputs, description.outputCount);
+    const std::span<const Description::Link> links(description.links, description.linkCount);
+    return description.layerCount != 0U && std::ranges::all_of(inputs, within, &Description::Input::layer) &&
+        std::ranges::all_of(outputs, within, &Description::Output::layer) &&
+        std::ranges::all_of(links, [&](const Description::Link & link) { return within(link.from) && within(link.to); });
+}
+
+std::string Shading::failure(const std::string & why) const {
+    return why + ": " + (errors_.text().empty() ? std::string("OSL gives no reason") : errors_.text());
+}
+
+std::optional<std::string> Shading::layered(Group & out, const Description & description) {
+    const std::span<const Description::Layer> layers(description.layers, description.layerCount);
+    const std::span<const Description::Input> inputs(description.inputs, description.inputCount);
+    for (std::size_t layer = 0; layer < layers.size(); ++layer) {
+        for (const Description::Value & value : std::span<const Description::Value>(layers[layer].values, layers[layer].count)) {
+            if (!parameter(*out.group, value)) {
+                return failure(std::string(layers[layer].name) + "'s " + value.name + " is not given");
+            }
+        }
+        for (const Description::Input & input : inputs) {
+            const OSL::TypeDesc type(input.type);
+            // an input's value varies, so OSL neither folds nor holds it constant
+            const std::vector<std::uint8_t> zeros(type.size(), 0U);
+            if (input.layer == layer && !system_->Parameter(*out.group, input.parameter, type, zeros.data(), OSL::ParamHints::interpolated)) {
+                return failure(std::string(layers[layer].name) + "'s " + input.parameter + " is not an input it reads");
+            }
+        }
+        if (!system_->Shader(*out.group, "surface", layers[layer].shader, layers[layer].name)) {
+            return failure(std::string(layers[layer].name) + " is not a layer of the group");
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<OSL::SymLocationDesc> Shading::placed(Group & out, const Description & description) {
+    // each input's place in the user data, as its layer and name, and the bytes before it
+    std::vector<OSL::SymLocationDesc> placed;
+    std::int64_t offset = 0;
+    for (const Description::Input & input : std::span<const Description::Input>(description.inputs, description.inputCount)) {
+        const OSL::TypeDesc type(input.type);
+        placed.emplace_back(std::string(description.layers[input.layer].name) + "." + input.parameter, type, false, OSL::SymArena::UserData, offset);
+        offset += static_cast<std::int64_t>(type.size());
+        const std::uint8_t integer = type.basetype == OSL::TypeDesc::INT ? 1U : 0U;
+        out.integerInputs.insert(out.integerInputs.end(), type.size() / sizeof(float), integer);
+    }
+    return placed;
+}
+
+std::optional<std::string> Shading::outputsOf(Group & out, const Description & description, Making & making) {
+    const std::span<const Description::Layer> layers(description.layers, description.layerCount);
+    const std::span<const Description::Output> outputs(description.outputs, description.outputCount);
     std::vector<OSL::ustring> names;
-    names.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i) {
-        names.emplace_back(outputs[i]);
+    names.reserve(outputs.size());
+    for (const Description::Output & output : outputs) {
+        names.emplace_back(std::string(layers[output.layer].name) + "." + output.parameter);
     }
-    system_->attribute(out->group.get(), "renderer_outputs", OSL::TypeDesc(OSL::TypeDesc::STRING, static_cast<int>(count)), names.data());
-    system_->optimize_group(out->group.get(), nullptr);
-    for (std::uint32_t i = 0; i < count; ++i) {
-        const OSL::ShaderSymbol * symbol = system_->find_symbol(*out->group, names[i]);
+    if (!names.empty()) {
+        system_->attribute(out.group.get(), "renderer_outputs", OSL::TypeDesc(OSL::TypeDesc::STRING, static_cast<int>(names.size())), names.data());
+    }
+    system_->optimize_group(out.group.get(), nullptr);
+    for (std::size_t i = 0; i < outputs.size(); ++i) {
+        const Description::Output & output = outputs[i];
+        const OSL::ShaderSymbol * symbol = system_->find_symbol(*out.group, OSL::ustring(layers[output.layer].name), OSL::ustring(output.parameter));
         const OSL::TypeDesc type = symbol == nullptr ? OSL::TypeDesc() : system_->symbol_typedesc(symbol);
         if (symbol == nullptr || (type.basetype != OSL::TypeDesc::FLOAT && type.basetype != OSL::TypeDesc::INT) || type.arraylen < 0) {
-            return std::unexpected(std::string(shader) + " has no output " + outputs[i] + " of floats or integers");
+            return std::string(layers[output.layer].name) + " has no output " + output.parameter + " of floats or integers";
         }
-        out->symbols.push_back(symbol);
-        out->integers.push_back(type.basetype == OSL::TypeDesc::INT ? 1U : 0U);
-        out->floats.push_back(static_cast<std::uint32_t>(type.numelements() * type.aggregate));
-        floats[i] = out->floats.back();
+        out.symbols.push_back(symbol);
+        out.integers.push_back(type.basetype == OSL::TypeDesc::INT ? 1U : 0U);
+        out.floats.push_back(static_cast<std::uint32_t>(type.numelements() * type.aggregate));
+        making.floats[i] = out.floats.back();
     }
-    return out;
+    return std::nullopt;
+}
+
+bool Shading::parameter(OSL::ShaderGroup & group, const Description::Value & value) {
+    OSL::TypeDesc type(value.type);
+    if (value.length > 0) {
+        type.arraylen = value.length;
+    }
+    if (type.basetype == OSL::TypeDesc::STRING) {
+        std::vector<OSL::ustring> strings;
+        for (const char * text : std::span<const char * const>(value.strings, value.stringCount)) {
+            strings.emplace_back(text);
+        }
+        return strings.size() == type.numelements() && system_->Parameter(group, value.name, type, strings.data());
+    }
+    if (type.basetype == OSL::TypeDesc::INT) {
+        return value.intCount == type.numelements() && system_->Parameter(group, value.name, type, value.ints);
+    }
+    return value.floatCount == type.numelements() * type.aggregate && system_->Parameter(group, value.name, type, value.floats);
+}
+
+void Shading::needs(OSL::ShaderGroup & group, Making & making) {
+    int count = 0;
+    int unknown = 0;
+    system_->getattribute(&group, "num_attributes_needed", count);
+    system_->getattribute(&group, "unknown_attributes_needed", unknown);
+    making.unknown = unknown != 0 ? 1U : 0U;
+    const OSL::ustring * names = nullptr;
+    const OSL::ustring * scopes = nullptr;
+    if (count <= 0 || !system_->getattribute(&group, "attributes_needed", OSL::TypeDesc::PTR, static_cast<void *>(&names)) ||
+        !system_->getattribute(&group, "attribute_scopes", OSL::TypeDesc::PTR, static_cast<void *>(&scopes)) || names == nullptr || scopes == nullptr) {
+        return;
+    }
+    const std::span<const OSL::ustring> named(names, static_cast<std::size_t>(count));
+    const std::span<const OSL::ustring> scoped(scopes, static_cast<std::size_t>(count));
+    for (std::size_t i = 0; i < named.size(); ++i) {
+        if (scoped[i].empty()) {
+            making.needed(making.context, named[i].c_str(), named[i].size());
+        }
+    }
 }
 
 OSL::ShadingContext & Shading::context() {
@@ -117,13 +251,26 @@ OSL::ShadingContext & Shading::context() {
     return *thread.context;
 }
 
-bool Shading::execute(const Group & group, const Point & point, const Services & services, float * out, std::size_t size) {
+bool Shading::execute(const Group & group, const Point & point, const Services & services, const float * inputs, std::size_t count, float * out,
+    std::size_t size) {
     std::size_t needed = 0;
     for (const std::uint32_t floats : group.floats) {
         needed += floats;
     }
-    if (needed > size) {
+    if (needed > size || count != group.integerInputs.size() || count > kMostInputs) {
         return false;
+    }
+    // the user data the inputs are read from: each float as it is, or the whole number nearest it,
+    // held within an int's range, and 0 for a value that is not finite
+    constexpr float kMostInteger = 2147483520.0F;
+    std::array<std::uint32_t, kMostInputs> data {};
+    for (std::size_t i = 0; i < count; ++i) {
+        if (group.integerInputs[i] == 0U) {
+            data.at(i) = std::bit_cast<std::uint32_t>(inputs[i]);
+            continue;
+        }
+        const float held = std::isfinite(inputs[i]) ? std::clamp(inputs[i], -kMostInteger, kMostInteger) : 0.0F;
+        data.at(i) = std::bit_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(held)));  // checked: finite, and held within an int's range
     }
     Renderer::State state { .point = &point, .services = &services };
     OSL::ShaderGlobals sg {};
@@ -150,7 +297,7 @@ bool Shading::execute(const Group & group, const Point & point, const Services &
     sg.backfacing = point.backfacing != 0U ? 1 : 0;
 
     OSL::ShadingContext & running = context();
-    if (!system_->execute(running, *group.group, 0, 0, sg, nullptr, nullptr)) {
+    if (!system_->execute(running, *group.group, 0, 0, sg, data.data(), nullptr)) {
         return false;
     }
     for (std::size_t i = 0; i < group.symbols.size(); ++i) {

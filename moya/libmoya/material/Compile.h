@@ -10,12 +10,15 @@
 #include <moya/libmoya/kernel/surface/OpenPbr.h>
 #include <moya/libmoya/kernel/volume/Medium.h>
 #include <moya/libmoya/material/Fold.h>
+#include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/texture/Request.h>
 
 #include <cstdint>
 #include <string>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::scene {
 class Scene;
@@ -30,7 +33,8 @@ class Library;
  * program runs the instructions here from the values here, and names the first of each as zero.
  * The registers of each colour constant are named with the space the colour is in, and every
  * other value is as the program reads it. A volume's medium holds what its program gives where the
- * program's values do not vary.
+ * program's values do not vary. Each group of OSL shaders an Osl instruction runs is held by the
+ * number the instruction names it with.
  **/
 struct Compiled {
     kernel::surface::Material material;
@@ -40,6 +44,7 @@ struct Compiled {
     std::vector<std::uint32_t> colours;
     std::vector<std::string> spaces;
     std::vector<texture::Request> images;
+    std::vector<boost::shared_ptr<const osl::Group>> groups;
     std::vector<std::string> reports;
 };
 

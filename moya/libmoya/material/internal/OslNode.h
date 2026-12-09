@@ -8,6 +8,7 @@
 #include <moya/libmoya/material/internal/Network.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Value.h>
+#include <MaterialXCore/Node.h>
 
 #include <optional>
 #include <string>
@@ -42,12 +43,32 @@ std::optional<boost::filesystem::path> oslFile(const std::string & shader, const
 bool takes(const osl::Parameter & parameter, const scene::Declaration & declaration, const scene::Value & value);
 
 /**
- * Reads a scene's node of language `osl`: finds its shader on the options' shaderSearchPath, as
- * oslFile() says, reads it through moya_osl, and checks each of the node's primvars against the
- * shader's parameters. Each primvar the shader has no input of, or that takes() refuses, is
- * reported. A shader that is not found, or not read, is reported with the reason. moya does not
- * run OSL, so the node is left out of its material in every case, and reported.
+ * The MaterialX type a connection to or from an OSL parameter carries. A float carries `float`,
+ * an int `integer` and a colour `color3`. A point, a vector and a normal carry `vector3`, and a
+ * matrix `matrix44`. Empty for an array, a string, a closure and a structure, which no
+ * connection carries.
  **/
-void readOsl(Network & network, const scene::Scene & scene, const scene::Handle & handle);
+std::string carried(const osl::Parameter & parameter);
+
+/**
+ * Adds a scene's node of language `osl` to a network: finds its shader on the options'
+ * shaderSearchPath, as oslFile() says, reads it through moya_osl, and checks each of the node's
+ * primvars against the shader's parameters. Each primvar the shader has no input of, or that
+ * takes() refuses, is reported and left out, and each other gives its parameter's value. A
+ * shader that is not found, or not read, is reported with the reason, and adds nothing.
+ *
+ * The node is of a definition the network's document holds for it alone, whose inputs and
+ * outputs are the shader's parameters a connection can carry, as carried() names their types.
+ * Each output's default is the shader's. The network keeps the node and its shader in its osl
+ * nodes. A shader with no such output is reported, and adds nothing.
+ *
+ * A node that is a material's terminal is read and checked, then reported and left out, since
+ * moya runs OSL as patterns alone.
+ *
+ * @param terminal the terminal the node is, `surface`, `displacement` or `volume`, or empty for a
+ *        node that feeds another
+ * @return the node, or null when it adds nothing
+ **/
+MaterialX::NodePtr addOsl(Network & network, const scene::Scene & scene, const scene::Handle & handle, const std::string & terminal);
 
 };  // namespace v3d::moya::material::internal

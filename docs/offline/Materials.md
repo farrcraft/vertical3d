@@ -42,7 +42,8 @@ let its exception through.
   `ND_open_pbr_surface_surfaceshader`, with the inputs its primvars give. The colour space a
   value names is its input's, so a file's string names the colour space of the image it names.
 - **What cannot be read is left out and reported.** That is a node of another language, an OSL
-  node as [OSL nodes](#osl-nodes) says, or a node of a definition the libraries do not hold. It
+  node that is not read or is a terminal, as [OSL nodes](#osl-nodes) says, or a node of a
+  definition the libraries do not hold. It
   is an input the definition does not take, or a value not of its type. It is a connection
   between names or types that do not match. An input fed by a node left out keeps its own value.
 - **A colour and a vector of as many floats feed each other through MaterialX's `convert`
@@ -175,11 +176,12 @@ equal to it.
 
 A node of language `osl` names a shader written in Open Shading Language. moya finds the shader
 and reads its parameters through `moya_osl`, the library a build with `V3D_MOYA_OSL` on loads from
-beside moya. moya does not run OSL, so every OSL node is left out of its material and reported,
-and an input it feeds keeps its own value. A material whose surface or displacement node is an
-OSL node takes the fallback of a surface that is not compiled, or does not displace, and the
-gather reports what reading its network found. `material::internal::readOsl()` reads a node, and
-`osl::read()` a shader.
+beside moya. A node read is a pattern of its material's network, as [OSL patterns](#osl-patterns)
+says. A node that is not read is left out of its material and reported, and an input it feeds
+keeps its own value. moya runs OSL as patterns alone. A material whose surface node is an OSL
+node takes the fallback of a surface that is not compiled, and one whose displacement node is
+does not displace. The gather reports what reading its network found.
+`material::internal::addOsl()` reads a node, and `osl::read()` a shader.
 
 - **A shader is found by name or by path.** A shader that ends in `.oso` or `.osl` is a file.
   An absolute file is itself. A relative one is in the first directory of the options'
@@ -202,13 +204,63 @@ gather reports what reading its network found. `material::internal::readOsl()` r
 
 Background: [ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md)
 
+### OSL patterns
+
+An OSL node read joins its network as a MaterialX node of a definition the network makes for its
+shader alone, `ND_osl_<node>`. The definition's inputs and outputs are the shader's parameters a
+connection can carry, each of the type it carries, and each output's default is the shader's.
+
+- **A connection carries five kinds of value.** A `float` is MaterialX's `float`, an `int` its
+  `integer`, a `color` its `color3`, a `point`, a `vector` and a `normal` its `vector3`, and a
+  `matrix` its `matrix44`. A connection to or from a string, an array, a closure or a structure
+  is reported and left out. Between two OSL nodes, a colour and a vector connect directly, and
+  OSL converts one into the other. Between an OSL node and a MaterialX node they meet through
+  `convert`, as two MaterialX nodes do.
+- **The OSL nodes joined to one another with no MaterialX node between them are one group**,
+  which one `Osl` instruction of the material's program runs. Each node is a layer, after every
+  node of the group that feeds it, with the values its primvars give as its parameters'
+  constants. A connection between two of them is a link of the group. A node that feeds itself
+  through others is reported, and gives its outputs' defaults.
+- **An input a MaterialX node feeds is an input of the group.** The program gathers the values
+  of every such input into registers of the instruction's, one after another, and the group
+  reads each as OSL user data. An `int` is the float rounded.
+- **An output a MaterialX node reads is an output of the group**, which the instruction writes
+  to its registers, one after another, an `int` as a float. The instruction also holds each
+  output's default, which it writes where the group does not run.
+- **A group is made once for each material and version.** `osl::ShadingSystem::made()` makes it
+  through the shading system every material shares, which `osl::ShadingSystem::installed()`
+  gives, from the shaders' texts loaded once each. The material's compilation holds it, the
+  material cache keeps it with the compilation, and every thread that renders shares it. A group
+  that OSL does not make is reported, and each of its outputs gives its default.
+- **Each attribute OSL finds the group reads of the point is a primvar the surfaces hold**, but
+  the camera's, `geom:name`, `identifier:name` and `object:location`, which the services give
+  otherwise. An attribute named while the group runs is read only where the surfaces hold it.
+- **No group is run while a material is folded.** An `Osl` instruction varies over the surface,
+  since OSL does not report every way a group reads the point: a trace, a named space and a
+  message are each read while it runs.
+- **The CPU runs each group at the shading point**, on each instruction set's library, through
+  the texture access's host function `osl::Groups::run()`. It makes the globals of the point as
+  [What an OSL shader reads](#what-an-osl-shader-reads) says, and runs the group on the calling
+  thread. An OpenPBR surface, a hair, an opacity and a light's host shading each run their
+  groups this way. A camera ray's point is of the ray type `camera`, and a shadow ray's of
+  `shadow`. A point an indirect ray met is of no ray type, since the shading point does not keep
+  the kind of bounce.
+- **A displacement's groups run on the host while the surface is diced**, with the scene's
+  spaces and camera. A trace they make there meets nothing, since the scene's surfaces are not
+  built yet.
+- **A device that is not its own host runs no OSL.** Each group gives its outputs' defaults there.
+
+Background: [ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md),
+[ADR-0286](../adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md),
+[ADR-0288](../adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md)
+
 ### What an OSL shader reads
 
-No material runs an OSL group yet. `osl::ShadingSystem::group()` makes a group of one loaded
-shader, with its parameters' defaults, and `osl::Group::run()` runs it at a point and gives the
-floats of the outputs it was asked for. OSL optimises and compiles the group when it is made.
-Many threads may run one group at once. Each thread holds a shading context of its own, made the
-first time it runs a group.
+`osl::ShadingSystem::group()` makes a group of the layers, links, inputs and outputs an
+`osl::Description` gives, and `osl::Group::run()` runs it at a point and gives the floats of the
+outputs it was asked for. OSL optimises and compiles the group when it is made. Many threads may
+run one group at once. Each thread holds a shading context of its own, made the first time it
+runs a group.
 
 - **The shader globals come from the shading point.** `osl::globalsOf()` makes them from a hit,
   its ray and the shading point the surfaces made of it. `P`, `N` and `Ng` are the point's
@@ -241,7 +293,8 @@ first time it runs a group.
   floats the shader asks for. An attribute of another object is not given, and derivatives asked
   for are zero.
 - **`trace()` traces through the device's traversal**, through the function `osl::Services` is
-  given. The ray meets what every kind of ray meets. A ray that starts at the shading point
+  given. A render gives it the CPU traversal's `nearest()`, through the CPU library's `nearest`
+  entry. The ray meets what every kind of ray meets. A ray that starts at the shading point
   starts just off its surface, on the side it leaves by. `getmessage("trace", ...)` then gives
   `hit`, and for a ray that met a surface `hitdist`, `P`, `N`, `Ng`, `u`, `v` and `geom:name`
   there.

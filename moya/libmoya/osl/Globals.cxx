@@ -56,16 +56,13 @@ void along(const glm::vec3 & vector, const glm::vec3 & first, const glm::vec3 & 
     onSecond = ((dotSecond * ff) - (dotFirst * fs)) / determinant;
 }
 
-};  // namespace
-
-library::Point globalsOf(const kernel::surface::Surfaces & surfaces, const kernel::geometry::Hit & hit, const kernel::geometry::Ray & ray,
-    const kernel::surface::ShadingPoint & point, std::uint32_t rayType) {
+/** The globals of a shading point that holds its ray's direction and its instance. **/
+library::Point pointOf(const kernel::surface::Surfaces & surfaces, const kernel::surface::ShadingPoint & point, std::uint32_t rayType) {
     library::Point out;
     assign(point.position, out.position);
     assign(point.footprint.major, out.dPdx);
     assign(point.footprint.minor, out.dPdy);
-    const glm::vec3 direction = glm::dot(ray.direction, ray.direction) > 0.0F ? glm::normalize(ray.direction) : ray.direction;
-    assign(direction, out.incident);
+    assign(point.incident, out.incident);
     assign(point.shading, out.normal);
     assign(point.geometric, out.geometric);
     out.u = point.uv.x;
@@ -78,8 +75,8 @@ library::Point globalsOf(const kernel::surface::Surfaces & surfaces, const kerne
     }
     out.rayType = rayType;
     out.backfacing = point.front ? 0U : 1U;
-    out.instance = hit.depth > 0U && hit.depth <= kernel::geometry::kInstanceDepth ? hit.instances[hit.depth - 1U] : library::kNone;
-    if (!point.found()) {
+    out.instance = point.instance == kernel::geometry::kNoPrimitive ? library::kNone : point.instance;
+    if (!point.found() || point.geometry >= surfaces.geometries.size) {
         return out;
     }
     out.geometry = point.geometry;
@@ -103,6 +100,27 @@ library::Point globalsOf(const kernel::surface::Surfaces & surfaces, const kerne
         along(point.footprint.minor, alongU, alongV, out.dudy, out.dvdy);
     }
     return out;
+}
+
+};  // namespace
+
+library::Point globalsOf(const kernel::surface::Surfaces & surfaces, const kernel::geometry::Hit & hit, const kernel::geometry::Ray & ray,
+    const kernel::surface::ShadingPoint & point, std::uint32_t rayType) {
+    kernel::surface::ShadingPoint met = point;
+    met.incident = glm::dot(ray.direction, ray.direction) > 0.0F ? glm::normalize(ray.direction) : ray.direction;
+    met.instance = hit.depth > 0U && hit.depth <= kernel::geometry::kInstanceDepth ? hit.instances[hit.depth - 1U] : kernel::geometry::kNoPrimitive;
+    return pointOf(surfaces, met, rayType);
+}
+
+library::Point globalsOf(const kernel::surface::Surfaces & surfaces, const kernel::surface::ShadingPoint & point) {
+    std::uint32_t rayType = 0;
+    if ((point.ray & kernel::geometry::kCameraRay) != 0U) {
+        rayType |= library::kCameraRay;
+    }
+    if ((point.ray & kernel::geometry::kShadowRay) != 0U) {
+        rayType |= library::kShadowRay;
+    }
+    return pointOf(surfaces, point, rayType);
 }
 
 };  // namespace v3d::moya::osl

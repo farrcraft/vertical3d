@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <moya/libmoya/osl/library/Description.h>
+#include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
 #include <moya/libmoya/osl/library/Shader.h>
@@ -55,25 +57,23 @@ using Compile = std::uint32_t (*)(const char * source, std::size_t size, const c
 using Query = std::uint32_t (*)(const char * oso, std::size_t size, void * context, Read read, Text failed);
 
 /**
- * The type of the entry point that makes a group of one shader, whose outputs libmoya reads. It
- * writes the floats each output holds to floats, one for each output, and gives why it cannot
- * make the group to the function given.
+ * The type of the entry point that makes a group of shaders, whose outputs libmoya reads. It gives
+ * what making leaves to tell through making, and returns null when it cannot make the group.
  **/
-using MakeGroup = internal::Group * (*)(internal::Shading * shading, const char * shader, const char * const * outputs, std::uint32_t count,
-    std::uint32_t * floats, void * context, Text failed);
+using MakeGroup = internal::Group * (*)(internal::Shading * shading, const Description * description, Making * making);
 
 /** The type of the entry point that ends a group. **/
 using EndGroup = void (*)(internal::Shading * shading, internal::Group * group);
 
 /**
- * The type of the entry point that runs a group at a point. It writes each of the group's outputs
- * to out, one after another, and returns 1 when the group runs.
+ * The type of the entry point that runs a group at a point, given its inputs' values there. It
+ * writes each of the group's outputs to out, one after another, and returns 1 when the group runs.
  **/
 using Execute = std::uint32_t (*)(internal::Shading * shading, const internal::Group * group, const Point * point, const Services * services,
-    float * out, std::size_t size);
+    const float * inputs, std::size_t count, float * out, std::size_t size);
 
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 3;
+inline constexpr std::uint32_t kModuleVersion = 4;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";
@@ -113,10 +113,12 @@ struct Module {
     Query query { nullptr };
 
     /**
-     * Makes a group of one shader the shading system loaded, by the shader's name, with the
-     * defaults of its parameters. outputs names count of its outputs. Each is of floats or
-     * integers, which a group gives as floats, and OSL keeps each as the group's result. The
-     * group is optimised and compiled before it returns.
+     * Makes a group of shaders the shading system loaded, as the description lays it out. Each
+     * parameter of a layer that the description gives no value, input or link takes its default.
+     * Each input is a parameter OSL holds as varying from point to point, read from the values
+     * execute() is given. Each output is of floats or integers, which a group gives as floats,
+     * and OSL keeps each as the group's result. The group is optimised and compiled before it
+     * returns.
      **/
     MakeGroup group { nullptr };
 
@@ -124,9 +126,9 @@ struct Module {
     EndGroup endGroup { nullptr };
 
     /**
-     * Runs a group at a point, which reaches the services while it runs, and writes the floats of
-     * its outputs to out, of size floats. Many threads may run groups of one shading system at
-     * once.
+     * Runs a group at a point, which reaches the services while it runs, from the values of its
+     * inputs there, count floats laid out as Input says. It writes the floats of its outputs to
+     * out, of size floats. Many threads may run groups of one shading system at once.
      **/
     Execute execute { nullptr };
 };

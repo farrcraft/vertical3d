@@ -272,6 +272,7 @@ endif()
 if(V3D_MOYA_OSL)
 	v3d_add_test(moya_osl
 		"osl/TestMain.cxx"
+		"osl/PatternTest.cxx"
 		"osl/ServicesTest.cxx"
 		"osl/ShaderReadTest.cxx"
 		"osl/ShadingSystemTest.cxx")
@@ -280,14 +281,21 @@ if(V3D_MOYA_OSL)
 	v3d_moya_osl_compile(v3dtest_moya_osl_globals "${CMAKE_CURRENT_SOURCE_DIR}/osl/globals.osl" globals)
 	v3d_moya_osl_compile(v3dtest_moya_osl_attributes "${CMAKE_CURRENT_SOURCE_DIR}/osl/attributes.osl" attributes)
 	v3d_moya_osl_compile(v3dtest_moya_osl_traced "${CMAKE_CURRENT_SOURCE_DIR}/osl/traced.osl" traced)
+	v3d_moya_osl_compile(v3dtest_moya_osl_ramp "${CMAKE_CURRENT_SOURCE_DIR}/osl/ramp.osl" ramp)
+	v3d_moya_osl_compile(v3dtest_moya_osl_tint "${CMAKE_CURRENT_SOURCE_DIR}/osl/tint.osl" tint)
+	v3d_moya_osl_compile(v3dtest_moya_osl_scaled "${CMAKE_CURRENT_SOURCE_DIR}/osl/scaled.osl" scaled)
+	v3d_moya_osl_compile(v3dtest_moya_osl_dirt "${CMAKE_CURRENT_SOURCE_DIR}/osl/dirt.osl" dirt)
 	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds v3dtest_moya_osl_globals v3dtest_moya_osl_attributes
-		v3dtest_moya_osl_traced)
+		v3dtest_moya_osl_traced v3dtest_moya_osl_ramp v3dtest_moya_osl_tint v3dtest_moya_osl_scaled v3dtest_moya_osl_dirt)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_OSL_CONSTANT="${constant}"
 		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl"
 		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl"
-		V3D_MOYA_OSL_GLOBALS="${globals}" V3D_MOYA_OSL_ATTRIBUTES="${attributes}" V3D_MOYA_OSL_TRACED="${traced}")
-	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_kernel v3dlib_moya_osl v3dlib_type Boost::filesystem)
+		V3D_MOYA_OSL_GLOBALS="${globals}" V3D_MOYA_OSL_ATTRIBUTES="${attributes}" V3D_MOYA_OSL_TRACED="${traced}"
+		V3D_MOYA_OSL_RAMP="${ramp}" V3D_MOYA_OSL_TINT="${tint}" V3D_MOYA_OSL_SCALED="${scaled}" V3D_MOYA_OSL_DIRT="${dirt}")
+	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_type Boost::filesystem)
 	v3d_moya_osl_library(v3dtest_moya_osl)
+	# the pattern cases render on the CPU device, which loads its libraries from beside the suite
+	v3d_moya_cpu_libraries(v3dtest_moya_osl)
 	# the material cases read MaterialX's libraries, which moya's suite copies into the directory
 	# both suites are built in
 	add_dependencies(v3dtest_moya_osl v3dtest_moya_materialx_libraries)

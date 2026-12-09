@@ -190,7 +190,8 @@ struct Surfaces {
     }
 
     /**
-     * A hit as a shading point, as its surface stood at the hit's time held to the shutter. A hit
+     * A hit as a shading point, as its surface stood at the hit's time held to the shutter, with
+     * the ray's direction, its kind and the innermost instance of the hit's chain. A hit
      * that found nothing, or names an instance or a geometry the surfaces do not hold, gives a
      * point that found nothing. A curve's point holds the direction its centre line runs at the
      * hit, from the segment's derivative there, and its frame's tangent follows it. It holds too
@@ -272,6 +273,9 @@ struct Surfaces {
         out.primitive = hit.primitive;
         out.toWorld = toWorld;
         out.time = time;
+        out.incident = glm::dot(ray.direction, ray.direction) > 0.0F ? glm::normalize(ray.direction) : ray.direction;
+        out.instance = hit.depth > 0U && hit.depth <= geometry::kInstanceDepth ? hit.instances[hit.depth - 1U] : geometry::kNoPrimitive;
+        out.ray = ray.kind;
         return out;
     }
 

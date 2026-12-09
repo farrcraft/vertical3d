@@ -26,6 +26,10 @@
 
 #include <glm/vec2.hpp>
 
+namespace v3d::moya::osl {
+class Groups;
+};  // namespace v3d::moya::osl
+
 namespace v3d::moya::texture {
 class Textures;
 };  // namespace v3d::moya::texture
@@ -103,14 +107,16 @@ class Work {
 
     /**
      * Runs a pass of the integrator once for each pixel of an image of the given size, through the
-     * traversal and textures given. A stop that answers true ends the pass early, and stop may be
-     * empty for a pass that cannot stop.
+     * traversal and textures given. A device that runs OSL runs the scene's groups of OSL shaders
+     * through the groups given, and each group gives its outputs' defaults where there are none.
+     * A stop that answers true ends the pass early, and stop may be empty for a pass that cannot
+     * stop.
      *
      * @return whether every pixel ran
      * @throws std::logic_error when the device is not ready
      **/
     virtual bool paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
-        const std::function<bool()> & stop) = 0;
+        const osl::Groups * groups, const std::function<bool()> & stop) = 0;
 
     /**
      * Runs the hit view once for each pixel of an image of the given size.

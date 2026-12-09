@@ -3,6 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/osl/library/Description.h>
+#include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Module.h>
 #include <moya/libmoya/osl/library/internal/Group.h>
 #include <moya/libmoya/osl/library/internal/Shaders.h>
@@ -68,17 +70,16 @@ std::uint32_t query(const char * oso, std::size_t size, void * context, Read rea
     }
 }
 
-internal::Group * group(internal::Shading * shading, const char * shader, const char * const * outputs, std::uint32_t count, std::uint32_t * floats,
-    void * context, Text failed) noexcept {
+internal::Group * group(internal::Shading * shading, const Description * description, Making * making) noexcept {
     try {
-        std::expected<std::unique_ptr<internal::Group>, std::string> made = shading->group(shader, outputs, count, floats);
+        std::expected<std::unique_ptr<internal::Group>, std::string> made = shading->group(*description, *making);
         if (!made) {
-            failed(context, made.error().c_str(), made.error().size());
+            making->failed(making->context, made.error().c_str(), made.error().size());
             return nullptr;
         }
         return made->release();
     } catch (const std::exception &) {
-        failed(context, kUnknown, std::char_traits<char>::length(kUnknown));
+        making->failed(making->context, kUnknown, std::char_traits<char>::length(kUnknown));
         return nullptr;
     }
 }
@@ -87,10 +88,10 @@ void endGroup(internal::Shading * /*shading*/, internal::Group * group) noexcept
     delete group;  // NOLINT(cppcoreguidelines-owning-memory)
 }
 
-std::uint32_t execute(internal::Shading * shading, const internal::Group * group, const Point * point, const Services * services, float * out,
-    std::size_t size) noexcept {
+std::uint32_t execute(internal::Shading * shading, const internal::Group * group, const Point * point, const Services * services, const float * inputs,
+    std::size_t count, float * out, std::size_t size) noexcept {
     try {
-        return shading->execute(*group, *point, *services, out, size) ? 1U : 0U;
+        return shading->execute(*group, *point, *services, inputs, count, out, size) ? 1U : 0U;
     } catch (const std::exception &) {
         return 0U;
     }

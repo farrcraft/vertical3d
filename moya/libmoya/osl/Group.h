@@ -13,13 +13,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <span>
+#include <string>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::osl {
 
 /**
  * A group of shaders OSL compiled, ended when this object ends. Moving one moves the group with
- * it. The shading system that made it outlives it.
+ * it. The shading system that made it outlives it, held by the group when it was made through
+ * ShadingSystem::made().
  **/
 class Group final {
  public:
@@ -30,9 +35,10 @@ class Group final {
      * @param shading the shading system that made it
      * @param group the group
      * @param floats the floats each of its outputs holds
+     * @param inputs the floats of its inputs together
      **/
     Group(const library::Module * module, library::internal::Shading * shading, library::internal::Group * group,
-        const std::vector<std::uint32_t> & floats);
+        const std::vector<std::uint32_t> & floats, std::uint32_t inputs = 0);
 
     ~Group();
     Group(const Group &) = delete;
@@ -46,13 +52,55 @@ class Group final {
     /** The floats of every output together. **/
     std::size_t size() const;
 
+    /** The floats of the group's inputs together, laid out as Input says. **/
+    std::uint32_t inputs() const {
+        return inputs_;
+    }
+
     /**
-     * Runs the group at a point, which reaches the services while it runs. Many threads may run
-     * one group at once.
+     * The name of each attribute the group reads of the point with no object named, as OSL's
+     * optimiser finds them.
+     **/
+    const std::vector<std::string> & attributes() const {
+        return attributes_;
+    }
+
+    /** Whether the group reads attributes whose names are known only while it runs. **/
+    bool unknownAttributes() const {
+        return unknown_;
+    }
+
+    /** The description the group was made from, as textOf() gives it. **/
+    const std::string & text() const {
+        return text_;
+    }
+
+    /**
+     * Runs the group at a point, which reaches the services while it runs, from the values of its
+     * inputs there. Many threads may run one group at once.
      *
+     * @param inputs the floats of the group's inputs, as many as inputs() gives
      * @return the floats of each output, one output after another, or why OSL did not run it
      **/
-    [[nodiscard]] std::expected<std::vector<float>, v3d::type::Failure> run(const library::Point & point, const library::Services & services) const;
+    [[nodiscard]] std::expected<std::vector<float>, v3d::type::Failure> run(const library::Point & point, const library::Services & services,
+        std::span<const float> inputs = {}) const;
+
+    /**
+     * Runs the group as run() does, and writes the floats of its outputs to out.
+     *
+     * @return whether the group ran: false, writing nothing, when OSL did not run it, the inputs
+     *         are not as many as inputs() gives, or out holds fewer floats than size() gives
+     **/
+    bool run(const library::Point & point, const library::Services & services, std::span<const float> inputs, std::span<float> out) const noexcept;
+
+    /** Keeps what the group needs alive for as long as the group lives. **/
+    void keep(boost::shared_ptr<const void> held);
+
+    /** Takes what OSL's optimiser found the group reads. **/
+    void reads(std::vector<std::string> attributes, bool unknown);
+
+    /** Takes the text of the description the group was made from. **/
+    void describe(std::string text);
 
  private:
     /** Ends the group, if this object still holds it. **/
@@ -62,6 +110,13 @@ class Group final {
     library::internal::Shading * shading_ { nullptr };
     library::internal::Group * group_ { nullptr };
     std::vector<std::uint32_t> floats_;
+    std::uint32_t inputs_ { 0 };
+    std::vector<std::string> attributes_;
+    bool unknown_ { false };
+    std::string text_;
+
+    /** Ended after the group. **/
+    boost::shared_ptr<const void> held_;
 };
 
 };  // namespace v3d::moya::osl

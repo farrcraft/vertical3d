@@ -1,6 +1,6 @@
 # What moya_osl shares with libmoya: the table of entry points it exports and the types it passes.
 # Headers alone, built whether or not OSL is, since libmoya's loader reads the table.
-add_library("v3dlib_moya_osl" INTERFACE "Hit.h" "Module.h" "Parameter.h" "Point.h" "Services.h" "Shader.h")
+add_library("v3dlib_moya_osl" INTERFACE "Description.h" "Hit.h" "Making.h" "Module.h" "Parameter.h" "Point.h" "Services.h" "Shader.h")
 target_include_directories("v3dlib_moya_osl" INTERFACE "${V3D_ROOT}")
 
 if(NOT V3D_MOYA_OSL)

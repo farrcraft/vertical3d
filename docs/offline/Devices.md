@@ -59,6 +59,9 @@ inside each one, behind these calls beside memory.
   hierarchies and the light tree, and displacing geometry. `host()` gives the `CpuDevice` that
   runs it, which is the device itself when the CPU renders. Host work that runs kernel code reads
   textures through `device::cpuTextures()`, the CPU's texture access.
+- **`paths()` takes the scene's groups of OSL shaders**, which the CPU's texture access runs. A
+  render gives them only when the device is its own host, and a GPU's work runs none, as
+  [Materials.md](Materials.md#osl-patterns) says.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
 
@@ -177,6 +180,9 @@ instruction sets, the node layout, the traversal and the table of entry points.
   kernel function a launch runs. Two sources in one binary that compiled the same inline
   function for different instruction sets would leave the linker free to keep the newer copy
   for both.
+- **The table's `nearest` entry traces one ray on the host** through the hierarchies, with every
+  surface solid. `CpuTraversal::nearest()` gives it as a function, which an OSL shader's
+  `trace()` traces through.
 - **A table's parameters hold no instruction-specific type**, since libmoya and each library
   compile them from the same headers and have to agree on their layout. `cpu::Traversal`
   declares its functions in a header that libmoya sees, and only the libraries define them.

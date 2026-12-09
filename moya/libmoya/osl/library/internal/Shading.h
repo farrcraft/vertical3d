@@ -12,6 +12,8 @@
 #include <moya/libmoya/osl/library/internal/Errors.h>
 #include <moya/libmoya/osl/library/internal/Group.h>
 #include <moya/libmoya/osl/library/internal/Renderer.h>
+#include <moya/libmoya/osl/library/Description.h>
+#include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
 
@@ -19,7 +21,9 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace v3d::moya::osl::library::internal {
 
@@ -52,22 +56,23 @@ class Shading final {
     const char * load(const char * name, const char * oso, std::size_t size);
 
     /**
-     * Makes a group of one loaded shader, optimised and compiled, as Module::group says.
+     * Makes a group of loaded shaders, optimised and compiled, as Module::group says.
      *
-     * @param shader the shader's name, as load() was given it
-     * @param outputs the names of the outputs read after the group runs
-     * @param count how many outputs are named
-     * @param floats given the floats each output holds, one for each output
+     * @param description the group's layers, links, inputs and outputs
+     * @param making given the floats each output holds, and the name of each attribute the group
+     *        reads
      * @return the group, or why OSL does not make it
      **/
-    std::expected<std::unique_ptr<Group>, std::string> group(const char * shader, const char * const * outputs, std::uint32_t count, std::uint32_t * floats);
+    std::expected<std::unique_ptr<Group>, std::string> group(const Description & description, Making & making);
 
     /**
-     * Runs a group at a point on the calling thread, and writes its outputs' floats to out.
+     * Runs a group at a point on the calling thread, from its inputs' values there, and writes
+     * its outputs' floats to out.
      *
-     * @return false when the group does not run, or its outputs need more than size floats
+     * @return false when the group does not run, its inputs are not the count of floats it reads,
+     *         or its outputs need more than size floats
      **/
-    bool execute(const Group & group, const Point & point, const Services & services, float * out, std::size_t size);
+    bool execute(const Group & group, const Point & point, const Services & services, const float * inputs, std::size_t count, float * out, std::size_t size);
 
  private:
     /** A thread's information and shading context, made the first time the thread runs a group. **/
@@ -78,6 +83,40 @@ class Shading final {
 
     /** The calling thread's context, made when it has none. **/
     OSL::ShadingContext & context();
+
+    /** Whether a description has a layer, and names no layer it does not have. **/
+    static bool named(const Description & description);
+
+    /** Why a call failed, followed by what OSL reported, or that it gave no reason. **/
+    std::string failure(const std::string & why) const;
+
+    /**
+     * Gives a begun group each layer of a description, with its values and its inputs, each input
+     * a parameter that varies.
+     *
+     * @return why OSL refused one, or nothing
+     **/
+    std::optional<std::string> layered(Group & out, const Description & description);
+
+    /**
+     * Where each input of a description lies in the user data, and records which of its floats
+     * hold integers.
+     **/
+    static std::vector<OSL::SymLocationDesc> placed(Group & out, const Description & description);
+
+    /**
+     * Names a group's outputs as OSL's renderer outputs, optimises it, and finds each output's
+     * symbol and floats, which making is given.
+     *
+     * @return why an output is not one of floats or integers, or nothing
+     **/
+    std::optional<std::string> outputsOf(Group & out, const Description & description, Making & making);
+
+    /** Gives the next layer of a group a value, and returns false when OSL refuses it. **/
+    bool parameter(OSL::ShaderGroup & group, const Description::Value & value);
+
+    /** Gives making the attributes an optimised group reads of the point. **/
+    void needs(OSL::ShaderGroup & group, Making & making);
 
     Errors errors_;
     std::shared_ptr<OIIO::TextureSystem> textures_;

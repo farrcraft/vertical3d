@@ -348,7 +348,7 @@ BOOST_AUTO_TEST_CASE(moya_device_the_cpu_integrates_only_through_the_hierarchy_t
     const v3d::moya::view::Tracing bruteForce(device, prototypes, v3d::moya::view::Tracer::BruteForce, 0.0F);
     const v3d::moya::texture::Textures textures(device, {}, v3d::moya::texture::Options {}, v3d::moya::colour::Config(),
         boost::make_shared<v3d::log::Logger>());
-    BOOST_CHECK_THROW(device.work()->paths(glm::uvec2 { 1, 1 }, v3d::moya::kernel::integrate::PathInputs {}, bruteForce.traversal(), textures, {}),
+    BOOST_CHECK_THROW(device.work()->paths(glm::uvec2 { 1, 1 }, v3d::moya::kernel::integrate::PathInputs {}, bruteForce.traversal(), textures, nullptr, {}),
         std::logic_error);
 }
 

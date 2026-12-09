@@ -5,18 +5,25 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/program/Instruction.h>
 #include <moya/libmoya/material/internal/Network.h>
+#include <moya/libmoya/osl/Description.h>
+#include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/texture/Request.h>
 #include <MaterialXCore/Node.h>
 #include <MaterialXCore/Value.h>
 
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::material::internal {
 
@@ -26,6 +33,9 @@ namespace v3d::moya::material::internal {
  * kernel::program gives them, and each constant and each node's output takes registers of its
  * own after them. A node is compiled once, however many inputs it feeds, for each place a
  * heighttonormal node reads it at.
+ *
+ * The OSL nodes joined to one another with no MaterialX node between them are one group, which
+ * one Osl instruction runs, as group() says.
  **/
 class Emitter final {
  public:
@@ -82,7 +92,79 @@ class Emitter final {
         return images_;
     }
 
+    /** Each group of OSL shaders an Osl instruction runs, by the number it names it with. **/
+    const std::vector<boost::shared_ptr<const v3d::moya::osl::Group>> & groups() const {
+        return groups_;
+    }
+
  private:
+    /**
+     * The first register of an OSL node's output, compiling the group the node is one of. A node
+     * whose group is not made, or that reads its own output, gives its output's default and is
+     * reported.
+     **/
+    std::uint32_t oslOutput(const MaterialX::NodePtr & node, const std::string & name);
+
+    /** Each node that reads an output of a node, once for each input it reads one through. **/
+    static std::vector<MaterialX::NodePtr> readersOf(const MaterialX::NodePtr & node);
+
+    /**
+     * The OSL nodes joined to one, through connections between OSL nodes either way, by their
+     * names, the node itself among them.
+     **/
+    std::map<std::string, MaterialX::NodePtr> reachedFrom(const MaterialX::NodePtr & node) const;
+
+    /**
+     * The OSL nodes reachedFrom() gives, each after every node of them that feeds it. Empty when
+     * they feed one another in a loop.
+     **/
+    std::vector<MaterialX::NodePtr> joinedTo(const MaterialX::NodePtr & node) const;
+
+    /**
+     * Describes a group of OSL nodes, in the order joinedTo() gives them. Each node is a layer of
+     * its values. An input another node of the group feeds is a link, and one a node outside it
+     * feeds is an input of the group. An output a node outside it reads is an output of the
+     * group. The layers name no shader yet.
+     *
+     * @return the node and the output each input of the group reads, in the inputs' order
+     **/
+    std::vector<std::pair<MaterialX::NodePtr, std::string>> layersOf(const std::vector<MaterialX::NodePtr> & nodes,
+        v3d::moya::osl::Description & description) const;
+
+    /**
+     * The number of the group of OSL nodes of names, made through the shading system every
+     * material shares the first time it is asked for, with each layer's shader loaded. Each
+     * attribute the group reads of the point is read as a primvar, but those the services give
+     * otherwise.
+     *
+     * @return the group's number, or why it is not made
+     **/
+    std::expected<std::uint32_t, v3d::type::Failure> madeGroup(const std::vector<MaterialX::NodePtr> & nodes, v3d::moya::osl::Description & description,
+        const std::string & names);
+
+    /**
+     * Places a made group's Osl instruction: its inputs copied from the registers of sources, in
+     * the description's order, and its outputs' defaults. Keeps the first register of each output.
+     **/
+    void placeGroup(const std::vector<MaterialX::NodePtr> & nodes, const v3d::moya::osl::Description & description, std::uint32_t number,
+        const std::vector<std::uint32_t> & sources);
+
+    /**
+     * Compiles a group of OSL nodes, in the order joinedTo() gives them, into an Osl instruction,
+     * and keeps the first register of each output a node outside the group reads.
+     *
+     * Each layer is a node's shader with the values its primvars give. Each input an OSL node of
+     * the group feeds is a link of the group. Each input another node feeds is an input of the
+     * group, whose value the instruction gathers into registers of its own. The instruction's
+     * defaults are each output's default as its shader declares it.
+     *
+     * The group is made once for each set of nodes, through the shading system every material
+     * shares. Each attribute it reads of the point is read as a primvar, but those the services
+     * give otherwise. A group that is not made is reported, and each of its outputs gives its
+     * default.
+     **/
+    void group(const std::vector<MaterialX::NodePtr> & nodes);
+
     /** The first of a number of new registers. **/
     std::uint32_t allocate(std::uint32_t width);
 
@@ -149,6 +231,10 @@ class Emitter final {
     std::vector<std::uint32_t> colours_;
     std::vector<std::string> spaces_;
     std::vector<texture::Request> images_;
+    std::vector<boost::shared_ptr<const v3d::moya::osl::Group>> groups_;
+
+    /** The number of each group made, by the names of its nodes. **/
+    std::map<std::string, std::uint32_t> made_;
 
     /** The first register of each output compiled, by its node's name and the output's. **/
     std::map<std::string, std::uint32_t> outputs_;

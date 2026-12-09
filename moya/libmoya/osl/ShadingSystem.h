@@ -6,15 +6,20 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/osl/Description.h>
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Library.h>
 #include <moya/libmoya/osl/library/Module.h>
 
 #include <expected>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
 #include <boost/filesystem/path.hpp>
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::osl {
 
@@ -32,6 +37,23 @@ class ShadingSystem final {
      **/
     [[nodiscard]] static std::expected<ShadingSystem, v3d::type::Failure> make(const Library & loaded);
 
+    /**
+     * The shading system made through Library::installed(), which every material's groups share.
+     * It is made the first time it is asked for after no one holds it, and ends when the last
+     * holder lets it go.
+     *
+     * @return the shading system, or why there is none: the library cannot be loaded, or OSL
+     *         could not make one
+     **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<ShadingSystem>, v3d::type::Failure> installed();
+
+    /**
+     * Makes a group through a shading system, and has the group hold the shading system, so that
+     * it lives as long as any of its groups.
+     **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<const Group>, v3d::type::Failure> made(const boost::shared_ptr<ShadingSystem> & system,
+        const Description & description);
+
     ~ShadingSystem();
     ShadingSystem(const ShadingSystem &) = delete;
     ShadingSystem & operator=(const ShadingSystem &) = delete;
@@ -48,6 +70,16 @@ class ShadingSystem final {
     [[nodiscard]] std::expected<void, v3d::type::Failure> load(const std::string & name, const boost::filesystem::path & oso);
 
     /**
+     * Loads the text of a compiled shader once, however often it is given. Two texts of one
+     * shader's name are loaded as two shaders.
+     *
+     * @param name the name the shader's source gives it
+     * @param oso the text of an .oso
+     * @return the name a group's layer names the shader by, or why OSL did not load it
+     **/
+    [[nodiscard]] std::expected<std::string, v3d::type::Failure> loaded(const std::string & name, const std::string & oso);
+
+    /**
      * Makes a group of one shader this shading system loaded, with the defaults of its
      * parameters, optimised and compiled. OSL keeps each output named as the group's result.
      *
@@ -57,7 +89,23 @@ class ShadingSystem final {
      **/
     [[nodiscard]] std::expected<Group, v3d::type::Failure> group(const std::string & shader, const std::vector<std::string> & outputs);
 
+    /**
+     * Makes a group of shaders this shading system loaded, as the description lays it out,
+     * optimised and compiled. Each parameter of a layer that the description gives no value,
+     * input or link takes its default. Group::attributes() gives the attributes OSL finds the group
+     * reads of the point.
+     *
+     * @return the group, which this shading system outlives, or why OSL did not make it
+     **/
+    [[nodiscard]] std::expected<Group, v3d::type::Failure> group(const Description & description);
+
  private:
+    /** The names texts were loaded as, each text once. Many threads may load at once. **/
+    struct Loaded {
+        std::mutex guard;
+        std::map<std::string, std::string> names;
+    };
+
     ShadingSystem(const library::Module * module, library::internal::Shading * shading);
 
     /** Ends the shading system, if this object still holds it. **/
@@ -65,6 +113,7 @@ class ShadingSystem final {
 
     const library::Module * module_ { nullptr };
     library::internal::Shading * shading_ { nullptr };
+    std::unique_ptr<Loaded> loaded_;
 };
 
 };  // namespace v3d::moya::osl

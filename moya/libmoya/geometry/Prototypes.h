@@ -15,6 +15,7 @@
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/Primvar.h>
 #include <moya/libmoya/kernel/volume/Volume.h>
+#include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/texture/Request.h>
@@ -113,6 +114,12 @@ struct Prototypes {
 
     /** Every image the programs read, by the number an Image instruction names it with. **/
     std::vector<texture::Request> images;
+
+    /**
+     * Every group of OSL shaders the programs run, by the number an Osl instruction names it
+     * with.
+     **/
+    std::vector<boost::shared_ptr<const osl::Group>> oslGroups;
 
     std::vector<Geometry> geometries;
     std::vector<Group> groups;

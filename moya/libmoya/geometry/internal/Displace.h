@@ -9,6 +9,7 @@
 #include <moya/libmoya/geometry/subdivision/Surface.h>
 #include <moya/libmoya/geometry/subdivision/Tessellation.h>
 #include <moya/libmoya/material/Compile.h>
+#include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/texture/Options.h>
 
 #include <cstddef>
@@ -56,16 +57,20 @@ struct Lift {
  * surface's own. Its tangent frame is the one Surfaces gives that point, from its `tangent` or its
  * `st`. The point has no footprint. The program runs on the device. Its images are read through a
  * texture cache of the options, and its colours are converted into ACEScg by the configuration.
+ * Its groups of OSL shaders run on the host, reading the scene's spaces and camera, and a trace
+ * they make meets nothing.
  *
+ * @param scene the scene the OSL shaders' services read
+ * @param primvarNames the name of each primvar the piece holds, by its number
  * @param piece the surface, cut and undisplaced, as one geometry
  * @param displacement the material's displacement, of values
  * @param corners the place at each triangle's corners, three per triangle
  * @param normals the limit's normal at each place, three floats each, in the surface's own space
  * @param logger where the texture cache logs, or none for it to log through a logger of its own
  **/
-std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & config, const Piece & piece, const material::Compiled & displacement,
-    const std::vector<std::uint32_t> & corners, const std::vector<float> & normals, const glm::mat4 & placement, const texture::Options & options,
-    const boost::shared_ptr<log::Logger> & logger);
+std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
+    const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners, const std::vector<float> & normals,
+    const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger);
 
 /** Holds each lift no longer than a bound, along its own direction. True when one was longer. **/
 bool heldWithin(std::vector<Lift> & lifts, float bound);
@@ -80,9 +85,9 @@ std::vector<glm::vec3> raised(const subdivision::Surface & surface, const subdiv
     const std::vector<Lift> & lifts);
 
 /**
- * What a displacement compiled to, as text: its instructions, its values, and the files and colour
- * spaces of its images, or nothing for none. Two cuts displaced by the same text are displaced
- * alike.
+ * What a displacement compiled to, as text: its instructions, its values, the files and colour
+ * spaces of its images, and which groups of OSL shaders it runs, or nothing for none. Two cuts
+ * displaced by the same text are displaced alike.
  **/
 std::string fingerprintOf(const material::Compiled * displacement);
 
