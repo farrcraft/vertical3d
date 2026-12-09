@@ -203,6 +203,14 @@ class Scene final {
     void timeline(const Timeline& timeline) noexcept;
 
     /**
+     * The interpolation a new key takes, where a key is set on a frame its curve has no key on.
+     * It is the user's setting rather than the document's: a saved document does not hold it,
+     * clear() keeps it, and no reader of the scene's revision sees it change.
+     **/
+    v3d::animation::Curve::Interpolation keying() const noexcept;
+    void keying(v3d::animation::Curve::Interpolation interpolation) noexcept;
+
+    /**
      * How the document's pictures are rendered.
      **/
     const RenderSettings& renderSettings() const noexcept;
@@ -430,6 +438,7 @@ class Scene final {
     // each item's values when the frame was last set or the item was added, by document id
     std::unordered_map<std::int64_t, std::map<std::string, float>> settled_;
     Timeline timeline_;
+    v3d::animation::Curve::Interpolation keying_ = v3d::animation::Curve::Interpolation::Bezier;
     RenderSettings renderSettings_;
     Length length_ = Length::Metre;
     std::int64_t nextDocumentId_ = 1;

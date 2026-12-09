@@ -45,6 +45,8 @@ dialog's button.
 | `timeline::set` | `items`, `frame` |
 | `timeline::delete_keys` | `keys` |
 | `timeline::auto_key` | `on` |
+| `timeline::interpolation` | `interpolation`, `items`, `path`, `frame` |
+| `timeline::new_key_interpolation` | `interpolation` |
 | `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` |
 | `timeline::playback::toggle` | `on` |
 | `create::group` | `items` |

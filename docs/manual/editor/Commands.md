@@ -64,6 +64,12 @@ item's parent, as the properties editor shows them. Give `space: "scene"` to mea
 scene instead. A rotation or a scale in the scene is refused under a parent stretched more on
 one axis than another.
 
+`timeline.interpolation()` sets how a curve leaves a key: `"step"`, `"linear"` or `"bezier"`.
+Name the key by `items`, `path` and `frame`, or leave all three out for the key chosen in the
+graph editor. A frame where the item has no key is refused.
+`timeline.new_key_interpolation()` sets the interpolation of the keys you make from then on, in
+every project.
+
 The console lists each command you run from a menu or a key as the script line that does the
 same thing. Copy a line from the list to learn a command's script name and arguments.
 

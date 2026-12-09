@@ -9,17 +9,22 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/tests/Typeset.h>
+#include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/view/OverlayLook.h>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <tuple>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -49,7 +54,8 @@ struct Panel {
             boost::filesystem::temp_directory_path() / "v3d_graph_editor")),
         cube(boost::make_shared<v3d::editor::scene::item::Mesh>(boost::make_shared<v3d::brep::BRep>())),
         layer(v3d::ui::typeset::mono(&written)),
-        editor(document, [this](const v3d::editor::document::Outcome& outcome) { reported.push_back(outcome); }) {
+        chosen(boost::make_shared<v3d::editor::selection::ChosenCurveKey>()),
+        editor(document, chosen, [this](const v3d::editor::document::Outcome& outcome) { reported.push_back(outcome); }) {
         cube->name("Cube");
         document->scene()->add(cube);
         v3d::animation::Curve curve;
@@ -137,6 +143,20 @@ struct Panel {
         return glm::vec2(0.0F);
     }
 
+    /**
+     * @return a point inside the last text written that reads as given, which is an open list's
+     *         entry over the box that shows the same choice, or nothing when none does
+     **/
+    std::optional<glm::vec2> shown(const std::string& text) const {
+        std::optional<glm::vec2> found;
+        for (const Written& each : written) {
+            if (each.text == text) {
+                found = each.pen + glm::vec2(2.0F, 2.0F);
+            }
+        }
+        return found;
+    }
+
     v3d::animation::Curve curve() const {
         return document->scene()->curves(cube->id()).at("translation.x");
     }
@@ -149,6 +169,7 @@ struct Panel {
     std::vector<Written> written;
     std::vector<v3d::editor::document::Outcome> reported;
     v3d::ui::Immediate layer;
+    boost::shared_ptr<v3d::editor::selection::ChosenCurveKey> chosen;
     GraphEditor editor;
 };
 
@@ -254,7 +275,7 @@ BOOST_AUTO_TEST_CASE(a_key_is_chosen_and_moved) {
     Panel panel;
     panel.drag(panel.at(glm::vec2(40.0F, 1.0F)), panel.at(glm::vec2(35.2F, 0.5F)));
     BOOST_REQUIRE(panel.editor.chosen());
-    const GraphEditor::CurveKey chosen = panel.editor.chosen().value_or(GraphEditor::CurveKey());
+    const v3d::editor::scene::CurveKey chosen = panel.editor.chosen().value_or(v3d::editor::scene::CurveKey());
     BOOST_CHECK_EQUAL(chosen.path, "translation.x");
     BOOST_CHECK_EQUAL(chosen.frame, 35.0F);
     const v3d::animation::Curve moved = panel.curve();
@@ -290,6 +311,44 @@ BOOST_AUTO_TEST_CASE(a_handle_turns_the_slopes) {
     BOOST_CHECK_CLOSE(key.out, 0.5F / reach, 1.0F);
     BOOST_CHECK_EQUAL(key.in, key.out);
     BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), 1U);
+}
+
+/**
+ * While a key is chosen, a list beside Frame All shows its interpolation. A choice from it gives
+ * the key that interpolation as one change, which undo takes back. With no key chosen there is
+ * no list.
+ **/
+BOOST_AUTO_TEST_CASE(a_key_s_interpolation_is_chosen_from_a_list) {
+    using Interpolation = v3d::animation::Curve::Interpolation;
+    Panel panel;
+    BOOST_CHECK(!panel.shown("Interpolation"));
+    panel.drag(panel.at(glm::vec2(20.0F, 0.0F)), panel.at(glm::vec2(20.0F, 0.0F)));
+    BOOST_REQUIRE(panel.editor.chosen());
+    BOOST_CHECK(panel.shown("Bezier"));
+
+    std::size_t depth = 0;
+    for (const auto& [label, wanted] : { std::pair{ "Step", Interpolation::Step }, std::pair{ "Linear", Interpolation::Linear },
+        std::pair{ "Bezier", Interpolation::Bezier } }) {
+        BOOST_TEST_CONTEXT(label) {
+            const std::optional<glm::vec2> list = panel.shown("Interpolation");
+            BOOST_REQUIRE(list);
+            panel.drag(list.value_or(glm::vec2(0.0F)), list.value_or(glm::vec2(0.0F)));
+            const std::optional<glm::vec2> entry = panel.shown(label);
+            BOOST_REQUIRE(entry);
+            panel.drag(entry.value_or(glm::vec2(0.0F)), entry.value_or(glm::vec2(0.0F)));
+            BOOST_REQUIRE(panel.editor.chosen());
+            BOOST_CHECK(panel.curve().keys()[0].interpolation == wanted);
+            BOOST_CHECK(panel.curve().keys()[1].interpolation == Interpolation::Bezier);
+            BOOST_CHECK_EQUAL(panel.document->history()->undoDepth(), ++depth);
+            BOOST_REQUIRE(!panel.reported.empty());
+            BOOST_CHECK_EQUAL(said(panel.reported.back()), "made 1 key " + std::string(v3d::editor::command::name(wanted)));
+        }
+    }
+
+    std::ignore = panel.document->undo();
+    BOOST_CHECK(panel.curve().keys()[0].interpolation == Interpolation::Linear);
+    std::ignore = panel.document->redo();
+    BOOST_CHECK(panel.curve().keys()[0].interpolation == Interpolation::Bezier);
 }
 
 /**

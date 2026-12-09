@@ -59,6 +59,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/tool/CameraControl.h>
@@ -106,10 +107,11 @@ Controller::Controller(const std::string& path) :
 v3d::engine::Engine(path),
 path_(path),
 keys_(boost::make_shared<selection::ChosenKeys>()),
+curveKey_(boost::make_shared<selection::ChosenCurveKey>()),
 shell_(this, shellOptions()),
 table_(&commands(), [this]() { commandRan(); }),
 scripting_(&table_),
-edits_({ .reporter = reporter_, .places = places_, .tools = toolset_, .document = document_, .keys = keys_ }),
+edits_({ .reporter = reporter_, .places = places_, .tools = toolset_, .document = document_, .keys = keys_, .curveKey = curveKey_, .settings = settings() }),
 toolCommands_({ .tools = toolset_, .pointer = places_.pointer }),
 viewCommands_({ .reporter = reporter_, .places = places_, .profiles = profiles_ }),
 areaCommands_(places_),
@@ -186,6 +188,7 @@ std::expected<void, v3d::type::Failure> Controller::start() {
     if (std::expected<void, v3d::type::Failure> built = buildDocument(); !built) {
         return built;
     }
+    edits_.restore();
     if (std::expected<void, v3d::type::Failure> started = workspaces_.start(document(view::AreaLayout::DOCUMENT), settings()); !started) {
         return started;
     }
@@ -370,7 +373,7 @@ void Controller::buildPanels() {
     const boost::shared_ptr<control::TimelineEditor> timeline = boost::make_shared<control::TimelineEditor>(document_, playback_, keys_, report);
     timeline->icons(icons);
     timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });
-    const boost::shared_ptr<control::GraphEditor> graph = boost::make_shared<control::GraphEditor>(document_, report);
+    const boost::shared_ptr<control::GraphEditor> graph = boost::make_shared<control::GraphEditor>(document_, curveKey_, report);
     graph->navigation([this]() { return graphNavigation(); });
     console_ = boost::make_shared<control::ConsoleEditor>(table_.journal(), [this](const std::string& line) { scripting_.line(line); });
     panels_.add(control::Outliner::KIND, outliner);

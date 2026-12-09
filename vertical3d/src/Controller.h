@@ -44,6 +44,7 @@
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/control/chrome/TopBar.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/CameraLock.h>
@@ -379,6 +380,8 @@ class Controller final : public v3d::engine::Engine {
     boost::shared_ptr<control::Playback> playback_;
     // the keys chosen in every timeline editor
     boost::shared_ptr<selection::ChosenKeys> keys_;
+    // the key chosen in every graph editor
+    boost::shared_ptr<selection::ChosenCurveKey> curveKey_;
     boost::shared_ptr<v3d::engine::CameraProfiles> profiles_;
     boost::shared_ptr<control::RenderView> renderView_;
     boost::shared_ptr<v3d::ui::shell::FileChooser> chooser_;

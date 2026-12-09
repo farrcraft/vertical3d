@@ -9,6 +9,8 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <optional>
+#include <string>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -33,6 +35,17 @@ struct Keyed final {
         growing.set(10.0F, 2.0F);
         scene->curve(mesh->id(), "translation.x", moving);
         scene->curve(mesh->id(), "scale.x", growing);
+    }
+
+    /**
+     * @return how a curve leaves each of its keys, in frame order
+     **/
+    std::vector<v3d::animation::Curve::Interpolation> interpolations(const char* path) const {
+        std::vector<v3d::animation::Curve::Interpolation> found;
+        for (const v3d::animation::Curve::Key& key : scene->curves(mesh->id()).at(path).keys()) {
+            found.push_back(key.interpolation);
+        }
+        return found;
     }
 
     std::vector<float> frames(const char* path) const {
@@ -105,6 +118,69 @@ BOOST_AUTO_TEST_CASE(keys_replace_test) {
         keyed.scene->curves(keyed.mesh->id()).at("translation.x"))->empty());
     BOOST_CHECK(v3d::editor::command::Keys::replace(keyed.scene, keyed.mesh->id(), "translation.y", reshaped)->empty());
     BOOST_CHECK(v3d::editor::command::Keys::replace(keyed.scene, 99, "translation.x", reshaped)->empty());
+}
+
+BOOST_AUTO_TEST_CASE(keys_interpolate_test) {
+    using Interpolation = v3d::animation::Curve::Interpolation;
+    const Keyed keyed;
+    const v3d::editor::scene::Curves before = keyed.scene->curves(keyed.mesh->id());
+
+    // each interpolation is given to the one key named, which keeps its value and slopes
+    std::vector<boost::shared_ptr<v3d::editor::command::Keys>> done;
+    for (const Interpolation each : { Interpolation::Step, Interpolation::Linear, Interpolation::Bezier }) {
+        const v3d::animation::Curve::Key held = keyed.scene->curves(keyed.mesh->id()).at("translation.x").keys()[0];
+        const boost::shared_ptr<v3d::editor::command::Keys> command = v3d::editor::command::Keys::interpolate(keyed.scene,
+            { { .item = keyed.mesh->id(), .path = "translation.x", .frame = 1.0F } }, each);
+        BOOST_CHECK_EQUAL(command->name(), "interpolation");
+        BOOST_CHECK_EQUAL(command->count(), 1U);
+        // Bezier is a change only after another, since every key starts as one
+        BOOST_REQUIRE(!command->empty());
+        command->redo();
+        done.push_back(command);
+        BOOST_CHECK(keyed.interpolations("translation.x") == std::vector<Interpolation>({ each, Interpolation::Bezier }));
+        const v3d::animation::Curve::Key now = keyed.scene->curves(keyed.mesh->id()).at("translation.x").keys()[0];
+        BOOST_CHECK_EQUAL(now.value, held.value);
+        BOOST_CHECK_EQUAL(now.out, held.out);
+        BOOST_CHECK(keyed.interpolations("scale.x") == std::vector<Interpolation>({ Interpolation::Bezier }));
+    }
+
+    // undone in turn, each gives back the one before, and redone each gives back its own
+    done[2]->undo();
+    BOOST_CHECK(keyed.interpolations("translation.x")[0] == Interpolation::Linear);
+    done[1]->undo();
+    BOOST_CHECK(keyed.interpolations("translation.x")[0] == Interpolation::Step);
+    done[0]->undo();
+    BOOST_CHECK(keyed.scene->curves(keyed.mesh->id()) == before);
+    done[0]->redo();
+    BOOST_CHECK(keyed.interpolations("translation.x")[0] == Interpolation::Step);
+
+    // a key with no path is every key its item has on the frame
+    const boost::shared_ptr<v3d::editor::command::Keys> every = v3d::editor::command::Keys::interpolate(keyed.scene,
+        { { .item = keyed.mesh->id(), .frame = 10.0F } }, Interpolation::Linear);
+    BOOST_CHECK_EQUAL(every->count(), 1U);
+    every->redo();
+    BOOST_CHECK(keyed.interpolations("translation.x") == std::vector<Interpolation>({ Interpolation::Step, Interpolation::Linear }));
+    BOOST_CHECK(keyed.interpolations("scale.x") == std::vector<Interpolation>({ Interpolation::Linear }));
+    every->undo();
+    BOOST_CHECK(keyed.interpolations("scale.x") == std::vector<Interpolation>({ Interpolation::Bezier }));
+
+    // a key no curve has is not counted, and keys with the interpolation already change nothing
+    const boost::shared_ptr<v3d::editor::command::Keys> missing = v3d::editor::command::Keys::interpolate(keyed.scene,
+        { { .item = keyed.mesh->id(), .frame = 5.0F }, { .item = keyed.mesh->id(), .path = "scale.x", .frame = 1.0F }, { .item = 99, .frame = 1.0F } },
+        Interpolation::Step);
+    BOOST_CHECK_EQUAL(missing->count(), 0U);
+    BOOST_CHECK(missing->empty());
+    BOOST_CHECK(v3d::editor::command::Keys::interpolate(keyed.scene, { { .item = keyed.mesh->id(), .frame = 10.0F } }, Interpolation::Bezier)->empty());
+}
+
+BOOST_AUTO_TEST_CASE(keys_interpolation_names_test) {
+    // each interpolation has a name a script gives, which gives it back
+    for (const v3d::animation::Curve::Interpolation each : v3d::editor::command::INTERPOLATIONS) {
+        BOOST_CHECK(v3d::editor::command::interpolationNamed(v3d::editor::command::name(each)) == std::optional(each));
+    }
+    BOOST_CHECK_EQUAL(std::string(v3d::editor::command::name(v3d::animation::Curve::Interpolation::Bezier)), "bezier");
+    BOOST_CHECK(!v3d::editor::command::interpolationNamed("Bezier"));
+    BOOST_CHECK(!v3d::editor::command::interpolationNamed(""));
 }
 
 BOOST_AUTO_TEST_CASE(keys_nothing_test) {

@@ -34,6 +34,7 @@
 #include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -51,6 +52,7 @@
 #include <cctype>
 #include <cstddef>
 #include <expected>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <set>
@@ -299,6 +301,27 @@ Outcome Document::reshape(unsigned int item, const std::string& path, const v3d:
         return v3d::type::fail("the curve " + path + " is already that shape, or there is no such curve");
     }
     return commit(command, "edited " + path);
+}
+
+Outcome Document::interpolate(const std::vector<scene::CurveKey>& keys, v3d::animation::Curve::Interpolation interpolation) {
+    if (keys.empty()) {
+        return v3d::type::fail("interpolation: it is set on keys, and none was given");
+    }
+    for (const scene::CurveKey& key : keys) {
+        const boost::shared_ptr<command::Keys> one = command::Keys::interpolate(scene_, { key }, interpolation);
+        if (one->count() == 0) {
+            const boost::shared_ptr<scene::item::Item> item = scene_->item(key.item);
+            const std::string named = item ? item->name() : "an item not in the scene";
+            const std::string owner = key.path.empty() ? named : named + "'s " + key.path;
+            return v3d::type::fail(std::format("interpolation: {} has no key on frame {:g}", owner, key.frame));
+        }
+    }
+    const boost::shared_ptr<command::Keys> command = command::Keys::interpolate(scene_, keys, interpolation);
+    const std::string named(command::name(interpolation));
+    if (command->empty()) {
+        return Done{ .message = "every key given is " + named + " already", .undoable = false };
+    }
+    return commit(command, "made " + Document::keys(command->count()) + " " + named);
 }
 
 Outcome Document::settings(const scene::RenderSettings& settings) {

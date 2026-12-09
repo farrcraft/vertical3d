@@ -6,15 +6,20 @@
 #include "Keys.h"
 
 #include <api/animation/Curve.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -22,6 +27,14 @@
 namespace v3d::editor::command {
 
 namespace {
+
+using Interpolation = v3d::animation::Curve::Interpolation;
+
+/**
+ * Each interpolation by the name a script gives it.
+ **/
+constexpr std::array<std::pair<Interpolation, std::string_view>, 3> NAMED = { { { Interpolation::Step, "step" }, { Interpolation::Linear, "linear" },
+{ Interpolation::Bezier, "bezier" } } };
 
 /**
  * Move a curve's keys on the frames by the offset.
@@ -51,6 +64,43 @@ bool keyed(const v3d::animation::Curve& curve, float frame) {
 }
 
 };  // namespace
+
+/**
+ **/
+std::string_view name(v3d::animation::Curve::Interpolation interpolation) noexcept {
+    for (const auto& [each, named] : NAMED) {
+        if (each == interpolation) {
+            return named;
+        }
+    }
+    return {};
+}
+
+/**
+ **/
+std::optional<v3d::animation::Curve::Interpolation> interpolationNamed(std::string_view text) noexcept {
+    for (const auto& [each, named] : NAMED) {
+        if (named == text) {
+            return each;
+        }
+    }
+    return std::nullopt;
+}
+
+/**
+ **/
+v3d::animation::Curve interpolated(const v3d::animation::Curve& curve, float frame, v3d::animation::Curve::Interpolation interpolation) {
+    std::vector<v3d::animation::Curve::Key> keys = curve.keys();
+    bool changed = false;
+    for (v3d::animation::Curve::Key& key : keys) {
+        if (std::fabs(key.frame - frame) <= v3d::animation::Curve::SAME_FRAME && key.interpolation != interpolation) {
+            key.interpolation = interpolation;
+            changed = true;
+        }
+    }
+    // the keys are the curve's own, so they make a curve
+    return changed ? v3d::animation::Curve(keys) : curve;
+}
 
 /**
  **/
@@ -84,6 +134,43 @@ boost::shared_ptr<Keys> Keys::replace(const boost::shared_ptr<scene::Scene>& sce
         made->changes_.push_back({ .item = found, .path = path, .before = had->second, .after = curve });
         made->count_ = 1;
     }
+    return made;
+}
+
+/**
+ **/
+boost::shared_ptr<Keys> Keys::interpolate(const boost::shared_ptr<scene::Scene>& scene, const std::vector<scene::CurveKey>& keys,
+    v3d::animation::Curve::Interpolation interpolation) {
+    boost::shared_ptr<Keys> made(new Keys(scene, {}, &moved, 0.0F));
+    made->what_ = "interpolation";
+    if (!scene) {
+        return made;
+    }
+    // each curve a key is on, before and after, in the order the keys first reach it
+    std::vector<Change> changes;
+    for (const scene::CurveKey& key : keys) {
+        const boost::shared_ptr<scene::item::Item> item = scene->item(key.item);
+        if (!item) {
+            continue;
+        }
+        bool found = false;
+        for (const auto& [path, curve] : scene->curves(key.item)) {
+            if ((!key.path.empty() && path != key.path) || !keyed(curve, key.frame)) {
+                continue;
+            }
+            found = true;
+            auto change = std::ranges::find_if(changes, [&](const Change& each) { return each.item == item && each.path == path; });
+            if (change == changes.end()) {
+                change = changes.insert(changes.end(), { .item = item, .path = path, .before = curve, .after = curve });
+            }
+            change->after = interpolated(change->after, key.frame, interpolation);
+        }
+        if (found) {
+            made->count_++;
+        }
+    }
+    std::erase_if(changes, [](const Change& change) { return change.after == change.before; });
+    made->changes_ = changes;
     return made;
 }
 

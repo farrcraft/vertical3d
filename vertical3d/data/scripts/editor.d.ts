@@ -73,6 +73,8 @@ declare namespace select.mask {
 declare namespace timeline {
     function auto_key(args?: { on?: boolean }): void;
     function delete_keys(args?: { keys?: string[] }): void;
+    function interpolation(args?: { interpolation?: string; items?: string[]; path?: string; frame?: number }): void;
+    function new_key_interpolation(args?: { interpolation?: string }): void;
     function set(args?: { items?: string[]; frame?: number }): void;
 }
 

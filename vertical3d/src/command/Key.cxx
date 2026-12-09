@@ -11,10 +11,14 @@
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
+
+#include "Keys.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec3.hpp>
@@ -53,7 +57,14 @@ Key::Key(const boost::shared_ptr<scene::Scene>& scene, const std::vector<Target>
                 change.before = found->second;
             }
             change.after = change.before;
+            // a key already on the frame keeps its interpolation, and a new one takes the user's
+            const bool had = std::ranges::any_of(change.before.keys(), [frame](const v3d::animation::Curve::Key& key) {
+                return std::fabs(key.frame - frame) <= v3d::animation::Curve::SAME_FRAME;
+            });
             change.after.set(frame, value);
+            if (!had) {
+                change.after = interpolated(change.after, frame, scene_->keying());
+            }
             changes_.push_back(change);
         }
     }

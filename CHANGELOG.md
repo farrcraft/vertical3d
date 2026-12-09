@@ -22,6 +22,10 @@ that section to its version, and the section becomes the release's notes.
 - `transform.place()` sets items' translation, rotation and scale from a script, as one change
   that auto key keys. The values are in each item's parent's space, or with `space: "scene"` in
   the scene's, and a rotation turns in each item's own order.
+- A key's interpolation, step, linear or Bezier, is chosen from the graph editor's Interpolation
+  list for the chosen key, and `timeline.interpolation()` sets it on keys from a script.
+  `timeline.new_key_interpolation()` sets the interpolation Set Key and auto key give new keys,
+  which the editor keeps in the user's settings. New keys are Bezier until it is set.
 - moya's path tracer lights a scene by RI's standard and area lights, and by RenderMan's
   `PxrRectLight`, `PxrDiskLight`, `PxrSphereLight`, `PxrCylinderLight`, `PxrDistantLight`,
   `PxrDomeLight` and `PxrMeshLight` through the `Light` request, with cones and IES profiles.

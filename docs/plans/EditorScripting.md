@@ -126,7 +126,7 @@ the options before the record is drafted.
 | [9](#step-9--changing-an-items-order) | Changing an item's order | `src/command`, `src/app`, `src/control` | 0217 | done |
 | [10](#step-10--shared-geometry-in-renders) | Shared geometry in renders | `src/render` | 0218 | done |
 | [11](#step-11--placing-an-item-by-value) | Placing an item by value | `src/script`, `src/command`, `src/app` | 0219 | done |
-| [12](#step-12--a-keys-interpolation) | A key's interpolation | `src/command`, `src/app`, `src/control` | — | open |
+| [12](#step-12--a-keys-interpolation) | A key's interpolation | `src/command`, `src/app`, `src/control` | — | done |
 | [13](#step-13--commands-with-no-views) | Commands with no views | `src/app` | — | open |
 | [14](#step-14--the-batch-out-of-the-render-view) | The batch out of the render view | `src/app`, `src/control`, `src/Controller.*` | — | open |
 | [15](#step-15--the-headless-run) | The headless run | `src/Controller.*`, `src/app` | 0220 | open |
@@ -607,6 +607,55 @@ else. A value of two numbers is refused.
 
 **Tests:** each interpolation on a chosen key and on a named one, undone and redone. A key made
 under each setting takes it. A frame with no key is refused.
+
+**Done, on 2026-12-08.**
+
+* **`timeline::interpolation` is the command.** It takes `interpolation`, one of `step`,
+  `linear` and `bezier`, with nothing to fill, and the keys by `items`, `path` and `frame`. Items
+  left out are the selection and a frame left out the current frame. A frame is a number, so an
+  imported key between whole frames can be named. A path left out means every curve the item
+  keys on the frame, and is not filled. With none of the three given, the graph editor's chosen
+  key is meant and fills all three. `Document::interpolate()` makes one change, a
+  `command::Keys` named `interpolation`, through `Keys::interpolate()`. No interpolation, a name
+  that is not one, an empty path, no chosen key and a key the scene does not hold are each
+  refused, and nothing changes. Keys that have the interpolation already change nothing without
+  a refusal. `data/scripts/editor.d.ts` declares it.
+* **The graph editor's chosen key is shared.** `GraphEditor::CurveKey` became `scene::CurveKey`,
+  and the chosen key is a `selection::ChosenCurveKey` the controller makes, which every graph
+  editor and the command share, as the timeline's chosen keys are.
+* **The key menu is the graph editor's Interpolation list**, beside Frame All while a key is
+  chosen. A choice runs `Document::interpolate()` on the chosen key, as the properties editor's
+  Order list runs its command.
+* **New keys take `Scene::keying()`.** `command::Key` gives a key it adds the scene's
+  interpolation of new keys, and a key already on the frame keeps its own. Set Key and every
+  caller of `Keyed::record()` read it there, so none of them is given it. The scene carries it
+  for the user: a saved document does not hold it, `clear()` keeps it and it does not move the
+  revision.
+* **The user's setting is in the engine's settings document**, beside the workspaces, under
+  `interpolation`. The plan names no command that sets it, so `timeline::new_key_interpolation`
+  does, from `interpolation`. It is not a change in the history. `EditCommands::restore()` reads
+  it at startup. No menu item or widget sets it yet, since a menu item gives no value.
+* **Eight cases.** In the command suites, `keys_interpolate_test` gives each interpolation to a
+  key on one path, undone and redone in turn. It gives every curve's key on a frame one with no
+  path, and counts no key the scene does not hold. `keys_interpolation_names_test` reads each name
+  back. `key_takes_the_new_key_interpolation_test` makes a key under each setting, keeps a key set
+  again, and keeps the setting through `clear()`. `keyed_takes_the_new_key_interpolation_test` is
+  auto key's. In `graph_editor_test`, the list gives the chosen key each interpolation as one
+  change each, undone and redone. In `command_table_test`, each interpolation on the chosen key
+  and on a named one is one change, undone and redone, with the lines that set them again. Each
+  refusal, a frame with no key among them, changes nothing. Another case sets each new key
+  interpolation and checks Set Key, auto key, the history, the saved setting and its restore. In
+  `scripting_test`, a script and the table give the same curves and history.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Every new case runs a command, a method or a type the base lacks, so each fails or
+  fails to build there. Mutations in the debug tree showed what the cases hold. A new key made
+  Bezier whatever the setting fails the four cases of new keys. `Keys::interpolate()` ignoring a
+  key's path fails `keys_interpolate_test` and the command table's case. The graph editor's list
+  not running the change fails its case, `restore()` reading nothing fails the new key case, and
+  the chosen key not filling its path fails the command table's line.
+* **Verified:** the editor and its suites build at `/W4 /WX` and pass. Every file the step
+  touched is clean at clang-tidy and `/analyze` with the verify preset's commands, and cpplint,
+  the review gates and the type check are clean over them.
 
 ### Step 13 — Commands with no views
 

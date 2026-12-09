@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/command/Command.h>
@@ -14,6 +15,7 @@
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <tuple>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -86,6 +88,19 @@ BOOST_AUTO_TEST_CASE(keyed_on_test) {
     command->redo();
     BOOST_CHECK(keying.scene->curves(keying.mesh->id()) == curves);
     BOOST_CHECK_EQUAL(keying.mesh->translation().x, 2.0F);
+}
+
+BOOST_AUTO_TEST_CASE(keyed_takes_the_new_key_interpolation_test) {
+    Keying keying(true);
+    keying.scene->keying(v3d::animation::Curve::Interpolation::Step);
+    v3d::type::Transform moved;
+    moved.position = glm::vec3(2.0F, 0.0F, 0.0F);
+    std::ignore = keying.place(moved);
+
+    // auto key makes its key as Set Key does, in the interpolation new keys take
+    const v3d::editor::scene::Curves curves = keying.scene->curves(keying.mesh->id());
+    BOOST_REQUIRE_EQUAL(curves.size(), 1U);
+    BOOST_CHECK(curves.at("translation.x").keys()[0].interpolation == v3d::animation::Curve::Interpolation::Step);
 }
 
 BOOST_AUTO_TEST_CASE(keyed_rotation_test) {

@@ -1,8 +1,8 @@
 # Animation and the timeline
 
 The editor keys the properties of scene items on frames and plays them back. This page covers
-what can be keyed, how a curve behaves, how the scene is evaluated at a frame, the Animate menu,
-the timeline and graph editors, and auto key.
+what can be keyed, how a curve behaves, a key's interpolation, how the scene is evaluated at a
+frame, the Animate menu, the timeline and graph editors, and auto key.
 [Files.md](Files.md#scene-documents) covers how curves are saved.
 
 ## What is keyed
@@ -70,6 +70,46 @@ as a parent is, so a key does not move its item's revision.
 - `Scene::curves(id)` gives an item's curves by path.
 - `Scene::keyedFrames(items)` gives every frame any of the items has a key on, rising.
 - Removing an item removes its curves.
+
+## A key's interpolation
+
+A key's interpolation says how its curve leaves it for the next key: held until then (`step`),
+in a straight line (`linear`), or along a cubic by the two keys' slopes (`bezier`).
+`command::INTERPOLATIONS` lists them, `command::name()` gives the name a script uses, and
+`command::interpolationNamed()` reads one.
+
+**Setting it on keys.** `timeline::interpolation` gives keys an interpolation, as one change named
+`interpolation`, which `Document::interpolate()` makes. A key keeps its value and slopes.
+
+- **The keys** are those a script names by `items`, `path` and `frame`. Items left out are the
+  selection, and a frame left out is the current frame. A frame is a number, so a key between
+  whole frames, as an import makes, can be named. A path names one curve of each item. With no
+  path, every curve the item keys on that frame is meant. A path left out is not filled, so the
+  line names every curve again.
+- **With none of the three given**, the key chosen in the graph editor is meant, and it fills all
+  three. The chosen key is a `selection::ChosenCurveKey`, which every graph editor shares with the
+  command. With no key chosen the command is refused.
+- **Refusals.** No interpolation, a name that is not one of the three, an empty path, and a key
+  the scene does not hold are each refused, and nothing changes. A key the scene does not hold is
+  an item with no key on the frame, or none on the path there. Keys that all have the
+  interpolation already change nothing, and say so, which is not a refusal.
+- **The graph editor's Interpolation list** sets it on the chosen key, as
+  [the graph editor](#the-graph-editor) describes.
+
+**New keys.** A key set on a frame its curve has no key on takes the interpolation of new keys. A
+key set again on a frame keeps its own interpolation and slopes. Set Key and auto key take the
+setting. The importer's keys keep the file's interpolation.
+
+- **The setting is the user's**, not the document's, so a document neither holds it nor changes
+  with it. It is `bezier` until the user chooses another.
+- **`timeline::new_key_interpolation`** sets it from `interpolation`, which has no value to fill.
+  It is not a change to the document, so undo does not take it back. The user's settings keep it
+  under `interpolation`, by its name, and the next run reads it back at startup through
+  `EditCommands::restore()`. A name there that is not an interpolation leaves `bezier`. A setting
+  that cannot be saved still holds until the editor closes, and the command says so.
+- **The scene carries it** as `Scene::keying()`, which `command::Key` reads, so every caller of
+  `Keyed::record()` takes it without being given it. Opening a document clears the scene and
+  keeps the setting, and a change to it is not a change of the scene's revision.
 
 ## Evaluating a frame
 
@@ -189,7 +229,7 @@ An area can hold a graph, the `graph` editor, which `GraphEditor` draws in the i
 - **The ruler** above the graph numbers its frames. A press on it moves the frame to where it
   landed, and a drag scrubs. The playhead runs down the ruler and the graph in the theme's
   highlight.
-- **A press on a key** chooses that one key of that one curve, a `GraphEditor::CurveKey`. A press
+- **A press on a key** chooses that one key of that one curve, a `scene::CurveKey`. A press
   away from every key chooses none. A drag moves the chosen key by whole frames and by any value,
   drawn where it will land, and records the move when it is let go. A moved key keeps its
   interpolation and slopes, and replaces a key it lands on.
@@ -199,6 +239,10 @@ An area can hold a graph, the `graph` editor, which `GraphEditor` draws in the i
   the handle, and the key stops being automatic. A handle stays on its own side of the key.
 - A move or a turn is one change, `edit curve`, which `Document::reshape()` makes. It refuses a
   path the item has no curve on, and a curve the same as the one there.
+- **The Interpolation list** sits beside Frame All while a key is chosen, and shows the chosen
+  key's interpolation as Step, Linear or Bezier. A choice gives the key that interpolation
+  through `Document::interpolate()`, the change `timeline::interpolation` makes, and a choice of
+  the one it has changes nothing.
 - **The view moves as an orthographic viewport's does.** While the truck move is held (Left
   Ctrl) or latched, a drag moves the view. While the zoom or dolly move is (Left Alt), a drag
   right shows fewer frames and a drag up fewer values, about where the drag began. The wheel
@@ -206,7 +250,7 @@ An area can hold a graph, the `graph` editor, which `GraphEditor` draws in the i
 - **Frame All** fits the view to the selected items' curves, with a tenth of their span to spare
   each side and at least ten frames across. With no curves it shows the range, from -1 to 1. A
   new graph editor is fitted when it is first drawn. Each editor keeps its own view, and every
-  graph editor shares the chosen key.
+  graph editor shares the chosen key with the others and with `timeline::interpolation`.
 
 ## Auto key
 
@@ -221,7 +265,7 @@ undo takes back.
   `transform::place` are keyed. A gesture on components moves geometry, which no curve drives, so
   it sets no key.
 - `command::Keyed::record()` makes the key when an edit is recorded, and returns the edit alone
-  when auto key is off.
+  when auto key is off. A new key takes the interpolation of new keys, as Set Key's does.
 - Turning auto key on or off is a change to the document, which undo takes back. The project
   saves it.
 

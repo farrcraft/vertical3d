@@ -119,6 +119,28 @@ curve of an X, Y or Z property is red, green or blue. Each key is a diamond.
 
 Each move of a key or a handle is one step of the history.
 
+## Choose how a curve leaves a key
+
+A key's interpolation is how its curve runs to the next key. **Step** holds the value until the
+next key, and **Linear** runs straight to it. **Bezier** runs along a smooth curve shaped by the
+key's handles.
+
+- **In the graph editor**, click a key and choose from the **Interpolation** list beside
+  Frame All. The change is one step of the history.
+- **From a script**, this line makes the Cube's `translation.x` key on frame 24 linear:
+
+  ```
+  timeline.interpolation({ interpolation: "linear", items: ["Cube"], path: "translation.x", frame: 24 })
+  ```
+
+  Leave out `path` to set every key the item has on that frame. Leave out `items`, `path` and
+  `frame` to set the key chosen in the graph editor.
+
+New keys are Bezier. To make Set Key and auto key make another kind, run
+`timeline.new_key_interpolation({ interpolation: "linear" })` in the console. The editor keeps
+your choice for every project and the next time it starts. It does not change keys you have
+already made, and undo does not take it back.
+
 To move around the graph:
 
 | To | Do this |

@@ -596,13 +596,14 @@ A user whose settings hold a set of their own sees that set instead, so a worksp
 ships later reaches them through `workspace::reset` or an import, as below.
 
 **What the user's settings hold.** The engine's settings document, under the app's identity,
-holds three keys:
+holds these keys:
 
 | Key | Holds |
 |---|---|
 | `workspaces` | the user's own set, once they keep or import a workspace. It replaces the shipped set from then on |
 | `projects` | each project's record, keyed by the absolute path of its directory: the `workspace` it was last shown in, and under `layouts` its arrangement in each workspace it was shown in |
 | `workspace` | the workspace last shown |
+| `interpolation` | the interpolation of new keys, by its name, as [Animation.md](Animation.md#a-keys-interpolation) describes |
 
 A project's arrangement is kept in the user's settings rather than in the project, so arranging
 areas never marks a project unsaved, and the project's files hold only content.

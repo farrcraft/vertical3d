@@ -20,6 +20,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/RenderSettings.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/Timeline.h>
@@ -157,6 +158,13 @@ class Document final {
      * curve on, or a curve the same as the one it has, changes nothing.
      **/
     Outcome reshape(unsigned int item, const std::string& path, const v3d::animation::Curve& curve);
+
+    /**
+     * Give keys an interpolation, as one change. A key whose path is empty is every key its item
+     * has on its frame. A key the scene does not hold is refused, and then nothing changes. Keys
+     * that all have the interpolation already change nothing, which is not a refusal.
+     **/
+    Outcome interpolate(const std::vector<scene::CurveKey>& keys, v3d::animation::Curve::Interpolation interpolation);
 
     /**
      * Take new render settings. The same settings change nothing.

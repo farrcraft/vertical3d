@@ -5,14 +5,18 @@
 
 #include "EditCommands.h"
 
+#include <api/animation/Curve.h>
+#include <api/engine/Settings.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Subjects.h>
+#include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -28,6 +32,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -53,6 +58,63 @@ std::expected<scene::item::Item::Order, v3d::type::Failure> order(script::Argume
         return v3d::type::fail("rotation order: " + named + " is not an order, which is one of " + orders);
     }
     return *found;
+}
+
+/**
+ * The interpolation a command's "interpolation" names.
+ * @param what what the command does, which begins the refusal
+ * @return the interpolation, or why the name is not one, which it has not reported
+ **/
+std::expected<v3d::animation::Curve::Interpolation, v3d::type::Failure> interpolation(script::Arguments* arguments, const std::string& what) {
+    std::string names;
+    for (const v3d::animation::Curve::Interpolation each : command::INTERPOLATIONS) {
+        names += (names.empty() ? "" : ", ") + std::string(command::name(each));
+    }
+    if (!arguments->has("interpolation")) {
+        return v3d::type::fail(what + ": an interpolation is named, one of " + names);
+    }
+    const std::string named = arguments->text("interpolation", []() { return std::string(); });
+    const std::optional<v3d::animation::Curve::Interpolation> found = command::interpolationNamed(named);
+    if (!found) {
+        return v3d::type::fail(what + ": " + named + " is not an interpolation, which is one of " + names);
+    }
+    return *found;
+}
+
+/**
+ * The keys a command's "items", "path" and "frame" name, or the key chosen in the graph editor
+ * when it names none, which then fills all three. Items left out are the selection, a frame left
+ * out is the current frame, and a path left out names every curve keyed on the frame.
+ * @return the keys, or why there are none, which it has not reported
+ **/
+std::expected<std::vector<scene::CurveKey>, v3d::type::Failure> curveKeys(const EditCommands::Parts& parts, script::Arguments* arguments) {
+    const scene::Scene& scene = *parts.document->scene();
+    const bool named = arguments->has("items") || arguments->has("path") || arguments->has("frame");
+    if (!named) {
+        const std::optional<scene::CurveKey> chosen = parts.curveKey ? parts.curveKey->key() : std::nullopt;
+        const boost::shared_ptr<scene::item::Item> item = chosen ? scene.item(chosen->item) : boost::shared_ptr<scene::item::Item>();
+        if (!chosen || !item) {
+            return v3d::type::fail("interpolation: no key is chosen in the graph editor, and none was named");
+        }
+        std::ignore = arguments->names("items", [&item]() { return std::vector<std::string>{ item->name() }; });
+        std::ignore = arguments->text("path", [&chosen]() { return chosen->path; });
+        std::ignore = arguments->number("frame", [&chosen]() { return script::decimal(chosen->frame); });
+        return std::vector<scene::CurveKey>{ *chosen };
+    }
+    // a path left out stays out, so its line names every curve again
+    const bool given = arguments->has("path");
+    const std::string path = given ? arguments->text("path", []() { return std::string(); }) : std::string();
+    if (given && path.empty()) {
+        return v3d::type::fail("interpolation: a path names a property, such as translation.x");
+    }
+    return items(scene, arguments, "items", "interpolation").transform([&](const scene::Items& items) {
+        const float frame = static_cast<float>(arguments->number("frame", [&scene]() { return static_cast<double>(scene.timeline().frame); }));
+        std::vector<scene::CurveKey> keys;
+        for (const boost::shared_ptr<scene::item::Item>& item : items) {
+            keys.push_back({ .item = item->id(), .path = path, .frame = frame });
+        }
+        return keys;
+    });
 }
 
 /**
@@ -90,6 +152,7 @@ EditCommands::EditCommands(const Parts& parts) :
 void EditCommands::registerCommands(CommandTable* table) const {
     registerCreate(table);
     registerModelling(table);
+    registerInterpolation(table);
     const Parts parts = parts_;
     table->script("timeline::set", { { "items", script::Type::Items }, { "frame", script::Type::Integer } }, [parts](script::Arguments* arguments) {
         return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "set key").and_then([parts, arguments](const scene::Items& items) {
@@ -152,6 +215,52 @@ void EditCommands::registerCommands(CommandTable* table) const {
         });
     table->script("edit::undo", [parts]() { return parts.reporter.report(parts.document->undo()); });
     table->script("edit::redo", [parts]() { return parts.reporter.report(parts.document->redo()); });
+}
+
+/**
+ **/
+void EditCommands::restore() const {
+    if (!parts_.settings) {
+        return;
+    }
+    const std::optional<std::string> kept = parts_.settings->text(NEW_KEYS);
+    const std::optional<v3d::animation::Curve::Interpolation> found = kept ? command::interpolationNamed(*kept) : std::nullopt;
+    if (found) {
+        parts_.document->scene()->keying(*found);
+    }
+}
+
+/**
+ **/
+void EditCommands::registerInterpolation(CommandTable* table) const {
+    const Parts parts = parts_;
+    // there is no interpolation to fill when no script gives one
+    table->script("timeline::interpolation", { { "interpolation", script::Type::Text }, { "items", script::Type::Items },
+        { "path", script::Type::Text }, { "frame", script::Type::Number } }, [parts](script::Arguments* arguments) -> Ran {
+            return parts.reporter.report(interpolation(arguments, "interpolation").and_then([&parts, arguments](v3d::animation::Curve::Interpolation how) {
+                return curveKeys(parts, arguments).and_then([&parts, how](const std::vector<scene::CurveKey>& keys) {
+                    return parts.document->interpolate(keys, how);
+                });
+            }));
+        });
+    // the setting is the user's, so it is kept in their settings and the history does not hold it
+    table->script("timeline::new_key_interpolation", { { "interpolation", script::Type::Text } }, [parts](script::Arguments* arguments) -> Ran {
+        const std::expected<v3d::animation::Curve::Interpolation, v3d::type::Failure> how = interpolation(arguments, "new key interpolation");
+        if (!how) {
+            return parts.reporter.refuse(how.error().reason);
+        }
+        parts.document->scene()->keying(*how);
+        // a setting that cannot be saved still holds until the editor closes, so a script goes on
+        const std::string named(command::name(*how));
+        std::string kept;
+        if (parts.settings) {
+            parts.settings->set(NEW_KEYS, named);
+            if (const std::expected<void, v3d::type::Failure> saved = parts.settings->save(); !saved) {
+                kept = ", until the editor closes: " + saved.error().describe();
+            }
+        }
+        return parts.reporter.report(document::Done{ .message = "new keys are " + named + kept });
+    });
 }
 
 /**

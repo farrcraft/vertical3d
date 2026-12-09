@@ -4,7 +4,9 @@
  */
 
 #include <api/asset/Json.h>
+#include <api/animation/Curve.h>
 #include <api/brep/Index.h>
+#include <api/engine/Settings.h>
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
@@ -16,8 +18,10 @@
 #include <vertical3d/src/app/PlaybackCommands.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Tools.h>
+#include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -27,6 +31,7 @@
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/script/Parameter.h>
+#include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Select.h>
@@ -95,7 +100,8 @@ struct Edits : Table {
         document = boost::make_shared<v3d::editor::document::Document>(logger, project);
         tools.select = boost::make_shared<v3d::editor::tool::Select>(document->scene(), logger);
         tools.transform = boost::make_shared<v3d::editor::tool::Transform>(document->scene(), logger);
-        v3d::editor::app::EditCommands({ .reporter = reporter, .places = places, .tools = tools, .document = document, .keys = keys }).registerCommands(&table);
+        v3d::editor::app::EditCommands({ .reporter = reporter, .places = places, .tools = tools, .document = document, .keys = keys,
+            .curveKey = curveKey, .settings = settings }).registerCommands(&table);
         std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
         cube = document->scene()->named("Cube");
         BOOST_REQUIRE(cube);
@@ -116,6 +122,8 @@ struct Edits : Table {
     v3d::editor::app::Tools tools;
     boost::shared_ptr<v3d::editor::document::Document> document;
     boost::shared_ptr<v3d::editor::selection::ChosenKeys> keys = boost::make_shared<v3d::editor::selection::ChosenKeys>();
+    boost::shared_ptr<v3d::editor::selection::ChosenCurveKey> curveKey = boost::make_shared<v3d::editor::selection::ChosenCurveKey>();
+    boost::shared_ptr<v3d::engine::Settings> settings;
     boost::shared_ptr<v3d::editor::control::Playback> playback;
     boost::shared_ptr<v3d::editor::scene::item::Item> cube;
 };
@@ -454,6 +462,144 @@ BOOST_FIXTURE_TEST_CASE(a_rotation_order_takes_its_items_and_its_name, Edits) {
     BOOST_CHECK(cube->order() == v3d::editor::scene::item::Item::Order::XYZ);
     BOOST_REQUIRE(document->redo().has_value());
     BOOST_CHECK(cube->order() == v3d::editor::scene::item::Item::Order::ZXY);
+}
+
+/**
+ * A key's interpolation is set on the key chosen in the graph editor, which then fills the keys'
+ * parameters, or on the keys a script names by items, a path and a frame. Each interpolation is
+ * one change, undone and redone. No interpolation, a name that is not one, a frame with no key
+ * and no key at all are each refused, and nothing changes.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_key_s_interpolation_takes_its_keys, Edits) {
+    using Interpolation = v3d::animation::Curve::Interpolation;
+    BOOST_REQUIRE(table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 1})").as_object()));
+    BOOST_REQUIRE(table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 24})").as_object()));
+    const std::size_t made = document->history()->undoDepth();
+    const v3d::editor::scene::Curves before = document->scene()->curves(cube->id());
+    // how the curve on a path leaves its key on a frame
+    const auto on = [this](const char* path, float frame) {
+        for (const v3d::animation::Curve::Key& key : document->scene()->curves(cube->id()).at(path).keys()) {
+            if (key.frame == frame) {
+                return std::optional<Interpolation>(key.interpolation);
+            }
+        }
+        return std::optional<Interpolation>();
+    };
+    const auto refused = [this, made, &before](const std::string& given, const std::string& reason) {
+        BOOST_TEST_CONTEXT(given) {
+            BOOST_CHECK_EQUAL(refusal(table.run("timeline::interpolation", boost::json::parse(given).as_object())), reason);
+            BOOST_CHECK(document->scene()->curves(cube->id()) == before);
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), made);
+        }
+    };
+    refused(R"({"items": ["Cube"], "frame": 1})", "interpolation: an interpolation is named, one of step, linear, bezier");
+    refused(R"({"interpolation": "cubic", "items": ["Cube"], "frame": 1})", "interpolation: cubic is not an interpolation, which is one of step, linear, bezier");
+    refused(R"({"interpolation": "step", "items": ["Cube"], "frame": 5})", "interpolation: Cube has no key on frame 5");
+    refused(R"({"interpolation": "step", "items": ["Cube"], "path": "lens.fov", "frame": 1})", "interpolation: Cube's lens.fov has no key on frame 1");
+    refused(R"({"interpolation": "step", "items": ["Cube"], "path": "", "frame": 1})", "interpolation: a path names a property, such as translation.x");
+    refused(R"({"interpolation": "step"})", "interpolation: no key is chosen in the graph editor, and none was named");
+
+    // the chosen key, one curve's, takes each interpolation, and fills the line that sets it again
+    curveKey->choose(v3d::editor::scene::CurveKey{ .item = cube->id(), .path = "translation.x", .frame = 24.0F });
+    std::size_t depth = made;
+    for (const Interpolation each : { Interpolation::Step, Interpolation::Linear, Interpolation::Bezier }) {
+        const std::string named(v3d::editor::command::name(each));
+        BOOST_TEST_CONTEXT(named) {
+            BOOST_CHECK(table.run("timeline::interpolation", boost::json::object{ { "interpolation", named } }));
+            BOOST_CHECK(on("translation.x", 24.0F) == std::optional(each));
+            BOOST_CHECK(on("translation.y", 24.0F) == std::optional(Interpolation::Bezier));
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), ++depth);
+            const std::vector<std::string> lines = journal();
+            BOOST_REQUIRE_GE(lines.size(), 2U);
+            BOOST_CHECK_EQUAL(lines[lines.size() - 2],
+                R"(timeline.interpolation({ interpolation: ")" + named + R"(", items: ["Cube"], path: "translation.x", frame: 24 }))");
+            BOOST_CHECK_EQUAL(lines.back(), "made 1 key " + named);
+        }
+    }
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK(on("translation.x", 24.0F) == std::optional(Interpolation::Linear));
+    BOOST_REQUIRE(document->redo().has_value());
+    BOOST_CHECK(on("translation.x", 24.0F) == std::optional(Interpolation::Bezier));
+
+    // a key named with no path is every curve's on the frame, and names nothing it was not given
+    for (const Interpolation each : { Interpolation::Step, Interpolation::Linear, Interpolation::Bezier }) {
+        const std::string named(v3d::editor::command::name(each));
+        BOOST_TEST_CONTEXT(named) {
+            BOOST_CHECK(table.run("timeline::interpolation", boost::json::object{ { "interpolation", named }, { "items", boost::json::array{ "Cube" } },
+                { "frame", 1 } }));
+            for (const auto& [path, curve] : document->scene()->curves(cube->id())) {
+                BOOST_CHECK(curve.keys()[0].interpolation == each);
+                BOOST_CHECK(curve.keys()[1].interpolation == Interpolation::Bezier);
+            }
+            const std::vector<std::string> lines = journal();
+            BOOST_REQUIRE_GE(lines.size(), 2U);
+            BOOST_CHECK_EQUAL(lines[lines.size() - 2], R"(timeline.interpolation({ interpolation: ")" + named + R"(", items: ["Cube"], frame: 1 }))");
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), ++depth);
+        }
+    }
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK(on("scale.z", 1.0F) == std::optional(Interpolation::Linear));
+    BOOST_REQUIRE(document->redo().has_value());
+    BOOST_CHECK(on("scale.z", 1.0F) == std::optional(Interpolation::Bezier));
+
+    // keys that have the interpolation already change nothing, which is not a refusal
+    BOOST_CHECK(table.run("timeline::interpolation", boost::json::parse(R"({"interpolation": "bezier", "items": ["Cube"], "frame": 1})").as_object()));
+    BOOST_CHECK_EQUAL(journal().back(), "every key given is bezier already");
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth);
+}
+
+/**
+ * New keys take the interpolation the user last set, from Set Key and auto key alike. The
+ * setting is not a change to the document, and the user's settings keep it for the next run.
+ **/
+BOOST_FIXTURE_TEST_CASE(new_keys_take_the_user_s_interpolation, Edits) {
+    using Interpolation = v3d::animation::Curve::Interpolation;
+    settings = boost::make_shared<v3d::engine::Settings>("vertical3d_tests", "command_table", logger);
+    if (!settings->path().empty()) {
+        boost::filesystem::remove(settings->path());
+    }
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::new_key_interpolation", {})),
+        "new key interpolation: an interpolation is named, one of step, linear, bezier");
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::new_key_interpolation", boost::json::parse(R"({"interpolation": "cubic"})").as_object())),
+        "new key interpolation: cubic is not an interpolation, which is one of step, linear, bezier");
+
+    int frame = 1;
+    for (const Interpolation each : { Interpolation::Step, Interpolation::Linear, Interpolation::Bezier }) {
+        const std::string named(v3d::editor::command::name(each));
+        BOOST_TEST_CONTEXT(named) {
+            const std::size_t made = document->history()->undoDepth();
+            BOOST_CHECK(table.run("timeline::new_key_interpolation", boost::json::object{ { "interpolation", named } }));
+            BOOST_CHECK_EQUAL(journal().back(), "new keys are " + named);
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), made);
+            BOOST_CHECK(table.run("timeline::set", boost::json::object{ { "items", boost::json::array{ "Cube" } }, { "frame", frame } }));
+            for (const auto& [path, curve] : document->scene()->curves(cube->id())) {
+                BOOST_CHECK(curve.keys().back().interpolation == each);
+            }
+            frame += 10;
+        }
+    }
+
+    // auto key makes its key in the interpolation too
+    BOOST_REQUIRE(table.run("timeline::new_key_interpolation", boost::json::parse(R"({"interpolation": "step"})").as_object()));
+    BOOST_REQUIRE(document->autoKey(true).has_value());
+    document->goTo(5);
+    BOOST_REQUIRE(table.run("transform::place", boost::json::parse(R"({"items": ["Cube"], "translation": [1, 2, 3]})").as_object()));
+    const std::vector<v3d::animation::Curve::Key> placed = document->scene()->curves(cube->id()).at("translation.x").keys();
+    BOOST_REQUIRE_EQUAL(placed.size(), 4U);
+    BOOST_CHECK_EQUAL(placed[1].frame, 5.0F);
+    BOOST_CHECK(placed[1].interpolation == Interpolation::Step);
+
+    // the next run reads the setting back, into a document of its own
+    if (!settings->path().empty()) {
+        settings = boost::make_shared<v3d::engine::Settings>("vertical3d_tests", "command_table", logger);
+        BOOST_REQUIRE(settings->load().value_or(false));
+        BOOST_CHECK(settings->text(v3d::editor::app::EditCommands::NEW_KEYS) == std::optional<std::string>("step"));
+        const boost::shared_ptr<v3d::editor::document::Document> next = boost::make_shared<v3d::editor::document::Document>(logger, project);
+        v3d::editor::app::EditCommands({ .reporter = reporter, .places = places, .tools = tools, .document = next, .keys = keys, .curveKey = curveKey,
+            .settings = settings }).restore();
+        BOOST_CHECK(next->scene()->keying() == Interpolation::Step);
+        boost::filesystem::remove(settings->path());
+    }
 }
 
 /**

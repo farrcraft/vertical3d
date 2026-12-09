@@ -100,6 +100,42 @@ BOOST_AUTO_TEST_CASE(key_sets_and_undoes_test) {
     BOOST_CHECK(scene->curves(mesh->id()) == curves);
 }
 
+BOOST_AUTO_TEST_CASE(key_takes_the_new_key_interpolation_test) {
+    using Interpolation = v3d::animation::Curve::Interpolation;
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = emptyMesh();
+    scene->add(mesh);
+    BOOST_CHECK(scene->keying() == Interpolation::Bezier);
+
+    // a key made under each setting takes it, on every curve
+    float frame = 1.0F;
+    for (const Interpolation each : { Interpolation::Step, Interpolation::Linear, Interpolation::Bezier }) {
+        scene->keying(each);
+        v3d::editor::command::Key command(scene, v3d::editor::command::Key::every({ mesh }), frame);
+        command.redo();
+        for (const auto& [path, curve] : scene->curves(mesh->id())) {
+            BOOST_TEST_CONTEXT(path) {
+                BOOST_CHECK(curve.keys().back().frame == frame);
+                BOOST_CHECK(curve.keys().back().interpolation == each);
+            }
+        }
+        frame += 10.0F;
+    }
+
+    // a key set again on a frame keeps its own, whatever the setting
+    scene->keying(Interpolation::Linear);
+    mesh->translation(glm::vec3(4.0F, 0.0F, 0.0F));
+    v3d::editor::command::Key again(scene, { { .item = mesh, .paths = { "translation.x" } } }, 1.0F);
+    again.redo();
+    const v3d::animation::Curve::Key kept = scene->curves(mesh->id()).at("translation.x").keys()[0];
+    BOOST_CHECK_EQUAL(kept.value, 4.0F);
+    BOOST_CHECK(kept.interpolation == Interpolation::Step);
+
+    // a scene cleared, as a document is opened, keeps the setting
+    scene->clear();
+    BOOST_CHECK(scene->keying() == Interpolation::Linear);
+}
+
 BOOST_AUTO_TEST_CASE(key_named_paths_test) {
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = emptyMesh();

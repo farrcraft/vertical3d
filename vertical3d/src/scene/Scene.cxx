@@ -350,6 +350,18 @@ void Scene::timeline(const Timeline& timeline) noexcept {
 
 /**
  **/
+v3d::animation::Curve::Interpolation Scene::keying() const noexcept {
+    return keying_;
+}
+
+/**
+ **/
+void Scene::keying(v3d::animation::Curve::Interpolation interpolation) noexcept {
+    keying_ = interpolation;
+}
+
+/**
+ **/
 const RenderSettings& Scene::renderSettings() const noexcept {
     return renderSettings_;
 }
