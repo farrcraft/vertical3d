@@ -252,7 +252,8 @@ connection can carry, each of the type it carries, and each output's default is 
 
 Background: [ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md),
 [ADR-0286](../adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md),
-[ADR-0288](../adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md)
+[ADR-0288](../adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md),
+[ADR-0289](../adr/offline/0289-offline-an-osl-group-is-never-folded.md)
 
 ### What an OSL shader reads
 

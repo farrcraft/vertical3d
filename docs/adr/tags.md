@@ -505,6 +505,7 @@ reported, so the table lists only tags in use.
 | [0286](offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md) | Offline: OSL nodes run as groups inside the node program |
 | [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 | [0288](offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md) | Offline: a device without OSL gives its outputs' defaults |
+| [0289](offline/0289-offline-an-osl-group-is-never-folded.md) | Offline: an OSL group is never folded |
 
 ### particles
 
@@ -593,6 +594,7 @@ reported, so the table lists only tags in use.
 | [0286](offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md) | Offline: OSL nodes run as groups inside the node program |
 | [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 | [0288](offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md) | Offline: a device without OSL gives its outputs' defaults |
+| [0289](offline/0289-offline-an-osl-group-is-never-folded.md) | Offline: an OSL group is never folded |
 
 ### shell
 

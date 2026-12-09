@@ -600,7 +600,8 @@ amends ADR-0223:
   names and `node:output` references. A parameter the shader does not have is reported.
 * **`fold()` runs a group on the host** when its inputs are all constant and OSL reports that it
   reads no globals and no user data. Otherwise the instruction stays, and OSL's optimiser holds
-  its constant parameters constant.
+  its constant parameters constant. [ADR-0289](../adr/offline/0289-offline-an-osl-group-is-never-folded.md)
+  amends this: no group is folded, as step 10 found.
 * **The MaterialX part of a material runs on every device.** Only the group's instruction needs
   OSL, which [step 6](#step-6--the-record-a-device-without-osl) takes up.
 
@@ -883,10 +884,11 @@ bytes, and a render run twice gives the same bytes.
   `Work::paths()` and the lights' host shading take them. A GPU runs no OSL, and each group gives
   its defaults there. A displacement's groups run on the host while it is diced, where a trace
   meets nothing.
-* **`fold()` runs no group on the host**, unlike the rule step 4 records. OSL reports the globals
-  and attributes a group reads, but not a trace, a named space or a message. Each of those reads
-  the point while the group runs, so a group OSL reports reads nothing may still vary. An `Osl`
-  instruction varies, and OSL's optimiser holds the group's constant parameters constant.
+* **`fold()` runs no group on the host**, unlike the rule step 4 records, as
+  [ADR-0289](../adr/offline/0289-offline-an-osl-group-is-never-folded.md) records. OSL reports the
+  globals and attributes a group reads, but not a trace, a named space or a message. Each of those
+  reads the point while the group runs, so a group OSL reports reads nothing may still vary. An
+  `Osl` instruction varies, and OSL's optimiser holds the group's constant parameters constant.
 * **The tests:** the OSL suite gains seven cases in `osl/PatternTest.cxx`, over the shaders
   `ramp.osl`, `tint.osl`, `scaled.osl` and `dirt.osl`. One renders an OSL pattern into
   OpenPBR's base colour against its twin in MaterialX. One renders OSL into OSL into MaterialX,

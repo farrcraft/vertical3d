@@ -291,6 +291,7 @@
     - [ADR-0286: Offline: OSL nodes run as groups inside the node program](adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md)
     - [ADR-0287: Offline: OSL closures flatten into moya's closure list](adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)
     - [ADR-0288: Offline: a device without OSL gives its outputs' defaults](adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md)
+    - [ADR-0289: Offline: an OSL group is never folded](adr/offline/0289-offline-an-osl-group-is-never-folded.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)

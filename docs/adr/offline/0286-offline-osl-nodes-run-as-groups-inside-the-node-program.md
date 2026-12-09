@@ -1,9 +1,10 @@
 # ADR-0286: Offline: OSL nodes run as groups inside the node program
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-07
 **Tags**: offline, shaders
 **Amends**: ADR-0223
+**Amended by**: ADR-0289
 **Documented in**: [offline/Materials.md](../../offline/Materials.md#the-node-program)
 
 ## Context
