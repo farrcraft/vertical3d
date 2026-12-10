@@ -1344,6 +1344,11 @@ matching nothing.
   MaterialX's. A `PxrOSL` is heard and adds no node. The OSL suite's new `RibTest.cxx` renders a
   RIB file whose `Pattern` names `ramp` against its twin of MaterialX nodes, apart by less than
   1e-4. It renders a `Bxdf` naming `layered` against OpenPBR's, each channel's mean within 2%.
+* **failsfirst.ts**, run on the commit, reports the two new cases of `SceneMaterialsTest.cxx`
+  failing on the base. It reports the two of `RibTest.cxx` failing to build, since the base does
+  not list the file, which shows nothing about them. The pattern's case was seen failing while the
+  reader read the search path from the scene, which read `ramp` as a MaterialX node, as the base
+  does. The `Bxdf`'s case was not seen failing.
 
 ### Step 18 — USD names OSL shaders
 
