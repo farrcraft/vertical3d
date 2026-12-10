@@ -68,7 +68,8 @@ one axis than another.
 Name the key by `items`, `path` and `frame`, or leave all three out for the key chosen in the
 graph editor. A frame where the item has no key is refused.
 `timeline.new_key_interpolation()` sets the interpolation of the keys you make from then on, in
-every project.
+every project. `render.batch_processes()` sets how many frames Batch Render renders at once, as
+its `count`, in every project.
 
 The console lists each command you run from a menu or a key as the script line that does the
 same thing. Copy a line from the list to learn a command's script name and arguments.

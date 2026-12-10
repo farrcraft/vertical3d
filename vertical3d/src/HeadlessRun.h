@@ -37,6 +37,12 @@ class HeadlessRun final {
     static constexpr const char* PROJECT = "--project";
 
     /**
+     * The option that gives how many frames the run's batch renders at once, in place of the
+     * user's setting, which it leaves as it is.
+     **/
+    static constexpr const char* PROCESSES = "--processes";
+
+    /**
      * What the run reads. Each is read when the run starts, so it may be made after this.
      **/
     struct Parts final {
@@ -61,8 +67,8 @@ class HeadlessRun final {
      *
      * @param launch the command line
      * @param logger where the batch's count of frames is noted
-     * @return why the run failed: the project cannot be opened, there is no script, the script
-     *         stopped on a problem, or a frame of the batch failed
+     * @return why the run failed: the project cannot be opened, the count of processes is
+     *         refused, there is no script, the script stopped on a problem, or a frame failed
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> run(const v3d::engine::Launch& launch, const v3d::log::Logger& logger);
 
@@ -77,6 +83,12 @@ class HeadlessRun final {
      * @return why it cannot be opened
      **/
     std::expected<void, v3d::type::Failure> open(const v3d::engine::Launch& launch, const v3d::log::Logger& logger) const;
+
+    /**
+     * Give the batch the count of frames at once the command line names, when it names one.
+     * @return why the count cannot be used
+     **/
+    std::expected<void, v3d::type::Failure> processes(const v3d::engine::Launch& launch) const;
 
     Parts parts_;
     // the number of the last entry of the journal printed

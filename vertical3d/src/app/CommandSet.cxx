@@ -29,7 +29,8 @@ workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = pa
 files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .transform = parts.tools.transform, .chooser = parts.chooser, .prompt = parts.prompt },
     &workspaces_),
 playback_({ .reporter = parts.reporter, .document = parts.document, .playback = parts.playback }),
-render_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .view = parts.renderView, .batch = parts.batch }) {
+render_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .view = parts.renderView, .batch = parts.batch,
+    .settings = parts.settings }) {
 }
 
 /**
@@ -49,6 +50,12 @@ void CommandSet::registerCommands(CommandTable* table) {
  **/
 const EditCommands& CommandSet::edits() const noexcept {
     return edits_;
+}
+
+/**
+ **/
+const RenderCommands& CommandSet::renders() const noexcept {
+    return render_;
 }
 
 /**

@@ -53,6 +53,7 @@ dialog's button.
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` |
+| `render::batch_processes` | `count` |
 | `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` |
 
@@ -244,7 +245,7 @@ data directory. It runs as the same user as the editor, so it writes the same lo
 same settings.
 
 ```
-vertical3d-headless --script <file> [--project <directory>]
+vertical3d-headless --script <file> [--project <directory>] [--processes <count>]
 ```
 
 **What it builds.** The controller is made with `Controller::Run::Headless`, and its
@@ -258,17 +259,20 @@ run acts or refuses as [With no views](#commands-a-script-can-run) says.
 1. **The project.** `--project` names a directory. One that holds a project's manifest is
    opened. Any other is a new project, which a save writes there. With no `--project`, the run
    works on the editor's default project. No recovery is offered.
-2. **The script.** `--script` is required, and runs as a startup script does, in the scope a
+2. **The count of processes.** `--processes` gives how many frames the run's batch renders at
+   once, a whole number above 0. It replaces the user's setting for this run, and leaves the
+   setting as it is. [Rendering.md](Rendering.md) says how a batch shares the machine.
+3. **The script.** `--script` is required, and runs as a startup script does, in the scope a
    console's lines share.
-3. **The batch.** A batch the script started renders every frame before the run ends.
+4. **The batch.** A batch the script started renders every frame before the run ends.
 
 It then quits, and the loop runs no frame.
 
 **The exit status** is 0 when every step does what it was asked. It is a failure when there is no
-`--script`, when the project cannot be opened, when the script stops on a problem, or when any
-frame of the batch fails. A command that refuses is an `Error` in the script, so a refusal the
-script does not catch fails the run. A run that fails ends at once, and a batch still rendering
-is stopped.
+`--script`, or when the project cannot be opened. It is a failure too when `--processes` is not a
+whole number above 0, when the script stops on a problem, or when any frame fails. A command that
+refuses is an `Error` in the script, so a refusal the script does not catch fails the run. A run
+that fails ends at once, and a batch still rendering is stopped.
 
 **The output.** The log goes where the editor's goes. The journal is printed on the standard
 output as it grows, after each command and at the end of the run, through `script::printed()`:

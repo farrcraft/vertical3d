@@ -5,6 +5,8 @@
 
 #include "RenderCommands.h"
 
+#include <api/engine/Settings.h>
+#include <api/type/Checked.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/app/CommandTable.h>
@@ -18,11 +20,16 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
+#include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -88,6 +95,38 @@ void RenderCommands::registerCommands(CommandTable* table) const {
             return document::Done{ .message = "rendering " + document::counted(jobs->size(), "frame", "frames") + " into " + into.string() };
         }));
     });
+    // the count is the user's, so it is kept in their settings and the history does not hold it.
+    // A count left out keeps the batch's own
+    table->script("render::batch_processes", { { "count", script::Type::Number } }, [parts](script::Arguments* arguments) -> Ran {
+        const double asked = arguments->number("count", [&parts]() { return static_cast<double>(parts.batch->processes()); });
+        const unsigned int most = render::Batch::machineThreads();
+        const std::optional<std::uint32_t> count = asked == std::floor(asked) ? v3d::type::toCount(static_cast<float>(asked), { .minimum = 1U, .maximum = most }) : std::nullopt;
+        if (!count) {
+            return parts.reporter.refuse("a batch renders a whole number of frames at once, from 1 to the machine's " + std::to_string(most) + " threads");
+        }
+        parts.batch->processes(*count);
+        // a setting that cannot be saved still holds until the editor closes, so a script goes on
+        std::string kept;
+        if (parts.settings) {
+            parts.settings->set(PROCESSES, static_cast<int>(*count));
+            if (const std::expected<void, v3d::type::Failure> saved = parts.settings->save(); !saved) {
+                kept = ", until the editor closes: " + saved.error().describe();
+            }
+        }
+        return parts.reporter.report(document::Done{ .message = "a batch renders " + document::counted(*count, "frame", "frames") + " at once" + kept });
+    });
+}
+
+/**
+ **/
+void RenderCommands::restore() const {
+    if (!parts_.settings) {
+        return;
+    }
+    const int kept = parts_.settings->integer(PROCESSES, 0);
+    if (kept > 0) {
+        parts_.batch->processes(static_cast<std::size_t>(kept));
+    }
 }
 
 };  // namespace v3d::editor::app

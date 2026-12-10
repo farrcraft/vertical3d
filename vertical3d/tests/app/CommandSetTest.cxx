@@ -14,6 +14,7 @@
 #include <vertical3d/src/app/CommandSet.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/command/Stack.h>
@@ -265,6 +266,46 @@ BOOST_FIXTURE_TEST_CASE(a_batch_with_no_camera_and_no_view_refuses, Headless) {
     BOOST_CHECK(!boost::filesystem::exists(project / "renders"));
     BOOST_CHECK(!batch->status().running);
     BOOST_CHECK_EQUAL(batch->status().total, 0U);
+}
+
+/**
+ * How many frames a batch renders at once is the user's setting: render::batch_processes sets it on
+ * the batch and in the user's settings, which the next run restores. A count that is not a whole
+ * number from 1 to the machine's threads is refused, and one left out keeps the batch's own.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_user_sets_how_many_frames_a_batch_renders_at_once, Headless) {
+    settings = boost::make_shared<v3d::engine::Settings>("vertical3d_tests", "command_set", logger);
+    if (!settings->path().empty()) {
+        boost::filesystem::remove(settings->path());
+    }
+    const unsigned int most = v3d::editor::render::Batch::machineThreads();
+    const std::size_t before = batch->processes();
+    const std::string refused = "a batch renders a whole number of frames at once, from 1 to the machine's " + std::to_string(most) + " threads";
+    for (const double count : { 0.0, 2.5, static_cast<double>(most) + 1.0 }) {
+        const Ran outcome = table.run("render::batch_processes", boost::json::object{ { "count", count } });
+        BOOST_REQUIRE(!outcome);
+        BOOST_CHECK_EQUAL(outcome.error().reason, refused);
+        BOOST_CHECK(noticed(outcome));
+        BOOST_CHECK_EQUAL(batch->processes(), before);
+    }
+
+    BOOST_REQUIRE(table.run("render::batch_processes", boost::json::object{ { "count", 1 } }));
+    BOOST_CHECK_EQUAL(batch->processes(), 1U);
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "a batch renders 1 frame at once");
+    BOOST_REQUIRE(table.run("render::batch_processes", boost::json::object()));
+    BOOST_CHECK_EQUAL(batch->processes(), 1U);
+
+    // the next run reads the setting back, into a batch of its own
+    if (!settings->path().empty()) {
+        settings = boost::make_shared<v3d::engine::Settings>("vertical3d_tests", "command_set", logger);
+        BOOST_REQUIRE(settings->load().value_or(false));
+        BOOST_CHECK_EQUAL(settings->integer(v3d::editor::app::RenderCommands::PROCESSES, 0), 1);
+        batch = boost::make_shared<v3d::editor::render::Batch>(logger, boost::filesystem::path(V3D_MOYA));
+        batch->processes(most);
+        set.renders().restore();
+        BOOST_CHECK_EQUAL(batch->processes(), 1U);
+        boost::filesystem::remove(settings->path());
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -53,6 +53,7 @@ declare namespace project {
 
 declare namespace render {
     function batch(args?: { translation?: [number, number, number]; rotation?: [number, number, number]; fov?: number; extent?: number; near?: number; far?: number; orthographic?: boolean }): void;
+    function batch_processes(args?: { count?: number }): void;
     function settings(): void;
     function stop(): void;
     function view(): void;

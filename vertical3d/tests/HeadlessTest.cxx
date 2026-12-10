@@ -279,4 +279,39 @@ BOOST_AUTO_TEST_CASE(a_headless_run_prints_its_journal) {
     BOOST_CHECK_NE(text.find("stopped here"), std::string::npos);
 }
 
+/**
+ * --processes gives the run's batch how many frames it renders at once. A count that is not a
+ * whole number above 0 fails the run before its script runs.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_gives_its_batch_a_count_of_processes) {
+    const Scratch scratch("processes");
+    v3d::event::Commands commands;
+    v3d::editor::app::CommandTable table(&commands, []() {});
+    v3d::editor::app::Scripting scripting(&table);
+    scripting.bind();
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const boost::shared_ptr<v3d::editor::document::Document> document =
+        boost::make_shared<v3d::editor::document::Document>(logger, scratch.project());
+    const boost::shared_ptr<v3d::editor::render::Batch> batch = boost::make_shared<v3d::editor::render::Batch>(logger, scratch.project() / "moya.exe");
+    batch->processes(1);
+    std::ostringstream out;
+    v3d::editor::HeadlessRun run({ .document = document, .batch = batch, .table = table, .scripting = scripting, .out = out });
+
+    v3d::engine::Launch launch;
+    const std::string script = scratch.script("console.log('ran');\n").string();
+    launch.rest = { std::string(v3d::editor::HeadlessRun::PROCESSES), "3", "--script", script };
+    BOOST_REQUIRE(run.run(launch, *logger).has_value());
+    BOOST_CHECK_EQUAL(batch->processes(), 3U);
+
+    for (const char* const count : { "0", "two", "2.5", "-1", "4x" }) {
+        out.str(std::string());
+        launch.rest = { std::string(v3d::editor::HeadlessRun::PROCESSES), count, "--script", script };
+        const std::expected<void, v3d::type::Failure> ran = run.run(launch, *logger);
+        BOOST_REQUIRE(!ran.has_value());
+        BOOST_CHECK_EQUAL(ran.error().reason, "--processes needs a whole number of frames above 0");
+        BOOST_CHECK_EQUAL(out.str().find("// ran"), std::string::npos);
+        BOOST_CHECK_EQUAL(batch->processes(), 3U);
+    }
+}
+
 };  // namespace

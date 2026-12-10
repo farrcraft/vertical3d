@@ -191,6 +191,7 @@ std::expected<void, v3d::type::Failure> Controller::start() {
         return built;
     }
     commandSet_.edits().restore();
+    commandSet_.renders().restore();
     if (run_ == Run::Headless) {
         buildTools();
         reportCommands();
@@ -579,9 +580,7 @@ void Controller::syncCaption() {
     std::string caption = "Vertical|3D - " + document->project()->directory().filename().string() +
         (document->dirty() ? " *" : "") + " - frame " + std::to_string(document->scene()->timeline().frame);
     const render::Batch::Status batch = batch_ ? batch_->status() : render::Batch::Status();
-    if (batch.running) {
-        caption += " - rendering " + std::to_string(batch.done + 1) + " of " + std::to_string(batch.total);
-    }
+    caption += batch.running ? " - " + render::Batch::described(batch) : std::string();
     if (caption == caption_) {
         return;
     }

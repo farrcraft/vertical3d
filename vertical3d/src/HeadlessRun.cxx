@@ -15,11 +15,14 @@
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
+#include <charconv>
+#include <cstddef>
 #include <expected>
 #include <ostream>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -43,7 +46,7 @@ std::optional<std::string> HeadlessRun::project(const v3d::engine::Launch& launc
 /**
  **/
 std::expected<void, v3d::type::Failure> HeadlessRun::run(const v3d::engine::Launch& launch, const v3d::log::Logger& logger) {
-    std::expected<void, v3d::type::Failure> ran = open(launch, logger);
+    std::expected<void, v3d::type::Failure> ran = open(launch, logger).and_then([this, &launch]() { return processes(launch); });
     if (ran && std::ranges::find(launch.rest, std::string_view(app::Scripting::SCRIPT)) == launch.rest.end()) {
         ran = v3d::type::fail(std::string("a headless run needs ") + app::Scripting::SCRIPT + " and the script to run");
     }
@@ -86,6 +89,23 @@ std::expected<void, v3d::type::Failure> HeadlessRun::open(const v3d::engine::Lau
     if (std::expected<void, v3d::type::Failure> opened = parts_.document->open(directory / store::Project::MANIFEST); !opened) {
         return v3d::type::fail("the project cannot be opened: " + opened.error().describe());
     }
+    return {};
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> HeadlessRun::processes(const v3d::engine::Launch& launch) const {
+    if (std::ranges::find(launch.rest, std::string_view(PROCESSES)) == launch.rest.end()) {
+        return {};
+    }
+    // a count is read whole, so a sign, a fraction or anything after the digits refuses it
+    const std::string given = launch.option(PROCESSES).value_or(std::string());
+    std::size_t count = 0;
+    const std::from_chars_result read = std::from_chars(given.data(), given.data() + given.size(), count);
+    if (read.ec != std::errc() || read.ptr != given.data() + given.size() || count == 0) {
+        return v3d::type::fail(std::string(PROCESSES) + " needs a whole number of frames above 0");
+    }
+    parts_.batch->processes(count);
     return {};
 }
 

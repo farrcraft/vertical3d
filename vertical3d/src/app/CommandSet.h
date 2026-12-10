@@ -89,6 +89,11 @@ class CommandSet final {
     const EditCommands& edits() const noexcept;
 
     /**
+     * @return the Render menu's commands, which restore how many frames a batch renders at once
+     **/
+    const RenderCommands& renders() const noexcept;
+
+    /**
      * @return which workspace the editor shows
      **/
     WorkspaceSwitcher& workspaces() noexcept;

@@ -131,7 +131,7 @@ the options before the record is drafted.
 | [14](#step-14--the-batch-out-of-the-render-view) | The batch out of the render view | `src/app`, `src/control`, `src/Controller.*` | — | done |
 | [15](#step-15--the-headless-run) | The headless run | `src/Controller.*`, `src/app` | 0220 | done |
 | [16](#step-16--a-thread-count-for-moyaexe) | A thread count for moya.exe | `moya/moya.cxx` | 0221 | done |
-| [17](#step-17--batches-in-parallel) | Batches in parallel | `src/render`, `src/control` | 0221 | open |
+| [17](#step-17--batches-in-parallel) | Batches in parallel | `src/render`, `src/control` | 0221 | done |
 | [18](#step-18--a-script-that-finishes-a-scene) | A script that finishes a scene | `data/scripts/examples`, `tests` | — | open |
 | [19](#step-19--the-documents) | The documents | `docs` | — | open |
 
@@ -854,6 +854,52 @@ refused.
 
 **Tests:** a batch of eight frames in four processes writes eight pictures, the same as a batch in
 one. A stop during it leaves no process running. A failing frame is counted once.
+
+**Done, on 2026-12-09.**
+
+* **`render::Batch` runs its frames in several processes.** `start()` sizes the batch through
+  the new `Batch::share()`, which runs the processes asked for but no more than there are
+  frames or machine threads, and one when the render settings name the GPU. Each process gets
+  the machine's threads divided by the processes, at least one, through `moya.exe --threads`.
+  The batch's thread starts a thread for each process. Each takes the next frame not yet taken
+  under the batch's lock, and runs it through `runProgram()` with the batch's stop. A stop
+  therefore ends every running process, and no thread takes another frame.
+* **The status counts every process.** `Status::rendering` is the frames rendering now. `done`
+  counts each frame once when it ends, and `failed` the frames among them not rendered. A frame
+  that fails fails alone. The caption reads `Batch::described()`, such as
+  `rendering 4 frames, 2 of 8 done`. The text moved out of `Controller.cxx`, which stays under
+  the size gate.
+* **The count is the user's setting, as record 0221 settles.** `render::batch_processes` sets
+  it on the batch and keeps it in the user's settings as `batch_processes`. It takes a whole
+  number from 1 to the machine's threads, and a count left out keeps the batch's own.
+  `RenderCommands::restore()` gives the batch the kept count when the editor starts, after the
+  edits' restore. A batch with no setting runs a quarter of the machine's threads at once, and at
+  least one, as Houdini's local scheduler sizes its slots. A headless run's `--processes <n>`
+  gives the count for that run alone, and a count that is not a whole number above 0 fails the
+  run before its script runs. `data/scripts/editor.d.ts` declares the new command. It is on no
+  menu, and the console runs it.
+* **Seven cases.** In `BatchTest`: eight frames in four processes write the same pictures as in
+  one, four render at once, and moya's log shows every process on its share of the threads. A
+  stop once four are rendering ends them all, leaves none rendering and no picture of a frame in
+  flight. A frame whose picture cannot be written, among eight in four processes, is counted once
+  as failed, and the other seven are written. `share()` sizes the processes and threads, the
+  GPU's one included, and `described()` gives the caption's text. In `command_set_test`, the
+  command refuses 0, 2.5 and more than the machine's threads, sets the batch and the setting, and
+  a new batch restores it. In `HeadlessTest`, `--processes 3` gives the batch three, and 0,
+  `two`, 2.5, -1 and `4x` fail the run before its script.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Every new case fails to build on the base, which has no `Batch::processes()`,
+  `share()`, `described()`, `Status::rendering`, `RenderCommands::PROCESSES` or
+  `HeadlessRun::PROCESSES`. Mutations in the debug tree showed what the cases hold. A batch that
+  runs one process whatever it is given fails the case of four processes and the case of a stop.
+  A batch that passes no `--threads` fails the case of four processes, whose log then shows no
+  share.
+* **Documents.** [Rendering.md](../editor/Rendering.md) states how a batch sizes, shares, stops
+  and counts. [Scripting.md](../editor/Scripting.md) names the command and `--processes`, and
+  the manual's [Commands.md](../manual/editor/Commands.md) names the command.
+* **Verified:** the editor, the headless program and the suite build at `/W4 /WX`, and the
+  editor's suites pass. Every file the step touched is clean at clang-tidy and `/analyze` with
+  the verify preset's commands, and cpplint and the review gates are clean over them.
 
 ### Step 18 — A script that finishes a scene
 
