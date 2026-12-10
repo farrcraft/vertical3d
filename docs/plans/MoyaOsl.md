@@ -1429,6 +1429,11 @@ matching nothing.
     is an OSL shader, as the mesh and one note naming the material. `keyed_root.usda`'s
     material is noted too.
   * `DocumentTest.cxx` imports the stage, and its message counts one thing left out.
+* **failsfirst.ts**, run on the commit, reports the cases of `UsdTest.cxx` and
+  `DocumentTest.cxx` failing on the base. Its debug tree builds without OSL, so it reports the
+  two of `EditTest.cxx` failing to build there, which shows nothing about them. They pass on the
+  base, since moya did not change. Both were seen failing, each in its bytes and its count of
+  materials compiled, when the material cache kept a material whose network an edit touched.
 
 ### Step 20 — The HIP device
 
