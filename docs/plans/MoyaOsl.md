@@ -1252,6 +1252,10 @@ The media:
   * The OSL suite's `ClosureTest.cxx` flattens `medium_vdf` under a layer and `anisotropic_vdf`
     alone into medium nodes. It renders the painted cube by `murky.osl`'s `medium_vdf` and its
     `anisotropic_vdf` against an OpenPBR deep glass of the first colour.
+* **failsfirst.ts**, run on the commit, reports the two new cases of `FlattenedTest.cxx` and
+  `MaterialTreeTest.cxx` failing to build on the base, and the three of `MediaTest.cxx` failing.
+  Its debug tree builds without OSL, so it reports the two cases of the OSL suite as not
+  configured there, which shows nothing about them.
 
 ### Step 16 — Light path expressions of closure labels
 
