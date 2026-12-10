@@ -3,10 +3,10 @@
 What the editor needs so that a script can build a whole scene and render it, with or without a
 window, and in what order. It is written for whoever picks up the editor's scripting next.
 
-Every section has been started. [EditorScripting](../plans/EditorScripting.md) is their plan.
+Every section has been started. [EditorScripting](../../plans/completed/EditorScripting.md) is their plan.
 
 A script can already create primitives, select, key and undo, as
-[Scripting.md](../editor/Scripting.md) describes. It cannot place what it creates, cannot choose
+[Scripting.md](../../editor/Scripting.md) describes. It cannot place what it creates, cannot choose
 how a key interpolates, and runs only once the editor's window is open. Every item also turns in
 one fixed order, which a script that sets a rotation would have to work around.
 

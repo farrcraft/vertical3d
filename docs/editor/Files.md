@@ -283,7 +283,8 @@ File > Import > glTF (`project::import::gltf`) chooses a `.gltf` or `.glb` file,
 Import > USD (`project::import::usd`) a `.usd`, `.usda`, `.usdc` or `.usdz` stage. Either puts
 the file's scene into the document as one change, which one undo takes out again. The items at
 the top of the import become the selection. `Document::importScene()` does the work, so anything
-that calls it gets the same import.
+that calls it gets the same import. A script imports a file it names through
+`project::import_scene`, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes.
 
 The file is read by `interchange::readGltf()` or `interchange::usd::read()`, described in
 [api/Interchange.md](../api/Interchange.md), and `editor::importScene()` in
@@ -351,22 +352,23 @@ the offline renderer reads RIB.
   `coneangle` and `conedeltaangle`. A scene with no light gets a `distantlight` from the camera's
   eye, shining the way the camera looks, so that what it sees is lit
 - then the hierarchy, as nested `AttributeBegin` blocks. Each item's block has an identifier
-  name, such as `group1` or `mesh2`, and a `ConcatTransform` of its local matrix. A mesh's block
-  then has a three-cornered `Polygon` for each triangle of each face, and the blocks of the items
-  beneath it follow inside it. A curve item that renders writes its curves as RI `Curves` in
-  its block. A block is written only when a mesh or a curve that renders is inside it, so a
-  camera, a light, or a group with neither beneath it writes none
+  name, the item's own, and a `ConcatTransform` of its local matrix. A mesh's block then has one
+  `PointsPolygons` of its triangles, and the blocks of the items beneath it follow inside it. A
+  curve item that renders writes its curves as RI `Curves` in its block. A block is written only
+  when a mesh or a curve that renders is inside it, so a camera, a light, or a group with
+  neither beneath it writes none
 - every face is cut into triangles as `brep::triangulateFace()` cuts it, because RI draws a
-  `Polygon` only when it is convex and flat, and a face of more than three corners need be
+  polygon only when it is convex and flat, and a face of more than three corners need be
   neither. Each triangle winds as its face's loop does
+- geometry that two or more rendered items show is written once, as an object that each of
+  their blocks places with `ObjectInstance`, as
+  [Rendering.md](Rendering.md#what-is-rendered) describes
 
 RI lights only what is declared after a light, so the lights come before every mesh whatever
 the scene's order. RI also turns a light off when the block it was declared in ends, so a light
 is written at world level from its world matrix rather than inside its parent's block. A camera
 item is never written as an item. The export writes no materials, so every surface is matte in
-its default colour. RI treats a polygon as planar and convex without checking. moya dices only the
-first four vertices of a polygon, so a face with more than four vertices renders as a quad.
-[offline/](../offline/README.md) covers what moya does with the file.
+its default colour. [offline/](../offline/README.md) covers what moya does with the file.
 
 A request the handler refuses ends the export. The handler is sent nothing after it, and
 `shoot()` and `writeShot()` return the refusal. A file that cannot be written is such a

@@ -40,6 +40,9 @@ it is given.
 - **A quarter turn about an order's middle axis locks it.** The first and last axes then turn
   about the same line, and the angle about the last is taken as 0. In `XYZ` a quarter turn about y
   locks, and z is taken as 0.
+- **An item turns in one of six orders**, `XYZ` to `ZYX`, which `Item::ORDERS` lists. A new
+  item and an imported one turn in `XYZ`. `edit::rotation_order` changes the order of items, and
+  the properties editor's Order list runs it, as [Scene.md](Scene.md#the-scene) describes.
 - **A change of order keeps the angles or the pose.** `command::Reorder` keeps the angles by
   default. The keys stay as they are, the item's own rotation takes its angles read closest to
   zero, and each frame turns through those angles in the new order, so the item moves. Keeping

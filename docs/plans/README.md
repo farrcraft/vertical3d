@@ -25,7 +25,6 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 | [CiWorkflows](CiWorkflows.md) | CI, testing, security | Workflows that fit their time limits and tell a pull request of a failure within an hour: the cache within its size, moya's suite made cheaper and split, jobs split across runners, checks chosen by event, required checks, and the workflows audited by a security linter |
 | [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
 | [MoyaOsl](MoyaOsl.md) | Offline rendering, build | OSL in moya's materials: OSL built with LLVM, patterns beside MaterialX nodes in one network, closures as moya's BSDF, textures through moya's cache, OSL named in RIB and USD, a choice for devices OSL does not run on, OptiX compiled, and OSL held to MaterialX |
-| [EditorScripting](EditorScripting.md) | Editor, script, moya | Scenes a script can finish: a rotation order for each item, shared geometry in the document and in renders, commands to place an item and set a key's interpolation, a headless run, and batches in parallel |
 
 ## Completed plans
 
@@ -33,6 +32,7 @@ Newest first.
 
 | Plan | Area | Closed | What it delivered |
 |---|---|---|---|
+| [EditorScripting](completed/EditorScripting.md) | Editor, script, moya | 2026-12-09 | Scenes a script can finish: a rotation order for each item, shared geometry in the document and in renders, commands to place an item by value and set a key's interpolation, a headless run, and batches in parallel |
 | [MoyaHydra](completed/MoyaHydra.md) | Offline rendering, build | 2026-12-07 | moya as a Hydra render delegate: OpenUSD's Hydra built without OpenGL, a USD stage's geometry, instances, materials, lights, volumes, cameras, motion and render settings read into moya's scene, edits taken while rendering, a USD file rendered from the command line, an add-on for Blender, and each USD scene held to its RIB file |
 | [MoyaHip](completed/MoyaHip.md) | Offline rendering, build | 2026-12-03 | moya on AMD GPUs: HIP RT's traversal with moya's own primitives, the stages queued and sorted by material, textures on the device, denoising through OIDN's HIP device, a choice of device in moya.exe, RIB and the editor, one picture on every run, the GPU held to the CPU statistically, and the back end compiled in CI on Windows and Linux |
 | [IterationSpeed](completed/IterationSpeed.md) | Build, tests, gates, process | 2026-12-02 | A shorter loop from an edit to a checked change: moya's suite in minutes in Debug, a fails-first build kept between runs, builds and analysis of the targets a change is tested through, the gates run together from one hook, full links in place of the incremental links that failed, and the agent's working habits written down |

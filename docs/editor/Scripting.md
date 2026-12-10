@@ -40,30 +40,34 @@ The commands a script can run are those of `EditCommands`, `PlaybackCommands` an
 `project::import_scene`. A command that takes the whole event, such as a held camera move or an
 area's command, is not one, nor is a dialog's button.
 
-| Command | Takes |
-|---|---|
-| `timeline::set` | `items`, `frame` |
-| `timeline::delete_keys` | `keys` |
-| `timeline::auto_key` | `on` |
-| `timeline::interpolation` | `interpolation`, `items`, `path`, `frame` |
-| `timeline::new_key_interpolation` | `interpolation` |
-| `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` |
-| `timeline::playback::toggle` | `on` |
-| `create::group` | `items` |
-| `create::light::point`, `distant`, `spot` | `translation`, `rotation` |
-| `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` |
-| `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` |
-| `render::batch_processes` | `count` |
-| `project::import_scene` | `file` |
-| `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` |
-| `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` |
+| Command | Takes | Described in |
+|---|---|---|
+| `timeline::set` | `items`, `frame` | [Animation.md](Animation.md#the-timeline) |
+| `timeline::delete_keys` | `keys` | [Animation.md](Animation.md#the-timeline-editor) |
+| `timeline::auto_key` | `on` | [Animation.md](Animation.md#auto-key) |
+| `timeline::interpolation` | `interpolation`, `items`, `path`, `frame` | [Animation.md](Animation.md#a-keys-interpolation) |
+| `timeline::new_key_interpolation` | `interpolation` | [Animation.md](Animation.md#a-keys-interpolation) |
+| `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` | [Animation.md](Animation.md#the-timeline) |
+| `timeline::playback::toggle` | `on` | [Animation.md](Animation.md#the-timeline) |
+| `edit::hide`, `edit::isolate` | `items` | [Scene.md](Scene.md#the-scene) |
+| `edit::make_unique` | `items` | [Scene.md](Scene.md#shared-geometry) |
+| `edit::rotation_order` | `items`, `order`, `keep_pose` | [Scene.md](Scene.md#the-scene) |
+| `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
+| `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
+| `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
+| `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
+| `render::batch_processes` | `count` | [Rendering.md](Rendering.md#batch-render) |
+| `project::import_scene` | `file` | below |
+| `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` | [Placing an item by value](#placing-an-item-by-value) |
+| `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` | [Scene.md](Scene.md#modelling-operations) |
 
 Every other command a script can run takes nothing.
 
 **What a command sees of a view.** A light is made where a view is, facing the way it looks. A
 camera takes the view's lens as well, and a batch the view's projection too. Each takes the view
 as the parameters above, which `app::viewpoint()` reads. Its `translation` is where the view is.
-Its `rotation` is in degrees about x, y and z, as the properties editor shows an item's. `fov`
+Its `rotation` is three angles in degrees, turned in `XYZ`, the order a new item takes, as the
+properties editor shows an item's. `fov`
 is in degrees, `extent` is half the height an orthographic view sees, and `near` and `far` are
 the clipping distances. Each parameter left out is filled from the active view's camera, so the
 line makes the same camera again without a view. With no active view, a parameter left out is

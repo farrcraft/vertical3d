@@ -101,37 +101,10 @@ file stands between the render and its picture.
   set before, so moving one item sets its instance's transformation alone. An object no item
   makes any more is removed. An update that changes nothing commits nothing.
 
-**A batch writes files and runs moya.exe.** `Batch` writes one RIB file per frame per camera,
-then runs `moya.exe --file <job>.rib --silent --threads <n>` on them, several at once. A file
-that cannot be written stops the batch before anything runs, and `start()` returns which. moya.exe
-renders each by path tracing and writes the PNG the file's `Display` names. A frame is rendered
-when moya.exe ends with 0 and its PNG exists. The files stay, so a farm or another
-RenderMan renderer can render them instead. `runProgram()` in `src/render/Process.h` starts the
-program, waits for it, and ends it when a stop is asked for.
-
-**A batch renders several frames at once**, each in its own moya.exe on an equal share of the
-machine's threads:
-
-- **The count of processes is the user's setting**, `batch_processes` in their settings, which
-  `render::batch_processes` sets. It is a whole number from 1 to the machine's threads. Without
-  it a batch runs a quarter of the machine's threads at once, and at least one. A headless run's
-  `--processes <n>` gives the count for that run, and leaves the setting as it is. A document
-  never holds the count.
-- **`Batch::share()` sizes a batch** when it starts. It runs the processes asked for, but no
-  more than it has frames and no more than the machine has threads. A batch whose render settings
-  name the GPU runs one process, which holds the device. Each process takes the machine's threads
-  divided by the processes, and at least one, through `--threads`.
-- **A thread of the batch's runs each process**, and takes the next frame not yet taken when its
-  process ends. A stop ends every process that is running and starts no other.
-- **The status counts frames from every process.** `rendering` is the frames moya.exe is
-  rendering now. `done` counts each frame once when it ends, and `failed` the frames among them
-  that were not rendered. A frame that fails fails alone, and the frames beside it go on.
-
 A renderer failure during Render View takes the editor down with it, because moya runs in the
 editor's process. One during a batch fails only that frame.
 
 Background: [ADR-0106](../adr/editor/0106-editor-a-renderer-interface-for-interactive-a-process-for-batch.md),
-[ADR-0221](../adr/editor/0221-editor-a-batch-runs-frames-at-once-each-on-a-share-of-threads.md),
 [ADR-0253](../adr/offline/0253-offline-a-render-is-a-session-that-takes-edits-between-passes.md)
 
 ## What is rendered
@@ -248,18 +221,52 @@ undo puts it back.
 
 Background: [ADR-0154](../adr/editor/0154-editor-the-render-view-is-an-editor-in-an-area-or-a-window.md)
 
+## Batch Render
+
 **The batch is held beside the document**, in the controller, and is made with it, so a batch
 runs with no window. `RenderCommands` starts and stops it, and the caption reads its status.
-A scene with a camera needs no view to batch. A scene with no camera and no view is refused,
-since it has nothing to render from, unless a script gives the whole view as parameters.
+A batch renders from each scene camera, so a scene with a camera needs no view. A scene with no
+camera is rendered from the view the batch's parameters describe, which the active view fills.
+With no camera and no active view, a batch is refused unless a script gives every parameter, as
+[Scripting.md](Scripting.md#commands-a-script-can-run) says.
 
-**A batch** names each camera by its document id, as `camera3`. A scene with no camera is
-rendered from the active view, as `view`. Each camera has a directory under `renders/`, holding
-`camera3.0001.rib` and the `camera3.0001.png` moya.exe writes from it, for every frame. The RIB
-files are all written when the batch starts, each from an evaluation of its frame. Writing them
-changes nothing in the scene, and a pending edit is not in them. The caption shows how many frames
-are rendering and how many have ended: `rendering 4 frames, 2 of 8 done`. A stop ends every
-frame being rendered and renders no more.
+**A batch writes files and runs moya.exe.** `Batch` writes one RIB file for each frame of the
+timeline's range from each camera, then runs `moya.exe --file <job>.rib --silent --threads <n>`
+on them, several at once. The RIB files are all written when the batch starts, each from an
+evaluation of its frame. Writing them changes nothing in the scene, and a pending edit is not in
+them. A file that cannot be written stops the batch before anything runs, and `start()` returns
+which. moya.exe renders each by path tracing and writes the PNG the file's `Display` names. A
+frame is rendered when moya.exe ends with 0 and its PNG exists. The files stay, so a farm or
+another RenderMan renderer can render them instead. `runProgram()` in `src/render/Process.h`
+starts the program, waits for it, and ends it when a stop is asked for.
+
+**Where the files go.** A batch names each camera by its document id, as `camera3`, and the view
+of a scene with no camera as `view`. Each has a directory under the project's `renders/`,
+holding `camera3.0001.rib` and the `camera3.0001.png` moya.exe writes from it, for every frame.
+
+**A batch renders several frames at once**, each in its own moya.exe on an equal share of the
+machine's threads:
+
+- **The count of processes is the user's setting**, `batch_processes` in their settings, which
+  `render::batch_processes` sets from `count`. It is a whole number from 1 to the machine's
+  threads, and a count left out is filled with the batch's own. The command is on no menu. When
+  the editor starts, `RenderCommands::restore()` gives the batch the kept count. Without one a
+  batch runs a quarter of the machine's threads at once, and at least one. A headless run's
+  `--processes <n>` gives the count for that run, and leaves the setting as it is. A document
+  never holds the count.
+- **`Batch::share()` sizes a batch** when it starts. It runs the processes asked for, but no
+  more than it has frames and no more than the machine has threads. A batch whose render settings
+  name the GPU runs one process, which holds the device. Each process takes the machine's threads
+  divided by the processes, and at least one, through `--threads`.
+- **A thread of the batch's runs each process**, and takes the next frame not yet taken when its
+  process ends. Render Stop ends every process that is running, and no thread takes another
+  frame.
+- **The status counts frames from every process.** `rendering` is the frames moya.exe is
+  rendering now. `done` counts each frame once when it ends, and `failed` the frames among them
+  that were not rendered. A frame that fails fails alone, and the frames beside it go on. The
+  caption shows `Batch::described()`, such as `rendering 4 frames, 2 of 8 done`.
 
 **moya.exe is found beside the editor.** The build copies it there, with the libraries it loads,
 through `v3d_copy_program`.
+
+Background: [ADR-0221](../adr/editor/0221-editor-a-batch-runs-frames-at-once-each-on-a-share-of-threads.md)

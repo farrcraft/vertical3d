@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-11-10
 **Tags**: editor
-**Documented in**: [docs/editor/Scripting.md](../../editor/Scripting.md)
+**Documented in**: [docs/editor/Scripting.md](../../editor/Scripting.md#placing-an-item-by-value)
 
 ## Context
 

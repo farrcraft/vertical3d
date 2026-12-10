@@ -228,12 +228,19 @@ primvar with no value needs leaving out without a warning.
 
 ## Editor
 
-Open work on the editor app. [editor/](editor/README.md) describes the editor. Every one of the
-menu's 98 commands has a handler. Each group below is a piece of work of its own, in any order.
+Open work on the editor app. [editor/](editor/README.md) describes the editor. Every command on
+the menu has a handler. Each group below is a piece of work of its own, in any order.
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
-that is running. The [EditorScripting](plans/EditorScripting.md) plan holds the scripting work:
-rotation order, shared meshes in a scene document, placing an item and setting a key's
-interpolation by command, a headless mode, and batches in parallel.
+that is running.
+
+[] **A script cannot open or make a project.** `project::save` and `project::import_scene` are
+the only project commands a script can run. File > Open and File > Save As choose through the
+file chooser, which a headless run does not have. A script that works on several projects, or
+saves a new one where it chooses, needs commands that take a directory.
+
+[] **Two user settings have no widget.** The interpolation of new keys and the frames a batch
+renders at once are set only by `timeline::new_key_interpolation` and `render::batch_processes`,
+from a script or the console. Each needs a control in the editor.
 
 [] **A clicked button keeps the focus ring.** A press on a retained button gives it the focus, so
 a workspace tab or the search keeps the focus colour's outline after a click, until a press

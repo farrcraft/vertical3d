@@ -5,8 +5,8 @@ in what order. It covers the editor, moya, the processes around them, the librar
 and the outside tools the suite works with. It is written for whoever decides what the
 production half of the tree works on next.
 
-This roadmap is the index for that half. [MoyaRebuild.md](MoyaRebuild.md) and
-[EditorScripting.md](EditorScripting.md) are parts of it, and keep their own order.
+This roadmap is the index for that half. [MoyaRebuild.md](MoyaRebuild.md) is part of it, and
+keeps its own order.
 
 ## Glossary
 
@@ -216,7 +216,7 @@ The suite holds two applications and the processes around them.
 |---|---|---|
 | **vertical3d**, the editor | The DCC: modelling, lookdev, rigging, layout and previz, animation, FX, lighting and slap comps, each a workspace | Exists |
 | **moya**, the renderer | The path tracer, as a library, a command line and a Hydra delegate. It also bakes textures | Exists, being rebuilt |
-| **The headless editor** | The editor with no window, run by scripts and by a farm | Planned in [EditorScripting.md](EditorScripting.md) |
+| **The headless editor** | The editor with no window, run by scripts and by a farm | Exists, as `vertical3d-headless` |
 | **imagetool** | Image conversion, sprite sheets, and the tiled, mipmapped textures moya reads | Exists |
 | **A pipeline command line** | Publishes versions, resolves references, writes OpenJD jobs, and talks to a tracker | New |
 
@@ -523,7 +523,6 @@ It needs moya's path tracer and materials, sections 4 and 5 of [MoyaRebuild.md](
 - **The pipeline command line**: publish a version, list versions, and resolve a reference.
 - **A point instancer**: one asset placed many times, and scattered over a surface. moya's
   hierarchy holds the instances once.
-- **A headless editor**, as [EditorScripting.md](EditorScripting.md) orders it.
 
 ### 3. Characters
 

@@ -1,13 +1,13 @@
 # Editor Scripting — Scenes a Script Can Finish
 
 Drafted 2026-11-10 against `48cc20b8`. This plan takes up every section of
-[the editor scripting roadmap](../roadmap/EditorScripting.md). When it closes, a script can build
+[the editor scripting roadmap](../../roadmap/completed/EditorScripting.md). When it closes, a script can build
 a whole scene and render it, with or without a window. Each item turns in an order of its own.
 Meshes that share geometry stay shared when saved. A command places an item by value, and
 another sets a key's interpolation. A headless run opens a project, runs a script against it and
 quits, with no window or device. A batch renders several frames at once.
 
-The plan runs while [the moya rebuild](../roadmap/MoyaRebuild.md) is in progress. Both change the
+The plan runs while [the moya rebuild](../../roadmap/MoyaRebuild.md) is in progress. Both change the
 editor's rendering code, moya's command line and the scene document, and both commit to one
 branch. [Working beside the moya rebuild](#working-beside-the-moya-rebuild) says where the two
 meet and the rules that keep them apart.
@@ -39,12 +39,12 @@ The tree was read at `48cc20b8`.
 
 * **Every item turns about x, then y, then z.** `fromEuler()` and `eulerNear()` in
   `src/scene/Properties.cxx` fix the order, and the properties editor, keyed rotation and the
-  importer all go through them ([Animation.md](../editor/Animation.md#what-is-keyed)).
+  importer all go through them ([Animation.md](../../editor/Animation.md#what-is-keyed)).
 * **A rotation is keyed as three angles in degrees**, on the paths `rotation.x`, `.y` and `.z`.
   The item holds a quaternion, and a key takes the angles nearest the curves' values. The keys are
   therefore numbers in the one order, and a change of order has to say what becomes of them.
 * **Every kind's payload is at version 1**, and the scene document's schema is at version 5
-  (`store::Scene::SCHEMA_VERSION`). [Files.md](../editor/Files.md#scene-documents) states the
+  (`store::Scene::SCHEMA_VERSION`). [Files.md](../../editor/Files.md#scene-documents) states the
   rules for a new version and its migration.
 * **The RIB export and moya's new scene take each item's world matrix**, so neither reads the
   order.
@@ -65,7 +65,7 @@ The tree was read at `48cc20b8`.
   and scale. `command::same()` in `src/command/Placement.h` compares two placements, and a
   gesture is undone by restoring the whole placement.
 * **A script's parameter types** are `Boolean`, `Number`, `Integer`, `Vector`, `Text`, `Item`,
-  `Items`, `Parts` and `Keys` ([Scripting.md](../editor/Scripting.md#commands-a-script-can-run)).
+  `Items`, `Parts` and `Keys` ([Scripting.md](../../editor/Scripting.md#commands-a-script-can-run)).
   `Vector` holds three numbers. Camera and light creation take a translation and a rotation as
   vectors, in the one rotation order the editor uses now.
 * **A key's interpolation** is `animation::Curve::Interpolation`: step, linear or Bezier. A key
@@ -133,7 +133,7 @@ the options before the record is drafted.
 | [16](#step-16--a-thread-count-for-moyaexe) | A thread count for moya.exe | `moya/moya.cxx` | 0221 | done |
 | [17](#step-17--batches-in-parallel) | Batches in parallel | `src/render`, `src/control` | 0221 | done |
 | [18](#step-18--a-script-that-finishes-a-scene) | A script that finishes a scene | `data/scripts/examples`, `tests`, `src/app` | — | done |
-| [19](#step-19--the-documents) | The documents | `docs` | — | open |
+| [19](#step-19--the-documents) | The documents | `docs` | — | done |
 
 Paths without a root are under `vertical3d/`.
 
@@ -181,11 +181,11 @@ a whole.
 ## Working beside the moya rebuild
 
 The rebuild's sections up to output for compositing are closed, the last by
-[MoyaCompositing](completed/MoyaCompositing.md), which changed nothing the editor sends moya.
-[MoyaMaterials](completed/MoyaMaterials.md) left the editor's surfaces on RI's `matte`. The
-retirement of the old hiders (section 7) was [MoyaRetirement](completed/MoyaRetirement.md), which
+[MoyaCompositing](MoyaCompositing.md), which changed nothing the editor sends moya.
+[MoyaMaterials](MoyaMaterials.md) left the editor's surfaces on RI's `matte`. The
+retirement of the old hiders (section 7) was [MoyaRetirement](MoyaRetirement.md), which
 says where it met this plan. Interactive rendering (section 9) reaches the editor too, and
-[MoyaInteractive](completed/MoyaInteractive.md) was its plan, which says where it met this one.
+[MoyaInteractive](MoyaInteractive.md) was its plan, which says where it met this one.
 Giving the editor materials is work for a plan of its own.
 
 **Where the two meet:**
@@ -228,7 +228,7 @@ Giving the editor materials is work for a plan of its own.
 
 ### Step 1 — The record: rotation order
 
-**Done.** [ADR-0217](../adr/editor/0217-editor-a-change-of-rotation-order-keeps-the-angles-or-the-pose.md)
+**Done.** [ADR-0217](../../adr/editor/0217-editor-a-change-of-rotation-order-keeps-the-angles-or-the-pose.md)
 gives each item one of the six orders. One command changes it, keeping the angles by default or
 the pose when asked, which re-keys every rotation key.
 
@@ -244,7 +244,7 @@ The record answers two questions.
 
 ### Step 2 — The record: shared geometry
 
-**Done.** [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md)
+**Done.** [ADR-0218](../../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md)
 makes geometry a record mesh items refer to by id. An edit changes every item that shares it, a
 command gives an item a copy of its own, and a geometry no item refers to is not saved.
 
@@ -259,7 +259,7 @@ command gives an item a copy of its own, and a geometry no item refers to is not
 
 ### Step 3 — The record: the space of a placement
 
-**Done.** [ADR-0219](../adr/editor/0219-editor-a-placement-is-set-in-the-parents-space-or-the-scenes.md)
+**Done.** [ADR-0219](../../adr/editor/0219-editor-a-placement-is-set-in-the-parents-space-or-the-scenes.md)
 takes values in the parent's space by default, or the scene's when asked. A rotation or scale in
 the scene's space under a parent that scales unevenly is refused.
 
@@ -272,7 +272,7 @@ hold.
 
 ### Step 4 — The record: a headless run
 
-**Done.** [ADR-0220](../adr/editor/0220-editor-a-headless-run-is-a-console-program-of-its-own.md)
+**Done.** [ADR-0220](../../adr/editor/0220-editor-a-headless-run-is-a-console-program-of-its-own.md)
 makes a headless run a console program of its own over the editor's library. It takes a script
 and an optional project, waits for any batch the script started, and fails when the script or a
 frame does.
@@ -287,7 +287,7 @@ frame does.
 
 ### Step 5 — The record: a parallel batch
 
-**Done.** [ADR-0221](../adr/editor/0221-editor-a-batch-runs-frames-at-once-each-on-a-share-of-threads.md)
+**Done.** [ADR-0221](../../adr/editor/0221-editor-a-batch-runs-frames-at-once-each-on-a-share-of-threads.md)
 runs a number of frames at once, each moya.exe on an equal share of the threads. The number is a
 user setting a headless run can give, and a GPU takes one process.
 
@@ -388,7 +388,7 @@ changes what the record says it changes, and an undo restores both.
   item's order. A mesh at version 2 refers to its geometry as the record settles.
 * **Migration.** A version 5 document reads as it does now. Each item takes the order the editor
   uses now, and each mesh its own geometry. The first write migrates it in the same transaction.
-* **A newer document is refused**, as [Files.md](../editor/Files.md#scene-documents) says.
+* **A newer document is refused**, as [Files.md](../../editor/Files.md#scene-documents) says.
 
 **Tests:** a document of each schema version from 1 to 5 reads, and writes as version 6. An item
 of each order saves and reads back in its order. An import with a shared mesh saves and reads
@@ -835,9 +835,9 @@ refused.
   debug tree showed what the cases hold. moya.exe with the option
   renamed, as on the base, fails both cases. A limit that is never set fails the case of one
   thread and four, whose log then names the machine's count.
-* **Documents.** The moya manual's [CommandLine.md](../manual/moya/CommandLine.md) gives the
-  option, its refusals and its log line. [Devices.md](../offline/Devices.md) names it among the
-  hosts that limit oneTBB, and [Dependencies.md](../contributing/Dependencies.md) says moya.exe
+* **Documents.** The moya manual's [CommandLine.md](../../manual/moya/CommandLine.md) gives the
+  option, its refusals and its log line. [Devices.md](../../offline/Devices.md) names it among the
+  hosts that limit oneTBB, and [Dependencies.md](../../contributing/Dependencies.md) says moya.exe
   links oneTBB.
 * **Verified:** moya.exe and moya's suite build at `/W4 /WX`. moya's `tools`, `stages` and
   `parts` tests pass, as do the `moya_hydra`, `rib` and `fuzz_rib` suites. `moya.cxx` and
@@ -894,9 +894,9 @@ one. A stop during it leaves no process running. A failing frame is counted once
   runs one process whatever it is given fails the case of four processes and the case of a stop.
   A batch that passes no `--threads` fails the case of four processes, whose log then shows no
   share.
-* **Documents.** [Rendering.md](../editor/Rendering.md) states how a batch sizes, shares, stops
-  and counts. [Scripting.md](../editor/Scripting.md) names the command and `--processes`, and
-  the manual's [Commands.md](../manual/editor/Commands.md) names the command.
+* **Documents.** [Rendering.md](../../editor/Rendering.md) states how a batch sizes, shares, stops
+  and counts. [Scripting.md](../../editor/Scripting.md) names the command and `--processes`, and
+  the manual's [Commands.md](../../manual/editor/Commands.md) names the command.
 * **Verified:** the editor, the headless program and the suite build at `/W4 /WX`, and the
   editor's suites pass. Every file the step touched is clean at clang-tidy and `/analyze` with
   the verify preset's commands, and cpplint and the review gates are clean over them.
@@ -948,8 +948,8 @@ one. A stop during it leaves no process running. A failing frame is counted once
   replaces did, and its comment says so. Mutations in the debug tree
   showed what the pillars case holds. An example without its two lines of interpolation fails it
   on the keys, and one without its batch fails it on every frame.
-* **Documents.** [Scripting.md](../editor/Scripting.md) names the command, how it reads a file
-  and how the examples run. The manual's [Commands.md](../manual/editor/Commands.md) names the
+* **Documents.** [Scripting.md](../../editor/Scripting.md) names the command, how it reads a file
+  and how the examples run. The manual's [Commands.md](../../manual/editor/Commands.md) names the
   command and the fourth example, and the changelog says so.
 * **Verified:** the editor, the headless program and the suite build at `/W4 /WX`, and the
   editor's suites pass. A run of `pillars.ts` by hand on a new project rendered the timeline's 120
@@ -959,17 +959,75 @@ one. A stop during it leaves no process running. A failing frame is counted once
 
 ### Step 19 — The documents
 
-* **[Scripting.md](../editor/Scripting.md)** names the new parameter type, the new commands,
+* **[Scripting.md](../../editor/Scripting.md)** names the new parameter type, the new commands,
   the headless run and its exit status, and the rule that every command works without views.
-* **[Animation.md](../editor/Animation.md)** states rotation orders, what a change of order does,
+* **[Animation.md](../../editor/Animation.md)** states rotation orders, what a change of order does,
   and the interpolation of new keys.
-* **[Files.md](../editor/Files.md)** states schema version 6, version 2 of each kind, shared
+* **[Files.md](../../editor/Files.md)** states schema version 6, version 2 of each kind, shared
   geometry and their migrations.
-* **[Scene.md](../editor/Scene.md)** states what an edit of shared geometry changes.
-* **[Rendering.md](../editor/Rendering.md)** states where the batch is held, parallel batches,
+* **[Scene.md](../../editor/Scene.md)** states what an edit of shared geometry changes.
+* **[Rendering.md](../../editor/Rendering.md)** states where the batch is held, parallel batches,
   and how shared geometry is rendered.
 * **The editor manual** names the order list, the interpolation menu and the headless command
-  line. **The moya manual's [CommandLine.md](../manual/moya/CommandLine.md)** names `--threads`.
+  line. **The moya manual's [CommandLine.md](../../manual/moya/CommandLine.md)** names `--threads`.
 * **`data/scripts/editor.d.ts`** is written again from the command table.
 * **Each record's `Documented in` line** names the reference page that states its rule.
-* **[The roadmap](../roadmap/EditorScripting.md)** moves to `completed/` when this plan closes.
+* **[The roadmap](../../roadmap/completed/EditorScripting.md)** moves to `completed/` when this plan closes.
+
+**Done, on 2026-12-09.** Each step had written its own part of the documents, so this step read
+each page against the code in `vertical3d/src` and fixed what had drifted or was missing.
+
+* **[Scripting.md](../../editor/Scripting.md).** The table of commands that take arguments left
+  out `edit::hide`, `edit::isolate`, `edit::make_unique` and `edit::rotation_order`, and so said
+  they take nothing. It now lists them, and a third column names the page that states each
+  command's rule. A camera's or a light's `rotation` is now said to turn in `XYZ`, the order a
+  new item takes.
+* **[Animation.md](../../editor/Animation.md)** named what a change of order does, but not the
+  six orders, the command or the properties editor's Order list. It now names them and points
+  to Scene.md for the command.
+* **[Files.md](../../editor/Files.md).** The RIB export was still said to write a `Polygon` for
+  each triangle, in blocks named such as `mesh2`, and moya was said to dice four corners of a
+  polygon. It now writes one `PointsPolygons` in a block named after the item, and shared
+  geometry once as an object. The import names `project::import_scene`.
+* **[Rendering.md](../../editor/Rendering.md)** held the batch in two places, one inside the
+  render view's section. A section of its own, Batch Render, now holds where the batch is kept,
+  its files, its processes and its status. A scene with no camera was said to render from the
+  active view, and is now said to render from the view the batch's parameters describe. The
+  count's fill and its restore at startup are stated.
+* **[Scene.md](../../editor/Scene.md)** stated the order, the command, shared geometry and Make
+  Unique correctly, and is unchanged.
+* **The manuals.** The editor manual already named the Order list and the Interpolation list.
+  Its [Rendering.md](../../manual/editor/Rendering.md) still showed a batch's caption as one
+  frame at a time, and now gives the frames at once, `render.batch_processes()` and the stop of
+  every frame. [Commands.md](../../manual/editor/Commands.md) gains how to run a script with no
+  window: the command line, what each option does, what the run prints and its exit status.
+  The moya manual's [CommandLine.md](../../manual/moya/CommandLine.md) already named `--threads`.
+* **`data/scripts/editor.d.ts`** is written by `script::declarations()` from the command table,
+  and `the_shipped_declarations_match_the_commands` in `BindingsTest` compares the two. The case
+  passes on a build of the suite, so the file was not changed.
+* **The records.** Each of ADR-0217 to ADR-0221 was accepted, and its `Documented in` line now
+  names the section that states its rule. ADR-0217's line adds Files.md, which states how the
+  order is saved.
+* **What was left open.** ADR-0220 says a script can open its project through commands, and no
+  command a script can run opens or makes one. The interpolation of new keys and the batch's
+  count have no widget. Both are in [TODO.md](../../TODO.md#editor).
+
+## Outcome
+
+Closed on 2026-12-09. A script builds a whole scene and renders it, with or without a window.
+Each item turns in one of six orders, and a change of order keeps the angles or the pose. Mesh
+items share geometry in the scene, in the document and in renders, and Make Unique gives one a
+copy. `transform::place` places items by value in the parent's space or the scene's.
+`timeline::interpolation` sets a key's interpolation, and new keys take the user's. Every
+command a script can run acts or refuses with no views. `vertical3d-headless` runs a script
+against a project and waits for its batch. A batch renders several frames at once, each moya.exe
+on a share of the threads through `--threads`. `pillars.ts` does all of it, and runs headless in
+the editor's suite.
+
+* **What turned out differently.** `moya.exe --threads` limits oneTBB for the whole run rather
+  than passing a count to `CpuDevice`, since moya.exe makes its devices through `device::Devices`.
+  Make Unique and `project::import_scene` were not named by any step, and steps 7 and 18 added
+  them. The new key interpolation's command, `timeline::new_key_interpolation`, was added in
+  step 12 for the same reason.
+* **What was left open.** Two items, both in [TODO.md](../../TODO.md#editor): commands for a
+  script to open or make a project, and widgets for the two user settings.
