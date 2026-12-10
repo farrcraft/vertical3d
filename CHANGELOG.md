@@ -46,7 +46,8 @@ that section to its version, and the section becomes the release's notes.
   the same picture as a render that never stopped.
 - A render shades each surface by its material. RenderMan's `Pattern` and `Bxdf`
   name MaterialX nodes in RIB, and a `Bxdf` of type `materialx` reads a material from a
-  MaterialX document. OpenPBR Surface, Standard Surface, UsdPreviewSurface and glTF PBR render,
+  MaterialX document. When moya is built with OSL, they name OSL shaders on the shader search
+  path too. OpenPBR Surface, Standard Surface, UsdPreviewSurface and glTF PBR render,
   with MaterialX's pattern, image, normal map and bump nodes, and a material's displacement and
   opacity. A MaterialX `surface` node over BSDF nodes renders with its emission, opacity and thin
   wall, and its glass encloses the medium a `layer` over a VDF gives it. An emission that varies

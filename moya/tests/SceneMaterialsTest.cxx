@@ -36,17 +36,21 @@ namespace {
 
 namespace scene = v3d::moya::scene;
 
-/** A scene read from a world of RIB requests through the client, and the warnings it heard. **/
+/**
+ * A scene read from a world of RIB requests through the client, after the options requests given,
+ * and the warnings it heard.
+ **/
 class Read final {
  public:
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the requests, then what to listen for
-    Read(const std::string & requests, const std::string & listen = {}) : scene_(scene::kinds()), logger_(boost::make_shared<v3d::log::Logger>()) {
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the requests, the warning, the options
+    Read(const std::string & requests, const std::string & listen = {}, const std::string & options = {}) :
+        scene_(scene::kinds()), logger_(boost::make_shared<v3d::log::Logger>()) {
         const v3d::moya::handling::Heard heard(logger_->get());
         v3d::moya::ri::SceneClient client(scene_, logger_);
         client.frame([this]() {
             scene_.apply();
         });
-        std::istringstream stream("WorldBegin\n" + requests + "WorldEnd\n");
+        std::istringstream stream(options + "WorldBegin\n" + requests + "WorldEnd\n");
         v3d::rib::Reader reader(logger_);
         BOOST_REQUIRE(reader.read(stream, &client).has_value());
         heard_ = !listen.empty() && heard.said(listen);
@@ -86,6 +90,38 @@ class Read final {
     scene::Scene scene_;
     boost::shared_ptr<v3d::log::Logger> logger_;
     bool heard_ { false };
+};
+
+/** A directory of empty files of the names given, for a shader search path to hold. **/
+class Shaders final {
+ public:
+    explicit Shaders(const std::vector<std::string> & files) : directory_(boost::filesystem::temp_directory_path() / "v3d_scene_materials_shaders") {
+        boost::filesystem::create_directories(directory_);
+        for (const std::string & file : files) {
+            const std::ofstream stream((directory_ / file).string(), std::ios::binary);
+        }
+    }
+
+    ~Shaders() {
+        boost::system::error_code ignored;
+        boost::filesystem::remove_all(directory_, ignored);
+    }
+
+    Shaders(const Shaders &) = delete;
+    Shaders & operator=(const Shaders &) = delete;
+
+    /** The options request that puts the directory on the shader search path. **/
+    std::string searched() const {
+        return "Option \"searchpath\" \"string shader\" [\"" + directory_.generic_string() + "\"]\n";
+    }
+
+    /** A file of the directory, by its path. **/
+    std::string path(const std::string & file) const {
+        return (directory_ / file).generic_string();
+    }
+
+ private:
+    boost::filesystem::path directory_;
 };
 
 /** What stopped a read of a world of RIB requests through the client, or nothing when none did. **/
@@ -387,6 +423,62 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_and_rib_shape_an_input_alike
         BOOST_TEST((matrix.type == scene::Type::Matrix));
         BOOST_TEST(matrix.count == 1U);
     }
+}
+
+
+// a Pattern or a Bxdf whose type MaterialX does not define, and that names an OSL shader on the
+// shader search path or by its file, is a node of language osl of that shader. A Bxdf in OSL is
+// the surface itself, and a reference connects OSL's outputs and inputs as it does MaterialX's
+BOOST_AUTO_TEST_CASE(moya_scenematerials_a_type_naming_an_osl_shader_makes_an_osl_node_test) {
+    const Shaders shaders({ "marble.oso", "veined.osl", "glazed.oso", "ND_constant_color3.oso" });
+    const Read read("Pattern \"marble\" \"m1\" \"float scale\" [2]\n"
+                    "Pattern \"veined\" \"m2\" \"reference color Cin\" [\"m1:Cout\"]\n"
+                    "Pattern \"ND_constant_color3\" \"tint\" \"reference color value\" [\"m2:Cout\"]\n"
+                    "Bxdf \"" + shaders.path("glazed.oso") + "\" \"glaze\" \"reference color base\" [\"tint:out\"] \"float roughness\" [0.25]\n"
+                    "Sphere 1 -1 1 360\n",
+        {}, shaders.searched());
+    const scene::Handle surface = read.surface();
+    BOOST_TEST(read.text(surface, "language") == "osl");
+    BOOST_TEST(read.text(surface, "shader") == shaders.path("glazed.oso"));
+    BOOST_TEST(read.scene().value(surface, "roughness").floatArray().front() == 0.25F);
+
+    // a type MaterialX defines stays its node definition, though a shader of its name is there
+    const std::optional<scene::Handle> base = read.feeding(surface, "base");
+    BOOST_TEST_REQUIRE(base.has_value());
+    const scene::Handle tint = read.scene().value(*base, "from").handleArray().front();
+    BOOST_TEST(read.text(tint, "language") == "materialx");
+
+    const std::optional<scene::Handle> value = read.feeding(tint, "value");
+    BOOST_TEST_REQUIRE(value.has_value());
+    BOOST_TEST(read.text(*value, "output") == "Cout");
+    const scene::Handle veined = read.scene().value(*value, "from").handleArray().front();
+    BOOST_TEST(read.text(veined, "language") == "osl");
+    BOOST_TEST(read.text(veined, "shader") == "veined");
+
+    const std::optional<scene::Handle> veining = read.feeding(veined, "Cin");
+    BOOST_TEST_REQUIRE(veining.has_value());
+    BOOST_TEST(read.text(*veining, "output") == "Cout");
+    const scene::Handle marble = read.scene().value(*veining, "from").handleArray().front();
+    BOOST_TEST(read.text(marble, "language") == "osl");
+    BOOST_TEST(read.text(marble, "shader") == "marble");
+    BOOST_TEST(read.scene().value(marble, "scale").floatArray().front() == 2.0F);
+
+    // with no shader of its name on the path, a type is still a node definition
+    const Read unfound("Pattern \"marble\" \"m1\"\nBxdf \"ND_open_pbr_surface_surfaceshader\" \"s\" \"reference color base_color\" [\"m1:Cout\"]\n"
+                       "Sphere 1 -1 1 360\n");
+    const std::optional<scene::Handle> feeding = unfound.feeding(unfound.surface(), "base_color");
+    BOOST_TEST_REQUIRE(feeding.has_value());
+    BOOST_TEST(unfound.text(unfound.scene().value(*feeding, "from").handleArray().front(), "language") == "materialx");
+}
+
+// RenderMan's older PxrOSL is heard and adds no node, so a reference to it reads nothing
+BOOST_AUTO_TEST_CASE(moya_scenematerials_pxrosl_is_heard_and_adds_no_node_test) {
+    const Read read("Pattern \"PxrOSL\" \"m1\" \"string shader\" [\"marble\"]\n"
+                    "Bxdf \"ND_open_pbr_surface_surfaceshader\" \"s\" \"reference color base_color\" [\"m1:resultRGB\"]\nSphere 1 -1 1 360\n",
+        "PxrOSL is RenderMan's older way");
+    BOOST_TEST(read.heard());
+    BOOST_TEST(!read.feeding(read.surface(), "base_color").has_value());
+    BOOST_TEST(read.scene().objects("shader").size() == 1U);
 }
 
 };  // namespace

@@ -58,7 +58,7 @@ void Materials::displace(const scene::Handle & material, const Attributes & stat
     }
 }
 
-scene::Handle Materials::material(const Attributes & state) {
+scene::Handle Materials::material(const Attributes & state, const std::string & shaderSearchPath) {
     if (state.material->valid()) {
         return *state.material;
     }
@@ -67,7 +67,7 @@ scene::Handle Materials::material(const Attributes & state) {
     });
     std::optional<Terminals> networkMade;
     if (networked) {
-        Network network(scene_, made_, warnings_, state.network);
+        Network network(scene_, made_, warnings_, state.network, shaderSearchPath);
         networkMade = network.terminals(state.surface.name);
     }
     if (networkMade) {

@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/material/Library.h>
+#include <moya/libmoya/osl/Shader.h>
 #include <moya/libmoya/ri/internal/shading/Document.h>
 #include <moya/libmoya/ri/internal/shading/Graph.h>
 #include <moya/libmoya/ri/internal/Objects.h>
@@ -15,6 +16,7 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
+#include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/scene/Value.h>
 
 #include <cstddef>
@@ -49,10 +51,23 @@ bool fills(const std::string & definition) {
     return type == "volumeshader" || type == "VDF";
 }
 
+/**
+ * The language of a node of a type. A type MaterialX defines is a node definition, of language
+ * `materialx`. Any other that names an OSL shader in the directories, or an .oso or .osl file,
+ * as osl::fileOf() finds one, is of language `osl`. Any other is still `materialx`, so the
+ * material reports the definition it lacks.
+ **/
+std::string languageOf(const std::string & type, const std::vector<std::string> & directories) {
+    if (!outputType(type).empty()) {
+        return "materialx";
+    }
+    return osl::fileOf(type, directories) ? "osl" : "materialx";
+}
+
 };  // namespace
 
-Network::Network(scene::Scene * scene, Objects * made, Warnings * warnings, const std::vector<Node> & nodes) :
-    scene_(scene), made_(made), warnings_(warnings), graph_(scene, made), nodes_(nodes) {
+Network::Network(scene::Scene * scene, Objects * made, Warnings * warnings, const std::vector<Node> & nodes, const std::string & shaderSearchPath) :
+    scene_(scene), made_(made), warnings_(warnings), graph_(scene, made), nodes_(nodes), shaderDirectories_(scene::directoriesOf(shaderSearchPath)) {
 }
 
 std::optional<Terminals> Network::terminals(const std::string & surface) {
@@ -115,7 +130,7 @@ scene::Handle Network::node(std::size_t place) {
     const Node & request = nodes_[place];
     // the name the node is made with, which its connections are named after
     const std::string name = made_->unique("shader", request.request.handle.empty() ? request.request.type : request.request.handle);
-    const scene::Handle out = graph_.node(name, request.request.type, "materialx");
+    const scene::Handle out = graph_.node(name, request.request.type, languageOf(request.request.type, shaderDirectories_));
     nodesMade_.emplace(place, out);
     inputsOf(out, name, request, place, {});
     return out;

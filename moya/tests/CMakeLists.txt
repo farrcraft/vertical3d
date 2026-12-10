@@ -279,6 +279,7 @@ if(V3D_MOYA_OSL)
 		"osl/TestMain.cxx"
 		"osl/ClosureTest.cxx"
 		"osl/PatternTest.cxx"
+		"osl/RibTest.cxx"
 		"osl/ServicesTest.cxx"
 		"osl/ShaderReadTest.cxx"
 		"osl/ShadingSystemTest.cxx"
@@ -316,10 +317,11 @@ if(V3D_MOYA_OSL)
 		V3D_MOYA_OSL_SWELL="${swell}" V3D_MOYA_OSL_HOLDOUT="${holdout}" V3D_MOYA_OSL_GLOWING="${glowing}"
 		V3D_MOYA_OSL_MURKY="${murky}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger
-	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_type Boost::filesystem
+	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_rib v3dlib_type Boost::filesystem
 		OpenEXR::OpenEXR)
 	v3d_moya_osl_library(v3dtest_moya_osl)
-	# the pattern cases render on the CPU device, which loads its libraries from beside the suite
+	# the pattern and RIB cases render on the CPU device, which loads its libraries from beside
+	# the suite
 	v3d_moya_cpu_libraries(v3dtest_moya_osl)
 	# the material cases read MaterialX's libraries, which moya's suite copies into the directory
 	# both suites are built in

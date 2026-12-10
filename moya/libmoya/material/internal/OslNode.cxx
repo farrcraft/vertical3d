@@ -34,18 +34,11 @@
 #include <utility>
 #include <vector>
 
-#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
 namespace v3d::moya::material::internal {
 
 namespace {
-
-/** Whether a file is there and is not a directory. **/
-bool regular(const boost::filesystem::path & file) {
-    boost::system::error_code failed;
-    return boost::filesystem::is_regular_file(file, failed);
-}
 
 /** A primvar's value as the value of an OSL parameter that takes() it. **/
 osl::Description::Value valueOf(const osl::Parameter & parameter, const scene::Value & value) {
@@ -121,23 +114,6 @@ void valuesOf(Network & network, const scene::Scene & scene, const scene::Handle
 
 };  // namespace
 
-std::optional<boost::filesystem::path> oslFile(const std::string & shader, const std::vector<std::string> & directories) {
-    const boost::filesystem::path named(shader);
-    if (named.extension() == ".oso" || named.extension() == ".osl") {
-        const std::optional<std::string> file = scene::found(shader, directories);
-        return file ? std::optional<boost::filesystem::path>(*file) : std::nullopt;
-    }
-    for (const std::string & directory : directories) {
-        for (const char * extension : { ".osl", ".oso" }) {
-            boost::filesystem::path file = boost::filesystem::path(directory) / (shader + extension);
-            if (regular(file)) {
-                return file;
-            }
-        }
-    }
-    return std::nullopt;
-}
-
 bool takes(const osl::Parameter & parameter, const scene::Declaration & declaration, const scene::Value & value) {
     static const std::set<std::string> kTriples { "color", "point", "vector", "normal" };
     const std::optional<std::size_t> elements = elementsOf(parameter);
@@ -176,7 +152,7 @@ MaterialX::NodePtr addOsl(Network & network, const scene::Scene & scene, const s
     const std::string & name = scene.name(handle);
     const std::string shader = scene.value(handle, "shader").stringArray().front();
     const std::vector<std::string> directories = scene::directoriesOf(scene::option(scene, "shaderSearchPath").stringArray().front());
-    const std::optional<boost::filesystem::path> file = oslFile(shader, directories);
+    const std::optional<boost::filesystem::path> file = osl::fileOf(shader, directories);
     if (!file) {
         network.report("shader " + name + " names the OSL shader " + shader + ", which is not found on the shader search path, so it is left out of its material");
         return nullptr;

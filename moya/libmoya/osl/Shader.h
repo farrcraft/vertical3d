@@ -9,6 +9,7 @@
 #include <moya/libmoya/osl/Parameter.h>
 
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,6 +42,13 @@ struct Shader {
     /** The parameter of a name, or null when it has none. **/
     const Parameter * parameter(const std::string & named) const;
 };
+
+/**
+ * The file of a shader. A shader that ends in .oso or .osl is a file, found as scene::found() finds
+ * one. Any other is a name, and its shader is `<name>.osl` or `<name>.oso` in the first of the
+ * directories that holds either, the .osl when it holds both. Nothing when no such file exists.
+ **/
+std::optional<boost::filesystem::path> fileOf(const std::string & shader, const std::vector<std::string> & directories);
 
 /**
  * Compiles a shader's source into the text of an .oso, in memory, as oslc compiles it. The source

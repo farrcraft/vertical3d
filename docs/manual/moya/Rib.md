@@ -69,7 +69,7 @@ Options set up the picture and the camera. Put them before `WorldBegin`.
 |---|---|
 | `version 3.03` | Nothing |
 | `Declare "name" "class type"` | Gives a parameter name a type for the rest of the file |
-| `Option "searchpath" "shader" ["dirs"]` | Sets the directories searched for MaterialX documents that define surfaces and displacements. See [Materials.md](Materials.md#1-tell-moya-where-the-documents-are) |
+| `Option "searchpath" "shader" ["dirs"]` | Sets the directories searched for MaterialX documents that define surfaces and displacements, and for OSL shaders. See [Materials.md](Materials.md#1-tell-moya-where-the-documents-are) |
 | `Option "searchpath" "texture" ["dirs"]` | Sets the directories searched for images. See [Textures.md](Textures.md#where-moya-looks-for-the-image) |
 | `Option "limits" "texturememory" [kilobytes]` | The most memory the texture tiles of a render take. Default 1 GiB |
 | `Option "limits" "bucketsize" [w h] "gridsize" [n]` | Nothing |
@@ -174,8 +174,8 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 |---|---|
 | `Surface "name" params` | The material of the objects that follow. Default `matte`. See [Materials.md](Materials.md) |
 | `Displacement "name" params` | The displacement of the subdivision surfaces that follow. See [Displacement.md](Displacement.md) |
-| `Pattern "type" handle params` | A MaterialX node of the material, such as `ND_constant_color3` |
-| `Bxdf "type" handle params` | The surface node of the material, such as `ND_open_pbr_surface_surfaceshader` or a hair's `ND_chiang_hair_bsdf`, or `materialx` with a `file` and a `material` to read one from a document. A volume's node, such as `ND_anisotropic_vdf` or `ND_volume`, is the medium inside the object instead, and a surface's and a volume's `Bxdf` together give one material both. See [Materials.md](Materials.md#rendermans-bxdf-and-pattern) |
+| `Pattern "type" handle params` | A MaterialX node of the material, such as `ND_constant_color3`, or an OSL shader on the shader search path, such as `marble` for `marble.oso`. See [Materials.md](Materials.md#an-osl-shader-in-a-network) |
+| `Bxdf "type" handle params` | The surface node of the material, such as `ND_open_pbr_surface_surfaceshader` or a hair's `ND_chiang_hair_bsdf`, or `materialx` with a `file` and a `material` to read one from a document, or an OSL surface on the shader search path. A volume's node, such as `ND_anisotropic_vdf` or `ND_volume`, is the medium inside the object instead, and a surface's and a volume's `Bxdf` together give one material both. See [Materials.md](Materials.md#rendermans-bxdf-and-pattern) |
 | `LightSource "name" handle params` | Creates one of RI's lights and switches it on. See [Lights.md](Lights.md) |
 | `AreaLightSource "arealight" handle params` | Makes the polygons, meshes and subdivision surfaces after it in the same block glow |
 | `Light "name" handle params` | Creates one of RenderMan's lights, such as `PxrRectLight`, and switches it on |

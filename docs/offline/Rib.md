@@ -206,11 +206,18 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   block, as their `displacementBound`. Its `sphere` is taken into object space from the
   `coordinatesystem` it names, at the largest stretch of that space's axes, and a space no
   request named is logged and taken as object space.
-- **RenderMan's `Pattern` and `Bxdf` make a material of MaterialX nodes.** Each adds a node of
-  language `materialx` to the attribute state's network, of the node definition its type names,
-  such as `ND_image_color3`, and the network is saved and restored with the attribute state. Each
-  parameter is a constant input, but a `reference`, which connects its input to the output of the
-  node whose handle its value names, written `handle:output`, or `handle` for a node's only output.
+- **RenderMan's `Pattern` and `Bxdf` make a material of MaterialX and OSL nodes.** Each adds a
+  node to the attribute state's network, and the network is saved and restored with the
+  attribute state. A type MaterialX defines, such as `ND_image_color3`, makes a node of language
+  `materialx` of that definition. A type MaterialX does not define makes a node of language `osl`
+  when it names an OSL shader, and the node's shader is then the type. It names one when
+  `<type>.osl` or `<type>.oso` is in a directory of the shader search path, or when it ends in
+  `.osl` or `.oso` and is a file, as `osl::fileOf()` finds it. Any other type makes a node of
+  language `materialx`, whose material reports the definition it lacks. RenderMan's older
+  `PxrOSL` is logged once and adds no node, since no current RenderMan document says how it
+  names its shader. Each parameter is a constant input, but a `reference`, which connects its
+  input to the output of the node whose handle its value names, written `handle:output`, or
+  `handle` for a node's only output.
   A reference reads a node that came before it, and one that names no such node is logged and
   leaves its input as it was.
 - **A shading request whose input a node cannot take is refused**, and the read stops there.
@@ -224,7 +231,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   its definition's output is a `volumeshader` or a `VDF`, as `ND_volume`'s and
   `ND_anisotropic_vdf`'s are. One whose output is a `BSDF`, such as a hair's
   `ND_chiang_hair_bsdf`, is read through MaterialX's `surface` node, and one whose output is a
-  `VDF` through its `volume` node, so a closure alone is a terminal. A network of no surface's
+  `VDF` through its `volume` node, so a closure alone is a terminal. A `Bxdf` written in OSL is
+  the surface, whose closures make the material's BSDF. A network of no surface's
   `Bxdf` gives a material of no surface, which is a boundary of its medium. The material holds
   its terminals and every node they read. The later of a `Surface` and a `Bxdf` shades what
   follows, because a `Surface` clears the network. The attribute state's `Displacement` stays

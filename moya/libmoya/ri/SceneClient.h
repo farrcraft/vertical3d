@@ -287,6 +287,10 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
     /** The basis a cubic curve takes. A basis RI does not name is logged, and Bezier is used. **/
     [[nodiscard]] v3d::rib::Accepted basis(const v3d::rib::requests::Basis & request) override;
     [[nodiscard]] v3d::rib::Accepted surface(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    /**
+     * A node of the attribute state's network, of the MaterialX definition or the OSL shader its
+     * type names. RenderMan's older `PxrOSL` is logged once, and adds nothing.
+     **/
     [[nodiscard]] v3d::rib::Accepted pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
     [[nodiscard]] v3d::rib::Accepted bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
     [[nodiscard]] v3d::rib::Accepted displacement(const std::string & name, const v3d::rib::ParameterList & parameters) override;
@@ -331,6 +335,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * is logged.
      **/
     void displacementBound(const v3d::rib::ParameterList & parameters);
+
+    /** Add a Pattern's or a Bxdf's node to the attribute state's network, as pattern() says. **/
+    v3d::rib::Accepted shadingNode(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters, bool bxdf);
 
     /** A name for a new object of a kind: the attribute state's, or the request's and a count. **/
     std::string nameFor(const std::string & kind, const std::string & request);

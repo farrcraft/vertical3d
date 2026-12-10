@@ -243,3 +243,31 @@ Bxdf "materialx" "painted" "string file" ["C:/renders/painted.mtlx"] "string mat
   [Displacement.md](Displacement.md) describes.
 - A document moya cannot read, or one without the material, is reported. The surface is then the
   one `Surface` names.
+
+### An OSL shader in a network
+
+A `Pattern` or a `Bxdf` can name a shader written in Open Shading Language in place of a MaterialX
+node, when moya is built with OSL. Put the shader's folder on the shader search path, and give its
+name as the type:
+
+```
+Option "searchpath" "shader" ["C:/renders/shaders"]
+WorldBegin
+Pattern "marble" "m1" "float scale" [4]
+Bxdf "ND_open_pbr_surface_surfaceshader" "stone" "reference color base_color" ["m1:Cout"]
+Sphere 1 -1 1 360
+WorldEnd
+```
+
+- **The type is the shader's name.** moya reads `marble.osl` or `marble.oso` from the first folder
+  on the path that holds either. moya compiles a `.osl` itself, unless a newer `.oso` is beside
+  it. A type ending in `.osl` or `.oso` is a file, found as an image is.
+- **A name MaterialX defines is MaterialX's node**, even when a shader of that name is on the path.
+- **`reference` names the shader's outputs and inputs** by their names in the shader, as
+  `"m1:Cout"` does. An OSL shader can feed a MaterialX node, and a MaterialX node an OSL shader.
+- **A `Bxdf` written in OSL is the surface**, and its closures, such as `dielectric_bsdf` and
+  `oren_nayar_diffuse_bsdf`, become the surface's layers.
+- **A parameter the shader does not take, or a shader moya cannot find or compile**, is reported
+  in the log and left out of the material.
+- **RenderMan's older `PxrOSL` is not read.** The log says so, and its node is left out. Name the
+  shader as the type instead.

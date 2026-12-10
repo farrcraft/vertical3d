@@ -223,6 +223,10 @@ void Frame::frameBegin(int frame) {
     scene_->set(options_, "frame", scene::Value::integer(frame));
 }
 
+const std::string & Frame::shaderSearchPath() const {
+    return shaderSearchPath_;
+}
+
 void Frame::worldBegin(const Sampled & camera) {
     camera.set(scene_, camera_, "transform", logger_);
 }

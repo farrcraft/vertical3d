@@ -461,7 +461,7 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
         // an object's geometry takes the material in force where the object is placed
         scene_.set(placed, "group", scene::Value::handle(state_->current.group));
     } else {
-        scene_.set(placed, "material", scene::Value::handle(state_->materials.material(state_->current)));
+        scene_.set(placed, "material", scene::Value::handle(state_->materials.material(state_->current, state_->frame.shaderSearchPath())));
     }
     if (lit) {
         state_->lights.lit(placed, state_->current.lights);
@@ -530,23 +530,23 @@ v3d::rib::Accepted SceneClient::surface(const std::string & name, const v3d::rib
 }
 
 v3d::rib::Accepted SceneClient::pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
-    if (request.type.empty()) {
-        return {};
-    }
-    const internal::shading::Network::Node node { .request = request, .parameters = parameters, .bxdf = false };
-    if (v3d::rib::Accepted taken = internal::shading::Network::admits(scene_.schema(), node); !taken) {
-        return taken;
-    }
-    state_->current.network.push_back(node);
-    internal::shading::Materials::reshade(&state_->current);
-    return {};
+    return shadingNode(request, parameters, false);
 }
 
 v3d::rib::Accepted SceneClient::bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
+    return shadingNode(request, parameters, true);
+}
+
+v3d::rib::Accepted SceneClient::shadingNode(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters, bool bxdf) {
     if (request.type.empty()) {
         return {};
     }
-    const internal::shading::Network::Node node { .request = request, .parameters = parameters, .bxdf = true };
+    if (request.type == "PxrOSL") {
+        state_->warnings.once("PxrOSL",
+            "PxrOSL is RenderMan's older way to name an OSL shader, which moya does not read, so its node is left out. Name the shader as the type, as Pattern \"marble\" does");
+        return {};
+    }
+    const internal::shading::Network::Node node { .request = request, .parameters = parameters, .bxdf = bxdf };
     if (v3d::rib::Accepted taken = internal::shading::Network::admits(scene_.schema(), node); !taken) {
         return taken;
     }

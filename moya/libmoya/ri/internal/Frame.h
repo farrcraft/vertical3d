@@ -102,6 +102,12 @@ class Frame final {
     /** Place the camera at WorldBegin's transformation, from world space to camera space. **/
     void worldBegin(const Sampled & camera);
 
+    /**
+     * The shader search path the requests have set, which the options hold once the scene applies
+     * its edits.
+     **/
+    const std::string & shaderSearchPath() const;
+
  private:
     /** RI's default picture, which a side of zero in a Format asks for. **/
     static constexpr int kWidth = 320;

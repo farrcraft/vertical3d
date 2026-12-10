@@ -205,7 +205,7 @@ listed as a number with no record, as the ADR index requires.
 | [14](#step-14--the-record-light-from-an-osl-group) | The record: light from an OSL group | `docs/adr` | **0292** | done |
 | [15](#step-15--light-and-media-from-osl-closures) | Light and media from OSL closures | `moya/libmoya/material`, `light` | 0287, 0292 | done |
 | [16](#step-16--light-path-expressions-of-closure-labels) | Light path expressions of closure labels | `moya/libmoya/kernel`, `lpe` | 0287 | done |
-| [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
+| [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | done |
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | |
@@ -1317,6 +1317,33 @@ matching nothing.
 * **The manual's RIB page** gains an example.
 
 **Tests:** a RIB scene with an OSL pattern described and rendered against its MaterialX twin.
+
+**Done on 2026-12-10.**
+
+* **A type MaterialX does not define names an OSL shader when one is found.** A `Pattern` or a
+  `Bxdf` whose type MaterialX defines is a node of language `materialx`, as before. Any other
+  type is a node of language `osl`, whose shader is the type, when `osl::fileOf()` finds the
+  shader. It finds `<type>.osl` or `<type>.oso` on the shader search path, or a file when the type
+  ends in `.osl` or `.oso`. Any other type stays `materialx`, and its material reports the
+  definition it lacks. `osl::fileOf()` is `material::internal::oslFile()` moved to
+  `osl/Shader.h`, so the reader and the compiler find a shader alike.
+* **The reader uses the search path the requests have set.** The scene holds an edit back until
+  the frame applies it, so the options' path is not yet there when a geometry makes its material.
+  `Frame::shaderSearchPath()` gives it, and `Materials::material()` passes it to `Network`.
+* **A `Bxdf` written in OSL is the surface**, with no MaterialX `surface` node over it, since
+  its output is not a `BSDF`. Its closures make the BSDF, as step 12 made them.
+* **`PxrOSL` is logged once and adds no node.** RenderMan 20's page on it now answers 403, and no
+  RenderMan page that could be read says how it names its shader or its outputs. A reference to
+  it reads nothing, and is logged as any reference to a missing handle is.
+* **The manual's RIB page** names OSL shaders in the `Pattern` and `Bxdf` rows and the shader
+  search path's, and Materials.md gains an example, [An OSL shader in a
+  network](../manual/moya/Materials.md#an-osl-shader-in-a-network). Rib.md states the rule.
+* **The tests:** `SceneMaterialsTest.cxx` reads OSL patterns by name, joined to each other and
+  to a MaterialX node, and an OSL `Bxdf` by path as the surface. A type MaterialX defines stays
+  MaterialX's though a shader of its name is on the path, and a type with no shader stays
+  MaterialX's. A `PxrOSL` is heard and adds no node. The OSL suite's new `RibTest.cxx` renders a
+  RIB file whose `Pattern` names `ramp` against its twin of MaterialX nodes, apart by less than
+  1e-4. It renders a `Bxdf` naming `layered` against OpenPBR's, each channel's mean within 2%.
 
 ### Step 18 — USD names OSL shaders
 

@@ -11,6 +11,7 @@
 #include <moya/libmoya/osl/library/Module.h>
 #include <moya/libmoya/osl/library/Parameter.h>
 #include <moya/libmoya/osl/library/Shader.h>
+#include <moya/libmoya/scene/SearchPath.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -89,7 +90,30 @@ bool newer(const boost::filesystem::path & one, const boost::filesystem::path & 
     return otherFailed || oneTime > otherTime;
 }
 
+/** Whether a file is there and is not a directory. **/
+bool regular(const boost::filesystem::path & file) {
+    boost::system::error_code failed;
+    return boost::filesystem::is_regular_file(file, failed);
+}
+
 };  // namespace
+
+std::optional<boost::filesystem::path> fileOf(const std::string & shader, const std::vector<std::string> & directories) {
+    const boost::filesystem::path named(shader);
+    if (named.extension() == ".oso" || named.extension() == ".osl") {
+        const std::optional<std::string> file = scene::found(shader, directories);
+        return file ? std::optional<boost::filesystem::path>(*file) : std::nullopt;
+    }
+    for (const std::string & directory : directories) {
+        for (const char * extension : { ".osl", ".oso" }) {
+            boost::filesystem::path file = boost::filesystem::path(directory) / (shader + extension);
+            if (regular(file)) {
+                return file;
+            }
+        }
+    }
+    return std::nullopt;
+}
 
 const Parameter * Shader::parameter(const std::string & named) const {
     const auto found = std::ranges::find(parameters, named, &Parameter::name);
