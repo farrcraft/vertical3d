@@ -49,6 +49,7 @@ inline constexpr std::uint32_t kMostGroups = 1 + (2 * kMostNodes);
  * - **Schlick** is a reflection tinted by its first colour, by the generalised Schlick factor of
  *   its second colour at normal incidence, its third at grazing, and the exponent its index holds.
  * - **Mirror** reflects perfectly, and **Transparent** passes light straight through.
+ * - **Hair** is a fibre of Chiang's model, as kNodeHairRoughnessTT says.
  * - **Layer** lies over the nodes of its base, as kNodeTop names it.
  **/
 enum class Node : std::uint8_t {
@@ -63,6 +64,7 @@ enum class Node : std::uint8_t {
     Schlick,
     Mirror,
     Transparent,
+    Hair,
     Layer
 };
 
@@ -106,5 +108,18 @@ inline constexpr std::uint32_t kNodeTop = 23;
  * nanometres, and its index. A film of no thickness is no film.
  **/
 inline constexpr std::uint32_t kNodeFilm = 24;
+
+/**
+ * The floats of a hair's node that are not a closure's. A hair runs along its curve, so its node
+ * reads no normal or tangent. It holds TT's and TRT's roughness and the cuticle angle in their
+ * place, and its absorption in place of a layer's top and a film. Its three colours are the tints
+ * of R, TT and TRT, its index the fibre's, and its roughness R's. Each roughness is a lobe's
+ * longitudinal variance then its azimuthal scale, and the absorption a coefficient in each
+ * channel over the fibre's radius, as surface::Hair holds them.
+ **/
+inline constexpr std::uint32_t kNodeHairRoughnessTT = 5;
+inline constexpr std::uint32_t kNodeHairRoughnessTRT = 7;
+inline constexpr std::uint32_t kNodeHairCuticle = 9;
+inline constexpr std::uint32_t kNodeHairAbsorption = 23;
 
 };  // namespace v3d::moya::kernel::bsdf

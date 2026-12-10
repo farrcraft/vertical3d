@@ -41,6 +41,9 @@ inline constexpr std::uint32_t kMostMaterialClosures = 8;
  * A closured material's BSDF is the closures a group of OSL shaders gives at a shading point, on a
  * device whose texture access runs groups. On any other its closures make its BSDF.
  *
+ * A flattened material's BSDF is the tree of closures its program gives at a shading point, on
+ * every device.
+ *
  * A layered material is cut out when its opacity may fall below one: when its program gives the
  * opacity, or the opacity it holds is less than one. A traversal asks about a hit on a surface
  * only when its material is cut out.
@@ -80,6 +83,12 @@ struct Material {
     std::uint32_t closureGroup { 0 };
     std::uint32_t closureInputs { 0 };
     std::uint32_t closureInputCount { 0 };
+
+    /**
+     * One when the material's BSDF is the tree of closures its program gives, flattened as
+     * bsdf/Nodes.h lays it out in the registers from the first.
+     **/
+    std::uint32_t flattened { 0 };
 
     /** One when the program gives the opacity, from a node that feeds it. **/
     std::uint32_t programmedOpacity { 0 };

@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/volume/openpbr/Interior.h>
 #include <moya/libmoya/kernel/volume/openpbr/Subsurface.h>
 #include <moya/libmoya/material/Fold.h>
+#include <moya/libmoya/material/internal/BsdfTree.h>
 #include <moya/libmoya/material/internal/Definitions.h>
 #include <moya/libmoya/material/internal/Emitter.h>
 #include <moya/libmoya/material/internal/Medium.h>
@@ -582,21 +583,70 @@ void reportHair(Network & network, const std::string & name, const mx::NodePtr &
 }
 
 /**
- * Compiles a surface node over a chiang_hair_bsdf into a hair's program and the material's
- * parameters, as compile() says. A surface node over any other BSDF is reported, and the
- * material takes OpenPBR's defaults.
+ * Reports each input of a surface node over a tree of BSDF nodes that a flattened material does
+ * not take: its emission, an opacity other than one, and whether it is thin-walled.
  **/
-void compileHair(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
-    const mx::NodePtr surface = held.terminal;
-    const mx::NodePtr hair = feeding(surface, "bsdf");
-    if (!hair || hair->getNodeDefString() != kHair) {
-        const std::string over = hair ? hair->getNodeDefString() : std::string("no BSDF");
-        held.report("material " + scene.name(material) + "'s surface is a surface node over " + over + ", which moya does not render, so it takes OpenPBR's defaults");
+void reportTree(Network & network, const std::string & name, const mx::NodePtr & surface) {
+    if (feeding(surface, "edf")) {
+        network.report("material " + name + "'s surface node emits, which moya does not render from a surface node, so it gives no light");
+    }
+    const mx::ValuePtr opacity = surface->getInputValue("opacity");
+    if (feeding(surface, "opacity") || (opacity && opacity->isA<float>() && opacity->asA<float>() != 1.0F)) {
+        network.report("material " + name + "'s surface node has an opacity, which moya does not take from a surface node, so it is opaque");
+    }
+    const mx::ValuePtr thin = surface->getInputValue("thin_walled");
+    if (thin && thin->isA<bool>() && thin->asA<bool>()) {
+        network.report("material " + name + "'s surface node is thin-walled, which moya does not take from a surface node, so it refracts as a solid");
+    }
+}
+
+/**
+ * Compiles a surface node over a tree of BSDF nodes other than a lone chiang_hair_bsdf into a
+ * flattened material, whose program gives the tree as internal::BsdfTree flattens it. A program
+ * that needs more registers than one holds is reported, and the material takes OpenPBR's
+ * defaults.
+ **/
+void compileTree(Network & held, const std::string & name, const mx::NodePtr & over, std::vector<std::string> & primvars, Compiled & out) {
+    reportTree(held, name, held.terminal);
+    internal::BsdfTree tree(held, name);
+    tree.flatten(over);
+    internal::Emitter emitter(held, primvars, tree.registers());
+    for (const internal::BsdfTree::Slot & slot : tree.slots()) {
+        if (slot.source.node) {
+            emitter.copyValue(emitter.output(slot.source.node, slot.source.output), slot.at, slot.width);
+        } else {
+            emitter.constant(slot.at, mx::Value::createValueFromStrings(slot.source.value, slot.type), slot.type, slot.source.space);
+        }
+    }
+    if (emitter.overflowed()) {
+        held.report("material " + name + " needs more registers than a program holds, so it takes OpenPBR's defaults");
         out.material.layered = 1;
         return;
     }
-    reportHair(held, scene.name(material), surface, hair);
-    held.terminal = hair;
+    programInto(out, emitter);
+    out.material.flattened = 1;
+}
+
+/**
+ * Compiles a surface node into a hair's program and the material's parameters when its BSDF is
+ * a chiang_hair_bsdf, and into a flattened material over any other tree of BSDF nodes, as
+ * compile() says. A surface node over no BSDF is reported, and the material takes OpenPBR's
+ * defaults.
+ **/
+void compileSurface(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
+    const mx::NodePtr surface = held.terminal;
+    const mx::NodePtr over = feeding(surface, "bsdf");
+    if (!over) {
+        held.report("material " + scene.name(material) + "'s surface is a surface node over no BSDF, which moya does not render, so it takes OpenPBR's defaults");
+        out.material.layered = 1;
+        return;
+    }
+    if (over->getNodeDefString() != kHair) {
+        compileTree(held, scene.name(material), over, primvars, out);
+        return;
+    }
+    reportHair(held, scene.name(material), surface, over);
+    held.terminal = over;
     programInto(out, programOf(held, primvars, kernel::program::kHairRegisters, internal::kHairInputs, true, scene.name(material), "hair"));
     out.material.hair = kernel::program::hairOf(fold(out.instructions, out.values).values.data());
     out.material.haired = 1;
@@ -666,7 +716,7 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
         if (held.osl.contains(held.terminal->getName())) {
             compileClosures(held, scene, material, primvars, out);
         } else if (definition == kSurface) {
-            compileHair(held, scene, material, primvars, out);
+            compileSurface(held, scene, material, primvars, out);
         } else if (definition != kOpenPbr) {
             held.report("material " + scene.name(material) + "'s surface is " + definition + ", which moya does not render, so it takes OpenPBR's defaults");
             out.material.layered = 1;

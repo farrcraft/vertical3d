@@ -43,6 +43,17 @@
 namespace v3d::moya::kernel::bsdf {
 
 /**
+ * Where a flattened tree is added at a shading point, its hair placed as a hair's material places
+ * its fibre. On a curve the fibre runs along the point's frame, met at minus the point's place
+ * across it. On any other surface it runs along the tangent frame Surfaces gives the point.
+ **/
+MOYA_KERNEL inline Flattened::Place placeOf(const surface::Surfaces & surfaces, const surface::ShadingPoint & point, const glm::vec3 & outgoing) {
+    const surface::Frame tangents = surfaces.tangentFrame(point);
+    const bool curved = glm::dot(point.fibre, point.fibre) > 0.0F;
+    return Flattened::Place { .tangents = tangents, .fibre = curved ? point.frame : tangents, .offset = -point.across, .outgoing = outgoing };
+}
+
+/**
  * Adds the closures a closured material's group gives at a shading point to a BSDF, and gives
  * whether the group ran. It runs only through a texture access that runs groups, and never for a
  * material that is not closured. The program runs first, so the registers hold the group's inputs.
@@ -61,11 +72,42 @@ MOYA_KERNEL bool closed([[maybe_unused]] Bsdf & out, [[maybe_unused]] const surf
         if (!textures.shade(material.closureGroup, surfaces, point, registers + material.closureInputs, material.closureInputCount, flat, kFlattenedFloats)) {
             return false;
         }
-        Flattened::add(out, flat, table, wavelengths, surfaces.tangentFrame(point), outgoing);
+        Flattened::add(out, flat, kFlattenedFloats, table, wavelengths, placeOf(surfaces, point, outgoing));
         return true;
     } else {
         return false;
     }
+}
+
+/**
+ * Adds the closures a flattened material's program gives at a shading point to a BSDF: the tree
+ * its registers hold from the first after it runs.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point,
+    const surface::Material & material, const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths, const glm::vec3 & outgoing) {
+    float registers[program::kRegisters] {};
+    const std::uint64_t mark = texture::started(textures);
+    program::run(surfaces, textures, point, material.program, registers);
+    texture::finished(textures, texture::Work::Program, mark);
+    Flattened::add(out, registers, program::kRegisters, table, wavelengths, placeOf(surfaces, point, outgoing));
+}
+
+/**
+ * Adds the closures of a closured material's group where it runs, or of a flattened material's
+ * program, to a BSDF, and gives whether either did.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL bool treed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const surface::Material & material,
+    const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths, const glm::vec3 & outgoing) {
+    if (closed(out, surfaces, textures, point, material, table, wavelengths, outgoing)) {
+        return true;
+    }
+    if (material.flattened == 0U) {
+        return false;
+    }
+    programmed(out, surfaces, textures, point, material, table, wavelengths, outgoing);
+    return true;
 }
 
 /**
@@ -102,6 +144,9 @@ MOYA_KERNEL bool closed([[maybe_unused]] Bsdf & out, [[maybe_unused]] const surf
  * texture access that runs groups. Through any other, or where the group does not run, the
  * material's own closures make the BSDF, as they do for any material that is neither layered nor
  * a hair's.
+ *
+ * A flattened material's closures are the tree its program gives in its registers, from the
+ * first, added as Flattened adds them, on every device.
  **/
 template <texture::Texels X>
 MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const spectrum::RgbTable & table,
@@ -139,7 +184,7 @@ MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & texture
         texture::finished(textures, texture::Work::Hair, mark);
         return out;
     }
-    if (closed(out, surfaces, textures, point, material, table, wavelengths, outgoing)) {
+    if (treed(out, surfaces, textures, point, material, table, wavelengths, outgoing)) {
         return out;
     }
     if (material.layered != 0U) {

@@ -72,6 +72,7 @@ v3d_add_test(moya
 	"LpeTest.cxx"
 	"MaterialCompileTest.cxx"
 	"MaterialLibraryTest.cxx"
+	"MaterialTreeTest.cxx"
 	"MediaTest.cxx"
 	"MotionTest.cxx"
 	"NormalMapTest.cxx"

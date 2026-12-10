@@ -602,8 +602,8 @@ BOOST_AUTO_TEST_CASE(moya_hair_melanin_gives_its_absorption_test) {
     BOOST_TEST(std::ranges::count(compiled.spaces, std::string("lin_rec709")) == 6);
 }
 
-// a surface node over a BSDF other than a hair's is reported and takes OpenPBR's defaults, and a
-// hair's surface that emits, or a hair given its direction, is reported
+// a surface node over a BSDF other than a hair's is flattened rather than a hair's, and a hair's
+// surface that emits, or a hair given its direction, is reported
 BOOST_AUTO_TEST_CASE(moya_hair_what_a_hair_does_not_take_is_reported_test) {
     scene::Scene scene(scene::kinds());
     scene::Handle diffuse;
@@ -617,8 +617,8 @@ BOOST_AUTO_TEST_CASE(moya_hair_what_a_hair_does_not_take_is_reported_test) {
 
     const material::Compiled matte = compileOf(scene, other);
     BOOST_TEST(matte.material.haired == 0U);
-    BOOST_TEST(matte.material.layered == 1U);
-    BOOST_TEST(mentioning(matte.reports, "over ND_oren_nayar_diffuse_bsdf") == 1U);
+    BOOST_TEST(matte.material.flattened == 1U);
+    BOOST_TEST(matte.reports.empty());
     const material::Compiled given = compileOf(scene, held);
     BOOST_TEST(given.material.haired == 1U);
     BOOST_TEST(mentioning(given.reports, "is given its curve_direction") == 1U);

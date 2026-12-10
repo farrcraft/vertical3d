@@ -82,6 +82,14 @@ void Closures::registerAll(OSL::ShadingSystem & system) {
         { V3D_PARAMETER(colour, Medium, albedo), V3D_PARAMETER(number, Medium, transmission_depth), V3D_PARAMETER(colour, Medium, transmission_color),
             V3D_PARAMETER(number, Medium, anisotropy), V3D_PARAMETER(number, Medium, ior), V3D_PARAMETER(integer, Medium, priority),
             V3D_KEYWORD(text, Medium, label), finished<Medium>() });
+    add(system, "chiang_hair_bsdf", kMxHair,
+        { V3D_PARAMETER(vector, Fibre, N), V3D_PARAMETER(vector, Fibre, curve_direction), V3D_PARAMETER(colour, Fibre, tint_R),
+            V3D_PARAMETER(colour, Fibre, tint_TT), V3D_PARAMETER(colour, Fibre, tint_TRT), V3D_PARAMETER(number, Fibre, ior),
+            V3D_PARAMETER(number, Fibre, longitudual_roughness_R), V3D_PARAMETER(number, Fibre, longitudual_roughness_TT),
+            V3D_PARAMETER(number, Fibre, longitudual_roughness_TRT), V3D_PARAMETER(number, Fibre, azimuthal_roughness_R),
+            V3D_PARAMETER(number, Fibre, azimuthal_roughness_TT), V3D_PARAMETER(number, Fibre, azimuthal_roughness_TRT),
+            V3D_PARAMETER(number, Fibre, cuticle_angle), V3D_PARAMETER(colour, Fibre, absorption_coefficient), V3D_KEYWORD(text, Fibre, label),
+            finished<Fibre>() });
     // a layer's parameters are pointers to closures, whose size OSL takes
     add(system, "layer", kLayer,
         { V3D_PARAMETER(closure, Layered, top), V3D_PARAMETER(closure, Layered, base), finished<Layered>() });  // NOLINT(bugprone-sizeof-expression)

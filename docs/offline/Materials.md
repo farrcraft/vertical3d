@@ -21,7 +21,9 @@ of language `osl` holds that colour too, which a device that runs no OSL renders
 also holds the closures its BSDF is built from, at most `kMostMaterialClosures`. Each is a model
 and a scale, and a conductor's also holds its roughness, its anisotropy and its F82 tint. A
 layered material holds OpenPBR's parameters in a `surface::OpenPbr` in place of its closures, as
-[Layering](#layering) says. The gather gives every material one diffuse closure of scale one.
+[Layering](#layering) says. A flattened material holds a program that gives a tree of closures,
+as [Surfaces of BSDF nodes](#surfaces-of-bsdf-nodes) says. The gather gives every material one
+diffuse closure of scale one.
 Code can set others on the gathered prototypes, and `integrate::render()` renders prototypes it
 is given, as [Integrator.md](Integrator.md#rendering-a-scene) says. A shading point names the
 material of the innermost instance of its chain that names one, so an instance in a group with no
@@ -70,8 +72,10 @@ let its exception through.
   `kernel/program/Hair.h` says, and `kHairInputs` lists them. They are compiled as OpenPBR's are,
   and the material holds them folded in `hair`. The surface node's emission, an opacity other
   than one, and the hair's `normal` or `curve_direction` are reported, and a hair takes none of
-  them, since a fibre runs along its curve. A `surface` node over any other BSDF is reported, and
-  the material is layered with OpenPBR's defaults.
+  them, since a fibre runs along its curve.
+- **A surface of MaterialX's `surface` node over any other tree of BSDF nodes makes the material
+  flattened**, as [Surfaces of BSDF nodes](#surfaces-of-bsdf-nodes) says. A `surface` node over
+  no BSDF is reported, and the material is layered with OpenPBR's defaults.
 - **The nodes that give a hair's parameters are flattened by moya's own graphs.** MaterialX
   implements `chiang_hair_roughness`, `chiang_hair_absorption_from_color` and
   `deon_hair_absorption_from_melanin` only in its shader generators, which moya does not install.
@@ -89,6 +93,44 @@ let its exception through.
   registers are run on the host, so a parameter a chain of constant nodes feeds holds its value,
   and only a parameter that varies over the surface needs the program. The gather folds each
   program again once its colours are converted.
+
+### Surfaces of BSDF nodes
+
+A material whose surface is MaterialX's `surface` node over a tree of BSDF nodes, other than a
+lone `chiang_hair_bsdf`, is flattened, and sets `flattened`. `internal::BsdfTree` flattens the
+tree, and the material's program gives it in its registers from the first, laid out as
+`kernel/bsdf/Nodes.h` lays out the closures moya_osl flattens. `bsdf::atSurface()` runs the
+program and adds the tree through `bsdf::Flattened::add()`, on every device.
+
+- **Each BSDF node becomes the node OSL's closure of its name becomes**, through MaterialX's own
+  OSL implementation of the node, so a document and a shader of the same closures render alike.
+  The table below says which.
+- **`layer` is a layer over its base.** `mix` weighs its `fg` by its `mix` and its `bg` by one
+  less, `add` adds its two, and `multiply` weighs its `in1` by its `in2`.
+- **A node's weight is the product of its own and every weight above it**, which the program
+  computes. A normal or a tangent that no input gives is the shading point's own.
+- **A tree holds at most `kMostTreeNodes` nodes**, as many as a shading point's registers
+  hold. Each node past them is reported and adds nothing, and so is a node of any other
+  definition.
+- **The surface node's emission, an opacity other than one, and `thin_walled` are reported**,
+  and the material takes none of them. A flattened material encloses no medium and is not cut out.
+- **A program that needs more registers than a shading point holds is reported**, and the
+  material is layered with OpenPBR's defaults.
+- **The distribution, `retroreflective`, `energy_compensation`, sheen's `mode` and
+  `generalized_schlick_bsdf`'s `color82` and thin film are not read**, as MaterialX's OSL reads
+  none of them.
+
+| Node | moya's node |
+|---|---|
+| `oren_nayar_diffuse_bsdf`, `burley_diffuse_bsdf`, `sheen_bsdf` | `OrenNayar`, `Burley` and `Sheen`, of its `color` and `roughness` |
+| `translucent_bsdf` | `Translucent`, of its `color` |
+| `subsurface_bsdf` | `Diffuse`, of its `color` |
+| `dielectric_bsdf` | `Specular` of its `tint` when its scatter mode is `R`, otherwise `Dielectric`, transmitting its `tint` and reflecting it but for `T`; its roughness is GGX's alphas, and it reads its thin film |
+| `conductor_bsdf` | `Conductor` of its `ior` and `extinction`, which are not colours, so no colour space changes them; it reads its thin film |
+| `generalized_schlick_bsdf` | `Schlick` of its `color0`, `color90` and `exponent` when its scatter mode is `R`, otherwise `Dielectric` of the index whose reflectance at normal incidence is `color0`'s mean, transmitting white and reflecting white but for `T` |
+| `chiang_hair_bsdf` | `Hair`, of every input but its `normal` and `curve_direction` |
+
+Background: [ADR-0222](../adr/offline/0222-offline-a-bsdf-is-a-list-of-weighted-closures.md)
 
 ### Other surface shaders
 
@@ -299,6 +341,7 @@ moya_osl registers MaterialX's closures and OSL's older standard ones, each as m
 | `refraction` | a smooth `Dielectric` that reflects nothing |
 | `transparent_bsdf`, `transparent` | a thin `Dielectric` of index one, which passes light straight through |
 | `subsurface_bssrdf` | `Diffuse`, of its albedo |
+| `chiang_hair_bsdf` | `Hair`, each lobe's roughness its longitudinal one then its azimuthal one; its normal and curve direction are not read |
 | `layer` | its top over its base, as above |
 
 `uniform_edf`, `anisotropic_vdf`, `medium_vdf`, `emission`, `background` and `holdout` are
@@ -789,24 +832,29 @@ the two are averaged.
 - **An RGB build** has no wavelengths, so it evaluates the film at 630, 532 and 465 nanometres for
   ACEScg's red, green and blue.
 
-**A tree of closures flattened by moya_osl becomes a BSDF's closures** through
-`bsdf::Flattened::add()`. Each closure node becomes one closure, weighted by its node's weight
-times the scale of the group it lies in, the root's scale being one.
+**A tree of closures flattened by moya_osl or by a flattened material's program becomes a BSDF's
+closures** through `bsdf::Flattened::add()`. Each closure node becomes one closure, weighted by
+its node's weight times the scale of the group it lies in, the root's scale being one. A node that
+lies past the floats a tree is given adds nothing.
 
 - **A layer's top is scaled by the layer's group's scale times its weight**, and its base by that
   times one less the top's albedo, held to [0, 1] at each wavelength. A group's albedo is the sum
   over its nodes of each weight times what the node covers at outgoing's cosine. A layer covers its
   top's albedo plus its base's times one less its top's.
-- **A diffuse, Oren-Nayar, Burley, translucent or mirror closure covers all.** Sheen covers fuzz's
-  albedo, a specular reflection and a dielectric their reflection's albedo, and a conductor and a
-  Schlick reflection the albedo of their Fresnel factor, compensation and all.
+- **A diffuse, Oren-Nayar, Burley, translucent, mirror or hair closure covers all.** Sheen
+  covers fuzz's albedo, a specular reflection and a dielectric their reflection's albedo, and a
+  conductor and a Schlick reflection the albedo of their Fresnel factor, compensation and all.
 - **Each colour becomes a reflectance** through the RGB table, and each weight an unbounded
   spectrum. An index is taken relative to the medium outside.
 - **A BSDF holds two frames**, so closures that name more than two normals share them. The first
   closure's normal and tangent make the shading frame, and the first that names another makes the
   coat frame. A closure of a third takes the frame whose normal lies nearer its own. An isotropic
   closure names another frame only by its normal. Each frame is made as `surface::frameAbout()`
-  makes one.
+  makes one. A hair names the frame its fibre runs along, as a hair's material's does.
+- **A BSDF holds one fibre**, so a tree's first hair node makes it, met at minus the shading
+  point's `across`, and every hair node after the first adds nothing. A hair's node holds its
+  parameters where `kNodeHairRoughnessTT` says, in place of a normal and a tangent it does not
+  read.
 - **A BSDF keeps its largest closures**, so a tree of more than `kMostClosures` closures loses its
   smallest.
 
@@ -836,7 +884,7 @@ of no points read an albedo of one, which compensates nothing.
 ### Hair
 
 A hair scatters by `scattering::Hair`, of the `scattering::Fibre` the BSDF holds. A BSDF holds
-one fibre, and a hair's material gives it one closure.
+one fibre, and a hair's material gives it one closure, as a tree's first hair node does.
 
 - **It works in a frame whose tangent runs along the fibre.** A direction's longitudinal sine is
   its part along the tangent, and its azimuth its angle about it, from the bitangent towards the
@@ -884,7 +932,9 @@ material closure's, the tint becoming a reflectance through the same table. A di
 its scale, and its roughness, anisotropy, index and whether it is thin-walled are its material
 closure's. A layered material's closures are OpenPBR's for light leaving along outgoing, and the
 `Cs` primvar overrides its base colour. A hair's material is one hair closure of weight one, its
-tints reflectances through the same table and its absorption an unbounded spectrum.
+tints reflectances through the same table and its absorption an unbounded spectrum. A closured
+material's closures are its group's tree, and a flattened material's its program's, each added
+through `bsdf::Flattened::add()`.
 
 Background: [ADR-0222](../adr/offline/0222-offline-a-bsdf-is-a-list-of-weighted-closures.md),
 [ADR-0235](../adr/offline/0235-offline-a-bounce-samples-one-closure-alone.md),

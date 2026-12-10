@@ -91,8 +91,14 @@ struct Compiled {
  * Its inputs are compiled as OpenPBR's are, and the hair holds them as material::fold() folds the
  * program. The nodes that give a hair's roughness and absorption are flattened into standard
  * nodes by moya's graphs of them. A surface node's emission, an opacity other than one, and a
- * hair's normal or curve direction are reported, and a hair takes none of them. A surface node
- * over any other BSDF is reported, and the material is layered with OpenPBR's defaults.
+ * hair's normal or curve direction are reported, and a hair takes none of them.
+ *
+ * A surface of MaterialX's `surface` node over any other tree of BSDF nodes makes the material
+ * flattened: its program gives the tree in its registers, as internal::BsdfTree flattens it. The
+ * surface node's emission, an opacity other than one, and a thin wall are reported, and the
+ * material takes none of them. A program that needs more registers than a shading point holds is
+ * reported, and so is a surface node over no BSDF, and the material is then layered with
+ * OpenPBR's defaults.
  *
  * A surface of language `osl` makes the material closured: the closures of the group of the
  * surface's shader and the OSL nodes joined to it make its BSDF, as Emitter::closures() compiles

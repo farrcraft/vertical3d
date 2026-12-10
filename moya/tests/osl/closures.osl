@@ -31,5 +31,12 @@ surface closures(int kind = 0,
         Ci = layer(dielectric_bsdf(N, U, color(1), color(0), roughness, roughness, ior, "ggx"), oren_nayar_diffuse_bsdf(N, albedo, roughness));
     } else if (kind == 11) {
         Ci = 0.25 * oren_nayar_diffuse_bsdf(N, albedo, roughness) + 0.5 * tint * burley_diffuse_bsdf(N, color(1), roughness) + emission();
+    } else if (kind == 12) {
+        Ci = chiang_hair_bsdf(N, U, tint, color(0.6, 0.5, 0.4), color(0.3, 0.4, 0.5), 1.6, 0.2, 0.1, 0.5, 0.3, 0.4, 0.6, 0.4,
+                              color(0.2, 0.5, 0.9));
+    } else if (kind == 13) {
+        Ci = generalized_schlick_bsdf(N, U, color(1), color(0), roughness, roughness, tint, albedo, 4, "ggx");
+    } else if (kind == 14) {
+        Ci = generalized_schlick_bsdf(N, U, color(1), color(1), roughness, roughness, color(0.03, 0.05, 0.1), color(1), 5, "ggx");
     }
 }

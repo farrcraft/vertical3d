@@ -9,11 +9,13 @@
 #include <moya/libmoya/kernel/bsdf/Flattened.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/bsdf/Nodes.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
+#include <moya/libmoya/kernel/surface/Hair.h>
 #include <moya/libmoya/material/Albedos.h>
 
 #include <array>
@@ -223,6 +225,97 @@ BOOST_AUTO_TEST_CASE(moya_flattened_frames_and_limits_test) {
     }
     full[0] = static_cast<float>(bsdf::kMostNodes + 4U);
     BOOST_TEST(flattened(full, outgoing).count <= bsdf::kMostClosures);
+}
+
+/** A hair whose every parameter is apart from MaterialX's default. **/
+kernel::surface::Hair hairOf(float ior) {
+    kernel::surface::Hair out;
+    out.tintR = glm::vec3 { 0.9F, 0.8F, 0.7F };
+    out.tintTT = glm::vec3 { 0.6F, 0.5F, 0.4F };
+    out.tintTRT = glm::vec3 { 0.3F, 0.4F, 0.5F };
+    out.ior = ior;
+    out.roughnessR = glm::vec2 { 0.2F, 0.3F };
+    out.roughnessTT = glm::vec2 { 0.1F, 0.4F };
+    out.roughnessTRT = glm::vec2 { 0.5F, 0.6F };
+    out.cuticleAngle = 0.4F;
+    out.absorption = glm::vec3 { 0.2F, 0.5F, 0.9F };
+    return out;
+}
+
+/** Writes a hair's parameters into its node, where kNodeHairRoughnessTT says. **/
+void written(float * node, const kernel::surface::Hair & hair) {
+    for (std::uint32_t i = 0; i < 3U; ++i) {
+        node[bsdf::kNodeFirst + i] = hair.tintR[static_cast<int>(i)];
+        node[bsdf::kNodeSecond + i] = hair.tintTT[static_cast<int>(i)];
+        node[bsdf::kNodeThird + i] = hair.tintTRT[static_cast<int>(i)];
+        node[bsdf::kNodeHairAbsorption + i] = hair.absorption[static_cast<int>(i)];
+    }
+    for (std::uint32_t i = 0; i < 2U; ++i) {
+        node[bsdf::kNodeRoughness + i] = hair.roughnessR[static_cast<int>(i)];
+        node[bsdf::kNodeHairRoughnessTT + i] = hair.roughnessTT[static_cast<int>(i)];
+        node[bsdf::kNodeHairRoughnessTRT + i] = hair.roughnessTRT[static_cast<int>(i)];
+    }
+    node[bsdf::kNodeIor] = hair.ior;
+    node[bsdf::kNodeHairCuticle] = hair.cuticleAngle;
+}
+
+// a hair node is a fibre of moya's hair model of its parameters, weighed by its node, in the frame
+// and at the offset the place gives
+BOOST_AUTO_TEST_CASE(moya_flattened_hair_node_is_the_hair_model_test) {
+    const glm::vec3 outgoing = towards(0.6F, 0.4F);
+    const kernel::surface::Frame along = kernel::surface::Frame::around(glm::normalize(glm::vec3 { 0.2F, 1.0F, 0.3F }));
+    const kernel::surface::Hair hair = hairOf(1.6F);
+    Tree tree {};
+    written(added(tree, bsdf::Node::Hair, 0, 0.5F), hair);
+    bsdf::Bsdf made = shaded();
+    bsdf::Flattened::add(made, tree.data(), bsdf::kFlattenedFloats, colour::acescgTable(), wavelengths(),
+        bsdf::Flattened::Place { .tangents = kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F }), .fibre = along, .offset = 0.3F,
+            .outgoing = outgoing });
+
+    bsdf::Bsdf expected = shaded();
+    expected.wavelengths = wavelengths();
+    expected.frame = along;
+    expected.coatFrame = along;
+    expected.fibre = bsdf::scattering::Hair::fibre(hair, colour::acescgTable(), wavelengths(), 0.3F);
+    bsdf::Closure closure;
+    closure.model = bsdf::Model::Hair;
+    closure.weight = weighed(0.5F);
+    closure.roughness = std::sqrt(expected.fibre.variance[0]);
+    expected.add(closure);
+    BOOST_TEST_REQUIRE(made.count == 1U);
+    BOOST_TEST(made.haired());
+    for (const glm::vec3 & incoming : { towards(0.5F, 2.5F), towards(-0.7F, 1.0F), towards(0.1F, 4.0F) }) {
+        const spectrum::SampledSpectrum one = made.evaluate(outgoing, incoming);
+        const spectrum::SampledSpectrum other = expected.evaluate(outgoing, incoming);
+        for (int i = 0; i < spectrum::kSamples; ++i) {
+            BOOST_TEST(one[i] == other[i], boost::test_tools::tolerance(1.0e-5F));
+        }
+    }
+}
+
+// a BSDF holds one fibre, so a hair node after the first adds nothing, and a tree is read no
+// further than the floats it is given
+BOOST_AUTO_TEST_CASE(moya_flattened_one_fibre_and_no_more_floats_than_given_test) {
+    const glm::vec3 outgoing = towards(0.7F, 0.2F);
+    Tree tree {};
+    written(added(tree, bsdf::Node::Hair, 0, 0.5F), hairOf(1.6F));
+    written(added(tree, bsdf::Node::Hair, 0, 0.5F), hairOf(1.9F));
+    added(tree, bsdf::Node::Diffuse, 0, 0.5F);
+    const bsdf::Bsdf haired = flattened(tree, outgoing);
+    BOOST_TEST_REQUIRE(haired.count == 2U);
+    BOOST_TEST((haired.closures[0].model == bsdf::Model::Hair));
+    BOOST_TEST((haired.closures[1].model == bsdf::Model::Diffuse));
+    BOOST_TEST(haired.fibre.ior == 1.6F);
+
+    Tree three {};
+    for (int i = 0; i < 3; ++i) {
+        added(three, bsdf::Node::Diffuse, 0, 0.25F);
+    }
+    bsdf::Bsdf two = shaded();
+    bsdf::Flattened::add(two, three.data(), 1U + (2U * bsdf::kNodeFloats), colour::acescgTable(), wavelengths(),
+        bsdf::Flattened::Place { .tangents = kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F }),
+            .fibre = kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F }), .offset = 0.0F, .outgoing = outgoing });
+    BOOST_TEST(two.count == 2U);
 }
 
 };  // namespace

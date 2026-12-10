@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/bsdf/scattering/Fuzz.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/GeneralSchlick.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Schlick.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/ThinFilm.h>
@@ -25,6 +26,7 @@
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
+#include <moya/libmoya/kernel/surface/Hair.h>
 #include <moya/libmoya/kernel/surface/Normal.h>
 
 #include <cmath>
@@ -51,26 +53,43 @@ inline constexpr float kSameFrame = 0.9999F;
  *   held to [0, 1]. A group's albedo is the sum over its nodes of each weight times what the node
  *   covers. A closure covers its albedo at outgoing's cosine, as a white one reflects it, and a
  *   layer covers its top's albedo plus its base's times one less its top's.
- * - **A diffuse, Oren-Nayar, Burley, translucent or mirror closure covers all**, as a white one
- *   reflects or passes all of it. Sheen covers fuzz's albedo, a specular reflection and a
+ * - **A diffuse, Oren-Nayar, Burley, translucent, mirror or hair closure covers all**, as a white
+ *   one reflects or passes all of it. Sheen covers fuzz's albedo, a specular reflection and a
  *   dielectric their reflection's albedo, and a conductor and a Schlick reflection the albedo of
  *   their Fresnel factor, compensation and all.
  * - **A BSDF holds two frames**, so closures that name more than two normals share them. The first
  *   closure's normal and tangent make the shading frame, and the first that names another makes
  *   the coat frame. A closure of a third takes the frame whose normal lies nearer its own. Each is
  *   made as surface::frameAbout() makes one, from the tangent frame given. An isotropic closure
- *   reads no tangent, so it names another frame only by its normal.
+ *   reads no tangent, so it names another frame only by its normal. A hair names the frame its
+ *   fibre runs along.
+ * - **A BSDF holds one fibre**, so the first hair node makes it, and every hair node after the
+ *   first adds nothing.
  * - **Each colour becomes a reflectance through the table**, and each weight an unbounded
  *   spectrum. A conductor's complex index becomes OpenPBR's F82 factor: its reflectance at normal
  *   incidence, and the tint that meets its exact Fresnel factor at the tint's cosine. An index is
  *   taken relative to the medium outside, which the BSDF holds.
  *
- * A node of an unknown kind, or of a group past the most, adds nothing.
+ * A node of an unknown kind, of a group past the most, or past the floats a tree is given adds
+ * nothing.
  **/
 struct Flattened {
     /**
+     * Where a tree is added: the tangent frame the surfaces give the point, the frame a hair's
+     * fibre runs along with its tangent, the offset across its width the fibre is met at, as
+     * scattering::Hair::fibre() takes it, and the direction light leaves along.
+     **/
+    struct Place {
+        surface::Frame tangents;
+        surface::Frame fibre;
+        float offset { 0.0F };
+        glm::vec3 outgoing { 0.0F, 0.0F, 1.0F };
+    };
+
+    /**
      * Adds the closures of a flattened tree to a BSDF whose albedo tables, geometric normal and
-     * outside index are set.
+     * outside index are set, a hair's fibre running along the tangent frame at the middle of its
+     * width.
      *
      * @param flat the tree, of kFlattenedFloats floats
      * @param tangents the tangent frame the surfaces give the point
@@ -78,29 +97,36 @@ struct Flattened {
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the tree, the table, then the frame
     MOYA_KERNEL static void add(Bsdf & out, const float * flat, const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths,
         const surface::Frame & tangents, const glm::vec3 & outgoing) {
+        add(out, flat, kFlattenedFloats, table, wavelengths, Place { .tangents = tangents, .fibre = tangents, .offset = 0.0F, .outgoing = outgoing });
+    }
+
+    /**
+     * Adds the closures of a flattened tree of some floats to a BSDF whose albedo tables,
+     * geometric normal and outside index are set.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the tree, its floats, then the table
+    MOYA_KERNEL static void add(Bsdf & out, const float * flat, std::uint32_t floats, const spectrum::RgbTable & table,
+        const spectrum::SampledWavelengths & wavelengths, const Place & place) {
         out.wavelengths = wavelengths;
-        const float counted = flat[0];
-        const float most = std::fmin(counted, static_cast<float>(kMostNodes));
-        const std::uint32_t count = counted > 0.0F ? static_cast<std::uint32_t>(most) : 0U;  // checked: above zero, and at most kMostNodes
+        const std::uint32_t count = countOf(flat, floats);
         Closure made[kMostNodes];
+        Node kinds[kMostNodes] {};
         spectrum::SampledSpectrum covered[kMostNodes];
         Frames frames;
         for (std::uint32_t i = 0; i < count; ++i) {
             const float * node = nodeAt(flat, i);
-            const Node kind = kindOf(node);
-            if (kind == Node::Layer || static_cast<std::uint32_t>(kind) >= kNodeKinds) {
+            kinds[i] = kindOf(node);
+            if (!placed(out, frames, node, kinds[i], made[i], table, place)) {
                 continue;
             }
-            made[i] = closureOf(kind, node, table, wavelengths, out.outside);
-            frames.place(out, made[i], tangents, vectorAt(node, kNodeNormal), vectorAt(node, kNodeTangent), outgoing);
             const surface::Frame & own = made[i].coated ? out.coatFrame : out.frame;
-            covered[i] = covers(made[i], out.albedos, std::fabs(glm::dot(outgoing, own.normal)));
+            covered[i] = covers(made[i], out.albedos, std::fabs(glm::dot(place.outgoing, own.normal)));
         }
         spectrum::SampledSpectrum albedo[kMostGroups];
         for (std::uint32_t i = count; i > 0U; --i) {
             const float * node = nodeAt(flat, i - 1U);
             const std::uint32_t group = groupOf(node, kNodeGroup);
-            const Node kind = kindOf(node);
+            const Node kind = kinds[i - 1U];
             if (group >= kMostGroups || static_cast<std::uint32_t>(kind) >= kNodeKinds) {
                 continue;
             }
@@ -120,7 +146,7 @@ struct Flattened {
         for (std::uint32_t i = 0; i < count; ++i) {
             const float * node = nodeAt(flat, i);
             const std::uint32_t group = groupOf(node, kNodeGroup);
-            const Node kind = kindOf(node);
+            const Node kind = kinds[i];
             if (group >= kMostGroups || static_cast<std::uint32_t>(kind) >= kNodeKinds) {
                 continue;
             }
@@ -167,19 +193,19 @@ struct Flattened {
  private:
     /**
      * The two frames of a BSDF as closures claim them: the shading frame by the first, and the
-     * coat frame by the first that names another.
+     * coat frame by the first that names another. It also holds whether a hair has made the
+     * BSDF's fibre.
      **/
     struct Frames {
         bool shading { false };
         bool coat { false };
+        bool fibred { false };
 
-        /** Puts a closure in its frame, claiming one when it names a frame not yet claimed. **/
-        // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the normal, the tangent, outgoing
-        MOYA_KERNEL void place(Bsdf & out, Closure & closure, const surface::Frame & tangents, const glm::vec3 & normal, const glm::vec3 & tangent,
-            const glm::vec3 & outgoing) {
-            const surface::Frame named = surface::frameAbout(tangents, normal, tangent, out.geometric, outgoing);
-            // an isotropic closure reads no tangent, so any frame of its normal is its own
-            const bool isotropic = !(closure.alpha.x != closure.alpha.y);
+        /**
+         * Puts a closure in the frame it names, claiming one when it names a frame not yet
+         * claimed. An isotropic closure's frame is any frame of its normal.
+         **/
+        MOYA_KERNEL void place(Bsdf & out, Closure & closure, const surface::Frame & named, bool isotropic) {
             if (!shading) {
                 out.frame = named;
                 out.coatFrame = named;
@@ -204,6 +230,45 @@ struct Flattened {
         }
     };
 
+    /** How many nodes a flattened tree of some floats holds that are read. **/
+    MOYA_KERNEL static std::uint32_t countOf(const float * flat, std::uint32_t floats) {
+        const std::uint32_t room = floats > 0U ? (floats - 1U) / kNodeFloats : 0U;
+        const float counted = floats > 0U ? flat[0] : 0.0F;
+        const float most = std::fmin(counted, static_cast<float>(room < kMostNodes ? room : kMostNodes));
+        return counted > 0.0F ? static_cast<std::uint32_t>(most) : 0U;  // checked: above zero, and at most kMostNodes
+    }
+
+    /**
+     * Makes the closure of a node and puts it in its frame, and gives whether the node makes one.
+     * A layer, a node of an unknown kind and a hair after the first make none, and the hair's kind
+     * becomes unknown. The first hair makes the BSDF's fibre.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node, then its kind
+    MOYA_KERNEL static bool placed(Bsdf & out, Frames & frames, const float * node, Node & kind, Closure & made, const spectrum::RgbTable & table,
+        const Place & place) {
+        if (kind == Node::Layer || static_cast<std::uint32_t>(kind) >= kNodeKinds) {
+            return false;
+        }
+        if (kind == Node::Hair) {
+            if (frames.fibred) {
+                kind = static_cast<Node>(kNodeKinds);
+                return false;
+            }
+            frames.fibred = true;
+            out.fibre = scattering::Hair::fibre(hairOf(node), table, out.wavelengths, place.offset);
+            made.model = Model::Hair;
+            made.weight = spectrum::SampledSpectrum(1.0F);
+            made.roughness = std::sqrt(out.fibre.variance[0]);
+            frames.place(out, made, place.fibre, false);
+            return true;
+        }
+        made = closureOf(kind, node, table, out.wavelengths, out.outside);
+        const surface::Frame named = surface::frameAbout(place.tangents, vectorAt(node, kNodeNormal), vectorAt(node, kNodeTangent), out.geometric, place.outgoing);
+        // an isotropic closure reads no tangent, so any frame of its normal is its own
+        frames.place(out, made, named, !(made.alpha.x != made.alpha.y));
+        return true;
+    }
+
     /** The node of a flattened tree at an index. **/
     MOYA_KERNEL static const float * nodeAt(const float * flat, std::uint32_t index) {
         return flat + 1U + (static_cast<std::size_t>(index) * kNodeFloats);
@@ -224,6 +289,24 @@ struct Flattened {
     MOYA_KERNEL static std::uint32_t groupOf(const float * node, std::uint32_t at) {
         const float group = node[at];
         return group >= 0.0F && group < static_cast<float>(kMostGroups) ? static_cast<std::uint32_t>(group) : kMostGroups;
+    }
+
+    /** The parameters of a hair's node, as kNodeHairRoughnessTT lays them out. **/
+    MOYA_KERNEL static surface::Hair hairOf(const float * node) {
+        const auto pair = [node](std::uint32_t first) {
+            return glm::vec2 { node[first], node[first + 1U] };
+        };
+        surface::Hair out;
+        out.tintR = vectorAt(node, kNodeFirst);
+        out.tintTT = vectorAt(node, kNodeSecond);
+        out.tintTRT = vectorAt(node, kNodeThird);
+        out.ior = node[kNodeIor];
+        out.roughnessR = pair(kNodeRoughness);
+        out.roughnessTT = pair(kNodeHairRoughnessTT);
+        out.roughnessTRT = pair(kNodeHairRoughnessTRT);
+        out.cuticleAngle = node[kNodeHairCuticle];
+        out.absorption = vectorAt(node, kNodeHairAbsorption);
+        return out;
     }
 
     /** A spectrum held to [0, 1] at each wavelength. **/
@@ -345,6 +428,7 @@ struct Flattened {
                 out.thin = true;
                 out.alpha = glm::vec2 { 0.0F };
                 break;
+            case Node::Hair:
             case Node::Layer:
                 break;
         }

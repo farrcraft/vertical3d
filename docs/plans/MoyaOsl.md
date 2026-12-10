@@ -199,7 +199,7 @@ listed as a number with no record, as the ADR index requires.
 | [9](#step-9--the-shading-point-and-the-services) | The shading point and the services | `moya/libmoya/osl` | 0285 | done |
 | [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | done |
 | [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285, **0290**, **0291** | done |
-| [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | in progress |
+| [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | done |
 | [13](#step-13--displacement-opacity-light-and-media) | Displacement, opacity, light and media | `moya/libmoya/material` | 0287 | |
 | [14](#step-14--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
 | [15](#step-15--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
@@ -1010,16 +1010,44 @@ against moya's model of the same parameters; a layered tree; a Cycles closure re
   parameters, each channel's mean within 2%.
   `osl/ShaderReadTest.cxx` reads its shaders as displacements, which are still reported.
 
-**Left:**
+**Landed, on 2026-12-09, the rest:**
 
-* **A MaterialX document's own BSDF nodes** do not reach the new models. moya compiles OpenPBR
-  and the surfaces translated onto it, and a hair, so a `surface` node over
-  `burley_diffuse_bsdf`, `translucent_bsdf` or `generalized_schlick_bsdf` is not compiled.
-  The models are reached through OSL's closures of those names.
-* **`chiang_hair_bsdf` is not registered.** A hair's BSDF holds its fibre beside its closures,
-  which a node of `kNodeFloats` floats does not carry.
-* **MaterialX's surfaces written in OSL** are checked for OpenPBR's opaque base alone. A whole
-  surface of MaterialX's OSL against its document is step 19's.
+* **A MaterialX document's own BSDF nodes reach the models.** A `surface` node over a tree of BSDF
+  nodes, other than a lone `chiang_hair_bsdf`, makes the material flattened. `internal::BsdfTree`
+  flattens the tree into the layout `kernel/bsdf/Nodes.h` gives OSL's closures, each node as
+  MaterialX's own OSL implementation calls the closure of its name. The material's program gives
+  the tree in its registers from the first, and `bsdf::atSurface()` adds it through
+  `Flattened::add()` on every device. `layer`, `mix`, `add` and `multiply` weigh their nodes, and
+  the program computes each weight as a product. A transmitting `generalized_schlick_bsdf`'s
+  index is computed from its `color0` by nodes, as moya_osl computes it. A tree holds at most
+  `kMostTreeNodes`, nine, the nodes a shading point's registers hold. A surface node over a BSDF
+  other than a hair's is no longer reported and given OpenPBR's defaults.
+* **The surface node's emission, opacity and thin wall are reported** and not taken, and a
+  flattened material encloses no medium, as an OSL surface encloses none. Step 13 takes them up.
+* **`chiang_hair_bsdf` is registered**, and is a node of `Node::Hair`, within `kNodeFloats`. A
+  hair reads no normal or tangent, so its node holds TT's and TRT's roughness and the cuticle
+  angle in their place. Its absorption lies in place of a layer's top and a film, as
+  `kNodeHairRoughnessTT` says. `Flattened::add()` makes the BSDF's fibre from a tree's first
+  hair, in the frame and at the offset a hair's material takes, which `Flattened::Place` carries.
+  A hair after the first adds nothing, since a BSDF holds one fibre. A chiang hair in a MaterialX
+  tree is the same node. `moya_osl`'s table is of version 7, since the layout of the closures it
+  writes changed.
+* **`Flattened::add()` reads a tree no further than the floats it is given**, so a program's
+  registers can hold a tree.
+* **The tests:** moya's suite gains `MaterialTreeTest.cxx`. It checks a surface over
+  `burley_diffuse_bsdf`, `translucent_bsdf` and a reflecting `generalized_schlick_bsdf` against
+  moya's model of each, and a transmitting one as a dielectric of `color0`'s index. It checks a
+  layer, a mix fed by a node, and a multiply by a colour weighing their nodes, and a hair in a
+  tree. It checks the surface node's reports and the limit of nodes, and renders a dielectric over
+  an Oren-Nayar base against OpenPBR of the same parameters, each channel's mean within 2%.
+  `FlattenedTest.cxx` gains a hair node against the hair model, and a case for one fibre and the
+  floats given. `HairTest.cxx`'s surface over an Oren-Nayar node is flattened. The OSL suite's
+  `ClosureTest.cxx` gains `chiang_hair_bsdf` against moya's hair. It also holds MaterialX's
+  `burley_diffuse_bsdf`, `translucent_bsdf`, `generalized_schlick_bsdf` reflecting and
+  transmitting, and `chiang_hair_bsdf` to OSL's closures of the same names, called as MaterialX's
+  OSL calls them.
+* **A whole MaterialX surface written in OSL** against its document is
+  [step 19](#step-19--osl-against-materialx)'s, which holds the whole of OSL to MaterialX.
 
 ### Step 13 — Displacement, opacity, light and media
 
@@ -1028,6 +1056,9 @@ against moya's model of the same parameters; a layered tree; a Cycles closure re
 * **A holdout is a matte**: its weight's share is cut from the pixel's colour and alpha, in the
   beauty and in every output that writes an alpha.
 * **Light path expressions read closure labels**, so a quoted label matches a closure's event.
+* **A MaterialX `surface` node over BSDF nodes takes its emission, opacity and thin wall**, and
+  a flattened material encloses the media its dielectric nodes bound, as an OSL surface does.
+  Step 12 reports each and leaves it out.
 
 **Tests:** a displaced sphere against its MaterialX twin; an emitting OSL material lighting a
 room; a medium from `medium_vdf`; a holdout's alpha and colour; an expression of a closure's
@@ -1092,6 +1123,9 @@ CPU's. Those cases wait for the GPU
   the same values as moya's program at the same points, within a tolerance each node states.
 * **Reference renders**: OSL scenes with committed EXRs, held statistically as the others are,
   and each against its MaterialX twin.
+* **A whole MaterialX surface written in OSL**, such as OpenPBR from MaterialX's OSL generator,
+  renders as its document does, within the tolerance. Step 12 checked OpenPBR's opaque base
+  alone.
 
 **Tests:** the node comparison and the references, with `failsfirst.ts` run on them.
 

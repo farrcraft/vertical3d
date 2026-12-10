@@ -16,14 +16,17 @@
 #include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/GeneralSchlick.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
+#include <moya/libmoya/kernel/surface/Hair.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/material/Albedos.h>
 #include <moya/libmoya/material/Compile.h>
+#include <moya/libmoya/material/Fold.h>
 #include <moya/libmoya/material/Library.h>
 #include <moya/libmoya/osl/Description.h>
 #include <moya/libmoya/osl/Group.h>
@@ -44,6 +47,7 @@
 #include <cstdint>
 #include <expected>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -278,6 +282,30 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_layered_tree_flattens_into_weighted_closures_tes
     same(flattened(sum, outgoing), of({ quarter, half }), outgoing);
 }
 
+// chiang_hair_bsdf is a fibre of moya's hair model of the same parameters, each lobe's roughness
+// its longitudinal one then its azimuthal one
+BOOST_AUTO_TEST_CASE(moya_osl_a_hair_closure_is_moyas_hair_model_test) {
+    kernel::surface::Hair hair;
+    hair.tintR = kTint;
+    hair.tintTT = glm::vec3 { 0.6F, 0.5F, 0.4F };
+    hair.tintTRT = glm::vec3 { 0.3F, 0.4F, 0.5F };
+    hair.ior = 1.6F;
+    hair.roughnessR = glm::vec2 { 0.2F, 0.3F };
+    hair.roughnessTT = glm::vec2 { 0.1F, 0.4F };
+    hair.roughnessTRT = glm::vec2 { 0.5F, 0.6F };
+    hair.cuticleAngle = 0.4F;
+    hair.absorption = glm::vec3 { 0.2F, 0.5F, 0.9F };
+    bsdf::Bsdf expected = shaded();
+    expected.fibre = bsdf::scattering::Hair::fibre(hair, colour::acescgTable(), wavelengths(), 0.0F);
+    bsdf::Closure closure = closureOf(bsdf::Model::Hair);
+    closure.roughness = std::sqrt(expected.fibre.variance[0]);
+    expected.add(closure);
+    const glm::vec3 outgoing = towards(0.7F, 0.3F);
+    const bsdf::Bsdf made = flattened(closuresOf(12), outgoing);
+    BOOST_TEST(made.haired());
+    same(made, expected, outgoing);
+}
+
 /** A node of a definition, or of an OSL shader where the language is osl, with its inputs. **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the name, then the shader
 scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & shader, const std::string & language,
@@ -331,6 +359,61 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_surface_is_closured_test) {
     BOOST_TEST(compiled.reports.empty(), (compiled.reports.empty() ? std::string() : compiled.reports.front()));
     BOOST_TEST(compiled.material.closured == 1U);
     BOOST_TEST(compiled.groups.size() == 1U);
+}
+
+/** The BSDF a surface node over a MaterialX BSDF node makes, its program folded on the host. **/
+bsdf::Bsdf documented(const std::string & definition, const std::vector<std::pair<std::string, scene::Value>> & inputs, const glm::vec3 & outgoing) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle surface = node(scene, "surface", "ND_surface", "materialx");
+    const scene::Handle leaf = node(scene, "leaf", definition, "materialx", inputs);
+    const scene::Handle scaled = node(scene, "scaled", "ND_multiply_bsdfF", "materialx");
+    for (const auto & [from, to, input] : { std::tuple { leaf, scaled, "in1" }, std::tuple { scaled, surface, "bsdf" } }) {
+        const scene::Handle connection = scene.create("connection", input);
+        scene.set(connection, "from", scene::Value::handle(from));
+        scene.set(connection, "output", scene::Value::string("out"));
+        scene.set(connection, "to", scene::Value::handle(to));
+        scene.set(connection, "input", scene::Value::string(input));
+    }
+    const scene::Handle held = surfacedBy(scene, surface);
+    scene.commit();
+    scene.apply();
+    std::vector<std::string> primvars { "N", "Cs", "tangent", "st" };
+    const material::Compiled compiled = material::compile(material::Library::installed().value(), scene, held, primvars);
+    BOOST_TEST_REQUIRE(compiled.material.flattened == 1U);
+    const std::vector<float> tree = material::fold(compiled.instructions, compiled.values).values;
+    bsdf::Bsdf out = shaded();
+    const kernel::surface::Frame frame = kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F });
+    bsdf::Flattened::add(out, tree.data(), static_cast<std::uint32_t>(tree.size()), colour::acescgTable(), wavelengths(),
+        bsdf::Flattened::Place { .tangents = frame, .fibre = frame, .offset = 0.0F, .outgoing = outgoing });
+    return out;
+}
+
+// a MaterialX document's BSDF node makes the BSDF OSL's closure of the same name makes, called as
+// MaterialX's own OSL calls it
+BOOST_AUTO_TEST_CASE(moya_osl_a_documents_bsdf_nodes_are_osls_closures_test) {
+    using Inputs = std::vector<std::pair<std::string, scene::Value>>;
+    const scene::Value rough = scene::Value::floats({ kRoughness, kRoughness });
+    const std::vector<std::tuple<std::int32_t, std::string, Inputs>> twins {
+        { 1, "ND_burley_diffuse_bsdf", { { "color", scene::Value::colour(kAlbedo) }, { "roughness", scene::Value::number(kRoughness) } } },
+        { 2, "ND_translucent_bsdf", { { "color", scene::Value::colour(kAlbedo) } } },
+        { 13, "ND_generalized_schlick_bsdf",
+            { { "color0", scene::Value::colour(kTint) }, { "color90", scene::Value::colour(kAlbedo) }, { "exponent", scene::Value::number(4.0F) },
+                { "roughness", rough } } },
+        { 14, "ND_generalized_schlick_bsdf",
+            { { "color0", scene::Value::colour(glm::vec3 { 0.03F, 0.05F, 0.1F }) }, { "roughness", rough }, { "scatter_mode", scene::Value::string("RT") } } },
+        { 12, "ND_chiang_hair_bsdf",
+            { { "tint_R", scene::Value::colour(kTint) }, { "tint_TT", scene::Value::colour(glm::vec3 { 0.6F, 0.5F, 0.4F }) },
+                { "tint_TRT", scene::Value::colour(glm::vec3 { 0.3F, 0.4F, 0.5F }) }, { "ior", scene::Value::number(1.6F) },
+                { "roughness_R", scene::Value::floats({ 0.2F, 0.3F }) }, { "roughness_TT", scene::Value::floats({ 0.1F, 0.4F }) },
+                { "roughness_TRT", scene::Value::floats({ 0.5F, 0.6F }) }, { "cuticle_angle", scene::Value::number(0.4F) },
+                { "absorption_coefficient", scene::Value::floats({ 0.2F, 0.5F, 0.9F }) } } },
+    };
+    const glm::vec3 outgoing = towards(0.7F, 0.3F);
+    for (const auto & [kind, definition, inputs] : twins) {
+        BOOST_TEST_CONTEXT(definition << " as kind " << kind) {
+            same(documented(definition, inputs, outgoing), flattened(closuresOf(kind), outgoing), outgoing);
+        }
+    }
 }
 
 /**

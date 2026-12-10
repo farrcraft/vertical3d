@@ -27,10 +27,10 @@ namespace v3d::moya::osl::library::internal {
 class Closures final {
  public:
     /**
-     * Registers the closures moya renders with a shading system: MaterialX's, but for
-     * chiang_hair_bsdf, and OSL's older standard ones, diffuse, oren_nayar, translucent,
-     * microfacet, reflection, refraction, transparent, emission, background and holdout. A shader
-     * that calls any other closure, such as one of Cycles' own, makes no group.
+     * Registers the closures moya renders with a shading system: MaterialX's, and OSL's older
+     * standard ones, diffuse, oren_nayar, translucent, microfacet, reflection, refraction,
+     * transparent, emission, background and holdout. A shader that calls any other closure, such
+     * as one of Cycles' own, makes no group.
      **/
     static void registerAll(OSL::ShadingSystem & system);
 
@@ -47,7 +47,9 @@ class Closures final {
      *   transmission tint is black, and otherwise a dielectric of the index whose reflectance at
      *   normal incidence is its f0's mean. conductor_bsdf is a conductor, and transparent_bsdf
      *   passes light straight through. A thin film's keywords are read by a specular reflection and
-     *   a conductor.
+     *   a conductor. chiang_hair_bsdf is a hair, each lobe's roughness its longitudinal one then
+     *   its azimuthal one, and its normal and curve direction are not read, since a hair runs
+     *   along its curve.
      * - **subsurface_bssrdf** is Lambert's reflection of its albedo.
      * - **OSL's older closures**: diffuse is Lambert's reflection, oren_nayar an Oren-Nayar lobe of
      *   its sigma as its roughness, and translucent Lambert's through the surface, each white.
@@ -88,6 +90,7 @@ class Closures final {
         kMxUniformEdf,
         kMxAnisotropicVdf,
         kMxMediumVdf,
+        kMxHair,
         kLayer
     };
 
@@ -222,6 +225,25 @@ class Closures final {
         float anisotropy { 0.0F };
         float ior { 0.0F };
         int priority { 0 };
+        OSL::ustring label;
+    };
+
+    /** chiang_hair_bsdf, as stdosl.h declares it. **/
+    struct Fibre {
+        OSL::Vec3 N;
+        OSL::Vec3 curve_direction;
+        OSL::Color3 tint_R;
+        OSL::Color3 tint_TT;
+        OSL::Color3 tint_TRT;
+        float ior { 0.0F };
+        float longitudual_roughness_R { 0.0F };
+        float longitudual_roughness_TT { 0.0F };
+        float longitudual_roughness_TRT { 0.0F };
+        float azimuthal_roughness_R { 0.0F };
+        float azimuthal_roughness_TT { 0.0F };
+        float azimuthal_roughness_TRT { 0.0F };
+        float cuticle_angle { 0.0F };
+        OSL::Color3 absorption_coefficient;
         OSL::ustring label;
     };
 
@@ -391,6 +413,9 @@ class Closures final {
                 case kMxSubsurface:
                     albedoed(Node::Diffuse, group, weight, component->as<Subsurface>()->N, component->as<Subsurface>()->albedo);
                     return;
+                case kMxHair:
+                    haired(*component->as<Fibre>(), weight, group);
+                    return;
                 default:
                     glossy(component, weight, group);
                     return;
@@ -471,6 +496,26 @@ class Closures final {
                 made[kernel::bsdf::kNodeFilm] = 0.0F;
                 made[kernel::bsdf::kNodeFilm + 1U] = 0.0F;
             }
+        }
+
+        /** Adds a chiang_hair_bsdf's node, laid out as kernel::bsdf::kNodeHairRoughnessTT says. **/
+        void haired(const Fibre & fibre, const OSL::Color3 & weight, std::uint32_t group) {
+            const std::span<float> made = node(Node::Hair, group, weight);
+            if (made.empty()) {
+                return;
+            }
+            written(made, kernel::bsdf::kNodeFirst, fibre.tint_R);
+            written(made, kernel::bsdf::kNodeSecond, fibre.tint_TT);
+            written(made, kernel::bsdf::kNodeThird, fibre.tint_TRT);
+            made[kernel::bsdf::kNodeIor] = fibre.ior;
+            made[kernel::bsdf::kNodeRoughness] = fibre.longitudual_roughness_R;
+            made[kernel::bsdf::kNodeRoughness + 1U] = fibre.azimuthal_roughness_R;
+            made[kernel::bsdf::kNodeHairRoughnessTT] = fibre.longitudual_roughness_TT;
+            made[kernel::bsdf::kNodeHairRoughnessTT + 1U] = fibre.azimuthal_roughness_TT;
+            made[kernel::bsdf::kNodeHairRoughnessTRT] = fibre.longitudual_roughness_TRT;
+            made[kernel::bsdf::kNodeHairRoughnessTRT + 1U] = fibre.azimuthal_roughness_TRT;
+            made[kernel::bsdf::kNodeHairCuticle] = fibre.cuticle_angle;
+            written(made, kernel::bsdf::kNodeHairAbsorption, fibre.absorption_coefficient);
         }
 
         /** Writes a vector of three floats into a node from a first. **/
