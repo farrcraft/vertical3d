@@ -318,6 +318,44 @@ BOOST_AUTO_TEST_CASE(moya_osl_emission_is_an_emission_node_test) {
     BOOST_TEST(!closuresGroup(system, 0).emits());
 }
 
+// medium_vdf and anisotropic_vdf are medium nodes of an absorption and a scattering that are their
+// extinction times one less their albedo and times their albedo. White light that crosses a
+// medium_vdf's depth leaves it its transmission colour, which gives its extinction, and its index
+// is its ior. A medium node adds no closure, and a group that needs one may give a medium
+BOOST_AUTO_TEST_CASE(moya_osl_a_medium_closure_is_a_medium_node_test) {
+    const std::vector<float> layered = closuresOf(15);
+    BOOST_TEST_REQUIRE(layered[0] == 3.0F);
+    const float * medium = layered.data() + 1U + (2U * bsdf::kNodeFloats);
+    BOOST_TEST(medium[bsdf::kNodeKind] == static_cast<float>(bsdf::Node::Medium));
+    for (std::uint32_t i = 0; i < 3U; ++i) {
+        const float extinction = -std::log(kTint[static_cast<glm::length_t>(i)]) / 2.0F;
+        BOOST_TEST(medium[bsdf::kNodeWeight + i] == 1.0F);
+        BOOST_TEST(medium[bsdf::kNodeFirst + i] == 0.5F * extinction, boost::test_tools::tolerance(1.0e-5F));
+        BOOST_TEST(medium[bsdf::kNodeSecond + i] == 0.5F * extinction, boost::test_tools::tolerance(1.0e-5F));
+    }
+    BOOST_TEST(medium[bsdf::kNodeRoughness] == 0.3F, boost::test_tools::tolerance(1.0e-6F));
+    BOOST_TEST(medium[bsdf::kNodeIor] == 1.33F, boost::test_tools::tolerance(1.0e-6F));
+    BOOST_TEST(flattened(layered, towards(0.7F, 0.3F)).count == 1U);
+
+    const std::vector<float> alone = closuresOf(16);
+    BOOST_TEST_REQUIRE(alone[0] == 1.0F);
+    const float * fog = alone.data() + 1U;
+    const glm::vec3 extinction { 2.0F, 1.0F, 0.5F };
+    for (std::uint32_t i = 0; i < 3U; ++i) {
+        const auto channel = static_cast<glm::length_t>(i);
+        BOOST_TEST(fog[bsdf::kNodeFirst + i] == extinction[channel] * (1.0F - kAlbedo[channel]), boost::test_tools::tolerance(1.0e-5F));
+        BOOST_TEST(fog[bsdf::kNodeSecond + i] == extinction[channel] * kAlbedo[channel], boost::test_tools::tolerance(1.0e-5F));
+    }
+    BOOST_TEST(fog[bsdf::kNodeRoughness] == -0.2F, boost::test_tools::tolerance(1.0e-6F));
+    BOOST_TEST(fog[bsdf::kNodeIor] == 0.0F);
+    BOOST_TEST(flattened(alone, towards(0.7F, 0.3F)).count == 0U);
+
+    osl::ShadingSystem system = shadingSystem();
+    BOOST_TEST(closuresGroup(system, 15).encloses());
+    BOOST_TEST(closuresGroup(system, 16).encloses());
+    BOOST_TEST(!closuresGroup(system, 0).encloses());
+}
+
 // chiang_hair_bsdf is a fibre of moya's hair model of the same parameters, each lobe's roughness
 // its longitudinal one then its azimuthal one
 BOOST_AUTO_TEST_CASE(moya_osl_a_hair_closure_is_moyas_hair_model_test) {
@@ -649,6 +687,68 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_group_emitting_in_part_lights_as_its_part_test) 
             const float lit = underEmitter(strategy, false, [&](scene::Scene & scene) { return emitterOf(scene, 2, emitted, glm::vec3 { 0.0F }); });
             BOOST_TEST(expected > 0.02F);
             BOOST_TEST(lit == expected, boost::test_tools::tolerance(0.05F));
+        }
+    }
+}
+
+/**
+ * The mean of a picture through a cube of a half side of one at the origin, of the material given,
+ * under a white dome. The camera looks along +z through a screen a tenth of a unit across, so each
+ * ray enters by the cube's face towards -z and leaves by the one towards +z. That face is painted
+ * one colour, and every other face another, by a uniform Cs.
+ **/
+glm::vec3 throughCube(const glm::vec3 & front, const glm::vec3 & rest, const std::function<scene::Handle(scene::Scene &)> & material) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle options = scene.create("options", "options");
+    const scene::Handle camera = scene.create("camera", "camera");
+    scene.set(options, "camera", scene::Value::handle(camera));
+    scene.set(options, "resolution", scene::Value::integers({ kSide, kSide }));
+    scene.set(options, "samples", scene::Value::integer(64));
+    scene.set(camera, "screen", scene::Value::floats({ -0.05F, 0.05F, -0.05F, 0.05F }));
+    scene.set(camera, "transform", scene::Value::matrix(moved(0.0F, 0.0F, -5.0F)));
+    scene.create("domeLight", "sky");
+    const scene::Handle cube = scene.create("mesh", "cube");
+    scene.set(cube, "P",
+        scene::Value::points({ { -1.0F, -1.0F, -1.0F }, { -1.0F, 1.0F, -1.0F }, { 1.0F, 1.0F, -1.0F }, { 1.0F, -1.0F, -1.0F }, { -1.0F, -1.0F, 1.0F },
+            { 1.0F, -1.0F, 1.0F }, { 1.0F, 1.0F, 1.0F }, { -1.0F, 1.0F, 1.0F } }));
+    scene.set(cube, "vertices", scene::Value::integers({ 4, 4, 4, 4, 4, 4 }));
+    // -z, +z, -x, +x, -y, +y, each wound so its normal faces out
+    scene.set(cube, "indices", scene::Value::integers({ 0, 1, 2, 3, 4, 5, 6, 7, 0, 4, 7, 1, 3, 2, 6, 5, 0, 3, 5, 4, 1, 7, 6, 2 }));
+    scene.declare(cube, scene::Declaration { .name = "Cs",
+        .type = scene::Type::Colour,
+        .count = scene::Declaration::kAny,
+        .fallback = scene::Value::colours({}),
+        .interpolation = scene::Interpolation::Uniform });
+    scene.set(cube, "Cs", scene::Value::colours({ front, rest, rest, rest, rest, rest }));
+    scene.set(instanced(scene, "cube", cube, {}, glm::mat4(1.0F)), "material", scene::Value::handle(material(scene)));
+    scene.commit();
+    scene.apply();
+    return meanOf(scene);
+}
+
+// a surface written in OSL encloses the medium its medium_vdf or its anisotropic_vdf gives where a
+// path crosses in. A cube's medium lets through the Cs of each face, and the cube is painted one
+// colour where the camera looks in and another where it looks out. It renders as a deep glass of
+// MaterialX that lets through the first colour
+BOOST_AUTO_TEST_CASE(moya_osl_a_medium_is_taken_where_the_path_enters_test) {
+    const glm::vec3 entered { 0.8F, 0.5F, 0.2F };
+    const glm::vec3 left { 0.1F, 0.9F, 0.9F };
+    constexpr float kDepth = 1.5F;
+    const glm::vec3 expected = throughCube(entered, left, [&](scene::Scene & scene) {
+        return surfacedBy(scene, node(scene, "deep", "ND_open_pbr_surface_surfaceshader", "materialx",
+            { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_ior", scene::Value::number(1.0F) },
+                { "transmission_color", scene::Value::colour(entered, "ACEScg") }, { "transmission_depth", scene::Value::number(kDepth) } }));
+    });
+    BOOST_TEST(expected.x > 0.2F);
+    BOOST_TEST(expected.z < 0.2F);
+    for (const std::int32_t kind : { 0, 1 }) {
+        BOOST_TEST_CONTEXT("kind " << kind) {
+            const glm::vec3 through = throughCube(entered, left, [&](scene::Scene & scene) {
+                return surfacedBy(scene, node(scene, "murky", V3D_MOYA_OSL_MURKY, "osl", { { "kind", scene::Value::integer(kind) }, { "depth", scene::Value::number(kDepth) } }));
+            });
+            for (int i = 0; i < 3; ++i) {
+                BOOST_TEST(through[i] == expected[i], boost::test_tools::tolerance(0.02F));
+            }
         }
     }
 }

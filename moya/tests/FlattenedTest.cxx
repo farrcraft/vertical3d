@@ -17,6 +17,8 @@
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
 #include <moya/libmoya/kernel/surface/Hair.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
+#include <moya/libmoya/kernel/volume/Medium.h>
 #include <moya/libmoya/material/Albedos.h>
 
 #include <array>
@@ -237,6 +239,53 @@ BOOST_AUTO_TEST_CASE(moya_flattened_emission_node_adds_to_the_emission_test) {
     for (glm::length_t i = 0; i < 3; ++i) {
         BOOST_TEST(summed[i] == (2.0F * warm[i]) + 1.0F, boost::test_tools::tolerance(1.0e-6F));
     }
+}
+
+// a medium node makes no closure and covers nothing. The tree's enclosed medium sums each node's
+// weight times its absorption, with no layer's scale. A node joins the lobe of its anisotropy, or
+// else an empty one, and once both lobes are taken the last one. Its index is the first one given
+BOOST_AUTO_TEST_CASE(moya_flattened_medium_nodes_give_the_enclosed_medium_test) {
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - each in a node's order
+    const auto medium = [](Tree & tree, std::uint32_t group, float weight, const glm::vec3 & absorption, const glm::vec3 & scattering, float anisotropy, float ior) {
+        float * node = added(tree, bsdf::Node::Medium, group, weight);
+        for (std::uint32_t i = 0; i < 3U; ++i) {
+            node[bsdf::kNodeFirst + i] = absorption[static_cast<glm::length_t>(i)];
+            node[bsdf::kNodeSecond + i] = scattering[static_cast<glm::length_t>(i)];
+        }
+        node[bsdf::kNodeRoughness] = anisotropy;
+        node[bsdf::kNodeIor] = ior;
+    };
+    Tree tree {};
+    added(tree, bsdf::Node::Layer, 0, 0.5F)[bsdf::kNodeTop] = 1.0F;
+    float * top = added(tree, bsdf::Node::Dielectric, 1, 1.0F);
+    top[bsdf::kNodeIor] = 1.5F;
+    medium(tree, 2, 2.0F, glm::vec3 { 0.1F, 0.2F, 0.3F }, glm::vec3 { 0.5F }, 0.3F, 0.0F);
+    medium(tree, 2, 1.0F, glm::vec3 { 1.0F }, glm::vec3 { 0.25F }, 0.3F, 1.33F);
+    medium(tree, 0, 1.0F, glm::vec3 { 0.0F }, glm::vec3 { 1.0F, 2.0F, 3.0F }, -0.5F, 1.2F);
+    medium(tree, 0, 1.0F, glm::vec3 { 0.0F }, glm::vec3 { 0.5F }, 0.9F, 0.0F);
+    const bsdf::Bsdf made = flattened(tree, towards(0.7F, 0.4F));
+    BOOST_TEST(made.count == 1U);
+    BOOST_TEST((made.closures[0].model == bsdf::Model::Dielectric));
+
+    const v3d::moya::kernel::volume::Enclosed enclosed = bsdf::Flattened::enclosed(tree.data(), bsdf::kFlattenedFloats);
+    const glm::vec3 absorption { 1.2F, 1.4F, 1.6F };
+    const glm::vec3 first { 1.25F };
+    const glm::vec3 second { 1.5F, 2.5F, 3.5F };
+    for (glm::length_t i = 0; i < 3; ++i) {
+        BOOST_TEST(enclosed.medium.absorption[i] == absorption[i], boost::test_tools::tolerance(1.0e-6F));
+        BOOST_TEST(enclosed.medium.lobes[0].scattering[i] == first[i], boost::test_tools::tolerance(1.0e-6F));
+        BOOST_TEST(enclosed.medium.lobes[1].scattering[i] == second[i], boost::test_tools::tolerance(1.0e-6F));
+        BOOST_TEST(enclosed.medium.emission[i] == 0.0F);
+    }
+    BOOST_TEST(enclosed.medium.lobes[0].anisotropy == 0.3F);
+    BOOST_TEST(enclosed.medium.lobes[1].anisotropy == -0.5F);
+    BOOST_TEST(enclosed.index == 1.33F);
+
+    Tree none {};
+    added(none, bsdf::Node::Diffuse, 0, 1.0F);
+    const v3d::moya::kernel::volume::Enclosed empty = bsdf::Flattened::enclosed(none.data(), bsdf::kFlattenedFloats);
+    BOOST_TEST(v3d::moya::kernel::volume::empty(empty.medium));
+    BOOST_TEST(empty.index == 0.0F);
 }
 
 // a node whose normal is not the first one's claims the coat frame, and one past the most nodes

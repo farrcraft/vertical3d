@@ -13,6 +13,7 @@
 #include <OpenImageIO/ustring.h>
 
 #include <moya/libmoya/kernel/bsdf/Nodes.h>
+#include <moya/libmoya/kernel/volume/openpbr/Interior.h>
 
 #include <algorithm>
 #include <cmath>
@@ -60,7 +61,13 @@ class Closures final {
      *   straight through.
      * - **holdout** makes a holdout node of its weight. **emission** makes an emission node of its
      *   weight, a radiance of white, and **uniform_edf** one of its weight and its emittance.
-     *   Background and the volumes make no node.
+     *   Background makes no node.
+     * - **anisotropic_vdf and medium_vdf** each make a medium node, of an absorption and a
+     *   scattering that are its extinction times one less its albedo and times its albedo.
+     *   anisotropic_vdf gives its extinction. White light that crosses transmission_depth of a
+     *   medium_vdf leaves it transmission_color, by Beer and Lambert's law, which gives its
+     *   extinction, and a depth of zero gives none. Its index is its ior, and its priority is not
+     *   read.
      * - **A microfacet closure's roughnesses are GGX's alphas**, as MaterialX's closures take them.
      **/
     static void flatten(const OSL::ClosureColor * tree, float * out);
@@ -463,6 +470,16 @@ class Closures final {
                     }
                     return;
                 }
+                case kMxAnisotropicVdf: {
+                    const Anisotropic * vdf = component->as<Anisotropic>();
+                    medium(group, weight, vdf->albedo, vdf->extinction, vdf->anisotropy, 0.0F);
+                    return;
+                }
+                case kMxMediumVdf: {
+                    const Medium * vdf = component->as<Medium>();
+                    medium(group, weight, vdf->albedo, extinctionOf(*vdf), vdf->anisotropy, vdf->ior);
+                    return;
+                }
                 case kMxDielectric: {
                     const Dielectric * dielectric = component->as<Dielectric>();
                     faceted(black(dielectric->transmission_tint) ? Node::Specular : Node::Dielectric, group, weight,
@@ -529,6 +546,38 @@ class Closures final {
             made[kernel::bsdf::kNodeHairRoughnessTRT + 1U] = fibre.azimuthal_roughness_TRT;
             made[kernel::bsdf::kNodeHairCuticle] = fibre.cuticle_angle;
             written(made, kernel::bsdf::kNodeHairAbsorption, fibre.absorption_coefficient);
+        }
+
+        /**
+         * Adds a medium node of an albedo and an extinction: an absorption of the extinction times
+         * one less the albedo, and a scattering of the extinction times the albedo.
+         **/
+        // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the albedo, then the extinction
+        void medium(std::uint32_t group, const OSL::Color3 & weight, const OSL::Color3 & albedo, const OSL::Color3 & extinction, float anisotropy, float ior) {
+            const std::span<float> made = node(Node::Medium, group, weight);
+            if (made.empty()) {
+                return;
+            }
+            const OSL::Color3 held(std::clamp(albedo.x, 0.0F, 1.0F), std::clamp(albedo.y, 0.0F, 1.0F), std::clamp(albedo.z, 0.0F, 1.0F));
+            const OSL::Color3 positive(std::fmax(extinction.x, 0.0F), std::fmax(extinction.y, 0.0F), std::fmax(extinction.z, 0.0F));
+            written(made, kernel::bsdf::kNodeFirst, positive * (OSL::Color3(1.0F) - held));
+            written(made, kernel::bsdf::kNodeSecond, positive * held);
+            made[kernel::bsdf::kNodeRoughness] = anisotropy;
+            made[kernel::bsdf::kNodeIor] = ior;
+        }
+
+        /**
+         * The extinction of a medium_vdf: what leaves transmission_color of white light that
+         * passes transmission_depth, or none at a depth of zero.
+         **/
+        static OSL::Color3 extinctionOf(const Medium & vdf) {
+            if (!(vdf.transmission_depth > 0.0F)) {
+                return OSL::Color3(0.0F);
+            }
+            const auto through = [&vdf](float colour) {
+                return -std::log(std::clamp(colour, kernel::volume::openpbr::kLeastTransmittance, 1.0F)) / vdf.transmission_depth;
+            };
+            return OSL::Color3(through(vdf.transmission_color.x), through(vdf.transmission_color.y), through(vdf.transmission_color.z));
         }
 
         /** Writes a vector of three floats into a node from a first. **/

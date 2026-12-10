@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/volume/Medium.h>
+
 #include <cstdint>
 
 namespace v3d::moya::kernel::integrate::media {
@@ -16,6 +18,9 @@ namespace v3d::moya::kernel::integrate::media {
  * when it is in the material's own medium. object and asset are the innermost and the outermost
  * instance of the chain, by their indices in the scene, which name the medium for what a camera
  * sample covers.
+ *
+ * shaded is one when the surface's material shades its medium, which medium then holds as the
+ * path took it where it crossed into the surface.
  **/
 struct Enclosure {
     std::uint32_t key { 0 };
@@ -25,6 +30,8 @@ struct Enclosure {
     std::uint32_t walk { 0 };
     std::uint32_t object { 0 };
     std::uint32_t asset { 0 };
+    std::uint32_t shaded { 0 };
+    volume::Medium medium;
 };
 
 };  // namespace v3d::moya::kernel::integrate::media

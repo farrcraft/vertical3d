@@ -103,16 +103,18 @@ struct Compiled {
  * flattened: its program gives the tree in its registers, as internal::BsdfTree flattens it. It
  * takes the surface node's emission, when it is the same at every point, as its light, and its
  * opacity and thin wall. It encloses a medium when a node of its tree transmits, the medium of
- * the VDF its tree lays a dielectric over, when that is the same at every point. An emission or a
- * medium that varies is reported. A program that needs more registers than a shading point holds
- * is reported, and so is a surface node over no BSDF, and the material is then layered with
- * OpenPBR's defaults.
+ * the VDF its tree lays a dielectric over. An emission that varies is shaded where a path meets
+ * it, and a medium that varies where a path crosses into the surface. A program that needs more
+ * registers than a shading point holds is reported, and so is a surface node over no BSDF, and
+ * the material is then layered with OpenPBR's defaults.
  *
  * A surface of language `osl` makes the material closured: the closures of the group of the
  * surface's shader and the OSL nodes joined to it make its BSDF, as Emitter::closures() compiles
  * it. Its program gathers the group's inputs, which the nodes outside the group feed. A group
  * that is not made is reported, and the material is diffuse. The surface node's `Cs` is the
- * colour of the diffuse closure a device that runs no OSL renders it with.
+ * colour of the diffuse closure a device that runs no OSL renders it with. A group that may give a
+ * medium closure shades its medium, so the material encloses the medium its closures give where a
+ * path crosses into it.
  *
  * A material with a volume terminal and no surface terminal is a boundary, which has no BSDF.
  *
@@ -147,8 +149,8 @@ void enclose(const Folded & folded, kernel::surface::Material & material);
  * Gives a flattened material what its program folds to past its tree, as
  * kernel::surface::Material names each part. The parts are the emission it makes its light of,
  * its opacity, the index of its tree's first dielectric, and the medium its tree bounds. An
- * emission that varies sets emissive, an opacity that varies sets programmedOpacity, and an index
- * that varies is OpenPBR's default.
+ * emission that varies sets emissive, an opacity that varies sets programmedOpacity, a medium that
+ * varies sets shadedMedium and leaves medium empty, and an index that varies is OpenPBR's default.
  **/
 void foldTree(const Folded & folded, kernel::surface::Material & material);
 

@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
+#include <moya/libmoya/kernel/bsdf/AtSurface.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/film/PixelFilter.h>
@@ -37,6 +38,7 @@
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
 #include <moya/libmoya/kernel/volume/Volumes.h>
 
 #include <cmath>
@@ -261,7 +263,8 @@ MOYA_KERNEL void firstHit(const Paths<T, X> & paths, const S & state, const geom
 /**
  * The closed surfaces a camera ray starts inside, found by tracing it on through everything it
  * meets. A ray is inside each surface whose first face it meets is a back face, and enters them
- * innermost last. It looks at most kMostPassed hits, and tells apart at most kMostSeen surfaces.
+ * innermost last. A surface whose material shades its medium is shaded for it at that back face,
+ * as bsdf::enclosedAt() gives it. It looks at most kMostPassed hits, and tells apart at most kMostSeen surfaces.
  **/
 template <geometry::Traversal T, texture::Texels X>
 MOYA_KERNEL media::Media around(const Paths<T, X> & paths, geometry::Ray probe) {
@@ -286,7 +289,9 @@ MOYA_KERNEL media::Media around(const Paths<T, X> & paths, geometry::Ray probe) 
                 seen[known] = key;
                 ++known;
                 if (!point.front && found < media::kMediaDepth) {
-                    inside[found] = media::enclosureOf(paths.surfaces, hit, point.material);
+                    const volume::Enclosed shaded = bsdf::enclosedAt(paths.surfaces, paths.textures, point);
+                    const surface::Material & material = paths.surfaces.materials[point.material];
+                    inside[found] = media::enclosureOf(paths.surfaces, hit, point.material, media::walksInto(material), &shaded);
                     ++found;
                 }
             }

@@ -19,10 +19,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <expected>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace v3d::moya::osl::library::internal {
@@ -120,8 +122,8 @@ class Shading final {
      **/
     std::optional<std::string> unregistered(OSL::ShaderGroup & group);
 
-    /** Whether an optimised group needs emission or uniform_edf, so it may emit. **/
-    bool emits(OSL::ShaderGroup & group);
+    /** Whether an optimised group needs any closure of some names. **/
+    bool needsAny(OSL::ShaderGroup & group, std::initializer_list<std::string_view> names);
 
     /** Gives the next layer of a group a value, and returns false when OSL refuses it. **/
     bool parameter(OSL::ShaderGroup & group, const Description::Value & value);

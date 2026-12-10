@@ -21,6 +21,7 @@
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
 
 #include <cmath>
 #include <cstdint>
@@ -96,6 +97,12 @@ struct Bsdf {
      * the emission of a material that is shaded for it.
      **/
     spectrum::SampledSpectrum emission;
+
+    /**
+     * The medium the surface encloses at the point, of a material whose medium is shaded, which a
+     * path takes as it crosses into the surface there.
+     **/
+    volume::Enclosed enclosed;
 
     /** Adds a closure of a model and a weight, as add() adds any closure. **/
     MOYA_KERNEL void add(Model model, const spectrum::SampledSpectrum & weight) {

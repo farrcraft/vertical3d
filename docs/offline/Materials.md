@@ -125,8 +125,9 @@ program and adds the tree through `bsdf::Flattened::add()`, on every device.
   `dielectric_bsdf` or a transmitting `generalized_schlick_bsdf`, and that is not thin walled,
   encloses a medium whose index is the first such node's. A `layer` whose base is a VDF is its top
   alone, and its VDF is the enclosed medium, as [The medium inside a glass](#the-medium-inside-a-glass)
-  says. A medium that varies over the surface is reported and is not enclosed. Only the first
-  `layer` over a VDF bounds a medium, and each after it is reported.
+  says. A medium that varies over the surface is shaded where a path crosses into it, as
+  [Volumes.md](Volumes.md#nested-media) says. Only the first `layer` over a VDF bounds a medium,
+  and each after it is reported.
 - **A program that needs more registers than a shading point holds is reported**, and the
   material is layered with OpenPBR's defaults.
 - **The distribution, `retroreflective`, `energy_compensation`, sheen's `mode` and
@@ -370,9 +371,31 @@ moya_osl registers MaterialX's closures and OSL's older standard ones, each as m
 | `layer` | its top over its base, as above |
 | `holdout` | a holdout, cutting its share from the pixel's colour and alpha, as above |
 | `emission`, `uniform_edf` | the point's emission, as above |
+| `anisotropic_vdf`, `medium_vdf` | the medium the surface encloses, as below |
 
-`anisotropic_vdf`, `medium_vdf` and `background` are registered and add nothing. An OSL surface
-encloses no medium.
+`background` is registered and adds nothing.
+
+**An OSL surface encloses a medium when its group may give a medium closure.** moya_osl asks OSL
+which closures the group needs, and a group that needs `medium_vdf` or `anisotropic_vdf`
+encloses the medium its closures give where a path crosses into the surface, as
+[Volumes.md](Volumes.md#nested-media) says. A medium closure adds no closure to the BSDF, and the
+medium sums them:
+
+- **Each closure gives an absorption and a scattering**: its extinction times one less its
+  albedo, and times its albedo, the albedo held to [0, 1]. `anisotropic_vdf` gives its
+  extinction. White light that crosses `transmission_depth` of a `medium_vdf` leaves it
+  `transmission_color`, by Beer and Lambert's law, which gives its extinction. Each channel of
+  the colour is held to at least `kLeastTransmittance`, and a depth of zero gives none.
+- **Each closure is weighed by its weight and the weights above it within its layer**, and a
+  layer above it takes nothing from it.
+- **The absorption is the sum of each closure's.** A closure's scattering joins the lobe of its
+  anisotropy, or else the first empty lobe, or else the last of `kMostLobes`.
+- **The medium's index is the first `medium_vdf`'s `ior` above zero**, or else the material's
+  own, which is one. `priority` is not read, since an instance's priority orders the media.
+- **A medium a surface gives never emits.**
+
+A group that encloses a medium runs where a path crosses into its surface, and a device that runs
+no OSL gives an empty medium there.
 
 **An OSL surface emits when its group may give an emission closure.** moya_osl asks OSL which
 closures the group needs, and a group that needs `emission` or `uniform_edf` may emit. Its

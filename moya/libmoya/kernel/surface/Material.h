@@ -112,6 +112,14 @@ struct Material {
      **/
     std::uint32_t emissive { 0 };
 
+    /**
+     * One when the medium the material encloses is read where a path crosses into a surface of it,
+     * rather than folded to medium. A flattened material's program gives it from treeMedium when
+     * it varies over the surface. A closured material's group gives it as its medium closures, when
+     * the group may give one.
+     **/
+    std::uint32_t shadedMedium { 0 };
+
     /** One when the program gives the opacity, from a node that feeds it, and it varies. **/
     std::uint32_t programmedOpacity { 0 };
 
@@ -166,6 +174,9 @@ struct Material {
         }
         if (flattened != 0U) {
             return transmits != 0U && surface.thinWalled == 0U;
+        }
+        if (closured != 0U && shadedMedium != 0U) {
+            return true;
         }
         for (std::uint32_t i = 0; i < count && i < kMostMaterialClosures; ++i) {
             if (closures[i].model == bsdf::Model::Dielectric && closures[i].thin == 0U) {

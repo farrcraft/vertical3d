@@ -46,6 +46,7 @@
 #include <moya/libmoya/kernel/texture/Texels.h>
 #include <moya/libmoya/kernel/volume/Coefficients.h>
 #include <moya/libmoya/kernel/volume/Homogeneous.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
 #include <moya/libmoya/kernel/volume/Medium.h>
 #include <moya/libmoya/kernel/volume/Volumes.h>
 
@@ -311,9 +312,11 @@ MOYA_KERNEL spectrum::SampledSpectrum shadedFrom(const Paths<T, X> & paths, std:
 /**
  * Whether a ray inside media passes by the surface a hit met. It passes a boundary, and a surface
  * that encloses a medium of lower priority than the medium it is in. A surface it passes it
- * enters or leaves, as it crosses it.
+ * enters or leaves, as it crosses it. One it enters whose material shades its medium is shaded
+ * for that medium where the ray crosses it, as bsdf::enclosedAt() gives it.
  **/
-MOYA_KERNEL inline bool passesBy(const surface::Surfaces & surfaces, media::Media & media, const geometry::Hit & hit, const surface::ShadingPoint & point) {
+template <texture::Texels X>
+MOYA_KERNEL bool passesBy(const surface::Surfaces & surfaces, const X & textures, media::Media & media, const geometry::Hit & hit, const surface::ShadingPoint & point) {
     if (!point.found() || point.material == surface::kNoMaterial) {
         return false;
     }
@@ -321,9 +324,13 @@ MOYA_KERNEL inline bool passesBy(const surface::Surfaces & surfaces, media::Medi
     if (!material.encloses()) {
         return false;
     }
-    const media::Enclosure crossed = media::enclosureOf(surfaces, hit, point.material);
+    media::Enclosure crossed = media::enclosureOf(surfaces, hit, point.material);
     if (material.boundary == 0U && !media.outranked(crossed.priority)) {
         return false;
+    }
+    if (material.shadedMedium != 0U && point.front) {
+        const volume::Enclosed shaded = bsdf::enclosedAt(surfaces, textures, point);
+        crossed = media::enclosureOf(surfaces, hit, point.material, crossed.walk != 0U, &shaded);
     }
     media.cross(crossed, point.front);
     return true;
@@ -471,7 +478,7 @@ MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light
             return out;
         }
         // a surface the ray passes by casts no shadow
-        const bool passes = paths.surfaces.media != 0U && passesBy(paths.surfaces, media, hit, paths.surfaces.at(hit, shadow));
+        const bool passes = paths.surfaces.media != 0U && passesBy(paths.surfaces, paths.textures, media, hit, paths.surfaces.at(hit, shadow));
         if (!passes && paths.lights.links.casts(light, hit)) {
             through *= 1.0F - opacity::opacityAt(paths.surfaces, paths.textures, hit, shadow);
             if (!(through > 0.0F)) {
@@ -505,16 +512,18 @@ MOYA_KERNEL inline bool inGlow(const light::Light & light, const Passed & passed
 
 /**
  * The media a shadow ray from a shading point starts in: a path's, having entered or left the
- * medium the surface encloses where the ray crosses the surface.
+ * medium the surface encloses where the ray crosses the surface. A surface whose material shades
+ * its medium encloses the one the BSDF at the point gives.
  **/
-MOYA_KERNEL inline media::Media shadowMedia(const surface::Surfaces & surfaces, const geometry::Hit & hit, const surface::ShadingPoint & point, const geometry::Ray & shadow,
-    media::Media out) {
+MOYA_KERNEL inline media::Media shadowMedia(const surface::Surfaces & surfaces, const geometry::Hit & hit, const surface::ShadingPoint & point,
+    const bsdf::Bsdf & scattering, const geometry::Ray & shadow, media::Media out) {
     if (surfaces.media == 0U || point.material == surface::kNoMaterial || !surfaces.materials[point.material].encloses()) {
         return out;
     }
     const bool above = glm::dot(shadow.direction, point.geometric) > 0.0F;
     if (above != point.front) {
-        out.cross(media::enclosureOf(surfaces, hit, point.material), point.front);
+        const surface::Material & material = surfaces.materials[point.material];
+        out.cross(media::enclosureOf(surfaces, hit, point.material, media::walksInto(material), &scattering.enclosed), point.front);
     }
     return out;
 }
@@ -686,7 +695,7 @@ MOYA_KERNEL void direct(const Paths<T, X> & paths, const geometry::Hit & hit, co
             ray.direction = drawn.point - ray.origin;
             ray.end = 1.0F - kShadowShort;
         }
-        media = paths.surfaces.media != 0U ? shadowMedia(paths.surfaces, hit, point, ray, MOYA_PATH(state, media)) : MOYA_PATH(state, media);
+        media = paths.surfaces.media != 0U ? shadowMedia(paths.surfaces, hit, point, scattering, ray, MOYA_PATH(state, media)) : MOYA_PATH(state, media);
     };
     const auto eventOf = [](const bsdf::Bsdf::Part & part) {
         return scatteredBy(part.lobe, false, part.diffuse);

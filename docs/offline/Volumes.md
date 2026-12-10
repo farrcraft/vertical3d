@@ -22,7 +22,7 @@ dielectric bends light by the media on its two sides and overlapping surfaces gi
 
 - **A material encloses a medium** when a path may cross its surface into it. A layered material
   does when it is not thin-walled and its transmission's or its subsurface's weight may be more
-  than zero. Any other
+  than zero. A closured material does when its OSL group may give a medium closure. Any other
   does when it names a dielectric closure that is not thin. A material with a volume terminal and
   no surface terminal is a boundary, which encloses its volume and has no BSDF.
 - **A path enters a surface it crosses from the side its normal faces, and leaves one it crosses
@@ -36,6 +36,14 @@ dielectric bends light by the media on its two sides and overlapping surfaces gi
   those the one it entered last. An instance's `priority` is 0 unless a client sets it. A hit
   takes the priority of the innermost instance in its chain whose priority is not zero. A scene
   that sets no priority behaves as a plain stack.
+- **A medium that varies over the surface is taken where the path crosses into it.** A material
+  shades its medium when the medium its flattened tree bounds varies, or when its OSL group may
+  give a medium closure. A path that crosses into such a surface as it scatters takes the medium
+  the BSDF gives there, and holds it with the surface, so each surface it is inside carries its
+  own. A surface it passes by, and one a camera ray starts inside, is shaded for its medium where
+  the ray crosses it, the camera ray's at the back face it meets. The medium is uniform along the
+  path, and the next path to cross may take another. It never emits. Its index is the one the
+  shading gives, or the material's own.
 - **A path passes by a surface of lower priority than its medium**, and a boundary, as no bounce.
   It enters or leaves the surface's medium as it passes, and goes on from just past the hit. A
   path passes by at most 256 surfaces.
@@ -49,15 +57,18 @@ dielectric bends light by the media on its two sides and overlapping surfaces gi
   is a back face.
 - **A shadow ray carries a copy of the media of the path it leaves**, when any material encloses
   a medium. One that crosses the surface it leaves first enters or leaves the medium that surface
-  encloses, as a path that scatters across it does. It passes by the surfaces a path would pass
-  by, entering and leaving their media as a path does, and they cast no shadow. Any other surface
-  it meets casts its shadow as it would outside a medium.
+  encloses, as a path that scatters across it does. A varying medium is the BSDF's at the point it
+  leaves. It passes by the surfaces a path would pass by, entering and leaving their
+  media as a path does, and they cast no shadow. Any other surface it meets casts its shadow as it
+  would outside a medium.
 
-Background: [ADR-0243](../adr/offline/0243-offline-nested-media-are-resolved-by-instance-priority.md)
+Background: [ADR-0243](../adr/offline/0243-offline-nested-media-are-resolved-by-instance-priority.md),
+[ADR-0292](../adr/offline/0292-offline-emission-and-media-are-shaded-where-met.md)
 
 ## Tracking through a medium
 
-The medium a path is in is its winning surface's material's, in `kernel/volume/`. A path in no
+The medium a path is in is its winning surface's, in `kernel/volume/`: the one the surface holds
+when its material shades its medium, and otherwise its material's. A path in no
 medium, or in one of no coefficients, carries its light unchanged from one surface to the next.
 
 - **A medium's coefficients** are absorption and up to two lobes of scattering, each with an

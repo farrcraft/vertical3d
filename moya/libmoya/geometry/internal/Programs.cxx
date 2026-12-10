@@ -60,6 +60,7 @@ std::optional<material::Compiled> enclose(const scene::Scene & scene, const scen
     compiled.material.medium = medium.medium;
     // a volume terminal's medium is the one a material encloses, whatever its surface bounds
     compiled.material.treeMedium = 0;
+    compiled.material.shadedMedium = 0;
     compiled.reports.insert(compiled.reports.end(), medium.reports.begin(), medium.reports.end());
     medium.reports.clear();
     return medium;

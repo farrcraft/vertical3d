@@ -28,6 +28,8 @@
 #include <moya/libmoya/kernel/surface/Frame.h>
 #include <moya/libmoya/kernel/surface/Hair.h>
 #include <moya/libmoya/kernel/surface/Normal.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
+#include <moya/libmoya/kernel/volume/Medium.h>
 
 #include <cmath>
 #include <cstddef>
@@ -69,6 +71,8 @@ inline constexpr float kSameFrame = 0.9999F;
  *   holdout, and it covers nothing.
  * - **An emission makes no closure.** Its weight times its first colour, as an illuminant, times
  *   its group's scale, adds to the BSDF's emission, and it covers nothing.
+ * - **A medium makes no closure** and covers nothing. enclosed() gives the medium of a tree's
+ *   medium nodes.
  * - **Each colour becomes a reflectance through the table**, and each weight an unbounded
  *   spectrum. A conductor's complex index becomes OpenPBR's F82 factor: its reflectance at normal
  *   incidence, and the tint that meets its exact Fresnel factor at the tint's cosine. An index is
@@ -157,12 +161,7 @@ struct Flattened {
                 continue;
             }
             const spectrum::SampledSpectrum weighed = scale[group] * spectrum::unbounded(table, vectorAt(node, kNodeWeight), wavelengths);
-            if (kind == Node::Holdout) {
-                out.holdout += weighed;
-                continue;
-            }
-            if (kind == Node::Emission) {
-                out.emission += scale[group] * spectrum::illuminant(table, vectorAt(node, kNodeWeight) * vectorAt(node, kNodeFirst), wavelengths);
+            if (scatterless(out, node, kind, scale[group], weighed, table, wavelengths)) {
                 continue;
             }
             if (kind != Node::Layer) {
@@ -179,6 +178,28 @@ struct Flattened {
     }
 
     /**
+     * Adds a node that scatters nothing to the BSDF, and gives whether it is one. A holdout adds
+     * its weight, times its group's scale, to the holdout, and an emission its weight times its
+     * colour, as an illuminant, times the scale, to the emission. A medium adds nothing here.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, then the weight scaled
+    MOYA_KERNEL static bool scatterless(Bsdf & out, const float * node, Node kind, const spectrum::SampledSpectrum & scale,
+        const spectrum::SampledSpectrum & weighed, const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths) {
+        switch (kind) {
+            case Node::Holdout:
+                out.holdout += weighed;
+                return true;
+            case Node::Emission:
+                out.emission += scale * spectrum::illuminant(table, vectorAt(node, kNodeWeight) * vectorAt(node, kNodeFirst), wavelengths);
+                return true;
+            case Node::Medium:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
      * The sum of a flattened tree's emission nodes, each its weight times its first colour, in
      * ACEScg, with no group's scale: what a layer above one takes is left out.
      **/
@@ -189,6 +210,43 @@ struct Flattened {
             const float * node = nodeAt(flat, i);
             if (kindOf(node) == Node::Emission) {
                 out += vectorAt(node, kNodeWeight) * vectorAt(node, kNodeFirst);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The medium a flattened tree's medium nodes enclose, with no group's scale, so what a layer
+     * above one takes is left out. Its absorption is the sum of each node's weight times its
+     * absorption. Each node's scattering, times its weight, joins the lobe of its anisotropy, or
+     * else the first empty lobe, or else the last. Its index is the first node's that is above
+     * zero, or zero. A medium of a surface emits nothing.
+     **/
+    MOYA_KERNEL static volume::Enclosed enclosed(const float * flat, std::uint32_t floats) {
+        volume::Enclosed out;
+        std::uint32_t lobes = 0;
+        const std::uint32_t count = countOf(flat, floats);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const float * node = nodeAt(flat, i);
+            if (kindOf(node) != Node::Medium) {
+                continue;
+            }
+            const glm::vec3 weight = vectorAt(node, kNodeWeight);
+            out.medium.absorption += weight * vectorAt(node, kNodeFirst);
+            const float anisotropy = std::fmin(std::fmax(node[kNodeRoughness], -1.0F), 1.0F);
+            std::uint32_t lobe = 0;
+            while (lobe < lobes && out.medium.lobes[lobe].anisotropy != anisotropy) {
+                ++lobe;
+            }
+            if (lobe == lobes && lobes < volume::kMostLobes) {
+                out.medium.lobes[lobe].anisotropy = anisotropy;
+                ++lobes;
+            } else if (lobe == lobes) {
+                lobe = volume::kMostLobes - 1U;
+            }
+            out.medium.lobes[lobe].scattering += weight * vectorAt(node, kNodeSecond);
+            if (!(out.index > 0.0F) && node[kNodeIor] > 0.0F) {
+                out.index = node[kNodeIor];
             }
         }
         return out;
@@ -270,13 +328,13 @@ struct Flattened {
 
     /**
      * Makes the closure of a node and puts it in its frame, and gives whether the node makes one.
-     * A layer, a holdout, an emission, a node of an unknown kind and a hair after the first make
-     * none, and the hair's kind becomes unknown. The first hair makes the BSDF's fibre.
+     * A layer, a holdout, an emission, a medium, a node of an unknown kind and a hair after the
+     * first make none, and the hair's kind becomes unknown. The first hair makes the BSDF's fibre.
      **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node, then its kind
     MOYA_KERNEL static bool placed(Bsdf & out, Frames & frames, const float * node, Node & kind, Closure & made, const spectrum::RgbTable & table,
         const Place & place) {
-        if (kind == Node::Layer || kind == Node::Holdout || kind == Node::Emission || static_cast<std::uint32_t>(kind) >= kNodeKinds) {
+        if (kind == Node::Layer || kind == Node::Holdout || kind == Node::Emission || kind == Node::Medium || static_cast<std::uint32_t>(kind) >= kNodeKinds) {
             return false;
         }
         if (kind == Node::Hair) {
@@ -462,6 +520,7 @@ struct Flattened {
             case Node::Hair:
             case Node::Holdout:
             case Node::Emission:
+            case Node::Medium:
             case Node::Layer:
                 break;
         }

@@ -178,6 +178,7 @@
 #include <moya/libmoya/kernel/volume/Block.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/volume/Cell.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/volume/Coefficients.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/volume/Enclosed.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/volume/Field.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/volume/Grid.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/volume/GridPlace.h>  // IWYU pragma: keep

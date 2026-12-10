@@ -220,9 +220,9 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
  * Whether a path passes by the surface a hit met, as no bounce, as passesBy() says. It goes on
  * from just past the hit.
  **/
-template <typename S>
-MOYA_KERNEL bool passedBy(const surface::Surfaces & surfaces, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
-    if (!passesBy(surfaces, MOYA_PATH(state, media), hit, point)) {
+template <texture::Texels X, typename S>
+MOYA_KERNEL bool passedBy(const surface::Surfaces & surfaces, const X & textures, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
+    if (!passesBy(surfaces, textures, MOYA_PATH(state, media), hit, point)) {
         return false;
     }
     geometry::Ray & ray = MOYA_PATH(state, ray);
@@ -233,15 +233,18 @@ MOYA_KERNEL bool passedBy(const surface::Surfaces & surfaces, S & state, const g
 /**
  * Enters or leaves the medium a surface encloses, when the ray a path leaves a shading point by
  * crosses the surface. A path that enters by a closure that walks walks the subsurface's medium.
+ * A surface whose material shades its medium encloses the one the BSDF at the point gives.
  **/
 template <typename S>
-MOYA_KERNEL void crossing(const surface::Surfaces & surfaces, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, bool walks) {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point, then its BSDF
+MOYA_KERNEL void crossing(const surface::Surfaces & surfaces, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering,
+    bool walks) {
     if (point.material == surface::kNoMaterial || !surfaces.materials[point.material].encloses()) {
         return;
     }
     const bool above = glm::dot(MOYA_PATH(state, ray).direction, point.geometric) > 0.0F;
     if (above != point.front) {
-        MOYA_PATH(state, media).cross(media::enclosureOf(surfaces, hit, point.material, walks), point.front);
+        MOYA_PATH(state, media).cross(media::enclosureOf(surfaces, hit, point.material, walks, &scattering.enclosed), point.front);
     }
 }
 
@@ -358,7 +361,7 @@ MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hi
     if (!scatter(paths, point, scattering, outgoing, state, walks)) {
         return false;
     }
-    crossing(paths.surfaces, state, hit, point, walks);
+    crossing(paths.surfaces, state, hit, point, scattering, walks);
     if (MOYA_PATH(state, specular) == 0U) {
         MOYA_PATH(state, featured) = 1U;
     }
@@ -450,7 +453,7 @@ MOYA_KERNEL Stage shadeSurface(const Paths<T, X> & paths, S & state) {
     surface::ShadingPoint point;
     if (met == geometry::kNoPrimitive) {
         point = paths.surfaces.at(hit, ray);
-        if (passedBy(paths.surfaces, state, hit, point)) {
+        if (passedBy(paths.surfaces, paths.textures, state, hit, point)) {
             ++MOYA_PATH(state, passes);
             return MOYA_PATH(state, passes) >= kMostPassed ? Stage::Ended : Stage::Intersect;
         }

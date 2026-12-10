@@ -683,6 +683,114 @@ BOOST_AUTO_TEST_CASE(moya_media_a_deep_glass_absorbs_over_the_distance_inside_it
         << expected.x << " " << expected.y << " " << expected.z);
 }
 
+/**
+ * A cube of a half side of one at the origin, each face wound so its normal faces out. A uniform
+ * Cs paints the face towards -z one colour and every other face another.
+ **/
+scene::Handle paintedCube(scene::Scene & scene, const std::string & name, const glm::vec3 & front, const glm::vec3 & rest) {
+    const scene::Handle out = scene.create("mesh", name);
+    scene.set(out, "P",
+        scene::Value::points({ { -1.0F, -1.0F, -1.0F }, { -1.0F, 1.0F, -1.0F }, { 1.0F, 1.0F, -1.0F }, { 1.0F, -1.0F, -1.0F }, { -1.0F, -1.0F, 1.0F },
+            { 1.0F, -1.0F, 1.0F }, { 1.0F, 1.0F, 1.0F }, { -1.0F, 1.0F, 1.0F } }));
+    scene.set(out, "vertices", scene::Value::integers({ 4, 4, 4, 4, 4, 4 }));
+    // -z, +z, -x, +x, -y, +y
+    scene.set(out, "indices", scene::Value::integers({ 0, 1, 2, 3, 4, 5, 6, 7, 0, 4, 7, 1, 3, 2, 6, 5, 0, 3, 5, 4, 1, 7, 6, 2 }));
+    scene.declare(out, scene::Declaration { .name = "Cs",
+        .type = scene::Type::Colour,
+        .count = scene::Declaration::kAny,
+        .fallback = scene::Value::colours({}),
+        .interpolation = scene::Interpolation::Uniform });
+    scene.set(out, "Cs", scene::Value::colours({ front, rest, rest, rest, rest, rest }));
+    return out;
+}
+
+/**
+ * A material of a MaterialX surface node over a smooth dielectric of index one, which passes all
+ * light straight through. It is laid over an anisotropic VDF that absorbs by the geometry's Cs, or
+ * by a constant absorption when one is given.
+ **/
+scene::Handle murkyOf(scene::Scene & scene, const std::string & name, const glm::vec3 * absorption) {
+    const scene::Handle top = node(scene, name + " glass", "ND_dielectric_bsdf", { { "ior", scene::Value::number(1.0F) }, { "scatter_mode", scene::Value::string("T") } });
+    std::vector<std::pair<std::string, scene::Value>> inputs;
+    if (absorption != nullptr) {
+        inputs.emplace_back("absorption", scene::Value::vector(*absorption));
+    }
+    const scene::Handle vdf = node(scene, name + " vdf", "ND_anisotropic_vdf", inputs);
+    if (absorption == nullptr) {
+        const scene::Handle painted = node(scene, name + " Cs", "ND_geomcolor_color3", {});
+        const scene::Handle converted = node(scene, name + " absorption", "ND_convert_color3_vector3", {});
+        connect(scene, name + " Cs into absorption", painted, converted, "in");
+        connect(scene, name + " absorption into vdf", converted, vdf, "absorption");
+    }
+    const scene::Handle layer = node(scene, name + " layer", "ND_layer_vdf", {});
+    connect(scene, name + " glass over", top, layer, "top");
+    connect(scene, name + " vdf under", vdf, layer, "base");
+    const scene::Handle surface = node(scene, name, "ND_surface", {});
+    connect(scene, name + " into surface", layer, surface, "bsdf");
+    return materialOf(scene, name, "surface", surface);
+}
+
+/** The ACEScg colour of white light that passes a length of a medium of an absorption alone. **/
+glm::vec3 absorbed(const glm::vec3 & absorption, float length) {
+    return colourOf([&](const spectrum::SampledWavelengths & wavelengths) {
+        const volume::Coefficients coefficients = coefficientsAt(absorption, glm::vec3 { 0.0F }, 0.0F, wavelengths);
+        return volume::transmittance(coefficients.extinction(), length) * spectrum::illuminant(colour::acescgTable(), glm::vec3 { 1.0F }, wavelengths);
+    });
+}
+
+/** Checks that a picture's mean colour lies within two percent of one expected. **/
+void within(const film::Snapshot & snapshot, const glm::vec3 & expected) {
+    const glm::vec3 mean = meanColour(snapshot);
+    BOOST_TEST(near(mean, expected, 0.02F), mean.x << " " << mean.y << " " << mean.z << " against " << expected.x << " " << expected.y << " " << expected.z);
+}
+
+// a medium that varies over its surface is the one its material gives where a path crosses in. A
+// cube painted one absorption where the camera looks in and another where it looks out absorbs by
+// the first along its side, as a cube of that constant absorption does
+BOOST_AUTO_TEST_CASE(moya_media_a_varying_medium_is_taken_where_the_path_enters_test) {
+    const glm::vec3 entered { 0.2F, 0.6F, 1.2F };
+    const glm::vec3 left { 1.5F, 0.1F, 0.05F };
+    const auto through = [&](const glm::vec3 * absorption) {
+        return pictured(256, [&](scene::Scene & scene, const scene::Handle &) {
+            scene.create("domeLight", "sky");
+            const scene::Handle cube = instanced(scene, "cube", paintedCube(scene, "cube", entered, left), {}, glm::mat4(1.0F));
+            scene.set(cube, "material", scene::Value::handle(murkyOf(scene, "murky", absorption)));
+        });
+    };
+    within(through(nullptr), absorbed(entered, 2.0F));
+    within(through(&entered), absorbed(entered, 2.0F));
+}
+
+// a camera inside a surface whose medium varies takes the medium at the first back face its ray
+// meets, so a camera in a cube sees through the medium its far face gives
+BOOST_AUTO_TEST_CASE(moya_media_a_camera_takes_a_varying_medium_at_the_back_face_it_meets_test) {
+    const glm::vec3 behind { 2.0F, 1.0F, 0.5F };
+    const glm::vec3 ahead { 0.02F, 0.05F, 0.1F };
+    const film::Snapshot inside = pictured(256, [&](scene::Scene & scene, const scene::Handle &) {
+        scene.create("domeLight", "sky");
+        const scene::Handle room = instanced(scene, "room", paintedCube(scene, "room", behind, ahead), {}, glm::scale(glm::mat4(1.0F), glm::vec3 { 6.0F }));
+        scene.set(room, "material", scene::Value::handle(murkyOf(scene, "murky", nullptr)));
+    });
+    // the camera stands five units back, so its rays cross eleven of the room's twelve
+    within(inside, absorbed(ahead, 11.0F));
+}
+
+// a ray passing by a surface of lower priority than its medium takes the medium that surface's
+// material gives where it passes. A cube of a varying medium overlaps a clear glass of higher
+// priority, so a path passes the cube's near face inside the glass. It is then in the cube's medium
+// for the unit of the cube that lies beyond the glass
+BOOST_AUTO_TEST_CASE(moya_media_a_surface_passed_by_gives_its_varying_medium_test) {
+    const glm::vec3 entered { 0.3F, 0.8F, 1.6F };
+    const glm::vec3 left { 4.0F, 4.0F, 4.0F };
+    const film::Snapshot passed = pictured(256, [&](scene::Scene & scene, const scene::Handle &) {
+        scene.create("domeLight", "sky");
+        ball(scene, "clear", 1.5F, glass(scene, "clear", 1.0F), 1, moved(0.0F, 0.0F, -1.5F) * turned());
+        const scene::Handle cube = instanced(scene, "cube", paintedCube(scene, "cube", entered, left), {}, glm::mat4(1.0F));
+        scene.set(cube, "material", scene::Value::handle(murkyOf(scene, "murky", nullptr)));
+    });
+    within(passed, absorbed(entered, 1.0F));
+}
+
 // the options' volumeDepth limits a path's scattering in media, four times unless it is set
 BOOST_AUTO_TEST_CASE(moya_media_the_options_limit_a_paths_scattering_in_media_test) {
     scene::Scene scene(scene::kinds());

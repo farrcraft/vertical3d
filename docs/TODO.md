@@ -220,6 +220,13 @@ product writes. The products need reading at each frame, as UsdRender lets `prod
 scene index names those primvars with no value, so a stage of many meshes fills the log. A
 primvar with no value needs leaving out without a warning.
 
+[] **An OSL glass with no medium closure encloses nothing.** A closured material encloses a medium
+only when its group may give `medium_vdf` or `anisotropic_vdf`. A group of a refracting
+`dielectric_bsdf` alone is no closed surface, so a path inside it is in the air. A glass of it in
+water bends by its own index rather than by the ratio of the two. A MaterialX tree of the same
+dielectric encloses a medium of its index. A group that may give a refracting closure needs to
+enclose a medium of the index its closures give where a path crosses in.
+
 ## Editor
 
 Open work on the editor app. [editor/](editor/README.md) describes the editor. Every command on

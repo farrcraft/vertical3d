@@ -18,6 +18,7 @@
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
+#include <moya/libmoya/kernel/volume/Medium.h>
 #include <moya/libmoya/material/Albedos.h>
 #include <moya/libmoya/material/Compile.h>
 #include <moya/libmoya/material/Fold.h>
@@ -432,6 +433,27 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_a_dielectric_bounds_its_medium_test) {
         const material::Compiled compiled = compileOf(scene, surfaceOver(scene, node(scene, "base", "ND_oren_nayar_diffuse_bsdf")));
         BOOST_TEST(!compiled.material.encloses());
     }
+}
+
+// a medium that varies over the surface is kept and shaded where a path crosses in, so the
+// material encloses it with no report and holds no folded medium
+BOOST_AUTO_TEST_CASE(moya_material_tree_a_varying_medium_is_shaded_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle top = node(scene, "glass", "ND_dielectric_bsdf", { { "scatter_mode", scene::Value::string("RT") } });
+    const scene::Handle inside = node(scene, "inside", "ND_anisotropic_vdf");
+    const scene::Handle converted = node(scene, "converted", "ND_convert_color3_vector3");
+    connect(scene, node(scene, "colour", "ND_geomcolor_color3"), converted, "in");
+    connect(scene, converted, inside, "absorption");
+    const scene::Handle layer = node(scene, "layer", "ND_layer_vdf");
+    connect(scene, top, layer, "top");
+    connect(scene, inside, layer, "base");
+    const material::Compiled compiled = compileOf(scene, surfaceOver(scene, layer));
+    BOOST_TEST_REQUIRE(compiled.material.flattened == 1U);
+    BOOST_TEST(compiled.reports.empty());
+    BOOST_TEST(compiled.material.shadedMedium == 1U);
+    BOOST_TEST(compiled.material.treeMedium != 0U);
+    BOOST_TEST(compiled.material.encloses());
+    BOOST_TEST(v3d::moya::kernel::volume::empty(compiled.material.medium));
 }
 
 /**

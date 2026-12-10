@@ -660,42 +660,24 @@ internal::TreeParts partsOf(Network & held, const internal::BsdfTree & tree, ker
  * Compiles a surface node over a tree of BSDF nodes other than a lone chiang_hair_bsdf into a
  * flattened material, whose program gives the tree as internal::BsdfTree flattens it, then its
  * parts, as partsOf() gives them. An emission that varies over the surface is shaded where it is
- * met. A medium that varies is reported and left out, since it is made before rendering. A
- * program that needs more registers than one holds is reported, and the material takes OpenPBR's
- * defaults.
+ * met, and a medium that varies where a path crosses into the surface. A program that needs more
+ * registers than one holds is reported, and the material takes OpenPBR's defaults.
  **/
 void compileTree(Network & held, const std::string & name, const mx::NodePtr & over, std::vector<std::string> & primvars, Compiled & out) {
     internal::BsdfTree tree(held, name);
     tree.flatten(over);
-    internal::TreeParts parts = partsOf(held, tree, out.material);
-    const auto finish = [&](const internal::Emitter & emitter) {
-        if (emitter.overflowed()) {
-            held.report("material " + name + " needs more registers than a program holds, so it takes OpenPBR's defaults");
-            out.material = kernel::surface::Material {};
-            out.material.layered = 1;
-            return;
-        }
-        programInto(out, emitter);
-        out.material.flattened = 1;
-        foldTree(fold(out.instructions, out.values), out.material);
-    };
+    const internal::TreeParts parts = partsOf(held, tree, out.material);
     internal::Emitter emitter(held, primvars, laidOut(tree, parts, out.material));
     treeProgram(emitter, tree, parts, out.material);
     if (emitter.overflowed()) {
-        finish(emitter);
+        held.report("material " + name + " needs more registers than a program holds, so it takes OpenPBR's defaults");
+        out.material = kernel::surface::Material {};
+        out.material.layered = 1;
         return;
     }
-    const Folded folded = fold(emitter.instructions(), emitter.values());
-    const bool mediumVaries = parts.medium && !folded.constantFrom(out.material.treeMedium, kernel::program::kMediumRegisters);
-    if (!mediumVaries) {
-        finish(emitter);
-        return;
-    }
-    held.report("material " + name + "'s medium varies over its surface, so it encloses none");
-    parts.medium = nullptr;
-    internal::Emitter steady(held, primvars, laidOut(tree, parts, out.material));
-    treeProgram(steady, tree, parts, out.material);
-    finish(steady);
+    programInto(out, emitter);
+    out.material.flattened = 1;
+    foldTree(fold(out.instructions, out.values), out.material);
 }
 
 /**
@@ -744,6 +726,7 @@ void compileClosures(Network & held, const scene::Scene & scene, const scene::Ha
     programInto(out, emitter);
     out.material.closured = 1;
     out.material.emissive = 1;
+    out.material.shadedMedium = closed->group < out.groups.size() && out.groups[closed->group] && out.groups[closed->group]->encloses() ? 1U : 0U;
     out.material.closureGroup = closed->group;
     out.material.closureInputs = closed->inputs;
     out.material.closureInputCount = closed->count;
@@ -816,7 +799,9 @@ void foldTree(const Folded & folded, kernel::surface::Material & material) {
         material.surface.specularIor = constant ? folded.values[material.treeIndex] : kernel::surface::OpenPbr {}.specularIor;
     }
     if (material.treeMedium != 0U) {
-        material.medium = kernel::program::mediumOf(folded.values.data() + material.treeMedium);
+        const bool constant = folded.constantFrom(material.treeMedium, kernel::program::kMediumRegisters);
+        material.shadedMedium = constant ? 0U : 1U;
+        material.medium = constant ? kernel::program::mediumOf(folded.values.data() + material.treeMedium) : kernel::volume::Medium {};
     }
 }
 

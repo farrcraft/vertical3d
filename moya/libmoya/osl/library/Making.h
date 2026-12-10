@@ -51,6 +51,12 @@ struct Making {
 
     /** Set to 1 when the group gives closures and needs emission or uniform_edf: it may emit. **/
     std::uint32_t emits { 0 };
+
+    /**
+     * Set to 1 when the group gives closures and needs medium_vdf or anisotropic_vdf: it may give
+     * the medium its surface encloses.
+     **/
+    std::uint32_t encloses { 0 };
 };
 
 };  // namespace v3d::moya::osl::library

@@ -265,6 +265,7 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
     out.readsTextures(std::move(told.textures), making.unknownTextures != 0U);
     out.describe(textOf(description));
     out.mayEmit(making.emits != 0U);
+    out.mayEnclose(making.encloses != 0U);
     return out;
 }
 

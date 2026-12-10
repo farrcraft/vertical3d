@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/bsdf/Nodes.h>
 #include <moya/libmoya/kernel/program/Hair.h>
+#include <moya/libmoya/kernel/program/Medium.h>
 #include <moya/libmoya/kernel/program/Program.h>
 #include <moya/libmoya/kernel/program/Run.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -33,6 +34,8 @@
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 #include <moya/libmoya/kernel/texture/Untextured.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
+#include <moya/libmoya/kernel/volume/Medium.h>
 
 #include <cmath>
 #include <cstdint>
@@ -74,8 +77,9 @@ MOYA_KERNEL bool ranGroup([[maybe_unused]] const surface::Surfaces & surfaces, [
 }
 
 /**
- * Adds the closures a closured material's group gives at a shading point to a BSDF, its emission
- * closures to its emission, and gives whether the group ran, as ranGroup() runs it.
+ * Adds the closures a closured material's group gives at a shading point to a BSDF, and its
+ * emission closures to its emission. A material whose medium is shaded gives the BSDF the medium
+ * of its medium closures. Gives whether the group ran, as ranGroup() runs it.
  **/
 template <texture::Texels X>
 MOYA_KERNEL bool closed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const surface::Material & material,
@@ -85,6 +89,9 @@ MOYA_KERNEL bool closed(Bsdf & out, const surface::Surfaces & surfaces, const X 
         return false;
     }
     Flattened::add(out, flat, kFlattenedFloats, table, wavelengths, placeOf(surfaces, point, outgoing));
+    if (material.shadedMedium != 0U) {
+        out.enclosed = Flattened::enclosed(flat, kFlattenedFloats);
+    }
     return true;
 }
 
@@ -94,9 +101,21 @@ MOYA_KERNEL inline glm::vec3 colourAt(const float * registers, std::uint32_t fir
 }
 
 /**
+ * The medium a flattened material's program gives in its registers, from treeMedium, at the
+ * material's own index. A medium of a surface emits nothing.
+ **/
+MOYA_KERNEL inline volume::Enclosed treeEnclosed(const float * registers, const surface::Material & material) {
+    volume::Enclosed out;
+    out.medium = program::mediumOf(registers + material.treeMedium);
+    out.medium.emission = glm::vec3 { 0.0F };
+    return out;
+}
+
+/**
  * Adds the closures a flattened material's program gives at a shading point to a BSDF: the tree
  * its registers hold from the first after it runs. A thin-walled material's dielectrics are thin.
- * A material whose emission is shaded adds the emission its program gives to the BSDF's.
+ * A material whose emission is shaded adds the emission its program gives to the BSDF's, and one
+ * whose medium is shaded gives the BSDF the medium its program gives.
  **/
 template <texture::Texels X>
 MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point,
@@ -110,6 +129,9 @@ MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, cons
     Flattened::add(out, registers, program::kRegisters, table, wavelengths, place);
     if (material.emissive != 0U && material.treeEmission != 0U) {
         out.emission += spectrum::illuminant(table, colourAt(registers, material.treeEmission), wavelengths);
+    }
+    if (material.shadedMedium != 0U && material.treeMedium != 0U) {
+        out.enclosed = treeEnclosed(registers, material);
     }
 }
 
@@ -192,6 +214,9 @@ MOYA_KERNEL bool treed(Bsdf & out, const surface::Surfaces & surfaces, const X &
  * The BSDF's emission is the sum of a closured material's emission closures. A layered or
  * flattened material whose emission is shaded adds the emission its program gives: OpenPBR's
  * emission luminance in its emission colour, or a surface node's emission at a luminance of one.
+ *
+ * The BSDF's enclosed medium is set for a material whose medium is shaded: the sum of a closured
+ * material's medium closures, or the medium a flattened material's program gives.
  **/
 template <texture::Texels X>
 MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const spectrum::RgbTable & table,
@@ -327,6 +352,30 @@ MOYA_KERNEL glm::vec3 emittedColour(const surface::Surfaces & surfaces, const X 
     }
     const surface::OpenPbr layers = material.program.count != 0U ? program::evaluate(surfaces, textures, point, material.program) : material.surface;
     return layers.emissionColour * layers.emissionLuminance;
+}
+
+/**
+ * The medium a material whose medium is shaded encloses at a shading point, as atSurface() gives
+ * it in the BSDF, for a path that crosses into the surface there without a bounce. A material
+ * whose medium is not shaded, and a closured one through a texture access that runs no groups,
+ * gives an empty medium.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL volume::Enclosed enclosedAt(const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point) {
+    if (point.material == surface::kNoMaterial || surfaces.materials[point.material].shadedMedium == 0U) {
+        return volume::Enclosed {};
+    }
+    const surface::Material & material = surfaces.materials[point.material];
+    if (material.closured != 0U) {
+        float flat[kFlattenedFloats] {};
+        return ranGroup(surfaces, textures, point, material, flat) ? Flattened::enclosed(flat, kFlattenedFloats) : volume::Enclosed {};
+    }
+    if (material.flattened == 0U || material.treeMedium == 0U) {
+        return volume::Enclosed {};
+    }
+    float registers[program::kRegisters] {};
+    program::run(surfaces, textures, point, material.program, registers);
+    return treeEnclosed(registers, material);
 }
 
 /** The BSDF at a shading point with no textures, so each image gives its default. **/

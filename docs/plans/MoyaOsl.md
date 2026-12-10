@@ -203,7 +203,7 @@ listed as a number with no record, as the ADR index requires.
 | [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | done |
 | [13](#step-13--displacement-holdouts-and-the-surface-node) | Displacement, holdouts and the surface node | `moya/libmoya/material` | 0287 | done |
 | [14](#step-14--the-record-light-from-an-osl-group) | The record: light from an OSL group | `docs/adr` | **0292** | done |
-| [15](#step-15--light-and-media-from-osl-closures) | Light and media from OSL closures | `moya/libmoya/material`, `light` | 0287, 0292 | in part |
+| [15](#step-15--light-and-media-from-osl-closures) | Light and media from OSL closures | `moya/libmoya/material`, `light` | 0287, 0292 | done |
 | [16](#step-16--light-path-expressions-of-closure-labels) | Light path expressions of closure labels | `moya/libmoya/kernel`, `lpe` | 0287 | |
 | [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
@@ -1184,9 +1184,7 @@ ADR-0287, and ADR-0289 stands.
 * A medium from `medium_vdf`, and one that varies over the surface taken where each path enters.
 * A varying emission of a surface node and of an OpenPBR surface.
 
-**Emission done, on 2026-12-09.** The media are still to do. They are `medium_vdf` and
-`anisotropic_vdf`, and a medium read where the path crosses in and carried by each surface it is
-inside. Step 13's report of a varying medium goes with them.
+**Done: the emission on 2026-12-09, and the media on 2026-12-10.**
 
 * **Emission is summed into the BSDF.** `Node::Emission` is a node that scatters nothing. Its
   weight times its first colour is the radiance it sends out. `uniform_edf` makes one of its
@@ -1223,6 +1221,37 @@ inside. Step 13's report of a varying medium goes with them.
 * **failsfirst.ts**, run on the commit, reports the six new cases of the moya suite failing to
   build on the base. Its debug tree builds without OSL, so it reports the three cases of the OSL
   suite as not configured there, which shows nothing about them.
+
+The media:
+
+* **A medium closure is a node.** `Node::Medium` scatters nothing at the surface. Its weight times
+  its first colour is an absorption, and times its second a scattering, with its anisotropy and
+  its index in the floats of a roughness and an index. moya_osl makes one of `anisotropic_vdf`'s
+  albedo and extinction, and of `medium_vdf`'s albedo and the extinction its transmission colour
+  gives over its depth. `Flattened::enclosed()` sums a tree's medium nodes into a
+  `volume::Enclosed`, a medium and an index, joining lobes by anisotropy. `moya_osl`'s table is
+  of version 10, and a group's `encloses()` says whether it needs a medium closure.
+* **A material whose medium is shaded is `shadedMedium`.** A flattened material is when the medium
+  its tree bounds does not fold, and `foldTree()` then leaves its folded medium empty, so
+  `compileTree()` no longer reports it. A closured material is when its group `encloses()`, and it
+  then encloses. A volume terminal clears it. `atSurface()` gives such a material's medium in
+  `Bsdf::enclosed`, and `enclosedAt()` shades the point for it alone.
+* **Each surface a path is inside holds its own medium.** `Enclosure` carries a medium and whether
+  it is shaded, and `mediumOf()` gives it. `enclosureOf()` takes the medium given, at its index
+  when it names one. A path that crosses as it scatters takes the BSDF's, and so does a shadow ray
+  from the point. `passesBy()` and `around()` shade the point by `enclosedAt()`, the camera ray at
+  the back face it meets.
+* **The tests:** `FlattenedTest.cxx` sums medium nodes under a layer and at the root, joining
+  three anisotropies into two lobes.
+  * `MaterialTreeTest.cxx` compiles a VDF whose absorption is `Cs` into a shaded medium, with no
+    report.
+  * `MediaTest.cxx` paints a cube one absorption on the face a camera looks in by and another
+    elsewhere. Seen through, it absorbs by the first, as its constant twin does. A camera inside
+    it absorbs by the far face's, and a cube passed by inside a clear glass of higher priority by
+    the face it was passed at.
+  * The OSL suite's `ClosureTest.cxx` flattens `medium_vdf` under a layer and `anisotropic_vdf`
+    alone into medium nodes. It renders the painted cube by `murky.osl`'s `medium_vdf` and its
+    `anisotropic_vdf` against an OpenPBR deep glass of the first colour.
 
 ### Step 16 — Light path expressions of closure labels
 

@@ -13,6 +13,7 @@
 #include <moya/libmoya/kernel/sample/Hash.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
 #include <moya/libmoya/kernel/volume/Medium.h>
 
 #include <cmath>
@@ -220,17 +221,27 @@ MOYA_KERNEL inline bool walksInto(const surface::Material & material) {
 
 /**
  * A closed surface a hit met, of the material at a place among the surfaces' materials, and
- * whether the path walks its subsurface.
+ * whether the path walks its subsurface. A material that shades its medium encloses the one
+ * shaded gives, at its index when that is above zero, or an empty medium when none is given.
  **/
-MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, const geometry::Hit & hit, std::uint32_t material, bool walk) {
+MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, const geometry::Hit & hit, std::uint32_t material, bool walk,
+    const volume::Enclosed * shaded = nullptr) {
     const std::uint32_t innermost = hit.depth != 0U ? hit.instances[hit.depth - 1U] : 0U;
-    return Enclosure { .key = keyOf(hit),
+    Enclosure out { .key = keyOf(hit),
         .priority = priorityOf(surfaces, hit),
         .index = indexOf(surfaces.materials[material]),
         .material = material,
         .walk = walk ? 1U : 0U,
         .object = innermost,
         .asset = hit.instances[0] };
+    if (surfaces.materials[material].shadedMedium != 0U) {
+        out.shaded = 1U;
+        if (shaded != nullptr) {
+            out.medium = shaded->medium;
+            out.index = shaded->index > 0.0F ? shaded->index : out.index;
+        }
+    }
+    return out;
 }
 
 /** A closed surface a hit met, which a path walks as walksInto() says. **/
@@ -239,15 +250,19 @@ MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, con
 }
 
 /**
- * The homogeneous medium the path is in: the subsurface's of the closed surface it walks, or the
- * medium its winning surface's material encloses, or nullptr in the air.
+ * The homogeneous medium the path is in, or nullptr in the air. It is the subsurface's of the
+ * closed surface it walks. Otherwise it is the one its winning surface holds, when that surface's
+ * material shades its medium, or else the medium the material encloses.
  **/
 MOYA_KERNEL inline const volume::Medium * mediumOf(const surface::Surfaces & surfaces, const Media & media) {
-    const std::uint32_t at = media.medium();
-    if (at == surface::kNoMaterial || at >= surfaces.materials.size) {
+    const Enclosure * inside = media.current();
+    if (inside == nullptr || inside->material == surface::kNoMaterial || inside->material >= surfaces.materials.size) {
         return nullptr;
     }
-    return media.walking() ? &surfaces.materials[at].walked : &surfaces.materials[at].medium;
+    if (inside->walk != 0U) {
+        return &surfaces.materials[inside->material].walked;
+    }
+    return inside->shaded != 0U ? &inside->medium : &surfaces.materials[inside->material].medium;
 }
 
 };  // namespace v3d::moya::kernel::integrate::media

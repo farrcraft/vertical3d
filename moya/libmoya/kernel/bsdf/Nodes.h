@@ -54,6 +54,10 @@ inline constexpr std::uint32_t kMostGroups = 1 + (2 * kMostNodes);
  *   cut from the pixel's colour and alpha.
  * - **Emission** is light the surface sends out, which scatters nothing. Its weight times its first
  *   colour is the radiance it emits, in ACEScg.
+ * - **Medium** is the medium the surface encloses, which scatters nothing at the surface. Its
+ *   weight times its first colour is the medium's absorption, and its weight times its second its
+ *   scattering, each over a unit of length. The first float of its roughness holds the
+ *   scattering's anisotropy, and its index the medium's index of refraction, or zero for none.
  * - **Layer** lies over the nodes of its base, as kNodeTop names it.
  **/
 enum class Node : std::uint8_t {
@@ -71,6 +75,7 @@ enum class Node : std::uint8_t {
     Hair,
     Holdout,
     Emission,
+    Medium,
     Layer
 };
 

@@ -1,0 +1,16 @@
+// A clear surface of index one over a medium, which the OSL suite checks against a deep glass in
+// MaterialX: by medium_vdf, or by anisotropic_vdf of the same extinction, as kind chooses. White
+// light that crosses depth of the medium leaves it the geometry's Cs, so the medium varies where
+// Cs does.
+surface murky(int kind = 0,
+              float depth = 1.5)
+{
+    color through = color(1);
+    getattribute("Cs", through);
+    closure color clear = dielectric_bsdf(N, vector(0), color(0), color(1), 0, 0, 1.0, "ggx");
+    if (kind == 0) {
+        Ci = layer(clear, medium_vdf(color(0), depth, through, 0, 1.0, 0));
+    } else {
+        Ci = layer(clear, anisotropic_vdf(color(0), -log(clamp(through, 1e-6, 1)) / depth, 0));
+    }
+}
