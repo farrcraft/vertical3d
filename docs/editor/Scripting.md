@@ -36,9 +36,9 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `PlaybackCommands` and
-`RenderCommands`, the select masks, the transform modes, and `project::save`. A command that
-takes the whole event, such as a held camera move or an area's command, is not one, nor is a
-dialog's button.
+`RenderCommands`, the select masks, the transform modes, `project::save` and
+`project::import_scene`. A command that takes the whole event, such as a held camera move or an
+area's command, is not one, nor is a dialog's button.
 
 | Command | Takes |
 |---|---|
@@ -54,6 +54,7 @@ dialog's button.
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` |
 | `render::batch_processes` | `count` |
+| `project::import_scene` | `file` |
 | `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` |
 
@@ -97,6 +98,13 @@ selects the parts it names first, whatever the mask was. The parts must all be o
 operation works on. The operation's mask is chosen, and then the parts and the items that hold
 them are selected, and nothing else of any item. A refused list changes neither the mask nor the
 selection. Selection is not history, so undo leaves it as the script left it.
+
+**Importing by name.** `project::import_scene` imports the glTF file or USD stage its `file`
+names, as File > Import does a file chosen, and as one change. A relative path is read from the
+project's directory, wherever the editor was started, so a script and the files it imports move
+with the project. With no file named it is refused, since there is nothing to fill it from. It
+is on no menu. File > Import > glTF and USD choose a file instead, and are not commands a script
+can run.
 
 Background: [ADR-0152](../adr/editor/0152-editor-scripts-call-named-commands-with-typed-arguments.md)
 
@@ -229,10 +237,15 @@ editor suite checks the shipped file against the commands, so a command added or
 writing the file again.
 
 **The examples.** `data/scripts/examples/` holds scripts that show how one is written: keying
-items, making primitives and taking one back, and catching a refusal. They ship with the editor.
-CI checks each against `editor.d.ts`, and the editor suite runs each on a document that holds a
-cube. An example fails there when a problem stops it, or when it runs no command, so an example
-that no longer works does not ship.
+items, making primitives and taking one back, and catching a refusal. `pillars.ts` finishes a
+scene. It imports `pillars.glb`, the file beside it, which places one mesh on two nodes. It then
+places the two items, gives one a rotation order and linear keys, makes a camera and a light,
+saves, and starts a batch. The examples ship with the editor. CI checks each against
+`editor.d.ts`. The editor suite runs each headless, in its own process. The project it runs on
+holds a cube, a timeline of three frames and renders of 32 by 24 pixels at one sample, and every
+file beside the examples is copied into it. An example fails there when the run fails or runs
+no command, so an example that no longer works does not ship. The suite also reads back the
+project `pillars.ts` saved, and checks that its batch wrote every frame.
 
 Background: [ADR-0153](../adr/editor/0153-editor-scripts-are-typescript-run-on-quickjs.md)
 

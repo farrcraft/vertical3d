@@ -26,18 +26,14 @@
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/tool/Select.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
 
-#include <boost/filesystem/directory.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/json/object.hpp>
@@ -301,33 +297,6 @@ BOOST_AUTO_TEST_CASE(a_placement_from_a_script_is_the_tables) {
     BOOST_REQUIRE(second);
     BOOST_CHECK_EQUAL(first->name(), "place");
     BOOST_CHECK_EQUAL(second->name(), "place");
-}
-
-/**
- * Each example script the editor ships runs to its end on a document holding a cube, and runs at
- * least one command. A refusal it catches is allowed, and one it does not catch fails the case.
- **/
-BOOST_AUTO_TEST_CASE(the_example_scripts_run) {
-    std::vector<boost::filesystem::path> examples;
-    boost::system::error_code error;
-    for (boost::filesystem::directory_iterator it("data/scripts/examples", error), end; !error && it != end; it.increment(error)) {
-        if (it->path().extension() == ".ts") {
-            examples.push_back(it->path());
-        }
-    }
-    std::sort(examples.begin(), examples.end());
-    BOOST_REQUIRE(!examples.empty());
-    for (const boost::filesystem::path& example : examples) {
-        BOOST_TEST_CONTEXT(example.generic_string()) {
-            std::ifstream file(example.string(), std::ios::binary);
-            const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-            BOOST_REQUIRE(!text.empty());
-            Console console;
-            const Added added = console.typed(text);
-            BOOST_CHECK(std::none_of(added.begin(), added.end(), [](const auto& entry) { return entry.first == Journal::Kind::Failed; }));
-            BOOST_CHECK(std::any_of(added.begin(), added.end(), [](const auto& entry) { return entry.first == Journal::Kind::Done; }));
-        }
-    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

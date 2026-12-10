@@ -132,7 +132,7 @@ the options before the record is drafted.
 | [15](#step-15--the-headless-run) | The headless run | `src/Controller.*`, `src/app` | 0220 | done |
 | [16](#step-16--a-thread-count-for-moyaexe) | A thread count for moya.exe | `moya/moya.cxx` | 0221 | done |
 | [17](#step-17--batches-in-parallel) | Batches in parallel | `src/render`, `src/control` | 0221 | done |
-| [18](#step-18--a-script-that-finishes-a-scene) | A script that finishes a scene | `data/scripts/examples`, `tests` | — | open |
+| [18](#step-18--a-script-that-finishes-a-scene) | A script that finishes a scene | `data/scripts/examples`, `tests`, `src/app` | — | done |
 | [19](#step-19--the-documents) | The documents | `docs` | — | open |
 
 Paths without a root are under `vertical3d/`.
@@ -910,6 +910,52 @@ one. A stop during it leaves no process running. A failing frame is counted once
   document read back.
 
 **Tests:** the script itself, in the suite that runs the example scripts.
+
+**Done, on 2026-12-09.**
+
+* **A script imports by name.** No command a script could run imported a file. File > Import
+  chooses one through the file chooser, which a headless run does not have. The new
+  `project::import_scene` takes `file`, a glTF file or a USD stage, and imports it through
+  `Document::importScene()` as one change. A relative path is read from the project's directory,
+  wherever the editor was started, so a script and the files it imports move with the project.
+  With no file it is refused. It is on no menu, and `data/scripts/editor.d.ts` declares it. The
+  name is not `import`, which TypeScript reserves.
+* **`data/scripts/examples/pillars.ts` finishes a scene.** It imports `pillars.glb`, which ships
+  beside it and places one mesh on two nodes. It places `LeftPillar` and `RightPillar`, gives the
+  right one the order `YXZ`, keys its rotation on frames 1 and 3, and makes both keys linear. It
+  then makes a perspective camera and a distant light with every value given, saves, and starts
+  a batch. The keys are made linear by `timeline.interpolation`, since
+  `timeline.new_key_interpolation` would change the settings of whoever runs the example.
+* **`pillars.glb` is written by Blender's own glTF exporter.**
+  `vertical3d/assets/make_example_pillars.py` links one eight-sided column into two objects and
+  exports them, as the diorama's models are made. It ran on Blender 5.3, the version now installed.
+* **The example scripts run headless.** The case that ran them moved from `scripting_test`, where
+  the console ran each over the edit commands alone, to `HeadlessTest`. Each example runs through
+  a headless `Controller` in the suite's own process. It is made from the directory the build puts
+  the headless program in, so its config, its commands and the moya.exe its batch runs are the
+  program's. The project holds a cube, a timeline of three frames and renders of 32 by 24 pixels
+  at one sample, and the files beside the examples are copied into it. What the run prints is
+  caught, and the case fails when the run fails or prints no command.
+* **Three cases.** In `HeadlessTest`, every example runs headless to its end. The project
+  `pillars.ts` saved reads back with the two items sharing one geometry at their placements. The
+  right one is in `YXZ`, with linear keys of its rotation on frames 1 and 3. Its batch wrote all
+  three frames from the camera it made. In `project_files_test`, an import reads a relative file
+  from the project's directory and an absolute one where it is, lists its line, and one undo takes
+  it back. No file and a missing file are refused.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. On the base, which has no `project::import_scene`, `pillars.ts` or `pillars.glb`, the
+  case of the pillars and the case of an import fail. The case over every example runs the three
+  older examples there and passes, as the case it replaces did. Mutations in the debug tree
+  showed what the pillars case holds. An example without its two lines of interpolation fails it
+  on the keys, and one without its batch fails it on every frame.
+* **Documents.** [Scripting.md](../editor/Scripting.md) names the command, how it reads a file
+  and how the examples run. The manual's [Commands.md](../manual/editor/Commands.md) names the
+  command and the fourth example, and the changelog says so.
+* **Verified:** the editor, the headless program and the suite build at `/W4 /WX`, and the
+  editor's suites pass. A run of `pillars.ts` by hand on a new project rendered the timeline's 120
+  frames at its default size, and the pillars show in them. Every C++ file the step touched is
+  clean at clang-tidy and `/analyze` with the verify preset's commands, and cpplint and the review
+  gates are clean over the step's files.
 
 ### Step 19 — The documents
 

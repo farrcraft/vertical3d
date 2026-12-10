@@ -71,6 +71,10 @@ graph editor. A frame where the item has no key is refused.
 every project. `render.batch_processes()` sets how many frames Batch Render renders at once, as
 its `count`, in every project.
 
+`project.import_scene()` adds the scene of the glTF or USD file its `file` names, as File >
+Import does with a file you choose. A relative path is read from the project's
+directory, such as `project.import_scene({ file: "pillars.glb" })`.
+
 The console lists each command you run from a menu or a key as the script line that does the
 same thing. Copy a line from the list to learn a command's script name and arguments.
 
@@ -106,7 +110,7 @@ try {
 
 ## Example scripts
 
-The directory `data/vertical3d/scripts/examples/` beside the program holds three scripts to read
+The directory `data/vertical3d/scripts/examples/` beside the program holds four scripts to read
 and copy from:
 
 | File | What it does |
@@ -114,9 +118,14 @@ and copy from:
 | `keyframes.ts` | Keys the item named Cube at every twelfth frame from 1 to 49 |
 | `primitives.ts` | Makes a plane, a cylinder and a cone, then undoes the cone |
 | `refusals.ts` | Keys a list of items, and catches the refusal for each item the scene lacks |
+| `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.
+
+`pillars.ts` reads `pillars.glb` from the project's directory, so copy the file from beside the
+script into the project first. It renders every frame of the timeline, so a short timeline and a
+small picture size render it quickly.
 
 ## Run a script file when the editor starts
 

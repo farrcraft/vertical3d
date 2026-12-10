@@ -31,6 +31,10 @@ that section to its version, and the section becomes the release's notes.
   `PxrDomeLight` and `PxrMeshLight` through the `Light` request, with cones and IES profiles.
   `Illuminate` links a light to the objects it lights.
 - `PixelVariance` stops each pixel of a render once its noise falls below it.
+- `project.import_scene({ file })` imports a glTF file or a USD stage from a script, as File >
+  Import does, reading a relative file from the project's directory. A new example script,
+  `pillars.ts`, imports a mesh two items share, places them, turns one on linear keys in an
+  order of its own, saves, and renders the frames.
 - Batch Render renders several frames at once, each moya.exe on its share of the machine's
   threads, and the caption shows how many are rendering. `render.batch_processes()` sets how
   many, which the editor keeps in the user's settings, and `vertical3d-headless --processes`

@@ -19,18 +19,23 @@
 #include <vertical3d/src/render/Process.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Project.h>
 
+#include <algorithm>
 #include <expected>
 #include <fstream>
 #include <ios>
+#include <iostream>
 #include <sstream>
 #include <stop_token>
+#include <streambuf>
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/directory.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
@@ -82,6 +87,16 @@ class Scratch final {
 
  private:
     boost::filesystem::path path_;
+};
+
+/**
+ * What a headless run in the suite's own process did.
+ **/
+struct Ran final {
+    // whether the run did all it was asked, which a run of the program gives as its exit status
+    bool succeeded = false;
+    // what it printed on the standard output, which is the journal
+    std::string printed;
 };
 
 /**
@@ -140,6 +155,61 @@ boost::filesystem::path filmed(const boost::filesystem::path& project) {
     }
     BOOST_REQUIRE(!camera.empty());
     return project / "renders" / camera;
+}
+
+/**
+ * @return each example script the editor ships, where the build copies them beside the suite, in
+ *         the order of their names
+ **/
+std::vector<boost::filesystem::path> examples() {
+    std::vector<boost::filesystem::path> scripts;
+    boost::system::error_code error;
+    for (boost::filesystem::directory_iterator it("data/scripts/examples", error), end; !error && it != end; it.increment(error)) {
+        if (it->path().extension() == ".ts") {
+            scripts.push_back(it->path());
+        }
+    }
+    std::sort(scripts.begin(), scripts.end());
+    return scripts;
+}
+
+/**
+ * Write the project an example runs on: a cube, a timeline of three frames, and renders of a
+ * small size with one sample. Every file beside the examples that is not a script is copied into
+ * the project, where a script reads a relative file from.
+ **/
+void prepared(const boost::filesystem::path& project) {
+    v3d::editor::document::Document document(boost::make_shared<v3d::log::Logger>(), project);
+    BOOST_REQUIRE(document.createPrimitive(v3d::editor::document::Document::Primitive::Cube).has_value());
+    document.scene()->timeline({ .start = 1, .end = 3, .frame = 1 });
+    v3d::editor::scene::RenderSettings settings = document.scene()->renderSettings();
+    settings.size = glm::uvec2(32, 24);
+    settings.samples = 1;
+    document.scene()->renderSettings(settings);
+    BOOST_REQUIRE(document.save().has_value());
+    for (boost::filesystem::directory_iterator it("data/scripts/examples"), end; it != end; ++it) {
+        if (it->path().extension() != ".ts") {
+            boost::filesystem::copy_file(it->path(), project / it->path().filename());
+        }
+    }
+}
+
+/**
+ * Run the editor headless in the suite's own process, as the headless program runs it where the
+ * build puts it, so its batch runs the moya.exe beside it. What the run prints is caught.
+ **/
+Ran headlessHere(const boost::filesystem::path& script, const boost::filesystem::path& project) {
+    const boost::filesystem::path program(V3D_HEADLESS);
+    v3d::engine::Launch launch;
+    launch.program = program.stem().string();
+    launch.rest = { "--script", script.string(), std::string(v3d::editor::HeadlessRun::PROJECT), project.string() };
+    v3d::editor::Controller engine(program.parent_path().string() + "/", v3d::editor::Controller::Run::Headless);
+    engine.launch(launch);
+    const std::ostringstream printed;
+    std::streambuf* const was = std::cout.rdbuf(printed.rdbuf());
+    const bool succeeded = engine.initialize().has_value();
+    std::cout.rdbuf(was);
+    return { .succeeded = succeeded, .printed = printed.str() };
 }
 
 /**
@@ -311,6 +381,85 @@ BOOST_AUTO_TEST_CASE(a_headless_run_gives_its_batch_a_count_of_processes) {
         BOOST_CHECK_EQUAL(ran.error().reason, "--processes needs a whole number of frames above 0");
         BOOST_CHECK_EQUAL(out.str().find("// ran"), std::string::npos);
         BOOST_CHECK_EQUAL(batch->processes(), 3U);
+    }
+}
+
+/**
+ * Each example script the editor ships runs headless to its end on a project holding a cube, and
+ * runs at least one command. A refusal it catches is allowed, and one it does not catch fails the
+ * case.
+ **/
+BOOST_AUTO_TEST_CASE(the_example_scripts_run_headless) {
+    const std::vector<boost::filesystem::path> scripts = examples();
+    BOOST_REQUIRE(!scripts.empty());
+    for (const boost::filesystem::path& example : scripts) {
+        BOOST_TEST_CONTEXT(example.generic_string()) {
+            const Scratch scratch("example_" + example.stem().string());
+            prepared(scratch.project());
+            const Ran ran = headlessHere(example, scratch.project());
+            BOOST_TEST_INFO(ran.printed);
+            BOOST_CHECK(ran.succeeded);
+            // a command prints as the line that runs it, and anything else as a comment
+            std::istringstream lines(ran.printed);
+            bool commanded = false;
+            for (std::string line; std::getline(lines, line);) {
+                commanded = commanded || (!line.empty() && !line.starts_with("//"));
+            }
+            BOOST_CHECK(commanded);
+        }
+    }
+}
+
+/**
+ * The pillars example imports a mesh two items share, places them, turns one in an order of its
+ * own on linear keys, saves, and renders every frame from the camera it made.
+ **/
+BOOST_AUTO_TEST_CASE(the_pillars_example_saves_and_renders_its_scene) {
+    const Scratch scratch("pillars");
+    prepared(scratch.project());
+    const Ran ran = headlessHere("data/scripts/examples/pillars.ts", scratch.project());
+    BOOST_TEST_INFO(ran.printed);
+    BOOST_REQUIRE(ran.succeeded);
+
+    const boost::shared_ptr<v3d::editor::document::Document> document = saved(scratch.project());
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = document->scene();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> left = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(scene->named("LeftPillar"));
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> right = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(scene->named("RightPillar"));
+    BOOST_REQUIRE(left);
+    BOOST_REQUIRE(right);
+    // the document read back still shares the one geometry
+    BOOST_CHECK(left->geometry() == right->geometry());
+    BOOST_CHECK(left->translation() == glm::vec3(-2.0F, 0.0F, 0.0F));
+    BOOST_CHECK(right->scale() == glm::vec3(1.0F, 1.5F, 1.0F));
+    BOOST_CHECK(left->order() == v3d::editor::scene::item::Item::Order::XYZ);
+    BOOST_CHECK(right->order() == v3d::editor::scene::item::Item::Order::YXZ);
+
+    // the turn is keyed on the first frame and the third, each key linear
+    const v3d::editor::scene::Curves curves = scene->curves(right->id());
+    for (const char* const path : { "rotation.y", "rotation.z" }) {
+        BOOST_TEST_CONTEXT(path) {
+            const std::vector<v3d::animation::Curve::Key>& keys = curves.at(path).keys();
+            BOOST_REQUIRE_EQUAL(keys.size(), 2U);
+            BOOST_CHECK_EQUAL(keys[0].frame, 1.0F);
+            BOOST_CHECK_SMALL(keys[0].value, 1e-3F);
+            BOOST_CHECK_EQUAL(keys[1].frame, 3.0F);
+            BOOST_CHECK(keys[0].interpolation == v3d::animation::Curve::Interpolation::Linear);
+            BOOST_CHECK(keys[1].interpolation == v3d::animation::Curve::Interpolation::Linear);
+        }
+    }
+    BOOST_CHECK_CLOSE(curves.at("rotation.y").keys()[1].value, 90.0F, 1e-3F);
+    BOOST_CHECK_CLOSE(curves.at("rotation.z").keys()[1].value, 15.0F, 1e-3F);
+
+    // the batch rendered each of the timeline's three frames from the scene's camera
+    std::string camera;
+    for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item : scene->items()) {
+        if (boost::dynamic_pointer_cast<v3d::editor::scene::item::Camera>(item)) {
+            camera = "camera" + std::to_string(item->documentId());
+        }
+    }
+    BOOST_REQUIRE(!camera.empty());
+    for (const char* const frame : { ".0001.png", ".0002.png", ".0003.png" }) {
+        BOOST_CHECK(boost::filesystem::exists(scratch.project() / "renders" / camera / (camera + frame)));
     }
 }
 

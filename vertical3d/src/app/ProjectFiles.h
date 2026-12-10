@@ -13,6 +13,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/script/Arguments.h>
 
 #include <functional>
 #include <string>
@@ -87,6 +88,13 @@ class ProjectFiles final {
      * Choose a file to import into the document, of the extensions one format is read from.
      **/
     void importScene(const std::vector<std::string>& extensions) const;
+
+    /**
+     * Import the file a script names, as Import does a file chosen. A relative file is in the
+     * project's directory.
+     * @return nothing, or why nothing was imported: no file is named, or it cannot be read
+     **/
+    [[nodiscard]] Ran importNamed(script::Arguments* arguments) const;
 
     /**
      * Write the scene as RIB beside the executable, seen from the shot's camera.
