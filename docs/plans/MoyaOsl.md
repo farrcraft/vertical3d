@@ -207,7 +207,7 @@ listed as a number with no record, as the ADR index requires.
 | [16](#step-16--light-path-expressions-of-closure-labels) | Light path expressions of closure labels | `moya/libmoya/kernel`, `lpe` | 0287 | done |
 | [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | done |
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
-| [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | |
+| [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | |
 | [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285 | |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
@@ -1403,6 +1403,32 @@ matching nothing.
   shader, or says what it left out.
 
 **Tests:** a session that edits an OSL parameter and gives the picture a new render gives.
+
+**Done on 2026-12-10.**
+
+* **An edit of an OSL node compiles its own material alone.** The material cache compiles a
+  material again when a node or connection of its network changed, as for MaterialX's nodes, and
+  the compilation makes its groups again. A material the edits did not touch keeps its
+  compilation and its groups. moya needed no change for it, since the cache already held each
+  material's groups with its compilation.
+* **A shader is read each time its material is compiled.** `osl::read()` reads the file anew, and
+  the shading system loads a text it has not seen as a shader of its own. A file written again is
+  read when the scene says its node changed, as setting its `shader` to the path it holds does. A
+  file written again with no edit is not read. The shading system keeps every text it loaded for
+  as long as it lives. Materials.md and Traversal.md state the rules.
+* **The editor's import keeps no material, and now says so.** The editor renders every surface
+  matte, so an imported stage's OSL material is not kept. `interchange::usd::read()` notes each
+  `Material` prim it leaves out, by its path, and the import's message counts them with the rest.
+  Interchange.md and the editor's Files.md state the rule, and the changelog says so.
+* **The tests:** the OSL suite's new `EditTest.cxx` edits the gain of a pattern of two
+  materials' while a session renders. The session's picture has the bytes of a render of the
+  edited scene, and the edit compiles one material. It writes the other material's `.oso` again
+  as another shader and sets its node's `shader` to the same path. The picture has the bytes of
+  a render of the new file, and one material is compiled.
+  * `UsdTest.cxx` reads the new `osl_material.usda`, a mesh bound to a material whose surface
+    is an OSL shader, as the mesh and one note naming the material. `keyed_root.usda`'s
+    material is noted too.
+  * `DocumentTest.cxx` imports the stage, and its message counts one thing left out.
 
 ### Step 20 — The HIP device
 

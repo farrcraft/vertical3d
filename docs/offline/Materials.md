@@ -252,6 +252,9 @@ network found.
   it was written after it, which is read in its place. The source includes `stdosl.h` from `osl/`
   in moya's run-time directory, and its own directory is searched for the files it includes. A
   source that does not compile is reported with OSL's messages.
+- **A shader is read each time its material is compiled.** A file written again is read when an
+  edit next touches its material's network. Setting a node's `shader` to the path it already
+  holds is such an edit. A file written again with no edit is not read until one comes.
 - **A compiled shader's parameters are read through OSL's query**: each one's name, type, length,
   whether it is an output, and its default. A file OSL cannot parse is reported.
 - **Each input is checked against the parameters.** An input the shader has no parameter of, an

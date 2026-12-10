@@ -469,7 +469,8 @@ what the last update made.
   when the shader search path changed. It compiles it again too when the primvars the materials
   before it read are not those it was compiled after, so a kept material is numbered as a gather
   of no cache numbers it. A camera's or an option's edit compiles nothing. `compiled()` names the
-  materials the last gather compiled, by the scene's index.
+  materials the last gather compiled, by the scene's index. A material compiled again reads its
+  OSL shaders' files again and makes its OSL groups again. A kept material keeps its groups.
 - **A geometry's hierarchy is built again only when its geometry was made again.** Its nodes
   count from its own first node and its leaves name its own primitives, so the same nodes are
   placed wherever its geometry lands.

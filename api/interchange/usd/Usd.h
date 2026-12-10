@@ -22,7 +22,8 @@ namespace v3d::interchange::usd {
  * groups without placing. A Mesh carries its polygons as the file gives them, a Camera its lens,
  * and a SphereLight or DistantLight its light. A SphereLight shaped to a cone narrower than a
  * half turn is a spot light. Instanced prims are read as copies. Prims that cannot be placed,
- * such as materials and shaders, are left out with everything beneath them.
+ * such as materials and shaders, are left out with everything beneath them, and each material
+ * left out is noted.
  *
  * The scene is y up and measured in metres. A stage that is z up, or measured in another unit,
  * is turned and scaled into it at the top of the hierarchy. A prim at the top whose placement

@@ -7,7 +7,7 @@ target_link_libraries(v3dlib_interchange_usd PUBLIC v3dlib_interchange glm::glm)
 
 # PRIVATE: the reader places nodes by type::Transform and builds curve::Curve values. Usd.h names
 # no OpenUSD type. internal/Reader.h does, and only this library's own sources include it.
-target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_curve v3dlib_type usd usdGeom usdLux)
+target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_curve v3dlib_type usd usdGeom usdLux usdShade)
 
 # OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
 # a build that treats warnings as errors. The warning is OpenUSD's, so it is off for this library.

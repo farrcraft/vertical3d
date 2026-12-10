@@ -123,6 +123,8 @@ that section to its version, and the section becomes the release's notes.
   file named after the scene. `Hider`, `ShadingRate` and `Option "limits"` change nothing.
 - `moya --width` without `--height`, or a side outside 1 to 65536, is refused, where the scene's
   `Format` was used.
+- Importing a USD stage logs each material it leaves out, and the import's message counts them
+  with the other things left out.
 - RIB is the api library `rib`, in `api/rib` and the namespace `v3d::rib`, where it was part of
   `render_offline` in `v3d::render::offline::rib`. A project links `v3d::rib`. A pixel filter's
   name and limits are `rib::Filter` and its neighbours, and its weight is moya's.

@@ -49,6 +49,7 @@
 #include <pxr/usd/usdLux/lightAPI.h>
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
+#include <pxr/usd/usdShade/material.h>
 
 #include <algorithm>
 #include <cmath>
@@ -88,6 +89,9 @@ Imported Reader::read() {
     const pxr::UsdPrimRange range = pxr::UsdPrimRange::Stage(stage_, pxr::UsdTraverseInstanceProxies());
     for (auto prim = range.begin(); prim != range.end(); ++prim) {
         if (!prim->IsA<pxr::UsdGeomXformable>() && !prim->IsA<pxr::UsdGeomScope>()) {
+            if (prim->IsA<pxr::UsdShadeMaterial>()) {
+                notes_.push_back("material " + prim->GetPath().GetString() + " is left out with its shaders, since the scene holds no materials");
+            }
             prim.PruneChildren();
             continue;
         }

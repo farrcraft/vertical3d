@@ -278,6 +278,7 @@ if(V3D_MOYA_OSL)
 	v3d_add_test(moya_osl
 		"osl/TestMain.cxx"
 		"osl/ClosureTest.cxx"
+		"osl/EditTest.cxx"
 		"osl/PatternTest.cxx"
 		"osl/RibTest.cxx"
 		"osl/ServicesTest.cxx"

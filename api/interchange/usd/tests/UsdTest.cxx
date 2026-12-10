@@ -216,7 +216,8 @@ BOOST_AUTO_TEST_CASE(usd_turns_a_z_up_stage_in_centimetres_test) {
 
 /**
  * A left handed mesh is turned round so it runs counter-clockwise. A light of a kind the scene
- * cannot hold leaves a group and a note. A Scope groups, and a material beneath it is left out.
+ * cannot hold leaves a group and a note. A Scope groups, and a material beneath it is left out
+ * with a note.
  * An orthographic camera's apertures are tenths of the stage's unit.
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_each_prim_test) {
@@ -230,8 +231,9 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_each_prim_test) {
 
     const Node& panel = scene.nodes[nodeNamed(scene, "Panel")];
     BOOST_CHECK(!panel.light && !panel.mesh && !panel.camera);
-    BOOST_REQUIRE_EQUAL(imported.notes.size(), 1U);
+    BOOST_REQUIRE_EQUAL(imported.notes.size(), 2U);
     BOOST_CHECK_NE(imported.notes[0].find("Panel"), std::string::npos);
+    BOOST_CHECK_NE(imported.notes[1].find("/Looks/Paint"), std::string::npos);
 
     nodeNamed(scene, "Looks");
     for (const Node& node : scene.nodes) {
@@ -244,6 +246,24 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_each_prim_test) {
     BOOST_CHECK_CLOSE(flat.magnification.y, 0.015F, 0.01F);
     BOOST_CHECK_CLOSE(flat.clipping.x, 0.01F, 0.01F);
     BOOST_CHECK_CLOSE(flat.clipping.y, 10.0F, 0.01F);
+}
+
+/**
+ * A mesh bound to a material whose surface is written in OSL is read without it. The material
+ * and its shader are left out, and the one note names the material.
+ **/
+BOOST_AUTO_TEST_CASE(usd_leaves_out_a_material_written_in_osl_with_a_note_test) {
+    const Read read = v3d::interchange::usd::read("data/osl_material.usda");
+    BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
+    const Scene& scene = read->scene;
+
+    BOOST_CHECK(scene.nodes[nodeNamed(scene, "Tile")].mesh);
+    for (const Node& node : scene.nodes) {
+        BOOST_CHECK_NE(node.name, "Glaze");
+        BOOST_CHECK_NE(node.name, "Surface");
+    }
+    BOOST_REQUIRE_EQUAL(read->notes.size(), 1U);
+    BOOST_CHECK_NE(read->notes[0].find("material /Looks/Glaze is left out"), std::string::npos);
 }
 
 BOOST_AUTO_TEST_CASE(usd_reports_a_stage_it_cannot_open_test) {

@@ -316,9 +316,9 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
 
 Background: [ADR-0140](../adr/editor/0140-editor-a-project-names-its-unit-of-length.md)
 
-What the file holds that the editor cannot, such as a skin or a mesh of lines, is logged as a
-warning, one line each, and the outcome counts them. A file that cannot be read is refused, and
-the document is left as it was.
+What the file holds that the editor cannot, such as a skin, a mesh of lines or a material, is
+logged as a warning, one line each, and the outcome counts them. A file that cannot be read is
+refused, and the document is left as it was.
 
 Background: [ADR-0122](../adr/editor/0122-editor-import-gltf-and-usd-as-scenes-of-items.md)
 
