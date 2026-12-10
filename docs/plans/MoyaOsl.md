@@ -1220,6 +1220,10 @@ inside. Step 13's report of a varying medium goes with them.
     that emits only at x above zero lights it as a half square does, by each strategy.
   * A per-face `Cs` stands for a texture in the estimate's case. That the estimate gives less
     noise than area alone is not measured.
+* **failsfirst.ts**, run on the commit, reports the six new cases of the moya suite failing to
+  build on the base. Its debug tree builds without OSL, so it reports the three cases of the OSL
+  suite as not configured there. Each of those three gave no light while the group was not
+  marked as one that emits.
 
 ### Step 16 — Light path expressions of closure labels
 
