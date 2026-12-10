@@ -942,10 +942,10 @@ one. A stop during it leaves no process running. A failing frame is counted once
   three frames from the camera it made. In `project_files_test`, an import reads a relative file
   from the project's directory and an absolute one where it is, lists its line, and one undo takes
   it back. No file and a missing file are refused.
-* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
-  committed. On the base, which has no `project::import_scene`, `pillars.ts` or `pillars.glb`, the
-  case of the pillars and the case of an import fail. The case over every example runs the three
-  older examples there and passes, as the case it replaces did. Mutations in the debug tree
+* **failsfirst.ts**, run on the commit, reports the case of the pillars and the case of an import
+  failing on the base, which has no `project::import_scene`, `pillars.ts` or `pillars.glb`. The
+  case over every example runs the three older examples there and passes, as the case it
+  replaces did, and its comment says so. Mutations in the debug tree
   showed what the pillars case holds. An example without its two lines of interpolation fails it
   on the keys, and one without its batch fails it on every frame.
 * **Documents.** [Scripting.md](../editor/Scripting.md) names the command, how it reads a file

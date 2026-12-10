@@ -388,6 +388,9 @@ BOOST_AUTO_TEST_CASE(a_headless_run_gives_its_batch_a_count_of_processes) {
  * Each example script the editor ships runs headless to its end on a project holding a cube, and
  * runs at least one command. A refusal it catches is allowed, and one it does not catch fails the
  * case.
+ *
+ * Passes before the change: it runs every example there is, and the examples before pillars.ts
+ * already ran to their end in the case it replaces.
  **/
 BOOST_AUTO_TEST_CASE(the_example_scripts_run_headless) {
     const std::vector<boost::filesystem::path> scripts = examples();

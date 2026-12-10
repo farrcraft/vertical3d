@@ -1097,6 +1097,9 @@ label against the beauty.
   1e-4. `ClosureTest.cxx` holds a holdout's alpha and colour at three shares and its deep
   samples against the beauty's alpha, over `holdout.osl`. `ShaderReadTest.cxx` reads its shaders
   as volumes, which are still reported.
+* **failsfirst.ts**, run on the commit, reports the five new cases of `MaterialTreeTest.cxx`
+  failing to build on the base. Its debug tree builds without OSL, so it reports the three cases
+  of the OSL suite as not configured there, which shows nothing about them.
 
 **Left:**
 
