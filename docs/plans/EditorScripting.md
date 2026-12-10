@@ -831,8 +831,8 @@ refused.
 * **Two cases** in `CommandLineTest`. A render on one thread and on four writes the same bytes,
   and each run's log gives its limit. Every malformed count, and the count with `--scene` or
   `--maketexture`, is refused with its line.
-* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
-  committed. Mutations in the debug tree showed what the cases hold. moya.exe with the option
+* **failsfirst.ts**, run on the commit, reports both cases failing on the base. Mutations in the
+  debug tree showed what the cases hold. moya.exe with the option
   renamed, as on the base, fails both cases. A limit that is never set fails the case of one
   thread and four, whose log then names the machine's count.
 * **Documents.** The moya manual's [CommandLine.md](../manual/moya/CommandLine.md) gives the
@@ -887,8 +887,8 @@ one. A stop during it leaves no process running. A failing frame is counted once
   command refuses 0, 2.5 and more than the machine's threads, sets the batch and the setting, and
   a new batch restores it. In `HeadlessTest`, `--processes 3` gives the batch three, and 0,
   `two`, 2.5, -1 and `4x` fail the run before its script.
-* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
-  committed. Every new case fails to build on the base, which has no `Batch::processes()`,
+* **failsfirst.ts**, run on the commit, reports every new case failing to build on the base,
+  which has no `Batch::processes()`,
   `share()`, `described()`, `Status::rendering`, `RenderCommands::PROCESSES` or
   `HeadlessRun::PROCESSES`. Mutations in the debug tree showed what the cases hold. A batch that
   runs one process whatever it is given fails the case of four processes and the case of a stop.
