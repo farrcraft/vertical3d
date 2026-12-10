@@ -1302,6 +1302,9 @@ matching nothing.
   default initialiser that clang's check of designated initialisers asks for. `Shading.cxx`
   includes `<initializer_list>`, and two of the OSL suite's cases widen before they multiply, as
   the OSL verify tree asks. The HIP suite passes on the RX 6600, its references unchanged.
+* **failsfirst.ts**, run on the commit, reports the case of `FlattenedTest.cxx` and the four of
+  `LpeTest.cxx` failing to build on the base. Its debug tree builds without OSL, so it reports
+  the two cases of the OSL suite as not configured there, which shows nothing about them.
 
 ### Step 17 — RIB names OSL shaders
 
