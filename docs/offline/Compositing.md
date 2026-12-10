@@ -197,6 +197,9 @@ the radiance it gathered, in ACEScg.
   depth lies within the options' `deepTolerance`, a share of that entry's depth, of its own. It
   starts an entry otherwise. A record of no surface joins by its depth in the same way, and every
   record that met nothing joins one entry behind all the others.
+- **A holdout's share of a record joins what met nothing**, with no light. A record carries the
+  share of its sample a holdout cut from its coverage, and only the rest of its weight joins its
+  own entry, with all its light. Flattening the pixel's samples then gives the beauty's alpha.
 - **An entry is a point sample at the depth of its first record.** A camera sample keeps one
   surface, so a surface that is cut out is a sample of its own, and a surface behind glass is part
   of the glass's sample.

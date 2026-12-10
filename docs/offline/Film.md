@@ -53,7 +53,8 @@ reads.
 - **The alpha is the sample's coverage**, added with the sample's weight. A sample covers its
   pixel when its camera ray met geometry or a light's shape, and does not when the ray left the
   scene, so a dome light the camera sees leaves its pixels clear. A camera ray that passes a
-  cut-out surface counts only the surface it kept. `add()` takes the coverage, and one unless it
+  cut-out surface counts only the surface it kept, and one that meets a holdout loses the
+  holdout's share. `add()` takes the coverage, and one unless it
   is given.
   `addChannel()` adds the same sample's value to a channel, with the same weight, and does not
   add the weight again.

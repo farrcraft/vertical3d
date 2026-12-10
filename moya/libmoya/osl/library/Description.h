@@ -13,7 +13,7 @@ namespace v3d::moya::osl::library {
 /**
  * A group of shaders: its layers, each after every layer that feeds it, the links between them,
  * the inputs given at each point, and the outputs read after it runs. A group of a surface's
- * closures has its closures read after it runs too.
+ * closures has its closures read after it runs too, and a displacement's group its change to P.
  **/
 struct Description {
     /**
@@ -98,6 +98,12 @@ struct Description {
      * kernel/bsdf/Nodes.h lays them out in kernel::bsdf::kFlattenedFloats floats.
      **/
     std::uint32_t closures { 0 };
+
+    /**
+     * 1 when the group is a displacement, whose change to P once it runs is read after its
+     * outputs and its closures, as three floats in world space.
+     **/
+    std::uint32_t displaces { 0 };
 };
 
 };  // namespace v3d::moya::osl::library

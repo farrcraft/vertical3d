@@ -27,6 +27,7 @@ namespace bsdf = kernel::bsdf;
 using Source = MediumRewrite::Source;
 
 constexpr const char * kLayer = "ND_layer_bsdf";
+constexpr const char * kLayerOverVolume = "ND_layer_vdf";
 constexpr const char * kMix = "ND_mix_bsdf";
 constexpr const char * kAdd = "ND_add_bsdf";
 constexpr const char * kScaledByColour = "ND_multiply_bsdfC";
@@ -90,6 +91,16 @@ void BsdfTree::walk(const mx::NodePtr & node, const Weight & weight, std::uint32
         numbered(*at + bsdf::kNodeTop, static_cast<float>(top));
         walk(MediumRewrite::connected(node, "top"), Weight {}, top);
         walk(MediumRewrite::connected(node, "base"), Weight {}, base);
+        return;
+    }
+    if (definition == kLayerOverVolume) {
+        const mx::NodePtr medium = MediumRewrite::connected(node, "base");
+        if (medium && bounded_) {
+            network_.report("material " + material_ + "'s BSDF lays more than one layer over a VDF, so only the first bounds a medium");
+        } else if (medium) {
+            bounded_ = medium;
+        }
+        walk(MediumRewrite::connected(node, "top"), weight, group);
         return;
     }
     if (definition == kMix) {
@@ -170,6 +181,9 @@ void BsdfTree::faceted(const mx::NodePtr & node, const Weight & weight, std::uin
     const std::optional<std::uint32_t> at = added(kind, group, weight);
     if (!at) {
         return;
+    }
+    if (kind == bsdf::Node::Dielectric && !transmits_) {
+        transmits_ = *at + bsdf::kNodeIor;
     }
     filled(*at + bsdf::kNodeNormal, node, "normal", "vector3");
     filled(*at + bsdf::kNodeTangent, node, "tangent", "vector3");

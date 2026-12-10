@@ -85,6 +85,12 @@ struct Bsdf {
     /** The fibre a hair closure scatters by. A BSDF holds one. **/
     scattering::Fibre fibre;
 
+    /**
+     * The weight of the holdouts at the point, which scatter nothing. Its mean, held to [0, 1], is
+     * the share of the point a path cuts from the pixel.
+     **/
+    spectrum::SampledSpectrum holdout;
+
     /** Adds a closure of a model and a weight, as add() adds any closure. **/
     MOYA_KERNEL void add(Model model, const spectrum::SampledSpectrum & weight) {
         Closure closure;

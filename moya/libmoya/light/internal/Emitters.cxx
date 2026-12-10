@@ -103,7 +103,7 @@ bool materialEmitter(const kernel::Array<kernel::surface::Material> & materials,
         return false;
     }
     const kernel::surface::Material & held = materials[material];
-    if (held.layered == 0U || !(held.surface.emissionLuminance > 0.0F)) {
+    if ((held.layered == 0U && held.flattened == 0U) || !(held.surface.emissionLuminance > 0.0F)) {
         return false;
     }
     out = kernel::light::Light {};

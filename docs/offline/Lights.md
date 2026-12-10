@@ -134,8 +134,11 @@ the world that places the geometry.
 
 **A material that emits** makes a mesh light of its own for each chain of instances that gives
 it to a geometry of triangles. A chain gives its geometry the material of its innermost instance
-that names one, as a shading point takes it. The material is layered, and emits OpenPBR's
-`emissionLuminance`, in nits, in its `emissionColour`, in ACEScg. Camera rays see it, it is not
+that names one, as a shading point takes it. A layered material emits OpenPBR's
+`emissionLuminance`, in nits, in its `emissionColour`, in ACEScg. A material of a `surface` node
+over BSDF nodes emits its `edf`'s colour at a luminance of one, as
+[Materials.md](Materials.md#surfaces-of-bsdf-nodes) says. A material of any other kind emits
+nothing. Camera rays see it, it is not
 normalised, and it lights everything, with every instance casting its shadows. A geometry with
 no triangles emits nothing from its material either. A chain whose geometry a mesh light also
 names makes both lights, the mesh light's first, and their light adds.

@@ -58,7 +58,8 @@ struct Lift {
  * `st`. The point has no footprint. The program runs on the device. Its images are read through a
  * texture cache of the options, and its colours are converted into ACEScg by the configuration.
  * Its groups of OSL shaders run on the host, reading the scene's spaces and camera, and a trace
- * they make meets nothing.
+ * they make meets nothing. A displacement that moves P in world space is taken into the surface's
+ * own space, along the place's tangent, bitangent and normal.
  *
  * @param scene the scene the OSL shaders' services read
  * @param primvarNames the name of each primvar the piece holds, by its number

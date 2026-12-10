@@ -45,6 +45,8 @@ inline constexpr std::uint32_t kMostTreeNodes = std::min((kernel::program::kRegi
  * - **chiang_hair_bsdf** is a hair, of its parameters but its normal and curve direction.
  * - **layer** is a layer over its base. **mix** weighs its fg by its mix and its bg by one less,
  *   **add** adds its two, and **multiply** weighs its in1 by its in2.
+ * - **layer over a VDF** is its top alone, and its VDF is the medium the top bounds. The first
+ *   such layer's VDF is the tree's medium, and every later one is reported.
  *
  * A node's weight is the product of its own and those above it, which a program computes where
  * any of them varies. A normal or tangent not given is none, which is the shading point's own.
@@ -75,6 +77,22 @@ class BsdfTree final {
     /** What fills each register that is not zero. **/
     const std::vector<Slot> & slots() const {
         return slots_;
+    }
+
+    /**
+     * The register of the index of the tree's first node that transmits, a dielectric, or nothing
+     * when no node transmits.
+     **/
+    std::optional<std::uint32_t> transmits() const {
+        return transmits_;
+    }
+
+    /**
+     * The VDF the tree's first layer over a VDF lays its top over, which is the medium the top
+     * bounds, or null for none.
+     **/
+    const MaterialX::NodePtr & bounded() const {
+        return bounded_;
     }
 
  private:
@@ -125,6 +143,8 @@ class BsdfTree final {
     std::vector<Slot> slots_;
     std::uint32_t nodes_ { 0 };
     std::uint32_t groups_ { 0 };
+    std::optional<std::uint32_t> transmits_;
+    MaterialX::NodePtr bounded_;
 };
 
 };  // namespace v3d::moya::material::internal

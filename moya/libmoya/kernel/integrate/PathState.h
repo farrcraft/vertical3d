@@ -48,7 +48,8 @@
  *   linked is that shading point's set of linked lights. specular is one when that sample was
  *   specular, so no light sample could have drawn its direction.
  * - coverage is one once its camera ray meets anything, and one less the mean of its throughput
- *   when it leaves the scene meeting nothing, which the beauty's alpha adds.
+ *   when it leaves the scene meeting nothing, which the beauty's alpha adds. A holdout the camera
+ *   ray meets cuts its share from it.
  * - featured is one once the path has given a denoiser its albedo and normal, or can no longer.
  * - expression is the state of the render's light path expressions' automaton after the path's
  *   events so far.

@@ -20,6 +20,8 @@
 #include <moya/libmoya/material/internal/Definitions.h>
 #include <moya/libmoya/material/internal/Emitter.h>
 #include <moya/libmoya/material/internal/Medium.h>
+#include <moya/libmoya/material/internal/MediumRewrite.h>
+#include <moya/libmoya/material/internal/TreeParts.h>
 #include <moya/libmoya/material/internal/Network.h>
 #include <moya/libmoya/material/internal/OslNode.h>
 #include <moya/libmoya/material/internal/ri/Names.h>
@@ -57,6 +59,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include <glm/vec3.hpp>
 
 namespace v3d::moya::material {
 
@@ -582,49 +586,129 @@ void reportHair(Network & network, const std::string & name, const mx::NodePtr &
     }
 }
 
-/**
- * Reports each input of a surface node over a tree of BSDF nodes that a flattened material does
- * not take: its emission, an opacity other than one, and whether it is thin-walled.
- **/
-void reportTree(Network & network, const std::string & name, const mx::NodePtr & surface) {
-    if (feeding(surface, "edf")) {
-        network.report("material " + name + "'s surface node emits, which moya does not render from a surface node, so it gives no light");
-    }
-    const mx::ValuePtr opacity = surface->getInputValue("opacity");
-    if (feeding(surface, "opacity") || (opacity && opacity->isA<float>() && opacity->asA<float>() != 1.0F)) {
-        network.report("material " + name + "'s surface node has an opacity, which moya does not take from a surface node, so it is opaque");
-    }
-    const mx::ValuePtr thin = surface->getInputValue("thin_walled");
-    if (thin && thin->isA<bool>() && thin->asA<bool>()) {
-        network.report("material " + name + "'s surface node is thin-walled, which moya does not take from a surface node, so it refracts as a solid");
+/** Fills registers from a first with a source of a MaterialX type. **/
+void put(internal::Emitter & emitter, std::uint32_t at, const internal::MediumRewrite::Source & source, const std::string & type, std::uint32_t width) {
+    if (source.node) {
+        emitter.copyValue(emitter.output(source.node, source.output), at, width);
+    } else {
+        emitter.constant(at, mx::Value::createValueFromStrings(source.value, type), type, source.space);
     }
 }
 
 /**
- * Compiles a surface node over a tree of BSDF nodes other than a lone chiang_hair_bsdf into a
- * flattened material, whose program gives the tree as internal::BsdfTree flattens it. A program
- * that needs more registers than one holds is reported, and the material takes OpenPBR's
- * defaults.
+ * Numbers into a material the registers of a flattened material's parts, which follow its tree's
+ * in the order emission, opacity, medium, and gives the registers its program's values take.
  **/
-void compileTree(Network & held, const std::string & name, const mx::NodePtr & over, std::vector<std::string> & primvars, Compiled & out) {
-    reportTree(held, name, held.terminal);
-    internal::BsdfTree tree(held, name);
-    tree.flatten(over);
-    internal::Emitter emitter(held, primvars, tree.registers());
+std::uint32_t laidOut(const internal::BsdfTree & tree, const internal::TreeParts & parts, kernel::surface::Material & material) {
+    std::uint32_t next = tree.registers();
+    const auto placed = [&next](bool kept, std::uint32_t width) {
+        const std::uint32_t at = kept ? next : 0U;
+        next += kept ? width : 0U;
+        return at;
+    };
+    material.treeEmission = placed(parts.emission.has_value(), 3U);
+    material.treeOpacity = placed(parts.opacity.has_value(), 1U);
+    material.treeMedium = placed(static_cast<bool>(parts.medium), kernel::program::kMediumRegisters);
+    material.treeIndex = tree.transmits().value_or(0U);
+    return next;
+}
+
+/** Compiles a flattened material's tree, then each of its parts, as laidOut() numbers them. **/
+void treeProgram(internal::Emitter & emitter, const internal::BsdfTree & tree, const internal::TreeParts & parts, const kernel::surface::Material & material) {
     for (const internal::BsdfTree::Slot & slot : tree.slots()) {
-        if (slot.source.node) {
-            emitter.copyValue(emitter.output(slot.source.node, slot.source.output), slot.at, slot.width);
-        } else {
-            emitter.constant(slot.at, mx::Value::createValueFromStrings(slot.source.value, slot.type), slot.type, slot.source.space);
+        put(emitter, slot.at, slot.source, slot.type, slot.width);
+    }
+    if (parts.emission) {
+        put(emitter, material.treeEmission, *parts.emission, "color3", 3U);
+    }
+    if (parts.opacity) {
+        put(emitter, material.treeOpacity, *parts.opacity, "float", 1U);
+    }
+    for (const TerminalInput & input : parts.medium ? std::span<const TerminalInput>(internal::kMediumInputs) : std::span<const TerminalInput>()) {
+        std::string type = "float";
+        if (input.width == 3U) {
+            type = std::string(input.name) == "emission" ? "color3" : "vector3";
+        }
+        if (const std::optional<internal::MediumRewrite::Source> source = internal::MediumRewrite::sourceOf(parts.medium, input.name)) {
+            put(emitter, material.treeMedium + input.at, *source, type, input.width);
         }
     }
+}
+
+/**
+ * The parts of a surface node over a tree of BSDF nodes that a flattened material takes. They
+ * are its emission over a tree of EDF nodes, lowered as a volume's is, its opacity when a node
+ * feeds it, and the medium of the VDF its tree bounds. A constant opacity and the thin wall are
+ * set on the material here.
+ **/
+internal::TreeParts partsOf(Network & held, const internal::BsdfTree & tree, kernel::surface::Material & material) {
+    const mx::NodePtr & surface = held.terminal;
+    internal::TreeParts out;
+    if (const mx::NodePtr edf = feeding(surface, "edf")) {
+        internal::MediumRewrite rewrite(held);
+        rewrite.number(edf);
+        out.emission = rewrite.lowered(edf, internal::MediumRewrite::Quantity::Emission);
+    }
+    if (feeding(surface, "opacity")) {
+        out.opacity = internal::MediumRewrite::sourceOf(surface, "opacity");
+    } else if (const mx::ValuePtr opacity = surface->getInputValue("opacity"); opacity && opacity->isA<float>()) {
+        material.surface.geometryOpacity = opacity->asA<float>();
+    }
+    if (tree.bounded()) {
+        out.medium = internal::mediumNode(held, tree.bounded(), nullptr);
+    }
+    const mx::ValuePtr thin = surface->getInputValue("thin_walled");
+    material.surface.thinWalled = thin && thin->isA<bool>() && thin->asA<bool>() ? 1U : 0U;
+    material.transmits = tree.transmits() ? 1U : 0U;
+    return out;
+}
+
+/**
+ * Compiles a surface node over a tree of BSDF nodes other than a lone chiang_hair_bsdf into a
+ * flattened material, whose program gives the tree as internal::BsdfTree flattens it, then its
+ * parts, as partsOf() gives them. An emission or a medium that varies over the surface is
+ * reported and left out, since each is made before rendering. A program that needs more
+ * registers than one holds is reported, and the material takes OpenPBR's defaults.
+ **/
+void compileTree(Network & held, const std::string & name, const mx::NodePtr & over, std::vector<std::string> & primvars, Compiled & out) {
+    internal::BsdfTree tree(held, name);
+    tree.flatten(over);
+    internal::TreeParts parts = partsOf(held, tree, out.material);
+    const auto finish = [&](const internal::Emitter & emitter) {
+        if (emitter.overflowed()) {
+            held.report("material " + name + " needs more registers than a program holds, so it takes OpenPBR's defaults");
+            out.material = kernel::surface::Material {};
+            out.material.layered = 1;
+            return;
+        }
+        programInto(out, emitter);
+        out.material.flattened = 1;
+        foldTree(fold(out.instructions, out.values), out.material);
+    };
+    internal::Emitter emitter(held, primvars, laidOut(tree, parts, out.material));
+    treeProgram(emitter, tree, parts, out.material);
     if (emitter.overflowed()) {
-        held.report("material " + name + " needs more registers than a program holds, so it takes OpenPBR's defaults");
-        out.material.layered = 1;
+        finish(emitter);
         return;
     }
-    programInto(out, emitter);
-    out.material.flattened = 1;
+    const Folded folded = fold(emitter.instructions(), emitter.values());
+    const bool emissionVaries = parts.emission && !folded.constantFrom(out.material.treeEmission, 3U);
+    const bool mediumVaries = parts.medium && !folded.constantFrom(out.material.treeMedium, kernel::program::kMediumRegisters);
+    if (emissionVaries) {
+        held.report("material " + name + "'s emission varies over its surface, so it gives no light");
+        parts.emission.reset();
+    }
+    if (mediumVaries) {
+        held.report("material " + name + "'s medium varies over its surface, so it encloses none");
+        parts.medium = nullptr;
+    }
+    if (!emissionVaries && !mediumVaries) {
+        finish(emitter);
+        return;
+    }
+    internal::Emitter steady(held, primvars, laidOut(tree, parts, out.material));
+    treeProgram(steady, tree, parts, out.material);
+    finish(steady);
 }
 
 /**
@@ -677,6 +761,29 @@ void compileClosures(Network & held, const scene::Scene & scene, const scene::Ha
     out.material.closureInputCount = closed->count;
 }
 
+/**
+ * Compiles a material whose displacement is an OSL node. The program's vector is how far the
+ * group of the node and the OSL nodes joined to it moves P, in world space, at a scale of one. A
+ * group that is not made, or a program that needs more registers than one holds, is reported, and
+ * the material does not displace.
+ **/
+void compileMovedP(Network & held, const std::string & name, std::vector<std::string> & primvars, Compiled & out) {
+    internal::Emitter emitter(held, primvars, kernel::program::kDisplacementRegisters);
+    const std::expected<std::uint32_t, v3d::type::Failure> moved = emitter.displaced(held.terminal);
+    if (!moved) {
+        held.report("material " + name + "'s OSL displacement is not run, because " + moved.error().reason + ", so it is not displaced");
+        return;
+    }
+    emitter.copyValue(*moved, kernel::program::kDisplacementVector, 3U);
+    emitter.constant(kernel::program::kDisplacementScale, mx::Value::createValue(1.0F), "float", std::string());
+    if (emitter.overflowed()) {
+        held.report("material " + name + " needs more registers than a program holds, so it is not displaced");
+        return;
+    }
+    programInto(out, emitter);
+    out.displacesInWorld = true;
+}
+
 };  // namespace
 
 bool steadied(const Folded & folded, kernel::surface::OpenPbr & surface) {
@@ -699,6 +806,29 @@ bool steadied(const Folded & folded, kernel::surface::OpenPbr & surface) {
         varies = true;
     }
     return varies;
+}
+
+void foldTree(const Folded & folded, kernel::surface::Material & material) {
+    const auto at = [&folded](std::uint32_t first) {
+        return glm::vec3 { folded.values[first], folded.values[first + 1U], folded.values[first + 2U] };
+    };
+    if (material.treeEmission != 0U) {
+        material.surface.emissionColour = at(material.treeEmission);
+        const glm::vec3 & colour = material.surface.emissionColour;
+        material.surface.emissionLuminance = colour.x > 0.0F || colour.y > 0.0F || colour.z > 0.0F ? 1.0F : 0.0F;
+    }
+    if (material.treeOpacity != 0U) {
+        const bool constant = folded.constantFrom(material.treeOpacity, 1U);
+        material.programmedOpacity = constant ? 0U : 1U;
+        material.surface.geometryOpacity = constant ? folded.values[material.treeOpacity] : 1.0F;
+    }
+    if (material.treeIndex != 0U) {
+        const bool constant = folded.constantFrom(material.treeIndex, 1U);
+        material.surface.specularIor = constant ? folded.values[material.treeIndex] : kernel::surface::OpenPbr {}.specularIor;
+    }
+    if (material.treeMedium != 0U) {
+        material.medium = kernel::program::mediumOf(folded.values.data() + material.treeMedium);
+    }
 }
 
 void enclose(const Folded & folded, kernel::surface::Material & material) {
@@ -733,7 +863,9 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
 Compiled compileDisplacement(const Library & library, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars) {
     Network held = network(library, scene, material, "displacement");
     Compiled out;
-    if (held.terminal) {
+    if (held.terminal && held.osl.contains(held.terminal->getName())) {
+        compileMovedP(held, scene.name(material), primvars, out);
+    } else if (held.terminal) {
         const std::string definition = held.terminal->getNodeDefString();
         const bool vector = definition == kDisplacementVector;
         if (definition != kDisplacementFloat && !vector) {

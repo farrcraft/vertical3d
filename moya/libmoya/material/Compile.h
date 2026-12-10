@@ -46,6 +46,12 @@ struct Compiled {
     std::vector<texture::Request> images;
     std::vector<boost::shared_ptr<const osl::Group>> groups;
     std::vector<std::string> reports;
+
+    /**
+     * Whether a displacement's vector is a move in world space, as an OSL displacement moves P,
+     * rather than one along the surface's tangent, bitangent and normal.
+     **/
+    bool displacesInWorld { false };
 };
 
 /**
@@ -94,10 +100,12 @@ struct Compiled {
  * hair's normal or curve direction are reported, and a hair takes none of them.
  *
  * A surface of MaterialX's `surface` node over any other tree of BSDF nodes makes the material
- * flattened: its program gives the tree in its registers, as internal::BsdfTree flattens it. The
- * surface node's emission, an opacity other than one, and a thin wall are reported, and the
- * material takes none of them. A program that needs more registers than a shading point holds is
- * reported, and so is a surface node over no BSDF, and the material is then layered with
+ * flattened: its program gives the tree in its registers, as internal::BsdfTree flattens it. It
+ * takes the surface node's emission, when it is the same at every point, as its light, and its
+ * opacity and thin wall. It encloses a medium when a node of its tree transmits, the medium of
+ * the VDF its tree lays a dielectric over, when that is the same at every point. An emission or a
+ * medium that varies is reported. A program that needs more registers than a shading point holds
+ * is reported, and so is a surface node over no BSDF, and the material is then layered with
  * OpenPBR's defaults.
  *
  * A surface of language `osl` makes the material closured: the closures of the group of the
@@ -135,11 +143,19 @@ bool steadied(const Folded & folded, kernel::surface::OpenPbr & surface);
  **/
 void enclose(const Folded & folded, kernel::surface::Material & material);
 
+/**
+ * Gives a flattened material what its program folds to past its tree, as
+ * kernel::surface::Material names each part. The parts are the emission it makes its light of,
+ * its opacity, the index of its tree's first dielectric, and the medium its tree bounds. An
+ * opacity that varies sets programmedOpacity, and an index that varies is OpenPBR's default.
+ **/
+void foldTree(const Folded & folded, kernel::surface::Material & material);
+
 Compiled compile(const Library & library, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars);
 
 /**
- * Compiles a scene's material whose displacement terminal is a node of language `materialx` or
- * `ri`, as compile() compiles its surface. The network is the displacement node and every node
+ * Compiles a scene's material whose displacement terminal is a node of language `materialx`, `ri`
+ * or `osl`, as compile() compiles its surface. The network is the displacement node and every node
  * that feeds it, flattened as compile() flattens a surface's.
  *
  * A displacement node of language `ri` is the node of ND_ri_<shader>_displacementshader, read
@@ -155,6 +171,11 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
  * normal, each times the scale. Its inputs are compiled as a surface's are, and a node the
  * program does not compile is reported and gives its default. A displacement of any other
  * definition is reported, and gives a material that does not displace, of no values.
+ *
+ * A displacement node of language `osl` moves P. The group of it and the OSL nodes joined to it
+ * gives how far it moves P, in world space. The program's vector is that move at a scale of one,
+ * and the compilation displaces in world space. A group that is not made, or a program that
+ * needs more registers than one holds, is reported, and the material does not displace.
  **/
 Compiled compileDisplacement(const Library & library, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars);
 

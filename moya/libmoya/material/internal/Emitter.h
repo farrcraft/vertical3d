@@ -86,6 +86,15 @@ class Emitter final {
      **/
     std::expected<Closed, v3d::type::Failure> closures(const MaterialX::NodePtr & surface);
 
+    /**
+     * Compiles the group of an OSL displacement node and the OSL nodes joined to it into an Osl
+     * instruction, as group() compiles a group but for its outputs. The instruction gives how the
+     * group moves P, as three floats in world space, which are zero where the group does not run.
+     *
+     * @return the first of the three registers, or why the group is not made
+     **/
+    std::expected<std::uint32_t, v3d::type::Failure> displaced(const MaterialX::NodePtr & displacement);
+
     /** Whether the program needs more registers than a shading point holds. **/
     bool overflowed() const {
         return overflowed_;
@@ -153,9 +162,17 @@ class Emitter final {
         v3d::moya::osl::Description & description) const;
 
     /**
+     * The registers of each value a node outside a group feeds it, in the order layersOf() gives
+     * them, compiled while the group's own nodes are being compiled, so a loop through them is
+     * found.
+     **/
+    std::vector<std::uint32_t> gathered(const std::vector<MaterialX::NodePtr> & nodes, const std::vector<std::pair<MaterialX::NodePtr, std::string>> & fed);
+
+    /**
      * The number of the group of OSL nodes of names, made through the shading system every
      * material shares the first time it is asked for, with each layer's shader loaded. A group
-     * that reads its closures is apart from one of the same nodes that does not. Each
+     * that reads its closures or its change to P is apart from one of the same nodes that does
+     * not. Each
      * attribute the group reads of the point is read as a primvar, but those the services give
      * otherwise. Each texture it reads by a constant name is an image the program reads, as
      * osl::imageOf() gives it, and a gettextureinfo() of constant names reads the image's file as

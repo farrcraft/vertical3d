@@ -81,7 +81,7 @@ MOYA_KERNEL bool closed([[maybe_unused]] Bsdf & out, [[maybe_unused]] const surf
 
 /**
  * Adds the closures a flattened material's program gives at a shading point to a BSDF: the tree
- * its registers hold from the first after it runs.
+ * its registers hold from the first after it runs. A thin-walled material's dielectrics are thin.
  **/
 template <texture::Texels X>
 MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point,
@@ -90,7 +90,9 @@ MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, cons
     const std::uint64_t mark = texture::started(textures);
     program::run(surfaces, textures, point, material.program, registers);
     texture::finished(textures, texture::Work::Program, mark);
-    Flattened::add(out, registers, program::kRegisters, table, wavelengths, placeOf(surfaces, point, outgoing));
+    Flattened::Place place = placeOf(surfaces, point, outgoing);
+    place.thin = material.surface.thinWalled != 0U;
+    Flattened::add(out, registers, program::kRegisters, table, wavelengths, place);
 }
 
 /**

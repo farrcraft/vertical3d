@@ -98,6 +98,27 @@ std::optional<std::size_t> elementsOf(const osl::Parameter & parameter) {
     return parameter.length == 0 ? 1U : static_cast<std::size_t>(parameter.length);
 }
 
+/**
+ * Gives a node the value of each of its scene node's inputs that its shader takes, and reports
+ * each other input, which is left out.
+ **/
+void valuesOf(Network & network, const scene::Scene & scene, const scene::Handle & handle, Network::OslNode & node) {
+    const std::string & name = node.name;
+    for (const scene::Declaration & declaration : scene.primvars(handle)) {
+        const osl::Parameter * parameter = node.shader.parameter(declaration.name);
+        const scene::Value & value = scene.value(handle, declaration.name);
+        if (parameter == nullptr) {
+            network.report("shader " + name + "'s " + declaration.name + " is not a parameter of OSL's " + node.shader.name + ", so it is left out");
+        } else if (parameter->output) {
+            network.report("shader " + name + "'s " + declaration.name + " is an output of OSL's " + node.shader.name + ", so it is left out");
+        } else if (!takes(*parameter, declaration, value)) {
+            network.report("shader " + name + "'s " + declaration.name + " is not a " + parameter->written() + ", so it is left out");
+        } else {
+            node.values.push_back(valueOf(*parameter, value));
+        }
+    }
+}
+
 };  // namespace
 
 std::optional<boost::filesystem::path> oslFile(const std::string & shader, const std::vector<std::string> & directories) {
@@ -176,32 +197,24 @@ MaterialX::NodePtr addOsl(Network & network, const scene::Scene & scene, const s
             network.report("shader " + name + "'s OSL shader calls " + operation + "(), which reads nothing moya holds, so each call gives its missing colour");
         }
     }
-    for (const scene::Declaration & declaration : scene.primvars(handle)) {
-        const osl::Parameter * parameter = node.shader.parameter(declaration.name);
-        const scene::Value & value = scene.value(handle, declaration.name);
-        if (parameter == nullptr) {
-            network.report("shader " + name + "'s " + declaration.name + " is not a parameter of OSL's " + node.shader.name + ", so it is left out");
-        } else if (parameter->output) {
-            network.report("shader " + name + "'s " + declaration.name + " is an output of OSL's " + node.shader.name + ", so it is left out");
-        } else if (!takes(*parameter, declaration, value)) {
-            network.report("shader " + name + "'s " + declaration.name + " is not a " + parameter->written() + ", so it is left out");
-        } else {
-            node.values.push_back(valueOf(*parameter, value));
-        }
-    }
-    if (!terminal.empty() && terminal != "surface") {
+    valuesOf(network, scene, handle, node);
+    if (!terminal.empty() && terminal != "surface" && terminal != "displacement") {
         network.report("shader " + name + " is OSL's " + node.shader.name + " from " + node.shader.file.string() + ", which moya does not run as a material's " +
             terminal + ", so it is left out of its material");
         return nullptr;
     }
     namespace mx = MaterialX;
-    const bool surface = terminal == "surface";
+    // a terminal's one output is its shader, and a pattern's are the shader's outputs
+    const bool terminates = !terminal.empty();
+    std::string gives = mx::MULTI_OUTPUT_TYPE_STRING;
+    if (terminates) {
+        gives = terminal == "surface" ? "surfaceshader" : "displacementshader";
+    }
     const std::string named = network.document->createValidChildName(name);
-    const mx::NodeDefPtr def = network.document->addNodeDef(network.document->createValidChildName("ND_osl_" + named),
-        surface ? std::string("surfaceshader") : mx::MULTI_OUTPUT_TYPE_STRING, "osl_" + named);
+    const mx::NodeDefPtr def = network.document->addNodeDef(network.document->createValidChildName("ND_osl_" + named), gives, "osl_" + named);
     for (const osl::Parameter & parameter : node.shader.parameters) {
         const std::string type = carried(parameter);
-        if (type.empty() || (surface && parameter.output)) {
+        if (type.empty() || (terminates && parameter.output)) {
             continue;
         }
         if (!parameter.output) {
@@ -211,7 +224,7 @@ MaterialX::NodePtr addOsl(Network & network, const scene::Scene & scene, const s
         const mx::OutputPtr output = def->addOutput(parameter.name, type);
         output->setAttribute("default", defaultOf(parameter));
     }
-    if (!surface && def->getActiveOutputs().empty()) {
+    if (!terminates && def->getActiveOutputs().empty()) {
         network.report("shader " + name + " is OSL's " + node.shader.name + ", which has no output a connection can carry, so it is left out of its material");
         network.document->removeNodeDef(def->getName());
         return nullptr;

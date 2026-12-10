@@ -44,13 +44,14 @@ inline constexpr std::uint32_t kMostMaterialClosures = 8;
  * A flattened material's BSDF is the tree of closures its program gives at a shading point, on
  * every device.
  *
- * A layered material is cut out when its opacity may fall below one: when its program gives the
- * opacity, or the opacity it holds is less than one. A traversal asks about a hit on a surface
- * only when its material is cut out.
+ * A layered or flattened material is cut out when its opacity may fall below one: when its
+ * program gives the opacity, or the opacity it holds is less than one. A traversal asks about a
+ * hit on a surface only when its material is cut out.
  *
  * A material encloses a medium when a path may cross its surface into it. A layered material
  * does when it is not thin-walled and its transmission's or its subsurface's weight may be more
- * than zero, and any other when it names a dielectric closure that is not thin. A boundary is a
+ * than zero. A flattened one does when it is not thin-walled and a node of its tree transmits.
+ * Any other does when it names a dielectric closure that is not thin. A boundary is a
  * material with a volume and no surface: it encloses its volume and has no BSDF, so a path passes
  * its surface by.
  * A traversal asks about a boundary's hits as it does a cut-out surface's.
@@ -87,10 +88,22 @@ struct Material {
     /**
      * One when the material's BSDF is the tree of closures its program gives, flattened as
      * bsdf/Nodes.h lays it out in the registers from the first.
+     *
+     * A flattened material's program may give more past its tree, each from a register named
+     * here, which is zero for none. treeEmission is the first of three registers of its surface
+     * node's emission, and treeOpacity holds its opacity. treeIndex holds the index of the tree's
+     * first dielectric. treeMedium is the first register of the medium the tree bounds, laid out
+     * as program/Medium.h says. The material holds what each folds to. The emission is surface's
+     * emissionColour at an emissionLuminance of one, and the opacity is surface's geometryOpacity
+     * when it does not vary. The index is surface's specularIor, and the medium is medium.
      **/
     std::uint32_t flattened { 0 };
+    std::uint32_t treeEmission { 0 };
+    std::uint32_t treeOpacity { 0 };
+    std::uint32_t treeIndex { 0 };
+    std::uint32_t treeMedium { 0 };
 
-    /** One when the program gives the opacity, from a node that feeds it. **/
+    /** One when the program gives the opacity, from a node that feeds it, and it varies. **/
     std::uint32_t programmedOpacity { 0 };
 
     /** One when the transmission's weight may be more than zero, from its value or a node. **/
@@ -131,7 +144,7 @@ struct Material {
 
     /** Whether a surface of this material may be cut out anywhere, or is a boundary. **/
     MOYA_KERNEL bool cutOut() const {
-        return boundary != 0U || (layered != 0U && (programmedOpacity != 0U || surface.geometryOpacity < 1.0F));
+        return boundary != 0U || ((layered != 0U || flattened != 0U) && (programmedOpacity != 0U || surface.geometryOpacity < 1.0F));
     }
 
     /** Whether a path may cross a surface of this material into a medium it encloses. **/
@@ -141,6 +154,9 @@ struct Material {
         }
         if (layered != 0U) {
             return (transmits != 0U || subsurfaces != 0U) && surface.thinWalled == 0U;
+        }
+        if (flattened != 0U) {
+            return transmits != 0U && surface.thinWalled == 0U;
         }
         for (std::uint32_t i = 0; i < count && i < kMostMaterialClosures; ++i) {
             if (closures[i].model == bsdf::Model::Dielectric && closures[i].thin == 0U) {

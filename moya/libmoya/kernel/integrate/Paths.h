@@ -307,12 +307,31 @@ MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hi
 }
 
 /**
- * A path's bounce at the shading point its ray met: the footprint its cone makes there, the light
- * of the mesh lights it meets, a light sample and the scatter stage. False when the path ends
- * there. A path that crosses the surface as it scatters enters or leaves the medium it encloses,
- * and one that leaves through a lobe that is not singular gives a denoiser nothing past it. A path
- * that walks the subsurface of the surface it met meets it from inside, as a Lambertian lobe
- * that leaves through the surface.
+ * Cuts a holdout's share of a point from the pixel: the mean of the BSDF's holdout, held to
+ * [0, 1]. A camera ray's sample loses it from its coverage, weighed by the mean of the throughput
+ * that reached the point. The holdout's weight is the share of the point's closures it takes, so
+ * the colour has lost it already, and the path goes on by the rest. False when the share is the
+ * whole point, where the path ends and gathers nothing more.
+ **/
+template <typename S>
+MOYA_KERNEL bool holdOut(S & state, const bsdf::Bsdf & scattering) {
+    const float share = std::fmin(std::fmax(scattering.holdout.average(), 0.0F), 1.0F);
+    if (!(share > 0.0F)) {
+        return true;
+    }
+    if (MOYA_PATH(state, bounces) == 0U) {
+        MOYA_PATH(state, coverage) -= share * MOYA_PATH(state, throughput).average();
+    }
+    return share < 1.0F;
+}
+
+/**
+ * A path's bounce at the shading point its ray met. It takes the footprint its cone makes there,
+ * the share a holdout cuts, the light of the mesh lights it meets, a light sample and the scatter
+ * stage. False when the path ends there. A path that crosses the surface as it scatters enters
+ * or leaves the medium it encloses, and one that leaves through a lobe that is not singular
+ * gives a denoiser nothing past it. A path that walks the subsurface of the surface it met meets
+ * it from inside, as a Lambertian lobe that leaves through the surface.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, surface::ShadingPoint & point) {
@@ -320,14 +339,17 @@ MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hi
     // a hit's distance is in the ray's lengths, and the cone's in world units
     const float length = glm::length(ray.direction);
     point.footprint = surface::footprintOf(MOYA_PATH(state, cone).widthAt(hit.distance * length), ray.direction / length, point.shading);
-    glowAt(paths, state, hit, point);
-    MOYA_PATH(state, linked) = paths.lights.links.setOf(hit);
     const glm::vec3 outgoing = -glm::normalize(ray.direction);
     const std::uint32_t key = media::keyOf(hit);
     const float outside = MOYA_PATH(state, media).outside(key);
     const bool walking = MOYA_PATH(state, media).walks(key);
     const bsdf::Bsdf scattering =
         bsdf::atSurface(paths.surfaces, paths.textures, point, paths.table, paths.albedos, MOYA_PATH(state, wavelengths), outgoing, outside, walking);
+    if (!holdOut(state, scattering)) {
+        return false;
+    }
+    glowAt(paths, state, hit, point);
+    MOYA_PATH(state, linked) = paths.lights.links.setOf(hit);
     features(paths, state, scattering, point, hit.distance * length);
     direct(paths, hit, point, scattering, outgoing, state);
     bool walks = false;
@@ -506,6 +528,7 @@ MOYA_KERNEL void paths(const Paths<T, X> & params, Item item) {
             covered.red = rgb.x;
             covered.green = rgb.y;
             covered.blue = rgb.z;
+            covered.held = 1.0F - MOYA_PATH(state, coverage);
         }
         const bool half = (sample % params.run) < (params.run / 2U);
         params.pixels.add(item, MOYA_PATH(state, weight), MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths), half, MOYA_PATH(state, coverage));

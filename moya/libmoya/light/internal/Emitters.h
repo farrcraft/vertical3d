@@ -37,9 +37,10 @@ std::uint32_t materialOf(const geometry::Prototypes & prototypes, const std::vec
 
 /**
  * The light an emitting material makes: OpenPBR's emission luminance in its emission colour,
- * which camera rays see, in ACEScg. It is an object, not a light of the scene. It emits from both
- * faces where the instance that places its geometry is double-sided. A material that is not
- * layered, or emits no luminance, makes none.
+ * which camera rays see, in ACEScg. A flattened material holds its surface node's emission there.
+ * It is an object, not a light of the scene. It emits from both faces where the instance that
+ * places its geometry is double-sided. A material that is neither layered nor flattened, or emits
+ * no luminance, makes none.
  **/
 bool materialEmitter(const kernel::Array<kernel::surface::Material> & materials, std::uint32_t material, bool doubleSided, kernel::light::Light & out);
 

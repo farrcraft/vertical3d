@@ -50,6 +50,8 @@ inline constexpr std::uint32_t kMostGroups = 1 + (2 * kMostNodes);
  *   its second colour at normal incidence, its third at grazing, and the exponent its index holds.
  * - **Mirror** reflects perfectly, and **Transparent** passes light straight through.
  * - **Hair** is a fibre of Chiang's model, as kNodeHairRoughnessTT says.
+ * - **Holdout** is a matte, which scatters nothing. Its weight is the share of the point that is
+ *   cut from the pixel's colour and alpha.
  * - **Layer** lies over the nodes of its base, as kNodeTop names it.
  **/
 enum class Node : std::uint8_t {
@@ -65,6 +67,7 @@ enum class Node : std::uint8_t {
     Mirror,
     Transparent,
     Hair,
+    Holdout,
     Layer
 };
 

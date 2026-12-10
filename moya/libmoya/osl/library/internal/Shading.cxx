@@ -103,6 +103,7 @@ std::expected<std::unique_ptr<Group>, std::string> Shading::group(const Descript
     }
     auto out = std::make_unique<Group>();
     out->closures = description.closures != 0U;
+    out->displaces = description.displaces != 0U;
     out->group = system_->ShaderGroupBegin(layers.back().name);
     if (!out->group) {
         return std::unexpected(failure(std::string("OSL begins no group for ") + layers.back().name));
@@ -308,6 +309,9 @@ bool Shading::execute(const Group & group, const Point & point, const Services &
     if (group.closures) {
         needed += kernel::bsdf::kFlattenedFloats;
     }
+    if (group.displaces) {
+        needed += 3U;
+    }
     if (needed > size || count != group.integerInputs.size() || count > kMostInputs) {
         return false;
     }
@@ -368,6 +372,12 @@ bool Shading::execute(const Group & group, const Point & point, const Services &
     }
     if (group.closures) {
         Closures::flatten(sg.Ci, out);
+        out = std::next(out, kernel::bsdf::kFlattenedFloats);
+    }
+    if (group.displaces) {
+        out[0] = sg.P.x - point.position[0];
+        out[1] = sg.P.y - point.position[1];
+        out[2] = sg.P.z - point.position[2];
     }
     return true;
 }

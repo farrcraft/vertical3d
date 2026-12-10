@@ -31,7 +31,8 @@ namespace v3d::moya::integrate::internal {
  * starts an entry otherwise. Records of no surface join the entry of their depth in the same way,
  * and every record that met nothing joins one entry behind all the others. A record of a collision
  * in a medium joins only an entry of collisions, which spreads from the least depth its records
- * hold to the most.
+ * hold to the most. A holdout's share of a record that met something joins what met nothing,
+ * with no light, so its entry covers what the beauty's alpha does.
  *
  * An entry resolves to a sample from its depth to its back, a point for a surface's. Its alpha is
  * its weight over the weight of the samples that reached its depth, and its colour its weighted
@@ -80,6 +81,9 @@ class Deep final {
 
     /** Joins one record into a pixel's list. **/
     void join(std::size_t pixel, const kernel::integrate::Covered & record);
+
+    /** The entry of a pixel's list a record joins, started when there is none. **/
+    film::DeepPoint & entryOf(std::size_t pixel, const kernel::integrate::Covered & record);
 
     /** A pixel's samples, its entries resolved front to back. **/
     std::vector<film::DeepSample> resolved(std::size_t pixel) const;

@@ -731,7 +731,8 @@ std::vector<std::pair<mx::NodePtr, std::string>> Emitter::layersOf(const std::ve
 
 std::expected<std::uint32_t, v3d::type::Failure> Emitter::madeGroup(const std::vector<mx::NodePtr> & nodes, osl::Description & description,
     const std::string & names) {
-    const std::string key = description.closures ? names + " closures" : names;
+    std::string key = description.closures ? names + " closures" : names;
+    key += description.displaces ? " displaces" : "";
     if (const auto found = made_.find(key); found != made_.end()) {
         return found->second;
     }
@@ -795,6 +796,20 @@ std::expected<Emitter::Closed, v3d::type::Failure> Emitter::closures(const mx::N
     if (!number) {
         return std::unexpected(number.error());
     }
+    const std::vector<std::uint32_t> sources = gathered(nodes, fed);
+    Closed out { .group = *number, .inputs = 0, .count = groups_[*number]->inputs() };
+    out.inputs = allocate(out.count);
+    std::uint32_t at = out.inputs;
+    for (std::size_t i = 0; i < sources.size(); ++i) {
+        const std::uint32_t width = osl::floatsOf(description.inputs[i].type);
+        copyValue(sources[i], at, width);
+        at += width;
+    }
+    return out;
+}
+
+std::vector<std::uint32_t> Emitter::gathered(const std::vector<mx::NodePtr> & nodes, const std::vector<std::pair<mx::NodePtr, std::string>> & fed) {
+    // the inputs' values, gathered one after another, while the group's nodes are being compiled
     for (const mx::NodePtr & node : nodes) {
         visiting_.insert(node->getName());
     }
@@ -806,15 +821,30 @@ std::expected<Emitter::Closed, v3d::type::Failure> Emitter::closures(const mx::N
     for (const mx::NodePtr & node : nodes) {
         visiting_.erase(node->getName());
     }
-    Closed out { .group = *number, .inputs = 0, .count = groups_[*number]->inputs() };
-    out.inputs = allocate(out.count);
-    std::uint32_t at = out.inputs;
-    for (std::size_t i = 0; i < sources.size(); ++i) {
-        const std::uint32_t width = osl::floatsOf(description.inputs[i].type);
-        copyValue(sources[i], at, width);
-        at += width;
+    return sources;
+}
+
+std::expected<std::uint32_t, v3d::type::Failure> Emitter::displaced(const mx::NodePtr & displacement) {
+    const std::vector<mx::NodePtr> nodes = joinedTo(displacement);
+    if (nodes.empty()) {
+        return v3d::type::fail("its OSL nodes feed one another in a loop");
     }
-    return out;
+    std::string names;
+    for (const mx::NodePtr & node : nodes) {
+        names += names.empty() ? node->getName() : ", " + node->getName();
+    }
+    osl::Description description;
+    const std::vector<std::pair<mx::NodePtr, std::string>> fed = layersOf(nodes, description);
+    // a node outside the group that reads one of its outputs runs a group of its own for it
+    description.outputs.clear();
+    description.displaces = true;
+    const std::expected<std::uint32_t, v3d::type::Failure> number = madeGroup(nodes, description, names);
+    if (!number) {
+        return std::unexpected(number.error());
+    }
+    const std::vector<std::uint32_t> sources = gathered(nodes, fed);
+    placeGroup(nodes, description, *number, sources);
+    return instructions_.back().out;
 }
 
 void Emitter::group(const std::vector<mx::NodePtr> & nodes) {
@@ -833,18 +863,7 @@ void Emitter::group(const std::vector<mx::NodePtr> & nodes) {
         }
         return;
     }
-    // the inputs' values, gathered one after another, while the group's nodes are being compiled
-    for (const mx::NodePtr & node : nodes) {
-        visiting_.insert(node->getName());
-    }
-    std::vector<std::uint32_t> sources;
-    sources.reserve(fed.size());
-    for (const auto & [from, read] : fed) {
-        sources.push_back(output(from, read));
-    }
-    for (const mx::NodePtr & node : nodes) {
-        visiting_.erase(node->getName());
-    }
+    const std::vector<std::uint32_t> sources = gathered(nodes, fed);
     placeGroup(nodes, description, *number, sources);
 }
 

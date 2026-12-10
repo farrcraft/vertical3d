@@ -187,8 +187,9 @@ MOYA_KERNEL inline std::int32_t priorityOf(const surface::Surfaces & surfaces, c
 
 /**
  * The index of refraction of the medium a material encloses. A layered material's is its specular
- * index, scaled by its specular weight as its dielectric is. A boundary's is one, and any other
- * material's is its first dielectric closure's that is not thin.
+ * index, scaled by its specular weight as its dielectric is. A boundary's is one, a flattened
+ * material's is the index of its tree's first dielectric, and any other material's is its first
+ * dielectric closure's that is not thin.
  **/
 MOYA_KERNEL inline float indexOf(const surface::Material & material) {
     if (material.boundary != 0U) {
@@ -196,6 +197,9 @@ MOYA_KERNEL inline float indexOf(const surface::Material & material) {
     }
     if (material.layered != 0U) {
         return bsdf::Layering::specularIndex(material.surface);
+    }
+    if (material.flattened != 0U) {
+        return material.transmits != 0U ? material.surface.specularIor : 1.0F;
     }
     for (std::uint32_t i = 0; i < material.count && i < surface::kMostMaterialClosures; ++i) {
         if (material.closures[i].model == bsdf::Model::Dielectric && material.closures[i].thin == 0U) {

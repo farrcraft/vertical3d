@@ -14,7 +14,7 @@ namespace v3d::moya::osl {
 /**
  * A group of shaders: its layers, each after every layer that feeds it, the links between them,
  * the inputs given at each point, and the outputs read after it runs. A surface's group also
- * reads its closures.
+ * reads its closures, and a displacement's group its change to P.
  **/
 struct Description {
     /** A parameter of a layer given a value that holds for every point. **/
@@ -82,6 +82,12 @@ struct Description {
      * kernel/bsdf/Nodes.h lays them out.
      **/
     bool closures { false };
+
+    /**
+     * Whether the group is a displacement, whose change to P once it runs is read after its
+     * outputs and its closures, as three floats in world space.
+     **/
+    bool displaces { false };
 };
 
 /**

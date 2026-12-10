@@ -314,9 +314,8 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_a_hair_in_a_tree_is_a_hair_node_test) {
     BOOST_TEST(tree[at + bsdf::kNodeHairAbsorption + 2U] == 0.4F);
 }
 
-// a surface node's emission, opacity and thin wall are reported, and a tree of more nodes than a
-// program's registers hold keeps the first
-BOOST_AUTO_TEST_CASE(moya_material_tree_what_a_tree_does_not_take_is_reported_test) {
+// a tree of more nodes than a program's registers hold keeps the first, and reports the rest
+BOOST_AUTO_TEST_CASE(moya_material_tree_more_nodes_than_registers_hold_are_reported_test) {
     scene::Scene scene(scene::kinds());
     scene::Handle sum = node(scene, "leaf 0", "ND_oren_nayar_diffuse_bsdf");
     for (int i = 1; i < 12; ++i) {
@@ -325,17 +324,113 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_what_a_tree_does_not_take_is_reported_te
         connect(scene, node(scene, "leaf " + std::to_string(i), "ND_burley_diffuse_bsdf"), added, "in2");
         sum = added;
     }
-    const scene::Handle surface = node(scene, "surface", "ND_surface", { { "opacity", scene::Value::number(0.5F) }, { "thin_walled", scene::Value::integer(1) } });
+    const scene::Handle surface = node(scene, "surface", "ND_surface");
     connect(scene, sum, surface, "bsdf");
-    connect(scene, node(scene, "light", "ND_uniform_edf"), surface, "edf");
     const material::Compiled compiled = compileOf(scene, surfacedBy(scene, surface));
-    BOOST_TEST(mentioning(compiled.reports, "material tree's surface node emits") == 1U);
-    BOOST_TEST(mentioning(compiled.reports, "material tree's surface node has an opacity") == 1U);
-    BOOST_TEST(mentioning(compiled.reports, "material tree's surface node is thin-walled") == 1U);
     BOOST_TEST(mentioning(compiled.reports, "material tree's BSDF holds more than ") == 1U);
     const std::vector<float> tree = treeOf(compiled);
     const std::uint32_t held = (kernel::program::kRegisters - 1U) / bsdf::kNodeFloats;
     BOOST_TEST(tree[0] == static_cast<float>(held));
+}
+
+// a surface node's emission of a uniform EDF, the same at every point, is the material's light,
+// and one that varies is reported and gives none
+BOOST_AUTO_TEST_CASE(moya_material_tree_a_surface_node_emits_test) {
+    {
+        scene::Scene scene(scene::kinds());
+        const scene::Handle surface = node(scene, "surface", "ND_surface");
+        connect(scene, node(scene, "base", "ND_oren_nayar_diffuse_bsdf"), surface, "bsdf");
+        connect(scene, node(scene, "light", "ND_uniform_edf", { { "color", scene::Value::colour({ 2.0F, 1.0F, 0.5F }) } }), surface, "edf");
+        const material::Compiled compiled = compileOf(scene, surfacedBy(scene, surface));
+        BOOST_TEST_REQUIRE(compiled.material.flattened == 1U);
+        BOOST_TEST(compiled.material.treeEmission != 0U);
+        BOOST_TEST(compiled.material.surface.emissionLuminance == 1.0F);
+        BOOST_TEST(compiled.material.surface.emissionColour.x == 2.0F);
+        BOOST_TEST(compiled.material.surface.emissionColour.y == 1.0F);
+        BOOST_TEST(compiled.material.surface.emissionColour.z == 0.5F);
+        BOOST_TEST(compiled.reports.empty());
+    }
+    {
+        scene::Scene scene(scene::kinds());
+        const scene::Handle surface = node(scene, "surface", "ND_surface");
+        connect(scene, node(scene, "base", "ND_oren_nayar_diffuse_bsdf"), surface, "bsdf");
+        const scene::Handle light = node(scene, "light", "ND_uniform_edf");
+        connect(scene, node(scene, "colour", "ND_geomcolor_color3"), light, "color");
+        connect(scene, light, surface, "edf");
+        const material::Compiled compiled = compileOf(scene, surfacedBy(scene, surface));
+        BOOST_TEST(mentioning(compiled.reports, "material tree's emission varies over its surface, so it gives no light") == 1U);
+        BOOST_TEST(compiled.material.treeEmission == 0U);
+        BOOST_TEST(compiled.material.surface.emissionLuminance == 0.0F);
+    }
+}
+
+// a surface node's opacity cuts the material out, held when it is the same at every point and
+// given by the program at its register when it varies
+BOOST_AUTO_TEST_CASE(moya_material_tree_a_surface_node_is_cut_out_test) {
+    {
+        scene::Scene scene(scene::kinds());
+        const material::Compiled compiled =
+            compileOf(scene, surfaceOver(scene, node(scene, "base", "ND_oren_nayar_diffuse_bsdf"), { { "opacity", scene::Value::number(0.25F) } }));
+        BOOST_TEST(compiled.material.surface.geometryOpacity == 0.25F);
+        BOOST_TEST(compiled.material.programmedOpacity == 0U);
+        BOOST_TEST(compiled.material.cutOut());
+    }
+    {
+        scene::Scene scene(scene::kinds());
+        const scene::Handle surface = node(scene, "surface", "ND_surface");
+        connect(scene, node(scene, "base", "ND_oren_nayar_diffuse_bsdf"), surface, "bsdf");
+        const scene::Handle read = node(scene, "read", "ND_geompropvalue_float", { { "geomprop", scene::Value::string("alpha") } });
+        connect(scene, read, surface, "opacity");
+        const material::Compiled compiled = compileOf(scene, surfacedBy(scene, surface));
+        BOOST_TEST(compiled.material.programmedOpacity == 1U);
+        BOOST_TEST(compiled.material.treeOpacity != 0U);
+        BOOST_TEST(compiled.material.cutOut());
+    }
+    {
+        scene::Scene scene(scene::kinds());
+        const material::Compiled compiled = compileOf(scene, surfaceOver(scene, node(scene, "base", "ND_oren_nayar_diffuse_bsdf")));
+        BOOST_TEST(!compiled.material.cutOut());
+    }
+}
+
+// a dielectric that transmits makes the material enclose a medium, at the dielectric's index, of
+// the VDF a layer lays it over, and a thin wall encloses none
+BOOST_AUTO_TEST_CASE(moya_material_tree_a_dielectric_bounds_its_medium_test) {
+    const auto glass = [](scene::Scene & scene, const Inputs & surface) {
+        const scene::Handle top = node(scene, "glass", "ND_dielectric_bsdf",
+            { { "ior", scene::Value::number(1.33F) }, { "scatter_mode", scene::Value::string("RT") } });
+        const scene::Handle inside = node(scene, "inside", "ND_anisotropic_vdf",
+            { { "absorption", scene::Value::floats({ 0.5F, 1.0F, 2.0F }) }, { "scattering", scene::Value::floats({ 0.25F, 0.25F, 0.25F }) },
+                { "anisotropy", scene::Value::number(0.3F) } });
+        const scene::Handle layer = node(scene, "layer", "ND_layer_vdf");
+        connect(scene, top, layer, "top");
+        connect(scene, inside, layer, "base");
+        return surfaceOver(scene, layer, surface);
+    };
+    {
+        scene::Scene scene(scene::kinds());
+        const material::Compiled compiled = compileOf(scene, glass(scene, {}));
+        BOOST_TEST_REQUIRE(compiled.material.flattened == 1U);
+        BOOST_TEST(compiled.material.encloses());
+        BOOST_TEST(compiled.material.surface.specularIor == 1.33F);
+        BOOST_TEST(compiled.material.medium.absorption.x == 0.5F);
+        BOOST_TEST(compiled.material.medium.absorption.y == 1.0F);
+        BOOST_TEST(compiled.material.medium.absorption.z == 2.0F);
+        BOOST_TEST(compiled.material.medium.lobes[0].scattering.x == 0.25F);
+        BOOST_TEST(compiled.material.medium.lobes[0].anisotropy == 0.3F);
+        BOOST_TEST(compiled.reports.empty());
+    }
+    {
+        scene::Scene scene(scene::kinds());
+        const material::Compiled compiled = compileOf(scene, glass(scene, { { "thin_walled", scene::Value::integer(1) } }));
+        BOOST_TEST(compiled.material.surface.thinWalled == 1U);
+        BOOST_TEST(!compiled.material.encloses());
+    }
+    {
+        scene::Scene scene(scene::kinds());
+        const material::Compiled compiled = compileOf(scene, surfaceOver(scene, node(scene, "base", "ND_oren_nayar_diffuse_bsdf")));
+        BOOST_TEST(!compiled.material.encloses());
+    }
 }
 
 /**
@@ -394,6 +489,28 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_a_layered_tree_renders_as_its_openpbr_tw
     const glm::vec3 one = meanOf(written);
     const glm::vec3 other = meanOf(twin);
     BOOST_TEST(one.x > 0.1F);
+    for (int i = 0; i < 3; ++i) {
+        BOOST_TEST(one[i] == other[i], boost::test_tools::tolerance(0.02F));
+    }
+}
+
+// a surface node's emission lights the picture as OpenPBR's emission of the same colour does
+BOOST_AUTO_TEST_CASE(moya_material_tree_an_emitting_tree_renders_as_its_openpbr_twin_test) {
+    const glm::vec3 colour { 0.6F, 0.3F, 0.15F };
+    scene::Scene written(scene::kinds());
+    const scene::Handle surface = node(written, "surface", "ND_surface");
+    connect(written, node(written, "base", "ND_oren_nayar_diffuse_bsdf", { { "color", scene::Value::colour(glm::vec3 { 0.5F }) } }), surface, "bsdf");
+    connect(written, node(written, "light", "ND_uniform_edf", { { "color", scene::Value::colour(colour) } }), surface, "edf");
+    stage(written, surfacedBy(written, surface));
+    scene::Scene twin(scene::kinds());
+    const scene::Handle glowing = node(twin, "glowing", "ND_open_pbr_surface_surfaceshader",
+        { { "base_color", scene::Value::colour(glm::vec3 { 0.5F }) }, { "specular_weight", scene::Value::number(0.0F) },
+            { "emission_color", scene::Value::colour(colour) }, { "emission_luminance", scene::Value::number(1.0F) } });
+    stage(twin, surfacedBy(twin, glowing));
+
+    const glm::vec3 one = meanOf(written);
+    const glm::vec3 other = meanOf(twin);
+    BOOST_TEST(one.x > colour.x);
     for (int i = 0; i < 3; ++i) {
         BOOST_TEST(one[i] == other[i], boost::test_tools::tolerance(0.02F));
     }

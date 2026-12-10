@@ -36,6 +36,36 @@
 
 namespace v3d::moya::osl {
 
+namespace {
+
+/**
+ * The values of each layer of a description as moya_osl's table gives them, pointing into the
+ * description. strings holds the pointers to each value's strings, which the values point into.
+ **/
+void valuesOf(const Description & description, std::vector<std::vector<library::Description::Value>> & values,
+    std::vector<std::vector<const char *>> & strings) {
+    for (const Description::Layer & layer : description.layers) {
+        std::vector<library::Description::Value> & given = values.emplace_back();
+        for (const Description::Value & value : layer.values) {
+            std::vector<const char *> & texts = strings.emplace_back();
+            for (const std::string & text : value.strings) {
+                texts.push_back(text.c_str());
+            }
+            given.push_back(library::Description::Value { .name = value.name.c_str(),
+                .type = value.type.c_str(),
+                .length = value.length,
+                .floats = value.floats.data(),
+                .floatCount = value.floats.size(),
+                .ints = value.integers.data(),
+                .intCount = value.integers.size(),
+                .strings = texts.data(),
+                .stringCount = texts.size() });
+        }
+    }
+}
+
+};  // namespace
+
 std::expected<ShadingSystem, v3d::type::Failure> ShadingSystem::make(const Library & loaded) {
     const library::Module & module = loaded.module();
     library::internal::Shading * shading = module.create();
@@ -152,24 +182,7 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
     // the table's types point into the description, which outlives the call
     std::vector<std::vector<library::Description::Value>> values;
     std::vector<std::vector<const char *>> strings;
-    for (const Description::Layer & layer : description.layers) {
-        std::vector<library::Description::Value> & given = values.emplace_back();
-        for (const Description::Value & value : layer.values) {
-            std::vector<const char *> & texts = strings.emplace_back();
-            for (const std::string & text : value.strings) {
-                texts.push_back(text.c_str());
-            }
-            given.push_back(library::Description::Value { .name = value.name.c_str(),
-                .type = value.type.c_str(),
-                .length = value.length,
-                .floats = value.floats.data(),
-                .floatCount = value.floats.size(),
-                .ints = value.integers.data(),
-                .intCount = value.integers.size(),
-                .strings = texts.data(),
-                .stringCount = texts.size() });
-        }
-    }
+    valuesOf(description, values, strings);
     std::vector<library::Description::Layer> layers;
     layers.reserve(description.layers.size());
     for (std::size_t i = 0; i < description.layers.size(); ++i) {
@@ -200,7 +213,9 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
         .inputs = inputs.data(),
         .inputCount = inputs.size(),
         .outputs = outputs.data(),
-        .outputCount = outputs.size(), .closures = description.closures ? 1U : 0U };
+        .outputCount = outputs.size(),
+        .closures = description.closures ? 1U : 0U,
+        .displaces = description.displaces ? 1U : 0U };
 
     /** What making the group gives back through its functions. **/
     struct Told {
@@ -243,6 +258,8 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
     }
     // a group's closures follow its outputs, as one output more
     sizes.insert(sizes.end(), description.closures ? 1U : 0U, kernel::bsdf::kFlattenedFloats);
+    // and a displacement's change to P follows those
+    sizes.insert(sizes.end(), description.displaces ? 1U : 0U, 3U);
     Group out(module_, shading_, made, sizes, floats);
     out.reads(std::move(told.attributes), making.unknown != 0U);
     out.readsTextures(std::move(told.textures), making.unknownTextures != 0U);

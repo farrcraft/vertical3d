@@ -48,7 +48,8 @@ that section to its version, and the section becomes the release's notes.
   name MaterialX nodes in RIB, and a `Bxdf` of type `materialx` reads a material from a
   MaterialX document. OpenPBR Surface, Standard Surface, UsdPreviewSurface and glTF PBR render,
   with MaterialX's pattern, image, normal map and bump nodes, and a material's displacement and
-  opacity.
+  opacity. A MaterialX `surface` node over BSDF nodes renders with its emission, opacity and thin
+  wall, and its glass encloses the medium a `layer` over a VDF gives it.
 - RIB's `Sides` is read. A material that emits, such as RI's `constant`,
   emits from both faces of a two-sided surface, which RI's default is.
 - `moya --maketexture` and RIB's `MakeTexture` make a tiled, mipmapped EXR texture from an

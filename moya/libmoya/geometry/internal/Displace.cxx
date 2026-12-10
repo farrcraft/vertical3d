@@ -135,7 +135,7 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & con
         point.time = time;
         point.material = kernel::surface::kNoMaterial;
         Lift & lift = out[place];
-        lift.along = kernel::program::displacement(view, access, point, running.program);
+        const glm::vec3 given = kernel::program::displacement(view, access, point, running.program);
         const kernel::surface::Frame frame = view.tangentFrame(point);
         const glm::vec3 normal = glm::normalize(own);
         const glm::vec3 along = back * frame.tangent;
@@ -144,6 +144,14 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & con
             lift.tangent = kernel::surface::Frame::around(normal).tangent;
         }
         lift.handed = glm::dot(glm::cross(frame.normal, frame.tangent), frame.bitangent) < 0.0F ? -1.0F : 1.0F;
+        lift.along = given;
+        if (displacement.displacesInWorld) {
+            // a move in the world is taken into the geometry's space, then onto the frame raised()
+            // lifts along
+            const glm::vec3 moved = back * given;
+            const glm::vec3 bitangent = glm::cross(normal, lift.tangent) * lift.handed;
+            lift.along = glm::vec3 { glm::dot(moved, lift.tangent), glm::dot(moved, bitangent), glm::dot(moved, normal) };
+        }
     }
     textures.report();
     return out;

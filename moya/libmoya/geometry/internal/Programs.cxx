@@ -36,7 +36,8 @@ namespace {
 
 /**
  * Gives a compiled material the medium it encloses: its volume's, compiled from its volume
- * terminal when it has one. A layered material of no volume terminal takes the medium its
+ * terminal when it has one, in place of any its surface bounds. A layered material of no volume
+ * terminal takes the medium its
  * transmission gives and the one its subsurface gives, from its surface. Gives back the volume's
  * program, when it compiles. A volume that does not compile is reported, and the material
  * encloses no medium.
@@ -57,6 +58,8 @@ std::optional<material::Compiled> enclose(const scene::Scene & scene, const scen
     }
     material::Compiled medium = material::compileVolume(*library, scene, handle, names);
     compiled.material.medium = medium.medium;
+    // a volume terminal's medium is the one a material encloses, whatever its surface bounds
+    compiled.material.treeMedium = 0;
     compiled.reports.insert(compiled.reports.end(), medium.reports.begin(), medium.reports.end());
     medium.reports.clear();
     return medium;

@@ -54,8 +54,10 @@ mx::NodePtr rewrittenMedium(Network & network) {
     if (!volume || volume->getCategory() != "volume") {
         return nullptr;
     }
-    const mx::NodePtr vdf = MediumRewrite::connected(volume, "vdf");
-    const mx::NodePtr edf = MediumRewrite::connected(volume, "edf");
+    return mediumNode(network, MediumRewrite::connected(volume, "vdf"), MediumRewrite::connected(volume, "edf"));
+}
+
+mx::NodePtr mediumNode(Network & network, const mx::NodePtr & vdf, const mx::NodePtr & edf) {
     MediumRewrite rewrite(network);
     rewrite.number(vdf);
     rewrite.number(edf);

@@ -112,8 +112,20 @@ program and adds the tree through `bsdf::Flattened::add()`, on every device.
 - **A tree holds at most `kMostTreeNodes` nodes**, as many as a shading point's registers
   hold. Each node past them is reported and adds nothing, and so is a node of any other
   definition.
-- **The surface node's emission, an opacity other than one, and `thin_walled` are reported**,
-  and the material takes none of them. A flattened material encloses no medium and is not cut out.
+- **The surface node's `edf` is the material's emission**, read as a material's EDF is read for
+  its medium, and gives the material's light as a layered material's emission does. An emission
+  that varies over the surface is reported and gives no light.
+- **The surface node's `opacity` cuts the material out.** A constant opacity is its geometry
+  opacity, and one that varies is a programmed opacity, read from the register the program gives
+  it in, as a layered material's is.
+- **`thin_walled` makes each dielectric node thin**, so it passes light without bending it and
+  encloses nothing.
+- **A dielectric node encloses the medium it bounds.** A flattened material whose tree holds a
+  `dielectric_bsdf` or a transmitting `generalized_schlick_bsdf`, and that is not thin walled,
+  encloses a medium whose index is the first such node's. A `layer` whose base is a VDF is its top
+  alone, and its VDF is the enclosed medium, as [The medium inside a glass](#the-medium-inside-a-glass)
+  says. A medium that varies over the surface is reported and is not enclosed. Only the first
+  `layer` over a VDF bounds a medium, and each after it is reported.
 - **A program that needs more registers than a shading point holds is reported**, and the
   material is layered with OpenPBR's defaults.
 - **The distribution, `retroreflective`, `energy_compensation`, sheen's `mode` and
@@ -221,8 +233,10 @@ and reads its parameters through `moya_osl`, the library a build with `V3D_MOYA_
 beside moya. A node read is a pattern of its material's network, as [OSL patterns](#osl-patterns)
 says. A node that is not read is left out of its material and reported, and an input it feeds
 keeps its own value. A material whose surface node is an OSL node takes its BSDF from the
-closures the shader gives, as [OSL surfaces](#osl-surfaces) says. One whose displacement or
-volume node is an OSL node reports it and leaves it out. The gather reports what reading its
+closures the shader gives, as [OSL surfaces](#osl-surfaces) says. One whose displacement node is
+an OSL node moves its points as the shader moves `P`, as
+[Compiling a displacement](#compiling-a-displacement) says. One whose volume node is an OSL node
+reports it and leaves it out. The gather reports what reading its
 network found.
 `material::internal::addOsl()` reads a node, and `osl::read()` a shader.
 
@@ -316,8 +330,14 @@ definition is a `surfaceshader` whose inputs are the shader's inputs a connectio
   weighted by every weight above it.
 - **`layer(top, base)` scales its base by one less its top's albedo** at outgoing's cosine, each
   wavelength held to [0, 1]. The albedo is what a white closure of the top's parameters reflects.
-- **A closure of a model moya does not hold adds nothing.** An emission, a background, a holdout,
-  an EDF and a VDF give no closure of the BSDF.
+- **A closure of a model moya does not hold adds nothing.** An emission, a background, an EDF and
+  a VDF give no closure of the BSDF.
+- **A holdout cuts its weight's share from the pixel.** Its share is the mean of its weight, held
+  to [0, 1]. A camera ray's sample loses that share of its coverage, weighed by the mean of the
+  throughput that reached the point, so the beauty's alpha loses it. The colour loses it already,
+  since the holdout's weight is the share of the point's closures it takes. A holdout of the whole
+  point ends the path there. A deep output gives the share to its entry of what met nothing, as
+  [Compositing.md](Compositing.md) says.
 - **A group that OSL does not make is reported, and the material is diffuse.** A group that needs
   a closure moya does not register, such as one of Cycles', is reported in the same way, naming
   the closure. A program that needs more registers than a shading point holds is reported, and the
@@ -344,8 +364,11 @@ moya_osl registers MaterialX's closures and OSL's older standard ones, each as m
 | `chiang_hair_bsdf` | `Hair`, each lobe's roughness its longitudinal one then its azimuthal one; its normal and curve direction are not read |
 | `layer` | its top over its base, as above |
 
-`uniform_edf`, `anisotropic_vdf`, `medium_vdf`, `emission`, `background` and `holdout` are
-registered and add nothing. The keywords `label`, `energy_compensation`, `thinfilm_thickness` and
+| `holdout` | a holdout, cutting its share from the pixel's colour and alpha, as above |
+
+`uniform_edf`, `anisotropic_vdf`, `medium_vdf`, `emission` and `background` are registered and
+add nothing. An OSL surface gives no light and encloses no medium. The keywords `label`,
+`energy_compensation`, `thinfilm_thickness` and
 `thinfilm_ior` are taken where MaterialX names them.
 
 Background: [ADR-0287](../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)
@@ -447,6 +470,12 @@ flattened alike, and its reports follow the same rules.
   says. A float is a displacement along the normal, and a vector3 one along the tangent, the
   bitangent and the normal, as MaterialX gives it. `program::displacement()` gives either times
   its scale.
+- **An OSL displacement moves `P` as its shader does.** Its node is an OSL node whose shader is a
+  `displacement`, compiled into a group as a pattern's is, with the OSL nodes joined to it. The
+  group gives the change it makes to `P`, in world space, after its closures. The program gives
+  that change as a vector3 displacement of scale one, which the tessellator takes in world space
+  and turns into the tangent, the bitangent and the normal at each point. A shader that OSL does
+  not run is reported, and does not displace.
 - **A displacement of any other definition is reported**, and does not displace.
 - **The gather compiles each such displacement** with the materials' programs, numbering the
   primvars it reads with theirs, and runs it as [Geometry.md](Geometry.md#tessellation-and-displacement)

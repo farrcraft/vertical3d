@@ -7,6 +7,7 @@
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
@@ -56,6 +57,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 #include "../Tracing.h"
 
@@ -469,6 +471,64 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_layered_surface_renders_as_its_openpbr_twin_test
     BOOST_TEST(one.x > 0.1F);
     for (int i = 0; i < 3; ++i) {
         BOOST_TEST(one[i] == other[i], boost::test_tools::tolerance(0.02F));
+    }
+}
+
+/** The mean of each channel of a staged scene's beauty and of its alpha, rendered on the CPU. **/
+glm::vec4 coveredOf(const scene::Scene & scene) {
+    device::CpuDevice device(0);
+    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
+    const std::size_t channels = picture->values.size() / static_cast<std::size_t>(kSide * kSide);
+    BOOST_TEST_REQUIRE(channels >= 4U);
+    glm::vec4 out { 0.0F };
+    for (std::size_t i = 0; i < picture->values.size(); i += channels) {
+        out += glm::vec4 { picture->values[i], picture->values[i + 1U], picture->values[i + 2U], picture->values[i + 3U] };
+    }
+    return out / static_cast<float>(kSide * kSide);
+}
+
+/** The beauty and alpha of the square under a holdout of a share, the rest diffuse. **/
+glm::vec4 heldOut(float share) {
+    scene::Scene scene(scene::kinds());
+    stage(scene, surfacedBy(scene, node(scene, "matte", V3D_MOYA_OSL_HOLDOUT, "osl", { { "share", scene::Value::number(share) } })));
+    return coveredOf(scene);
+}
+
+// a holdout cuts its share from the pixel's alpha, and its weight from the colour, and a whole
+// holdout leaves only the sky the square's edges let through
+BOOST_AUTO_TEST_CASE(moya_osl_a_holdout_cuts_its_share_from_colour_and_alpha_test) {
+    const glm::vec4 solid = heldOut(0.0F);
+    const glm::vec4 half = heldOut(0.5F);
+    const glm::vec4 whole = heldOut(1.0F);
+    BOOST_TEST(solid.w > 0.9F);
+    BOOST_TEST(half.w == solid.w * 0.5F, boost::test_tools::tolerance(1.0e-4F));
+    BOOST_TEST(whole.w == 0.0F);
+    BOOST_TEST(solid.x > 0.1F);
+    for (int i = 0; i < 3; ++i) {
+        BOOST_TEST(half[i] - whole[i] == (solid[i] - whole[i]) * 0.5F, boost::test_tools::tolerance(1.0e-3F));
+    }
+}
+
+// a holdout's deep samples, composited front to back, give the beauty's alpha at each pixel
+BOOST_AUTO_TEST_CASE(moya_osl_a_holdouts_deep_samples_give_the_beautys_alpha_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle deep = scene.create("output", "deep");
+    scene.set(deep, "file", scene::Value::string("holdout.exr"));
+    scene.set(deep, "format", scene::Value::string("deepexr"));
+    stage(scene, surfacedBy(scene, node(scene, "matte", V3D_MOYA_OSL_HOLDOUT, "osl", { { "share", scene::Value::number(0.5F) } })));
+    device::CpuDevice device(0);
+    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
+    BOOST_TEST_REQUIRE(picture->deep.size() == static_cast<std::size_t>(kSide * kSide));
+    for (std::uint32_t y = 0; y < static_cast<std::uint32_t>(kSide); ++y) {
+        for (std::uint32_t x = 0; x < static_cast<std::uint32_t>(kSide); ++x) {
+            float alpha = 0.0F;
+            for (const film::DeepSample & sample : picture->deep[(static_cast<std::size_t>(y) * kSide) + x]) {
+                alpha += sample.alpha * (1.0F - alpha);
+            }
+            BOOST_TEST(alpha == picture->at(x, y, 3U), boost::test_tools::tolerance(1.0e-4F));
+        }
     }
 }
 

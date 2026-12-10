@@ -62,6 +62,9 @@ std::string textOf(const Description & description) {
     if (description.closures) {
         out << "closures\n";
     }
+    if (description.displaces) {
+        out << "displaces\n";
+    }
     return out.str();
 }
 

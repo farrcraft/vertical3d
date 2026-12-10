@@ -34,8 +34,9 @@ inline constexpr float kFloatSteps = 16777216.0F;
 /**
  * The opacity of the surface a ray met, from zero where it is cut away to one. A surface whose
  * material is not cut out is opaque, and a boundary is clear. A cut-out material's program gives
- * it at the hit, reading its images at their finest level, and otherwise the opacity the material
- * holds gives it.
+ * it at the hit where it varies, reading its images at their finest level: a layered material's
+ * as its OpenPBR opacity, and a flattened one's at its treeOpacity register. Otherwise the opacity
+ * the material holds gives it.
  **/
 template <texture::Texels X>
 MOYA_KERNEL float opacityAt(const surface::Surfaces & surfaces, const X & textures, const geometry::Hit & hit, const geometry::Ray & ray) {
@@ -50,7 +51,14 @@ MOYA_KERNEL float opacityAt(const surface::Surfaces & surfaces, const X & textur
     if (!material.cutOut()) {
         return 1.0F;
     }
-    const float opacity = material.programmedOpacity != 0U ? program::evaluate(surfaces, textures, point, material.program).geometryOpacity : material.surface.geometryOpacity;
+    float opacity = material.surface.geometryOpacity;
+    if (material.programmedOpacity != 0U && material.flattened != 0U && material.treeOpacity < program::kRegisters) {
+        float registers[program::kRegisters] {};
+        program::run(surfaces, textures, point, material.program, registers);
+        opacity = registers[material.treeOpacity];
+    } else if (material.programmedOpacity != 0U) {
+        opacity = program::evaluate(surfaces, textures, point, material.program).geometryOpacity;
+    }
     return std::fmin(1.0F, std::fmax(0.0F, opacity));
 }
 

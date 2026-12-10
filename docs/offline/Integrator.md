@@ -387,7 +387,9 @@ leaves the scene meeting nothing covers its sample by one less the mean of its t
 its wavelengths. Tracking weighs that throughput by what each wavelength passed, so the expected
 alpha is one less the mean transmittance along the ray, and a grey fog over nothing composites
 over a plate. A camera ray that passes a cut-out surface or a medium's boundary covers nothing
-there.
+there. A holdout the camera ray meets cuts its share from the coverage, weighed by the mean of
+the throughput that reached it, so a matte leaves its share of the pixel clear. A holdout met
+after a bounce cuts only the colour, as its weight does.
 
 Background: [ADR-0251](../adr/offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md)
 

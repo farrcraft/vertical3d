@@ -29,6 +29,7 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
@@ -325,6 +326,61 @@ BOOST_AUTO_TEST_CASE(moya_osl_pattern_feeds_a_displacement_test) {
     }
     BOOST_TEST(worst < 1.0e-5F);
     BOOST_TEST(highest > 0.5F);
+}
+
+/**
+ * The points of a cube subdivision surface of side 2 about the origin, turned about an axis and
+ * cut into pieces half a unit long. A material whose displacement is the node given displaces
+ * them, or none does for an invalid node.
+ **/
+std::vector<glm::vec3> swollenBy(scene::Scene & scene, const scene::Handle & displacement) {
+    const scene::Handle held = scene.create("material", "swollen");
+    if (displacement.valid()) {
+        scene.set(held, "displacement", scene::Value::handle(displacement));
+    }
+    const scene::Handle cube = scene.create("subdivision", "cube");
+    scene.set(cube, "P",
+        scene::Value::points({ { -1.0F, -1.0F, -1.0F }, { 1.0F, -1.0F, -1.0F }, { 1.0F, 1.0F, -1.0F }, { -1.0F, 1.0F, -1.0F }, { -1.0F, -1.0F, 1.0F },
+            { 1.0F, -1.0F, 1.0F }, { 1.0F, 1.0F, 1.0F }, { -1.0F, 1.0F, 1.0F } }));
+    scene.set(cube, "vertices", scene::Value::integers({ 4, 4, 4, 4, 4, 4 }));
+    scene.set(cube, "indices", scene::Value::integers({ 0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7 }));
+    scene.set(cube, "displacementBound", scene::Value::number(2.0F));
+    const scene::Handle options = scene.create("options", "options");
+    scene.set(options, "edgeLength", scene::Value::number(0.5F));
+    const glm::mat4 turned = glm::rotate(glm::mat4(1.0F), 0.6F, glm::normalize(glm::vec3 { 1.0F, 2.0F, 3.0F }));
+    scene.set(instanced(scene, "placed", cube, {}, turned), "material", scene::Value::handle(held));
+    scene.commit();
+    scene.apply();
+    return geometry::gather(scene, {}).points;
+}
+
+// an OSL displacement moves P, as a MaterialX displacement of the same height along the normal
+// moves a turned sphere's points
+BOOST_AUTO_TEST_CASE(moya_osl_displacement_moves_p_as_its_twin_does_test) {
+    scene::Scene oslScene(scene::kinds());
+    const std::vector<glm::vec3> moved = swollenBy(oslScene, osl(oslScene, "swell", V3D_MOYA_OSL_SWELL, { { "amount", scene::Value::number(0.2F) } }));
+    scene::Scene twin(scene::kinds());
+    const scene::Handle position = node(twin, "position", "ND_position_vector3");
+    const scene::Handle distance = node(twin, "distance", "ND_magnitude_vector3");
+    connect(twin, position, "", distance, "in");
+    const scene::Handle times = node(twin, "times", "ND_multiply_float", { { "in2", scene::Value::number(0.2F) } });
+    connect(twin, distance, "", times, "in1");
+    const scene::Handle raise = node(twin, "raise", "ND_displacement_float");
+    connect(twin, times, "", raise, "displacement");
+    const std::vector<glm::vec3> expected = swollenBy(twin, raise);
+    scene::Scene still(scene::kinds());
+    const std::vector<glm::vec3> unmoved = swollenBy(still, scene::Handle {});
+    BOOST_TEST_REQUIRE(!expected.empty());
+    BOOST_TEST_REQUIRE(moved.size() == expected.size());
+    BOOST_TEST_REQUIRE(unmoved.size() == expected.size());
+    float worst = 0.0F;
+    float furthest = 0.0F;
+    for (std::size_t i = 0; i < moved.size(); ++i) {
+        worst = std::fmax(worst, glm::distance(moved[i], expected[i]));
+        furthest = std::fmax(furthest, glm::distance(moved[i], unmoved[i]));
+    }
+    BOOST_TEST(worst < 1.0e-4F);
+    BOOST_TEST(furthest > 0.1F);
 }
 
 // an OSL pattern that feeds a hair's input is run by the hair's program, as one group

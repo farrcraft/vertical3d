@@ -200,7 +200,7 @@ listed as a number with no record, as the ADR index requires.
 | [10](#step-10--patterns-on-the-cpu) | Patterns on the CPU | `moya/libmoya/material`, `kernel` | 0285, 0286 | done |
 | [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285, **0290**, **0291** | done |
 | [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | done |
-| [13](#step-13--displacement-opacity-light-and-media) | Displacement, opacity, light and media | `moya/libmoya/material` | 0287 | |
+| [13](#step-13--displacement-opacity-light-and-media) | Displacement, opacity, light and media | `moya/libmoya/material` | 0287 | in part |
 | [14](#step-14--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
 | [15](#step-15--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
 | [16](#step-16--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | |
@@ -1063,6 +1063,54 @@ against moya's model of the same parameters; a layered tree; a Cycles closure re
 **Tests:** a displaced sphere against its MaterialX twin; an emitting OSL material lighting a
 room; a medium from `medium_vdf`; a holdout's alpha and colour; an expression of a closure's
 label against the beauty.
+
+**Landed, on 2026-12-09:**
+
+* **An OSL displacement moves `P`.** A material's `displacement` terminal may be an OSL node whose
+  shader is a `displacement`. `Emitter::displaced()` makes its group, with the OSL nodes joined to
+  it, and the group gives the change it makes to `P`, in world space, in three floats after its
+  closures. `moya_osl`'s table is of version 8, and a group's description says whether it
+  displaces. `compileDisplacement()` gives the change as a vector3 displacement of scale one and
+  sets `Compiled::displacesInWorld`, so the tessellator turns it into the tangent, the bitangent
+  and the normal at each point. A volume terminal of an OSL node is still reported.
+* **A holdout is a matte.** `holdout` is `Node::Holdout`, which `Flattened::add()` sums into
+  `Bsdf::holdout` rather than making a closure. Its share, the mean of its weight held to [0, 1],
+  is cut from a camera ray's coverage, weighed by the mean of the throughput that reached it. The
+  colour loses it already, since its weight is the share of the point's closures it takes, and a
+  whole holdout ends the path. `Covered::held` carries the share, and `Deep::join()` gives it to
+  the entry of what met nothing, with no light, so a deep file flattens to the beauty's alpha.
+  Cryptomatte's coverage is not cut.
+* **A MaterialX `surface` node over BSDF nodes takes its emission, opacity and thin wall.** Its
+  `edf` is read as a medium's EDF is, and a constant one gives the material's light, through
+  `materialEmitter()`, at a luminance of one. Its opacity is a geometry opacity when constant and a
+  programmed one otherwise, which `Opacity.h` reads from `Material::treeOpacity`. `thin_walled`
+  makes each dielectric node thin through `Flattened::Place::thin`. `material::foldTree()` sets
+  them after the program is folded, and again after colour conversion. An emission or a medium
+  that varies is reported and left out.
+* **A flattened material encloses the medium its dielectric nodes bound.** `BsdfTree` records the
+  register of its first dielectric's index, and the VDF of the first `layer` over one. Such a
+  material encloses a medium of that index unless it is thin walled, and the VDF is its medium,
+  made through `internal::mediumNode()` as a layered material's is.
+* **The tests:** `MaterialTreeTest.cxx` gains a surface node that emits, one cut out, a dielectric
+  that bounds its medium, and an emitting tree rendered against its OpenPBR twin. The OSL suite's
+  `PatternTest.cxx` displaces a turned cube by `swell.osl` against its MaterialX twin, within
+  1e-4. `ClosureTest.cxx` holds a holdout's alpha and colour at three shares and its deep
+  samples against the beauty's alpha, over `holdout.osl`. `ShaderReadTest.cxx` reads its shaders
+  as volumes, which are still reported.
+
+**Left:**
+
+* **Emission and media from OSL closures.** `uniform_edf`, `emission`, `medium_vdf` and
+  `anisotropic_vdf` still add nothing. The closure record makes a material's light on the host
+  from a constant emission. The record that an OSL group is never folded makes every group's
+  emission vary, so no OSL surface could give light. A record has to settle which rule gives way
+  before either lands, with its tests: an emitting OSL material lighting a room, and a medium from
+  `medium_vdf`.
+* **Light path expressions of closure labels**, with its test of an expression against the
+  beauty. A node's `kNodeFloats` are all used, so a label needs a float more in each node. It
+  also needs a label carried by each closure, a sample and an event, scattering symbols of each
+  label beside the lights', and the labels of a render's groups given to the expressions it
+  compiles.
 
 ### Step 14 — RIB names OSL shaders
 
