@@ -51,6 +51,12 @@ class Groups final {
     Groups & operator=(Groups &&) = delete;
 
     /**
+     * Gives the render's labels, which a closure's label is numbered among, as Services::label()
+     * does. No group runs while they change.
+     **/
+    void label(const std::vector<std::string> & labels);
+
+    /**
      * Runs the group of a number at a shading point of the surfaces, from count floats of its
      * inputs, and writes size floats of its outputs to out.
      *

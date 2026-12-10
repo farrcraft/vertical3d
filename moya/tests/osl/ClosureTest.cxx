@@ -8,6 +8,7 @@
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/DeepSample.h>
+#include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
@@ -136,8 +137,11 @@ osl::ShadingSystem shadingSystem() {
     return std::move(*system);
 }
 
-/** The flattened closures of closures.osl of a kind, run at a point facing +z. **/
-std::vector<float> closuresOf(std::int32_t kind) {
+/**
+ * The flattened closures of closures.osl of a kind, run at a point facing +z, under the render's
+ * labels given.
+ **/
+std::vector<float> closuresOf(std::int32_t kind, const std::vector<std::string> & labels = {}) {
     osl::ShadingSystem system = shadingSystem();
     const osl::Group group = closuresGroup(system, kind);
     scene::Scene empty(scene::kinds());
@@ -145,7 +149,8 @@ std::vector<float> closuresOf(std::int32_t kind) {
     empty.set(options, "camera", scene::Value::handle(empty.create("camera", "camera")));
     empty.commit();
     empty.apply();
-    const osl::Services services(empty, kernel::surface::Surfaces {}, {}, osl::Tracer());
+    osl::Services services(empty, kernel::surface::Surfaces {}, {}, osl::Tracer());
+    services.label(labels);
     const std::expected<std::vector<float>, v3d::type::Failure> ran = group.run(osl::library::Point {}, services.table());
     BOOST_TEST_REQUIRE(ran.has_value(), (ran.has_value() ? std::string() : ran.error().reason));
     BOOST_TEST_REQUIRE(ran->size() == bsdf::kFlattenedFloats);
@@ -302,7 +307,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_layered_tree_flattens_into_weighted_closures_tes
 BOOST_AUTO_TEST_CASE(moya_osl_emission_is_an_emission_node_test) {
     const std::vector<float> sum = closuresOf(11);
     BOOST_TEST_REQUIRE(sum[0] == 3.0F);
-    const float * last = sum.data() + 1U + (2U * bsdf::kNodeFloats);
+    const float * last = sum.data() + 1U + (static_cast<std::size_t>(2U) * bsdf::kNodeFloats);
     BOOST_TEST(last[bsdf::kNodeKind] == static_cast<float>(bsdf::Node::Emission));
     for (std::uint32_t i = 0; i < 3U; ++i) {
         BOOST_TEST(last[bsdf::kNodeWeight + i] == 1.0F);
@@ -325,7 +330,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_emission_is_an_emission_node_test) {
 BOOST_AUTO_TEST_CASE(moya_osl_a_medium_closure_is_a_medium_node_test) {
     const std::vector<float> layered = closuresOf(15);
     BOOST_TEST_REQUIRE(layered[0] == 3.0F);
-    const float * medium = layered.data() + 1U + (2U * bsdf::kNodeFloats);
+    const float * medium = layered.data() + 1U + (static_cast<std::size_t>(2U) * bsdf::kNodeFloats);
     BOOST_TEST(medium[bsdf::kNodeKind] == static_cast<float>(bsdf::Node::Medium));
     for (std::uint32_t i = 0; i < 3U; ++i) {
         const float extinction = -std::log(kTint[static_cast<glm::length_t>(i)]) / 2.0F;
@@ -354,6 +359,24 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_medium_closure_is_a_medium_node_test) {
     BOOST_TEST(closuresGroup(system, 15).encloses());
     BOOST_TEST(closuresGroup(system, 16).encloses());
     BOOST_TEST(!closuresGroup(system, 0).encloses());
+}
+
+// each node's label is one more than the place of its closure's label among the render's labels,
+// of a MaterialX closure or of an older one. A label they do not hold, and a closure of none,
+// give zero
+BOOST_AUTO_TEST_CASE(moya_osl_a_closures_label_is_its_nodes_test) {
+    const auto labelsOf = [](const std::vector<float> & tree) {
+        const auto count = static_cast<std::uint32_t>(tree[0]);
+        std::vector<float> out;
+        out.reserve(count);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            out.push_back(tree[1U + (static_cast<std::size_t>(i) * bsdf::kNodeFloats) + bsdf::kNodeLabel]);
+        }
+        return out;
+    };
+    BOOST_TEST((labelsOf(closuresOf(17, { "key", "coat" })) == std::vector<float> { 0.0F, 2.0F, 2.0F, 0.0F }));
+    BOOST_TEST((labelsOf(closuresOf(17, { "base", "key", "coat" })) == std::vector<float> { 1.0F, 3.0F, 3.0F, 0.0F }));
+    BOOST_TEST((labelsOf(closuresOf(17)) == std::vector<float> { 0.0F, 0.0F, 0.0F, 0.0F }));
 }
 
 // chiang_hair_bsdf is a fibre of moya's hair model of the same parameters, each lobe's roughness
@@ -751,6 +774,60 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_medium_is_taken_where_the_path_enters_test) {
             }
         }
     }
+}
+
+/**
+ * The picture of the square of stage() under kind 17 of closures.osl, with a channel of each light
+ * path expression, named split and its place.
+ **/
+film::Snapshot splitBy(const std::vector<std::string> & expressions) {
+    scene::Scene scene(scene::kinds());
+    std::vector<scene::Handle> channels;
+    for (std::size_t i = 0; i < expressions.size(); ++i) {
+        const scene::Handle channel = scene.create("channel", "split" + std::to_string(i));
+        scene.set(channel, "sourceType", scene::Value::string("lpe"));
+        scene.set(channel, "sourceName", scene::Value::string(expressions[i]));
+        scene.set(channel, "components", scene::Value::integer(3));
+        channels.push_back(channel);
+    }
+    const scene::Handle output = scene.create("output", "picture");
+    scene.set(output, "file", scene::Value::string("picture.exr"));
+    scene.set(output, "channels", scene::Value::handles(channels));
+    stage(scene, surfacedBy(scene, node(scene, "labelled", V3D_MOYA_OSL_CLOSURES, "osl", { { "kind", scene::Value::integer(17) } })));
+    device::CpuDevice device(0);
+    integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
+    return std::move(*picture);
+}
+
+// light path expressions of the closures' labels split the beauty. The light whose first bounce is
+// by a closure labelled coat, by one labelled base and by one of no label sum to it at each pixel,
+// with the light the camera sees. A label no closure carries matches no light
+BOOST_AUTO_TEST_CASE(moya_osl_closure_labels_split_the_beauty_test) {
+    const std::vector<std::string> splits { "C<R.'coat'>.*", "C<R.'base'>.*", "C<R.[^'coat''base']>.*", "C[LO]", "C.*'nowhere'.*" };
+    const film::Snapshot picture = splitBy(splits);
+    constexpr std::size_t kSummed = 4;
+    std::vector<double> held(splits.size(), 0.0);
+    for (std::uint32_t y = 0; y < static_cast<std::uint32_t>(kSide); ++y) {
+        for (std::uint32_t x = 0; x < static_cast<std::uint32_t>(kSide); ++x) {
+            for (std::uint32_t component = 0; component < 3U; ++component) {
+                float sum = 0.0F;
+                for (std::size_t i = 0; i < splits.size(); ++i) {
+                    const float part = picture.at(x, y, picture.offset("split" + std::to_string(i)) + component);
+                    sum += i < kSummed ? part : 0.0F;
+                    held[i] += part;
+                }
+                const float beauty = picture.at(x, y, component);
+                BOOST_TEST_CONTEXT("pixel " << x << ", " << y << ", component " << component) {
+                    BOOST_TEST(std::fabs(sum - beauty) <= 1.0e-4F * std::fmax(beauty, 1.0F));
+                }
+            }
+        }
+    }
+    for (std::size_t i = 0; i < 3U; ++i) {
+        BOOST_TEST(held[i] > 0.0, splits[i]);
+    }
+    BOOST_TEST(held[kSummed] == 0.0);
 }
 
 };  // namespace

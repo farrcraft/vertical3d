@@ -9,6 +9,7 @@
 #include <OSL/oslclosure.h>
 #include <OSL/oslconfig.h>
 #include <OSL/oslexec.h>
+#include <OpenImageIO/strutil.h>
 #include <OpenImageIO/typedesc.h>
 #include <OpenImageIO/ustring.h>
 
@@ -30,8 +31,9 @@ class Closures final {
     /**
      * Registers the closures moya renders with a shading system: MaterialX's, and OSL's older
      * standard ones, diffuse, oren_nayar, translucent, microfacet, reflection, refraction,
-     * transparent, emission, background and holdout. A shader that calls any other closure, such
-     * as one of Cycles' own, makes no group.
+     * transparent, emission, background and holdout. Each takes a "label" keyword but emission,
+     * background, holdout and layer. A shader that calls any other closure, such as one of Cycles'
+     * own, makes no group.
      **/
     static void registerAll(OSL::ShadingSystem & system);
 
@@ -69,8 +71,11 @@ class Closures final {
      *   extinction, and a depth of zero gives none. Its index is its ior, and its priority is not
      *   read.
      * - **A microfacet closure's roughnesses are GGX's alphas**, as MaterialX's closures take them.
+     * - **Each node of a closure carries its label**, numbered by its place among the render's
+     *   labels, as kernel::bsdf::kNodeLabel holds it. A label they do not hold, and a layer, carry
+     *   none.
      **/
-    static void flatten(const OSL::ClosureColor * tree, float * out);
+    static void flatten(const OSL::ClosureColor * tree, float * out, std::span<const char * const> labels);
 
  private:
     using Node = kernel::bsdf::Node;
@@ -111,29 +116,33 @@ class Closures final {
     /** diffuse and translucent: a normal. **/
     struct Normal {
         OSL::Vec3 N;
+        OSL::ustringhash label;
     };
 
     /** oren_nayar: a normal and sigma. **/
     struct Sigma {
         OSL::Vec3 N;
         float sigma { 0.0F };
+        OSL::ustringhash label;
     };
 
     /** microfacet. **/
     struct Microfacet {
-        OSL::ustring distribution;
+        OSL::ustringhash distribution;
         OSL::Vec3 N;
         OSL::Vec3 U;
         float xalpha { 0.0F };
         float yalpha { 0.0F };
         float eta { 0.0F };
         int refract { 0 };
+        OSL::ustringhash label;
     };
 
     /** reflection and refraction: a normal and an index. **/
     struct Indexed {
         OSL::Vec3 N;
         float eta { 0.0F };
+        OSL::ustringhash label;
     };
 
     /** oren_nayar_diffuse_bsdf, burley_diffuse_bsdf and sheen_bsdf. **/
@@ -141,7 +150,7 @@ class Closures final {
         OSL::Vec3 N;
         OSL::Color3 albedo;
         float roughness { 0.0F };
-        OSL::ustring label;
+        OSL::ustringhash label;
         int energy_compensation { 0 };
     };
 
@@ -149,7 +158,7 @@ class Closures final {
     struct Albedo {
         OSL::Vec3 N;
         OSL::Color3 albedo;
-        OSL::ustring label;
+        OSL::ustringhash label;
     };
 
     /** dielectric_bsdf. **/
@@ -161,8 +170,8 @@ class Closures final {
         float roughness_x { 0.0F };
         float roughness_y { 0.0F };
         float ior { 0.0F };
-        OSL::ustring distribution;
-        OSL::ustring label;
+        OSL::ustringhash distribution;
+        OSL::ustringhash label;
         float thinfilm_thickness { 0.0F };
         float thinfilm_ior { 0.0F };
     };
@@ -175,8 +184,8 @@ class Closures final {
         float roughness_y { 0.0F };
         OSL::Color3 ior;
         OSL::Color3 extinction;
-        OSL::ustring distribution;
-        OSL::ustring label;
+        OSL::ustringhash distribution;
+        OSL::ustringhash label;
         float thinfilm_thickness { 0.0F };
         float thinfilm_ior { 0.0F };
     };
@@ -192,15 +201,15 @@ class Closures final {
         OSL::Color3 f0;
         OSL::Color3 f90;
         float exponent { 0.0F };
-        OSL::ustring distribution;
-        OSL::ustring label;
+        OSL::ustringhash distribution;
+        OSL::ustringhash label;
         float thinfilm_thickness { 0.0F };
         float thinfilm_ior { 0.0F };
     };
 
-    /** transparent_bsdf. **/
+    /** transparent and transparent_bsdf. **/
     struct Labelled {
-        OSL::ustring label;
+        OSL::ustringhash label;
     };
 
     /** subsurface_bssrdf. **/
@@ -209,13 +218,13 @@ class Closures final {
         OSL::Color3 albedo;
         OSL::Color3 radius;
         float anisotropy { 0.0F };
-        OSL::ustring label;
+        OSL::ustringhash label;
     };
 
     /** uniform_edf. **/
     struct Emittance {
         OSL::Color3 emittance;
-        OSL::ustring label;
+        OSL::ustringhash label;
     };
 
     /** anisotropic_vdf. **/
@@ -223,7 +232,7 @@ class Closures final {
         OSL::Color3 albedo;
         OSL::Color3 extinction;
         float anisotropy { 0.0F };
-        OSL::ustring label;
+        OSL::ustringhash label;
     };
 
     /** medium_vdf. **/
@@ -234,7 +243,7 @@ class Closures final {
         float anisotropy { 0.0F };
         float ior { 0.0F };
         int priority { 0 };
-        OSL::ustring label;
+        OSL::ustringhash label;
     };
 
     /** chiang_hair_bsdf, as stdosl.h declares it. **/
@@ -253,7 +262,7 @@ class Closures final {
         float azimuthal_roughness_TRT { 0.0F };
         float cuticle_angle { 0.0F };
         OSL::Color3 absorption_coefficient;
-        OSL::ustring label;
+        OSL::ustringhash label;
     };
 
     /** layer: a top over a base. **/
@@ -279,10 +288,56 @@ class Closures final {
         system.register_closure(name, id, parameters.data(), nullptr, nullptr);
     }
 
+    /**
+     * The label a closure is given, or an empty one for a closure that takes none. OSL gives a
+     * closure's strings as their hashes.
+     **/
+    static OSL::ustringhash labelOf(const OSL::ClosureComponent * component) {
+        switch (component->id) {
+            case kDiffuse:
+            case kTranslucent:
+                return component->as<Normal>()->label;
+            case kOrenNayar:
+                return component->as<Sigma>()->label;
+            case kMicrofacet:
+                return component->as<Microfacet>()->label;
+            case kReflection:
+            case kRefraction:
+                return component->as<Indexed>()->label;
+            case kTransparent:
+            case kMxTransparent:
+                return component->as<Labelled>()->label;
+            case kMxOrenNayar:
+            case kMxBurley:
+            case kMxSheen:
+                return component->as<Rough>()->label;
+            case kMxTranslucent:
+                return component->as<Albedo>()->label;
+            case kMxDielectric:
+                return component->as<Dielectric>()->label;
+            case kMxConductor:
+                return component->as<Conductor>()->label;
+            case kMxSchlick:
+                return component->as<Schlick>()->label;
+            case kMxSubsurface:
+                return component->as<Subsurface>()->label;
+            case kMxUniformEdf:
+                return component->as<Emittance>()->label;
+            case kMxAnisotropicVdf:
+                return component->as<Anisotropic>()->label;
+            case kMxMediumVdf:
+                return component->as<Medium>()->label;
+            case kMxHair:
+                return component->as<Fibre>()->label;
+            default:
+                return {};
+        }
+    }
+
     /** Flattens a tree into nodes, as flatten() says. **/
     class Flattener final {
      public:
-        explicit Flattener(std::span<float> out) : out_(out) {
+        Flattener(std::span<float> out, std::span<const char * const> labels) : out_(out), labels_(labels) {
             std::ranges::fill(out_, 0.0F);
         }
 
@@ -303,6 +358,7 @@ class Closures final {
                 return;
             }
             const OSL::ClosureComponent * component = closure->as_comp();
+            label_ = numbered(labelOf(component));
             leaf(component, weight * OSL::Color3(component->w.x, component->w.y, component->w.z), group);
         }
 
@@ -318,7 +374,24 @@ class Closures final {
             made[kernel::bsdf::kNodeKind] = static_cast<float>(kind);
             made[kernel::bsdf::kNodeGroup] = static_cast<float>(group);
             written(made, kernel::bsdf::kNodeWeight, weight);
+            made[kernel::bsdf::kNodeLabel] = kind == Node::Layer ? 0.0F : label_;
             return made;
+        }
+
+        /**
+         * A label as kernel::bsdf::kNodeLabel holds it: one more than its place, or zero. A label's
+         * hash is its text's, as Strutil::strhash() gives it.
+         **/
+        float numbered(const OSL::ustringhash & label) const {
+            if (label.empty()) {
+                return 0.0F;
+            }
+            for (std::size_t i = 0; i < labels_.size(); ++i) {
+                if (labels_[i] != nullptr && label.hash() == OIIO::Strutil::strhash(labels_[i])) {
+                    return static_cast<float>(i + 1U);
+                }
+            }
+            return 0.0F;
         }
 
         /** A node of a kind with a normal and a tangent, or none when the tree is full. **/
@@ -594,7 +667,9 @@ class Closures final {
         }
 
         std::span<float> out_;
+        std::span<const char * const> labels_;
         std::uint32_t groups_ { 0 };
+        float label_ { 0.0F };
     };
 };
 

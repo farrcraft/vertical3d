@@ -33,17 +33,20 @@ void Closures::registerAll(OSL::ShadingSystem & system) {
     const OSL::TypeDesc text = OSL::TypeString;
     const OSL::TypeDesc closure = OSL::TypeDesc::PTR;
 
-    add(system, "diffuse", kDiffuse, { V3D_PARAMETER(vector, Normal, N), finished<Normal>() });
-    add(system, "translucent", kTranslucent, { V3D_PARAMETER(vector, Normal, N), finished<Normal>() });
-    add(system, "oren_nayar", kOrenNayar, { V3D_PARAMETER(vector, Sigma, N), V3D_PARAMETER(number, Sigma, sigma), finished<Sigma>() });
+    add(system, "diffuse", kDiffuse, { V3D_PARAMETER(vector, Normal, N), V3D_KEYWORD(text, Normal, label), finished<Normal>() });
+    add(system, "translucent", kTranslucent, { V3D_PARAMETER(vector, Normal, N), V3D_KEYWORD(text, Normal, label), finished<Normal>() });
+    add(system, "oren_nayar", kOrenNayar,
+        { V3D_PARAMETER(vector, Sigma, N), V3D_PARAMETER(number, Sigma, sigma), V3D_KEYWORD(text, Sigma, label), finished<Sigma>() });
     add(system, "microfacet", kMicrofacet,
         { V3D_PARAMETER(text, Microfacet, distribution), V3D_PARAMETER(vector, Microfacet, N), V3D_PARAMETER(vector, Microfacet, U),
             V3D_PARAMETER(number, Microfacet, xalpha), V3D_PARAMETER(number, Microfacet, yalpha), V3D_PARAMETER(number, Microfacet, eta),
-            V3D_PARAMETER(integer, Microfacet, refract), finished<Microfacet>() });
-    add(system, "reflection", kReflection, { V3D_PARAMETER(vector, Indexed, N), V3D_PARAMETER(number, Indexed, eta), finished<Indexed>() });
-    add(system, "refraction", kRefraction, { V3D_PARAMETER(vector, Indexed, N), V3D_PARAMETER(number, Indexed, eta), finished<Indexed>() });
-    for (const auto & [name, id] : { std::pair { "transparent", kTransparent }, std::pair { "emission", kEmission }, std::pair { "background", kBackground },
-             std::pair { "holdout", kHoldout } }) {
+            V3D_PARAMETER(integer, Microfacet, refract), V3D_KEYWORD(text, Microfacet, label), finished<Microfacet>() });
+    add(system, "reflection", kReflection,
+        { V3D_PARAMETER(vector, Indexed, N), V3D_PARAMETER(number, Indexed, eta), V3D_KEYWORD(text, Indexed, label), finished<Indexed>() });
+    add(system, "refraction", kRefraction,
+        { V3D_PARAMETER(vector, Indexed, N), V3D_PARAMETER(number, Indexed, eta), V3D_KEYWORD(text, Indexed, label), finished<Indexed>() });
+    add(system, "transparent", kTransparent, { V3D_KEYWORD(text, Labelled, label), finished<Labelled>() });
+    for (const auto & [name, id] : { std::pair { "emission", kEmission }, std::pair { "background", kBackground }, std::pair { "holdout", kHoldout } }) {
         add(system, name, id, { finished<Nothing>() });
     }
     for (const auto & [name, id] : { std::pair { "oren_nayar_diffuse_bsdf", kMxOrenNayar }, std::pair { "burley_diffuse_bsdf", kMxBurley },
@@ -98,8 +101,8 @@ void Closures::registerAll(OSL::ShadingSystem & system) {
 #undef V3D_KEYWORD
 #undef V3D_PARAMETER
 
-void Closures::flatten(const OSL::ClosureColor * tree, float * out) {
-    Flattener flattener(std::span<float>(out, kernel::bsdf::kFlattenedFloats));
+void Closures::flatten(const OSL::ClosureColor * tree, float * out, std::span<const char * const> labels) {
+    Flattener flattener(std::span<float>(out, kernel::bsdf::kFlattenedFloats), labels);
     flattener.walk(tree, OSL::Color3(1.0F), 0U);
 }
 

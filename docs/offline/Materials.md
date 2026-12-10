@@ -403,7 +403,9 @@ material makes a mesh light whose emission is shaded where it is met, as
 [Lights.md](Lights.md#mesh-lights) says. A device that runs no OSL makes no light of it.
 
 The keywords `label`, `energy_compensation`, `thinfilm_thickness` and
-`thinfilm_ior` are taken where MaterialX names them.
+`thinfilm_ior` are taken where MaterialX names them. Each older closure takes `label` too, but
+`emission`, `background` and `holdout`. A closure's label is its event's in a light path
+expression, as [Compositing.md](Compositing.md#closure-labels) says.
 
 Background: [ADR-0287](../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)
 

@@ -30,6 +30,10 @@ Groups::Groups(std::vector<boost::shared_ptr<const Group>> groups, const scene::
     : groups_(std::move(groups)), services_(scene, surfaces, primvarNames, tracer, textures, images) {
 }
 
+void Groups::label(const std::vector<std::string> & labels) {
+    services_.label(labels);
+}
+
 std::uint32_t Groups::run(const void * groups, std::uint32_t group, const kernel::surface::Surfaces * surfaces, const kernel::surface::ShadingPoint * point,
     const float * inputs, std::uint32_t count, float * out, std::uint32_t size) noexcept {
     try {

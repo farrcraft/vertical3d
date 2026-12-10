@@ -42,5 +42,9 @@ surface closures(int kind = 0,
         Ci = layer(dielectric_bsdf(N, U, color(1), color(1), 0, 0, ior, "ggx"), medium_vdf(color(0.5), 2.0, tint, 0.3, 1.33, 0));
     } else if (kind == 16) {
         Ci = anisotropic_vdf(albedo, color(2.0, 1.0, 0.5), -0.2);
+    } else if (kind == 17) {
+        Ci = 0.5 * oren_nayar_diffuse_bsdf(N, albedo, roughness, "label", "base")
+             + dielectric_bsdf(N, U, tint, color(0), roughness, roughness, ior, "ggx", "label", "coat")
+             + 0.25 * diffuse(N, "label", "coat") + 0.25 * diffuse(N);
     }
 }

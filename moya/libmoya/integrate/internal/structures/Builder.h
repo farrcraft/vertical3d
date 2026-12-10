@@ -24,6 +24,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include <boost/shared_ptr.hpp>
 
@@ -79,6 +81,15 @@ class Builder final {
     const film::Filter & filter() const;
 
     /**
+     * The render's labels, which its light path expressions are read under and its OSL groups'
+     * closures carry: the lights' groups, then each label the expressions name besides, as
+     * lpe::labelsOf() gives them.
+     *
+     * @throws std::logic_error before the first build
+     **/
+    const std::vector<std::string> & labels() const;
+
+    /**
      * The scene's groups of OSL shaders as the CPU runs them, or null when the scene has none or
      * the device is not its own host. A device that is not runs no OSL, and each group gives its
      * outputs' defaults there. A shader's trace() traces through the CPU's traversal.
@@ -103,6 +114,12 @@ class Builder final {
      **/
     void groupsOf(const scene::Scene & scene, const geometry::Prototypes & made);
 
+    /**
+     * Gathers the labels labels() gives from the names of the lights' groups, and gives them to
+     * the groups of OSL shaders.
+     **/
+    void labelled(const scene::Scene & scene, const std::vector<std::string> & groups);
+
     device::Device & device_;
     const colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
@@ -118,6 +135,7 @@ class Builder final {
     std::optional<light::Lights> lights_;
     std::optional<film::Filter> filter_;
     std::optional<osl::Groups> groups_;
+    std::vector<std::string> labels_;
 };
 
 };  // namespace v3d::moya::integrate::internal::structures

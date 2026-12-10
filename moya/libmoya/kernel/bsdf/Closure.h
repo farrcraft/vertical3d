@@ -11,10 +11,12 @@
 #include <moya/libmoya/kernel/bsdf/reflectance/ThinFilm.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
 #include <cmath>
+#include <cstdint>
 
 #include <glm/vec2.hpp>
 
@@ -44,6 +46,9 @@ inline constexpr float kLeastBend = 1.0e-3F;
  * that walks is a subsurface's, and a path it carries into the surface walks the medium the
  * subsurface gives. seen is the colour that walk is seen to reflect, which a denoiser's albedo
  * takes.
+ *
+ * label is the place of the closure's label among the render's labels, which a light path
+ * expression reads at each event the closure makes, or kNoLabel for none.
  **/
 struct Closure {
     Model model { Model::Diffuse };
@@ -64,6 +69,7 @@ struct Closure {
     bool through { false };
     bool walks { false };
     spectrum::SampledSpectrum seen { 1.0F };
+    std::uint32_t label { kNoLabel };
 
     /** Whether a thin film changes its Fresnel factor. **/
     MOYA_KERNEL bool filmed() const {

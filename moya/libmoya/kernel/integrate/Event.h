@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Sample.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 
@@ -42,19 +43,22 @@ enum class Scattering : std::uint8_t {
 
 /**
  * One event of a path: its type, how it scatters, and its label. A light's label is the place of
- * its light group's name among the render's labels, and every other event's is kNoLabel.
+ * its light group's name among the render's labels, and a reflection's or a transmission's the
+ * place of its closure's label. Every other event's is kNoLabel.
  **/
 struct Event {
     EventType type { EventType::Camera };
     Scattering scattering { Scattering::None };
-    std::uint32_t label { light::kNoLabel };
+    std::uint32_t label { kNoLabel };
 };
 
 /**
  * The symbols a light path expression's automaton reads, one for each event. The camera comes
  * first, then a reflection and a transmission of each scattering, diffuse, glossy and singular,
- * then an event in a medium, then an object, then a light in no group. A light in a group follows
- * those, at kLabelled plus its label.
+ * then an event in a medium, then an object, then a light in no group. These carry no label.
+ *
+ * Each label's symbols follow those, kLabelSymbols to a label from kLabelled. They are laid out as
+ * the first kLabelSymbols are, with the label's light in the camera's place.
  **/
 inline constexpr std::uint32_t kCameraSymbol = 0;
 inline constexpr std::uint32_t kReflectionSymbol = 1;
@@ -63,13 +67,14 @@ inline constexpr std::uint32_t kVolumeSymbol = 7;
 inline constexpr std::uint32_t kObjectSymbol = 8;
 inline constexpr std::uint32_t kLightSymbol = 9;
 inline constexpr std::uint32_t kLabelled = 10;
+inline constexpr std::uint32_t kLabelSymbols = kVolumeSymbol;
 
 /**
- * The event of a bounce of a lobe from a closure: a transmission for one that crosses the surface
- * and a reflection otherwise, singular, diffuse or glossy as its closure is.
+ * The event of a bounce of a lobe from a closure of a label: a transmission for one that crosses
+ * the surface and a reflection otherwise, singular, diffuse or glossy as its closure is.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - whether singular, then whether diffuse
-MOYA_KERNEL inline Event scatteredBy(bsdf::Lobe lobe, bool singular, bool diffuse) {
+MOYA_KERNEL inline Event scatteredBy(bsdf::Lobe lobe, bool singular, bool diffuse, std::uint32_t label) {
     Event out;
     out.type = lobe == bsdf::Lobe::Transmission ? EventType::Transmission : EventType::Reflection;
     if (singular) {
@@ -77,12 +82,13 @@ MOYA_KERNEL inline Event scatteredBy(bsdf::Lobe lobe, bool singular, bool diffus
     } else {
         out.scattering = diffuse ? Scattering::Diffuse : Scattering::Glossy;
     }
+    out.label = label;
     return out;
 }
 
 /** The event a bounce makes along a direction a BSDF sampled. **/
 MOYA_KERNEL inline Event scatteredBy(const bsdf::Sample & drawn) {
-    return scatteredBy(drawn.lobe, drawn.specular, drawn.diffuse);
+    return scatteredBy(drawn.lobe, drawn.specular, drawn.diffuse, drawn.label);
 }
 
 /** The event of a path that scatters at a point in a medium, of no scattering. **/
@@ -105,23 +111,25 @@ MOYA_KERNEL inline Event litBy(const light::Light & light) {
 
 /** The count of symbols an automaton reads under a count of labels. **/
 MOYA_KERNEL inline std::uint32_t symbolsOf(std::uint32_t labels) {
-    return kLabelled + labels;
+    return kLabelled + (labels * kLabelSymbols);
 }
 
 /**
  * The symbol of an event. A reflection or a transmission of no scattering is read as a glossy one.
- * An event in a medium has one symbol, whatever its scattering, and a light's label is read only
- * on a light.
+ * An event in a medium has one symbol, whatever its scattering, and so does an object. A label is
+ * read on a light, a reflection and a transmission alone.
  **/
 MOYA_KERNEL inline std::uint32_t symbolOf(const Event & event) {
     const std::uint32_t scattered = event.scattering == Scattering::None ? 1U : static_cast<std::uint32_t>(event.scattering) - 1U;
+    const bool labelled = event.label != kNoLabel;
+    const std::uint32_t first = labelled ? kLabelled + (event.label * kLabelSymbols) : 0U;
     switch (event.type) {
         case EventType::Camera:
             return kCameraSymbol;
         case EventType::Reflection:
-            return kReflectionSymbol + scattered;
+            return first + kReflectionSymbol + scattered;
         case EventType::Transmission:
-            return kTransmissionSymbol + scattered;
+            return first + kTransmissionSymbol + scattered;
         case EventType::Volume:
             return kVolumeSymbol;
         case EventType::Object:
@@ -129,7 +137,7 @@ MOYA_KERNEL inline std::uint32_t symbolOf(const Event & event) {
         case EventType::Light:
             break;
     }
-    return event.label == light::kNoLabel ? kLightSymbol : kLabelled + event.label;
+    return labelled ? first : kLightSymbol;
 }
 
 };  // namespace v3d::moya::kernel::integrate

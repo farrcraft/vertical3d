@@ -34,7 +34,7 @@ class TrailSteps final {
     /** The steps as the kernel takes them, which are empty while it records nothing. **/
     kernel::Array<kernel::integrate::Step> view() const;
 
-    /** Each pixel's recorded events, in order, and the light groups' names, given to trails. **/
+    /** Each pixel's recorded events, in order, and the render's labels, given to trails. **/
     void into(Trails & trails, const std::vector<std::string> & labels) const;
 
  private:

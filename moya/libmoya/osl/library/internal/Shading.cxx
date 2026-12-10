@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <cstring>
 #include <expected>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -384,7 +385,7 @@ bool Shading::execute(const Group & group, const Point & point, const Services &
         out = std::next(out, floats);
     }
     if (group.closures) {
-        Closures::flatten(sg.Ci, out);
+        Closures::flatten(sg.Ci, out, std::span<const char * const>(services.labels, services.labelCount));
         out = std::next(out, kernel::bsdf::kFlattenedFloats);
     }
     if (group.displaces) {

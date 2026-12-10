@@ -135,6 +135,16 @@ const library::Services & Services::table() const {
     return table_;
 }
 
+void Services::label(const std::vector<std::string> & labels) {
+    labels_ = labels;
+    labelNames_.clear();
+    for (const std::string & each : labels_) {
+        labelNames_.push_back(each.c_str());
+    }
+    table_.labels = labelNames_.data();
+    table_.labelCount = static_cast<std::uint32_t>(labelNames_.size());
+}
+
 glm::mat4 Services::worldToScreen() const {
     const float hither = camera_.near;
     const float yon = camera_.far;

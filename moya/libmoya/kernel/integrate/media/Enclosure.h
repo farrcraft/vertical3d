@@ -31,7 +31,7 @@ struct Enclosure {
     std::uint32_t object { 0 };
     std::uint32_t asset { 0 };
     std::uint32_t shaded { 0 };
-    volume::Medium medium;
+    volume::Medium medium {};
 };
 
 };  // namespace v3d::moya::kernel::integrate::media

@@ -204,7 +204,7 @@ listed as a number with no record, as the ADR index requires.
 | [13](#step-13--displacement-holdouts-and-the-surface-node) | Displacement, holdouts and the surface node | `moya/libmoya/material` | 0287 | done |
 | [14](#step-14--the-record-light-from-an-osl-group) | The record: light from an OSL group | `docs/adr` | **0292** | done |
 | [15](#step-15--light-and-media-from-osl-closures) | Light and media from OSL closures | `moya/libmoya/material`, `light` | 0287, 0292 | done |
-| [16](#step-16--light-path-expressions-of-closure-labels) | Light path expressions of closure labels | `moya/libmoya/kernel`, `lpe` | 0287 | |
+| [16](#step-16--light-path-expressions-of-closure-labels) | Light path expressions of closure labels | `moya/libmoya/kernel`, `lpe` | 0287 | done |
 | [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | |
@@ -1269,6 +1269,39 @@ The media:
 
 **Tests:** an expression of a closure's label against the beauty; a label that no closure carries
 matching nothing.
+
+**Done on 2026-12-10.**
+
+* **A render's labels are its light groups', then the expressions'.** OSL's own expressions take
+  a closure's label from the expressions, so a label no expression quotes needs no number.
+  `lpe::labelsOf()` gives the light groups' names, then each label an expression quotes that
+  none of them is, in the order first quoted. `structures::Builder::labels()` gathers them once
+  the lights are built and gives them to the groups by `osl::Groups::label()`. `LightPaths`,
+  `Picturing` and the trails read them there.
+* **A node carries its label.** `kNodeFloats` is 27, and `kNodeLabel`, its last, holds one more
+  than the label's place, or zero for none. `kMostTreeNodes` stays 9. moya_osl numbers a
+  closure's label against the labels `library::Services` carries, whose table is of version 11.
+  OSL 1.16 gives a closure's strings as their hashes, so each string field of a closure's record
+  is a `ustringhash`, matched by `Strutil::strhash()`. The older closures but `emission`,
+  `background` and `holdout` now take a `label` keyword too.
+* **A label is carried** by `Closure`, `Sample` and `Bsdf::Part`, and `scatteredBy()` puts it
+  in the event. `kNoLabel` moves to `kernel/Constants.h`. Each label has `kLabelSymbols`, 7,
+  symbols laid out as the first seven, its light in the camera's place, so a render of n labels
+  reads 10 + 7n. `Reader::describe()` reads them back, and `Expressions::step()` reads a label
+  past the automaton's as none. An event in a medium and an object carry no label, since a
+  medium's and an emission's nodes are summed.
+* **The tests:** `LpeTest.cxx` matches a closure's events by its label in each place it is
+  written, and checks that every event has a symbol of its own. It gathers a render's labels, and
+  steps a label past the automaton's as none.
+  * `FlattenedTest.cxx` gives a node's label to its closure, its part and its sample.
+  * The OSL suite's `ClosureTest.cxx` numbers `closures.osl`'s labels of a MaterialX closure and
+    an older one under two sets of labels and none. It renders a surface of closures labelled
+    `coat` and `base` and of none. Its channels of each first reflection's label and of the light
+    seen sum to the beauty, and a label no closure carries holds nothing.
+* **Beside the step:** the HIP kernels compile again, since `media::Enclosure`'s medium takes a
+  default initialiser that clang's check of designated initialisers asks for. `Shading.cxx`
+  includes `<initializer_list>`, and two of the OSL suite's cases widen before they multiply, as
+  the OSL verify tree asks. The HIP suite passes on the RX 6600, its references unchanged.
 
 ### Step 17 — RIB names OSL shaders
 

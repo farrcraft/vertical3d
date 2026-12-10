@@ -117,7 +117,7 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     }
     outputs_ = channel::channelsOf(scene);
     firstHits_.emplace(device_, outputs_, *film_, made.primvarNames, logger_);
-    lightPaths_.emplace(device_, outputs_, *film_, structures.lights().labels(), logger_);
+    lightPaths_.emplace(device_, outputs_, *film_, structures.labels(), logger_);
     kept_.reset();
     kept_.emplace(Kept { .coverage = Coverage(resolution, outputs_, scene, made),
         .deep = Deep(resolution, deepened(scene), scene::option(scene, "deepTolerance").floatArray().front(), scene, made) });

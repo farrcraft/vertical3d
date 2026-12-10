@@ -240,7 +240,7 @@ Rendered Session::rendered() {
             break;
         }
     }
-    state_->sampling.finish(state_->builder.lights().labels());
+    state_->sampling.finish(state_->builder.labels());
     state_->builder.textures().report();
     return picture();
 }

@@ -16,8 +16,8 @@
 namespace v3d::moya::lpe {
 
 /**
- * An expression read as OSL's light path expressions are written, under the names of a render's
- * light groups, by their labels. Spaces between its parts are ignored.
+ * An expression read as OSL's light path expressions are written, under a render's labels, as
+ * labelsOf() gives them. Spaces between its parts are ignored.
  *
  * - An event is written <type scattering label>, each place a letter, a quoted label, a '.' for
  *   any, or a set of them in brackets, [...], or of all but them, [^...]. Places left off match
@@ -31,12 +31,22 @@ namespace v3d::moya::lpe {
  *
  * An event in a medium, V, has no scattering, so it matches a scattering's place only where that
  * place is left off or is '.'. A scattering's letter alone, such as D, matches no event in a
- * medium. Moya's paths have no background or straight events, so B and s match none. A label
- * that no light group holds matches none too.
+ * medium. Moya's paths have no background or straight events, so B and s match none.
+ *
+ * A light carries the label of its light group, and a reflection or a transmission the label of
+ * the closure it scatters by. No other event carries one. A label the render's labels do not
+ * hold matches none.
  *
  * @return the pattern, or why the expression cannot be read, placed on line 1 at the column,
  *         from 1, where reading stopped
  **/
 [[nodiscard]] std::expected<Pattern, v3d::type::Failure> parse(const std::string & text, const std::vector<std::string> & labels);
+
+/**
+ * The labels a render's expressions are read under: the names of its light groups, in order, then
+ * each label an expression quotes that none of them is, in the order the expressions first quote
+ * it. A closure's label that is not among them carries no label, since no expression names it.
+ **/
+[[nodiscard]] std::vector<std::string> labelsOf(const std::vector<std::string> & expressions, const std::vector<std::string> & groups);
 
 };  // namespace v3d::moya::lpe

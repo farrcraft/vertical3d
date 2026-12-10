@@ -5,9 +5,9 @@
 
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Trails.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/integrate/Trail.h>
-#include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -54,7 +54,7 @@ std::string spelled(const integrate::Trails & trails, std::uint32_t x, std::uint
         if (step.event.scattering != events::Scattering::None) {
             out += kScatterings[static_cast<std::uint32_t>(step.event.scattering)];
         }
-        if (step.event.label != kernel::light::kNoLabel) {
+        if (step.event.label != kernel::kNoLabel) {
             out += "'" + trails.labels[step.event.label] + "'";
         }
         out += step.gathered != 0U ? "*" : "";

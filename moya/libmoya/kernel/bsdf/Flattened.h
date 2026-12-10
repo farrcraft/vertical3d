@@ -20,6 +20,7 @@
 #include <moya/libmoya/kernel/bsdf/scattering/Schlick.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/ThinFilm.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
@@ -49,7 +50,7 @@ inline constexpr float kSameFrame = 0.9999F;
  * leaving along outgoing.
  *
  * - **Each closure node becomes one closure**, weighted by its node's weight times the scale of
- *   the group it lies in. The root's scale is one.
+ *   the group it lies in, with its node's label. The root's scale is one.
  * - **A layer scales its base by one less its top's albedo.** Its top's scale is its group's
  *   times its weight, and its base's that times one less the top's albedo at each wavelength,
  *   held to [0, 1]. A group's albedo is the sum over its nodes of each weight times what the node
@@ -129,6 +130,7 @@ struct Flattened {
             if (!placed(out, frames, node, kinds[i], made[i], table, place)) {
                 continue;
             }
+            made[i].label = labelOf(node);
             const surface::Frame & own = made[i].coated ? out.coatFrame : out.frame;
             covered[i] = covers(made[i], out.albedos, std::fabs(glm::dot(place.outgoing, own.normal)));
         }
@@ -378,6 +380,12 @@ struct Flattened {
     MOYA_KERNEL static std::uint32_t groupOf(const float * node, std::uint32_t at) {
         const float group = node[at];
         return group >= 0.0F && group < static_cast<float>(kMostGroups) ? static_cast<std::uint32_t>(group) : kMostGroups;
+    }
+
+    /** A node's label, as kNodeLabel holds it, or kNoLabel for none. **/
+    MOYA_KERNEL static std::uint32_t labelOf(const float * node) {
+        const float label = node[kNodeLabel];
+        return label >= 1.0F && label < static_cast<float>(kNoLabel) ? static_cast<std::uint32_t>(label) - 1U : kNoLabel;
     }
 
     /** The parameters of a hair's node, as kNodeHairRoughnessTT lays them out. **/

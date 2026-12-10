@@ -59,7 +59,8 @@ that section to its version, and the section becomes the release's notes.
   RIB's texture search path.
 - A render writes outputs for compositing. `DisplayChannel` names a channel of a light
   path expression after `lpe:`, or of a value at the first hit such as `z`, `P` or `Nn`. A
-  light's `lightGroup` gives an expression a group of lights to name. `PxrCryptomatte` writes
+  light's `lightGroup` gives an expression a group of lights to name, and an OSL closure's
+  `label` the light that closure scatters. `PxrCryptomatte` writes
   Cryptomatte layers of objects and materials, and a `Display` of the type `deepexr` writes a deep
   EXR file. The beauty carries alpha.
 - `moya --denoise`, and `Option "moya" "int denoise" [1]`, denoise the beauty through

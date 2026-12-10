@@ -21,10 +21,6 @@ namespace v3d::moya::kernel::light {
 /** The widest cone, in radians: a cone this wide or wider, with no softness, shapes nothing. **/
 inline constexpr float kWidestCone = kHalfPi;
 
-
-/** The label of a light in no light group. **/
-inline constexpr std::uint32_t kNoLabel = 0xFFFFFFFFU;
-
 /**
  * The shape a light emits from. A point and a distant light have none that a ray can meet: a
  * point is a sphere light of no size, and a distant light lies beyond the scene. A mesh light

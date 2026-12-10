@@ -67,8 +67,22 @@ class Reader final {
         std::size_t label { 0 };
     };
 
-    /** What a symbol stands for. **/
+    /**
+     * What a symbol stands for. A label's symbols are laid out as the first kLabelSymbols are, with
+     * the label's light in the camera's place.
+     **/
     static Described describe(std::uint32_t symbol) {
+        if (symbol < kernel::integrate::kLabelled) {
+            return unlabelled(symbol);
+        }
+        const std::uint32_t place = (symbol - kernel::integrate::kLabelled) % kernel::integrate::kLabelSymbols;
+        Described out = unlabelled(place == kernel::integrate::kCameraSymbol ? kernel::integrate::kLightSymbol : place);
+        out.label = 1U + ((symbol - kernel::integrate::kLabelled) / kernel::integrate::kLabelSymbols);
+        return out;
+    }
+
+    /** What a symbol of no label stands for. **/
+    static Described unlabelled(std::uint32_t symbol) {
         if (symbol == kernel::integrate::kCameraSymbol) {
             return Described { .type = kTypes.find('C') };
         }
@@ -84,10 +98,7 @@ class Reader final {
         if (symbol == kernel::integrate::kObjectSymbol) {
             return Described { .type = kTypes.find('O') };
         }
-        if (symbol == kernel::integrate::kLightSymbol) {
-            return Described { .type = kTypes.find('L') };
-        }
-        return Described { .type = kTypes.find('L'), .label = 1U + symbol - kernel::integrate::kLabelled };
+        return Described { .type = kTypes.find('L') };
     }
 
     const std::string & text_;

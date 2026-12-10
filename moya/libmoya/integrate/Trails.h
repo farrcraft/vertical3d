@@ -21,7 +21,10 @@ struct Trails {
     /** Each pixel's events in the order its path met them, row by row. **/
     std::vector<std::vector<kernel::integrate::Step>> pixels;
 
-    /** The names of the light groups, by the label a light's event carries. **/
+    /**
+     * The render's labels, by the label an event carries: the names of its light groups, then
+     * the closures' labels its light path expressions name.
+     **/
     std::vector<std::string> labels;
 };
 

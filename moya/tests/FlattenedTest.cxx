@@ -9,8 +9,10 @@
 #include <moya/libmoya/kernel/bsdf/Flattened.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/bsdf/Nodes.h>
+#include <moya/libmoya/kernel/bsdf/Sample.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
@@ -25,6 +27,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 
 #include <boost/test/unit_test.hpp>
 
@@ -239,6 +242,29 @@ BOOST_AUTO_TEST_CASE(moya_flattened_emission_node_adds_to_the_emission_test) {
     for (glm::length_t i = 0; i < 3; ++i) {
         BOOST_TEST(summed[i] == (2.0F * warm[i]) + 1.0F, boost::test_tools::tolerance(1.0e-6F));
     }
+}
+
+// each closure node gives its closure its label, one less than its float, and each part and
+// sample of that closure carries it. A node whose label is zero gives none
+BOOST_AUTO_TEST_CASE(moya_flattened_a_nodes_label_is_its_closures_test) {
+    const glm::vec3 outgoing = towards(0.7F, 0.3F);
+    const glm::vec3 incoming = towards(0.5F, 2.5F);
+    Tree tree {};
+    added(tree, bsdf::Node::Diffuse, 0, 0.5F)[bsdf::kNodeLabel] = 3.0F;
+    added(tree, bsdf::Node::Mirror, 0, 0.5F);
+    const bsdf::Bsdf made = flattened(tree, outgoing);
+    BOOST_TEST_REQUIRE(made.count == 2U);
+    BOOST_TEST(made.closures[0].label == 2U);
+    BOOST_TEST(made.closures[1].label == kernel::kNoLabel);
+    BOOST_TEST(made.part(0, outgoing, incoming).label == 2U);
+    BOOST_TEST(made.part(1, outgoing, incoming).label == kernel::kNoLabel);
+    std::set<std::uint32_t> drawn;
+    for (const float pick : { 0.1F, 0.3F, 0.7F, 0.9F }) {
+        const bsdf::Sample sample = made.sample(outgoing, glm::vec2 { pick, 0.4F }, 0.5F);
+        BOOST_TEST(sample.label == made.closures[sample.closure].label);
+        drawn.insert(sample.label);
+    }
+    BOOST_TEST((drawn == std::set<std::uint32_t> { 2U, kernel::kNoLabel }));
 }
 
 // a medium node makes no closure and covers nothing. The tree's enclosed medium sums each node's

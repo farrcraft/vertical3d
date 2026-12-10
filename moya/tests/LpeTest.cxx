@@ -5,7 +5,10 @@
 
 #include <api/type/Failure.h>
 #include <api/type/Place.h>
+#include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
+#include <moya/libmoya/kernel/integrate/Expressions.h>
 #include <moya/libmoya/lpe/Automaton.h>
 #include <moya/libmoya/lpe/Compile.h>
 #include <moya/libmoya/lpe/Expression.h>
@@ -14,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,11 +27,12 @@
 namespace {
 
 namespace events = v3d::moya::kernel::integrate;
+namespace kernel = v3d::moya::kernel;
 namespace lpe = v3d::moya::lpe;
 
 /** The symbols of a light in each of the render's light groups, fill then key. **/
 constexpr std::uint32_t kFill = events::kLabelled;
-constexpr std::uint32_t kKey = events::kLabelled + 1U;
+constexpr std::uint32_t kKey = events::kLabelled + events::kLabelSymbols;
 
 /** The symbols of the other events. **/
 constexpr std::uint32_t kC = events::kCameraSymbol;
@@ -41,6 +46,10 @@ constexpr std::uint32_t kV = events::kVolumeSymbol;
 constexpr std::uint32_t kO = events::kObjectSymbol;
 constexpr std::uint32_t kL = events::kLightSymbol;
 
+/** The places of the labels key and coat among closured()'s labels. **/
+constexpr std::uint32_t kKeyLabel = 1;
+constexpr std::uint32_t kCoat = 2;
+
 using Path = std::vector<std::uint32_t>;
 
 /** An expression, the paths it matches, and the paths it does not. **/
@@ -50,9 +59,19 @@ struct Case {
     std::vector<Path> missed;
 };
 
+/** The symbol of an event of a type and a scattering, carrying a label or kNoLabel. **/
+std::uint32_t symbolOf(events::EventType type, events::Scattering scattering, std::uint32_t label) {
+    return events::symbolOf(events::Event { .type = type, .scattering = scattering, .label = label });
+}
+
 /** The render's light groups. **/
 std::vector<std::string> labels() {
     return { "fill", "key" };
+}
+
+/** The render's light groups, then a label its closures carry. **/
+std::vector<std::string> closured() {
+    return { "fill", "key", "coat" };
 }
 
 /** The expressions an automaton accepts after a path's events. **/
@@ -64,21 +83,21 @@ std::vector<std::uint32_t> accepted(const lpe::Automaton & automaton, const Path
     return automaton.accepts[state];
 }
 
-/** Whether an expression, which reads, matches a path. **/
-bool matches(const std::string & expression, const Path & path) {
-    const lpe::Compiled compiled = lpe::compile({ expression }, labels()).value();
+/** Whether an expression, which reads under the labels, matches a path. **/
+bool matches(const std::string & expression, const Path & path, const std::vector<std::string> & under) {
+    const lpe::Compiled compiled = lpe::compile({ expression }, under).value();
     BOOST_TEST_REQUIRE(compiled.unread.empty(), expression);
     return accepted(compiled.automaton, path) == std::vector<std::uint32_t> { 0U };
 }
 
-void check(const std::vector<Case> & cases) {
+void check(const std::vector<Case> & cases, const std::vector<std::string> & under = labels()) {
     for (const Case & each : cases) {
         BOOST_TEST_CONTEXT(each.expression) {
             for (std::size_t i = 0; i < each.matched.size(); ++i) {
-                BOOST_TEST(matches(each.expression, each.matched[i]), "matches path " << i);
+                BOOST_TEST(matches(each.expression, each.matched[i], under), "matches path " << i);
             }
             for (std::size_t i = 0; i < each.missed.size(); ++i) {
-                BOOST_TEST(!matches(each.expression, each.missed[i]), "misses path " << i);
+                BOOST_TEST(!matches(each.expression, each.missed[i], under), "misses path " << i);
             }
         }
     }
@@ -153,6 +172,82 @@ BOOST_AUTO_TEST_CASE(moya_lpe_a_label_matches_the_lights_of_its_group_test) {
         { "C.*<L.'rim'>", {}, { { kC, kKey }, { kC, kFill }, { kC, kL } } },
         { "C.*L", { { kC, kL }, { kC, kKey }, { kC, kFill } }, {} },
     });
+}
+
+// a quoted label matches a reflection or a transmission by a closure of that label, in an event's
+// third place or alone, as it matches a light of its group. A closure's event of a label matches
+// its type and scattering as one of no label does. A label no closure or group carries matches
+// nothing, and a light's label is not a closure's
+BOOST_AUTO_TEST_CASE(moya_lpe_a_label_matches_the_events_of_its_closures_test) {
+    const std::uint32_t coatRD = symbolOf(events::EventType::Reflection, events::Scattering::Diffuse, kCoat);
+    const std::uint32_t coatRG = symbolOf(events::EventType::Reflection, events::Scattering::Glossy, kCoat);
+    const std::uint32_t coatRS = symbolOf(events::EventType::Reflection, events::Scattering::Singular, kCoat);
+    const std::uint32_t coatTG = symbolOf(events::EventType::Transmission, events::Scattering::Glossy, kCoat);
+    const std::uint32_t coatTS = symbolOf(events::EventType::Transmission, events::Scattering::Singular, kCoat);
+    const std::uint32_t keyRG = symbolOf(events::EventType::Reflection, events::Scattering::Glossy, kKeyLabel);
+    check(
+        {
+            { "C<R.'coat'>.*", { { kC, coatRG, kL }, { kC, coatRS, kRD, kKey } }, { { kC, kRG, kL }, { kC, coatTG, kL }, { kC, keyRG, kL } } },
+            { "C'coat'L", { { kC, coatRD, kL }, { kC, coatTS, kL } }, { { kC, kRD, kL }, { kC, keyRG, kL } } },
+            { "C<RG>L", { { kC, coatRG, kL }, { kC, kRG, kL }, { kC, keyRG, kL } }, { { kC, coatRD, kL } } },
+            { "C<R.[^'coat']>.*", { { kC, kRG, kL }, { kC, keyRG, kL } }, { { kC, coatRG, kL } } },
+            { "C.*'key'", { { kC, kKey }, { kC, keyRG, kKey } }, { { kC, keyRG, kL } } },
+            { "C.*<..'rim'>.*", {}, { { kC, coatRG, kL }, { kC, kRG, kL }, { kC, kKey } } },
+        },
+        closured());
+}
+
+// each event has a symbol of its own, below the count of symbols under its labels. The events
+// are the camera, an event in a medium and an object. Then come a light, and a reflection and a
+// transmission of each scattering, of no label and of each label
+BOOST_AUTO_TEST_CASE(moya_lpe_each_event_has_a_symbol_of_its_own_test) {
+    constexpr std::uint32_t kLabels = 3;
+    std::set<std::uint32_t> seen;
+    std::size_t events = 0;
+    const auto add = [&](events::EventType type, events::Scattering scattering, std::uint32_t label) {
+        const std::uint32_t symbol = symbolOf(type, scattering, label);
+        BOOST_TEST(symbol < events::symbolsOf(kLabels));
+        seen.insert(symbol);
+        ++events;
+    };
+    add(events::EventType::Camera, events::Scattering::None, kernel::kNoLabel);
+    add(events::EventType::Volume, events::Scattering::None, kernel::kNoLabel);
+    add(events::EventType::Object, events::Scattering::None, kernel::kNoLabel);
+    for (std::uint32_t label = 0; label <= kLabels; ++label) {
+        const std::uint32_t carried = label == kLabels ? kernel::kNoLabel : label;
+        add(events::EventType::Light, events::Scattering::None, carried);
+        for (const events::EventType type : { events::EventType::Reflection, events::EventType::Transmission }) {
+            for (const events::Scattering scattering : { events::Scattering::Diffuse, events::Scattering::Glossy, events::Scattering::Singular }) {
+                add(type, scattering, carried);
+            }
+        }
+    }
+    BOOST_TEST(seen.size() == events);
+    BOOST_TEST(seen.size() == events::symbolsOf(kLabels));
+}
+
+// a render's labels are its light groups', then each label its expressions quote besides, once,
+// in the order they are first quoted. A quote that is not closed names nothing
+BOOST_AUTO_TEST_CASE(moya_lpe_a_renders_labels_follow_its_groups_test) {
+    const std::vector<std::string> gathered = lpe::labelsOf({ "C<R.'coat'>.*'key'", "C.*<L.['rim''coat']>", "C'base" }, labels());
+    BOOST_TEST((gathered == std::vector<std::string> { "fill", "key", "coat", "rim" }));
+    BOOST_TEST((lpe::labelsOf({}, labels()) == labels()));
+}
+
+// an event of a label past those an automaton was compiled under steps as one of no label does
+BOOST_AUTO_TEST_CASE(moya_lpe_a_label_past_the_automatons_is_none_test) {
+    const lpe::Compiled compiled = lpe::compile({ "C<RG>L" }, labels()).value();
+    std::vector<std::uint32_t> next = compiled.automaton.next;
+    const events::Expressions expressions { .next = kernel::Array<std::uint32_t> { .data = next.data(), .size = static_cast<std::uint32_t>(next.size()) },
+        .accepts = {},
+        .channels = {},
+        .symbols = compiled.automaton.symbols };
+    const std::uint32_t camera = expressions.step(0U, events::Event {});
+    const events::Event plain { .type = events::EventType::Reflection, .scattering = events::Scattering::Glossy, .label = kernel::kNoLabel };
+    events::Event past = plain;
+    past.label = 7U;
+    BOOST_TEST(expressions.step(camera, past) == expressions.step(camera, plain));
+    BOOST_TEST(expressions.step(camera, past) != expressions.step(camera, events::Event { .type = events::EventType::Reflection, .scattering = events::Scattering::Diffuse }));
 }
 
 // expressions OSL's grammar makes equal match the same paths, so they compile to the same

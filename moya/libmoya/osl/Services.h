@@ -95,6 +95,12 @@ class Services final {
     const library::Services & table() const;
 
     /**
+     * Gives the render's labels, which a closure's label is numbered among, in place of those
+     * given before. No group runs while they change.
+     **/
+    void label(const std::vector<std::string> & labels);
+
+    /**
      * The matrix from a named space into world space at a time, or from world space into it.
      *
      * @return false for a name that is none of the spaces above
@@ -167,6 +173,8 @@ class Services final {
 
     /** The image a texture of each file is read from, as a colour in its own space. **/
     std::map<std::string, std::uint32_t, std::less<>> images_;
+    std::vector<std::string> labels_;
+    std::vector<const char *> labelNames_;
     library::Services table_;
 };
 

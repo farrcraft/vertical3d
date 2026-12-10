@@ -11,6 +11,8 @@
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/accel/Box.h>
 #include <moya/libmoya/accel/Sweep.h>
+#include <moya/libmoya/channel/Channel.h>
+#include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
@@ -23,6 +25,7 @@
 #include <moya/libmoya/integrate/internal/structures/Source.h>
 #include <moya/libmoya/light/Lights.h>
 #include <moya/libmoya/light/Shading.h>
+#include <moya/libmoya/lpe/Expression.h>
 #include <moya/libmoya/osl/Groups.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Kinds.h>
@@ -142,6 +145,7 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
         lights_.emplace(device_, config_, logger_);
     }
     lights_->update(scene, made, shading, reach(assembly.bounds));
+    labelled(scene, lights_->labels());
     record.lights = lap();
     // the pixel filter is made from the options alone
     const std::optional<std::uint32_t> optionsKind = scene.schema().find("options");
@@ -162,6 +166,19 @@ void Builder::groupsOf(const scene::Scene & scene, const geometry::Prototypes & 
     // a device that is its own host is a CPU, whose traversal is the CPU's
     const auto & traversal = static_cast<const device::CpuTraversal &>(tracing_->traversal());
     groups_.emplace(made.oslGroups, scene, surfaces_->view(), made.primvarNames, traversal.nearest(host), &*textures_, made.images);
+}
+
+void Builder::labelled(const scene::Scene & scene, const std::vector<std::string> & groups) {
+    std::vector<std::string> expressions;
+    for (const channel::Channel & channel : channel::channelsOf(scene)) {
+        if (channel.source == channel::Source::Lpe) {
+            expressions.push_back(channel.sourceName);
+        }
+    }
+    labels_ = lpe::labelsOf(expressions, groups);
+    if (groups_) {
+        groups_->label(labels_);
+    }
 }
 
 const osl::Groups * Builder::groups() const {
@@ -212,6 +229,13 @@ const texture::Textures & Builder::textures() const {
 
 const light::Lights & Builder::lights() const {
     return built(lights_);
+}
+
+const std::vector<std::string> & Builder::labels() const {
+    if (!lights_) {
+        throw std::logic_error(kUnbuilt);
+    }
+    return labels_;
 }
 
 const film::Filter & Builder::filter() const {

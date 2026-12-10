@@ -25,14 +25,17 @@ namespace v3d::moya::integrate::internal {
  * in a device's memory. The device outlives them.
  *
  * Each channel whose source is a light path expression, of three components, takes the light of
- * the paths its expression matches, in ACEScg. Its expression is read under the render's light
- * groups. A channel of other components, one past the first kernel::integrate::kMostExpressions,
- * and one whose expression cannot be read are reported, and hold zero. A set of expressions whose
+ * the paths its expression matches, in ACEScg. Its expression is read under the render's labels.
+ * A channel of other components, one past the first kernel::integrate::kMostExpressions, and one
+ * whose expression cannot be read are reported, and hold zero. A set of expressions whose
  * automaton is refused is reported, and every one of its channels holds zero.
  **/
 class LightPaths final {
  public:
-    /** @param labels the names of the render's light groups, by the label each light carries **/
+    /**
+     * @param labels the render's labels, by the label each event carries, as lpe::labelsOf() gives
+     *        them
+     **/
     LightPaths(device::Device & device, const std::vector<channel::Channel> & channels, const film::Film & film, const std::vector<std::string> & labels,
         const boost::shared_ptr<log::Logger> & logger);
 

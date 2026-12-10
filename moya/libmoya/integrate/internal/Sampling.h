@@ -111,7 +111,7 @@ class Sampling final {
     /** The film, with each Cryptomatte layer's ranks and manifest and its deep samples. **/
     film::Snapshot snapshot() const;
 
-    /** Fills the profile and the trails, the trails' lights by the labels. **/
+    /** Fills the profile and the trails, the trails' events by the render's labels. **/
     void finish(const std::vector<std::string> & labels) const;
 
     /** The whole passes the film holds: its samples over the samples of a pass. **/

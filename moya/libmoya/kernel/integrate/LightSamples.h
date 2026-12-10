@@ -698,7 +698,7 @@ MOYA_KERNEL void direct(const Paths<T, X> & paths, const geometry::Hit & hit, co
         media = paths.surfaces.media != 0U ? shadowMedia(paths.surfaces, hit, point, scattering, ray, MOYA_PATH(state, media)) : MOYA_PATH(state, media);
     };
     const auto eventOf = [](const bsdf::Bsdf::Part & part) {
-        return scatteredBy(part.lobe, false, part.diffuse);
+        return scatteredBy(part.lobe, false, part.diffuse, part.label);
     };
     shadow::State shadow;
     if (lightSample<bsdf::kMostClosures>(paths, point, state, toward, aim, eventOf, shadow)) {

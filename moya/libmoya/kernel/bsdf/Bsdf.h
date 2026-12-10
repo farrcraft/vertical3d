@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
 #include <moya/libmoya/kernel/bsdf/Sample.h>
 #include <moya/libmoya/kernel/bsdf/Singular.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/sample/Pick.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
@@ -210,6 +211,7 @@ struct Bsdf {
         const float chance = picked.chance;
         const Closure & closure = closures[picked.index];
         out.closure = picked.index;
+        out.label = closure.label;
         const surface::Frame own = frameOf(closure);
         const glm::vec3 local = own.toLocal(outgoing);
         if (closure.singular()) {
@@ -244,15 +246,16 @@ struct Bsdf {
 
     /**
      * One closure's part for light coming in along incoming and leaving along outgoing: its
-     * projected value, its density times its chance of being picked, and the kind of bounce it
-     * makes. A singular closure's part, and a part where the closure's frame and the geometric
-     * surface disagree, has no value and no density.
+     * projected value, its density times its chance of being picked, the kind of bounce it makes,
+     * and its label. A singular closure's part, and a part where the closure's frame and the
+     * geometric surface disagree, has no value and no density.
      **/
     struct Part {
         spectrum::SampledSpectrum projected { 0.0F };
         float density { 0.0F };
         Lobe lobe { Lobe::Diffuse };
         bool diffuse { false };
+        std::uint32_t label { kNoLabel };
     };
 
     /** The part of the closure at a place, for two directions in world space. **/
@@ -262,6 +265,7 @@ struct Bsdf {
         const Directions local = directionsIn(frameOf(closure), outgoing, incoming);
         out.lobe = lobeOf(closure, local.outgoing, local.incoming);
         out.diffuse = closure.diffuse();
+        out.label = closure.label;
         const float total = albedo();
         if (closure.singular() || !local.agree || !(total > 0.0F)) {
             return out;

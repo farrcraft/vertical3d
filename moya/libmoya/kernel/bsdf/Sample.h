@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
@@ -30,7 +31,7 @@ namespace v3d::moya::kernel::bsdf {
  * microfacet lobe's GGX alpha, or the geometric mean of an anisotropic lobe's two, a hair's
  * roughness, one for a diffuse lobe, and zero for a specular sample. diffuse is whether that
  * closure is a diffuse, Oren-Nayar or fuzz lobe, whichever side of the surface the sample leaves
- * on.
+ * on, and label is that closure's label.
  **/
 struct Sample {
     glm::vec3 incoming { 0.0F, 0.0F, 1.0F };
@@ -42,6 +43,7 @@ struct Sample {
     bool specular { false };
     bool diffuse { false };
     std::uint32_t closure { 0 };
+    std::uint32_t label { kNoLabel };
 
     MOYA_KERNEL bool found() const {
         return density > 0.0F;

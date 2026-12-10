@@ -21,6 +21,7 @@ The code is in four places:
 |---|---|---|
 | A light path expression | a channel of the source type `lpe` | a channel of three floats |
 | A light group | a light's `lightGroup`, and a channel of an expression of its label | a channel of three floats |
+| A closure's label | an OSL closure's `label` keyword, and a channel of an expression of it | a channel of three floats |
 | A Cryptomatte layer | a raw channel of the source `crypto_object`, `crypto_material` or `crypto_asset` | its ranks' channels, and its manifest in the header |
 | A deep file | an output of the format `deepexr` | a deep scanline EXR file |
 
@@ -46,6 +47,9 @@ beside what the path gathers, and change nothing it gathers.
   whatever the phase function's anisotropy. A collision that absorbs the path reports no event,
   and neither does a surface a path passes by, such as a medium's boundary.
 - **A bounce reports its event** once its depth limits allow it, before Russian roulette.
+- **A bounce carries the label of the closure it scatters by**, as
+  [Closure labels](#closure-labels) says, and so does a light sample's closure event. An event in
+  a medium and an object carry none.
 - **A light's event is reported wherever the path gathers its light.** That is at a light sample
   that brings some in, a light's shape the ray meets, and a mesh light at a shading point. It is
   also at each dome or distant light that a ray leaving the scene meets. A path goes on from the
@@ -75,8 +79,10 @@ and a state names each expression the events so far match.
 
 - **Each event is one symbol**, which `kernel::integrate::symbolOf()` gives it. The symbols are
   the camera, a reflection and a transmission of each scattering, an event in a medium, an
-  object, and a light in no group. A light of each group follows, by its label, so a render of n
-  groups reads 10 + n.
+  object, and a light in no group, none of them labelled. Each label's seven symbols follow, by
+  its place, laid out as the first seven are. The label's light takes the camera's place, and a
+  reflection and a transmission of each scattering follow it. A render of n labels reads 10 + 7n.
+- **An event of a label past those the automaton was compiled under** steps as one of no label.
 - **An event is written `<type scattering label>`.** Each place is a letter, a quoted label, `.`
   for any, or a set in brackets, `[...]`, or of all but them, `[^...]`. Places left off match
   anything. The types are `C`, `R`, `T`, `V`, `L`, `O` and `B`, and the scatterings `D`, `G`,
@@ -86,12 +92,14 @@ and a state names each expression the events so far match.
 - **A letter alone is one event**: a type's letter is any event of that type, and a scattering's
   any event of that scattering, so `D` matches no event in a medium. `RD` is a reflection and
   then a diffuse event, and a diffuse reflection is `<RD>`. A quoted label alone, such as
-  `'key'`, is a light of that group, and `.` is any event.
+  `'key'`, is an event of that label, a light of that group or a bounce by a closure of it, and
+  `.` is any event.
 - **Patterns follow one another**, are grouped in parentheses, and are alternatives across `|`.
   A set of events in brackets matches any of them, and `[^...]` any event but them. A pattern
   repeats by `*`, `+`, `?`, `{n}`, `{n,}` or `{n,m}`, a count at most `lpe::kMostRepeats`, 32.
   Spaces between parts are ignored.
-- **A label no light group holds matches no light.** A light in no group carries no label.
+- **A label the render's labels do not hold matches nothing.** A light in no group, and a
+  closure of no label, carry none.
 - **An expression that cannot be read** matches nothing. `compile()` names it with a
   `type::Failure` that says why, placed on line 1 at the column, from 1, where reading it stopped.
   `parse()` returns the same failure.
@@ -106,9 +114,11 @@ and a state names each expression the events so far match.
 A channel whose `sourceType` is `lpe` and whose `sourceName` is an expression, of three
 components, takes the light of the paths its expression matches, in ACEScg.
 
-- **A render compiles its channels' expressions into one automaton**, under its light groups'
-  labels, and the path state holds the path's state of it. A path steps it at the camera and at
-  each bounce.
+- **A render compiles its channels' expressions into one automaton**, under its labels, and the
+  path state holds the path's state of it. A path steps it at the camera and at each bounce.
+- **A render's labels** are its light groups' names, then each label its expressions quote that
+  none of them is, once, in the order the expressions first quote it, as `lpe::labelsOf()`
+  gives them. `structures::Builder::labels()` holds them once the lights are built.
 - **Each light the path gathers** steps a copy of that state by the light's event, or by a light
   sample's closure event and then the light's. The light, times the path's throughput, is added
   to the channel of each expression the copy accepts, by the channel's combine, with the
@@ -133,6 +143,26 @@ A light group lets a compositor change the light of some lights after rendering.
   of the lights no group names is `C.*<L.[^'key''fill']>` for a render whose groups are `key` and
   `fill`, and an emitting material's is `C.*O`. Those channels split every path one way. A
   group's channel added to the beauty once more is the picture of its lights twice as bright.
+
+## Closure labels
+
+A closure's label lets a compositor take apart the light each closure of an OSL surface
+scatters. An OSL closure takes it as its `label` keyword, as
+[Materials.md](Materials.md#osl-surfaces) says, and MaterialX's closure nodes carry none.
+
+- **A closure's label is its place among the render's labels.** moya_osl numbers it against the
+  labels `osl::library::Services` gives it, which `osl::Groups::label()` sets once the lights
+  are built, and writes one more than the place in its node's `kNodeLabel` float. A label the
+  render's labels do not hold, and a closure of none, write zero, which is no label. Since the
+  render's labels hold every label an expression quotes, no expression can tell such a closure
+  from one of no label.
+- **`bsdf::Flattened::add()` gives each closure its node's label**, and a sample and a part of
+  the closure carry it into the event of the bounce.
+- **A closure label's channel is an expression of its label** in an event's third place, such as
+  `C<[RT].'coat'>.*` for the light whose first bounce is by a closure labelled `coat`. With
+  `C<[RT].[^'coat']>.*` and `C[VLO].*`, it splits every path one way.
+- **A label is a light group's and a closure's at once**, so `'key'` matches a light of the
+  group `key` and a bounce by a closure labelled `key`.
 
 ## Cryptomatte
 

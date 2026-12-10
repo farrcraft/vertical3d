@@ -19,14 +19,15 @@ namespace v3d::moya::kernel::bsdf {
  * product, and a node of a layer's top or base holds the product below that layer. A layer comes
  * before every node of its top and its base.
  *
- * Every direction is in world space, and every colour is in ACEScg.
+ * Every direction is in world space, and every colour is in ACEScg. A node's last float is its
+ * label, as kNodeLabel says.
  **/
 
 /** The most nodes a flattened tree holds. **/
 inline constexpr std::uint32_t kMostNodes = 16;
 
 /** The floats of one node. **/
-inline constexpr std::uint32_t kNodeFloats = 26;
+inline constexpr std::uint32_t kNodeFloats = 27;
 
 /** The floats of a flattened tree: its count of nodes, then its nodes. **/
 inline constexpr std::uint32_t kFlattenedFloats = 1 + (kMostNodes * kNodeFloats);
@@ -119,6 +120,12 @@ inline constexpr std::uint32_t kNodeTop = 23;
  * nanometres, and its index. A film of no thickness is no film.
  **/
 inline constexpr std::uint32_t kNodeFilm = 24;
+
+/**
+ * The float of a closure's label: one more than its place among the render's labels, or zero for
+ * none. A closure whose label the render's labels do not hold holds none.
+ **/
+inline constexpr std::uint32_t kNodeLabel = 26;
 
 /**
  * The floats of a hair's node that are not a closure's. A hair runs along its curve, so its node

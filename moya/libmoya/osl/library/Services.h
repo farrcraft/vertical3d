@@ -72,6 +72,13 @@ struct Services {
      * name no texture is held under, and a UDIM tile that is not found, return 0.
      **/
     std::uint32_t (*shape)(void * context, const char * name, std::uint32_t placed, float s, float t, Shape * out) noexcept { nullptr };
+
+    /**
+     * The render's labels, labelCount of them, each UTF-8 that lives as long as the services. A
+     * closure's label is numbered by its place among them, and one they do not hold is none.
+     **/
+    const char * const * labels { nullptr };
+    std::uint32_t labelCount { 0 };
 };
 
 };  // namespace v3d::moya::osl::library
