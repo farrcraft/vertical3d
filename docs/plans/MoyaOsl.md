@@ -1388,6 +1388,11 @@ matching nothing.
   are committed, and the suite's scenes are 42. The OSL suite's new `StageTest.cxx` renders the
   stage and the RIB file through moya.exe. The two lie 2e-6 apart, within 1e-4, and the bands'
   blue tint and the glaze's green base each show.
+* **failsfirst.ts**, run on the commit, reports the case of `DelegateTest.cxx` failing on the
+  base. Its debug tree builds without OSL, so it reports the case of `StageTest.cxx` failing to
+  build there, which shows nothing about it. The changed case of `StagesTest.cxx` is not new, so
+  it was run by hand in failsfirst's tree. It fails on the base: the stage holds neither OSL
+  shader, the glaze's material has no surface, and the pattern's connection is missing.
 
 ### Step 19 — Edits while rendering
 
