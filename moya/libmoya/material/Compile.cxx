@@ -531,22 +531,15 @@ void programInto(Compiled & out, const internal::Emitter & emitter) {
 
 /**
  * Compiles an OpenPBR surface into its program and the material's parameters, as compile() says.
- * Emission that varies over the surface, and a program that needs more registers than one holds,
- * are reported, and each node feeding them gives its default.
+ * Emission that varies over the surface is shaded where it is met. A program that needs more
+ * registers than one holds is reported, and each node feeding it gives its default.
  **/
 void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
     const std::string & name = scene.name(material);
-    const internal::Emitter compiled = programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, true, name, "surface");
-    // a light's emission is made before rendering, so emission that varies is a default
-    const Folded emitted = fold(compiled.instructions(), compiled.values());
-    const bool varies = !(emitted.constantFrom(kernel::program::kEmissionLuminance, 1U) && emitted.constantFrom(kernel::program::kEmissionColour, 3U));
-    if (varies) {
-        held.report("material " + name + "'s emission varies over its surface, so each node feeding it gives its default");
-        programInto(out, programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, false, name, "surface"));
-    } else {
-        programInto(out, compiled);
-    }
+    programInto(out, programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, true, name, "surface"));
     const Folded folded = fold(out.instructions, out.values);
+    const bool varies = !(folded.constantFrom(kernel::program::kEmissionLuminance, 1U) && folded.constantFrom(kernel::program::kEmissionColour, 3U));
+    out.material.emissive = varies ? 1U : 0U;
     out.material.surface = kernel::program::parameters(folded.values.data());
     const mx::ValuePtr thin = held.terminal->getInputValue("geometry_thin_walled");
     out.material.surface.thinWalled = thin && thin->isA<bool>() && thin->asA<bool>() ? 1U : 0U;
@@ -666,9 +659,10 @@ internal::TreeParts partsOf(Network & held, const internal::BsdfTree & tree, ker
 /**
  * Compiles a surface node over a tree of BSDF nodes other than a lone chiang_hair_bsdf into a
  * flattened material, whose program gives the tree as internal::BsdfTree flattens it, then its
- * parts, as partsOf() gives them. An emission or a medium that varies over the surface is
- * reported and left out, since each is made before rendering. A program that needs more
- * registers than one holds is reported, and the material takes OpenPBR's defaults.
+ * parts, as partsOf() gives them. An emission that varies over the surface is shaded where it is
+ * met. A medium that varies is reported and left out, since it is made before rendering. A
+ * program that needs more registers than one holds is reported, and the material takes OpenPBR's
+ * defaults.
  **/
 void compileTree(Network & held, const std::string & name, const mx::NodePtr & over, std::vector<std::string> & primvars, Compiled & out) {
     internal::BsdfTree tree(held, name);
@@ -692,20 +686,13 @@ void compileTree(Network & held, const std::string & name, const mx::NodePtr & o
         return;
     }
     const Folded folded = fold(emitter.instructions(), emitter.values());
-    const bool emissionVaries = parts.emission && !folded.constantFrom(out.material.treeEmission, 3U);
     const bool mediumVaries = parts.medium && !folded.constantFrom(out.material.treeMedium, kernel::program::kMediumRegisters);
-    if (emissionVaries) {
-        held.report("material " + name + "'s emission varies over its surface, so it gives no light");
-        parts.emission.reset();
-    }
-    if (mediumVaries) {
-        held.report("material " + name + "'s medium varies over its surface, so it encloses none");
-        parts.medium = nullptr;
-    }
-    if (!emissionVaries && !mediumVaries) {
+    if (!mediumVaries) {
         finish(emitter);
         return;
     }
+    held.report("material " + name + "'s medium varies over its surface, so it encloses none");
+    parts.medium = nullptr;
     internal::Emitter steady(held, primvars, laidOut(tree, parts, out.material));
     treeProgram(steady, tree, parts, out.material);
     finish(steady);
@@ -756,6 +743,7 @@ void compileClosures(Network & held, const scene::Scene & scene, const scene::Ha
     }
     programInto(out, emitter);
     out.material.closured = 1;
+    out.material.emissive = 1;
     out.material.closureGroup = closed->group;
     out.material.closureInputs = closed->inputs;
     out.material.closureInputCount = closed->count;
@@ -813,6 +801,7 @@ void foldTree(const Folded & folded, kernel::surface::Material & material) {
         return glm::vec3 { folded.values[first], folded.values[first + 1U], folded.values[first + 2U] };
     };
     if (material.treeEmission != 0U) {
+        material.emissive = folded.constantFrom(material.treeEmission, 3U) ? 0U : 1U;
         material.surface.emissionColour = at(material.treeEmission);
         const glm::vec3 & colour = material.surface.emissionColour;
         material.surface.emissionLuminance = colour.x > 0.0F || colour.y > 0.0F || colour.z > 0.0F ? 1.0F : 0.0F;

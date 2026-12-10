@@ -137,8 +137,9 @@ it to a geometry of triangles. A chain gives its geometry the material of its in
 that names one, as a shading point takes it. A layered material emits OpenPBR's
 `emissionLuminance`, in nits, in its `emissionColour`, in ACEScg. A material of a `surface` node
 over BSDF nodes emits its `edf`'s colour at a luminance of one, as
-[Materials.md](Materials.md#surfaces-of-bsdf-nodes) says. A material of any other kind emits
-nothing. Camera rays see it, it is not
+[Materials.md](Materials.md#surfaces-of-bsdf-nodes) says. A material of OSL closures emits what
+its group gives where it may emit, as [Materials.md](Materials.md) says of OSL surfaces. A
+material of any other kind emits nothing. Camera rays see it, it is not
 normalised, and it lights everything, with every instance casting its shadows. A geometry with
 no triangles emits nothing from its material either. A chain whose geometry a mesh light also
 names makes both lights, the mesh light's first, and their light adds.
@@ -148,6 +149,26 @@ names makes both lights, the mesh light's first, and their light adds.
   sample is drawn on the face towards the shading point, and its power counts both faces. The
   light tree bounds it by every direction. A mesh light emits from the side its winding faces,
   whatever the instance holds.
+
+**An emission that does not fold to a constant is shaded where it is met.** A layered or
+flattened material whose emission inputs vary over the surface, and every material of OSL
+closures that may emit, marks its light `shaded`. An emission that folds to a constant keeps the
+constant, and its light is drawn and met as above.
+
+- **A path that meets it shades the point.** The radiance it gathers is the BSDF's `emission`
+  at the hit, which the material's program, or its group, gives there.
+- **A light sample shades the point it draws.** It finds the point on the drawn triangle as a hit
+  of the light's chain, at the triangle's barycentric place, and shades the material there for
+  the direction towards the shading point. A point on the back of a one-sided light sends nothing.
+- **Each triangle is drawn by its area times what it emits.** The host shades each triangle at
+  four points, its centre and halfway from the centre to each corner, and takes the mean of the
+  luminance of the emission there as its estimate. An estimate below a hundredth of the
+  area-weighted mean over the light is raised to it, so a triangle that is dark where it was
+  shaded is still drawn. Every triangle is drawn by area when the mean is zero.
+- **Its power is the sum over its triangles of each one's area times its estimate**, times pi,
+  and twice that for a two-sided light.
+- **A device that runs no OSL makes no light of a material of OSL closures.** The host shades it
+  only through the texture access's groups, which only the CPU device makes.
 
 `kernel::light::Lights::emitting()` gives a mesh light whose geometry a hit's chain places, from
 `meshes`, which holds the first mesh light each instance in the world places. Given the place of
@@ -276,7 +297,9 @@ it was drawn with.
 - **A mesh light** has its radiance's luminance, times the area in the world of the triangles its
   chain places, times pi. `Lights::pickTriangle()` then draws one of its triangles in
   proportion to its area in the world when the shutter opens, and `Lights::triangleChance()`
-  gives the chance. `triangles` holds each mesh light's sums of chances from its own first.
+  gives the chance. A light whose emission is shaded draws each by its area times its estimate,
+  and has the power [Mesh lights](#mesh-lights) gives. `triangles` holds each mesh light's sums
+  of chances from its own first.
 - **A volume light** has the power [Volumes.md](Volumes.md#volume-lights) gives.
   `Lights::pickTriangle()` then draws one of its bricks in proportion to its emission, from its
   own first among `triangles`, and `Lights::triangleChance()` gives the chance.
@@ -364,8 +387,9 @@ only what the changes touch. The constructor that takes a scene makes the lights
   removed, or when the reach or the shutter changed.
 - **What a geometry's lights are made from is compared.** It is each chain of instances whose
   geometry a mesh light names, whose material emits, or whose material encloses a medium. It
-  holds the instances' transformations, what the material emits or encloses, and the geometry's
-  points or dimensions. When any of it differs, the lights are placed again and the tree built
+  holds the instances' transformations, what the material emits or encloses, the program and the
+  OSL group's text of a material whose emission is shaded, and the geometry's points or
+  dimensions. When any of it differs, the lights are placed again and the tree built
   again. A material that emits nothing before the edit or after it changes nothing.
 - **A volume or a linked light makes every edit count.** This holds while the scene has a volume,
   or a light whose `includeRoot` is 0, before the edit or after it. An edit of any object but a

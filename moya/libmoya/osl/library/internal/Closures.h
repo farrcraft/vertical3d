@@ -58,8 +58,9 @@ class Closures final {
      *   or 2. reflection is a smooth specular reflection of its index, or a mirror of an index of
      *   zero. refraction is a smooth dielectric that transmits alone, and transparent passes light
      *   straight through.
-     * - **holdout** makes a holdout node of its weight. Emission, background and the volumes make
- *   no node.
+     * - **holdout** makes a holdout node of its weight. **emission** makes an emission node of its
+     *   weight, a radiance of white, and **uniform_edf** one of its weight and its emittance.
+     *   Background and the volumes make no node.
      * - **A microfacet closure's roughnesses are GGX's alphas**, as MaterialX's closures take them.
      **/
     static void flatten(const OSL::ClosureColor * tree, float * out);
@@ -454,6 +455,14 @@ class Closures final {
                 case kHoldout:
                     node(Node::Holdout, group, weight);
                     return;
+                case kEmission:
+                case kMxUniformEdf: {
+                    const std::span<float> made = node(Node::Emission, group, weight);
+                    if (!made.empty()) {
+                        written(made, kernel::bsdf::kNodeFirst, component->id == kEmission ? OSL::Color3(1.0F) : component->as<Emittance>()->emittance);
+                    }
+                    return;
+                }
                 case kMxDielectric: {
                     const Dielectric * dielectric = component->as<Dielectric>();
                     faceted(black(dielectric->transmission_tint) ? Node::Specular : Node::Dielectric, group, weight,

@@ -114,7 +114,8 @@ program and adds the tree through `bsdf::Flattened::add()`, on every device.
   definition.
 - **The surface node's `edf` is the material's emission**, read as a material's EDF is read for
   its medium, and gives the material's light as a layered material's emission does. An emission
-  that varies over the surface is reported and gives no light.
+  that varies over the surface is shaded where it is met, as
+  [Lights.md](Lights.md#mesh-lights) says.
 - **The surface node's `opacity` cuts the material out.** A constant opacity is its geometry
   opacity, and one that varies is a programmed opacity, read from the register the program gives
   it in, as a layered material's is.
@@ -330,8 +331,12 @@ definition is a `surfaceshader` whose inputs are the shader's inputs a connectio
   weighted by every weight above it.
 - **`layer(top, base)` scales its base by one less its top's albedo** at outgoing's cosine, each
   wavelength held to [0, 1]. The albedo is what a white closure of the top's parameters reflects.
-- **A closure of a model moya does not hold adds nothing.** An emission, a background, an EDF and
-  a VDF give no closure of the BSDF.
+- **`emission` and `uniform_edf` are the point's emission.** Each is a node of the tree that
+  scatters nothing. `emission()` sends out its weight as radiance, and `uniform_edf` its weight
+  times its emittance. `bsdf::Flattened::add()` sums them, each colour an illuminant in ACEScg,
+  into the BSDF's `emission`.
+- **A closure of a model moya does not hold adds nothing.** A background and a VDF give no
+  closure of the BSDF.
 - **A holdout cuts its weight's share from the pixel.** Its share is the mean of its weight, held
   to [0, 1]. A camera ray's sample loses that share of its coverage, weighed by the mean of the
   throughput that reached the point, so the beauty's alpha loses it. The colour loses it already,
@@ -363,12 +368,18 @@ moya_osl registers MaterialX's closures and OSL's older standard ones, each as m
 | `subsurface_bssrdf` | `Diffuse`, of its albedo |
 | `chiang_hair_bsdf` | `Hair`, each lobe's roughness its longitudinal one then its azimuthal one; its normal and curve direction are not read |
 | `layer` | its top over its base, as above |
-
 | `holdout` | a holdout, cutting its share from the pixel's colour and alpha, as above |
+| `emission`, `uniform_edf` | the point's emission, as above |
 
-`uniform_edf`, `anisotropic_vdf`, `medium_vdf`, `emission` and `background` are registered and
-add nothing. An OSL surface gives no light and encloses no medium. The keywords `label`,
-`energy_compensation`, `thinfilm_thickness` and
+`anisotropic_vdf`, `medium_vdf` and `background` are registered and add nothing. An OSL surface
+encloses no medium.
+
+**An OSL surface emits when its group may give an emission closure.** moya_osl asks OSL which
+closures the group needs, and a group that needs `emission` or `uniform_edf` may emit. Its
+material makes a mesh light whose emission is shaded where it is met, as
+[Lights.md](Lights.md#mesh-lights) says. A device that runs no OSL makes no light of it.
+
+The keywords `label`, `energy_compensation`, `thinfilm_thickness` and
 `thinfilm_ior` are taken where MaterialX names them.
 
 Background: [ADR-0287](../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)

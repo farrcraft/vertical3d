@@ -49,7 +49,8 @@ that section to its version, and the section becomes the release's notes.
   MaterialX document. OpenPBR Surface, Standard Surface, UsdPreviewSurface and glTF PBR render,
   with MaterialX's pattern, image, normal map and bump nodes, and a material's displacement and
   opacity. A MaterialX `surface` node over BSDF nodes renders with its emission, opacity and thin
-  wall, and its glass encloses the medium a `layer` over a VDF gives it.
+  wall, and its glass encloses the medium a `layer` over a VDF gives it. An emission that varies
+  over a surface, such as one a texture gives, lights the scene from where it is bright.
 - RIB's `Sides` is read. A material that emits, such as RI's `constant`,
   emits from both faces of a two-sided surface, which RI's default is.
 - `moya --maketexture` and RIB's `MakeTexture` make a tiled, mipmapped EXR texture from an

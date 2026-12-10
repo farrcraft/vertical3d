@@ -101,6 +101,9 @@ enum class Shape : std::uint8_t {
  *   light in no group. object is whether an emitting material made it, rather than a light of
  *   the scene. twoSided is whether a mesh light emits from both faces of its triangles, rather
  *   than from the side their winding faces.
+ * - shaded is whether an emitting material's mesh light is shaded for what it emits at each point
+ *   of its triangles, rather than emitting its colour and scale, which it does not read. Its
+ *   triangles' chances are by their area times what the material emits on each.
  **/
 struct Light {
     std::uint32_t id { 0 };
@@ -135,6 +138,7 @@ struct Light {
     std::uint32_t label { kNoLabel };
     bool object { false };
     bool twoSided { false };
+    bool shaded { false };
 };
 
 /** Whether a light has a shape of its own: a rect, disk, sphere or cylinder. **/

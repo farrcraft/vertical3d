@@ -48,6 +48,9 @@ struct Making {
      * every texture does when there is no function.
      **/
     std::uint32_t (*shape)(void * context, const char * name, Shape * out) noexcept { nullptr };
+
+    /** Set to 1 when the group gives closures and needs emission or uniform_edf: it may emit. **/
+    std::uint32_t emits { 0 };
 };
 
 };  // namespace v3d::moya::osl::library

@@ -289,17 +289,19 @@ MOYA_KERNEL void meetLight(const Paths<T, X> & paths, S & state, const geometry:
 /**
  * What a path gathers at a shading point from each mesh light that makes its geometry emit: its
  * share of what the light emits there, a mesh light's and its material's both, times its
- * throughput. A light seen from behind its triangles emits only when it is two-sided.
+ * throughput. A light seen from behind its triangles emits only when it is two-sided. A shaded
+ * light emits the BSDF's emission at the point.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
-MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
+MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering) {
     for (std::uint32_t glowing = paths.lights.emitting(hit); glowing != geometry::kNoPrimitive; glowing = paths.lights.emitting(hit, glowing)) {
         const light::Light & shining = paths.lights.lights[glowing];
         const bool faces = point.front || shining.twoSided;
         const float share =
             faces ? metShare(paths.lights, paths.surfaces, paths.settings, glowing, hit.primitive, paths.surfaces.held(hit.time), point.position, state) : 0.0F;
         if (share > 0.0F) {
-            const spectrum::SampledSpectrum lit = MOYA_PATH(state, throughput) * light::glow(shining, paths.table, MOYA_PATH(state, wavelengths)) * share;
+            const spectrum::SampledSpectrum emitted = shining.shaded ? scattering.emission : light::glow(shining, paths.table, MOYA_PATH(state, wavelengths));
+            const spectrum::SampledSpectrum lit = MOYA_PATH(state, throughput) * emitted * share;
             MOYA_PATH(state, radiance) += lit;
             gathered(paths, state, litBy(shining), lit);
         }
@@ -348,7 +350,7 @@ MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hi
     if (!holdOut(state, scattering)) {
         return false;
     }
-    glowAt(paths, state, hit, point);
+    glowAt(paths, state, hit, point, scattering);
     MOYA_PATH(state, linked) = paths.lights.links.setOf(hit);
     features(paths, state, scattering, point, hit.distance * length);
     direct(paths, hit, point, scattering, outgoing, state);

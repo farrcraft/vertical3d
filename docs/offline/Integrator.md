@@ -232,6 +232,10 @@ met where a ray that leaves the scene lies inside its cone. The options'
 - **A camera ray that meets a light's shape gathers all of it**, whatever the strategy, since
   nothing else samples the light for it. A camera ray sees no distant light, and sees what a mesh
   light emits only while its `camera` is 1.
+- **A mesh light whose emission is shaded is shaded where it is met.** A BSDF sample or a camera
+  ray that meets it gathers the BSDF's emission at the hit. A light sample gathers the emission
+  its material gives at the point it draws, towards the shading point, as
+  [Lights.md](Lights.md#mesh-lights) says.
 - **A mesh light's triangle is part of its density.** A light sample of a mesh light, and a BSDF
   sample that meets one, are weighed by the chance of the light, times the chance of the
   triangle, times the point's density on the triangle.

@@ -54,34 +54,49 @@ MOYA_KERNEL inline Flattened::Place placeOf(const surface::Surfaces & surfaces, 
 }
 
 /**
- * Adds the closures a closured material's group gives at a shading point to a BSDF, and gives
- * whether the group ran. It runs only through a texture access that runs groups, and never for a
+ * Runs a closured material's group at a shading point, and gives whether it ran, with its closures
+ * flattened in flat. It runs only through a texture access that runs groups, and never for a
  * material that is not closured. The program runs first, so the registers hold the group's inputs.
  **/
 template <texture::Texels X>
-MOYA_KERNEL bool closed([[maybe_unused]] Bsdf & out, [[maybe_unused]] const surface::Surfaces & surfaces, [[maybe_unused]] const X & textures,
-    [[maybe_unused]] const surface::ShadingPoint & point, [[maybe_unused]] const surface::Material & material, [[maybe_unused]] const spectrum::RgbTable & table,
-    [[maybe_unused]] const spectrum::SampledWavelengths & wavelengths, [[maybe_unused]] const glm::vec3 & outgoing) {
+MOYA_KERNEL bool ranGroup([[maybe_unused]] const surface::Surfaces & surfaces, [[maybe_unused]] const X & textures,
+    [[maybe_unused]] const surface::ShadingPoint & point, [[maybe_unused]] const surface::Material & material, [[maybe_unused]] float (&flat)[kFlattenedFloats]) {
     if constexpr (requires(float * floats) { textures.shade(0U, surfaces, point, floats, 0U, floats, 0U); }) {
         if (material.closured == 0U || material.closureInputs + material.closureInputCount > program::kRegisters) {
             return false;
         }
         float registers[program::kRegisters] {};
         program::run(surfaces, textures, point, material.program, registers);
-        float flat[kFlattenedFloats] {};
-        if (!textures.shade(material.closureGroup, surfaces, point, registers + material.closureInputs, material.closureInputCount, flat, kFlattenedFloats)) {
-            return false;
-        }
-        Flattened::add(out, flat, kFlattenedFloats, table, wavelengths, placeOf(surfaces, point, outgoing));
-        return true;
+        return textures.shade(material.closureGroup, surfaces, point, registers + material.closureInputs, material.closureInputCount, flat, kFlattenedFloats);
     } else {
         return false;
     }
 }
 
 /**
+ * Adds the closures a closured material's group gives at a shading point to a BSDF, its emission
+ * closures to its emission, and gives whether the group ran, as ranGroup() runs it.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL bool closed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const surface::Material & material,
+    const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths, const glm::vec3 & outgoing) {
+    float flat[kFlattenedFloats] {};
+    if (!ranGroup(surfaces, textures, point, material, flat)) {
+        return false;
+    }
+    Flattened::add(out, flat, kFlattenedFloats, table, wavelengths, placeOf(surfaces, point, outgoing));
+    return true;
+}
+
+/** The colour, in ACEScg, of three registers from a first. **/
+MOYA_KERNEL inline glm::vec3 colourAt(const float * registers, std::uint32_t first) {
+    return glm::vec3 { registers[first], registers[first + 1U], registers[first + 2U] };
+}
+
+/**
  * Adds the closures a flattened material's program gives at a shading point to a BSDF: the tree
  * its registers hold from the first after it runs. A thin-walled material's dielectrics are thin.
+ * A material whose emission is shaded adds the emission its program gives to the BSDF's.
  **/
 template <texture::Texels X>
 MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point,
@@ -93,6 +108,30 @@ MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, cons
     Flattened::Place place = placeOf(surfaces, point, outgoing);
     place.thin = material.surface.thinWalled != 0U;
     Flattened::add(out, registers, program::kRegisters, table, wavelengths, place);
+    if (material.emissive != 0U && material.treeEmission != 0U) {
+        out.emission += spectrum::illuminant(table, colourAt(registers, material.treeEmission), wavelengths);
+    }
+}
+
+/**
+ * Makes a BSDF a hair's fibre of a hair material, whose program gives its parameters when it has
+ * one. A curve's frame is the point's, and any other surface's its tangent frame.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL void haired(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const surface::Material & material,
+    const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths) {
+    const surface::Hair hair = material.program.count != 0U ? program::evaluateHair(surfaces, textures, point, material.program) : material.hair;
+    const std::uint64_t mark = texture::started(textures);
+    const bool curved = glm::dot(point.fibre, point.fibre) > 0.0F;
+    out.frame = curved ? point.frame : surfaces.tangentFrame(point);
+    out.coatFrame = out.frame;
+    out.fibre = scattering::Hair::fibre(hair, table, wavelengths, -point.across);
+    Closure closure;
+    closure.model = Model::Hair;
+    closure.weight = spectrum::SampledSpectrum(1.0F);
+    closure.roughness = std::sqrt(out.fibre.variance[0]);
+    out.add(closure);
+    texture::finished(textures, texture::Work::Hair, mark);
 }
 
 /**
@@ -149,6 +188,10 @@ MOYA_KERNEL bool treed(Bsdf & out, const surface::Surfaces & surfaces, const X &
  *
  * A flattened material's closures are the tree its program gives in its registers, from the
  * first, added as Flattened adds them, on every device.
+ *
+ * The BSDF's emission is the sum of a closured material's emission closures. A layered or
+ * flattened material whose emission is shaded adds the emission its program gives: OpenPBR's
+ * emission luminance in its emission colour, or a surface node's emission at a luminance of one.
  **/
 template <texture::Texels X>
 MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const spectrum::RgbTable & table,
@@ -172,18 +215,7 @@ MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & texture
     out.geometric = point.geometric;
     out.outside = outside;
     if (material.haired != 0U) {
-        const surface::Hair hair = material.program.count != 0U ? program::evaluateHair(surfaces, textures, point, material.program) : material.hair;
-        const std::uint64_t mark = texture::started(textures);
-        const bool curved = glm::dot(point.fibre, point.fibre) > 0.0F;
-        out.frame = curved ? point.frame : surfaces.tangentFrame(point);
-        out.coatFrame = out.frame;
-        out.fibre = scattering::Hair::fibre(hair, table, wavelengths, -point.across);
-        Closure closure;
-        closure.model = Model::Hair;
-        closure.weight = spectrum::SampledSpectrum(1.0F);
-        closure.roughness = std::sqrt(out.fibre.variance[0]);
-        out.add(closure);
-        texture::finished(textures, texture::Work::Hair, mark);
+        haired(out, surfaces, textures, point, material, table, wavelengths);
         return out;
     }
     if (treed(out, surfaces, textures, point, material, table, wavelengths, outgoing)) {
@@ -197,6 +229,9 @@ MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & texture
         }
         if (painted) {
             layers.baseColour = colour;
+        }
+        if (material.emissive != 0U) {
+            out.emission = spectrum::illuminant(table, layers.emissionColour, wavelengths) * layers.emissionLuminance;
         }
         const surface::Frame tangents = surfaces.tangentFrame(point);
         out.frame = surface::frameAbout(tangents, layers.geometryNormal, layers.geometryTangent, point.geometric, outgoing);
@@ -231,6 +266,67 @@ MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & texture
         out.add(closure);
     }
     return out;
+}
+
+/**
+ * The radiance a material whose emission is shaded emits at a shading point, towards outgoing, as
+ * atSurface() gives it in the BSDF's emission. Only a closured material's group builds its
+ * closures. A material whose emission is not shaded, and a closured one through a texture access
+ * that runs no groups, emits nothing.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL spectrum::SampledSpectrum emittedAt(const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point,
+    const spectrum::RgbTable & table, const Albedos & albedos, const spectrum::SampledWavelengths & wavelengths, const glm::vec3 & outgoing) {
+    if (point.material == surface::kNoMaterial || surfaces.materials[point.material].emissive == 0U) {
+        return spectrum::SampledSpectrum(0.0F);
+    }
+    const surface::Material & material = surfaces.materials[point.material];
+    if (material.closured != 0U) {
+        Bsdf out;
+        out.albedos = albedos;
+        out.frame = point.frame;
+        out.coatFrame = point.frame;
+        out.geometric = point.geometric;
+        return closed(out, surfaces, textures, point, material, table, wavelengths, outgoing) ? out.emission : spectrum::SampledSpectrum(0.0F);
+    }
+    if (material.flattened != 0U) {
+        float registers[program::kRegisters] {};
+        program::run(surfaces, textures, point, material.program, registers);
+        return material.treeEmission != 0U ? spectrum::illuminant(table, colourAt(registers, material.treeEmission), wavelengths) : spectrum::SampledSpectrum(0.0F);
+    }
+    if (material.layered == 0U) {
+        return spectrum::SampledSpectrum(0.0F);
+    }
+    const surface::OpenPbr layers = material.program.count != 0U ? program::evaluate(surfaces, textures, point, material.program) : material.surface;
+    return spectrum::illuminant(table, layers.emissionColour, wavelengths) * layers.emissionLuminance;
+}
+
+/**
+ * The colour, in ACEScg, a material whose emission is shaded emits at a shading point, as the host
+ * estimates a light by it. A layered or flattened material's is its program's, as emittedAt()
+ * gives it. A closured material's is the sum of its group's emission nodes, each its weight times
+ * its first colour, and leaves out what a layer above one takes. Black for any other.
+ **/
+template <texture::Texels X>
+MOYA_KERNEL glm::vec3 emittedColour(const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point) {
+    if (point.material == surface::kNoMaterial || surfaces.materials[point.material].emissive == 0U) {
+        return glm::vec3 { 0.0F };
+    }
+    const surface::Material & material = surfaces.materials[point.material];
+    if (material.closured != 0U) {
+        float flat[kFlattenedFloats] {};
+        return ranGroup(surfaces, textures, point, material, flat) ? Flattened::emitted(flat, kFlattenedFloats) : glm::vec3 { 0.0F };
+    }
+    if (material.flattened != 0U) {
+        float registers[program::kRegisters] {};
+        program::run(surfaces, textures, point, material.program, registers);
+        return material.treeEmission != 0U ? colourAt(registers, material.treeEmission) : glm::vec3 { 0.0F };
+    }
+    if (material.layered == 0U) {
+        return glm::vec3 { 0.0F };
+    }
+    const surface::OpenPbr layers = material.program.count != 0U ? program::evaluate(surfaces, textures, point, material.program) : material.surface;
+    return layers.emissionColour * layers.emissionLuminance;
 }
 
 /** The BSDF at a shading point with no textures, so each image gives its default. **/

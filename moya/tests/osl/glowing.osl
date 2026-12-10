@@ -1,0 +1,18 @@
+// A surface that emits a colour over a diffuse base, which the OSL suite checks against MaterialX
+// twins: by uniform_edf, by emission(), or by uniform_edf only where the point lies at x above
+// zero, as kind chooses.
+surface glowing(int kind = 0,
+                color Ce = color(0.6, 0.3, 0.15),
+                color albedo = color(0.5))
+{
+    closure color base = oren_nayar_diffuse_bsdf(N, albedo, 0);
+    if (kind == 0) {
+        Ci = base + uniform_edf(Ce);
+    } else if (kind == 1) {
+        Ci = base + Ce * emission();
+    } else if (P[0] > 0) {
+        Ci = base + uniform_edf(Ce);
+    } else {
+        Ci = base;
+    }
+}

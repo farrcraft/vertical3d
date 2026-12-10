@@ -67,6 +67,8 @@ inline constexpr float kSameFrame = 0.9999F;
  *   first adds nothing.
  * - **A holdout makes no closure.** Its weight, times its group's scale, adds to the BSDF's
  *   holdout, and it covers nothing.
+ * - **An emission makes no closure.** Its weight times its first colour, as an illuminant, times
+ *   its group's scale, adds to the BSDF's emission, and it covers nothing.
  * - **Each colour becomes a reflectance through the table**, and each weight an unbounded
  *   spectrum. A conductor's complex index becomes OpenPBR's F82 factor: its reflectance at normal
  *   incidence, and the tint that meets its exact Fresnel factor at the tint's cosine. An index is
@@ -159,6 +161,10 @@ struct Flattened {
                 out.holdout += weighed;
                 continue;
             }
+            if (kind == Node::Emission) {
+                out.emission += scale[group] * spectrum::illuminant(table, vectorAt(node, kNodeWeight) * vectorAt(node, kNodeFirst), wavelengths);
+                continue;
+            }
             if (kind != Node::Layer) {
                 made[i].weight = made[i].weight * weighed;
                 out.add(made[i]);
@@ -170,6 +176,22 @@ struct Flattened {
                 scale[top + 1U] = weighed * (spectrum::SampledSpectrum(1.0F) - held(albedo[top]));
             }
         }
+    }
+
+    /**
+     * The sum of a flattened tree's emission nodes, each its weight times its first colour, in
+     * ACEScg, with no group's scale: what a layer above one takes is left out.
+     **/
+    MOYA_KERNEL static glm::vec3 emitted(const float * flat, std::uint32_t floats) {
+        glm::vec3 out { 0.0F };
+        const std::uint32_t count = countOf(flat, floats);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const float * node = nodeAt(flat, i);
+            if (kindOf(node) == Node::Emission) {
+                out += vectorAt(node, kNodeWeight) * vectorAt(node, kNodeFirst);
+            }
+        }
+        return out;
     }
 
     /**
@@ -248,13 +270,13 @@ struct Flattened {
 
     /**
      * Makes the closure of a node and puts it in its frame, and gives whether the node makes one.
-     * A layer, a holdout, a node of an unknown kind and a hair after the first make none, and the
-     * hair's kind becomes unknown. The first hair makes the BSDF's fibre.
+     * A layer, a holdout, an emission, a node of an unknown kind and a hair after the first make
+     * none, and the hair's kind becomes unknown. The first hair makes the BSDF's fibre.
      **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node, then its kind
     MOYA_KERNEL static bool placed(Bsdf & out, Frames & frames, const float * node, Node & kind, Closure & made, const spectrum::RgbTable & table,
         const Place & place) {
-        if (kind == Node::Layer || kind == Node::Holdout || static_cast<std::uint32_t>(kind) >= kNodeKinds) {
+        if (kind == Node::Layer || kind == Node::Holdout || kind == Node::Emission || static_cast<std::uint32_t>(kind) >= kNodeKinds) {
             return false;
         }
         if (kind == Node::Hair) {
@@ -439,6 +461,7 @@ struct Flattened {
                 break;
             case Node::Hair:
             case Node::Holdout:
+            case Node::Emission:
             case Node::Layer:
                 break;
         }

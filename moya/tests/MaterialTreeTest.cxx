@@ -334,7 +334,7 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_more_nodes_than_registers_hold_are_repor
 }
 
 // a surface node's emission of a uniform EDF, the same at every point, is the material's light,
-// and one that varies is reported and gives none
+// and one that varies is kept and shaded where it is met
 BOOST_AUTO_TEST_CASE(moya_material_tree_a_surface_node_emits_test) {
     {
         scene::Scene scene(scene::kinds());
@@ -348,6 +348,7 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_a_surface_node_emits_test) {
         BOOST_TEST(compiled.material.surface.emissionColour.x == 2.0F);
         BOOST_TEST(compiled.material.surface.emissionColour.y == 1.0F);
         BOOST_TEST(compiled.material.surface.emissionColour.z == 0.5F);
+        BOOST_TEST(compiled.material.emissive == 0U);
         BOOST_TEST(compiled.reports.empty());
     }
     {
@@ -358,9 +359,9 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_a_surface_node_emits_test) {
         connect(scene, node(scene, "colour", "ND_geomcolor_color3"), light, "color");
         connect(scene, light, surface, "edf");
         const material::Compiled compiled = compileOf(scene, surfacedBy(scene, surface));
-        BOOST_TEST(mentioning(compiled.reports, "material tree's emission varies over its surface, so it gives no light") == 1U);
-        BOOST_TEST(compiled.material.treeEmission == 0U);
-        BOOST_TEST(compiled.material.surface.emissionLuminance == 0.0F);
+        BOOST_TEST(compiled.reports.empty());
+        BOOST_TEST(compiled.material.treeEmission != 0U);
+        BOOST_TEST(compiled.material.emissive == 1U);
     }
 }
 
@@ -437,7 +438,7 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_a_dielectric_bounds_its_medium_test) {
  * A scene of a square that fills the picture, lit by a dome, under the material given, seen by a
  * camera along -z whose screen runs from -1 to 1.
  **/
-void stage(scene::Scene & scene, const scene::Handle & held) {
+void stage(scene::Scene & scene, const scene::Handle & held, const glm::vec3 * painted = nullptr) {
     const scene::Handle options = scene.create("options", "options");
     const scene::Handle camera = scene.create("camera", "camera");
     scene.set(options, "camera", scene::Value::handle(camera));
@@ -451,6 +452,14 @@ void stage(scene::Scene & scene, const scene::Handle & held) {
     scene.set(square, "P", scene::Value::points({ { -1.0F, -1.0F, 0.0F }, { 1.0F, -1.0F, 0.0F }, { 1.0F, 1.0F, 0.0F }, { -1.0F, 1.0F, 0.0F } }));
     scene.set(square, "vertices", scene::Value::integers({ 3, 3 }));
     scene.set(square, "indices", scene::Value::integers({ 0, 2, 1, 0, 3, 2 }));
+    if (painted != nullptr) {
+        scene.declare(square, scene::Declaration { .name = "Cs",
+            .type = scene::Type::Colour,
+            .count = scene::Declaration::kAny,
+            .fallback = scene::Value::colours({}),
+            .interpolation = scene::Interpolation::Constant });
+        scene.set(square, "Cs", scene::Value::colours({ *painted }));
+    }
     scene.set(instanced(scene, "placed", square, {}, glm::mat4(1.0F)), "material", scene::Value::handle(held));
     scene.commit();
     scene.apply();
@@ -513,6 +522,43 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_an_emitting_tree_renders_as_its_openpbr_
     BOOST_TEST(one.x > colour.x);
     for (int i = 0; i < 3; ++i) {
         BOOST_TEST(one[i] == other[i], boost::test_tools::tolerance(0.02F));
+    }
+}
+
+// an emission that varies, read from the geometry's Cs, is shaded where it is met. A surface
+// node's and an OpenPBR surface's each light the picture as a constant emission of the same
+// colour does
+BOOST_AUTO_TEST_CASE(moya_material_tree_a_varying_emission_renders_as_its_constant_twin_test) {
+    const glm::vec3 colour { 0.6F, 0.3F, 0.15F };
+    const auto staged = [&colour](bool tree, bool varies) {
+        scene::Scene out(scene::kinds());
+        const scene::Handle light = tree ? node(out, "light", "ND_uniform_edf", { { "color", scene::Value::colour(colour, "ACEScg") } })
+                                         : node(out, "glowing", "ND_open_pbr_surface_surfaceshader",
+                                               { { "base_color", scene::Value::colour(glm::vec3 { 0.5F }) }, { "specular_weight", scene::Value::number(0.0F) },
+                                                   { "emission_color", scene::Value::colour(colour, "ACEScg") }, { "emission_luminance", scene::Value::number(1.0F) } });
+        if (varies) {
+            connect(out, node(out, "painted", "ND_geomcolor_color3"), light, tree ? "color" : "emission_color");
+        }
+        scene::Handle material = light;
+        if (tree) {
+            const scene::Handle surface = node(out, "surface", "ND_surface");
+            connect(out, node(out, "base", "ND_oren_nayar_diffuse_bsdf", { { "color", scene::Value::colour(glm::vec3 { 0.5F }) } }), surface, "bsdf");
+            connect(out, light, surface, "edf");
+            material = surface;
+        }
+        // the geometry is painted in both, since its Cs paints an OpenPBR surface's base
+        stage(out, surfacedBy(out, material), &colour);
+        return meanOf(out);
+    };
+    for (const bool tree : { true, false }) {
+        BOOST_TEST_CONTEXT(tree) {
+            const glm::vec3 shaded = staged(tree, true);
+            const glm::vec3 folded = staged(tree, false);
+            BOOST_TEST(shaded.x > colour.x);
+            for (int i = 0; i < 3; ++i) {
+                BOOST_TEST(shaded[i] == folded[i], boost::test_tools::tolerance(0.02F));
+            }
+        }
     }
 }
 

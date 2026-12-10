@@ -91,6 +91,12 @@ struct Bsdf {
      **/
     spectrum::SampledSpectrum holdout;
 
+    /**
+     * The radiance the point emits, which scatters nothing: the sum of its emission closures, and
+     * the emission of a material that is shaded for it.
+     **/
+    spectrum::SampledSpectrum emission;
+
     /** Adds a closure of a model and a weight, as add() adds any closure. **/
     MOYA_KERNEL void add(Model model, const spectrum::SampledSpectrum & weight) {
         Closure closure;

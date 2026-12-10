@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/bsdf/AtSurface.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Offset.h>
@@ -249,6 +250,62 @@ MOYA_KERNEL spectrum::SampledSpectrum arrivingFrom(const light::Lights & lights,
     const light::Pose pose = lights.placement(place, time);
     return light::arriving(chosen, pose, from, drawn.point, drawn.incoming, lights.tint(place, pose, drawn.point), table, wavelengths) *
         lights.shaping(place, pose, -drawn.incoming);
+}
+
+/**
+ * The weights of a triangle's second and third corners at a point in its plane.
+ **/
+MOYA_KERNEL inline glm::vec2 cornerWeights(const glm::vec3 (&corners)[3], const glm::vec3 & point) {
+    const glm::vec3 second = corners[1] - corners[0];
+    const glm::vec3 third = corners[2] - corners[0];
+    const glm::vec3 along = point - corners[0];
+    const float ss = glm::dot(second, second);
+    const float st = glm::dot(second, third);
+    const float tt = glm::dot(third, third);
+    const float below = (ss * tt) - (st * st);
+    if (!(std::fabs(below) > 0.0F)) {
+        return glm::vec2 { 0.0F };
+    }
+    const float as = glm::dot(along, second);
+    const float at = glm::dot(along, third);
+    return glm::vec2 { ((tt * as) - (st * at)) / below, ((ss * at) - (st * as)) / below };
+}
+
+/**
+ * What a shaded mesh light sends to a point from a point drawn on one of its triangles, at a
+ * ray's time. It is the emission of the material there, shaded as a hit from the point would be.
+ * It sends nothing from behind a light that emits from one face.
+ **/
+template <geometry::Traversal T, texture::Texels X>
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the place, the triangle, then the time
+MOYA_KERNEL spectrum::SampledSpectrum shadedFrom(const Paths<T, X> & paths, std::uint32_t place, std::uint32_t primitive, float time, const glm::vec3 & from,
+    const light::LightSample & drawn, const spectrum::SampledWavelengths & wavelengths) {
+    const light::Light & chosen = paths.lights.lights[place];
+    glm::vec3 corners[3];
+    glm::vec3 normal { 0.0F };
+    if (!paths.lights.triangleAt(paths.surfaces, place, primitive, paths.surfaces.held(time), corners, normal)) {
+        return spectrum::SampledSpectrum(0.0F);
+    }
+    geometry::Hit hit;
+    hit.distance = 1.0F;
+    hit.primitive = primitive;
+    hit.uv = cornerWeights(corners, drawn.point);
+    hit.time = time;
+    hit.depth = chosen.depth;
+    for (std::uint32_t level = 0; level < chosen.depth && level < geometry::kInstanceDepth; ++level) {
+        hit.instances[level] = chosen.chain[level];
+    }
+    geometry::Ray ray;
+    ray.origin = from;
+    ray.direction = drawn.point - from;
+    ray.start = 0.0F;
+    ray.end = 1.0F;
+    ray.time = time;
+    const surface::ShadingPoint point = paths.surfaces.at(hit, ray);
+    if (!point.found() || !(point.front || chosen.twoSided)) {
+        return spectrum::SampledSpectrum(0.0F);
+    }
+    return bsdf::emittedAt(paths.surfaces, paths.textures, point, paths.table, paths.albedos, wavelengths, -drawn.incoming);
 }
 
 /**
@@ -514,8 +571,9 @@ MOYA_KERNEL bool lightSample(const Paths<T, X> & paths, const surface::ShadingPo
     if (sent.count == 0U) {
         return false;
     }
-    const spectrum::SampledSpectrum emitted =
-        arrivingFrom(paths.lights, paths.surfaces, paths.textures, paths.volumes, paths.table, place, held, point.position, drawn, MOYA_PATH(state, wavelengths));
+    const spectrum::SampledSpectrum emitted = chosen.shaded
+        ? shadedFrom(paths, place, picked.primitive, MOYA_PATH(state, ray).time, point.position, drawn, MOYA_PATH(state, wavelengths))
+        : arrivingFrom(paths.lights, paths.surfaces, paths.textures, paths.volumes, paths.table, place, held, point.position, drawn, MOYA_PATH(state, wavelengths));
     if (emitted.black()) {
         return false;
     }

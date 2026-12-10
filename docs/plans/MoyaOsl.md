@@ -203,7 +203,7 @@ listed as a number with no record, as the ADR index requires.
 | [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | done |
 | [13](#step-13--displacement-holdouts-and-the-surface-node) | Displacement, holdouts and the surface node | `moya/libmoya/material` | 0287 | done |
 | [14](#step-14--the-record-light-from-an-osl-group) | The record: light from an OSL group | `docs/adr` | **0292** | done |
-| [15](#step-15--light-and-media-from-osl-closures) | Light and media from OSL closures | `moya/libmoya/material`, `light` | 0287, 0292 | |
+| [15](#step-15--light-and-media-from-osl-closures) | Light and media from OSL closures | `moya/libmoya/material`, `light` | 0287, 0292 | in part |
 | [16](#step-16--light-path-expressions-of-closure-labels) | Light path expressions of closure labels | `moya/libmoya/kernel`, `lpe` | 0287 | |
 | [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
@@ -1183,6 +1183,43 @@ ADR-0287, and ADR-0289 stands.
 * A device without OSL leaving the emitter's light out.
 * A medium from `medium_vdf`, and one that varies over the surface taken where each path enters.
 * A varying emission of a surface node and of an OpenPBR surface.
+
+**Emission done, on 2026-12-09.** The media are still to do. They are `medium_vdf` and
+`anisotropic_vdf`, and a medium read where the path crosses in and carried by each surface it is
+inside. Step 13's report of a varying medium goes with them.
+
+* **Emission is summed into the BSDF.** `Node::Emission` is a node that scatters nothing. Its
+  weight times its first colour is the radiance it sends out. `uniform_edf` makes one of its
+  emittance and `emission` one of white. `Flattened::add()` sums it, scaled by its group, into
+  `Bsdf::emission`, and `Flattened::emitted()` sums the colours alone. `moya_osl`'s table is of
+  version 9.
+* **A material whose emission is shaded is `emissive`.** A closured material is always. A layered
+  material is when OpenPBR's emission luminance or colour does not fold, and a flattened one when
+  its `edf` does not. `compileOpenPbr()` keeps the compiled program for it, and `compileTree()`
+  keeps a varying emission, so neither reports one now. `atSurface()` adds the emission the
+  program gives to the BSDF's.
+* **A shaded light is shaded where it is met.** `materialEmitter()` marks its light `shaded`. A
+  closured material makes one only where the texture access runs groups and its group `emits()`,
+  which `closures_needed` decides, so a device without OSL makes none. A path that meets it
+  gathers `Bsdf::emission`. `lightSample()` shades the point it draws through `shadedFrom()`, as a
+  hit of the light's chain at the triangle's barycentric place, by `emittedAt()`.
+* **The host estimates each triangle.** `light::internal::estimates()` shades each triangle at its
+  centre and halfway from it to each corner, by `emittedColour()`, and `weighed()` holds each
+  estimate to at least a hundredth of the area-weighted mean. `appendMesh()` draws the triangles
+  by area times that, and gives the light the power of their sum. `emitting()` puts the
+  program's and the group's text in a shaded light's bytes, so an edit of either estimates again.
+* **The tests:** `FlattenedTest.cxx` sums an emission node at the root and under a layer.
+  * `LightsTest.cxx` renders a shaded square against a rect light by each strategy. It draws
+    `square()`'s triangles by the per-face `Cs` they emit, with the floor. It renders a square
+    whose triangles emit white, black and twice white against a twin of two constant lights, by
+    each strategy. A closured material with no groups makes no light.
+  * `MaterialTreeTest.cxx` renders a varying emission of a surface node and of an OpenPBR surface
+    against their constant twins.
+  * The OSL suite's `ClosureTest.cxx` flattens `emission()` into a node. It lights a plane by
+    `glowing.osl`'s `uniform_edf` and `emission()` against a constant OpenPBR emission. A group
+    that emits only at x above zero lights it as a half square does, by each strategy.
+  * A per-face `Cs` stands for a texture in the estimate's case. That the estimate gives less
+    noise than area alone is not measured.
 
 ### Step 16 — Light path expressions of closure labels
 

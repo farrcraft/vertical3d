@@ -103,6 +103,15 @@ struct Material {
     std::uint32_t treeIndex { 0 };
     std::uint32_t treeMedium { 0 };
 
+    /**
+     * One when the material's emission is shaded where a path meets it and where a light sample
+     * lands on it, rather than folded to the light's colour. A layered material's program gives
+     * it, and a flattened one's from treeEmission, when it varies over the surface. A closured
+     * material's group gives it as its emission closures. Its light is made only for a group that
+     * may emit.
+     **/
+    std::uint32_t emissive { 0 };
+
     /** One when the program gives the opacity, from a node that feeds it, and it varies. **/
     std::uint32_t programmedOpacity { 0 };
 

@@ -47,6 +47,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -112,28 +113,40 @@ bsdf::Bsdf shaded() {
     return out;
 }
 
-/** The flattened closures of closures.osl of a kind, run at a point facing +z. **/
-std::vector<float> closuresOf(std::int32_t kind) {
+/** The group of closures.osl of a kind, made by a shading system that loaded it. **/
+osl::Group closuresGroup(osl::ShadingSystem & system, std::int32_t kind) {
+    osl::Description description;
+    description.layers.push_back(osl::Description::Layer { .shader = "closures",
+        .name = "layer",
+        .values = { osl::Description::Value { .name = "kind", .type = "int", .length = 0, .floats = {}, .integers = { kind }, .strings = {} } } });
+    description.closures = true;
+    std::expected<osl::Group, v3d::type::Failure> group = system.group(description);
+    BOOST_TEST_REQUIRE(group.has_value(), (group.has_value() ? std::string() : group.error().reason));
+    return std::move(*group);
+}
+
+/** A shading system of the installed library, which has loaded closures.osl. **/
+osl::ShadingSystem shadingSystem() {
     const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
     BOOST_TEST_REQUIRE(library.has_value(), (library.has_value() ? std::string() : library.error().reason));
     std::expected<osl::ShadingSystem, v3d::type::Failure> system = osl::ShadingSystem::make(*library);
     BOOST_TEST_REQUIRE(system.has_value(), (system.has_value() ? std::string() : system.error().reason));
     const std::expected<void, v3d::type::Failure> loaded = system->load("closures", V3D_MOYA_OSL_CLOSURES);
     BOOST_TEST_REQUIRE(loaded.has_value(), (loaded.has_value() ? std::string() : loaded.error().reason));
-    osl::Description description;
-    description.layers.push_back(osl::Description::Layer { .shader = "closures",
-        .name = "layer",
-        .values = { osl::Description::Value { .name = "kind", .type = "int", .length = 0, .floats = {}, .integers = { kind }, .strings = {} } } });
-    description.closures = true;
-    const std::expected<osl::Group, v3d::type::Failure> group = system->group(description);
-    BOOST_TEST_REQUIRE(group.has_value(), (group.has_value() ? std::string() : group.error().reason));
+    return std::move(*system);
+}
+
+/** The flattened closures of closures.osl of a kind, run at a point facing +z. **/
+std::vector<float> closuresOf(std::int32_t kind) {
+    osl::ShadingSystem system = shadingSystem();
+    const osl::Group group = closuresGroup(system, kind);
     scene::Scene empty(scene::kinds());
     const scene::Handle options = empty.create("options", "options");
     empty.set(options, "camera", scene::Value::handle(empty.create("camera", "camera")));
     empty.commit();
     empty.apply();
     const osl::Services services(empty, kernel::surface::Surfaces {}, {}, osl::Tracer());
-    const std::expected<std::vector<float>, v3d::type::Failure> ran = group->run(osl::library::Point {}, services.table());
+    const std::expected<std::vector<float>, v3d::type::Failure> ran = group.run(osl::library::Point {}, services.table());
     BOOST_TEST_REQUIRE(ran.has_value(), (ran.has_value() ? std::string() : ran.error().reason));
     BOOST_TEST_REQUIRE(ran->size() == bsdf::kFlattenedFloats);
     return *ran;
@@ -275,13 +288,34 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_layered_tree_flattens_into_weighted_closures_tes
 
     const glm::vec3 outgoing = towards(0.7F, 0.3F);
     const std::vector<float> sum = closuresOf(11);
-    BOOST_TEST(sum[0] == 2.0F);
+    BOOST_TEST(sum[0] == 3.0F);
     bsdf::Closure quarter = expectedOf(0);
     quarter.weight = weighed(glm::vec3 { 0.25F });
     bsdf::Closure half = expectedOf(1);
     half.colour = reflectance(glm::vec3 { 1.0F });
     half.weight = weighed(0.5F * kTint);
     same(flattened(sum, outgoing), of({ quarter, half }), outgoing);
+}
+
+// emission() is an emission node of its weight, a radiance of white, which adds to the BSDF's
+// emission, and a group that needs it may emit while one that does not may not
+BOOST_AUTO_TEST_CASE(moya_osl_emission_is_an_emission_node_test) {
+    const std::vector<float> sum = closuresOf(11);
+    BOOST_TEST_REQUIRE(sum[0] == 3.0F);
+    const float * last = sum.data() + 1U + (2U * bsdf::kNodeFloats);
+    BOOST_TEST(last[bsdf::kNodeKind] == static_cast<float>(bsdf::Node::Emission));
+    for (std::uint32_t i = 0; i < 3U; ++i) {
+        BOOST_TEST(last[bsdf::kNodeWeight + i] == 1.0F);
+        BOOST_TEST(last[bsdf::kNodeFirst + i] == 1.0F);
+    }
+    const spectrum::SampledSpectrum emitted = flattened(sum, towards(0.7F, 0.3F)).emission;
+    const spectrum::SampledSpectrum white = spectrum::illuminant(colour::acescgTable(), glm::vec3 { 1.0F }, wavelengths());
+    for (int i = 0; i < spectrum::kSamples; ++i) {
+        BOOST_TEST(emitted[i] == white[i], boost::test_tools::tolerance(1.0e-5F));
+    }
+    osl::ShadingSystem system = shadingSystem();
+    BOOST_TEST(closuresGroup(system, 11).emits());
+    BOOST_TEST(!closuresGroup(system, 0).emits());
 }
 
 // chiang_hair_bsdf is a fibre of moya's hair model of the same parameters, each lobe's roughness
@@ -528,6 +562,93 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_holdouts_deep_samples_give_the_beautys_alpha_tes
                 alpha += sample.alpha * (1.0F - alpha);
             }
             BOOST_TEST(alpha == picture->at(x, y, 3U), boost::test_tools::tolerance(1.0e-4F));
+        }
+    }
+}
+
+/**
+ * The mean of a white plane's picture, lit by a square of a half side at a height above it whose
+ * material is given, by a strategy. The camera looks along +z at the plane through the square,
+ * which it does not see. A square of no width in x below zero is its half at x above zero.
+ **/
+float underEmitter(const std::string & strategy, bool half, const std::function<scene::Handle(scene::Scene &)> & material) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle options = scene.create("options", "options");
+    const scene::Handle camera = scene.create("camera", "camera");
+    scene.set(options, "camera", scene::Value::handle(camera));
+    scene.set(options, "resolution", scene::Value::integers({ kSide, kSide }));
+    scene.set(options, "samples", scene::Value::integer(256));
+    scene.set(options, "lightSampling", scene::Value::string(strategy));
+    scene.set(camera, "screen", scene::Value::floats({ -0.25F, 0.25F, -0.25F, 0.25F }));
+    scene.set(camera, "transform", scene::Value::matrix(moved(0.0F, 0.0F, -5.0F)));
+    const scene::Handle floor = scene.create("mesh", "floor");
+    scene.set(floor, "P", scene::Value::points({ { -50.0F, -50.0F, 0.0F }, { 50.0F, -50.0F, 0.0F }, { 50.0F, 50.0F, 0.0F }, { -50.0F, 50.0F, 0.0F } }));
+    scene.set(floor, "vertices", scene::Value::integers({ 3, 3 }));
+    scene.set(floor, "indices", scene::Value::integers({ 0, 2, 1, 0, 3, 2 }));
+    const scene::Handle white = scene.create("material", "white");
+    scene.set(white, "surface",
+        scene::Value::handle(node(scene, "white", "ND_open_pbr_surface_surfaceshader", "materialx",
+            { { "base_color", scene::Value::colour(glm::vec3 { 1.0F }) }, { "specular_weight", scene::Value::number(0.0F) } })));
+    scene.set(instanced(scene, "floor", floor, {}, glm::mat4(1.0F)), "material", scene::Value::handle(white));
+    const float left = half ? 0.0F : -0.5F;
+    const scene::Handle square = scene.create("mesh", "square");
+    scene.set(square, "P", scene::Value::points({ { left, -0.5F, 0.0F }, { 0.5F, -0.5F, 0.0F }, { 0.5F, 0.5F, 0.0F }, { left, 0.5F, 0.0F } }));
+    scene.set(square, "vertices", scene::Value::integers({ 3, 3 }));
+    scene.set(square, "indices", scene::Value::integers({ 0, 1, 2, 0, 2, 3 }));
+    const scene::Handle placed = instanced(scene, "square", square, {}, moved(0.0F, 0.0F, -0.5F));
+    scene.set(placed, "camera", scene::Value::integer(0));
+    scene.set(placed, "material", scene::Value::handle(material(scene)));
+    scene.commit();
+    scene.apply();
+    device::CpuDevice device(0);
+    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
+    const std::size_t channels = picture->values.size() / static_cast<std::size_t>(kSide * kSide);
+    float out = 0.0F;
+    for (std::size_t i = 0; i < picture->values.size(); i += channels) {
+        out += picture->values[i];
+    }
+    return out / static_cast<float>(kSide * kSide);
+}
+
+/** A material of glowing.osl of a kind, emitting a colour over an albedo. **/
+scene::Handle emitterOf(scene::Scene & scene, std::int32_t kind, const glm::vec3 & emitted, const glm::vec3 & albedo) {
+    return surfacedBy(scene, node(scene, "emitter", V3D_MOYA_OSL_GLOWING, "osl",
+        { { "kind", scene::Value::integer(kind) }, { "Ce", scene::Value::colour(emitted, "ACEScg") }, { "albedo", scene::Value::colour(albedo, "ACEScg") } }));
+}
+
+/** A material of an OpenPBR surface that reflects nothing and emits a constant colour. **/
+scene::Handle constantOf(scene::Scene & scene, const glm::vec3 & emitted) {
+    return surfacedBy(scene, node(scene, "constant", "ND_open_pbr_surface_surfaceshader", "materialx",
+        { { "base_weight", scene::Value::number(0.0F) }, { "specular_weight", scene::Value::number(0.0F) },
+            { "emission_color", scene::Value::colour(emitted, "ACEScg") }, { "emission_luminance", scene::Value::number(1.0F) } }));
+}
+
+// a surface written in OSL that emits, by uniform_edf or by emission(), lights a plane as the same
+// light from a constant emission in MaterialX does
+BOOST_AUTO_TEST_CASE(moya_osl_an_emitting_surface_lights_as_a_constant_emission_test) {
+    const glm::vec3 emitted { 1.0F, 0.5F, 0.25F };
+    const float expected = underEmitter("mis", false, [&](scene::Scene & scene) { return constantOf(scene, emitted); });
+    BOOST_TEST(expected > 0.05F);
+    for (const std::int32_t kind : { 0, 1 }) {
+        BOOST_TEST_CONTEXT("kind " << kind) {
+            const float lit = underEmitter("mis", false, [&](scene::Scene & scene) { return emitterOf(scene, kind, emitted, glm::vec3 { 0.0F }); });
+            BOOST_TEST(lit == expected, boost::test_tools::tolerance(0.03F));
+        }
+    }
+}
+
+// a group that emits only where the point lies at x above zero lights a plane as a half square of
+// the same constant emission does. It does so met by BSDF samples alone, by light samples alone
+// and by both, and a light sample shades the point it draws
+BOOST_AUTO_TEST_CASE(moya_osl_a_group_emitting_in_part_lights_as_its_part_test) {
+    const glm::vec3 emitted { 1.0F, 0.5F, 0.25F };
+    for (const char * strategy : { "bsdf", "light", "mis" }) {
+        BOOST_TEST_CONTEXT(strategy) {
+            const float expected = underEmitter(strategy, true, [&](scene::Scene & scene) { return constantOf(scene, emitted); });
+            const float lit = underEmitter(strategy, false, [&](scene::Scene & scene) { return emitterOf(scene, 2, emitted, glm::vec3 { 0.0F }); });
+            BOOST_TEST(expected > 0.02F);
+            BOOST_TEST(lit == expected, boost::test_tools::tolerance(0.05F));
         }
     }
 }

@@ -300,10 +300,11 @@ if(V3D_MOYA_OSL)
 	v3d_moya_osl_compile(v3dtest_moya_osl_cycles "${CMAKE_CURRENT_SOURCE_DIR}/osl/cycles.osl" cycles)
 	v3d_moya_osl_compile(v3dtest_moya_osl_swell "${CMAKE_CURRENT_SOURCE_DIR}/osl/swell.osl" swell)
 	v3d_moya_osl_compile(v3dtest_moya_osl_holdout "${CMAKE_CURRENT_SOURCE_DIR}/osl/holdout.osl" holdout)
+	v3d_moya_osl_compile(v3dtest_moya_osl_glowing "${CMAKE_CURRENT_SOURCE_DIR}/osl/glowing.osl" glowing)
 	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds v3dtest_moya_osl_globals v3dtest_moya_osl_attributes
 		v3dtest_moya_osl_traced v3dtest_moya_osl_ramp v3dtest_moya_osl_tint v3dtest_moya_osl_scaled v3dtest_moya_osl_dirt v3dtest_moya_osl_textured
 		v3dtest_moya_osl_sized v3dtest_moya_osl_painted v3dtest_moya_osl_closures v3dtest_moya_osl_layered v3dtest_moya_osl_cycles
-		v3dtest_moya_osl_swell v3dtest_moya_osl_holdout)
+		v3dtest_moya_osl_swell v3dtest_moya_osl_holdout v3dtest_moya_osl_glowing)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_OSL_CONSTANT="${constant}"
 		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl"
 		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl"
@@ -311,7 +312,7 @@ if(V3D_MOYA_OSL)
 		V3D_MOYA_OSL_RAMP="${ramp}" V3D_MOYA_OSL_TINT="${tint}" V3D_MOYA_OSL_SCALED="${scaled}" V3D_MOYA_OSL_DIRT="${dirt}"
 		V3D_MOYA_OSL_TEXTURED="${textured}" V3D_MOYA_OSL_SIZED="${sized}" V3D_MOYA_OSL_PAINTED="${painted}"
 		V3D_MOYA_OSL_CLOSURES="${closures}" V3D_MOYA_OSL_LAYERED="${layered}" V3D_MOYA_OSL_CYCLES="${cycles}"
-		V3D_MOYA_OSL_SWELL="${swell}" V3D_MOYA_OSL_HOLDOUT="${holdout}")
+		V3D_MOYA_OSL_SWELL="${swell}" V3D_MOYA_OSL_HOLDOUT="${holdout}" V3D_MOYA_OSL_GLOWING="${glowing}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger
 	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_type Boost::filesystem
 		OpenEXR::OpenEXR)

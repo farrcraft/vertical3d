@@ -226,7 +226,6 @@ Background: [ADR-0195](../adr/offline/0195-offline-the-renderers-core-lives-in-l
 built:
 
 - `st` on a quadric, so a pattern or a texture that reads `st` on a sphere reads nothing.
-- Emission that varies over a surface. An emitting material's emission is a constant.
 - A mesh light whose material cuts it out. A light sample counts the cut-away area too.
 - A split's step smoothed over a pixel, and a texture filtered over the footprint of a scaled
   coordinate.

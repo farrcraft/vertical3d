@@ -85,6 +85,11 @@ class Group final {
         return text_;
     }
 
+    /** Whether the group reads closures and needs an emission closure, so it may emit. **/
+    bool emits() const {
+        return emits_;
+    }
+
     /**
      * Runs the group at a point, which reaches the services while it runs, from the values of its
      * inputs there. Many threads may run one group at once.
@@ -115,6 +120,9 @@ class Group final {
     /** Takes the text of the description the group was made from. **/
     void describe(std::string text);
 
+    /** Takes whether the group may emit. **/
+    void mayEmit(bool emits);
+
  private:
     /** Ends the group, if this object still holds it. **/
     void close() noexcept;
@@ -129,6 +137,7 @@ class Group final {
     std::vector<std::string> textures_;
     bool unknownTextures_ { false };
     std::string text_;
+    bool emits_ { false };
 
     /** Ended after the group. **/
     boost::shared_ptr<const void> held_;

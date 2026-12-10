@@ -52,6 +52,8 @@ inline constexpr std::uint32_t kMostGroups = 1 + (2 * kMostNodes);
  * - **Hair** is a fibre of Chiang's model, as kNodeHairRoughnessTT says.
  * - **Holdout** is a matte, which scatters nothing. Its weight is the share of the point that is
  *   cut from the pixel's colour and alpha.
+ * - **Emission** is light the surface sends out, which scatters nothing. Its weight times its first
+ *   colour is the radiance it emits, in ACEScg.
  * - **Layer** lies over the nodes of its base, as kNodeTop names it.
  **/
 enum class Node : std::uint8_t {
@@ -68,6 +70,7 @@ enum class Node : std::uint8_t {
     Transparent,
     Hair,
     Holdout,
+    Emission,
     Layer
 };
 

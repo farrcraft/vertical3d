@@ -47,6 +47,7 @@
 #include <OpenEXR/ImfStandardAttributes.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -103,6 +104,9 @@ constexpr std::uint32_t kDomeWidth = 64;
 constexpr std::uint32_t kDomeHeight = 32;
 constexpr std::uint32_t kLitColumn = 6;
 constexpr std::uint32_t kLitRow = 12;
+
+/** The colours of square()'s three triangles: white, black and twice white. **/
+constexpr std::array<glm::vec3, 3> kFanColours { glm::vec3 { 1.0F }, glm::vec3 { 0.0F }, glm::vec3 { 2.0F } };
 
 /**
  * A scene's lights, built on a device of some threads, with the surfaces and volumes that place
@@ -747,9 +751,10 @@ void withMaterial(scene::Scene & scene, const scene::Handle & instance, const st
 
 /**
  * A scene rendered with every material made an OpenPBR surface that reflects nothing and emits a
- * luminance in white. Each material runs no program, so its parameters are the ones set here.
+ * luminance in white. Each material runs no program, so its parameters are the ones set here. A
+ * shaded material's emission is shaded where it is met, rather than folded into its light.
  **/
-film::Snapshot renderedGlowing(scene::Scene & scene, float luminance) {
+film::Snapshot renderedGlowing(scene::Scene & scene, float luminance, bool shaded = false) {
     scene.commit();
     scene.apply();
     geometry::Prototypes prototypes = geometry::gather(scene, {});
@@ -759,6 +764,7 @@ film::Snapshot renderedGlowing(scene::Scene & scene, float luminance) {
         material.surface.baseColour = glm::vec3 { 0.0F };
         material.surface.specularWeight = 0.0F;
         material.surface.emissionLuminance = luminance;
+        material.emissive = shaded ? 1U : 0U;
     }
     CpuDevice device;
     return integrate::render(device, scene, prototypes, {}, colour::Config()).value();
@@ -769,7 +775,7 @@ film::Snapshot renderedGlowing(scene::Scene & scene, float luminance) {
  * which a mesh light also makes emit where one is asked for.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the strategy, luminance and light
-film::Snapshot underGlowingSquare(const char * strategy, float luminance, bool meshLight) {
+film::Snapshot underGlowingSquare(const char * strategy, float luminance, bool meshLight, bool shaded = false) {
     scene::Scene scene(scene::kinds());
     litPlane(scene, strategy, 256, 0.25F);
     const scene::Handle panel = square(scene, "panel", 0.5F);
@@ -779,7 +785,7 @@ film::Snapshot underGlowingSquare(const char * strategy, float luminance, bool m
     if (meshLight) {
         glowing(scene, panel);
     }
-    return renderedGlowing(scene, luminance);
+    return renderedGlowing(scene, luminance, shaded);
 }
 
 // a square whose material emits gives the picture of a rect light of its radiance, by light samples
@@ -792,6 +798,184 @@ BOOST_AUTO_TEST_CASE(moya_lights_an_emitting_material_gives_a_rect_lights_pictur
             const film::Snapshot glowed = underGlowingSquare(strategy, 1.0F, false);
             BOOST_TEST(film::sigmas(film::mean(glowed, { 0, 0 }, { kSide, kSide }), expected) < 3.0F);
             BOOST_TEST(film::furthest(glowed, rect).sigmas < 5.0F);
+        }
+    }
+}
+
+// a square whose material's emission is shaded where it is met, rather than folded into its light,
+// gives the picture of a rect light of its radiance by each strategy, as its folded emission does
+BOOST_AUTO_TEST_CASE(moya_lights_a_shaded_emitting_material_gives_a_rect_lights_picture_test) {
+    const film::Snapshot & rect = squareRect();
+    const film::Estimate expected = film::mean(rect, { 0, 0 }, { kSide, kSide });
+    for (const char * strategy : { "bsdf", "light", "mis" }) {
+        BOOST_TEST_CONTEXT(strategy) {
+            const film::Snapshot glowed = underGlowingSquare(strategy, 1.0F, false, true);
+            BOOST_TEST(film::sigmas(film::mean(glowed, { 0, 0 }, { kSide, kSide }), expected) < 3.0F);
+            BOOST_TEST(film::furthest(glowed, rect).sigmas < 5.0F);
+        }
+    }
+}
+
+/** A MaterialX node of a definition, with its inputs. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the name, then the definition
+scene::Handle shaderNode(scene::Scene & scene, const std::string & name, const std::string & definition,
+    const std::vector<std::pair<std::string, scene::Value>> & inputs) {
+    const scene::Handle out = scene.create("shader", name);
+    scene.set(out, "shader", scene::Value::string(definition));
+    for (const auto & [input, value] : inputs) {
+        scene.declare(out, scene::Declaration { .name = input, .type = value.type(), .count = static_cast<std::uint32_t>(value.size()), .fallback = value });
+        scene.set(out, input, value);
+    }
+    return out;
+}
+
+/**
+ * A material of an OpenPBR surface that reflects nothing and emits at a luminance of one, which an
+ * instance names. It emits white in ACEScg, or the geometry's Cs where it reads it, which varies.
+ **/
+void emitsWhiteOrCs(scene::Scene & scene, const scene::Handle & instance, bool readsCs) {
+    const scene::Handle surface = shaderNode(scene, "emitting", "ND_open_pbr_surface_surfaceshader",
+        { { "base_weight", scene::Value::number(0.0F) }, { "specular_weight", scene::Value::number(0.0F) },
+            { "emission_luminance", scene::Value::number(1.0F) }, { "emission_color", scene::Value::colour(glm::vec3 { 1.0F }, "ACEScg") } });
+    if (readsCs) {
+        const scene::Handle colour = shaderNode(scene, "Cs", "ND_geomcolor_color3", {});
+        const scene::Handle link = scene.create("connection", "emission");
+        scene.set(link, "from", scene::Value::handle(colour));
+        scene.set(link, "output", scene::Value::string("out"));
+        scene.set(link, "to", scene::Value::handle(surface));
+        scene.set(link, "input", scene::Value::string("emission_color"));
+    }
+    const scene::Handle material = scene.create("material", "emitting");
+    scene.set(material, "surface", scene::Value::handle(surface));
+    scene.set(instance, "material", scene::Value::handle(material));
+}
+
+/** Gives each triangle of square() its colour of kFanColours, as a uniform Cs. **/
+void fanColoured(scene::Scene & scene, const scene::Handle & geometry) {
+    scene.declare(geometry, scene::Declaration { .name = "Cs",
+        .type = scene::Type::Colour,
+        .count = scene::Declaration::kAny,
+        .fallback = scene::Value::colours({}),
+        .interpolation = scene::Interpolation::Uniform });
+    scene.set(geometry, "Cs", scene::Value::colours(std::vector<glm::vec3>(kFanColours.begin(), kFanColours.end())));
+}
+
+// an emission that varies over a surface is shaded where it is met. Its light draws each triangle
+// by its area times the luminance its material emits there, held to a hundredth of the mean at
+// least. square()'s triangles are a half, two fifths and a tenth of its area, and emit white,
+// black and twice white, so the black one is drawn by that floor
+BOOST_AUTO_TEST_CASE(moya_lights_a_shaded_lights_triangles_are_drawn_by_what_they_emit_test) {
+    scene::Scene scene(scene::kinds());
+    litPlane(scene, "mis", 1, 0.25F);
+    const scene::Handle panel = square(scene, "panel", 0.5F);
+    fanColoured(scene, panel);
+    emitsWhiteOrCs(scene, instanced(scene, "panel", panel, {}, moved(0.0F, 0.0F, -0.5F)), true);
+    scene.commit();
+    scene.apply();
+    const Built built(scene, 0);
+    const kernel::light::Lights lights = built.lights.view();
+    BOOST_TEST_REQUIRE(lights.lights.size == 1U);
+    BOOST_TEST_REQUIRE(lights.lights[0].shaded);
+    const std::vector<float> areas { 0.5F, 0.4F, 0.1F };
+    std::vector<float> lit;
+    float mean = 0.0F;
+    for (std::size_t i = 0; i < areas.size(); ++i) {
+        lit.push_back(kernel::spectrum::acescgToXyz(kFanColours[i]).y);
+        mean += areas[i] * lit.back();
+    }
+    std::vector<float> weights;
+    float total = 0.0F;
+    for (std::size_t i = 0; i < areas.size(); ++i) {
+        weights.push_back(areas[i] * std::fmax(lit[i], 0.01F * mean));
+        total += weights.back();
+    }
+    for (std::uint32_t i = 0; i < 3U; ++i) {
+        BOOST_TEST(lights.triangleChance(0, i) == weights[i] / total, boost::test_tools::tolerance(1.0e-4F));
+    }
+}
+
+/**
+ * A white plane under square() of a half side at a height, which camera rays do not see. Its
+ * material emits by kFanColours, or, for its twin, a square that holds only the triangles that
+ * emit, of the colour each holds, emits it as a constant colour of its own.
+ **/
+film::Snapshot underFannedSquare(const char * strategy, bool twin) {
+    scene::Scene scene(scene::kinds());
+    litPlane(scene, strategy, 256, 0.25F);
+    const glm::mat4 place = moved(0.0F, 0.0F, -0.5F);
+    if (!twin) {
+        const scene::Handle panel = square(scene, "panel", 0.5F);
+        fanColoured(scene, panel);
+        const scene::Handle placed = instanced(scene, "panel", panel, {}, place);
+        scene.set(placed, "camera", scene::Value::integer(0));
+        emitsWhiteOrCs(scene, placed, true);
+        return rendered(scene);
+    }
+    const glm::vec3 lowLeft { -0.5F, -0.5F, 0.0F };
+    const glm::vec3 lowRight { 0.5F, -0.5F, 0.0F };
+    const glm::vec3 highRight { 0.5F, 0.5F, 0.0F };
+    const glm::vec3 highLeft { -0.5F, 0.5F, 0.0F };
+    const glm::vec3 fanned { -0.3F, 0.5F, 0.0F };
+    const scene::Handle white = mesh(scene, "white", { lowLeft, lowRight, fanned });
+    const scene::Handle doubled = mesh(scene, "doubled", { lowLeft, fanned, highLeft });
+    const scene::Handle once = instanced(scene, "white", white, {}, place);
+    const scene::Handle twice = instanced(scene, "doubled", doubled, {}, place);
+    scene.set(once, "camera", scene::Value::integer(0));
+    scene.set(twice, "camera", scene::Value::integer(0));
+    emitsWhiteOrCs(scene, once, false);
+    const scene::Handle surface = shaderNode(scene, "doubled", "ND_open_pbr_surface_surfaceshader",
+        { { "base_weight", scene::Value::number(0.0F) }, { "specular_weight", scene::Value::number(0.0F) },
+            { "emission_luminance", scene::Value::number(2.0F) }, { "emission_color", scene::Value::colour(glm::vec3 { 1.0F }, "ACEScg") } });
+    const scene::Handle material = scene.create("material", "doubled");
+    scene.set(material, "surface", scene::Value::handle(surface));
+    scene.set(twice, "material", scene::Value::handle(material));
+    return rendered(scene);
+}
+
+// a square whose emission varies over its triangles lights the plane as its twin does, whose
+// triangles each emit their colour as a constant light of their own. It does so by light samples
+// alone, by BSDF samples alone and by both. A light sample shades the point it draws, and a BSDF
+// sample the point it meets
+BOOST_AUTO_TEST_CASE(moya_lights_a_varying_emission_lights_as_its_constant_twin_test) {
+    for (const char * strategy : { "bsdf", "light", "mis" }) {
+        BOOST_TEST_CONTEXT(strategy) {
+            const film::Snapshot varying = underFannedSquare(strategy, false);
+            const film::Snapshot twin = underFannedSquare(strategy, true);
+            const film::Estimate expected = film::mean(twin, { 0, 0 }, { kSide, kSide });
+            BOOST_TEST(expected.value > 0.1F);
+            BOOST_TEST(film::sigmas(film::mean(varying, { 0, 0 }, { kSide, kSide }), expected) < 3.0F);
+            BOOST_TEST(film::furthest(varying, twin).sigmas < 5.0F);
+        }
+    }
+}
+
+// a closured material's light is made only where its group may emit and the texture access runs
+// groups. One of no groups makes no light, as on a device that runs no OSL. A layered material
+// whose emission is shaded makes one
+BOOST_AUTO_TEST_CASE(moya_lights_a_closured_material_makes_no_light_without_groups_test) {
+    for (const bool closured : { true, false }) {
+        BOOST_TEST_CONTEXT(closured) {
+            scene::Scene scene(scene::kinds());
+            litPlane(scene, "mis", 1, 0.25F);
+            const scene::Handle panel = square(scene, "panel", 0.5F);
+            withMaterial(scene, instanced(scene, "panel", panel, {}, moved(0.0F, 0.0F, -0.5F)), "emissive");
+            scene.commit();
+            scene.apply();
+            geometry::Prototypes prototypes = geometry::gather(scene, {});
+            for (kernel::surface::Material & material : prototypes.materials) {
+                material.layered = closured ? 0U : 1U;
+                material.closured = closured ? 1U : 0U;
+                material.emissive = 1U;
+                material.program = kernel::program::Program {};
+                material.surface.emissionLuminance = 1.0F;
+            }
+            const colour::Config config;
+            CpuDevice device(0);
+            const geometry::Surfaces surfaces(device, prototypes, config);
+            const volume::Volumes volumes(device, prototypes);
+            const light::Lights lights(
+                device, scene, prototypes, config, light::Shading { .surfaces = surfaces.view(), .textures = {}, .volumes = volumes.view() }, 10.0F, {});
+            BOOST_TEST(lights.view().lights.size == (closured ? 0U : 1U));
         }
     }
 }

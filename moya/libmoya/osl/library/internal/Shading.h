@@ -120,6 +120,9 @@ class Shading final {
      **/
     std::optional<std::string> unregistered(OSL::ShaderGroup & group);
 
+    /** Whether an optimised group needs emission or uniform_edf, so it may emit. **/
+    bool emits(OSL::ShaderGroup & group);
+
     /** Gives the next layer of a group a value, and returns false when OSL refuses it. **/
     bool parameter(OSL::ShaderGroup & group, const Description::Value & value);
 

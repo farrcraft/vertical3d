@@ -147,7 +147,8 @@ void enclose(const Folded & folded, kernel::surface::Material & material);
  * Gives a flattened material what its program folds to past its tree, as
  * kernel::surface::Material names each part. The parts are the emission it makes its light of,
  * its opacity, the index of its tree's first dielectric, and the medium its tree bounds. An
- * opacity that varies sets programmedOpacity, and an index that varies is OpenPBR's default.
+ * emission that varies sets emissive, an opacity that varies sets programmedOpacity, and an index
+ * that varies is OpenPBR's default.
  **/
 void foldTree(const Folded & folded, kernel::surface::Material & material);
 

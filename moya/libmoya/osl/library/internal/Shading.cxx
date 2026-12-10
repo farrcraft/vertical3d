@@ -127,6 +127,7 @@ std::expected<std::unique_ptr<Group>, std::string> Shading::group(const Descript
         return std::unexpected(std::string("the group of ") + layers.back().name + " " + *why);
     }
     needs(*out->group, making);
+    making.emits = out->closures && emits(*out->group) ? 1U : 0U;
     return out;
 }
 
@@ -233,6 +234,17 @@ std::optional<std::string> Shading::unregistered(OSL::ShaderGroup & group) {
         return std::nullopt;
     }
     return "needs closures moya does not render: " + names;
+}
+
+bool Shading::emits(OSL::ShaderGroup & group) {
+    int count = 0;
+    const OSL::ustring * needed = nullptr;
+    if (!system_->getattribute(&group, "num_closures_needed", OSL::TypeInt, &count) ||
+        !system_->getattribute(&group, "closures_needed", OSL::TypeDesc::PTR, static_cast<void *>(&needed)) || needed == nullptr) {
+        return false;
+    }
+    return std::ranges::any_of(std::span<const OSL::ustring>(needed, static_cast<std::size_t>(std::max(count, 0))),
+        [](const OSL::ustring & name) { return name == "emission" || name == "uniform_edf"; });
 }
 
 bool Shading::parameter(OSL::ShaderGroup & group, const Description::Value & value) {

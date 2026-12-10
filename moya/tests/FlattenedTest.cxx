@@ -12,6 +12,7 @@
 #include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
+#include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
@@ -199,6 +200,43 @@ BOOST_AUTO_TEST_CASE(moya_flattened_nested_layers_conserve_energy_test) {
     const float energy = furnace(layered, outgoing, 400000, 841);
     BOOST_TEST(energy <= 1.02F);
     BOOST_TEST(energy > 0.9F);
+}
+
+// an emission node makes no closure and covers nothing. It adds its weight times its colour, as an
+// illuminant, to the BSDF's emission, scaled as a closure of its group is, so one below a layer
+// loses what the top covers. The tree's emitted colour sums the nodes with no layer's scale
+BOOST_AUTO_TEST_CASE(moya_flattened_emission_node_adds_to_the_emission_test) {
+    const float cosine = 0.7F;
+    const glm::vec3 outgoing = towards(cosine, 0.4F);
+    const glm::vec3 warm { 0.5F, 0.25F, 1.0F };
+    Tree tree {};
+    float * glow = added(tree, bsdf::Node::Emission, 0, 2.0F);
+    for (std::uint32_t i = 0; i < 3U; ++i) {
+        glow[bsdf::kNodeFirst + i] = warm[static_cast<glm::length_t>(i)];
+    }
+    added(tree, bsdf::Node::Layer, 0, 0.75F)[bsdf::kNodeTop] = 1.0F;
+    float * top = added(tree, bsdf::Node::Specular, 1, 1.0F);
+    top[bsdf::kNodeRoughness] = 0.3F;
+    top[bsdf::kNodeRoughness + 1U] = 0.3F;
+    top[bsdf::kNodeIor] = 1.5F;
+    added(tree, bsdf::Node::Emission, 2, 1.0F);
+    const bsdf::Bsdf made = flattened(tree, outgoing);
+    BOOST_TEST(made.count == 1U);
+
+    const spectrum::RgbTable & table = colour::acescgTable();
+    const float covered = bsdf::scattering::Specular::albedo(v3d::moya::material::ggxAlbedos(), cosine, 0.3F, 1.5F);
+    const spectrum::SampledSpectrum lit = weighed(0.75F);
+    const spectrum::SampledSpectrum whole = weighed(1.0F);
+    const spectrum::SampledSpectrum own = spectrum::illuminant(table, 2.0F * warm, wavelengths());
+    const spectrum::SampledSpectrum below = spectrum::illuminant(table, glm::vec3 { 1.0F }, wavelengths());
+    for (int i = 0; i < spectrum::kSamples; ++i) {
+        const float expected = own[i] + (lit[i] * (1.0F - std::fmin(whole[i] * covered, 1.0F)) * below[i]);
+        BOOST_TEST(made.emission[i] == expected, boost::test_tools::tolerance(1.0e-4F));
+    }
+    const glm::vec3 summed = bsdf::Flattened::emitted(tree.data(), bsdf::kFlattenedFloats);
+    for (glm::length_t i = 0; i < 3; ++i) {
+        BOOST_TEST(summed[i] == (2.0F * warm[i]) + 1.0F, boost::test_tools::tolerance(1.0e-6F));
+    }
 }
 
 // a node whose normal is not the first one's claims the coat frame, and one past the most nodes

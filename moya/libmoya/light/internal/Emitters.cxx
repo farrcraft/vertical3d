@@ -15,8 +15,10 @@
 #include <moya/libmoya/kernel/geometry/Sampled.h>
 #include <moya/libmoya/kernel/geometry/primitive/Quadric.h>
 #include <moya/libmoya/kernel/light/Light.h>
+#include <moya/libmoya/kernel/program/Program.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/light/Shading.h>
+#include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 
@@ -27,6 +29,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -69,6 +72,26 @@ void putQuadric(std::vector<std::uint8_t> & out, const kernel::geometry::primiti
     put(out, quadric.point2);
 }
 
+/** Appends what a shaded light's material emits by: its program, and its group's description. **/
+void putShaded(std::vector<std::uint8_t> & out, const geometry::Prototypes & prototypes, const Shading & shading, std::uint32_t material) {
+    const kernel::surface::Material & held = shading.surfaces.materials[material];
+    const kernel::program::Program & program = held.program;
+    put(out, program.count);
+    for (std::uint32_t i = 0; i < program.count; ++i) {
+        put(out, shading.surfaces.instructions[program.instructions + i]);
+    }
+    put(out, program.size);
+    for (std::uint32_t i = 0; i < program.size; ++i) {
+        put(out, shading.surfaces.programValues[program.values + i]);
+    }
+    std::string text;
+    if (held.closured != 0U && held.closureGroup < prototypes.oslGroups.size() && prototypes.oslGroups[held.closureGroup]) {
+        text = prototypes.oslGroups[held.closureGroup]->text();
+    }
+    put(out, text.size());
+    out.insert(out.end(), text.begin(), text.end());
+}
+
 };  // namespace
 
 void chains(const geometry::Prototypes & prototypes, const std::vector<std::uint32_t> & members, std::vector<std::uint32_t> & chain,
@@ -98,20 +121,28 @@ std::uint32_t materialOf(const geometry::Prototypes & prototypes, const std::vec
     return kernel::surface::kNoMaterial;
 }
 
-bool materialEmitter(const kernel::Array<kernel::surface::Material> & materials, std::uint32_t material, bool doubleSided, kernel::light::Light & out) {
-    if (material == kernel::surface::kNoMaterial) {
+bool materialEmitter(const geometry::Prototypes & prototypes, const Shading & shading, std::uint32_t material, bool doubleSided, kernel::light::Light & out) {
+    if (material == kernel::surface::kNoMaterial || material >= shading.surfaces.materials.size) {
         return false;
     }
-    const kernel::surface::Material & held = materials[material];
-    if ((held.layered == 0U && held.flattened == 0U) || !(held.surface.emissionLuminance > 0.0F)) {
-        return false;
-    }
+    const kernel::surface::Material & held = shading.surfaces.materials[material];
     out = kernel::light::Light {};
-    out.colour = held.surface.emissionColour;
-    out.scale = held.surface.emissionLuminance;
     out.camera = true;
     out.object = true;
     out.twoSided = doubleSided;
+    if (held.emissive != 0U) {
+        out.shaded = true;
+        if (held.closured == 0U) {
+            return held.layered != 0U || held.flattened != 0U;
+        }
+        const bool groups = shading.textures.run != nullptr && held.closureGroup < prototypes.oslGroups.size();
+        return groups && prototypes.oslGroups[held.closureGroup] && prototypes.oslGroups[held.closureGroup]->emits();
+    }
+    if ((held.layered == 0U && held.flattened == 0U) || !(held.surface.emissionLuminance > 0.0F)) {
+        return false;
+    }
+    out.colour = held.surface.emissionColour;
+    out.scale = held.surface.emissionLuminance;
     return true;
 }
 
@@ -137,7 +168,7 @@ std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, cons
         const auto naming = named.find(shape.id);
         const std::uint32_t material = materialOf(prototypes, placed);
         kernel::light::Light glowing;
-        const bool glows = materialEmitter(shading.surfaces.materials, material, prototypes.instances[placed.back()].doubleSided, glowing);
+        const bool glows = materialEmitter(prototypes, shading, material, prototypes.instances[placed.back()].doubleSided, glowing);
         const bool encloses =
             material != kernel::surface::kNoMaterial && material < shading.surfaces.materials.size && shading.surfaces.materials[material].encloses();
         if (naming == named.end() && !glows && !encloses) {
@@ -150,6 +181,10 @@ std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, cons
             put(out, glowing.colour);
             put(out, glowing.scale);
             put(out, glowing.twoSided);
+            put(out, glowing.shaded);
+            if (glowing.shaded) {
+                putShaded(out, prototypes, shading, material);
+            }
         }
         put(out, encloses);
         if (encloses) {
