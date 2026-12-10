@@ -1222,8 +1222,7 @@ inside. Step 13's report of a varying medium goes with them.
     noise than area alone is not measured.
 * **failsfirst.ts**, run on the commit, reports the six new cases of the moya suite failing to
   build on the base. Its debug tree builds without OSL, so it reports the three cases of the OSL
-  suite as not configured there. Each of those three gave no light while the group was not
-  marked as one that emits.
+  suite as not configured there, which shows nothing about them.
 
 ### Step 16 — Light path expressions of closure labels
 
