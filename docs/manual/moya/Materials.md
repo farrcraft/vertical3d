@@ -271,3 +271,32 @@ WorldEnd
   in the log and left out of the material.
 - **RenderMan's older `PxrOSL` is not read.** The log says so, and its node is left out. Name the
   shader as the type instead.
+
+In a USD file, a shader names its OSL file as its source, and its file is found beside the layer
+as a texture's is:
+
+```
+def Material "stone"
+{
+    token outputs:mtlx:surface.connect = </stone/surface.outputs:out>
+    def Shader "m1"
+    {
+        uniform token info:implementationSource = "sourceAsset"
+        uniform asset info:osl:sourceAsset = @shaders/marble.osl@
+        float inputs:scale = 4
+        color3f outputs:Cout
+    }
+    def Shader "surface"
+    {
+        uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+        color3f inputs:base_color.connect = </stone/m1.outputs:Cout>
+        token outputs:out
+    }
+}
+```
+
+- **The source is `info:osl:sourceAsset`**, or `info:sourceAsset` when its file ends in `.osl` or
+  `.oso`, with `info:implementationSource` of `sourceAsset`. OSL written into the file as
+  `info:osl:sourceCode` is not read: the log says so, and its node is left out.
+- **Outputs and inputs keep the shader's names**, as `outputs:Cout` does.
+- **A surface written in OSL is the material's surface**, connected to `outputs:surface`.

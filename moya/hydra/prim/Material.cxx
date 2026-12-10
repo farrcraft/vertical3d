@@ -25,6 +25,7 @@
 #include <pxr/usd/sdf/valueTypeName.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -43,8 +44,14 @@ namespace v3d::moya::hydra::prim {
 
 namespace {
 
-/** Each node's identifier, by its name in the network. **/
-using Identifiers = std::map<std::string, std::string>;
+/** The language of a node of MaterialX's definitions or of UsdPreviewSurface's nodes. **/
+constexpr const char * kMaterialXLanguage = "materialx";
+
+/** The language of a node written in OSL. **/
+constexpr const char * kOslLanguage = "osl";
+
+/** What each node runs, by its name in the network. **/
+using Identifiers = std::map<std::string, Material::Source>;
 
 /** The definition of a material's displacement node when UsdPreviewSurface displaces it. **/
 constexpr const char * kDisplacement = "ND_displacement_float";
@@ -116,6 +123,59 @@ std::string imageSpaceOf(const std::string & space) {
         return "Raw";
     }
     return space == "auto" ? std::string() : space;
+}
+
+/**
+ * A field of a node's type info as text: a token's or a string's, or the file of an asset. Empty
+ * when it holds none of those.
+ **/
+std::string textOf(const PXR_NS::HdContainerDataSourceHandle & info, const PXR_NS::TfToken & name) {
+    const PXR_NS::HdSampledDataSourceHandle source = PXR_NS::HdSampledDataSource::Cast(info->Get(name));
+    if (!source) {
+        return {};
+    }
+    const PXR_NS::VtValue value = source->GetValue(0.0F);
+    if (value.IsHolding<PXR_NS::TfToken>()) {
+        return value.UncheckedGet<PXR_NS::TfToken>().GetString();
+    }
+    if (value.IsHolding<std::string>()) {
+        return value.UncheckedGet<std::string>();
+    }
+    return value.IsHolding<PXR_NS::SdfAssetPath>() ? fileOf(value.UncheckedGet<PXR_NS::SdfAssetPath>()) : std::string();
+}
+
+/**
+ * The file of the OSL shader a node names by its source, as UsdShade's info: attributes give it in
+ * the node's type info, or empty when it names none. Its type info holds its info: attributes by
+ * their names after `info:`. A source type's field is the type, a colon and the field, and the
+ * universal source's field is the field alone.
+ *
+ * @return the file, or why the node gives OSL that moya cannot read
+ **/
+std::expected<std::string, std::string> oslSourceOf(const PXR_NS::HdMaterialNodeSchema & node) {
+    const PXR_NS::HdContainerDataSourceHandle info = node.GetNodeTypeInfo();
+    if (!info) {
+        return {};
+    }
+    const std::string implementation = textOf(info, PXR_NS::TfToken("implementationSource"));
+    for (const PXR_NS::TfToken & name : info->GetNames()) {
+        const std::string_view field = name.GetString();
+        const std::size_t colon = field.find(':');
+        std::string type(colon == std::string_view::npos ? std::string_view() : field.substr(0, colon));
+        std::ranges::transform(type, type.begin(), [](char letter) { return static_cast<char>(std::tolower(static_cast<unsigned char>(letter))); });
+        const std::string_view rest = colon == std::string_view::npos ? field : field.substr(colon + 1);
+        if (implementation == "sourceAsset" && rest == "sourceAsset") {
+            std::string file = textOf(info, name);
+            const bool compiled = file.ends_with(".osl") || file.ends_with(".oso");
+            if (!file.empty() && (type == kOslLanguage || (type.empty() && compiled))) {
+                return file;
+            }
+        }
+        if (implementation == "sourceCode" && rest == "sourceCode" && type == kOslLanguage) {
+            return std::unexpected<std::string>("OSL is given as source code rather than a file");
+        }
+    }
+    return {};
 }
 
 /** An input of constant interpolation, of one element when its value holds one. **/
@@ -213,8 +273,10 @@ std::map<std::string, PXR_NS::TfToken> typesOf(const PXR_NS::HdMaterialNodeParam
 void readNode(const PXR_NS::SdfPath & path, Material & material, const Identifiers & identifiers, const std::string & name, const PXR_NS::HdMaterialNodeSchema & schema,
     const std::string & unnamed) {
     const std::string object = objectOf(path, name);
-    const std::string & identifier = identifiers.at(name);
-    Material::Node node { .name = object, .shader = previewDefinitionOf(identifier).value_or(identifier), .inputs = {} };
+    const Material::Source & source = identifiers.at(name);
+    const std::string & identifier = source.identifier;
+    const bool osl = source.language == kOslLanguage;
+    Material::Node node { .name = object, .shader = osl ? identifier : previewDefinitionOf(identifier).value_or(identifier), .language = source.language, .inputs = {} };
     const PXR_NS::HdMaterialNodeParameterContainerSchema parameters = schema.GetParameters();
     const std::map<std::string, PXR_NS::TfToken> types = typesOf(parameters);
     for (const PXR_NS::TfToken & parameter : parameters.GetNames()) {
@@ -256,7 +318,7 @@ void readNode(const PXR_NS::SdfPath & path, Material & material, const Identifie
         }
         material.connections.push_back(Material::Connection { .name = object + "." + input.GetString(),
             .from = objectOf(path, from),
-            .output = outputOf(found->second, output ? output->GetTypedValue(0.0F).GetString() : std::string()),
+            .output = outputOf(found->second.identifier, output ? output->GetTypedValue(0.0F).GetString() : std::string()),
             .to = object,
             .input = input.GetString() });
     }
@@ -268,7 +330,7 @@ void readNode(const PXR_NS::SdfPath & path, Material & material, const Identifie
  **/
 Material::Terminal displacementOf(Material & material, const std::string & surface) {
     const std::string name = surface + ".displacement";
-    Material::Node node { .name = name, .shader = kDisplacement, .inputs = {} };
+    Material::Node node { .name = name, .shader = kDisplacement, .language = kMaterialXLanguage, .inputs = {} };
     const auto previewed = std::ranges::find(material.nodes, surface, &Material::Node::name);
     const auto given = std::ranges::find(previewed->inputs, std::string("displacement"), &scene::Declaration::name);
     if (given != previewed->inputs.end()) {
@@ -302,12 +364,12 @@ void readTerminals(const PXR_NS::SdfPath & path, Material & material, const Iden
             material.notes.push_back("has the terminal " + terminal.GetString() + ", which names " + node + ", no node of its network, so it is left out");
             continue;
         }
-        if (terminal.GetString() == "displacement" && found->second == "UsdPreviewSurface") {
+        if (terminal.GetString() == "displacement" && found->second.identifier == "UsdPreviewSurface") {
             material.terminals.emplace(terminal.GetString(), displacementOf(material, objectOf(path, node)));
             continue;
         }
         material.terminals.emplace(terminal.GetString(),
-            Material::Terminal { .node = objectOf(path, node), .output = outputOf(found->second, output ? output->GetTypedValue(0.0F).GetString() : std::string()) });
+            Material::Terminal { .node = objectOf(path, node), .output = outputOf(found->second.identifier, output ? output->GetTypedValue(0.0F).GetString() : std::string()) });
     }
 }
 
@@ -326,12 +388,23 @@ Material Material::read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerD
     const PXR_NS::HdMaterialNodeContainerSchema nodes = network.GetNodes();
     std::vector<PXR_NS::TfToken> named;
     for (const PXR_NS::TfToken & name : nodes.GetNames()) {
-        const PXR_NS::HdTokenDataSourceHandle identifier = nodes.Get(name).GetNodeIdentifier();
-        if (!identifier || identifier->GetTypedValue(0.0F).IsEmpty()) {
-            material.notes.push_back("has the node " + name.GetString() + ", which names no definition, so it is left out");
+        const PXR_NS::HdMaterialNodeSchema node = nodes.Get(name);
+        const std::expected<std::string, std::string> osl = oslSourceOf(node);
+        if (!osl) {
+            material.notes.push_back("has the node " + name.GetString() + ", whose " + osl.error() + ", so it is left out");
             continue;
         }
-        identifiers.emplace(name.GetString(), identifier->GetTypedValue(0.0F).GetString());
+        if (!osl->empty()) {
+            identifiers.emplace(name.GetString(), Material::Source { .identifier = *osl, .language = kOslLanguage });
+            named.push_back(name);
+            continue;
+        }
+        const PXR_NS::HdTokenDataSourceHandle identifier = node.GetNodeIdentifier();
+        if (!identifier || identifier->GetTypedValue(0.0F).IsEmpty()) {
+            material.notes.push_back("has the node " + name.GetString() + ", which names no definition and no OSL file, so it is left out");
+            continue;
+        }
+        identifiers.emplace(name.GetString(), Material::Source { .identifier = identifier->GetTypedValue(0.0F).GetString(), .language = kMaterialXLanguage });
         named.push_back(name);
     }
     for (const PXR_NS::TfToken & name : named) {

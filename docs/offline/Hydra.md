@@ -415,14 +415,23 @@ Background: [ADR-0201](../adr/offline/0201-offline-each-scene-object-keeps-its-o
 ## Materials
 
 A `material` prim holds a network for each render context. The delegate reads MaterialX's
-context, `mtlx`, or else the universal one, which holds UsdPreviewSurface's nodes. A material of
-neither is logged, and has no terminal.
+context, `mtlx`, or else the universal one, which holds UsdPreviewSurface's nodes and those
+written in OSL. A material of neither is logged, and has no terminal.
 
 - **A material prim is a `material` object** of its path. Its `surface`, `displacement` and
   `volume` name the nodes the network's terminals of those names name, with their outputs. A
   terminal of another name is logged and left out.
-- **Each node is a `shader` of language `materialx`.** A node of MaterialX keeps its definition,
-  such as `ND_open_pbr_surface_surfaceshader`. `UsdPreviewSurface`, `UsdUVTexture`,
+- **A node written in OSL is a `shader` of language `osl`**, whose `shader` is its file. UsdShade
+  names such a shader by its source: an `info:implementationSource` of `sourceAsset` and an
+  `info:osl:sourceAsset`, whose source type may be written in any case, or an `info:sourceAsset`
+  whose file ends in `.osl` or `.oso`. The file is resolved as any asset is. The node's outputs
+  keep their names, such as an OSL pattern's `Cout`, and a surface shader may be the material's
+  `surface` terminal, whose closures make the BSDF. A node whose OSL is given as `sourceCode` is
+  logged and left out, since moya compiles a shader only from its file. OpenUSD's `sdrOsl` is not
+  needed: the scene index gives a node's `info:` attributes as its type info, and an authored
+  parameter gives its own type.
+- **Every other node is a `shader` of language `materialx`.** A node of MaterialX keeps its
+  definition, such as `ND_open_pbr_surface_surfaceshader`. `UsdPreviewSurface`, `UsdUVTexture`,
   `UsdTransform2d` and each `UsdPrimvarReader_<type>` take MaterialX's definitions of them,
   `ND_UsdPreviewSurface_surfaceshader`, `ND_UsdUVTexture_23`, `ND_UsdTransform2d` and
   `ND_UsdPrimvarReader_<type>` by MaterialX's name for the type. Their outputs `result` and

@@ -206,7 +206,7 @@ listed as a number with no record, as the ADR index requires.
 | [15](#step-15--light-and-media-from-osl-closures) | Light and media from OSL closures | `moya/libmoya/material`, `light` | 0287, 0292 | done |
 | [16](#step-16--light-path-expressions-of-closure-labels) | Light path expressions of closure labels | `moya/libmoya/kernel`, `lpe` | 0287 | done |
 | [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | done |
-| [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | |
+| [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | |
 | [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285 | |
@@ -1360,6 +1360,35 @@ matching nothing.
 
 **Tests:** a stage with an OSL pattern described against its RIB twin, and rendered.
 
+**Done on 2026-12-10.**
+
+* **A node names its OSL file by its source.** The scene index gives a shader's `info:`
+  attributes, but `info:id`, as its node's type info whenever its implementation source is not
+  `id`. A node whose `info:implementationSource` is `sourceAsset` and that has an
+  `info:osl:sourceAsset`, its source type in any case, is a node of language `osl`. A node whose
+  universal `info:sourceAsset` ends in `.osl` or `.oso` is one too. Its shader is the file the asset
+  resolves to, beside the layer, and its outputs keep their names. A node of OSL given as
+  `sourceCode` is logged and left out, since moya compiles a shader only from its file.
+  `prim::Material::Node` carries its language, and `Materials` sets it.
+* **The delegate names no shading system, and `sdrOsl` is not built.** Neither is needed. The
+  scene index reads a node's identifier through Sdr for the render context, not the delegate's
+  source types, and gives the type info either way. An authored parameter gives its own type, and
+  the material's compile reads the rest of a shader's parameters from the shader. An `info:id`
+  stays a MaterialX definition, since in USD it is an identifier of Sdr's registry, which holds no
+  OSL shader of moya's.
+* **The reference scenes had no OSL material**, since step 22 commits them. The new
+  `materials-osl` pair is one: a pattern of bands that feeds OpenPBR's base colour, and a surface
+  written in OSL, each a `.osl` file under `data/osl/`. RIB names each by its file, and USD by
+  its source asset. Step 22 writes its scenes in USD too.
+* **The tests:** `DelegateTest.cxx` reads a pattern of the source type `osl` feeding OpenPBR, a
+  surface of `OSL` as the material's surface, and a universal source of an `.osl` file. It
+  leaves out OSL's source code and a `glslfx` source with the connections they feed.
+  `StagesTest.cxx` holds `materials-osl.usda` to its RIB file. The two differ only in each
+  shader's file, which USD resolves and RIB keeps as written. The file's description and hit view
+  are committed, and the suite's scenes are 42. The OSL suite's new `StageTest.cxx` renders the
+  stage and the RIB file through moya.exe. The two lie 2e-6 apart, within 1e-4, and the bands'
+  blue tint and the glaze's green base each show.
+
 ### Step 19 — Edits while rendering
 
 * **A changed parameter of an OSL node** takes effect between passes, and rebuilds only its
@@ -1396,7 +1425,8 @@ CPU's. Those cases wait for the GPU
 * **MaterialX's own OSL implementations** of the program's nodes, compiled by `LibsToOso`, give
   the same values as moya's program at the same points, within a tolerance each node states.
 * **Reference renders**: OSL scenes with committed EXRs, held statistically as the others are,
-  and each against its MaterialX twin.
+  and each against its MaterialX twin. Each is written in USD too, and `StagesTest.cxx` holds it
+  to its RIB file, as `materials-osl` is held.
 * **A whole MaterialX surface written in OSL**, such as OpenPBR from MaterialX's OSL generator,
   renders as its document does, within the tolerance. Step 12 checked OpenPBR's opaque base
   alone.

@@ -283,7 +283,9 @@ if(V3D_MOYA_OSL)
 		"osl/ServicesTest.cxx"
 		"osl/ShaderReadTest.cxx"
 		"osl/ShadingSystemTest.cxx"
-		"osl/TextureTest.cxx")
+		"osl/StageTest.cxx"
+		"osl/TextureTest.cxx"
+		"Runs.h" "Runs.cxx")
 	v3d_moya_osl_compile(v3dtest_moya_osl_constant "${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl" constant)
 	v3d_moya_osl_compile(v3dtest_moya_osl_kinds "${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl" kinds)
 	v3d_moya_osl_compile(v3dtest_moya_osl_globals "${CMAKE_CURRENT_SOURCE_DIR}/osl/globals.osl" globals)
@@ -316,9 +318,10 @@ if(V3D_MOYA_OSL)
 		V3D_MOYA_OSL_CLOSURES="${closures}" V3D_MOYA_OSL_LAYERED="${layered}" V3D_MOYA_OSL_CYCLES="${cycles}"
 		V3D_MOYA_OSL_SWELL="${swell}" V3D_MOYA_OSL_HOLDOUT="${holdout}" V3D_MOYA_OSL_GLOWING="${glowing}"
 		V3D_MOYA_OSL_MURKY="${murky}")
-	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger
+	# the texture cases write their pictures through OpenEXR, and make textures of them with a
+	# logger, and the stage's case reads a picture back by its Imath window
 	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_rib v3dlib_type Boost::filesystem
-		OpenEXR::OpenEXR)
+		Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_osl_library(v3dtest_moya_osl)
 	# the pattern and RIB cases render on the CPU device, which loads its libraries from beside
 	# the suite
@@ -326,4 +329,8 @@ if(V3D_MOYA_OSL)
 	# the material cases read MaterialX's libraries, which moya's suite copies into the directory
 	# both suites are built in
 	add_dependencies(v3dtest_moya_osl v3dtest_moya_materialx_libraries)
+	# the stage's case runs moya.exe, which loads moya_osl beside itself, on a stage and a RIB file
+	# of the fixtures moya's suite copies into that directory too
+	add_dependencies(v3dtest_moya_osl moya v3dtest_moya_fixtures_data)
+	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>")
 endif()

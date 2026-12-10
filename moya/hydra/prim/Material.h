@@ -26,6 +26,13 @@ namespace v3d::moya::hydra::prim {
  * UsdTransform2d and each UsdPrimvarReader take MaterialX's definitions of them, whose outputs
  * named `result` and `surface` are `out`.
  *
+ * **A node written in OSL names its file**, as UsdShade names a shader by its source. Its
+ * `info:implementationSource` is `sourceAsset`, and it has an `info:osl:sourceAsset`, the source
+ * type `osl` in any case, or an `info:sourceAsset` whose file ends in `.osl` or `.oso`. The node
+ * is of language `osl`, and its shader is the asset as an input's asset is. Its outputs keep
+ * their names. A node whose OSL is given as `sourceCode` is noted and left out, since moya
+ * compiles a shader only from its file. Any other node is of language `materialx`.
+ *
  * **A node is named by the material's path and its own.** A node of the material's subtree,
  * which the network names by its path from the material, is named by its whole path, as
  * `/Looks/wood/Surface`. A node outside it, such as one of a node graph two materials share, is
@@ -49,12 +56,25 @@ namespace v3d::moya::hydra::prim {
  * named by the surface's node and `.displacement`, which takes the surface's `displacement`.
  **/
 struct Material {
-    /** One node of the network: the object's name, the definition it runs, and its inputs. **/
+    /**
+     * One node of the network: the object's name, the shader it runs and its language, and its
+     * inputs. The shader is a MaterialX definition, or an OSL shader's file.
+     **/
     struct Node {
         std::string name;
         std::string shader;
+        std::string language;
         /** Each input as the scene declares it: constant, with its value as its fallback. **/
         std::vector<scene::Declaration> inputs;
+    };
+
+    /**
+     * What a node runs, as its network names it: the identifier of its definition, or the file of
+     * its OSL shader, and its language.
+     **/
+    struct Source {
+        std::string identifier;
+        std::string language;
     };
 
     /** One node's output feeding another node's input, the nodes named by their objects. **/

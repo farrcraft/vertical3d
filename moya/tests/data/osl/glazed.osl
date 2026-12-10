@@ -1,0 +1,9 @@
+// A glaze: a smooth dielectric's reflection layered over a diffuse base, which the materials-osl
+// scene makes a sphere's surface in RIB and in USD.
+surface glazed(color base_color = color(0.2, 0.5, 0.3),
+               float roughness = 0.2)
+{
+    float alpha = roughness * roughness;
+    Ci = layer(dielectric_bsdf(N, normalize(dPdu), color(1), color(0), alpha, alpha, 1.5, "ggx"),
+               oren_nayar_diffuse_bsdf(N, base_color, 0.0, "energy_compensation", 1));
+}

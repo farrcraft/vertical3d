@@ -1378,6 +1378,114 @@ BOOST_AUTO_TEST_CASE(hydra_a_preview_surface_reads_its_textures_test) {
     boost::filesystem::remove_all(directory, ignored);
 }
 
+/** The text of a string parameter of an object of a description, or empty when it has none. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the description, the object, its parameter
+std::string stringIn(const std::string & description, const std::string & object, const std::string & parameter) {
+    const std::string found = objectIn(description, object);
+    const std::string line = "    " + parameter + " string = \"";
+    const std::size_t named = found.find(line);
+    if (named == std::string::npos) {
+        return {};
+    }
+    const std::size_t start = named + line.size();
+    return found.substr(start, found.find('"', start) - start);
+}
+
+// a node written in OSL is a node of language osl, whose shader is the file its source asset
+// resolves to. The source is of the type osl in any case, or the universal source of an .osl
+// file. The node feeds MaterialX's nodes, or is the surface itself. OSL given as source code, and
+// a source of another type, are left out.
+BOOST_AUTO_TEST_CASE(hydra_a_node_written_in_osl_names_its_file_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_moya_hydra_osl";
+    boost::filesystem::create_directories(directory / "shaders");
+    for (const char * const shader : { "shaders/banded.osl", "shaders/glazed.oso", "shaders/plain.glslfx" }) {
+        std::ofstream((directory / shader).string(), std::ios::binary) << "a shader is not read to describe a scene";
+    }
+    const boost::filesystem::path layer = directory / "osl.usda";
+    std::ofstream(layer.string(), std::ios::binary) << "#usda 1.0\n" << R"(def Scope "Looks" {
+    def Material "Banded" {
+        token outputs:mtlx:surface.connect = </Looks/Banded/Surface.outputs:out>
+        def Shader "Surface" {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color.connect = </Looks/Banded/Bands.outputs:Cout>
+            token outputs:out
+        }
+        def Shader "Bands" {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @shaders/banded.osl@
+            float inputs:scale = 4
+            color3f inputs:tint = (0.2, 0.4, 0.8)
+            color3f outputs:Cout
+        }
+    }
+    def Material "Glazed" {
+        token outputs:surface.connect = </Looks/Glazed/Surface.outputs:out>
+        def Shader "Surface" {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:OSL:sourceAsset = @shaders/glazed.oso@
+            float inputs:roughness = 0.2
+            token outputs:out
+        }
+    }
+    def Material "Mixed" {
+        token outputs:mtlx:surface.connect = </Looks/Mixed/Surface.outputs:out>
+        def Shader "Surface" {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color.connect = </Looks/Mixed/Universal.outputs:Cout>
+            color3f inputs:specular_color.connect = </Looks/Mixed/Inline.outputs:Cout>
+            color3f inputs:coat_color.connect = </Looks/Mixed/Plain.outputs:Cout>
+            token outputs:out
+        }
+        def Shader "Universal" {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:sourceAsset = @shaders/banded.osl@
+            color3f outputs:Cout
+        }
+        def Shader "Inline" {
+            uniform token info:implementationSource = "sourceCode"
+            uniform string info:osl:sourceCode = "shader inline(output color Cout = 1) {}"
+            color3f outputs:Cout
+        }
+        def Shader "Plain" {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:glslfx:sourceAsset = @shaders/plain.glslfx@
+            color3f outputs:Cout
+        }
+    }
+}
+)";
+    const std::string described = Host(PXR_NS::UsdStage::Open(layer.string()), 4, 2).describe();
+    const std::string bands = "shader \"/Looks/Banded/Bands\"";
+    holds(described, bands, "language string = \"osl\"");
+    BOOST_TEST(boost::filesystem::equivalent(stringIn(described, bands, "shader"), directory / "shaders/banded.osl"), described);
+    holds(described, bands, "scale float = 4");
+    holds(described, "shader \"/Looks/Banded/Surface\"", "language string = \"materialx\"");
+    const std::string fed = "connection \"/Looks/Banded/Surface.base_color\"";
+    holds(described, fed, "from handle = " + bands);
+    holds(described, fed, "output string = \"Cout\"");
+
+    // a surface written in OSL is the material's surface, its source type in capitals
+    const std::string glazed = "shader \"/Looks/Glazed/Surface\"";
+    holds(described, "material \"/Looks/Glazed\"", "surface handle = " + glazed);
+    holds(described, glazed, "language string = \"osl\"");
+    BOOST_TEST(boost::filesystem::equivalent(stringIn(described, glazed, "shader"), directory / "shaders/glazed.oso"), described);
+    holds(described, glazed, "roughness float = 0.2");
+
+    // the universal source names OSL by its file's extension, and a source of OSL's code or of
+    // another type is left out with the connection it feeds
+    const std::string universal = "shader \"/Looks/Mixed/Universal\"";
+    holds(described, universal, "language string = \"osl\"");
+    BOOST_TEST(boost::filesystem::equivalent(stringIn(described, universal, "shader"), directory / "shaders/banded.osl"), described);
+    for (const char * const left : { "shader \"/Looks/Mixed/Inline\"", "shader \"/Looks/Mixed/Plain\"", "connection \"/Looks/Mixed/Surface.specular_color\"",
+             "connection \"/Looks/Mixed/Surface.coat_color\"" }) {
+        BOOST_TEST(objectIn(described, left).empty(), left << " is in: " << described);
+    }
+    holds(described, "connection \"/Looks/Mixed/Surface.base_color\"", "from handle = " + universal);
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove_all(directory, ignored);
+}
+
 // an edit to an input sets it, a node whose definition changes is made again with what feeds it,
 // and a material removed leaves its instances naming none
 BOOST_AUTO_TEST_CASE(hydra_a_material_is_edited_and_removed_test) {

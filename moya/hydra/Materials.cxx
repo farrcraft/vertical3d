@@ -136,7 +136,7 @@ bool Materials::shade(Shading & shading, const prim::Material & material) {
             edited = true;
         }
         Shaded & shaded = held->second;
-        const scene::build::Parameters parameters { { "shader", scene::Value::string(node.shader) }, { "language", scene::Value::string("materialx") } };
+        const scene::build::Parameters parameters { { "shader", scene::Value::string(node.shader) }, { "language", scene::Value::string(node.language) } };
         edited = setter_.assign(shaded.handle, shaded.set, parameters) || edited;
         for (const scene::Declaration & input : node.inputs) {
             const auto declared = shaded.declared.find(input.name);

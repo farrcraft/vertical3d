@@ -733,6 +733,7 @@ const std::vector<Stage> & compositingStages() {
 
 /** The materials scenes. **/
 const std::vector<Stage> & materialsStages() {
+    static const std::string kResolved = "USD resolves an OSL shader's file against its layer, and RIB names the file as it is given";
     static const std::vector<Stage> stages {
         Stage { .name = "materials-furnace",
             .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/diffuse", "Sphere 1" }, { "/metal", "Sphere 2" }, { "/glass", "Sphere 3" },
@@ -773,6 +774,11 @@ const std::vector<Stage> & materialsStages() {
                 { "/Looks/painted", "material 2" }, { "/Looks/gold/surface", "gold" }, { "/Looks/gold/tint", "tint" }, { "/Looks/painted/shading", "shading" },
                 { "/Looks/painted/tint", "tint 2" }, { "/Looks/gold/surface.base_color", "tint to base_color of gold" },
                 { "/Looks/painted/shading.base_color", "tint to base_color of shading" } } },
+        Stage { .name = "materials-osl",
+            .names = { { "/camera", "camera" }, { "/sun", "light 1" }, { "/banded", "Sphere 1" }, { "/glazed", "Sphere 2" }, { "/Looks/banded", "material" },
+                { "/Looks/glazed", "material 2" }, { "/Looks/banded/surface", "banded" }, { "/Looks/banded/bands", "bands" },
+                { "/Looks/glazed/surface", "glazed" }, { "/Looks/banded/surface.base_color", "bands to base_color of banded" } },
+            .differences = { { "shader \"bands\" shader", kResolved }, { "shader \"glazed\" shader", kResolved } } },
     };
     return stages;
 }
@@ -983,10 +989,12 @@ BOOST_AUTO_TEST_CASE(moya_stages_the_compositing_scenes_agree_with_their_rib_fil
 }
 
 /**
- * The materials scenes in USD: OpenPBR surfaces, MaterialX networks and a displacement terminal.
+ * The materials scenes in USD: OpenPBR surfaces, MaterialX networks, a displacement terminal, and
+ * OSL shaders named by their files.
  *
- * Passes before the change: the delegate has read materials since it first read a material prim.
- * The case holds what it reads to what the RIB client reads from the same scenes.
+ * Fails before the change: the delegate left out a node that names its OSL file by its source
+ * asset, so materials-osl's stage held neither OSL shader, nor the connection from its pattern.
+ * The case holds what the delegate reads to what the RIB client reads from the same scenes.
  **/
 BOOST_AUTO_TEST_CASE(moya_stages_the_materials_scenes_agree_with_their_rib_files_test) {
     holdEach(materialsStages());
