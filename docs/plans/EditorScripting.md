@@ -130,7 +130,7 @@ the options before the record is drafted.
 | [13](#step-13--commands-with-no-views) | Commands with no views | `src/app` | — | done |
 | [14](#step-14--the-batch-out-of-the-render-view) | The batch out of the render view | `src/app`, `src/control`, `src/Controller.*` | — | done |
 | [15](#step-15--the-headless-run) | The headless run | `src/Controller.*`, `src/app` | 0220 | done |
-| [16](#step-16--a-thread-count-for-moyaexe) | A thread count for moya.exe | `moya/moya.cxx` | 0221 | open |
+| [16](#step-16--a-thread-count-for-moyaexe) | A thread count for moya.exe | `moya/moya.cxx` | 0221 | done |
 | [17](#step-17--batches-in-parallel) | Batches in parallel | `src/render`, `src/control` | 0221 | open |
 | [18](#step-18--a-script-that-finishes-a-scene) | A script that finishes a scene | `data/scripts/examples`, `tests` | — | open |
 | [19](#step-19--the-documents) | The documents | `docs` | — | open |
@@ -812,6 +812,37 @@ A script that throws exits non-zero. The run opens no window.
 
 **Tests:** a render on one thread and on four gives the same bytes. A count of 0 or of text is
 refused.
+
+**Done, on 2026-12-09.**
+
+* **`--threads` limits oneTBB, not the device alone.** moya.exe makes its devices through
+  `device::Devices`, and a USD file renders through hdMoya's own, so no count reaches a
+  `CpuDevice` without a change to `moya/libmoya`. `run()` holds a `tbb::global_control` of
+  `max_allowed_parallelism` instead, for the whole run. Every `CpuDevice` arena, the denoiser and
+  OpenUSD then share at most that many threads, as a Hydra host's limit already did. moya.exe
+  links `TBB::tbb` for it.
+* **The option sits beside the checkpoint options** in `optionsOf()`. Its refusals are in
+  `deviceConflict()` beside `--device` and `--gpu`, since a third check in `conflict()` took
+  it over clang-tidy's limit of cognitive complexity. A count that is not a whole number above 0
+  is refused, read whole with `std::from_chars`, so `0`, `four`, `2.5`, `+2` and `4x` are
+  refused. It is refused with `--scene`, which renders nothing, and with `--maketexture` in
+  `textureConflict()`. It applies to `--hits`. The log names the limit oneTBB then holds:
+  `rendering on at most 4 threads`.
+* **Two cases** in `CommandLineTest`. A render on one thread and on four writes the same bytes,
+  and each run's log gives its limit. Every malformed count, and the count with `--scene` or
+  `--maketexture`, is refused with its line.
+* **failsfirst.ts** compares committed revisions only, so it was not run before the step was
+  committed. Mutations in the debug tree showed what the cases hold. moya.exe with the option
+  renamed, as on the base, fails both cases. A limit that is never set fails the case of one
+  thread and four, whose log then names the machine's count.
+* **Documents.** The moya manual's [CommandLine.md](../manual/moya/CommandLine.md) gives the
+  option, its refusals and its log line. [Devices.md](../offline/Devices.md) names it among the
+  hosts that limit oneTBB, and [Dependencies.md](../contributing/Dependencies.md) says moya.exe
+  links oneTBB.
+* **Verified:** moya.exe and moya's suite build at `/W4 /WX`. moya's `tools`, `stages` and
+  `parts` tests pass, as do the `moya_hydra`, `rib` and `fuzz_rib` suites. `moya.cxx` and
+  `CommandLineTest.cxx` are clean at clang-tidy and `/analyze` with the verify preset's commands,
+  and cpplint and the review gates are clean over the step's files.
 
 ### Step 17 — Batches in parallel
 

@@ -390,6 +390,42 @@ BOOST_AUTO_TEST_CASE(moya_command_line_a_checkpoint_it_cannot_read_fails_the_ren
     boost::filesystem::remove(written, ignored);
 }
 
+// --threads limits the render's threads, the log says to how many, and a picture is the same on
+// one thread and on four
+BOOST_AUTO_TEST_CASE(moya_command_line_renders_the_same_picture_on_any_count_of_threads_test) {
+    const boost::filesystem::path written = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_threads.exr";
+    boost::system::error_code ignored;
+    std::vector<std::string> pictures;
+    for (const std::string count : { "1", "4" }) {
+        boost::filesystem::remove(written, ignored);
+        Run run;
+        const std::string log = logged(std::string(kScene) + " --silent --width 32 --height 24 --threads " + count + " --output \"" + written.string() + "\"", &run);
+        BOOST_TEST(run.succeeded, count << ": " << run.printed);
+        const std::string limited = "rendering on at most " + count + (count == "1" ? " thread" : " threads");
+        BOOST_TEST(log.find(limited) != std::string::npos, count << ": " << log);
+        pictures.push_back(bytesOf(written));
+    }
+    BOOST_TEST(!pictures.front().empty());
+    BOOST_TEST((pictures.front() == pictures.back()));
+    boost::filesystem::remove(written, ignored);
+}
+
+// --threads names a whole number above zero. It is refused with --scene, which renders nothing,
+// and with --maketexture, which reads no scene
+BOOST_AUTO_TEST_CASE(moya_command_line_refuses_a_thread_count_it_cannot_use_test) {
+    for (const char * const count : { "0", "four", "2.5", "+2", "4x" }) {
+        const Run run = moya(std::string(kScene) + " --threads " + count);
+        BOOST_TEST(!run.succeeded, count);
+        BOOST_TEST(run.printed.find("--threads has to be a whole number above 0") != std::string::npos, count << ": " << run.printed);
+    }
+    const Run scene = moya(std::string(kScene) + " --scene --threads 2");
+    BOOST_TEST(!scene.succeeded);
+    BOOST_TEST(scene.printed.find("--threads cannot be given with --scene, which renders nothing") != std::string::npos, scene.printed);
+    const Run texture = moya("--maketexture a.png a.tx --threads 2");
+    BOOST_TEST(!texture.succeeded);
+    BOOST_TEST(texture.printed.find("--threads cannot be given with --maketexture") != std::string::npos, texture.printed);
+}
+
 /**
  * --hits writes an output named .exr in any case.
  *

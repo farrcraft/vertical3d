@@ -15,7 +15,7 @@ add_executable(moya "moya.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cx
 # chooses its settings prim and camera through usdRender and usdGeom, and makes its scene index
 # through usdImaging, with the scene globals of hdsi. It registers hdMoya through plug, found
 # beside itself through arch, and drives hd's render index and render pass, framed through
-# cameraUtil and gf, with values of vt.
+# cameraUtil and gf, with values of vt. It limits oneTBB's threads to --threads through TBB::tbb.
 target_link_libraries(moya
 	PRIVATE
 	v3dlib_moya
@@ -24,6 +24,7 @@ target_link_libraries(moya
 	v3dlib_type
 	v3dlib_version
 	Boost::program_options
+	TBB::tbb
 	arch cameraUtil gf hd hdsi plug sdf tf usd usdGeom usdImaging usdRender vt
 )
 target_compile_definitions(moya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})

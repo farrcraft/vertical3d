@@ -3,15 +3,15 @@
 ```
 moya.exe --file <scene.rib> [--output <image>] [--width <n> --height <n>] [--silent]
          [--checkpoint <file> [--checkpoint-interval <seconds>] [--resume]] [--denoise]
-         [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
+         [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]] [--threads <n>]
 moya.exe --file <scene.rib> --scene
-moya.exe --file <scene.rib> --hits [--output <image.exr>] [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
+moya.exe --file <scene.rib> --hits [--output <image.exr>] [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]] [--threads <n>]
 moya.exe --file <stage.usd> [--output <image>] [--width <n> --height <n>] [--silent] [--denoise]
          [--checkpoint <file> [--checkpoint-interval <seconds>] [--resume]]
-         [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
+         [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]] [--threads <n>]
          [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
 moya.exe --file <stage.usd> --scene [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
-moya.exe --file <stage.usd> --hits [--output <image.exr>] [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]]
+moya.exe --file <stage.usd> --hits [--output <image.exr>] [--device <cpu|gpu>] [--gpu <cuda|hip>[:<index>]] [--threads <n>]
          [--settings <prim>] [--camera <prim>] [--frame <n>] [--frame-count <n>] [--frame-inc <n>]
 moya.exe --maketexture <image> <texture> [--swrap <mode>] [--twrap <mode>] [--filter <name>]
          [--swidth <n>] [--twidth <n>] [--colorspace <space>]
@@ -50,6 +50,7 @@ the directories on a search path. Give full paths to work with files elsewhere.
 | `--denoise` | Denoise the beauty after the last pass, and write it beside the noisy beauty in each EXR output as `beauty_denoised`, as the scene's options' `denoise` asks |
 | `--device <name>` | The device that renders: `cpu`, or `gpu` for a GPU of a build with a GPU back end, NVIDIA's through CUDA or AMD's through HIP. It replaces the device the scene's `Option "moya" "device"` names, and without either the CPU renders. A render asked of the GPU on a machine where none opens renders on the CPU, and the log says why. It applies to `--hits` too |
 | `--gpu <name>` | The GPU that renders what asks for the GPU: `cuda` or `hip`, with an optional index among that back end's GPUs after a colon, such as `cuda:1`. It replaces the environment variable `MOYA_GPU`, which takes the same names. Without either, the first GPU of CUDA, and then of HIP, that opens renders. A chosen GPU that does not open is not replaced by another: the CPU renders, and the log says why. The log names the GPU each frame renders on |
+| `--threads <n>` | The most threads the render runs on, a whole number above 0, such as `4`. Every part of the render that runs on several threads shares them: the CPU device, the denoiser and OpenUSD. A picture is the same on any number of threads. Without it, moya runs on as many threads as oneTBB gives the process. The log says the limit. It applies to `--hits` too |
 | `--maketexture <image> <texture>` | Make a texture from an image, in place of rendering, and write it to the texture file as a tiled, mipmapped EXR file. The image is an `.exr`, `.png`, `.jpg`, `.jpeg`, `.tga` or `.bmp` file. A colour image is converted into ACEScg |
 | `--swrap <mode>` `--twrap <mode>` | How the texture is read beyond its edge along s and along t: `black`, `clamp` or `periodic`. Default `black` |
 | `--filter <name>` | The filter each smaller level of the texture is made with: `box`, `triangle`, `catmull-rom`, `gaussian` or `sinc`. Default `box` |
@@ -68,18 +69,20 @@ the directories on a search path. Give full paths to work with files elsewhere.
   is a name other than `cpu` or `gpu`.
 - `--gpu` is refused with `--scene` and with `--maketexture`, and so is a name other than `cuda`
   or `hip`, alone or with a whole number after a colon.
+- `--threads` is refused with `--scene`, which renders nothing, and with `--maketexture`, and so
+  is a count that is not a whole number above 0, such as `0`, `2.5` or `four`.
 - `--checkpoint-interval` and `--resume` are refused without `--checkpoint`, and an interval below
   zero is refused. A `--resume` whose checkpoint is missing or belongs to another scene prints
   `error:` and the reason, and moya exits with failure.
 - Each refusal above prints a line that says which option was refused, and moya exits with
   failure.
-- `--maketexture` is refused with `--file`, `--output`, `--denoise`, `--device`, `--gpu` and
-  every option that renders, and has to name two files. `--swrap`, `--twrap`, `--filter`,
-  `--swidth`, `--twidth` and `--colorspace` are refused without it, and so is a wrap mode or
-  filter not in its list, or a width that is not above zero and at most 64. moya prints a line
-  that says which, and exits with failure. A texture that cannot be made, from an image that does
-  not read or in a colour space the configuration lacks, prints `error making the texture - ` and
-  the reason, and moya exits with failure.
+- `--maketexture` is refused with `--file`, `--output`, `--denoise`, `--device`, `--gpu`,
+  `--threads` and every option that renders, and has to name two files. `--swrap`, `--twrap`,
+  `--filter`, `--swidth`, `--twidth` and `--colorspace` are refused without it, and so is a wrap
+  mode or filter not in its list, or a width that is not above zero and at most 64. moya prints a
+  line that says which, and exits with failure. A texture that cannot be made, from an image that
+  does not read or in a colour space the configuration lacks, prints `error making the texture - `
+  and the reason, and moya exits with failure.
 - `--settings`, `--camera`, `--frame`, `--frame-count` and `--frame-inc` are refused with a RIB
   file. A `--frame-count` below 1 and a `--frame-inc` that is not above zero are refused.
 - An option moya does not recognise, or one with a value that is not a number where a number is
@@ -236,7 +239,7 @@ end of the file.
 
 | Level | Means |
 |---|---|
-| `[info]` | How long the render took and on which device: `rendered 320 by 240 pixels in 5.570 s on CPU`, or for a USD file `rendered frame 0001 at 320 by 240 pixels in 5.570 s on CPU` |
+| `[info]` | The most threads the render runs on, when `--threads` gives it: `rendering on at most 4 threads`. How long the render took and on which device: `rendered 320 by 240 pixels in 5.570 s on CPU`, or for a USD file `rendered frame 0001 at 320 by 240 pixels in 5.570 s on CPU` |
 | `[warning]` | Something in the scene moya skipped or changed, such as an unknown request, a parameter with no type, or a surface moya does not have |
 | `[error]` | Something that failed, such as a picture that could not be written |
 | `[debug]` | Detail, such as which file a texture was read from |

@@ -25,9 +25,11 @@
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/texture/Maker.h>
 #include <moya/libmoya/view/Hits.h>
+#include <tbb/global_control.h>
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
@@ -38,6 +40,7 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -77,7 +80,7 @@ std::string textureConflict(const boost::program_options::variables_map& var_map
         return {};
     }
     for (const char* const option : { "file", "output", "width", "height", "scene", "hits", "checkpoint", "checkpoint-interval", "resume",
-             "denoise", "device", "gpu", "settings", "camera", "frame", "frame-count", "frame-inc" }) {
+             "denoise", "device", "gpu", "threads", "settings", "camera", "frame", "frame-count", "frame-inc" }) {
         if (var_map.count(option) > 0) {
             return "--" + std::string(option) + " cannot be given with --maketexture, which reads no scene";
         }
@@ -105,6 +108,23 @@ std::string outputConflict(const std::string & mode, std::string name) {
         return "--output has to name an .exr file with --hits, which writes an EXR file";
     }
     return {};
+}
+
+/**
+ * The count of threads --threads gives, or nothing when it gives none or one that is not a
+ * whole number above zero. A sign, a fraction or anything after the digits is not a count.
+ **/
+std::optional<unsigned int> threadsOf(const boost::program_options::variables_map& var_map) {
+    if (var_map.count("threads") == 0) {
+        return std::nullopt;
+    }
+    const std::string text = var_map["threads"].as<std::string>();
+    unsigned int count = 0;
+    const std::from_chars_result read = std::from_chars(text.data(), text.data() + text.size(), count);
+    if (read.ec != std::errc() || read.ptr != text.data() + text.size() || count == 0) {
+        return std::nullopt;
+    }
+    return count;
 }
 
 /**
@@ -164,9 +184,9 @@ std::string conflict(const boost::program_options::variables_map& var_map) {
 }
 
 /**
- * Why the --device or --gpu given cannot be used, or empty when they can. --device names cpu or
- * gpu, and --gpu a GPU as v3d::moya::device::gpuNamed() reads it. Each is refused with --scene,
- * which renders nothing.
+ * Why the --device, --gpu or --threads given cannot be used, or empty when they can. --device
+ * names cpu or gpu, --gpu a GPU as v3d::moya::device::gpuNamed() reads it, and --threads a whole
+ * number above zero. Each is refused with --scene, which renders nothing.
  **/
 std::string deviceConflict(const boost::program_options::variables_map& var_map) {
     if (var_map.count("device") > 0 && !v3d::moya::device::kindNamed(var_map["device"].as<std::string>())) {
@@ -175,7 +195,10 @@ std::string deviceConflict(const boost::program_options::variables_map& var_map)
     if (var_map.count("gpu") > 0 && !v3d::moya::device::gpuNamed(var_map["gpu"].as<std::string>())) {
         return "--gpu has to be cuda or hip, with an optional index after a colon, such as cuda:1";
     }
-    for (const char* const option : { "device", "gpu" }) {
+    if (var_map.count("threads") > 0 && !threadsOf(var_map)) {
+        return "--threads has to be a whole number above 0";
+    }
+    for (const char* const option : { "device", "gpu", "threads" }) {
         if (var_map.count(option) > 0 && var_map.count("scene") > 0) {
             return "--" + std::string(option) + " cannot be given with --scene, which renders nothing";
         }
@@ -505,6 +528,8 @@ boost::program_options::options_description optionsOf() {
         ("checkpoint-interval", boost::program_options::value<double>(),
             "the least seconds between two checkpoints, in place of one after every pass; needs --checkpoint")
         ("resume", "continue the render the --checkpoint file holds, at the pass after its last; needs --checkpoint")
+        ("threads", boost::program_options::value<std::string>(),
+            "the most threads the render runs on, a whole number above 0; default as many as oneTBB gives; not with --scene")
         ("denoise", "write the path tracer's beauty denoised beside it, as beauty_denoised; not with --scene or --hits")
         ("device", boost::program_options::value<std::string>(),
             "the device that renders: cpu or gpu, in place of the scene's Option \"moya\" \"device\"; the CPU renders when no GPU opens; "
@@ -579,6 +604,15 @@ int run(int argc, char *argv[]) {
     }
 
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    // oneTBB runs all of the process's parallel work: the device's launches, the denoiser and
+    // OpenUSD. A limit on it therefore limits the whole render, and holds until run() returns.
+    // The log gives the limit oneTBB holds, not the count asked for
+    std::optional<tbb::global_control> limit;
+    if (const std::optional<unsigned int> threads = threadsOf(var_map)) {
+        limit.emplace(tbb::global_control::max_allowed_parallelism, *threads);
+        const std::size_t held = tbb::global_control::active_value(tbb::global_control::max_allowed_parallelism);
+        logger->get()->info("rendering on at most {} {}", held, held == 1 ? "thread" : "threads");
+    }
     if (v3d::moya::isStage(infile)) {
         if (var_map.count("scene") == 0 && var_map.count("hits") == 0) {
             notice();

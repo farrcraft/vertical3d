@@ -142,7 +142,7 @@ pass this way for an edit, as [Interactive.md](Interactive.md#stopping-and-resum
   thread runs a tile's pixels one after another, row by row.
 - **Threads come from oneTBB.** Each `CpuDevice` has a TBB arena. It runs on at most the threads
   its constructor names, or on as many as TBB gives the process when it names 0. A host that
-  limits TBB's threads, as a Hydra host may, limits moya's too.
+  limits TBB's threads, as a Hydra host may and moya.exe's `--threads` does, limits moya's too.
 - **TBB is behind `device/internal/Arena.h`**, so only the device's source includes it, and
   libmoya links it PRIVATE.
 - **An image with no pixels runs nothing.**
