@@ -177,7 +177,7 @@ sources on 2026-12-07.
 | 0286 | How an OSL node joins a material's network beside MaterialX nodes | [4](#step-4--the-record-an-osl-node-in-a-materials-network) |
 | 0287 | How OSL's closures become moya's BSDF, its light and its media | [5](#step-5--the-record-closures-become-moyas-bsdf) |
 | 0288 | What a device that cannot run OSL does with a material that needs it | [6](#step-6--the-record-a-device-without-osl) |
-| 0292 | Whether an OSL group's emission and media are folded, or a light samples them as they vary | [14](#step-14--the-record-light-from-an-osl-group) |
+| 0292 | That an emission or a medium that does not fold is shaded where a path meets it, and how its light is sampled | [14](#step-14--the-record-light-from-an-osl-group) |
 
 Each record step researches how production renderers make the choice, and the owner chooses
 among the options before the record is drafted. A record that a later step shows is not needed is
@@ -202,7 +202,7 @@ listed as a number with no record, as the ADR index requires.
 | [11](#step-11--textures-through-moyas-cache) | Textures through moya's cache | `moya/libmoya/osl` | 0187, 0285, **0290**, **0291** | done |
 | [12](#step-12--closures-on-the-cpu) | Closures on the CPU | `moya/libmoya/osl`, `kernel/bsdf` | 0222, 0287 | done |
 | [13](#step-13--displacement-holdouts-and-the-surface-node) | Displacement, holdouts and the surface node | `moya/libmoya/material` | 0287 | done |
-| [14](#step-14--the-record-light-from-an-osl-group) | The record: light from an OSL group | `docs/adr` | **0292** | |
+| [14](#step-14--the-record-light-from-an-osl-group) | The record: light from an OSL group | `docs/adr` | **0292** | done |
 | [15](#step-15--light-and-media-from-osl-closures) | Light and media from OSL closures | `moya/libmoya/material`, `light` | 0287, 0292 | |
 | [16](#step-16--light-path-expressions-of-closure-labels) | Light path expressions of closure labels | `moya/libmoya/kernel`, `lpe` | 0287 | |
 | [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | |
@@ -1121,16 +1121,68 @@ closure labels, which this step first held, are steps 14 to 16.
 
 The owner chooses among the options before the record is drafted, as for steps 2 to 6.
 
+**Done, on 2026-12-09.**
+[ADR-0292](../adr/offline/0292-offline-emission-and-media-are-shaded-where-met.md) amends
+ADR-0287, and ADR-0289 stands.
+
+* **The research.**
+  * Cycles shades a light sample's point for emission, through `shader_setup_from_sample()`, and
+    skips that only for a shader whose emission it finds constant. An OSL node always varies
+    and is never merged. A shader that may emit is a light whose triangles enter the light tree
+    by area times an emission estimate, which is one for an OSL node.
+  * appleseed makes every triangle of a group that needs `emission` a light, and runs the group
+    at each sample. Each shape's importance is one, and estimating it by running the group is
+    left as work to do.
+  * OSL's testrender picks the triangles of a shader marked as a light uniformly, and runs the
+    shader at each sample. It reads `medium_vdf` at the hit where a path crosses in, and pushes
+    that medium onto the path's stack.
+  * Arnold and RenderMan leave a shader's emission to rays, and sample only explicit mesh lights.
+    Cycles and Arnold give a medium that varies through a volume shader run at points inside.
+* **The choice.** Of folding a constant group, area alone, emission only where met and the status
+  quo, the owner chose emission shaded where met and at light samples, with importance estimated
+  on the host. Of no OSL media, a volume run inside the surface and folding at one point, the
+  owner chose the medium given where the path crosses in.
+* **The rule.**
+  * A material that may emit is shaded for its emission where a path meets it and where a light
+    sample lands on it. An emission that folds to a constant keeps its light's colour and skips
+    the shading.
+  * The host estimates each emitting triangle's importance by running the material at points of
+    the triangle, as a volume light's bricks are weighed. A floor keeps every triangle drawable.
+  * A device that cannot run OSL leaves out the lights of OSL emitters.
+  * A medium that does not fold is the one the closures give where the path crosses into the
+    surface. A medium that folds stays the material's. A medium a surface gives never emits.
+  * An OSL volume shader on a material's volume terminal belongs on the per-point medium
+    program, and is not decided here.
+
 ### Step 15 — Light and media from OSL closures
 
-* **`uniform_edf` and `emission`** give a material's light, as step 14's record decides.
+* **Emission is summed into the BSDF.** `uniform_edf` and `emission` add their weight to a sum
+  the BSDF holds, as a holdout's is, and a flattened material's emission that varies adds to it
+  too. A path that meets an emitting surface gathers that sum where it meets it.
+* **A light sample carries its triangle and its place on it**, so a varying emitter's material is
+  shaded there for its emission. A light of an emission that folds gives its colour unshaded.
+* **The host estimates each triangle's importance.** Building the lights runs the material at
+  points of each emitting triangle, through the CPU texture access that runs groups, and draws the
+  triangles by area times that estimate, with a floor. A geometry's lights compare the material's
+  program and parameters, so an edit of them estimates again.
+* **A material emits when it may.** A closured material emits when its group needs an emission
+  closure, as `closures_needed` reports.
+* **A device without OSL** leaves out the lights of OSL emitters.
 * **`medium_vdf` and `anisotropic_vdf`** give the medium a surface encloses, as a MaterialX
-  `layer` over a VDF does.
+  `layer` over a VDF does. A medium that does not fold is read where the path crosses in, and each
+  surface the path is inside carries it. A shadow ray copies it, and a camera ray that starts
+  inside takes it at the first back face it meets.
 * **A surface node over BSDF nodes** whose emission or medium varies is read by the same rule, so
-  step 13's report of each goes.
+  step 13's report of each goes, and an OpenPBR emission that varies is no longer a default.
 
-**Tests:** an emitting OSL material lighting a room; a medium from `medium_vdf`; a varying
-emission of a surface node.
+**Tests:**
+
+* An emitting OSL material lighting a room, against the same light from a constant emission.
+* A textured emitter whose estimate follows its texels, with less noise than area alone gives.
+* A group that emits only where a texture is bright, met by paths and by light samples alike.
+* A device without OSL leaving the emitter's light out.
+* A medium from `medium_vdf`, and one that varies over the surface taken where each path enters.
+* A varying emission of a surface node and of an OpenPBR surface.
 
 ### Step 16 — Light path expressions of closure labels
 

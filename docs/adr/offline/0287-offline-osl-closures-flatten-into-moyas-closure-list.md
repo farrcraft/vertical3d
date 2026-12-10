@@ -1,8 +1,9 @@
 # ADR-0287: Offline: OSL closures flatten into moya's closure list
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-07
 **Tags**: offline, shaders, compositing, volumes
+**Amended by**: ADR-0292
 **Documented in**: [offline/Materials.md](../../offline/Materials.md#the-bsdf)
 
 ## Context
