@@ -1581,6 +1581,11 @@ amends ADR-0284:
   gives no services. moya's suite's new `OslStateTest.cxx` holds the kernel headers: the camera's
   spaces and attributes, spaces still and moving, names by hash, messages and their limits, and
   closure memory. The OSL suite passes with the CPU's services moved onto the kernel's functions.
+* **failsfirst.ts** on the commit: the seven cases of `OslStateTest.cxx` fail to build on the
+  base, whose kernel has no `kernel/osl/` headers. `OptixTest.cxx` is not in failsfirst's tree,
+  which builds without OSL, so its new cases were seen failing by hand in `E:\v3d-osl\cuda`. With
+  `osl_getmessage` renamed in the services, the services' case and the groups' case each fail.
+  With a table in device memory, the services' case fails on the variable it declares.
 
 **What remains of the step:**
 
