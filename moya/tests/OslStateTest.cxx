@@ -142,6 +142,18 @@ BOOST_AUTO_TEST_CASE(moya_oslstate_names_test) {
     BOOST_TEST(scene.instanceName(5U) == 0U);
 }
 
+// a scene numbers a closure's label by its hash, one more than its place among the render's labels,
+// and 0 for one they do not hold
+BOOST_AUTO_TEST_CASE(moya_oslstate_labels_test) {
+    std::vector<std::uint64_t> labels { 31U, 32U };
+    osl::Scene scene;
+    BOOST_TEST(scene.label(31U) == 0U);
+    scene.labels = kernel::Array<std::uint64_t> { labels.data(), 2U };
+    BOOST_TEST(scene.label(31U) == 1U);
+    BOOST_TEST(scene.label(32U) == 2U);
+    BOOST_TEST(scene.label(33U) == 0U);
+}
+
 // a message is set once, and read back by a later layer as the type it was set with
 BOOST_AUTO_TEST_CASE(moya_oslstate_messages_test) {
     osl::Messages messages;

@@ -9,11 +9,14 @@
 #include <OSL/oslclosure.h>
 #include <OSL/oslconfig.h>
 #include <OSL/oslexec.h>
+#include <OpenImageIO/strutil.h>
 #include <OpenImageIO/typedesc.h>
 
-#include <moya/libmoya/kernel/bsdf/Nodes.h>
+#include <moya/libmoya/osl/library/internal/ClosureParameters.h>
+#include <moya/libmoya/osl/library/internal/Flattener.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <span>
 #include <utility>
@@ -101,9 +104,19 @@ void Closures::registerAll(OSL::ShadingSystem & system) {
 #undef V3D_KEYWORD
 #undef V3D_PARAMETER
 
+std::uint32_t Closures::Named::label(std::uint64_t hash) const {
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        if (labels[i] != nullptr && hash == OIIO::Strutil::strhash(labels[i])) {
+            return static_cast<std::uint32_t>(i + 1U);
+        }
+    }
+    return 0U;
+}
+
 void Closures::flatten(const OSL::ClosureColor * tree, float * out, std::span<const char * const> labels) {
-    Flattener flattener(std::span<float>(out, kernel::bsdf::kFlattenedFloats), labels);
-    flattener.walk(tree, OSL::Color3(1.0F), 0U);
+    const Named named { .labels = labels };
+    Flattener<Named> flattener(out, named);
+    flattener.flatten(tree);
 }
 
 };  // namespace v3d::moya::osl::library::internal

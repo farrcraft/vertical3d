@@ -23,6 +23,7 @@
 #include <moya/libmoya/kernel/osl/Spaces.h>
 #include <moya/libmoya/kernel/osl/State.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
+#include <moya/libmoya/osl/library/internal/Flattener.h>
 
 #include <bit>
 #include <cstddef>
@@ -636,6 +637,21 @@ __device__ void osl_trace_set_shade(void * opt, int x) {
 
 __device__ void osl_trace_set_traceset(void * opt, OSL::ustringhash_pod x) {
     traceOf(opt).traceset = OSL::ustringhash_from(x);
+}
+
+/**
+ * A direct callable that flattens the closures a group left in its globals' Ci, as the CPU
+ * flattens them, into kernel::bsdf::kFlattenedFloats floats of out. A closure's label is numbered
+ * among the labels of the scene the globals' state holds, and carries none where the state holds
+ * no scene.
+ **/
+__device__ void __direct_callable__moya_flatten(const void * sg, float * out) {
+    const auto * globals = static_cast<const OSL::ShaderGlobals *>(sg);
+    const auto * state = static_cast<const State *>(globals->renderstate);
+    const kernel::osl::Scene none {};
+    const kernel::osl::Scene & scene = state == nullptr || state->scene == nullptr ? none : *state->scene;
+    internal::Flattener<kernel::osl::Scene> flattener(out, scene);
+    flattener.flatten(globals->Ci);
 }
 
 };  // extern "C"

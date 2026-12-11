@@ -210,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
-| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX |
+| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
@@ -1587,12 +1587,32 @@ amends ADR-0284:
   `osl_getmessage` renamed in the services, the services' case and the groups' case each fail.
   With a table in device memory, the services' case fails on the variable it declares.
 
+**Closures flattened on the GPU, done on 2026-12-11:**
+
+* **The CPU's walk is the GPU's.** `moya_osl/library/internal/Flattener.h` holds `Flattener`,
+  over the closures' parameters in `ClosureParameters.h`. moya_osl compiles it for the CPU, and
+  LLVM's Clang compiles it into the services. The services define
+  `__direct_callable__moya_flatten`, which takes the globals and a pointer to `kFlattenedFloats`
+  floats and writes the nodes of the globals' `Ci`. A label is numbered among the hashes of the
+  render's labels, which `kernel::osl::Scene` now holds.
+* **The walk recurses nowhere**, since a direct callable cannot. It visits closures from a list of
+  at most 32, and where a tree nests deeper it lets go of those it would visit last, so it keeps
+  the nodes the recursive walk kept. The services call `std::fmax` nowhere, since Clang leaves
+  its overload outside the module.
+* **The tests:** the services' case in `OptixTest.cxx` finds the callable in their PTX, which
+  still declares no variable. `OslStateTest.cxx` numbers labels by hash. `ClosureTest.cxx`
+  flattens forty nested closures, the new kind 18 of `closures.osl`, to the first sixteen in
+  order. It holds the new walk to the old one, and passes on the base.
+* **failsfirst.ts** sees only `OslStateTest.cxx`. By hand in `E:\v3d-osl\cuda`, the services'
+  case fails with the callable renamed, and the deep sum's with a walk that drops the closure it
+  would visit first.
+
 **What remains of the step:**
 
 * **The CUDA device's texture access runs a group** as a direct callable, from an `Osl`
   instruction and a closured surface, with the shading point as OSL's globals.
 * **Textures read the pool of pages**, and a miss marks the path.
-* **Closures are flattened on the GPU** into the list the CPU's `Closures::flatten` gives.
+* **A closured surface calls the flattening callable** after its group, on the GPU.
 * **The pipeline holds a callable group for each OSL group**, with OSL's library and moya's
   services, and is linked again when a scene's groups change.
 

@@ -335,8 +335,10 @@ definition is a `surfaceshader` whose inputs are the shader's inputs a connectio
   another. `surface::Material` holds the group's number and where its inputs lie.
 - **The group runs after the program**, at the shading point, through the texture access's
   `shade()`. moya_osl flattens its `Ci` into at most `kMostNodes` nodes of `kNodeFloats` floats
-  each, as `kernel/bsdf/Nodes.h` lays them out. `bsdf::Flattened::add()` makes them the BSDF's
-  closures, as [The BSDF](#the-bsdf) sets out after the models.
+  each, as `kernel/bsdf/Nodes.h` lays them out, the first a walk from the root meets. The walk
+  holds at most 32 closures still to visit, and lets go of those it would visit last where a tree
+  nests deeper. `bsdf::Flattened::add()` makes the nodes the BSDF's closures, as
+  [The BSDF](#the-bsdf) sets out after the models.
 - **A sum adds its two closures, and a product scales one by its weight.** Each closure is
   weighted by every weight above it.
 - **`layer(top, base)` scales its base by one less its top's albedo** at outgoing's cosine, each
@@ -540,8 +542,8 @@ and each group still call.
 The services read a `kernel::osl::State`, which the globals hold as their render state: the
 scene's `kernel::osl::Scene`, the shading point, the memory closures are allocated from, and the
 point's messages. A name arrives as its hash, as OSL hashes a string, so the scene holds the hash
-of each coordinate system's name, each instance's and each primvar's. They give what the CPU's
-services give, but where this list says otherwise.
+of each coordinate system's name, each instance's, each primvar's and each of the render's
+labels. They give what the CPU's services give, but where this list says otherwise.
 
 - **The spaces and the attributes are the CPU's**, from the same kernel functions in
   `kernel/osl/Spaces.h` and `kernel/osl/Attributes.h`. A primvar's changes across the footprint
@@ -555,6 +557,13 @@ services give, but where this list says otherwise.
   cannot be set after. A point holds at most `kernel::osl::kMessages` messages, 8, of at most
   `kMessageBytes` bytes in all, 256, and a message past either is neither set nor recorded.
 - **A closure is allocated from the point's memory for closures**, and none past its end.
+- **Closures are flattened as the CPU flattens them.** The services define the direct callable
+  `__direct_callable__moya_flatten`, which takes the globals and a pointer to
+  `kFlattenedFloats` floats, and writes the nodes of the globals' `Ci` there. It runs the CPU's
+  own walk, `osl::library::internal::Flattener`, which visits closures from a list of at most
+  `kPending` of them, 32, and so recurses nowhere, as OptiX asks. Where a tree's sums and layers
+  nest deeper, the walk lets go of the closures it would visit last, on every device. A label is
+  numbered among the hashes of the render's labels that the scene holds.
 - **A texture lookup reads nothing yet**, and gives the missing colour, or the fill without one.
   `gettextureinfo()` gives `exists` as 0.
 - **`printf()`, `warning()`, `error()` and `fprintf()` print nothing**, no dictionary is read, and

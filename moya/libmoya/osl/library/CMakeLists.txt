@@ -19,7 +19,7 @@ get_filename_component(V3D_OSL_PREFIX "${OSL_DIR}/../.." ABSOLUTE)
 # The library that holds OSL's shading system. libmoya loads it from moya's run-time directory, as
 # it loads the CPU's libraries, and reaches it through the table it exports alone. It links OSL and
 # OpenImageIO, and never libmoya.
-add_library("moya_osl" SHARED "Entry.cxx" "internal/Closures.h" "internal/Closures.cxx" "internal/Errors.h" "internal/Errors.cxx" "internal/Group.h" "internal/Renderer.h" "internal/Renderer.cxx"
+add_library("moya_osl" SHARED "Entry.cxx" "internal/Closures.h" "internal/Closures.cxx" "internal/ClosureParameters.h" "internal/Flattener.h" "internal/Errors.h" "internal/Errors.cxx" "internal/Group.h" "internal/Renderer.h" "internal/Renderer.cxx"
 	"internal/Shading.h" "internal/Shading.cxx" "internal/Shaders.h" "internal/Shaders.cxx")
 set_target_properties("moya_osl" PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 # PRIVATE: the library exports the table, and its shading system is OSL's, made with one of

@@ -323,6 +323,20 @@ BOOST_AUTO_TEST_CASE(moya_osl_emission_is_an_emission_node_test) {
     BOOST_TEST(!closuresGroup(system, 0).emits());
 }
 
+// a sum of more closures than a flattened tree holds, which nest deeper than the walk that
+// flattens them holds, keeps the first it meets in the order it meets them
+BOOST_AUTO_TEST_CASE(moya_osl_a_deep_sum_keeps_its_first_closures_test) {
+    const std::vector<float> sum = closuresOf(18);
+    BOOST_TEST_REQUIRE(sum[0] == static_cast<float>(bsdf::kMostNodes));
+    for (std::uint32_t i = 0; i < bsdf::kMostNodes; ++i) {
+        const float * node = sum.data() + 1U + (static_cast<std::size_t>(i) * bsdf::kNodeFloats);
+        BOOST_TEST_CONTEXT("node " << i) {
+            BOOST_TEST(node[bsdf::kNodeKind] == static_cast<float>(bsdf::Node::Diffuse));
+            BOOST_TEST(node[bsdf::kNodeWeight] == static_cast<float>(i + 1U) / 100.0F, boost::test_tools::tolerance(1.0e-6F));
+        }
+    }
+}
+
 // medium_vdf and anisotropic_vdf are medium nodes of an absorption and a scattering that are their
 // extinction times one less their albedo and times their albedo. White light that crosses a
 // medium_vdf's depth leaves it its transmission colour, which gives its extinction, and its index

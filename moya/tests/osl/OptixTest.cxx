@@ -183,8 +183,9 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_groups_named_apart_test) {
 }
 
 // moya's services for the CUDA device are given as PTX, which ptxas assembles. The PTX defines
-// every function OSL's operations leave to the renderer and calls none of its own. It holds no
-// variable, since OSL declares each variable of the bitcode a group links in as another module's
+// every function OSL's operations leave to the renderer, and the direct callable that flattens a
+// group's closures, and calls none of its own. It holds no variable, since OSL declares each
+// variable of the bitcode a group links in as another module's
 BOOST_AUTO_TEST_CASE(moya_osl_optix_services_test) {
     const osl::ShadingSystem system = optixSystem();
     const std::expected<std::string, v3d::type::Failure> services = system.services();
@@ -198,6 +199,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_services_test) {
     BOOST_TEST(unmet.empty(), listed(unmet));
     BOOST_TEST(defined.contains("osl_get_attribute"));
     BOOST_TEST(defined.contains("osl_getmessage"));
+    BOOST_TEST(defined.contains("__direct_callable__moya_flatten"));
     BOOST_TEST(functions(*services, ".extern .func").empty(), listed(functions(*services, ".extern .func")));
     BOOST_TEST(!declaresVariables(*services));
 }

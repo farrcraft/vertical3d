@@ -46,5 +46,10 @@ surface closures(int kind = 0,
         Ci = 0.5 * oren_nayar_diffuse_bsdf(N, albedo, roughness, "label", "base")
              + dielectric_bsdf(N, U, tint, color(0), roughness, roughness, ior, "ggx", "label", "coat")
              + 0.25 * diffuse(N, "label", "coat") + 0.25 * diffuse(N);
+    } else if (kind == 18) {
+        // forty closures, each added to the sum of those before it
+        for (int i = 1; i <= 40; ++i) {
+            Ci += (i / 100.0) * diffuse(N);
+        }
     }
 }

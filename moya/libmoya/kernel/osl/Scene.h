@@ -36,8 +36,24 @@ struct Scene {
     /** The hash of each primvar's name, by its number. **/
     Array<std::uint64_t> primvars;
 
+    /** The hash of each of the render's labels, which a closure's label is numbered among. **/
+    Array<std::uint64_t> labels;
+
     /** The surfaces primvars are read from. **/
     const surface::Surfaces * surfaces { nullptr };
+
+    /**
+     * The number of a closure's label of a hash, as kernel::bsdf::kNodeLabel holds it: one more
+     * than its place among the labels, or 0 for a label they do not hold.
+     **/
+    MOYA_KERNEL std::uint32_t label(std::uint64_t name) const {
+        for (std::uint32_t i = 0; i < labels.size; ++i) {
+            if (labels[i] == name) {
+                return i + 1U;
+            }
+        }
+        return 0U;
+    }
 
     /** The coordinate system of a name, or null. **/
     MOYA_KERNEL const Space * space(std::uint64_t name) const {
