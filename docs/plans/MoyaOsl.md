@@ -1603,9 +1603,11 @@ amends ADR-0284:
   still declares no variable. `OslStateTest.cxx` numbers labels by hash. `ClosureTest.cxx`
   flattens forty nested closures, the new kind 18 of `closures.osl`, to the first sixteen in
   order. It holds the new walk to the old one, and passes on the base.
-* **failsfirst.ts** sees only `OslStateTest.cxx`. By hand in `E:\v3d-osl\cuda`, the services'
-  case fails with the callable renamed, and the deep sum's with a walk that drops the closure it
-  would visit first.
+* **failsfirst.ts** on the commit: the labels' case of `OslStateTest.cxx` fails to build on the
+  base, whose scene has no labels. It reports the deep sum's case as failing to build, only because
+  its tree builds without OSL, and that case passes on the base. `OptixTest.cxx` is not in its
+  tree. By hand in `E:\v3d-osl\cuda`, the services' case fails with the callable renamed, and the
+  deep sum's with a walk that drops the closure it would visit next.
 
 **What remains of the step:**
 
