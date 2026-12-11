@@ -90,7 +90,7 @@ using Program = std::uint32_t (*)(internal::Shading * shading, const internal::G
 using Operations = std::uint32_t (*)(internal::Shading * shading, void * context, Text ptx);
 
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 13;
+inline constexpr std::uint32_t kModuleVersion = 14;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";
@@ -159,8 +159,9 @@ struct Module {
      * values as user data laid out as Input says, the outputs' values, an index of 0 and no
      * interactive parameters. It writes each output's values to the outputs, one output after
      * another, each of as many four-byte values as Making::floats gives it: floats, or integers
-     * for an output of integers. A group whose group data takes more than kOptixGroupData bytes
-     * reads it from the pointer it is given, and any other group from its own stack.
+     * for an output Making::integers marks. A group whose group data takes more than
+     * kOptixGroupData bytes reads it from the pointer it is given, and any other group from its
+     * own stack.
      **/
     Create createOptix { nullptr };
 

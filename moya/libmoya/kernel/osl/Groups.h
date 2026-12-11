@@ -58,9 +58,10 @@ struct Groups {
     }
 
     /**
-     * The group of a number, where it runs from count floats of inputs into size floats. Its
-     * inputs are count, its outputs fit within size and within kMostGroupFloats, and its data
-     * within kGroupDataBytes. Null for a group that does not run there.
+     * The group of a number, where it runs from count floats of inputs into size floats. It has a
+     * callable of its own, its inputs are count, its outputs fit within size and within
+     * kMostGroupFloats, and its data within kGroupDataBytes. Null for a group that does not run
+     * there.
      **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the group, then inputs and outputs
     MOYA_KERNEL const Group * runnable(std::uint32_t group, std::uint32_t count, std::uint32_t size) const {
@@ -69,7 +70,7 @@ struct Groups {
         }
         const Group & found = groups[group];
         const std::uint32_t written = floats(found) - (found.closures != 0U ? bsdf::kFlattenedFloats : 0U);
-        const bool fits = found.inputCount == count && count <= kMostGroupFloats && written <= kMostGroupFloats && floats(found) <= size &&
+        const bool fits = found.callable >= kFirstGroupCallable && found.inputCount == count && count <= kMostGroupFloats && written <= kMostGroupFloats && floats(found) <= size &&
             found.groupdata <= kGroupDataBytes;
         return fits ? &found : nullptr;
     }

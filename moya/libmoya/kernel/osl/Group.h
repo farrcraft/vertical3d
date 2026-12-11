@@ -31,9 +31,10 @@ inline constexpr std::uint32_t kMostGroupFloats = program::kRegisters;
 
 /**
  * A group a GPU runs as a direct callable of its pipeline, by the callable's place among the
- * pipeline's callables. Its inputs' flags are the count from a first of Groups::integerInputs,
- * and its outputs the count from a first of Groups::outputs. A group of closures has its Ci
- * flattened after its outputs.
+ * pipeline's callables, which is below kFirstGroupCallable for a group the pipeline does not
+ * hold. Its inputs' flags are the count from a first of Groups::integerInputs, and its outputs the
+ * count from a first of Groups::outputs. A group of closures has its Ci flattened after its
+ * outputs.
  **/
 struct Group {
     std::uint32_t callable { 0 };

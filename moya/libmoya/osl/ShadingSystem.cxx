@@ -21,6 +21,7 @@
 #include <expected>
 #include <ios>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -151,10 +152,12 @@ std::expected<void, v3d::type::Failure> ShadingSystem::load(const std::string & 
     if (!stream) {
         return v3d::type::fail(oso.string() + " is not read");
     }
-    const std::vector<char> text { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+    const std::string text { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
     if (const char * why = module_->load(shading_, name.c_str(), text.data(), text.size()); why != nullptr) {
         return v3d::type::fail(oso.string() + " is not loaded: " + why);
     }
+    const std::lock_guard<std::mutex> held(loaded_->guard);
+    loaded_->sources.insert_or_assign(name, std::pair { name, text });
     return {};
 }
 
@@ -171,7 +174,51 @@ std::expected<std::string, v3d::type::Failure> ShadingSystem::loaded(const std::
         return v3d::type::fail(name + " is not loaded: " + why);
     }
     loaded_->names.emplace(oso, as);
+    loaded_->sources.insert_or_assign(as, std::pair { name, oso });
     return as;
+}
+
+std::optional<std::pair<std::string, std::string>> ShadingSystem::sourceOf(const std::string & loaded) const {
+    const std::lock_guard<std::mutex> held(loaded_->guard);
+    const auto found = loaded_->sources.find(loaded);
+    if (found == loaded_->sources.end()) {
+        return std::nullopt;
+    }
+    return found->second;
+}
+
+boost::shared_ptr<const Origin> ShadingSystem::originOf(const Description & description, std::map<std::string, std::optional<library::Shape>> shapes) const {
+    auto out = boost::make_shared<Origin>(Origin { .description = description, .shaders = {}, .shapes = std::move(shapes) });
+    for (const Description::Layer & layer : description.layers) {
+        std::optional<std::pair<std::string, std::string>> source = sourceOf(layer.shader);
+        if (!source) {
+            return nullptr;
+        }
+        out->shaders.push_back(std::move(*source));
+    }
+    return out;
+}
+
+std::expected<boost::shared_ptr<const Group>, v3d::type::Failure> ShadingSystem::again(const boost::shared_ptr<ShadingSystem> & system,
+    const Group & group) {
+    const boost::shared_ptr<const Origin> & origin = group.origin();
+    if (!origin) {
+        return v3d::type::fail("the group holds no origin to be made again of");
+    }
+    Description description = origin->description;
+    for (std::size_t i = 0; i < description.layers.size() && i < origin->shaders.size(); ++i) {
+        const auto & [name, oso] = origin->shaders[i];
+        std::expected<std::string, v3d::type::Failure> loaded = system->loaded(name, oso);
+        if (!loaded) {
+            return std::unexpected(loaded.error());
+        }
+        description.layers[i].shader = std::move(*loaded);
+    }
+    const Shaper shaper = [&origin](const std::string & name) -> std::optional<library::Shape> {
+        const auto found = origin->shapes.find(name);
+        return found == origin->shapes.end() ? std::nullopt : found->second;
+    };
+    return made(system, description, shaper);
 }
 
 std::expected<std::string, v3d::type::Failure> ShadingSystem::operations() const {
@@ -228,9 +275,11 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
     std::vector<library::Description::Input> inputs;
     inputs.reserve(description.inputs.size());
     std::uint32_t floats = 0;
+    std::vector<std::uint32_t> integerInputs;
     for (const Description::Input & input : description.inputs) {
         inputs.push_back(library::Description::Input { .layer = input.layer, .parameter = input.parameter.c_str(), .type = input.type.c_str() });
         floats += floatsOf(input.type);
+        integerInputs.insert(integerInputs.end(), floatsOf(input.type), input.type == "int" ? 1U : 0U);
     }
     std::vector<library::Description::Output> outputs;
     outputs.reserve(description.outputs.size());
@@ -254,10 +303,13 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
         std::vector<std::string> attributes;
         std::vector<std::string> textures;
         const Shaper * shaper { nullptr };
+        std::map<std::string, std::optional<library::Shape>> shapes;
     } told;
     told.shaper = &shaper;
     std::vector<std::uint32_t> sizes(outputs.size(), 0U);
+    std::vector<std::uint32_t> integers(outputs.size(), 0U);
     library::Making making { .floats = sizes.data(),
+        .integers = integers.data(),
         .context = &told,
         .needed = [](void * context, const char * text, std::size_t size) noexcept {
             static_cast<Told *>(context)->attributes.emplace_back(text, size);
@@ -272,8 +324,10 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
         .unknownTextures = 0,
         .shape = [](void * context, const char * name, library::Shape * out) noexcept -> std::uint32_t {
             try {
-                const Shaper & shaped = *static_cast<Told *>(context)->shaper;
+                Told & asked = *static_cast<Told *>(context);
+                const Shaper & shaped = *asked.shaper;
                 const std::optional<library::Shape> found = shaped ? shaped(name) : std::nullopt;
+                asked.shapes.insert_or_assign(name, found);
                 if (!found) {
                     return 0U;
                 }
@@ -291,7 +345,10 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
     sizes.insert(sizes.end(), description.closures ? 1U : 0U, kernel::bsdf::kFlattenedFloats);
     // and a displacement's change to P follows those
     sizes.insert(sizes.end(), description.displaces ? 1U : 0U, 3U);
+    integers.resize(sizes.size(), 0U);
     Group out(module_, shading_, made, sizes, floats);
+    out.holdsIntegers(std::move(integers), std::move(integerInputs));
+    out.madeOf(originOf(description, std::move(told.shapes)));
     out.reads(std::move(told.attributes), making.unknown != 0U);
     out.readsTextures(std::move(told.textures), making.unknownTextures != 0U);
     out.describe(textOf(description));

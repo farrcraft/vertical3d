@@ -23,6 +23,9 @@ struct Making {
     /** Given the floats of each output, one for each output named. **/
     std::uint32_t * floats { nullptr };
 
+    /** Given 1 for each output of integers and 0 for each of floats, one for each output named. **/
+    std::uint32_t * integers { nullptr };
+
     /** What each function below is given as its first argument. **/
     void * context { nullptr };
 

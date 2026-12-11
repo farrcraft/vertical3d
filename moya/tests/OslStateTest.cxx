@@ -257,7 +257,7 @@ BOOST_AUTO_TEST_CASE(moya_oslstate_output_values_test) {
 }
 
 // a group runs only from as many inputs as it takes, into room for its outputs and its flattened
-// closures, and with group data its callable holds on its stack
+// closures. Its group data fits on its callable's stack, and the callable is its own
 BOOST_AUTO_TEST_CASE(moya_oslstate_runnable_test) {
     std::vector<osl::Group> held(2U);
     held[0] = osl::Group { .callable = osl::kFirstGroupCallable, .groupdata = osl::kGroupDataBytes, .inputs = 0U, .inputCount = 2U, .outputs = 0U, .outputCount = 2U };
@@ -276,6 +276,8 @@ BOOST_AUTO_TEST_CASE(moya_oslstate_runnable_test) {
     BOOST_TEST(groups.runnable(1U, 0U, kernel::bsdf::kFlattenedFloats) == &groups.groups[1]);
     BOOST_TEST(groups.runnable(1U, 0U, kernel::bsdf::kFlattenedFloats - 1U) == nullptr);
     BOOST_TEST(groups.runnable(2U, 0U, 4U) == nullptr);
+    held[1].callable = osl::kFlattenCallable;
+    BOOST_TEST(groups.runnable(1U, 0U, kernel::bsdf::kFlattenedFloats) == nullptr);
     held[0].groupdata = osl::kGroupDataBytes + 1U;
     BOOST_TEST(groups.runnable(0U, 2U, 4U) == nullptr);
 }

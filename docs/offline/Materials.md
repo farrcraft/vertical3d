@@ -541,10 +541,19 @@ makes no such shading system, and says so.
   whether each input and each output holds integers. An input is given as the CPU gives it, an
   integer as the whole number nearest it. An access whose groups are null runs none, and each
   group gives its outputs' defaults.
+- **The host makes each group again for OptiX.** A group records what it was made of in its
+  `osl::Origin`: its description, the text of each layer's shader, and the shape each
+  `gettextureinfo()` of constant names was given while it was optimised.
+  `osl::ShadingSystem::again()` makes the same group through a shading system for OptiX of those,
+  so its optimiser folds what the CPU's folded. `osl::Callables` does so for every group of a
+  render, and gives the PTX of each group the GPU runs and the tables `kernel::osl::Groups` holds.
+  A group kept from the build before is not made again. A displacement's group is not made for
+  OptiX, since the host runs it. A group that is not made, or whose data is past
+  `kGroupDataBytes`, has callable 0, and `osl::Callables::unrun()` says why.
 - **A group the device does not run gives its outputs' defaults**, and a closured surface's is
-  diffuse. The device does not run a number the groups do not hold, nor a group of another count
-  of inputs. Nor does it run one whose outputs need more floats than the instruction holds, or
-  whose data is past `kGroupDataBytes`.
+  diffuse. The device does not run a number the groups do not hold, a group whose callable is
+  below `kFirstGroupCallable`, nor a group of another count of inputs. Nor does it run one whose
+  outputs need more floats than the instruction holds, or whose data is past `kGroupDataBytes`.
 
 #### moya's services on the GPU
 

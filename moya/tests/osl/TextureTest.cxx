@@ -45,6 +45,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <utility>
@@ -366,6 +369,48 @@ BOOST_AUTO_TEST_CASE(moya_osl_gettextureinfo_gives_a_textures_size_and_channels_
 
     const osl::Group missing = grouped(system, { text("file", nowhere) }, { "s", "t" }, outputs, shaper);
     BOOST_TEST((ran(missing, held.services(), { 0.5F, 0.5F }) == std::vector<float>(7U, 0.0F)));
+}
+
+// a group keeps what it was made of, its shader's text and the shape its optimiser was given of
+// each texture, and which of its outputs and of its inputs' floats hold integers
+BOOST_AUTO_TEST_CASE(moya_osl_group_origin_test) {
+    const osl::Shaper shaper = [](const std::string & name) -> std::optional<osl::library::Shape> {
+        if (name != "shaped.exr") {
+            return std::nullopt;
+        }
+        return osl::library::Shape { .width = 8U, .height = 4U, .channels = 3U, .udim = 0U };
+    };
+    osl::ShadingSystem system = made(V3D_MOYA_OSL_SIZED);
+    const osl::Group one = grouped(system, { text("file", "shaped.exr") }, { "s", "t" }, { "exists", "channels" }, shaper);
+    BOOST_TEST(one.integers() == (std::vector<std::uint32_t> { 1U, 1U }), boost::test_tools::per_element());
+    BOOST_TEST(one.integerInputs() == (std::vector<std::uint32_t> { 0U, 0U }), boost::test_tools::per_element());
+    BOOST_TEST_REQUIRE(one.origin() != nullptr);
+    BOOST_TEST_REQUIRE(one.origin()->shapes.contains("shaped.exr"));
+    const std::optional<osl::library::Shape> & shape = one.origin()->shapes.at("shaped.exr");
+    BOOST_TEST_REQUIRE(shape.has_value());
+    BOOST_TEST(shape.value_or(osl::library::Shape {}).width == 8U);
+    BOOST_TEST_REQUIRE(one.origin()->shaders.size() == 1U);
+    BOOST_TEST(one.origin()->shaders[0].first == "shader");
+    std::ifstream stream(V3D_MOYA_OSL_SIZED, std::ios::binary);
+    const std::string oso { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+    BOOST_TEST(one.origin()->shaders[0].second == oso);
+
+    const osl::Group nowhere = grouped(system, { text("file", "nowhere.exr") }, { "s", "t" }, { "exists" }, shaper);
+    BOOST_TEST_REQUIRE(nowhere.origin() != nullptr);
+    BOOST_TEST_REQUIRE(nowhere.origin()->shapes.contains("nowhere.exr"));
+    BOOST_TEST(!nowhere.origin()->shapes.at("nowhere.exr").has_value());
+
+    // an input of integers is held as one in each of its floats
+    osl::ShadingSystem kinds = made(V3D_MOYA_OSL_KINDS);
+    osl::Description description;
+    description.layers.push_back(osl::Description::Layer { .shader = "shader", .name = "layer", .values = {} });
+    description.inputs.push_back(osl::Description::Input { .layer = 0, .parameter = "c", .type = "color" });
+    description.inputs.push_back(osl::Description::Input { .layer = 0, .parameter = "i", .type = "int" });
+    description.outputs.push_back(osl::Description::Output { .layer = 0, .parameter = "Cout" });
+    const std::expected<osl::Group, v3d::type::Failure> fed = kinds.group(description);
+    BOOST_TEST_REQUIRE(fed.has_value(), (fed.has_value() ? std::string() : fed.error().reason));
+    BOOST_TEST(fed->integerInputs() == (std::vector<std::uint32_t> { 0U, 0U, 0U, 1U }), boost::test_tools::per_element());
+    BOOST_TEST(fed->integers() == (std::vector<std::uint32_t> { 0U }), boost::test_tools::per_element());
 }
 
 /** A node of a definition, or of an OSL shader where the language is osl, with its inputs. **/

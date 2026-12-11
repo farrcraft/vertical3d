@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/osl/Origin.h>
 #include <moya/libmoya/osl/Program.h>
 #include <moya/libmoya/osl/library/Module.h>
 #include <moya/libmoya/osl/library/Point.h>
@@ -49,6 +50,27 @@ class Group final {
 
     /** The floats each output holds, in the order the outputs were named. **/
     const std::vector<std::uint32_t> & floats() const;
+
+    /**
+     * 1 for each output of integers and 0 for each of floats, in the order of floats(). A group's
+     * closures and a displacement's change to P are of floats.
+     **/
+    const std::vector<std::uint32_t> & integers() const {
+        return integers_;
+    }
+
+    /** 1 for each float of the group's inputs held as an integer, and 0 for each other. **/
+    const std::vector<std::uint32_t> & integerInputs() const {
+        return integerInputs_;
+    }
+
+    /**
+     * What the group was made of, or null when a shader it was made of has no text the shading
+     * system kept.
+     **/
+    const boost::shared_ptr<const Origin> & origin() const {
+        return origin_;
+    }
 
     /** The floats of every output together. **/
     std::size_t size() const;
@@ -139,6 +161,12 @@ class Group final {
     /** Takes whether the group may give a medium. **/
     void mayEnclose(bool encloses);
 
+    /** Takes which of its outputs and which floats of its inputs hold integers. **/
+    void holdsIntegers(std::vector<std::uint32_t> integers, std::vector<std::uint32_t> inputs);
+
+    /** Takes what the group was made of. **/
+    void madeOf(boost::shared_ptr<const Origin> origin);
+
  private:
     /** Ends the group, if this object still holds it. **/
     void close() noexcept;
@@ -155,6 +183,9 @@ class Group final {
     std::string text_;
     bool emits_ { false };
     bool encloses_ { false };
+    std::vector<std::uint32_t> integers_;
+    std::vector<std::uint32_t> integerInputs_;
+    boost::shared_ptr<const Origin> origin_;
 
     /** Ended after the group. **/
     boost::shared_ptr<const void> held_;

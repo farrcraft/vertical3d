@@ -19,6 +19,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/path.hpp>
@@ -80,6 +81,16 @@ class ShadingSystem final {
      **/
     [[nodiscard]] static std::expected<boost::shared_ptr<const Group>, v3d::type::Failure> made(const boost::shared_ptr<ShadingSystem> & system,
         const Description & description, const Shaper & shaper = {});
+
+    /**
+     * Makes a group again through a shading system, as made() does, of what it was made of. Its
+     * shaders' texts are loaded into the shading system, and its optimiser is given the shapes
+     * the group's was given. A group for the CPU is made again for OptiX this way.
+     *
+     * @return the group, or why it is not made: the group holds no origin, or OSL did not make it
+     **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<const Group>, v3d::type::Failure> again(const boost::shared_ptr<ShadingSystem> & system,
+        const Group & group);
 
     ~ShadingSystem();
     ShadingSystem(const ShadingSystem &) = delete;
@@ -146,11 +157,24 @@ class ShadingSystem final {
     [[nodiscard]] std::expected<std::string, v3d::type::Failure> services() const;
 
  private:
-    /** The names texts were loaded as, each text once. Many threads may load at once. **/
+    /**
+     * The names texts were loaded as, each text once, and the name and text each loaded name was
+     * given. Many threads may load at once.
+     **/
     struct Loaded {
         std::mutex guard;
         std::map<std::string, std::string> names;
+        std::map<std::string, std::pair<std::string, std::string>> sources;
     };
+
+    /** The name and text of the shader loaded under a name, or nothing for a name not loaded. **/
+    std::optional<std::pair<std::string, std::string>> sourceOf(const std::string & loaded) const;
+
+    /**
+     * What a group of a description was made of, with the shapes its optimiser was given, or null
+     * when a layer names a shader this shading system did not load.
+     **/
+    boost::shared_ptr<const Origin> originOf(const Description & description, std::map<std::string, std::optional<library::Shape>> shapes) const;
 
     ShadingSystem(const library::Module * module, library::internal::Shading * shading);
 

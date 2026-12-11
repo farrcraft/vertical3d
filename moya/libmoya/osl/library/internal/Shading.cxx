@@ -210,6 +210,7 @@ std::optional<std::string> Shading::outputsOf(Group & out, const Description & d
         out.integers.push_back(type.basetype == OSL::TypeDesc::INT ? 1U : 0U);
         out.floats.push_back(static_cast<std::uint32_t>(type.numelements() * type.aggregate));
         making.floats[i] = out.floats.back();
+        making.integers[i] = out.integers.back();
     }
     return optix_ ? compiled(out, description) : std::nullopt;
 }

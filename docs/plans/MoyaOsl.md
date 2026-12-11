@@ -210,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
-| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened, the device's access runs a group |
+| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened, the device's access runs a group, groups made again for OptiX |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
@@ -1637,12 +1637,41 @@ amends ADR-0284:
   in its tree, which builds without OSL. By hand in `E:\v3d-osl\cuda`, the services' case fails
   with the globals' callable renamed.
 
+**Groups made again for OptiX, done on 2026-12-11:**
+
+* **A group keeps what it was made of.** `osl::Origin` holds its description, the name and
+  `.oso` text of each layer's shader, and the shape each `gettextureinfo()` of constant names
+  was given while it was optimised. A shading system now keeps the text of every shader it loads,
+  from a file too. `osl::ShadingSystem::again()` makes the group through another shading system
+  of those, replaying the shapes, so a group for OptiX folds what the CPU's folded.
+* **A group says which of its outputs and inputs hold integers.** moya_osl's table is of version
+  14: `library::Making::integers` marks each output of integers. The inputs' flags come from the
+  description's types.
+* **`osl::Callables`** makes each group of a render again through a shading system for OptiX.
+  It gives the services' and operations' PTX and each runnable group's PTX, in the order of the
+  callables. It gives the tables `kernel::osl::Groups` holds, by the number of the CPU's group.
+  A group the build before made again is taken from it. A displacement's group is not made,
+  since the host runs it. A group not made, or whose data is past `kGroupDataBytes`, has
+  callable 0, and `unrun()` says why. `kernel::osl::Groups::runnable()` refuses a group whose
+  callable is below `kFirstGroupCallable`.
+* **The tests:** the OSL suite's `TextureTest.cxx` holds a group's origin, its shapes found and
+  not found, and its integer outputs and inputs. `OptixTest.cxx` makes a group of two layers again
+  for OptiX, and assembles its PTX, and a group of `sized.osl` again with the shape it was given.
+  Its callables case makes five groups: a pattern, one not made, one with an input of integers, a
+  group of closures and a displacement. It checks each one's callable and flags, that only the
+  missing group is reported, and that a second build keeps the first one's groups.
+  `OslStateTest.cxx` refuses a group of the flattening callable. A group past `kGroupDataBytes` is
+  not made by any case, since no shader of the suite holds that much data.
+* **failsfirst.ts** is run on the commit. By hand in `E:\v3d-osl\cuda`, the origin case fails
+  with moya_osl marking no integers, the case made again fails with `again()` replaying no shape,
+  and the callables case fails with the earlier build ignored.
+
 **What remains of the step:**
 
 * **Textures read the pool of pages**, and a miss marks the path.
-* **The host gives the CUDA device's access its groups**: each OSL group made for OptiX under the
-  number the CPU's has, its table in the GPU's memory, and a group past `kGroupDataBytes`
-  reported.
+* **The host gives the CUDA device's access its groups.** The builder makes `osl::Callables` on
+  the CUDA device and keeps it from build to build. The tables are copied to the GPU's memory and
+  the access points at them. The log names the material of each group the GPU does not run.
 * **The pipeline holds a callable group for each OSL group**, after the services' two, with OSL's
   library and moya's services, and is linked again when a scene's groups change.
 
