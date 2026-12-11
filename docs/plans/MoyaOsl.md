@@ -1662,9 +1662,12 @@ amends ADR-0284:
   missing group is reported, and that a second build keeps the first one's groups.
   `OslStateTest.cxx` refuses a group of the flattening callable. A group past `kGroupDataBytes` is
   not made by any case, since no shader of the suite holds that much data.
-* **failsfirst.ts** is run on the commit. By hand in `E:\v3d-osl\cuda`, the origin case fails
-  with moya_osl marking no integers, the case made again fails with `again()` replaying no shape,
-  and the callables case fails with the earlier build ignored.
+* **failsfirst.ts** on the commit finds one new case, the origin case of `TextureTest.cxx`, and
+  reports it as failing to build, only because its tree builds without OSL. It does not see
+  `OptixTest.cxx`, nor the check added to a case of `OslStateTest.cxx`, which is no new case. By
+  hand in `E:\v3d-osl\cuda`, the origin case fails with moya_osl marking no integers, the case
+  made again fails with `again()` replaying no shape, and the callables case fails with the
+  earlier build ignored.
 
 **What remains of the step:**
 
