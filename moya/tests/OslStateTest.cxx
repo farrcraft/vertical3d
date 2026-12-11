@@ -4,16 +4,26 @@
  */
 
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/bsdf/Nodes.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
+#include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
+#include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/osl/Attributes.h>
+#include <moya/libmoya/kernel/osl/Group.h>
+#include <moya/libmoya/kernel/osl/Groups.h>
 #include <moya/libmoya/kernel/osl/Messages.h>
+#include <moya/libmoya/kernel/osl/Point.h>
 #include <moya/libmoya/kernel/osl/Scene.h>
 #include <moya/libmoya/kernel/osl/Space.h>
 #include <moya/libmoya/kernel/osl/Spaces.h>
 #include <moya/libmoya/kernel/osl/State.h>
+#include <moya/libmoya/kernel/surface/ShadingPoint.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
 
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -215,6 +225,84 @@ BOOST_AUTO_TEST_CASE(moya_oslstate_allocate_test) {
     BOOST_TEST(state.allocate(40U, 8U) == static_cast<void *>(memory + 24));
     BOOST_TEST(state.allocate(1U, 1U) == nullptr);
     BOOST_TEST(state.used == 64U);
+}
+
+// an input of floats is given as its own bits, and one of integers as the whole number nearest it,
+// held within an int's range, and 0 for a value that is not finite
+BOOST_AUTO_TEST_CASE(moya_oslstate_user_values_test) {
+    const float value = 2.5F;
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    BOOST_TEST(osl::userValue(value, false) == bits);
+    const auto whole = [](float from) {
+        const std::uint32_t given = osl::userValue(from, true);
+        std::int32_t out = 0;
+        std::memcpy(&out, &given, sizeof(out));
+        return out;
+    };
+    BOOST_TEST(whole(2.5F) == 3);
+    BOOST_TEST(whole(-2.5F) == -3);
+    BOOST_TEST(whole(1.4F) == 1);
+    BOOST_TEST(whole(std::numeric_limits<float>::quiet_NaN()) == 0);
+    BOOST_TEST(whole(std::numeric_limits<float>::infinity()) == 0);
+    BOOST_TEST(whole(1.0e20F) == 2147483520);
+    BOOST_TEST(whole(-1.0e20F) == -2147483520);
+}
+
+// an output of floats is read as its bits, and one of integers as the integer's value
+BOOST_AUTO_TEST_CASE(moya_oslstate_output_values_test) {
+    BOOST_TEST(osl::outputValue(osl::userValue(0.75F, false), false) == 0.75F);
+    BOOST_TEST(osl::outputValue(osl::userValue(-7.0F, true), true) == -7.0F);
+    BOOST_TEST(osl::outputValue(osl::userValue(-7.0F, true), false) != -7.0F);
+}
+
+// a group runs only from as many inputs as it takes, into room for its outputs and its flattened
+// closures, and with group data its callable holds on its stack
+BOOST_AUTO_TEST_CASE(moya_oslstate_runnable_test) {
+    std::vector<osl::Group> held(2U);
+    held[0] = osl::Group { .callable = osl::kFirstGroupCallable, .groupdata = osl::kGroupDataBytes, .inputs = 0U, .inputCount = 2U, .outputs = 0U, .outputCount = 2U };
+    held[1] = osl::Group { .callable = osl::kFirstGroupCallable + 1U, .groupdata = 16U, .inputs = 2U, .inputCount = 0U, .outputs = 2U, .outputCount = 0U, .closures = 1U };
+    std::vector<std::uint32_t> integers { 0U, 1U };
+    std::vector<osl::Groups::Output> outputs { osl::Groups::Output { .floats = 3U }, osl::Groups::Output { .floats = 1U, .integer = 1U } };
+    osl::Groups groups;
+    groups.groups = kernel::Array<osl::Group> { held.data(), 2U };
+    groups.integerInputs = kernel::Array<std::uint32_t> { integers.data(), 2U };
+    groups.outputs = kernel::Array<osl::Groups::Output> { outputs.data(), 2U };
+    BOOST_TEST(groups.floats(held[0]) == 4U);
+    BOOST_TEST(groups.floats(held[1]) == kernel::bsdf::kFlattenedFloats);
+    BOOST_TEST(groups.runnable(0U, 2U, 4U) == &groups.groups[0]);
+    BOOST_TEST(groups.runnable(0U, 1U, 4U) == nullptr);
+    BOOST_TEST(groups.runnable(0U, 2U, 3U) == nullptr);
+    BOOST_TEST(groups.runnable(1U, 0U, kernel::bsdf::kFlattenedFloats) == &groups.groups[1]);
+    BOOST_TEST(groups.runnable(1U, 0U, kernel::bsdf::kFlattenedFloats - 1U) == nullptr);
+    BOOST_TEST(groups.runnable(2U, 0U, 4U) == nullptr);
+    held[0].groupdata = osl::kGroupDataBytes + 1U;
+    BOOST_TEST(groups.runnable(0U, 2U, 4U) == nullptr);
+}
+
+// the point OSL reads of a shading point on no geometry holds its ray's kinds as ray types, its
+// side and its instance, and no geometry
+BOOST_AUTO_TEST_CASE(moya_oslstate_point_test) {
+    const kernel::surface::Surfaces surfaces;
+    kernel::surface::ShadingPoint point;
+    point.position = glm::vec3 { 1.0F, 2.0F, 3.0F };
+    point.ray = kernel::geometry::kShadowRay;
+    point.front = false;
+    point.instance = 4U;
+    const osl::Point shadow = osl::pointOf(surfaces, point);
+    BOOST_TEST(shadow.rayType == osl::kShadowRay);
+    BOOST_TEST(shadow.backfacing == 1U);
+    BOOST_TEST(shadow.instance == 4U);
+    BOOST_TEST(shadow.geometry == osl::kNone);
+    BOOST_TEST(shadow.position[2] == 3.0F);
+    point.ray = kernel::geometry::kIndirectRay;
+    point.front = true;
+    point.instance = kernel::geometry::kNoPrimitive;
+    const osl::Point indirect = osl::pointOf(surfaces, point);
+    BOOST_TEST(indirect.rayType == 0U);
+    BOOST_TEST(indirect.backfacing == 0U);
+    BOOST_TEST(indirect.instance == osl::kNone);
+    BOOST_TEST(osl::pointOf(surfaces, point, osl::kGlossyRay).rayType == osl::kGlossyRay);
 }
 
 };  // namespace

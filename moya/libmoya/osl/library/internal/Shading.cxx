@@ -13,7 +13,10 @@
 #include <OpenImageIO/ustring.h>
 
 #include <moya/libmoya/kernel/bsdf/Nodes.h>
+#include <moya/libmoya/kernel/osl/Group.h>
+#include <moya/libmoya/kernel/osl/Groups.h>
 #include <moya/libmoya/osl/library/internal/Closures.h>
+#include <moya/libmoya/osl/library/internal/Globals.h>
 #include <moya/libmoya/osl/library/internal/Group.h>
 #include <moya/libmoya/osl/library/internal/Renderer.h>
 #include <moya/libmoya/osl/library/Description.h>
@@ -25,8 +28,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -45,26 +46,8 @@ namespace v3d::moya::osl::library::internal {
 
 namespace {
 
-/** The floats of a column of a matrix. **/
-constexpr int kColumns = 4;
-
 /** The most floats a group's inputs hold together, as many as a material's program holds. **/
-constexpr std::size_t kMostInputs = 256;
-
-/** A vector of the shader globals from three floats. **/
-OSL::Vec3 vec3(const float * values) {
-    return OSL::Vec3 { values[0], values[1], values[2] };
-}
-
-/** Whether a transformation mirrors, by the sign of its linear part's determinant. **/
-bool mirrors(const float * matrix) {
-    const auto at = [&](int column, int row) {
-        return matrix[(column * kColumns) + row];
-    };
-    const float determinant = (at(0, 0) * ((at(1, 1) * at(2, 2)) - (at(2, 1) * at(1, 2)))) - (at(1, 0) * ((at(0, 1) * at(2, 2)) - (at(2, 1) * at(0, 2)))) +
-        (at(2, 0) * ((at(0, 1) * at(1, 2)) - (at(1, 1) * at(0, 2))));
-    return determinant < 0.0F;
-}
+constexpr std::size_t kMostInputs = kernel::osl::kMostGroupFloats;
 
 };  // namespace
 
@@ -383,41 +366,13 @@ bool Shading::execute(const Group & group, const Point & point, const Services &
     if (needed > size || count != group.integerInputs.size() || count > kMostInputs) {
         return false;
     }
-    // the user data the inputs are read from: each float as it is, or the whole number nearest it,
-    // held within an int's range, and 0 for a value that is not finite
-    constexpr float kMostInteger = 2147483520.0F;
     std::array<std::uint32_t, kMostInputs> data {};
     for (std::size_t i = 0; i < count; ++i) {
-        if (group.integerInputs[i] == 0U) {
-            data.at(i) = std::bit_cast<std::uint32_t>(inputs[i]);
-            continue;
-        }
-        const float held = std::isfinite(inputs[i]) ? std::clamp(inputs[i], -kMostInteger, kMostInteger) : 0.0F;
-        data.at(i) = std::bit_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(held)));  // checked: finite, and held within an int's range
+        data.at(i) = kernel::osl::userValue(inputs[i], group.integerInputs[i] != 0U);
     }
     Renderer::State state { .point = &point, .services = &services };
     OSL::ShaderGlobals sg {};
-    sg.P = vec3(point.position);
-    sg.dPdx = vec3(point.dPdx);
-    sg.dPdy = vec3(point.dPdy);
-    sg.I = vec3(point.incident);
-    sg.N = vec3(point.normal);
-    sg.Ng = vec3(point.geometric);
-    sg.u = point.u;
-    sg.dudx = point.dudx;
-    sg.dudy = point.dudy;
-    sg.v = point.v;
-    sg.dvdx = point.dvdx;
-    sg.dvdy = point.dvdy;
-    sg.dPdu = vec3(point.dPdu);
-    sg.dPdv = vec3(point.dPdv);
-    sg.time = point.time;
-    sg.renderstate = &state;
-    sg.object2common = static_cast<OSL::TransformationPtr>(point.toWorld);
-    sg.shader2common = sg.object2common;
-    sg.raytype = static_cast<int>(point.rayType);
-    sg.flipHandedness = mirrors(point.toWorld) ? 1 : 0;
-    sg.backfacing = point.backfacing != 0U ? 1 : 0;
+    globalsOf(point, &state, sg);
 
     OSL::ShadingContext & running = context();
     if (!system_->execute(running, *group.group, 0, 0, sg, data.data(), nullptr)) {

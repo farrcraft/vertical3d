@@ -16,6 +16,7 @@
 #include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/device/gpu/stages/Params.h>
 #include <moya/libmoya/device/gpu/stages/Path.h>
+#include <moya/libmoya/device/gpu/stages/Shading.h>
 #include <moya/libmoya/device/gpu/stages/Wave.h>
 #include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>

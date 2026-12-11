@@ -520,14 +520,31 @@ makes no such shading system, and says so.
   four-byte values as `Group::floats()` gives it. An output of integers is written as integers.
   A group of closures leaves its closures in the globals' `Ci`, and writes none to the outputs.
 - **A group's data lies on the callable's stack** when it holds at most
-  `library::kOptixGroupData` bytes, 1024. A larger group reads it from the pointer it is given,
-  of `osl::Program::groupdata` bytes.
+  `library::kOptixGroupData` bytes, 2048, which is `kernel::osl::kGroupDataBytes`. A larger group
+  reads it from the pointer it is given, of `osl::Program::groupdata` bytes, and the CUDA device
+  gives it none and does not run it.
 - **OSL's own operations are PTX too**, which `osl::ShadingSystem::operations()` gives. Every
   group's PTX calls them.
 - **A group's PTX rounds as OSL compiles it for OptiX**, unlike kernel code: it fuses multiply and
   add, and OSL's operations are compiled with fast math. OSL offers no option for either, and
   moya's port does not patch them. A render of an OSL material on an NVIDIA GPU agrees with the
   CPU's within the tolerance `film/Compare.h` measures, not to the bit.
+- **The CUDA device's texture access runs a group in three direct calls**, through
+  `gpu::stages::Textures::shade()`, from an `Osl` instruction and from a closured surface. The
+  services' `__direct_callable__moya_globals` makes OSL's globals of the shading point, the
+  group's callable runs it, and the services' `__direct_callable__moya_flatten` flattens a group
+  of closures' `Ci` after its outputs. The globals are made of the `kernel::osl::Point` that
+  `kernel::osl::pointOf()` makes, as the CPU's are, with the ray types the CPU gives the point.
+- **The pipeline's callables are the services' two, then the groups'**, from
+  `kernel::osl::kFirstGroupCallable`. A `kernel::osl::Groups` in the GPU's memory holds each
+  group by the number a material's program names it by: its callable, its group data's bytes, and
+  whether each input and each output holds integers. An input is given as the CPU gives it, an
+  integer as the whole number nearest it. An access whose groups are null runs none, and each
+  group gives its outputs' defaults.
+- **A group the device does not run gives its outputs' defaults**, and a closured surface's is
+  diffuse. The device does not run a number the groups do not hold, nor a group of another count
+  of inputs. Nor does it run one whose outputs need more floats than the instruction holds, or
+  whose data is past `kGroupDataBytes`.
 
 #### moya's services on the GPU
 
@@ -556,7 +573,9 @@ labels. They give what the CPU's services give, but where this list says otherwi
   set with, and only by a layer after the one that set it. A name asked for before it is set
   cannot be set after. A point holds at most `kernel::osl::kMessages` messages, 8, of at most
   `kMessageBytes` bytes in all, 256, and a message past either is neither set nor recorded.
-- **A closure is allocated from the point's memory for closures**, and none past its end.
+- **A closure is allocated from the point's memory for closures**, `kernel::osl::kClosureBytes`,
+  4096, on the stack of the program that shades, and none past its end. That holds the
+  `kMostNodes` closures a flattened tree keeps, with the sums, scales and layers above them.
 - **Closures are flattened as the CPU flattens them.** The services define the direct callable
   `__direct_callable__moya_flatten`, which takes the globals and a pointer to
   `kFlattenedFloats` floats, and writes the nodes of the globals' `Ci` there. It runs the CPU's

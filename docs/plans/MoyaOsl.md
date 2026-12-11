@@ -210,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
-| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened |
+| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened, the device's access runs a group |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
@@ -1609,14 +1609,38 @@ amends ADR-0284:
   tree. By hand in `E:\v3d-osl\cuda`, the services' case fails with the callable renamed, and the
   deep sum's with a walk that drops the closure it would visit next.
 
+**The CUDA device's access runs a group, done on 2026-12-11:**
+
+* **`gpu::stages::Textures::shade()` runs a group in three direct calls** on CUDA, from an `Osl`
+  instruction and from a closured surface. The services' new `__direct_callable__moya_globals`
+  makes OSL's globals of the point, the group's callable runs it, and `moya_flatten` flattens
+  a group of closures' `Ci` after its outputs. HIP declares no `shade()`, so it runs no group.
+* **The CPU's globals are the GPU's.** `kernel::osl::pointOf()` makes the point both read,
+  and `library::Point` is now `kernel::osl::Point`. moya_osl's new `internal/Globals.h`
+  makes OSL's globals of it, which the CPU's `Shading` and the services' callable both call.
+  An input's value and an output's are converted by `kernel::osl::userValue()` and
+  `outputValue()` on both.
+* **`kernel::osl::Groups`** holds each group's callable, its group data's bytes and its inputs'
+  and outputs' integer flags, with the scene the services read. The pipeline's callables are the
+  services' two, then the groups' from `kFirstGroupCallable`. The host gives the access no
+  groups yet, so every group still gives its defaults on the GPU, and no picture changes.
+* **The owner's choices**: a point gives its closures `kClosureBytes`, 4096, on the stack,
+  enough for the sixteen nodes a flattened tree keeps with the sums and layers above them, where
+  Cycles gives 1024. Group data lies on the callable's stack up to `kGroupDataBytes`, now 2048
+  as Cycles allows, and the device runs no larger group. Materials.md states both.
+* **The tests:** `OslStateTest.cxx` holds the inputs' and outputs' values, which groups run
+  from which inputs into which outputs, and the point of a shading point on no geometry. The
+  services' case in `OptixTest.cxx` finds the new callable. The OSL suite holds the CPU's
+  globals, now made through the shared header.
+
 **What remains of the step:**
 
-* **The CUDA device's texture access runs a group** as a direct callable, from an `Osl`
-  instruction and a closured surface, with the shading point as OSL's globals.
 * **Textures read the pool of pages**, and a miss marks the path.
-* **A closured surface calls the flattening callable** after its group, on the GPU.
-* **The pipeline holds a callable group for each OSL group**, with OSL's library and moya's
-  services, and is linked again when a scene's groups change.
+* **The host gives the CUDA device's access its groups**: each OSL group made for OptiX under the
+  number the CPU's has, its table in the GPU's memory, and a group past `kGroupDataBytes`
+  reported.
+* **The pipeline holds a callable group for each OSL group**, after the services' two, with OSL's
+  library and moya's services, and is linked again when a scene's groups change.
 
 ### Step 22 — OSL against MaterialX
 

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/osl/Group.h>
 #include <moya/libmoya/osl/library/Description.h>
 #include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Point.h>
@@ -177,7 +178,7 @@ struct Module {
 };
 
 /** The most bytes of group data a group for OptiX holds on its own stack. **/
-inline constexpr std::uint32_t kOptixGroupData = 1024;
+inline constexpr std::uint32_t kOptixGroupData = kernel::osl::kGroupDataBytes;
 
 /** The type of the function moya_osl exports. **/
 using ModuleEntry = const Module * (*)();

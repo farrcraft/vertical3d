@@ -121,7 +121,10 @@
 #include <moya/libmoya/kernel/light/spherical/SphericalTriangle.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/light/Tree.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Attributes.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/osl/Group.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/osl/Groups.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Messages.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/osl/Point.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Primvar.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Scene.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Space.h>  // IWYU pragma: keep
