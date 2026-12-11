@@ -1632,6 +1632,10 @@ amends ADR-0284:
   from which inputs into which outputs, and the point of a shading point on no geometry. The
   services' case in `OptixTest.cxx` finds the new callable. The OSL suite holds the CPU's
   globals, now made through the shared header.
+* **failsfirst.ts** on the commit: the four new cases of `OslStateTest.cxx` fail to build on the
+  base, whose kernel has no `kernel/osl/Point.h`, `Group.h` or `Groups.h`. `OptixTest.cxx` is not
+  in its tree, which builds without OSL. By hand in `E:\v3d-osl\cuda`, the services' case fails
+  with the globals' callable renamed.
 
 **What remains of the step:**
 
