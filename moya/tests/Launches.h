@@ -25,6 +25,16 @@ struct Hashes {
     std::uint32_t width { 0 };
 };
 
+/**
+ * What a direct callable gives each pixel: the callable of a place among the pipeline's is given
+ * the pixel's index in rows, and its answer is written to that pixel alone.
+ **/
+struct Calls {
+    v3d::moya::kernel::Array<std::uint32_t> answers;
+    std::uint32_t width { 0 };
+    std::uint32_t callable { 0 };
+};
+
 /** The hash of a pixel, computed alike on the host and the GPU. **/
 MOYA_KERNEL inline std::uint32_t hashOf(v3d::moya::kernel::Item item) {
     std::uint32_t mixed = (item.x * 0x9E3779B1U) ^ (item.y + 0x7F4A7C15U);

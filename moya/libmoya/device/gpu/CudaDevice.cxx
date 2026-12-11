@@ -13,6 +13,7 @@
 #include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
+#include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/cuda/Gpu.h>
 #include <moya/libmoya/device/cuda/Module.h>
 #include <moya/libmoya/device/cuda/Structures.h>
@@ -100,6 +101,10 @@ boost::shared_ptr<cuda::Structures> CudaDevice::build(const cuda::StructuresInpu
     return boost::shared_ptr<cuda::Structures>(built, [held](const cuda::Structures * structures) {
         delete structures;  // NOLINT(cppcoreguidelines-owning-memory)
     });
+}
+
+std::expected<void, v3d::type::Failure> CudaDevice::callables(const cuda::CallablesInput & input) {
+    return cuda_.callables(input);
 }
 
 };  // namespace v3d::moya::device::gpu

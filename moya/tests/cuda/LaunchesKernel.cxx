@@ -12,6 +12,8 @@
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/tests/Launches.h>
 
+#include <cstdint>
+
 /** Counts each pixel once each time it runs. **/
 MOYA_CUDA_PROGRAM(moya_count) {
     const v3d::moya::tracing::launches::Counts & params = v3d::moya::device::cuda::launched<v3d::moya::tracing::launches::Counts>();
@@ -27,5 +29,15 @@ MOYA_CUDA_PROGRAM(moya_hash) {
     v3d::moya::kernel::Item at;
     if (v3d::moya::device::gpu::stages::item(v3d::moya::device::cuda::region(), at)) {
         params.hashes[(at.y * params.width) + at.x] = v3d::moya::tracing::launches::hashOf(at);
+    }
+}
+
+/** Writes what the callable of the parameters answers for each pixel's index. **/
+MOYA_CUDA_PROGRAM(moya_call) {
+    const v3d::moya::tracing::launches::Calls & params = v3d::moya::device::cuda::launched<v3d::moya::tracing::launches::Calls>();
+    v3d::moya::kernel::Item at;
+    if (v3d::moya::device::gpu::stages::item(v3d::moya::device::cuda::region(), at)) {
+        const std::uint32_t index = (at.y * params.width) + at.x;
+        params.answers[index] = optixDirectCall<std::uint32_t, std::uint32_t>(params.callable, index);
     }
 }

@@ -6,6 +6,7 @@
 #include <moya/libmoya/osl/Group.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/osl/Origin.h>
 #include <moya/libmoya/osl/Program.h>
 #include <moya/libmoya/osl/library/Module.h>
 #include <moya/libmoya/osl/library/Point.h>

@@ -10,6 +10,7 @@
 #include <moya/libmoya/osl/Description.h>
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Library.h>
+#include <moya/libmoya/osl/Origin.h>
 #include <moya/libmoya/osl/library/Description.h>
 #include <moya/libmoya/osl/library/Making.h>
 #include <moya/libmoya/osl/library/Module.h>

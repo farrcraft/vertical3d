@@ -1,8 +1,8 @@
-# What the CUDA library shares with libmoya beyond the GPU layer. That is its table's version and
-# the builds it adds, what an OptiX launch gives its program and what a program reads of it, and
-# the traversal kernel code takes. Headers alone, built whether or not the back end is, since
-# libmoya's CUDA device is.
-add_library("v3dlib_moya_cuda" INTERFACE "Asking.h" "Chain.h" "Counted.h" "Gpu.h" "Launch.h" "Module.h" "Placing.h" "Program.h" "Structures.h" "StructuresInput.h"
+# What the CUDA library shares with libmoya beyond the GPU layer. That is its table's version, the
+# builds it adds and the callables its pipelines link. It is also what an OptiX launch gives its
+# program, what a program reads of it, and the traversal kernel code takes. Headers alone, built
+# whether or not the back end is, since libmoya's CUDA device is.
+add_library("v3dlib_moya_cuda" INTERFACE "Asking.h" "CallablesInput.h" "Chain.h" "Counted.h" "Gpu.h" "Launch.h" "Module.h" "Placing.h" "Program.h" "Structures.h" "StructuresInput.h"
 	"Tracing.h" "Traversal.h")
 target_include_directories("v3dlib_moya_cuda" INTERFACE "${V3D_ROOT}")
 
@@ -110,6 +110,29 @@ function(v3d_moya_cuda_programs name source variable)
 	set(${variable} "${output}" PARENT_SCOPE)
 endfunction()
 
+# Compiles a source of OptiX callables into one module of PTX, named <name>.ptx in the current
+# binary directory, as v3d_moya_cuda_programs compiles a module of OptiX-IR. A function the source
+# declares and does not define is left for a pipeline to find in another module.
+#
+# @param name the module's name
+# @param source the source, compiled as CUDA
+# @param variable the variable set to the module's path
+function(v3d_moya_cuda_ptx name source variable)
+	set(includes "$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:glm::glm,INTERFACE_INCLUDE_DIRECTORIES>;$<TARGET_PROPERTY:OpenVDB::nanovdb,INTERFACE_INCLUDE_DIRECTORIES>>")
+	set(includes "-isystem=$<JOIN:${includes},;-isystem=>")
+	set(flags ${V3D_MOYA_CUDA_FLAGS})
+	list(TRANSFORM flags REPLACE "^-optix-ir$" "-ptx")
+	set(output "${CMAKE_CURRENT_BINARY_DIR}/${name}.ptx")
+	add_custom_command(OUTPUT "${output}"
+		COMMAND "${V3D_CUDA_NVCC}" ${flags} "${includes}" -MD -MF "${output}.d" -MT "${output}" -o "${output}" "${source}"
+		DEPENDS "${source}"
+		DEPFILE "${output}.d"
+		COMMENT "Compiling ${name}'s OptiX callables"
+		COMMAND_EXPAND_LISTS
+		VERBATIM)
+	set(${variable} "${output}" PARENT_SCOPE)
+endfunction()
+
 # The CUDA device's programs: every program the device launches, in one module.
 v3d_moya_cuda_programs(moya_cuda "${CMAKE_CURRENT_SOURCE_DIR}/Kernels.cxx" programs)
 add_custom_target(moya_cuda_programs ALL DEPENDS ${programs})
@@ -122,6 +145,7 @@ set(V3D_MOYA_CUDA_PROGRAMS "${programs}" CACHE INTERNAL "The CUDA device's modul
 get_filename_component(module "${programs}" NAME)
 add_library(moya_cuda SHARED
 	"Library.cxx"
+	"internal/Callables.h" "internal/Callables.cxx"
 	"internal/Current.h" "internal/Current.cxx"
 	"internal/Driver.h" "internal/Driver.cxx"
 	"internal/DriverGpu.h" "internal/DriverGpu.cxx"

@@ -479,9 +479,18 @@ library, and a CUDA device never opens there.
   such as `CUDA on NVIDIA GeForce RTX 4070, sm_89`.
 - **An entry has a pipeline of its own**, made the first time it is launched and kept with its
   module. The pipeline holds the entry's ray generation program, and the miss program and two
-  hit groups its module shares among its entries, with a table of one record for each. Its stack
-  is computed from its programs. A launch of an entry the module does not hold fails with the
+  hit groups its module shares among its entries, and the GPU's direct callables, with a table of
+  one record for each. Its stack is computed from its programs, with a callable called no deeper
+  than one call from the entry. A launch of an entry the module does not hold fails with the
   program's name.
+- **`callables()` gives every pipeline the GPU's direct callables**, from modules of PTX, which
+  a program calls by their place in the order given. A function a module calls is found in
+  another module when the pipeline is linked, so each module holds at least one callable that
+  keeps it in the pipeline. Each pipeline made before is linked again at its next launch. A
+  module whose text the GPU already holds is not compiled again. A module that does not compile,
+  or a callable no module defines, is refused with the reason and leaves the callables as they
+  were. OSL's groups are the callables the device's own programs call, as
+  [A group compiled for OptiX](Materials.md#a-group-compiled-for-optix) says.
 - **A launch runs in blocks**, as on HIP: 256 by 256 pixels, row by row, each one OptiX launch
   of the block's size, which the host waits for. Its region is copied to the GPU's one launch
   variable before it starts, so launches take a lock and run one at a time. With a stop, a launch

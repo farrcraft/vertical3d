@@ -243,6 +243,7 @@ if(V3D_MOYA_CUDA)
 		"Tracing.h"
 		"Values.h"
 		"Sessions.h" "Sessions.cxx"
+		"cuda/CallablesTest.cxx"
 		"cuda/DeviceTest.cxx"
 		"cuda/PathsTest.cxx"
 		"cuda/RecordsTest.cxx"
@@ -255,10 +256,12 @@ if(V3D_MOYA_CUDA)
 	v3d_moya_cuda_programs(moya_cuda_launches "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LaunchesKernel.cxx" launches)
 	v3d_moya_cuda_programs(moya_cuda_filtered "${CMAKE_CURRENT_SOURCE_DIR}/cuda/FilteredKernel.cxx" filtered)
 	v3d_moya_cuda_programs(moya_cuda_lookups "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LookupsKernel.cxx" lookups)
-	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches} ${filtered} ${lookups})
+	v3d_moya_cuda_ptx(moya_cuda_callables "${CMAKE_CURRENT_SOURCE_DIR}/cuda/CallablesKernel.cxx" callables)
+	v3d_moya_cuda_ptx(moya_cuda_one "${CMAKE_CURRENT_SOURCE_DIR}/cuda/OneKernel.cxx" one)
+	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches} ${filtered} ${lookups} ${callables} ${one})
 	add_dependencies(v3dtest_moya_cuda v3dtest_moya_cuda_programs)
 	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_CUDA_VALUES="${values}" V3D_MOYA_CUDA_LAUNCHES="${launches}"
-		V3D_MOYA_CUDA_FILTERED="${filtered}" V3D_MOYA_CUDA_LOOKUPS="${lookups}")
+		V3D_MOYA_CUDA_FILTERED="${filtered}" V3D_MOYA_CUDA_LOOKUPS="${lookups}" V3D_MOYA_CUDA_CALLABLES="${callables}" V3D_MOYA_CUDA_ONE="${one}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger.
 	# The pass cases read the reference scenes' RIB, and their committed renders through OpenEXR
 	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_rib

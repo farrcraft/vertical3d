@@ -9,18 +9,23 @@
 #include <optix_types.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/cuda/Gpu.h>
 #include <moya/libmoya/device/cuda/Structures.h>
 #include <moya/libmoya/device/cuda/StructuresInput.h>
 #include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/device/gpu/Gpu.h>
 #include <moya/libmoya/device/gpu/Region.h>
+#include <moya/libmoya/device/cuda/internal/Callables.h>
 #include <moya/libmoya/device/cuda/internal/Driver.h>
+#include <moya/libmoya/device/cuda/internal/Programs.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -67,6 +72,7 @@ class DriverGpu final : public cuda::Gpu {
     const gpu::Code & kernels() const override;
     [[nodiscard]] std::expected<void, v3d::type::Failure> launch(const gpu::Code & code, const char * kernel, const void * params, gpu::Region region) override;
     [[nodiscard]] std::expected<Structures *, v3d::type::Failure> build(const StructuresInput & input, Structures * earlier) override;
+    [[nodiscard]] std::expected<void, v3d::type::Failure> callables(const CallablesInput & input) override;
 
  private:
     /** The GPU of a driver, with its primary context taken. **/
@@ -75,7 +81,10 @@ class DriverGpu final : public cuda::Gpu {
     /** Makes OptiX's context, the launch variable and the device's programs. **/
     std::expected<void, v3d::type::Failure> open();
 
-    /** Loads the first module of a list that OptiX loads, with the GPU's context current. **/
+    /**
+     * Loads the first module of a list that OptiX loads, with the GPU's context current and its
+     * launch lock held.
+     **/
     std::expected<gpu::Code *, v3d::type::Failure> loadFirst(const std::vector<std::string> & paths);
 
     /** This library's file. **/
@@ -89,6 +98,11 @@ class DriverGpu final : public cuda::Gpu {
     /** The GPU's copy of the launch each program reads. **/
     CUdeviceptr launched_ { 0 };
     gpu::Code * kernels_ { nullptr };
+    /** The callables every module's pipelines link. **/
+    std::unique_ptr<Callables> callables_;
+    /** Every module loaded, whose pipelines are made again when the callables change. **/
+    std::set<Programs *> programs_;
+    /** Held while a launch runs, a build refits, or the modules or callables change. **/
     std::mutex launching_;
 };
 

@@ -210,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
-| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened, the device's access runs a group, groups made again for OptiX |
+| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened, the device's access runs a group, groups made again for OptiX, pipeline links callables |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
@@ -1669,14 +1669,38 @@ amends ADR-0284:
   made again fails with `again()` replaying no shape, and the callables case fails with the
   earlier build ignored.
 
+**The pipeline links callables, done on 2026-12-11:**
+
+* **`cuda::Gpu::callables()` gives every pipeline the GPU's direct callables**, from modules of
+  PTX, by a `cuda::CallablesInput` of the modules' texts and each callable's module and name. The
+  CUDA library's table is of version 4. `CudaDevice::callables()` passes the input on.
+* **Each pipeline links them** after the entry's program, the miss program and the two hit groups,
+  with a record of the table for each, in the order given. Its stack allows a callable one call
+  deep. A function a module calls is found in another module when the pipeline is linked, as OSL's
+  groups call its operations and the services. Each module keeps itself in the pipeline by a
+  callable of its own, as OSL's operations do by `__direct_callable__dummy_shadeops`.
+* **The callables change between launches.** The library lets every pipeline of every module it
+  loaded go, under the launch lock, and each is linked again at its next launch. A module whose
+  text the GPU holds is not compiled again. One that does not compile, or a callable no module
+  defines, is refused and leaves the callables as they were.
+* **The tests:** the CUDA suite's new `CallablesTest.cxx` links two modules of PTX that nvcc
+  compiles from `CallablesKernel.cxx` and `OneKernel.cxx`, through the new CMake function
+  `v3d_moya_cuda_ptx`. One callable calls a function the other module defines. The cases run each
+  callable by its place, and link a pipeline again when the callables change order. They keep
+  the callables when a module does not compile or a callable is missing, and run a program once
+  the callables are taken away. The suite skips here, since no NVIDIA GPU is present, so the cases
+  have not run, and failsfirst.ts, whose tree has no CUDA, cannot show them failing. clang-tidy
+  was run by hand over the library's changed files and the new cases from `E:\v3d-osl\cuda`,
+  and is clean.
+
 **What remains of the step:**
 
 * **Textures read the pool of pages**, and a miss marks the path.
 * **The host gives the CUDA device's access its groups.** The builder makes `osl::Callables` on
-  the CUDA device and keeps it from build to build. The tables are copied to the GPU's memory and
+  the CUDA device and keeps it from build to build. It gives the pipeline the services', the
+  groups' and the operations' modules through `CudaDevice::callables()`, the services' two
+  callables first. The tables and the scene the services read are copied to the GPU's memory and
   the access points at them. The log names the material of each group the GPU does not run.
-* **The pipeline holds a callable group for each OSL group**, after the services' two, with OSL's
-  library and moya's services, and is linked again when a scene's groups change.
 
 ### Step 22 — OSL against MaterialX
 
