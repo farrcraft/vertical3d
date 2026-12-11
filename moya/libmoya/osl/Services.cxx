@@ -13,7 +13,9 @@
 #include <moya/libmoya/kernel/geometry/Motion.h>
 #include <moya/libmoya/kernel/geometry/Offset.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
-#include <moya/libmoya/kernel/surface/Primvar.h>
+#include <moya/libmoya/kernel/osl/Attributes.h>
+#include <moya/libmoya/kernel/osl/Primvar.h>
+#include <moya/libmoya/kernel/osl/Spaces.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/surface/TextureFootprint.h>
@@ -43,15 +45,16 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
-#include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -63,13 +66,20 @@ namespace {
 /** The columns of a matrix, and the rows of each. **/
 constexpr int kColumns = 4;
 
-/** The floats of a screen window: left, right, bottom and top. **/
-constexpr std::uint32_t kWindowFloats = 4;
-
-/** A matrix written row by row, as a projection is usually written down. **/
-glm::mat4 byRows(const glm::vec4 & first, const glm::vec4 & second, const glm::vec4 & third, const glm::vec4 & fourth) {
-    return glm::transpose(glm::mat4(first, second, third, fourth));
-}
+/** Each attribute of the camera, by its name. **/
+constexpr std::pair<std::string_view, kernel::osl::CameraAttribute> kCameraAttributes[] {
+{ "camera:resolution", kernel::osl::CameraAttribute::Resolution },
+{ "camera:pixelaspect", kernel::osl::CameraAttribute::PixelAspect },
+{ "camera:projection", kernel::osl::CameraAttribute::Projection },
+{ "camera:fov", kernel::osl::CameraAttribute::Fov },
+{ "camera:clip_near", kernel::osl::CameraAttribute::ClipNear },
+{ "camera:clip_far", kernel::osl::CameraAttribute::ClipFar },
+{ "camera:clip", kernel::osl::CameraAttribute::Clip },
+{ "camera:shutter_open", kernel::osl::CameraAttribute::ShutterOpen },
+{ "camera:shutter_close", kernel::osl::CameraAttribute::ShutterClose },
+{ "camera:shutter", kernel::osl::CameraAttribute::Shutter },
+{ "camera:screen_window", kernel::osl::CameraAttribute::ScreenWindow }
+};
 
 /** Three floats as a vector. **/
 glm::vec3 vec3(const float * values) {
@@ -145,48 +155,19 @@ void Services::label(const std::vector<std::string> & labels) {
     table_.labelCount = static_cast<std::uint32_t>(labelNames_.size());
 }
 
-glm::mat4 Services::worldToScreen() const {
-    const float hither = camera_.near;
-    const float yon = camera_.far;
-    const float depth = yon - hither;
-    glm::mat4 projection { 1.0F };
-    if (camera_.perspective) {
-        const float scale = 1.0F / camera_.tanHalfFov;
-        projection = byRows({ scale, 0.0F, 0.0F, 0.0F }, { 0.0F, scale, 0.0F, 0.0F }, { 0.0F, 0.0F, yon / depth, -yon * hither / depth }, { 0.0F, 0.0F, 1.0F, 0.0F });
-    } else {
-        projection = byRows({ 1.0F, 0.0F, 0.0F, 0.0F }, { 0.0F, 1.0F, 0.0F, 0.0F }, { 0.0F, 0.0F, 1.0F / depth, -hither / depth }, { 0.0F, 0.0F, 0.0F, 1.0F });
-    }
-    return projection * glm::inverse(camera_.toWorld);
-}
-
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the name, then the time
 bool Services::matrix(std::string_view name, float time, bool inverse, glm::mat4 & out) const {
-    glm::mat4 fromWorld { 1.0F };
     if (name == "world" || name == "common") {
         out = glm::mat4(1.0F);
         return true;
     }
-    if (name == "camera") {
-        out = inverse ? glm::inverse(camera_.toWorld) : camera_.toWorld;
-        return true;
-    }
-    if (name == "screen" || name == "NDC" || name == "raster") {
-        fromWorld = worldToScreen();
-        if (name != "screen") {
-            const glm::vec4 & window = camera_.screen;
-            const float width = window.y - window.x;
-            const float height = window.w - window.z;
-            fromWorld = byRows({ 1.0F / width, 0.0F, 0.0F, -window.x / width }, { 0.0F, -1.0F / height, 0.0F, window.w / height }, { 0.0F, 0.0F, 1.0F, 0.0F },
-                            { 0.0F, 0.0F, 0.0F, 1.0F }) *
-                fromWorld;
+    constexpr std::pair<std::string_view, kernel::osl::CameraSpace> kCameraSpaces[] { { "camera", kernel::osl::CameraSpace::Camera },
+        { "screen", kernel::osl::CameraSpace::Screen }, { "NDC", kernel::osl::CameraSpace::Ndc }, { "raster", kernel::osl::CameraSpace::Raster } };
+    for (const auto & [spaceName, space] : kCameraSpaces) {
+        if (name == spaceName) {
+            out = kernel::osl::cameraSpace(camera_, space, inverse);
+            return true;
         }
-        if (name == "raster") {
-            fromWorld = byRows({ camera_.resolution.x, 0.0F, 0.0F, 0.0F }, { 0.0F, camera_.resolution.y, 0.0F, 0.0F }, { 0.0F, 0.0F, 1.0F, 0.0F },
-                            { 0.0F, 0.0F, 0.0F, 1.0F }) *
-                fromWorld;
-        }
-        out = inverse ? fromWorld : glm::inverse(fromWorld);
-        return true;
     }
     const auto found = spaces_.find(name);
     if (found == spaces_.end()) {
@@ -228,45 +209,20 @@ bool Services::give(const char * text, library::Base base, std::uint32_t compone
 }
 
 bool Services::cameraAttribute(std::string_view name, library::Base base, std::uint32_t components, std::uint32_t elements, void * out) const {
-    if (name == "camera:resolution") {
-        const std::int32_t resolution[2] { static_cast<std::int32_t>(camera_.resolution.x), static_cast<std::int32_t>(camera_.resolution.y) };
-        return give(resolution, 2U, base, components, elements, out);
+    const auto * found = std::ranges::find(kCameraAttributes, name, &std::pair<std::string_view, kernel::osl::CameraAttribute>::first);
+    if (found == std::ranges::end(kCameraAttributes)) {
+        return false;
     }
-    if (name == "camera:pixelaspect") {
-        return give(&pixelAspect_, 1U, base, components, elements, out);
+    const kernel::osl::CameraValue value = kernel::osl::cameraAttribute(camera_, pixelAspect_, found->second);
+    switch (value.kind) {
+        case kernel::osl::Kind::Integer:
+            return give(value.integers, value.count, base, components, elements, out);
+        case kernel::osl::Kind::Projection:
+            return give(value.perspective ? "perspective" : "orthographic", base, components, elements, out);
+        case kernel::osl::Kind::Float:
+            break;
     }
-    if (name == "camera:projection") {
-        return give(camera_.perspective ? "perspective" : "orthographic", base, components, elements, out);
-    }
-    if (name == "camera:fov") {
-        const float fov = glm::degrees(2.0F * std::atan(camera_.tanHalfFov));
-        return give(&fov, 1U, base, components, elements, out);
-    }
-    if (name == "camera:clip_near") {
-        return give(&camera_.near, 1U, base, components, elements, out);
-    }
-    if (name == "camera:clip_far") {
-        return give(&camera_.far, 1U, base, components, elements, out);
-    }
-    if (name == "camera:clip") {
-        const float clip[2] { camera_.near, camera_.far };
-        return give(clip, 2U, base, components, elements, out);
-    }
-    if (name == "camera:shutter_open") {
-        return give(&camera_.open, 1U, base, components, elements, out);
-    }
-    if (name == "camera:shutter_close") {
-        return give(&camera_.close, 1U, base, components, elements, out);
-    }
-    if (name == "camera:shutter") {
-        const float shutter[2] { camera_.open, camera_.close };
-        return give(shutter, 2U, base, components, elements, out);
-    }
-    if (name == "camera:screen_window") {
-        const float window[kWindowFloats] { camera_.screen.x, camera_.screen.y, camera_.screen.z, camera_.screen.w };
-        return give(window, kWindowFloats, base, components, elements, out);
-    }
-    return false;
+    return give(value.floats, value.count, base, components, elements, out);
 }
 
 bool Services::pointAttribute(const library::Point & point, std::string_view name, library::Base base, std::uint32_t components, std::uint32_t elements,
@@ -280,30 +236,17 @@ bool Services::pointAttribute(const library::Point & point, std::string_view nam
         return give(location, 3U, base, components, elements, out);
     }
     const auto found = primvars_.find(name);
-    if (found == primvars_.end() || base != library::Base::Float || point.geometry >= surfaces_.geometries.size) {
+    if (found == primvars_.end() || base != library::Base::Float) {
         return false;
     }
-    const kernel::surface::Primvar * primvar = surfaces_.primvar(point.geometry, found->second);
-    const std::uint32_t count = components * elements;
-    const glm::vec3 weights = vec3(point.weights);
-    auto * values = static_cast<float *>(out);
-    if (primvar == nullptr || !surfaces_.read(*primvar, point.primitive, weights, values, count)) {
-        return false;
-    }
-    if (derivatives == nullptr) {
-        return true;
-    }
-    // a primvar is read linearly in the triangle's weights, whose changes along each axis of the
-    // footprint are u's and v's
-    const glm::vec3 changes[2] { { -point.dudx - point.dvdx, point.dudx, point.dvdx }, { -point.dudy - point.dvdy, point.dudy, point.dvdy } };
-    std::vector<float> moved(count, 0.0F);
-    for (std::uint32_t axis = 0; axis < 2U; ++axis) {
-        surfaces_.read(*primvar, point.primitive, weights + changes[axis], moved.data(), count);
-        for (std::uint32_t i = 0; i < count; ++i) {
-            derivatives[(axis * count) + i] = moved[i] - values[i];
-        }
-    }
-    return true;
+    const kernel::osl::PrimvarPoint at { .geometry = point.geometry,
+        .primitive = point.primitive,
+        .weights = vec3(point.weights),
+        .dudx = point.dudx,
+        .dvdx = point.dvdx,
+        .dudy = point.dudy,
+        .dvdy = point.dvdy };
+    return kernel::osl::primvarAt(surfaces_, at, found->second, components * elements, static_cast<float *>(out), derivatives);
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the start, then the end, as a ray's

@@ -12,13 +12,19 @@
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
 
+#include <algorithm>
+#include <cctype>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <expected>
 #include <fstream>
+#include <initializer_list>
 #include <ios>
 #include <iterator>
+#include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -65,6 +71,58 @@ Assembled assembled(const std::string & ptx) {
     stream.close();
     boost::system::error_code ignored;
     boost::filesystem::remove_all(directory, ignored);
+    return out;
+}
+
+/**
+ * The names of the functions a PTX defines visibly, or declares as defined elsewhere, after the
+ * directive that starts the line: `.visible .func` or `.extern .func`. A function that returns
+ * a value names its result in parentheses before its own name.
+ **/
+std::set<std::string> functions(const std::string & ptx, std::string_view directive) {
+    std::set<std::string> out;
+    const std::string start = "\n" + std::string(directive);
+    for (std::size_t at = ptx.find(start); at != std::string::npos; at = ptx.find(start, at + 1)) {
+        std::size_t name = at + start.size();
+        const auto blanks = [&] {
+            while (name < ptx.size() && (ptx[name] == ' ' || ptx[name] == '\t' || ptx[name] == '\n' || ptx[name] == '\r')) {
+                ++name;
+            }
+        };
+        blanks();
+        if (name < ptx.size() && ptx[name] == '(') {
+            name = ptx.find(')', name) + 1;
+            blanks();
+        }
+        std::size_t end = name;
+        while (end < ptx.size() && (std::isalnum(static_cast<unsigned char>(ptx[end])) != 0 || ptx[end] == '_' || ptx[end] == '$')) {
+            ++end;
+        }
+        out.insert(ptx.substr(name, end - name));
+    }
+    return out;
+}
+
+/** Whether a PTX declares a variable of global or constant memory, of its own or another's. **/
+bool declaresVariables(const std::string & ptx) {
+    const std::initializer_list<std::string_view> directives { "\n.global", "\n.const", "\n.visible .global", "\n.visible .const", "\n.extern .global",
+        "\n.extern .const" };
+    return std::ranges::any_of(directives, [&](std::string_view directive) { return ptx.find(directive) != std::string::npos; });
+}
+
+/** The functions of the first set that the second lacks. **/
+std::set<std::string> missing(const std::set<std::string> & wanted, const std::set<std::string> & defined) {
+    std::set<std::string> out;
+    std::ranges::set_difference(wanted, defined, std::inserter(out, out.begin()));
+    return out;
+}
+
+/** The names in a set, one after another, for a failure's message. **/
+std::string listed(const std::set<std::string> & names) {
+    std::string out;
+    for (const std::string & name : names) {
+        out += name + " ";
+    }
     return out;
 }
 
@@ -124,6 +182,65 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_groups_named_apart_test) {
     BOOST_TEST(one->entry != other->entry, one->entry);
 }
 
+// moya's services for the CUDA device are given as PTX, which ptxas assembles. The PTX defines
+// every function OSL's operations leave to the renderer and calls none of its own. It holds no
+// variable, since OSL declares each variable of the bitcode a group links in as another module's
+BOOST_AUTO_TEST_CASE(moya_osl_optix_services_test) {
+    const osl::ShadingSystem system = optixSystem();
+    const std::expected<std::string, v3d::type::Failure> services = system.services();
+    BOOST_TEST_REQUIRE(services.has_value(), (services.has_value() ? std::string() : services.error().reason));
+    const Assembled ptx = assembled(*services);
+    BOOST_TEST(ptx.succeeded, ptx.printed);
+    const std::expected<std::string, v3d::type::Failure> operations = system.operations();
+    BOOST_TEST_REQUIRE(operations.has_value());
+    const std::set<std::string> defined = functions(*services, ".visible .func");
+    const std::set<std::string> unmet = missing(functions(*operations, ".extern .func"), defined);
+    BOOST_TEST(unmet.empty(), listed(unmet));
+    BOOST_TEST(defined.contains("osl_get_attribute"));
+    BOOST_TEST(defined.contains("osl_getmessage"));
+    BOOST_TEST(functions(*services, ".extern .func").empty(), listed(functions(*services, ".extern .func")));
+    BOOST_TEST(!declaresVariables(*services));
+}
+
+// a group of each kind of call the services answer compiles to PTX whose every outside function
+// OSL's operations or the services define
+BOOST_AUTO_TEST_CASE(moya_osl_optix_groups_linked_test) {
+    osl::ShadingSystem system = optixSystem();
+    const std::pair<const char *, const char *> shaders[] { { "attributes", V3D_MOYA_OSL_ATTRIBUTES }, { "globals", V3D_MOYA_OSL_GLOBALS },
+        { "textured", V3D_MOYA_OSL_TEXTURED }, { "sized", V3D_MOYA_OSL_SIZED }, { "traced", V3D_MOYA_OSL_TRACED }, { "messages", V3D_MOYA_OSL_MESSAGES },
+        { "closures", V3D_MOYA_OSL_CLOSURES } };
+    const std::vector<std::vector<std::string>> outputs { { "named", "resolution", "location", "colour", "unknown" },
+        { "position", "worldToRaster", "lampToWorld", "inLamp", "objectToWorld" }, { "Cout", "alpha" }, { "exists", "placed" }, { "hit", "distance", "named" },
+        { "got", "found" }, {} };
+    const std::expected<std::string, v3d::type::Failure> operations = system.operations();
+    const std::expected<std::string, v3d::type::Failure> services = system.services();
+    BOOST_TEST_REQUIRE(operations.has_value());
+    BOOST_TEST_REQUIRE(services.has_value());
+    std::set<std::string> defined = functions(*operations, ".visible .func");
+    defined.merge(functions(*services, ".visible .func"));
+    for (std::size_t i = 0; i < std::size(shaders); ++i) {
+        const auto & [name, oso] = shaders[i];
+        BOOST_TEST_CONTEXT(name) {
+            const std::expected<void, v3d::type::Failure> loaded = system.load(name, oso);
+            BOOST_TEST_REQUIRE(loaded.has_value(), (loaded.has_value() ? std::string() : loaded.error().reason));
+            osl::Description description;
+            description.layers.push_back(osl::Description::Layer { .shader = name, .name = name, .values = {} });
+            for (const std::string & output : outputs[i]) {
+                description.outputs.push_back(osl::Description::Output { .layer = 0, .parameter = output });
+            }
+            description.closures = outputs[i].empty();
+            const std::expected<osl::Group, v3d::type::Failure> group = system.group(description);
+            BOOST_TEST_REQUIRE(group.has_value(), (group.has_value() ? std::string() : group.error().reason));
+            const std::expected<osl::Program, v3d::type::Failure> program = group->program();
+            BOOST_TEST_REQUIRE(program.has_value(), (program.has_value() ? std::string() : program.error().reason));
+            const std::set<std::string> unmet = missing(functions(program->ptx, ".extern .func"), defined);
+            BOOST_TEST(unmet.empty(), listed(unmet));
+            const Assembled ptx = assembled(program->ptx);
+            BOOST_TEST(ptx.succeeded, ptx.printed);
+        }
+    }
+}
+
 // OSL's own operations are given as PTX, which ptxas assembles
 BOOST_AUTO_TEST_CASE(moya_osl_optix_operations_test) {
     const osl::ShadingSystem system = optixSystem();
@@ -134,7 +251,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_operations_test) {
 }
 
 // a group for OptiX does not run on the CPU, and a group for the CPU has no PTX, nor its shading
-// system OSL's operations
+// system OSL's operations or moya's services
 BOOST_AUTO_TEST_CASE(moya_osl_optix_apart_from_cpu_test) {
     osl::ShadingSystem system = optixSystem();
     const std::expected<osl::Group, v3d::type::Failure> group = system.group(fed());
@@ -152,6 +269,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_apart_from_cpu_test) {
     BOOST_TEST_REQUIRE(onCpu.has_value(), (onCpu.has_value() ? std::string() : onCpu.error().reason));
     BOOST_TEST(!onCpu->program().has_value());
     BOOST_TEST(!cpu->operations().has_value());
+    BOOST_TEST(!cpu->services().has_value());
 }
 
 };  // namespace

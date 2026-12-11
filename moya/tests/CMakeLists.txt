@@ -14,7 +14,7 @@ v3d_test_parts(moya
 		moya_events_*
 	PART geometry CASES moya_builder_* moya_traversal_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
 		moya_subdivision_* moya_displacement_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
-	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_*
+	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_* moya_oslstate_*
 	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
 		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_checkpoint_*
 	PART tools RENDERS CASES moya_bench_* moya_command_*
@@ -77,6 +77,7 @@ v3d_add_test(moya
 	"MotionTest.cxx"
 	"NormalMapTest.cxx"
 	"OpacityTest.cxx"
+	"OslStateTest.cxx"
 	"OslNodeTest.cxx"
 	"OutputsTest.cxx"
 	"PathsReferenceTest.cxx"
@@ -307,10 +308,12 @@ if(V3D_MOYA_OSL)
 	v3d_moya_osl_compile(v3dtest_moya_osl_holdout "${CMAKE_CURRENT_SOURCE_DIR}/osl/holdout.osl" holdout)
 	v3d_moya_osl_compile(v3dtest_moya_osl_glowing "${CMAKE_CURRENT_SOURCE_DIR}/osl/glowing.osl" glowing)
 	v3d_moya_osl_compile(v3dtest_moya_osl_murky "${CMAKE_CURRENT_SOURCE_DIR}/osl/murky.osl" murky)
+	v3d_moya_osl_compile(v3dtest_moya_osl_messages "${CMAKE_CURRENT_SOURCE_DIR}/osl/messages.osl" messages)
 	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds v3dtest_moya_osl_globals v3dtest_moya_osl_attributes
 		v3dtest_moya_osl_traced v3dtest_moya_osl_ramp v3dtest_moya_osl_tint v3dtest_moya_osl_scaled v3dtest_moya_osl_dirt v3dtest_moya_osl_textured
 		v3dtest_moya_osl_sized v3dtest_moya_osl_painted v3dtest_moya_osl_closures v3dtest_moya_osl_layered v3dtest_moya_osl_cycles
-		v3dtest_moya_osl_swell v3dtest_moya_osl_holdout v3dtest_moya_osl_glowing v3dtest_moya_osl_murky)
+		v3dtest_moya_osl_swell v3dtest_moya_osl_holdout v3dtest_moya_osl_glowing v3dtest_moya_osl_murky
+		v3dtest_moya_osl_messages)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_OSL_CONSTANT="${constant}"
 		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl"
 		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl"
@@ -319,7 +322,7 @@ if(V3D_MOYA_OSL)
 		V3D_MOYA_OSL_TEXTURED="${textured}" V3D_MOYA_OSL_SIZED="${sized}" V3D_MOYA_OSL_PAINTED="${painted}"
 		V3D_MOYA_OSL_CLOSURES="${closures}" V3D_MOYA_OSL_LAYERED="${layered}" V3D_MOYA_OSL_CYCLES="${cycles}"
 		V3D_MOYA_OSL_SWELL="${swell}" V3D_MOYA_OSL_HOLDOUT="${holdout}" V3D_MOYA_OSL_GLOWING="${glowing}"
-		V3D_MOYA_OSL_MURKY="${murky}")
+		V3D_MOYA_OSL_MURKY="${murky}" V3D_MOYA_OSL_MESSAGES="${messages}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a
 	# logger, and the stage's case reads a picture back by its Imath window
 	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_rib v3dlib_type Boost::filesystem

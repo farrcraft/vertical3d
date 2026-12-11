@@ -185,6 +185,17 @@ std::expected<std::string, v3d::type::Failure> ShadingSystem::operations() const
     return out;
 }
 
+std::expected<std::string, v3d::type::Failure> ShadingSystem::services() const {
+    std::string out;
+    const library::Text ptx = [](void * context, const char * text, std::size_t size) noexcept {
+        static_cast<std::string *>(context)->assign(text, size);
+    };
+    if (module_->services(shading_, &out, ptx) == 0U) {
+        return v3d::type::fail("the shading system is not for OptiX, or the build has no CUDA back end, and it holds no services compiled to PTX");
+    }
+    return out;
+}
+
 std::expected<Group, v3d::type::Failure> ShadingSystem::group(const std::string & shader, const std::vector<std::string> & outputs) {
     Description one;
     one.layers.push_back(Description::Layer { .shader = shader, .name = "layer", .values = {} });

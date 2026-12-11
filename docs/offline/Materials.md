@@ -527,6 +527,46 @@ makes no such shading system, and says so.
   moya's port does not patch them. A render of an OSL material on an NVIDIA GPU agrees with the
   CPU's within the tolerance `film/Compare.h` measures, not to the bit.
 
+#### moya's services on the GPU
+
+OSL leaves some functions to the renderer when it compiles a group for OptiX: the matrices of
+named spaces, `getattribute()`, the texture lookups, `trace()`, messages, closure allocation and
+printing. `moya_osl/cuda/Services.cxx` defines all of them, as CUDA that LLVM's Clang compiles when
+the build has OSL and the CUDA back end. `moya_osl` holds the result twice. As LLVM bitcode, a
+shading system for OptiX links it into each group, which may inline it. As PTX,
+`osl::ShadingSystem::services()` gives it to the pipeline, where it defines what OSL's operations
+and each group still call.
+
+The services read a `kernel::osl::State`, which the globals hold as their render state: the
+scene's `kernel::osl::Scene`, the shading point, the memory closures are allocated from, and the
+point's messages. A name arrives as its hash, as OSL hashes a string, so the scene holds the hash
+of each coordinate system's name, each instance's and each primvar's. They give what the CPU's
+services give, but where this list says otherwise.
+
+- **The spaces and the attributes are the CPU's**, from the same kernel functions in
+  `kernel/osl/Spaces.h` and `kernel/osl/Attributes.h`. A primvar's changes across the footprint
+  come from the globals' `dudx`, `dvdx`, `dudy` and `dvdy`. A primvar of more than 16 floats is
+  not given.
+- **`trace()` meets nothing.** A group runs as a direct callable, and OptiX lets a direct callable
+  trace no ray. `getmessage("trace", "hit")` gives 0 after it, and every other name gives
+  nothing.
+- **Messages are kept for the point**, as on the CPU: a name is set once, read as the type it was
+  set with, and only by a layer after the one that set it. A name asked for before it is set
+  cannot be set after. A point holds at most `kernel::osl::kMessages` messages, 8, of at most
+  `kMessageBytes` bytes in all, 256, and a message past either is neither set nor recorded.
+- **A closure is allocated from the point's memory for closures**, and none past its end.
+- **A texture lookup reads nothing yet**, and gives the missing colour, or the fill without one.
+  `gettextureinfo()` gives `exists` as 0.
+- **`printf()`, `warning()`, `error()` and `fprintf()` print nothing**, no dictionary is read, and
+  there is no point cloud.
+
+The services hold no variable in device memory, since OSL declares every variable of the bitcode
+it links as one another module defines. They are compiled as OSL compiles a group: for sm_60 and
+PTX 6.0, with denormals flushed to zero, which LLVM will not link with code that keeps them. Every
+function but those OSL calls is internal, so that no module's copy of a kernel function meets
+another's. With OSL 1.16 and LLVM 23, a group inlines none of them, nor any of OSL's own
+operations, and calls each in the PTX that defines it.
+
 ### Compiling a displacement
 
 `material::compileDisplacement()` compiles a material's `displacement` terminal whose node is

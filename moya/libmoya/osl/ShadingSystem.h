@@ -136,6 +136,15 @@ class ShadingSystem final {
      **/
     [[nodiscard]] std::expected<std::string, v3d::type::Failure> operations() const;
 
+    /**
+     * moya's services to OSL on the CUDA device, compiled to PTX, which OSL's operations call.
+     * Each group a shading system for OptiX makes holds the same services, inlined.
+     *
+     * @return the PTX, or why there is none: the shading system is not for OptiX, or the build has
+     *         no CUDA back end
+     **/
+    [[nodiscard]] std::expected<std::string, v3d::type::Failure> services() const;
+
  private:
     /** The names texts were loaded as, each text once. Many threads may load at once. **/
     struct Loaded {

@@ -18,6 +18,7 @@
 #include <expected>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #ifdef _WIN32
 #define MOYA_OSL_EXPORT extern "C" __declspec(dllexport)
@@ -135,6 +136,15 @@ std::uint32_t operations(internal::Shading * shading, void * context, Text ptx) 
     }
 }
 
+std::uint32_t services(internal::Shading * shading, void * context, Text ptx) noexcept {
+    const std::string_view text = shading->services();
+    if (text.empty()) {
+        return 0U;
+    }
+    ptx(context, text.data(), text.size());
+    return 1U;
+}
+
 };  // namespace
 
 };  // namespace v3d::moya::osl::library
@@ -152,6 +162,7 @@ MOYA_OSL_EXPORT const v3d::moya::osl::library::Module * moya_osl_module() {
         .execute = &v3d::moya::osl::library::execute,
         .createOptix = &v3d::moya::osl::library::createOptix,
         .program = &v3d::moya::osl::library::program,
-        .operations = &v3d::moya::osl::library::operations };
+        .operations = &v3d::moya::osl::library::operations,
+        .services = &v3d::moya::osl::library::services };
     return &module;
 }

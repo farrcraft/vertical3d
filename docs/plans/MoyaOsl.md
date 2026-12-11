@@ -1550,10 +1550,40 @@ amends ADR-0284:
   `E:\v3d-osl\configure-cuda.cmd`. LLVM and OpenImageIO came from the binary cache. OSL with
   OptiX was built.
 
+**moya's services for CUDA, done on 2026-12-10:**
+
+* **`moya_osl/cuda/Services.cxx` defines every function OSL leaves to the renderer.** These
+  are the `rs_*` functions and the `osl_*` ones a group calls directly. They cover matrices,
+  `getattribute()`, texture options and lookups, trace options and `trace()`, messages, closure
+  allocation, printing, dictionaries and point clouds. LLVM's Clang from vcpkg's `tools/llvm`
+  compiles it as CUDA against the toolkit. Then `opt` internalises all but those functions, and
+  `llc` makes PTX.
+  `moya_osl` embeds both: the bitcode is the shading system's `lib_bitcode`, and the PTX is
+  `ShadingSystem::services()`, through the table's version 13 and its `services` entry.
+* **The services read `kernel::osl::State`**, the globals' render state, through the new
+  `kernel/osl/` headers. `Spaces.h` and `Attributes.h` hold the camera's spaces and attributes and
+  a primvar's value, which the CPU's `osl::Services` now calls too, so both give the same values.
+  `Messages.h` keeps a point's messages, and `State.h` the scene, the point and closure memory.
+* **The owner's choices**: `trace()` meets nothing on the GPU, since a direct callable may trace
+  no ray, and messages are kept for the point, 8 of them in 256 bytes, with OSL's semantics.
+  Materials.md states both.
+* **OSL inlines none of the services**, nor any of its operations. With LLVM 23 it marks each
+  library function `available_externally` and leaves inlining to its O1 pipeline, which inlines
+  nothing, so every call is resolved by the services' PTX in the pipeline. OSL also declares
+  every variable of the linked bitcode as another module's, so the services hold none. They are
+  compiled for `sm_60` and PTX 6.0 with denormals flushed, as OSL compiles a group, since LLVM
+  refuses to link modules whose `nvvm-reflect-ftz` differs. [Step 24](#step-24--speed) measures
+  whether forcing the inlining pays.
+* **The tests:** `OptixTest.cxx` assembles the services' PTX with `ptxas`, and checks that it
+  defines every function OSL's operations leave outside, calls none of its own and declares no
+  variable. A group of each kind of call the services answer, the new `messages.osl` among them,
+  calls only functions the operations or the services define, and assembles. A CPU shading system
+  gives no services. moya's suite's new `OslStateTest.cxx` holds the kernel headers: the camera's
+  spaces and attributes, spaces still and moving, names by hash, messages and their limits, and
+  closure memory. The OSL suite passes with the CPU's services moved onto the kernel's functions.
+
 **What remains of the step:**
 
-* **moya's services for CUDA**, the `rs_*` functions, compiled to bitcode by LLVM's Clang and given
-  to the shading system as `lib_bitcode`, as OSL's `testrender` gives `rend_lib`.
 * **The CUDA device's texture access runs a group** as a direct callable, from an `Osl`
   instruction and a closured surface, with the shading point as OSL's globals.
 * **Textures read the pool of pages**, and a miss marks the path.

@@ -21,6 +21,7 @@
 #include <moya/libmoya/osl/library/Module.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
+#include <moya/libmoya/osl/library/cuda/Embedded.h>
 
 #include <algorithm>
 #include <array>
@@ -76,6 +77,11 @@ Shading::Shading(bool optix)
     system_->attribute("llvm_jit_fma", 0);
     if (optix_) {
         system_->attribute("max_optix_groupdata_alloc", static_cast<int>(kOptixGroupData));
+        // each group links moya's services to OSL on the CUDA device in, and inlines them
+        const std::span<const unsigned char> services = cuda::bitcode();
+        if (!services.empty()) {
+            system_->attribute("lib_bitcode", OSL::TypeDesc(OSL::TypeDesc::UINT8, static_cast<int>(services.size())), services.data());
+        }
     }
     std::vector<OSL::ustring> names;
     for (const char * name : kRayTypes) {
@@ -257,6 +263,10 @@ std::string Shading::operations() const {
         return {};
     }
     return { ptx, static_cast<std::size_t>(size) };
+}
+
+std::string_view Shading::services() const {
+    return optix_ ? cuda::ptx() : std::string_view {};
 }
 
 std::optional<std::string> Shading::unregistered(OSL::ShaderGroup & group) {

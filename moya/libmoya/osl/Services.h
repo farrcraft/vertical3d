@@ -122,9 +122,6 @@ class Services final {
     static std::uint32_t textured(void * context, const char * name, const library::Lookup * lookup, float * out, std::uint32_t * channels) noexcept;
     static std::uint32_t shaped(void * context, const char * name, std::uint32_t placed, float s, float t, library::Shape * out) noexcept;
 
-    /** The matrix from world space into the camera's screen. **/
-    glm::mat4 worldToScreen() const;
-
     /** An attribute of the camera, or false for a name that is not the camera's. **/
     bool cameraAttribute(std::string_view name, library::Base base, std::uint32_t components, std::uint32_t elements, void * out) const;
 

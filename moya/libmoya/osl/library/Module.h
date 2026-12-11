@@ -89,7 +89,7 @@ using Program = std::uint32_t (*)(internal::Shading * shading, const internal::G
 using Operations = std::uint32_t (*)(internal::Shading * shading, void * context, Text ptx);
 
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 12;
+inline constexpr std::uint32_t kModuleVersion = 13;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";
@@ -168,6 +168,12 @@ struct Module {
 
     /** Gives OSL's own operations, compiled to PTX. **/
     Operations operations { nullptr };
+
+    /**
+     * Gives moya's services to OSL on the CUDA device, compiled to PTX, which OSL's operations
+     * call. A shading system for OptiX links the same services into each group it compiles.
+     **/
+    Operations services { nullptr };
 };
 
 /** The most bytes of group data a group for OptiX holds on its own stack. **/

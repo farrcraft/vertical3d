@@ -1,0 +1,208 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/camera/Camera.h>
+#include <moya/libmoya/kernel/geometry/Key.h>
+#include <moya/libmoya/kernel/osl/Attributes.h>
+#include <moya/libmoya/kernel/osl/Messages.h>
+#include <moya/libmoya/kernel/osl/Scene.h>
+#include <moya/libmoya/kernel/osl/Space.h>
+#include <moya/libmoya/kernel/osl/Spaces.h>
+#include <moya/libmoya/kernel/osl/State.h>
+
+#include <cstdint>
+#include <vector>
+
+#include <boost/test/unit_test.hpp>
+
+#include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace {
+
+namespace kernel = v3d::moya::kernel;
+namespace osl = kernel::osl;
+
+/** The type a message of one float is set with, as OSL encodes it. **/
+constexpr std::uint64_t kFloatType = 11;
+
+/** The type of a message of another kind. **/
+constexpr std::uint64_t kOtherType = 12;
+
+/** A camera of 64 by 48 pixels at (1, 2, 3), looking down +z, with 90 degrees across. **/
+kernel::camera::Camera camera() {
+    kernel::camera::Camera out;
+    out.toWorld = glm::mat4 { 1.0F };
+    out.toWorld[3] = glm::vec4 { 1.0F, 2.0F, 3.0F, 1.0F };
+    out.perspective = true;
+    out.tanHalfFov = 1.0F;
+    out.screen = glm::vec4 { -1.0F, 1.0F, -0.75F, 0.75F };
+    out.resolution = glm::vec2 { 64.0F, 48.0F };
+    out.near = 0.1F;
+    out.far = 100.0F;
+    out.open = 0.25F;
+    out.close = 0.75F;
+    return out;
+}
+
+/** A point transformed by a matrix, divided by its w. **/
+glm::vec3 projected(const glm::mat4 & matrix, const glm::vec3 & point) {
+    const glm::vec4 out = matrix * glm::vec4 { point, 1.0F };
+    return glm::vec3 { out } / out.w;
+}
+
+// a point on the camera's axis is the middle of its raster, and of NDC, and each space's inverse
+// undoes it
+BOOST_AUTO_TEST_CASE(moya_oslstate_camera_spaces_test) {
+    const kernel::camera::Camera seen = camera();
+    const glm::vec3 ahead { 1.0F, 2.0F, 13.0F };
+    const glm::vec3 raster = projected(osl::cameraSpace(seen, osl::CameraSpace::Raster, true), ahead);
+    BOOST_TEST(raster.x == 32.0F, boost::test_tools::tolerance(1.0e-4F));
+    BOOST_TEST(raster.y == 24.0F, boost::test_tools::tolerance(1.0e-4F));
+    const glm::vec3 ndc = projected(osl::cameraSpace(seen, osl::CameraSpace::Ndc, true), ahead);
+    BOOST_TEST(ndc.x == 0.5F, boost::test_tools::tolerance(1.0e-5F));
+    BOOST_TEST(ndc.y == 0.5F, boost::test_tools::tolerance(1.0e-5F));
+    const glm::vec3 local = projected(osl::cameraSpace(seen, osl::CameraSpace::Camera, true), ahead);
+    BOOST_TEST(local.z == 10.0F, boost::test_tools::tolerance(1.0e-5F));
+    for (const osl::CameraSpace space : { osl::CameraSpace::Camera, osl::CameraSpace::Screen, osl::CameraSpace::Ndc, osl::CameraSpace::Raster }) {
+        const glm::vec3 back = projected(osl::cameraSpace(seen, space, false), projected(osl::cameraSpace(seen, space, true), ahead));
+        BOOST_TEST(back.z == ahead.z, boost::test_tools::tolerance(1.0e-3F));
+    }
+}
+
+// each attribute of the camera gives its values, of its kind
+BOOST_AUTO_TEST_CASE(moya_oslstate_camera_attributes_test) {
+    const kernel::camera::Camera seen = camera();
+    const osl::CameraValue resolution = osl::cameraAttribute(seen, 1.0F, osl::CameraAttribute::Resolution);
+    BOOST_TEST((resolution.kind == osl::Kind::Integer));
+    BOOST_TEST(resolution.count == 2U);
+    BOOST_TEST(resolution.integers[0] == 64);
+    BOOST_TEST(resolution.integers[1] == 48);
+    const osl::CameraValue fov = osl::cameraAttribute(seen, 1.0F, osl::CameraAttribute::Fov);
+    BOOST_TEST(fov.floats[0] == 90.0F, boost::test_tools::tolerance(1.0e-5F));
+    const osl::CameraValue projection = osl::cameraAttribute(seen, 1.0F, osl::CameraAttribute::Projection);
+    BOOST_TEST((projection.kind == osl::Kind::Projection));
+    BOOST_TEST(projection.perspective);
+    const osl::CameraValue aspect = osl::cameraAttribute(seen, 2.0F, osl::CameraAttribute::PixelAspect);
+    BOOST_TEST(aspect.floats[0] == 2.0F);
+    const osl::CameraValue shutter = osl::cameraAttribute(seen, 1.0F, osl::CameraAttribute::Shutter);
+    BOOST_TEST(shutter.count == 2U);
+    BOOST_TEST(shutter.floats[0] == 0.25F);
+    BOOST_TEST(shutter.floats[1] == 0.75F);
+    const osl::CameraValue window = osl::cameraAttribute(seen, 1.0F, osl::CameraAttribute::ScreenWindow);
+    BOOST_TEST(window.count == 4U);
+    BOOST_TEST(window.floats[2] == -0.75F);
+}
+
+// a coordinate system is still, or moves between its keys, and a scene finds it by its name's hash
+BOOST_AUTO_TEST_CASE(moya_oslstate_spaces_test) {
+    std::vector<kernel::geometry::Key> keys(2);
+    keys[0].time = 0.0F;
+    keys[1].time = 1.0F;
+    keys[1].translation = glm::vec3 { 4.0F, 0.0F, 0.0F };
+    std::vector<osl::Space> spaces(2);
+    spaces[0].name = 7U;
+    spaces[0].still[3] = glm::vec4 { 0.0F, 5.0F, 0.0F, 1.0F };
+    spaces[1].name = 9U;
+    spaces[1].keys = 0U;
+    spaces[1].keyCount = 2U;
+    osl::Scene scene;
+    scene.spaces = kernel::Array<osl::Space> { spaces.data(), 2U };
+    scene.keys = kernel::Array<kernel::geometry::Key> { keys.data(), 2U };
+
+    BOOST_TEST(scene.space(8U) == nullptr);
+    const osl::Space * still = scene.space(7U);
+    BOOST_TEST_REQUIRE(still != nullptr);
+    BOOST_TEST(osl::spaceAt(*still, scene.keys.data, 0.5F, false)[3].y == 5.0F);
+    BOOST_TEST(osl::spaceAt(*still, scene.keys.data, 0.5F, true)[3].y == -5.0F);
+    const osl::Space * moving = scene.space(9U);
+    BOOST_TEST_REQUIRE(moving != nullptr);
+    BOOST_TEST(osl::spaceAt(*moving, scene.keys.data, 0.5F, false)[3].x == 2.0F, boost::test_tools::tolerance(1.0e-6F));
+    BOOST_TEST(osl::spaceAt(*moving, scene.keys.data, 1.0F, true)[3].x == -4.0F, boost::test_tools::tolerance(1.0e-6F));
+}
+
+// a scene finds a primvar's number and an instance's name by their hashes
+BOOST_AUTO_TEST_CASE(moya_oslstate_names_test) {
+    std::vector<std::uint64_t> primvars { 11U, 12U, 13U };
+    std::vector<std::uint64_t> instances { 0U, 21U };
+    osl::Scene scene;
+    scene.primvars = kernel::Array<std::uint64_t> { primvars.data(), 3U };
+    scene.instances = kernel::Array<std::uint64_t> { instances.data(), 2U };
+    std::uint32_t number = 99U;
+    BOOST_TEST(scene.primvar(13U, number));
+    BOOST_TEST(number == 2U);
+    BOOST_TEST(!scene.primvar(14U, number));
+    BOOST_TEST(scene.instanceName(1U) == 21U);
+    BOOST_TEST(scene.instanceName(0U) == 0U);
+    BOOST_TEST(scene.instanceName(5U) == 0U);
+}
+
+// a message is set once, and read back by a later layer as the type it was set with
+BOOST_AUTO_TEST_CASE(moya_oslstate_messages_test) {
+    osl::Messages messages;
+    const float value = 0.5F;
+    BOOST_TEST(messages.set(1U, kFloatType, 0, &value, sizeof(value)));
+    const float other = 0.25F;
+    BOOST_TEST(!messages.set(1U, kFloatType, 1, &other, sizeof(other)));
+
+    float read = 0.0F;
+    BOOST_TEST(messages.get(1U, kFloatType, 1, &read, sizeof(read)));
+    BOOST_TEST(read == 0.5F);
+    read = 0.0F;
+    BOOST_TEST(!messages.get(1U, kOtherType, 1, &read, sizeof(read)));
+    BOOST_TEST(read == 0.0F);
+
+    // a message set by a later layer is not read by an earlier one
+    BOOST_TEST(messages.set(2U, kFloatType, 3, &value, sizeof(value)));
+    BOOST_TEST(!messages.get(2U, kFloatType, 2, &read, sizeof(read)));
+
+    // a name asked for before it is set cannot be set after
+    BOOST_TEST(!messages.get(3U, kFloatType, 0, &read, sizeof(read)));
+    BOOST_TEST(!messages.set(3U, kFloatType, 1, &value, sizeof(value)));
+    BOOST_TEST(!messages.get(3U, kFloatType, 2, &read, sizeof(read)));
+}
+
+// a message the store has no room for is neither set nor recorded, and each value is aligned
+BOOST_AUTO_TEST_CASE(moya_oslstate_messages_full_test) {
+    osl::Messages messages;
+    const std::uint8_t byte = 1U;
+    BOOST_TEST(messages.set(1U, kOtherType, 0, &byte, 1U));
+    const double wide = 2.0;
+    BOOST_TEST(messages.set(2U, kFloatType, 0, &wide, sizeof(wide)));
+    BOOST_TEST(messages.find(2U)->offset == 8U);
+
+    const std::vector<std::uint8_t> large(osl::kMessageBytes, 0U);
+    BOOST_TEST(!messages.set(3U, kOtherType, 0, large.data(), osl::kMessageBytes));
+    BOOST_TEST(messages.find(3U) == nullptr);
+
+    for (std::uint64_t name = 4U; name < 4U + osl::kMessages - 2U; ++name) {
+        BOOST_TEST(messages.set(name, kOtherType, 0, &byte, 1U));
+    }
+    BOOST_TEST(messages.count == osl::kMessages);
+    BOOST_TEST(!messages.set(100U, kOtherType, 0, &byte, 1U));
+    std::uint8_t read = 0U;
+    BOOST_TEST(!messages.get(101U, kOtherType, 0, &read, 1U));
+    BOOST_TEST(messages.find(101U) == nullptr);
+}
+
+// a point's closures are allocated aligned from its memory, and none past it
+BOOST_AUTO_TEST_CASE(moya_oslstate_allocate_test) {
+    alignas(16) std::uint8_t memory[64] {};
+    osl::State state;
+    BOOST_TEST(state.allocate(4U, 4U) == nullptr);
+    state.closures = memory;
+    state.capacity = sizeof(memory);
+    BOOST_TEST(state.allocate(3U, 1U) == static_cast<void *>(memory));
+    BOOST_TEST(state.allocate(8U, 16U) == static_cast<void *>(memory + 16));
+    BOOST_TEST(state.used == 24U);
+    BOOST_TEST(state.allocate(40U, 8U) == static_cast<void *>(memory + 24));
+    BOOST_TEST(state.allocate(1U, 1U) == nullptr);
+    BOOST_TEST(state.used == 64U);
+}
+
+};  // namespace

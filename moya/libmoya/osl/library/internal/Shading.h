@@ -94,6 +94,13 @@ class Shading final {
      **/
     std::string operations() const;
 
+    /**
+     * moya's services to OSL on the CUDA device, compiled to PTX, which OSL's operations call.
+     *
+     * @return the PTX, or empty for a shading system that is not for OptiX
+     **/
+    std::string_view services() const;
+
  private:
     /** A thread's information and shading context, made the first time the thread runs a group. **/
     struct Thread {

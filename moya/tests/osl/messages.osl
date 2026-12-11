@@ -1,0 +1,9 @@
+// A shader that passes a message to itself through setmessage() and getmessage(), which the OSL
+// suite compiles for OptiX.
+shader messages(float weight = 0.5,
+                output float got = 0,
+                output int found = 0)
+{
+    setmessage("weight", weight);
+    found = getmessage("weight", got);
+}

@@ -13,6 +13,9 @@ endif()
 find_package(OSL CONFIG REQUIRED)
 find_package(TBB CONFIG REQUIRED)
 
+# The vcpkg install OSL's package lies in.
+get_filename_component(V3D_OSL_PREFIX "${OSL_DIR}/../.." ABSOLUTE)
+
 # The library that holds OSL's shading system. libmoya loads it from moya's run-time directory, as
 # it loads the CPU's libraries, and reaches it through the table it exports alone. It links OSL and
 # OpenImageIO, and never libmoya.
@@ -28,9 +31,65 @@ if(MSVC)
 	target_compile_options("moya_osl" PRIVATE /EHsc /utf-8)
 endif()
 
+# moya's services to OSL on the CUDA device, from cuda/Services.cxx, which moya_osl holds as LLVM
+# bitcode and as PTX. A build without the CUDA back end holds none.
+#
+# LLVM's Clang compiles the services as CUDA for the device alone, with OSL's headers and the
+# kernel's. It follows the kernel's rules: no fused multiply and add, and MOYA_RGB when the kernel
+# has it. The services then read the kernel's structures as the device's programs lay them out.
+# They are compiled as OSL compiles a group, so that a group can inline them: for sm_60 and PTX
+# 6.0, with denormals flushed to zero. LLVM refuses to link code that flushes them with code that
+# keeps them. They hold no variable, not even a switch's jump table, since OSL declares every
+# variable of the bitcode it links as one another module defines. Every function but those OSL
+# calls is then made internal, so that no module's copy of a kernel function meets another's when
+# OptiX links them. CUDA 13 has no textureReference, which Clang's texture intrinsics name, and the
+# services read no texture through them.
+set(services "${CMAKE_CURRENT_BINARY_DIR}/MoyaOslServices.cxx")
+if(V3D_MOYA_CUDA)
+	set(V3D_LLVM_TOOLS "${V3D_OSL_PREFIX}/tools/llvm")
+	foreach(tool clang++ opt llc)
+		string(MAKE_C_IDENTIFIER "${tool}" variable)
+		find_program(V3D_LLVM_${variable} NAMES "${tool}" PATHS "${V3D_LLVM_TOOLS}" NO_DEFAULT_PATH)
+		if(NOT V3D_LLVM_${variable})
+			message(FATAL_ERROR "V3D_MOYA_OSL with V3D_MOYA_CUDA needs LLVM's ${tool} in ${V3D_LLVM_TOOLS}, which the llvm port installs with OSL")
+		endif()
+	endforeach()
+	set(flags --language=cuda --cuda-device-only --cuda-gpu-arch=sm_60 "--cuda-path=${V3D_CUDA_PATH}" -std=c++20 -O3 -fno-math-errno -ffp-contract=off -fcuda-flush-denormals-to-zero -fno-jump-tables
+		-Wno-unknown-cuda-version -Wno-ignored-attributes -Wno-unknown-attributes -D__CLANG_CUDA_TEXTURE_INTRINSICS_H__ -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+		-DNDEBUG -DOIIO_NO_SSE "-I${V3D_ROOT}" "-isystem${V3D_OSL_PREFIX}/include")
+	if(V3D_MOYA_RGB)
+		list(APPEND flags -DMOYA_RGB)
+	endif()
+	if(V3D_WARNINGS_AS_ERRORS)
+		list(APPEND flags -Wall -Werror)
+	endif()
+	set(source "${CMAKE_CURRENT_SOURCE_DIR}/cuda/Services.cxx")
+	set(compiled "${CMAKE_CURRENT_BINARY_DIR}/MoyaOslServices.bc")
+	set(internal "${CMAKE_CURRENT_BINARY_DIR}/MoyaOslServicesInternal.bc")
+	set(ptx "${CMAKE_CURRENT_BINARY_DIR}/MoyaOslServices.ptx")
+	add_custom_command(OUTPUT "${compiled}"
+		COMMAND "${V3D_LLVM_clang__}" ${flags} -c -emit-llvm -MD -MF "${compiled}.d" -MT "${compiled}" -o "${compiled}" "${source}"
+		DEPENDS "${source}"
+		DEPFILE "${compiled}.d"
+		COMMENT "Compiling moya's services to OSL for CUDA"
+		VERBATIM)
+	add_custom_command(OUTPUT "${internal}" "${ptx}"
+		COMMAND "${V3D_LLVM_opt}" "-passes=internalize,globaldce" "-internalize-public-api-list=osl_*,rs_*,rend_*,__direct_callable__*" -o "${internal}" "${compiled}"
+		COMMAND "${V3D_LLVM_llc}" -march=nvptx64 -mcpu=sm_60 -mattr=+ptx60 -o "${ptx}" "${internal}"
+		DEPENDS "${compiled}"
+		VERBATIM)
+	add_custom_command(OUTPUT "${services}"
+		COMMAND ${CMAKE_COMMAND} "-DBITCODE=${internal}" "-DPTX=${ptx}" "-DOUT=${services}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cuda/Embed.cmake"
+		DEPENDS "${internal}" "${ptx}" "${CMAKE_CURRENT_SOURCE_DIR}/cuda/Embed.cmake"
+		VERBATIM)
+else()
+	execute_process(COMMAND ${CMAKE_COMMAND} "-DOUT=${services}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cuda/Embed.cmake")
+endif()
+set_source_files_properties("${services}" PROPERTIES SKIP_LINTING ON)
+target_sources("moya_osl" PRIVATE "cuda/Embedded.h" "${services}")
+
 # What OSL installs beside its package: oslc and oslinfo, which vcpkg keeps among its tools, and the
 # standard headers a shader includes, such as stdosl.h. The tools are built in Release alone.
-get_filename_component(V3D_OSL_PREFIX "${OSL_DIR}/../.." ABSOLUTE)
 set(V3D_OSL_TOOLS "${V3D_OSL_PREFIX}/tools/openshadinglanguage" CACHE INTERNAL "OSL's oslc and oslinfo, with the libraries they load")
 set(V3D_OSL_HEADERS "${OSL_DIR}/shaders" CACHE INTERNAL "OSL's standard headers for shaders, such as stdosl.h")
 if(NOT EXISTS "${V3D_OSL_TOOLS}/oslc${CMAKE_EXECUTABLE_SUFFIX}" OR NOT EXISTS "${V3D_OSL_HEADERS}/stdosl.h")
