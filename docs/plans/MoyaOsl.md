@@ -1470,6 +1470,11 @@ OSL, held to a reference render with the defaults; the report given once.
   pictures through the suite's new `Pictures.h`.
 * **The tree:** `E:\v3d-osl\hip` is moya with OSL and HIP, sharing the OSL tree's vcpkg install
   and `out/build/hip`'s HIP RT and OIDN, configured by `E:\v3d-osl\configure-hip.cmd`.
+* **failsfirst.ts**, run on the commit, reports the delegate's case as not run, since its debug
+  tree builds without OSL. It does not see `HipTest.cxx`, which the OSL suite adds only when HIP
+  is on. All three cases were run by hand in `E:\v3d-osl\hip` with the Builder recording no
+  material. Each failed: the moya.exe case on its log, the session's on its record and its log,
+  and the delegate's on its stat.
 
 ### Step 21 — OSL through OptiX
 
