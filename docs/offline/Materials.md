@@ -550,6 +550,12 @@ makes no such shading system, and says so.
   A group kept from the build before is not made again. A displacement's group is not made for
   OptiX, since the host runs it. A group that is not made, or whose data is past
   `kGroupDataBytes`, has callable 0, and `osl::Callables::unrun()` says why.
+- **`osl::DeviceGroups` places a render's groups in a device's memory**: the tables
+  `osl::Callables` gives, and the scene the services read. The scene holds the camera, the pixel
+  aspect, each coordinate system the scene names and the surfaces the device shades. It holds each
+  instance's name by its index in the scene, each primvar's by its number, and the render's
+  labels. Each name is held as the hash `osl::Library::hash()` gives, which is OSL's own, and
+  an empty name's hash is 0. Labels given again replace those placed before.
 - **A group the device does not run gives its outputs' defaults**, and a closured surface's is
   diffuse. The device does not run a number the groups do not hold, a group whose callable is
   below `kFirstGroupCallable`, nor a group of another count of inputs. Nor does it run one whose

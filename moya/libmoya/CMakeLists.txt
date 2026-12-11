@@ -255,6 +255,7 @@ add_library("v3dlib_moya"
 
 	"osl/Callables.h" "osl/Callables.cxx"
 	"osl/Description.h" "osl/Description.cxx"
+	"osl/DeviceGroups.h" "osl/DeviceGroups.cxx"
 	"osl/Globals.h" "osl/Globals.cxx"
 	"osl/Group.h" "osl/Group.cxx"
 	"osl/Groups.h" "osl/Groups.cxx"

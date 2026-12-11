@@ -8,8 +8,10 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/osl/library/Module.h>
 
+#include <cstdint>
 #include <expected>
 #include <string>
+#include <string_view>
 
 #include <boost/filesystem/path.hpp>
 
@@ -53,6 +55,12 @@ class Library final {
     Library & operator=(Library && other) noexcept;
 
     const library::Module & module() const;
+
+    /**
+     * The hash of a string as OSL hashes one, by which a group names a string on a GPU. An empty
+     * string's is 0.
+     **/
+    std::uint64_t hash(std::string_view text) const;
 
     /** The file the library is loaded from, as UTF-8. **/
     static std::string path();

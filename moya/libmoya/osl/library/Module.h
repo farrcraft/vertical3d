@@ -89,8 +89,11 @@ using Program = std::uint32_t (*)(internal::Shading * shading, const internal::G
  **/
 using Operations = std::uint32_t (*)(internal::Shading * shading, void * context, Text ptx);
 
+/** The type of the entry point that gives the hash of a string, as OSL hashes one. **/
+using Hash = std::uint64_t (*)(const char * text, std::size_t size);
+
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 14;
+inline constexpr std::uint32_t kModuleVersion = 15;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";
@@ -176,6 +179,12 @@ struct Module {
      * call. A shading system for OptiX links the same services into each group it compiles.
      **/
     Operations services { nullptr };
+
+    /**
+     * Gives the hash of a string as OSL hashes one, by which a group names a string on a GPU. An
+     * empty string's hash is 0.
+     **/
+    Hash hash { nullptr };
 };
 
 /** The most bytes of group data a group for OptiX holds on its own stack. **/

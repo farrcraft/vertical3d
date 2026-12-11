@@ -4,9 +4,15 @@
  */
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/camera/Camera.h>
+#include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/kernel/osl/Group.h>
+#include <moya/libmoya/kernel/osl/Groups.h>
+#include <moya/libmoya/kernel/osl/Space.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/osl/Callables.h>
 #include <moya/libmoya/osl/Description.h>
+#include <moya/libmoya/osl/DeviceGroups.h>
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Library.h>
 #include <moya/libmoya/osl/Program.h>
@@ -14,6 +20,10 @@
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
 #include <moya/libmoya/osl/library/Shape.h>
+#include <moya/libmoya/scene/Handle.h>
+#include <moya/libmoya/scene/Kinds.h>
+#include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Value.h>
 
 #include <algorithm>
 #include <cctype>
@@ -39,10 +49,16 @@
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <glm/ext/matrix_transform.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
 namespace {
 
 namespace kernel = v3d::moya::kernel;
 namespace osl = v3d::moya::osl;
+namespace scene = v3d::moya::scene;
 
 /** What ptxas printed of a PTX, and whether it assembled it. **/
 struct Assembled {
@@ -377,6 +393,108 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_callables_test) {
     const std::expected<osl::Callables, v3d::type::Failure> again = osl::Callables::make(optix, groups);
     BOOST_TEST_REQUIRE(again.has_value());
     BOOST_TEST(again->programs()[0].entry != made->programs()[0].entry);
+}
+
+// a name is hashed as OSL hashes a string: a group for OptiX that names a coordinate system holds
+// its hash, and an empty name's hash is 0
+BOOST_AUTO_TEST_CASE(moya_osl_optix_hash_test) {
+    const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
+    BOOST_TEST_REQUIRE(library.has_value());
+    const boost::shared_ptr<osl::ShadingSystem> optix = boost::make_shared<osl::ShadingSystem>(optixSystem());
+    const std::expected<void, v3d::type::Failure> loaded = optix->load("globals", V3D_MOYA_OSL_GLOBALS);
+    BOOST_TEST_REQUIRE(loaded.has_value(), (loaded.has_value() ? std::string() : loaded.error().reason));
+    const std::expected<osl::Group, v3d::type::Failure> group = optix->group("globals", { "inLamp" });
+    BOOST_TEST_REQUIRE(group.has_value(), (group.has_value() ? std::string() : group.error().reason));
+    const std::expected<osl::Program, v3d::type::Failure> program = group->program();
+    BOOST_TEST_REQUIRE(program.has_value(), (program.has_value() ? std::string() : program.error().reason));
+    const std::uint64_t lamp = library->hash("lamp");
+    const std::string asSigned = std::to_string(static_cast<std::int64_t>(lamp));
+    const std::string asUnsigned = std::to_string(lamp);
+    BOOST_TEST((program->ptx.find(asSigned) != std::string::npos || program->ptx.find(asUnsigned) != std::string::npos));
+    BOOST_TEST(library->hash("lamp") == lamp);
+    BOOST_TEST(library->hash("lamps") != lamp);
+    BOOST_TEST(library->hash("") == 0U);
+}
+
+/**
+ * A scene of a camera of 64 by 48 pixels, a coordinate system still at y = 5 and one moving from
+ * the origin to x = 4 over the shutter, and two instances.
+ **/
+scene::Scene & placedScene(scene::Scene & scene) {
+    const scene::Handle camera = scene.create("camera", "camera");
+    scene.set(camera, "projection", scene::Value::string("perspective"));
+    const scene::Handle options = scene.create("options", "options");
+    scene.set(options, "camera", scene::Value::handle(camera));
+    scene.set(options, "resolution", scene::Value::integers({ 64, 48 }));
+    scene.set(options, "pixelAspect", scene::Value::number(2.0F));
+    const scene::Handle still = scene.create("coordinateSystem", "still");
+    scene.set(still, "transform", scene::Value::matrix(glm::translate(glm::mat4(1.0F), glm::vec3 { 0.0F, 5.0F, 0.0F })));
+    const scene::Handle moving = scene.create("coordinateSystem", "moving");
+    scene.set(moving, "transform", { 0.0F, 1.0F },
+        { scene::Value::matrix(glm::mat4(1.0F)), scene::Value::matrix(glm::translate(glm::mat4(1.0F), glm::vec3 { 4.0F, 0.0F, 0.0F })) });
+    scene.create("instance", "first");
+    scene.create("instance", "second");
+    scene.commit();
+    scene.apply();
+    return scene;
+}
+
+// a render's groups are placed in a device's memory with the tables of their callables and the
+// scene the services read. The scene holds the camera and the surfaces, and the coordinate
+// systems, the instances, the primvars and the labels by the hashes of their names. Labels given
+// again replace those given before
+BOOST_AUTO_TEST_CASE(moya_osl_optix_device_groups_test) {
+    const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
+    BOOST_TEST_REQUIRE(library.has_value());
+    const boost::shared_ptr<osl::ShadingSystem> cpu = cpuSystem({ { "ramp", V3D_MOYA_OSL_RAMP }, { "tint", V3D_MOYA_OSL_TINT } });
+    const boost::shared_ptr<osl::ShadingSystem> optix = boost::make_shared<osl::ShadingSystem>(optixSystem());
+    const std::vector<boost::shared_ptr<const osl::Group>> groups { nullptr, groupOf(cpu, fed()) };
+    const std::expected<osl::Callables, v3d::type::Failure> made = osl::Callables::make(optix, groups);
+    BOOST_TEST_REQUIRE(made.has_value(), (made.has_value() ? std::string() : made.error().reason));
+    scene::Scene scene(scene::kinds());
+    v3d::moya::device::CpuDevice device;
+    kernel::surface::Surfaces surfaces {};
+    surfaces.materials.size = 3U;
+    osl::DeviceGroups placed(device, *library, *made, placedScene(scene), surfaces, { "Cs", "st" });
+    placed.label({ "a", "b" });
+
+    const kernel::osl::Groups * held = placed.groups();
+    BOOST_TEST_REQUIRE(held != nullptr);
+    BOOST_TEST_REQUIRE(held->groups.size == 2U);
+    BOOST_TEST(held->groups[0].callable == 0U);
+    BOOST_TEST(held->groups[1].callable == kernel::osl::kFirstGroupCallable);
+    BOOST_TEST(held->groups[1].inputCount == made->groups()[1].inputCount);
+    BOOST_TEST_REQUIRE(held->integerInputs.size == made->integerInputs().size());
+    BOOST_TEST_REQUIRE(held->outputs.size == made->outputs().size());
+    BOOST_TEST(held->outputs[held->groups[1].outputs].floats == 3U);
+    BOOST_TEST(held->runnable(1U, 3U, 4U) != nullptr);
+
+    BOOST_TEST(held->scene.camera.resolution.x == v3d::moya::camera::fromScene(scene).resolution.x);
+    BOOST_TEST(held->scene.pixelAspect == 2.0F);
+    const kernel::osl::Space * still = held->scene.space(library->hash("still"));
+    BOOST_TEST_REQUIRE(still != nullptr);
+    BOOST_TEST(kernel::osl::spaceAt(*still, held->scene.keys.data, 0.5F, false)[3].y == 5.0F);
+    const kernel::osl::Space * moving = held->scene.space(library->hash("moving"));
+    BOOST_TEST_REQUIRE(moving != nullptr);
+    BOOST_TEST(moving->keyCount == 2U);
+    BOOST_TEST(kernel::osl::spaceAt(*moving, held->scene.keys.data, 0.5F, false)[3].x == 2.0F, boost::test_tools::tolerance(1.0e-6F));
+    BOOST_TEST(held->scene.space(library->hash("lamp")) == nullptr);
+    for (const scene::Handle & handle : scene.objects("instance")) {
+        BOOST_TEST(held->scene.instanceName(handle.index) == library->hash(scene.name(handle)));
+    }
+    BOOST_TEST(held->scene.instanceName(0U) == 0U);
+    std::uint32_t primvar = 99U;
+    BOOST_TEST(held->scene.primvar(library->hash("st"), primvar));
+    BOOST_TEST(primvar == 1U);
+    BOOST_TEST(held->scene.label(library->hash("b")) == 2U);
+    BOOST_TEST_REQUIRE(held->scene.surfaces != nullptr);
+    BOOST_TEST(held->scene.surfaces->materials.size == 3U);
+
+    placed.label({ "b" });
+    BOOST_TEST(placed.groups()->scene.label(library->hash("b")) == 1U);
+    BOOST_TEST(placed.groups()->scene.label(library->hash("a")) == 0U);
+    placed.label({});
+    BOOST_TEST(placed.groups()->scene.labels.size == 0U);
 }
 
 // a group for OptiX does not run on the CPU, and a group for the CPU has no PTX, nor its shading

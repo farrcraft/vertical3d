@@ -12,6 +12,9 @@
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
 
+#include <OSL/oslconfig.h>
+#include <OpenImageIO/ustring.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -145,6 +148,14 @@ std::uint32_t services(internal::Shading * shading, void * context, Text ptx) no
     return 1U;
 }
 
+std::uint64_t hash(const char * text, std::size_t size) noexcept {
+    try {
+        return size == 0U ? 0U : OSL::ustring(std::string_view(text, size)).hash();
+    } catch (const std::exception &) {
+        return 0U;
+    }
+}
+
 };  // namespace
 
 };  // namespace v3d::moya::osl::library
@@ -163,6 +174,7 @@ MOYA_OSL_EXPORT const v3d::moya::osl::library::Module * moya_osl_module() {
         .createOptix = &v3d::moya::osl::library::createOptix,
         .program = &v3d::moya::osl::library::program,
         .operations = &v3d::moya::osl::library::operations,
-        .services = &v3d::moya::osl::library::services };
+        .services = &v3d::moya::osl::library::services,
+        .hash = &v3d::moya::osl::library::hash };
     return &module;
 }

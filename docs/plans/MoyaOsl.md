@@ -210,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
-| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened, the device's access runs a group, groups made again for OptiX, pipeline links callables |
+| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened, the device's access runs a group, groups made again for OptiX, pipeline links callables, groups placed in a device's memory |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
@@ -1693,13 +1693,32 @@ amends ADR-0284:
   was run by hand over the library's changed files and the new cases from `E:\v3d-osl\cuda`,
   and is clean.
 
+**The groups placed in a device's memory, done on 2026-12-11:**
+
+* **`osl::DeviceGroups` places a render's groups** as `kernel::osl::Groups`, in a device's
+  memory: the tables `osl::Callables` gives, and the scene the services read. It holds the
+  camera, the pixel aspect, the coordinate systems, the instances' names, the primvars' names and
+  the render's labels, each by its hash, and the surfaces the device shades. `label()` replaces
+  the labels.
+* **A name is hashed as OSL hashes it.** moya_osl's table is of version 15, whose `hash` gives
+  OSL's hash of a string, and `osl::Library::hash()` calls it. libmoya does not link OSL, so it
+  has no hash of its own.
+* **The tests:** `OptixTest.cxx` finds the hash `hash()` gives of `lamp` in the PTX of a group of
+  `globals.osl`, which names that space, and gives an empty name 0. It places the groups of a
+  scene of two coordinate systems, one still and one moving, and two instances, on the CPU device,
+  and reads each table and each name back through `groups()`. Labels given again replace the
+  first.
+* **failsfirst.ts** does not see `OptixTest.cxx`, whose tree builds without OSL. By hand in
+  `E:\v3d-osl\cuda`, the hash's case fails with moya_osl's hash moved by one, and the placing
+  case fails with labels left unplaced.
+
 **What remains of the step:**
 
 * **Textures read the pool of pages**, and a miss marks the path.
 * **The host gives the CUDA device's access its groups.** The builder makes `osl::Callables` on
   the CUDA device and keeps it from build to build. It gives the pipeline the services', the
   groups' and the operations' modules through `CudaDevice::callables()`, the services' two
-  callables first. The tables and the scene the services read are copied to the GPU's memory and
+  callables first. `osl::DeviceGroups` places the tables and the scene in the GPU's memory, and
   the access points at them. The log names the material of each group the GPU does not run.
 
 ### Step 22 — OSL against MaterialX

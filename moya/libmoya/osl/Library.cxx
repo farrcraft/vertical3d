@@ -21,8 +21,10 @@
 #include <moya/libmoya/Executable.h>
 #include <moya/libmoya/osl/library/Module.h>
 
+#include <cstdint>
 #include <expected>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -121,6 +123,10 @@ void Library::close() noexcept {
 
 const library::Module & Library::module() const {
     return *module_;
+}
+
+std::uint64_t Library::hash(std::string_view text) const {
+    return module_->hash(text.data(), text.size());
 }
 
 std::string Library::path() {
