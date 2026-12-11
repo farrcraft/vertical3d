@@ -24,6 +24,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -110,9 +111,11 @@ class Builder final {
 
     /**
      * Makes the groups of OSL shaders groups() gives, after the surfaces, the traversal and the
-     * textures.
+     * textures. On a device that runs no OSL it makes none, and records each material that needs
+     * OSL in the record's withoutOsl. The log names each such material the first time a build of
+     * this builder records it.
      **/
-    void groupsOf(const scene::Scene & scene, const geometry::Prototypes & made);
+    void groupsOf(const scene::Scene & scene, const geometry::Prototypes & made, Built & record);
 
     /**
      * Gathers the labels labels() gives from the names of the lights' groups, and gives them to
@@ -136,6 +139,7 @@ class Builder final {
     std::optional<film::Filter> filter_;
     std::optional<osl::Groups> groups_;
     std::vector<std::string> labels_;
+    std::set<std::string> warnedOsl_;
 };
 
 };  // namespace v3d::moya::integrate::internal::structures

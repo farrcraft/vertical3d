@@ -310,7 +310,13 @@ connection can carry, each of the type it carries, and each output's default is 
 - **A displacement's groups run on the host while the surface is diced**, with the scene's
   spaces and camera. A trace they make there meets nothing, since the scene's surfaces are not
   built yet.
-- **A device that is not its own host runs no OSL.** Each group gives its outputs' defaults there.
+- **A device that is not its own host runs no OSL.** Each group gives its outputs' defaults there,
+  and the rest of each program runs. A displacement's groups still move the surface, since the
+  host dices it. A build on such a device names each material that needs OSL in
+  `integrate::Built::withoutOsl`: one whose surface is an OSL node, and one whose program or
+  medium's program runs a group. The log names each such material once in a session, as
+  `material <name> renders without its OSL, because the device runs no OSL`. A scene cannot ask
+  for anything else. A user who needs the OSL renders on the CPU.
 
 Background: [ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md),
 [ADR-0286](../adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md),

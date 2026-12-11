@@ -23,6 +23,9 @@
 #include <moya/libmoya/geometry/Surfaces.h>
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/integrate/internal/structures/Source.h>
+#include <moya/libmoya/kernel/program/Op.h>
+#include <moya/libmoya/kernel/program/Program.h>
+#include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/light/Lights.h>
 #include <moya/libmoya/light/Shading.h>
 #include <moya/libmoya/lpe/Expression.h>
@@ -36,10 +39,12 @@
 #include <moya/libmoya/volume/Volumes.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -71,6 +76,36 @@ void filterInto(std::optional<film::Filter> & out, device::Device & device, cons
     const std::vector<float> width = scene::option(scene, "filterWidth").floatArray();
     out.reset();
     out.emplace(device, kind, glm::vec2 { width[0], width[1] });
+}
+
+/** Whether a program of the prototypes' runs a group of OSL shaders. **/
+bool runsGroups(const geometry::Prototypes & made, const kernel::program::Program & program) {
+    const std::size_t first = program.instructions;
+    const std::size_t last = std::min(first + program.count, made.instructions.size());
+    for (std::size_t i = first; i < last; ++i) {
+        if (made.instructions[i].op == kernel::program::Op::Osl) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * The names of the materials of the prototypes that need OSL: each whose surface is an OSL node,
+ * and each whose program or medium's program runs a group. A material the prototypes hold no
+ * handle of is named by its index.
+ **/
+std::vector<std::string> needingOsl(const scene::Scene & scene, const geometry::Prototypes & made) {
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < made.materials.size(); ++i) {
+        const kernel::surface::Material & material = made.materials[i];
+        if (material.closured == 0U && !runsGroups(made, material.program) && !runsGroups(made, material.mediumProgram)) {
+            continue;
+        }
+        const bool named = i < made.materialHandles.size() && scene.contains(made.materialHandles[i]);
+        out.push_back(named ? scene.name(made.materialHandles[i]) : std::to_string(i));
+    }
+    return out;
 }
 
 /** A structure as the last build left it, or std::logic_error before the first. **/
@@ -136,7 +171,7 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
         textures_.emplace(device_, made.images, options, config_, logger_);
     }
     // a shader's texture() reads the textures, so the groups are made after them
-    groupsOf(scene, made);
+    groupsOf(scene, made, record);
     record.textures = lap();
     const light::Shading shading { .surfaces = (hostSurfaces_ ? *hostSurfaces_ : *surfaces_).view(),
         .textures = device::cpuTextures(*textures_, groups()),
@@ -157,10 +192,24 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
     record.filter = lap();
 }
 
-void Builder::groupsOf(const scene::Scene & scene, const geometry::Prototypes & made) {
+void Builder::groupsOf(const scene::Scene & scene, const geometry::Prototypes & made, Built & record) {
     groups_.reset();
+    record.withoutOsl.clear();
+    if (made.oslGroups.empty()) {
+        return;
+    }
     device::CpuDevice & host = device_.host();
-    if (made.oslGroups.empty() || static_cast<device::Device *>(&host) != &device_ || !tracing_ || !surfaces_) {
+    // only the CPU runs OSL, so every other device gives each group's defaults
+    if (static_cast<device::Device *>(&host) != &device_) {
+        record.withoutOsl = needingOsl(scene, made);
+        for (const std::string & name : record.withoutOsl) {
+            if (warnedOsl_.insert(name).second && logger_) {
+                logger_->get()->warn("material {} renders without its OSL, because the device runs no OSL", name);
+            }
+        }
+        return;
+    }
+    if (!tracing_ || !surfaces_) {
         return;
     }
     // a device that is its own host is a CPU, whose traversal is the CPU's

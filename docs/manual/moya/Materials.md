@@ -271,6 +271,9 @@ WorldEnd
   in the log and left out of the material.
 - **RenderMan's older `PxrOSL` is not read.** The log says so, and its node is left out. Name the
   shader as the type instead.
+- **Only the CPU runs OSL.** On the GPU, with `--device gpu`, each OSL shader gives its outputs'
+  defaults, and a surface written in OSL is diffuse. The rest of the material renders as on the
+  CPU. The log names each material that lost its OSL. Render with `--device cpu` to render the OSL.
 
 In a USD file, a shader names its OSL file as its source, and its file is found beside the layer
 as a texture's is:

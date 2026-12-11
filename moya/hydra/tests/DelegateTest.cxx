@@ -2409,6 +2409,27 @@ BOOST_AUTO_TEST_CASE(hydra_each_edit_rebuilds_only_what_it_touched_test) {
     }
 }
 
+#ifdef V3D_MOYA_OSL
+// a GPU runs no OSL, so moya:withoutOsl names each material of materials-osl whose OSL the render
+// left out, and the CPU, which runs it, names none
+BOOST_AUTO_TEST_CASE(hydra_a_gpu_names_each_material_without_its_osl_test) {
+    for (const std::string device : { "cpu", "gpu" }) {
+        Host host(PXR_NS::UsdStage::Open(V3D_MOYA_HYDRA_MATERIALS_OSL), 4, 2);
+        host.setting("moya:device", PXR_NS::VtValue(device));
+        host.choose("/Render/settings", "");
+        BOOST_REQUIRE(host.converge());
+        rendersOn(host, device);
+        const PXR_NS::VtArray<std::string> named = PXR_NS::VtDictionaryGet<PXR_NS::VtArray<std::string>>(host.delegate().GetRenderStats(), "moya:withoutOsl",
+            PXR_NS::VtDefault = PXR_NS::VtArray<std::string>());
+        std::vector<std::string> sorted(named.begin(), named.end());
+        std::ranges::sort(sorted);
+        const std::vector<std::string> want = statOf(host, "moya:device") == "CPU" ? std::vector<std::string> {} :
+                                                                                     std::vector<std::string> { "/Looks/banded", "/Looks/glazed" };
+        BOOST_TEST(sorted == want, boost::test_tools::per_element());
+    }
+}
+#endif
+
 // a setting that names another device ends the session, and the next renders the scene from
 // nothing on that device, ending where a fresh render does
 BOOST_AUTO_TEST_CASE(hydra_the_device_setting_moves_the_render_test) {

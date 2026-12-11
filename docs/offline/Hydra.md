@@ -576,6 +576,9 @@ written in OSL. A material of neither is logged, and has no terminal.
 - **`moya:built`** in the render stats says what the session's last build rebuilt, as a
   dictionary of `integrate::Built`'s counts, `geometries`, `groups`, `compiled` and
   `madeLights`, and its flags, `tree`, `laidOut`, `madeFilm`, `madeSurfaces` and `madeFilter`.
+- **`moya:withoutOsl`** in the render stats names, as an array of strings, each material whose
+  OSL the device does not run, as `integrate::Built::withoutOsl` names them. It is absent when
+  the last build left out no OSL.
 
 Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md)
 

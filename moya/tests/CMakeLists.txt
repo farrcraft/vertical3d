@@ -280,6 +280,7 @@ if(V3D_MOYA_OSL)
 		"osl/ClosureTest.cxx"
 		"osl/EditTest.cxx"
 		"osl/PatternTest.cxx"
+		"osl/Pictures.h" "osl/Pictures.cxx"
 		"osl/RibTest.cxx"
 		"osl/ServicesTest.cxx"
 		"osl/ShaderReadTest.cxx"
@@ -334,4 +335,10 @@ if(V3D_MOYA_OSL)
 	# of the fixtures moya's suite copies into that directory too
 	add_dependencies(v3dtest_moya_osl moya v3dtest_moya_fixtures_data)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>")
+	# with the HIP back end on too, a case renders an OSL scene on the HIP device through
+	# moya.exe, and asks first whether the HIP library beside the suite opens a device
+	if(V3D_MOYA_HIP)
+		target_sources(v3dtest_moya_osl PRIVATE "osl/HipTest.cxx")
+		v3d_moya_hip_libraries(v3dtest_moya_osl)
+	endif()
 endif()

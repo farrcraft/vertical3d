@@ -240,6 +240,9 @@ PXR_NS::VtDictionary RenderDelegate::GetRenderStats() const {
         record["madeSurfaces"] = PXR_NS::VtValue(built.madeSurfaces);
         record["madeFilter"] = PXR_NS::VtValue(built.madeFilter);
         stats["moya:built"] = PXR_NS::VtValue(record);
+        if (!built.withoutOsl.empty()) {
+            stats["moya:withoutOsl"] = PXR_NS::VtValue(PXR_NS::VtArray<std::string>(built.withoutOsl.begin(), built.withoutOsl.end()));
+        }
     }
     return stats;
 }

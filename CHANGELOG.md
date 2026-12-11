@@ -84,7 +84,9 @@ that section to its version, and the section becomes the release's notes.
   geometry prim's `moya:` primvars, such as `primvars:moya:priority`, what UsdGeom has none
   for. A shader names an RI surface by its definition, a document's on `moya:shaderSearchPath`
   included. When moya is built with OSL, a shader whose `info:osl:sourceAsset` names an OSL file
-  is that OSL shader, a pattern or the material's surface.
+  is that OSL shader, a pattern or the material's surface. Only the CPU runs OSL: on a GPU each
+  OSL shader gives its outputs' defaults, and the log and the render stat `moya:withoutOsl`
+  name each material that lost its OSL.
   A volume reads the OpenVDB fields its bindings name, with its material's medium.
   Transforms, points, widths and instances move over the shutter, by their samples and their
   velocities. Render products are outputs, and their vars channels of raw values, primvars and

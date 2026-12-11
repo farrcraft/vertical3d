@@ -161,7 +161,8 @@ class RenderDelegate final : public PXR_NS::HdRenderDelegate {
      * could not be written, says why. `moya:scene` holds the description `moya:describe` last made.
      * `moya:device` names the device the render runs on, and `moya:unopened` says why the GPU
      * asked for did not open. `moya:built` says what the last build rebuilt, as
-     * integrate::Built's counts and flags of the same names.
+     * integrate::Built's counts and flags of the same names. `moya:withoutOsl` names, as an array
+     * of strings, each material whose OSL the device does not run, when there is one.
      **/
     PXR_NS::VtDictionary GetRenderStats() const override;
     /**

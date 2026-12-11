@@ -208,7 +208,7 @@ listed as a number with no record, as the ADR index requires.
 | [17](#step-17--rib-names-osl-shaders) | RIB names OSL shaders | `api/rib`, `moya/libmoya/ri` | 0284 | done |
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
-| [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | |
+| [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
 | [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285 | |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
@@ -1443,6 +1443,33 @@ matching nothing.
 
 **Tests:** an OSL scene asked of the HIP device on the RX 6600, with a pattern and a surface in
 OSL, held to a reference render with the defaults; the report given once.
+
+**Done on 2026-12-10.**
+
+* **The kernel already gave each group's defaults on the HIP device.** The GPU's texture access
+  runs no groups, so an `Osl` instruction writes its outputs' defaults, and a closured material
+  takes its own closures, one diffuse of its surface node's `Cs`. The host makes no groups for a
+  GPU, so a closured material's emission makes no light there. A displacement's groups still move
+  the surface on every device, since the host dices it. Materials.md states the rule.
+* **A build on a device that runs no OSL names what it left out.** `integrate::Built::withoutOsl`
+  names each material that needs OSL: one whose surface is an OSL node, and one whose program or
+  medium's program runs a group. The log names each once in a session, as `material <name>
+  renders without its OSL, because the device runs no OSL`. moya.exe's log is that log. The
+  delegate's render stats give the names as `moya:withoutOsl`.
+* **The editor's status says nothing, since the editor's render never meets OSL.** Its scene holds
+  one RI material, and its import keeps no material, as step 19 made it.
+* **The tests:** the OSL suite's new `HipTest.cxx`, built when HIP is on too, renders
+  `materials-osl.rib` through moya.exe on the HIP device. Each sphere has the bytes of a twin
+  whose pattern is its output's default, black, and whose surface MaterialX does not define, so
+  that it is diffuse. Each differs from the CPU's picture. The log names the two materials once,
+  and neither the twin's nor the CPU's render names one. A session on the HIP device names the
+  pattern's material at its first build and at the build an edit makes, and logs it once.
+  `DelegateTest.cxx`, in a build with OSL, renders `materials-osl.usda` on each device: the
+  GPU's stats name both materials, and the CPU's none. The delegate's suite loads `moya_osl` and
+  the HIP device's libraries from beside itself when the build has them. `StageTest.cxx` reads its
+  pictures through the suite's new `Pictures.h`.
+* **The tree:** `E:\v3d-osl\hip` is moya with OSL and HIP, sharing the OSL tree's vcpkg install
+  and `out/build/hip`'s HIP RT and OIDN, configured by `E:\v3d-osl\configure-hip.cmd`.
 
 ### Step 21 — OSL through OptiX
 

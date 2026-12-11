@@ -6,12 +6,15 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
+#include <vector>
 
 namespace v3d::moya::integrate {
 
 /**
  * What a session's last build rebuilt, and the seconds each of its structures took. A build from
  * nothing makes every structure. A build after an edit keeps what the edit did not touch.
+ * It also names what the device leaves out of the scene's shading.
  **/
 struct Built {
     /** The seconds of the gather and the hierarchies, which a session given prototypes skips. **/
@@ -49,6 +52,12 @@ struct Built {
     /** Whether the surfaces and the pixel filter were made again, not kept from the last build. **/
     bool madeSurfaces { false };
     bool madeFilter { false };
+
+    /**
+     * The materials whose groups of OSL shaders the device does not run, by name. Each OSL node
+     * of theirs gives its outputs' defaults, and an OSL surface is diffuse.
+     **/
+    std::vector<std::string> withoutOsl;
 
     /** The seconds of the whole build. **/
     double seconds() const {

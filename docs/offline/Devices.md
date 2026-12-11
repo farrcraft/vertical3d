@@ -62,8 +62,9 @@ inside each one, behind these calls beside memory.
 - **`paths()` takes the scene's groups of OSL shaders**, which the CPU's texture access runs. A
   render gives them only when the device is its own host, and a GPU's work runs none, as
   [Materials.md](Materials.md#osl-patterns) says, so a GPU renders a material whose surface is an
-  OSL shader diffuse. The groups read textures through the CPU's access, so a render makes them
-  after the textures.
+  OSL shader diffuse. Each build on a GPU names the materials whose OSL it left out, in its
+  `withoutOsl` and in the log. The groups read textures through the CPU's access, so a render
+  makes them after the textures.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
 

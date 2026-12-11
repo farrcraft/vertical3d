@@ -19,3 +19,14 @@ v3d_moya_hydra_plugin(v3dtest_moya_hydra)
 v3d_copy_usd_plugins(v3dtest_moya_hydra)
 v3d_moya_cpu_libraries(v3dtest_moya_hydra)
 v3d_moya_materialx_libraries(v3dtest_moya_hydra)
+
+# With OSL on, the suite loads moya_osl from beside itself, and renders the OSL scene of moya's
+# data on each device. With the HIP back end on, its GPU is the HIP device, whose libraries are
+# beside it too.
+if(V3D_MOYA_OSL)
+	v3d_moya_osl_library(v3dtest_moya_hydra)
+	target_compile_definitions(v3dtest_moya_hydra PRIVATE V3D_MOYA_OSL V3D_MOYA_HYDRA_MATERIALS_OSL="${CMAKE_CURRENT_SOURCE_DIR}/../../tests/data/materials-osl.usda")
+endif()
+if(V3D_MOYA_HIP)
+	v3d_moya_hip_libraries(v3dtest_moya_hydra)
+endif()
