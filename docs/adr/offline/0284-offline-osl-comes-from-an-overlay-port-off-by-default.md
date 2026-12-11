@@ -1,8 +1,9 @@
 # ADR-0284: Offline: OSL comes from an overlay port, off by default
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-07
 **Tags**: offline, build
+**Amended by**: ADR-0293
 **Documented in**: [contributing/Dependencies.md](../../contributing/Dependencies.md)
 
 ## Context

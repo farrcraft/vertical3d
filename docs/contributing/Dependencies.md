@@ -300,10 +300,16 @@ builds it from the archive of a release tag, over vcpkg's LLVM and OpenImageIO.
 - **Flex and Bison** come from `vcpkg_find_acquire_program`, which downloads winflexbison on
   Windows and takes the system's elsewhere. A Linux machine that builds the port needs `flex`
   and `bison` installed.
+- **OSL's operations are compiled to LLVM bitcode in every build**, with `USE_LLVM_BITCODE`, on
+  every platform. OSL inlines them into each group it compiles, for the CPU as for OptiX, so the
+  CPU's OSL is the same build in every tree. The bitcode is compiled by LLVM's own `clang++`,
+  `llvm-as` and `llvm-link`, which the port names among vcpkg's tools. OSL embeds it in its
+  libraries with scripts of its own, run by a Python that `vcpkg_find_acquire_program` gives the
+  port.
 - **The port's `optix` feature** builds OSL's OptiX support, which compiles a group to PTX, with
   nvcc from the toolkit at `V3D_CUDA_PATH`, passed to the port untracked as OIDN's CUDA device
-  takes it. It turns on `USE_LLVM_BITCODE`, which OSL needs for OptiX. No manifest feature asks
-  for it yet.
+  takes it. The manifest's `osl-cuda` feature asks for it, and the top-level CMakeLists.txt asks
+  for that when `V3D_MOYA_OSL` and `V3D_MOYA_CUDA` are both on.
 - **The port's `batched` feature** builds batched execution, as modules for 8 points with AVX2
   and 16 with AVX-512 that the shading system loads while running. No manifest feature asks for
   it.
@@ -322,8 +328,13 @@ The port carries these changes to OSL's build:
   `RuntimeOptimizer` holds services of its own made with none. Built without a default texture
   system, a Release OSL prints "RendererServices was not passed a working TextureSystem" for
   every group it optimises, and a Debug OSL stops there.
+- **OSL parses its bitcode whole**, with `OSL_FORCE_BITCODE_PARSE`. Read lazily, OSL erases what
+  a group does not use and then reads the rest, and LLVM 23's reader then gives a GUID to a value
+  at the address of one erased. A Debug LLVM stops on its assertion there.
+- **OSL's choice of Python bindings is pybind11.** With Python found, OSL otherwise picks
+  nanobind, and then requires Python's development files for bindings the port does not build.
 - **The port names the robin-map vcpkg installs**, and turns off OSL's download of its own, and
-  its search for partio, Qt and Python.
+  its search for partio and Qt.
 
 To update OSL, change the port's `version-string` and the archive's hash, which vcpkg prints
 when it does not match. Then check each change above against the new release:
@@ -335,11 +346,15 @@ when it does not match. Then check each change above against the new release:
 - whether `RuntimeOptimizer` still makes its `RendererServices` with no texture system, and
   whether the patch still applies;
 - what `OSL_USE_OPTIX` needs on Windows, and whether it still needs `USE_LLVM_BITCODE`;
+- whether a Debug build still stops in LLVM's reader without `OSL_FORCE_BITCODE_PARSE`, and
+  whether `OSL_llvm_macros.cmake` and `cuda_macros.cmake` still look for LLVM's tools by the
+  variables the port sets;
 - the options the port turns off, against OSL's top-level `CMakeLists.txt`.
 
 Then build moya's OSL suite, `v3dtest_moya_osl`, in a tree with `V3D_MOYA_OSL` on.
 
-Background: [ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md)
+Background: [ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md),
+[ADR-0293](../adr/offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md)
 
 ## The Vulkan SDK
 

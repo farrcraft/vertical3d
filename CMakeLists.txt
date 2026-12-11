@@ -31,6 +31,10 @@ if(V3D_MOYA_CUDA)
 endif()
 if(V3D_MOYA_OSL)
 	list(APPEND VCPKG_MANIFEST_FEATURES "osl")
+	# OSL's OptiX support, which compiles a group for the CUDA device, with the toolkit named above
+	if(V3D_MOYA_CUDA)
+		list(APPEND VCPKG_MANIFEST_FEATURES "osl-cuda")
+	endif()
 endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while

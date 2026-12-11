@@ -178,6 +178,7 @@ sources on 2026-12-07.
 | 0287 | How OSL's closures become moya's BSDF, its light and its media | [5](#step-5--the-record-closures-become-moyas-bsdf) |
 | 0288 | What a device that cannot run OSL does with a material that needs it | [6](#step-6--the-record-a-device-without-osl) |
 | 0292 | That an emission or a medium that does not fold is shaded where a path meets it, and how its light is sampled | [14](#step-14--the-record-light-from-an-osl-group) |
+| 0293 | That OSL is built with its operations as bitcode in every build, which OptiX needs | [21](#step-21--osl-through-optix) |
 
 Each record step researches how production renderers make the choice, and the owner chooses
 among the options before the record is drafted. A record that a later step shows is not needed is
@@ -209,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
-| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285 | |
+| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
@@ -1487,6 +1488,48 @@ OSL, held to a reference render with the defaults; the report given once.
 **Tests:** compiled here and in CI. Each OSL reference render on an NVIDIA GPU is held to the
 CPU's. Those cases wait for the GPU
 [MoyaOptix's step 1](MoyaOptix.md#step-1--the-toolchain-and-a-gpu-to-run-on) chooses.
+
+**The build, settled on 2026-12-10**, in
+[ADR-0293](../adr/offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md), which
+amends ADR-0284:
+
+* **OSL's OptiX support needs `USE_LLVM_BITCODE`, and bitcode now runs on the CPU here.** With
+  bitcode on, the port's build of OSL 1.16.1's release candidate passes all 50 cases of the OSL
+  suite in Debug. moya.exe renders `materials-osl.rib` on the CPU to the same bytes as without it.
+  Step 1's "Debug Info Version" failure does not occur with OSL 1.16 and LLVM 23.
+* **A Debug LLVM stops in its bitcode reader unless OSL parses the bitcode whole.** OSL reads its
+  bitcode lazily, erases the functions a group does not use, then reads the rest. LLVM 23's reader
+  then runs its cleanup a second time. Its GUID table is keyed by a value's address and still
+  holds the erased values. A new value at a reused address fails the assertion `insertGUID called
+  with different value`. The port defines `OSL_FORCE_BITCODE_PARSE`, which OSL already offers.
+* **Every OSL build compiles bitcode**, as the owner chose, so the CPU's OSL is one build in every
+  tree. The manifest's new `osl-cuda` feature asks for the port's `optix` feature, and the
+  top-level CMakeLists.txt asks for it when `V3D_MOYA_OSL` and `V3D_MOYA_CUDA` are both on.
+* **The port names LLVM's tools and Python.** OSL looks for `clang++`, `llvm-as`, `llvm-link`,
+  `llc` and `opt` under LLVM's prefix, and vcpkg keeps them in `tools/llvm`. OSL embeds the
+  bitcode with Python scripts, so the port takes Python from `vcpkg_find_acquire_program`. With
+  Python found, OSL picks nanobind for bindings it does not build and requires Python's
+  development files, so the port names pybind11, which OSL looks for only when it builds them.
+* **What it costs.** OSL builds in 5.5 minutes with OptiX, Debug and Release. A case of the OSL
+  suite that builds groups takes 1.3 to 3 times as long in Debug, and one that builds none takes
+  as long as before. Release was not measured; [step 24](#step-24--speed) times group builds.
+* **The tree.** `E:\v3d-osl\optix-installed` holds a classic install of the port with `optix`,
+  made by `E:\v3d-osl\optix-probe.cmd`, which removes the package first, since classic mode keeps
+  a package whose port changed. `E:\v3d-osl\build` is rebuilt against the port with bitcode.
+
+**What remains of the step:**
+
+* **A tree with OSL and CUDA**, which builds `moya_osl` and the CUDA device together.
+* **A second shading system for the GPU**, whose services report that they support OptiX, so
+  that a group compiles to PTX, with OSL's `shadeops_cuda_ptx` beside it.
+* **moya's services for CUDA**, the `rs_*` functions, compiled to bitcode by LLVM's Clang and given
+  to the shading system as `lib_bitcode`, as OSL's `testrender` gives `rend_lib`.
+* **The CUDA device's texture access runs a group** as a direct callable, from an `Osl`
+  instruction and a closured surface, with the shading point as OSL's globals.
+* **Textures read the pool of pages**, and a miss marks the path.
+* **Closures are flattened on the GPU** into the list the CPU's `Closures::flatten` gives.
+* **The pipeline holds a callable group for each OSL group**, with OSL's library and moya's
+  services, and is linked again when a scene's groups change.
 
 ### Step 22 — OSL against MaterialX
 

@@ -142,6 +142,7 @@ reported, so the table lists only tags in use.
 | [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
 | [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
 | [0285](offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md) | Offline: OSL shades one point at a time on the CPU |
+| [0293](offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md) | Offline: OSL is built with its operations as bitcode |
 
 ### camera
 
@@ -511,6 +512,7 @@ reported, so the table lists only tags in use.
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 | [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
 | [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
+| [0293](offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md) | Offline: OSL is built with its operations as bitcode |
 
 ### particles
 

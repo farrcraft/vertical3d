@@ -1,7 +1,7 @@
 {
   "name": "openshadinglanguage",
   "version-string": "1.16.1.0-RC1",
-  "description": "Open Shading Language: its shading system, which compiles a group of shaders through LLVM while running, its compiler oslc, oslinfo and the standard headers, built without a texture system of its own, with OptiX in the optix feature and batched execution in the batched feature",
+  "description": "Open Shading Language: its shading system, which compiles a group of shaders through LLVM while running, its compiler oslc, oslinfo and the standard headers, built without a texture system of its own and with its operations compiled to LLVM bitcode, which it inlines into each group, with OptiX in the optix feature and batched execution in the batched feature",
   "homepage": "https://github.com/AcademySoftwareFoundation/OpenShadingLanguage",
   "license": "BSD-3-Clause",
   "supports": "x64 & (windows | linux) & !uwp",

@@ -295,6 +295,7 @@
     - [ADR-0290: Offline: OSL reads a texture as colour in its file's space](adr/offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md)
     - [ADR-0291: Offline: OSL reads only textures made before the render](adr/offline/0291-offline-osl-reads-only-textures-made-before-the-render.md)
     - [ADR-0292: Offline: emission and media are shaded where met](adr/offline/0292-offline-emission-and-media-are-shaded-where-met.md)
+    - [ADR-0293: Offline: OSL is built with its operations as bitcode](adr/offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)

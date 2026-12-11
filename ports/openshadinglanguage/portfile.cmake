@@ -36,10 +36,33 @@ if("batched" IN_LIST FEATURES)
     set(batched "b8_AVX2,b8_AVX2_noFMA,b16_AVX512")
 endif()
 
+# OSL compiles its operations to LLVM bitcode, which it inlines into every group it compiles, on
+# every platform, as OptiX needs. The bitcode is compiled by LLVM's own clang++ and tools, which
+# vcpkg keeps among its tools and not under LLVM's prefix, where OSL looks for them. Python runs
+# OSL's scripts that embed the bitcode, and the PTX, in its libraries.
+set(llvm_tools "${CURRENT_INSTALLED_DIR}/tools/llvm")
+vcpkg_find_acquire_program(PYTHON3)
+set(bitcode_options
+    -DUSE_LLVM_BITCODE=ON
+    "-DLLVM_BC_GENERATOR=${llvm_tools}/clang++${VCPKG_HOST_EXECUTABLE_SUFFIX}"
+    "-DLLVM_AS_TOOL=${llvm_tools}/llvm-as${VCPKG_HOST_EXECUTABLE_SUFFIX}"
+    "-DLLVM_LINK_TOOL=${llvm_tools}/llvm-link${VCPKG_HOST_EXECUTABLE_SUFFIX}"
+    "-DLLVM_LLC_TOOL=${llvm_tools}/llc${VCPKG_HOST_EXECUTABLE_SUFFIX}"
+    "-DLLVM_OPT_TOOL=${llvm_tools}/opt${VCPKG_HOST_EXECUTABLE_SUFFIX}"
+    "-DPython3_EXECUTABLE=${PYTHON3}"
+    # With Python found, OSL picks nanobind for bindings it does not build, and then requires
+    # Python's development files. pybind11 is looked for only when the bindings are built.
+    -DOSL_PYTHON_BINDINGS_BACKEND=pybind11
+)
+# OSL reads its bitcode lazily, erases what a group does not use, and then reads the rest. LLVM
+# 23's reader then gives a GUID to a value at the address of one erased, which stops a Debug LLVM.
+# Read whole, the bitcode is never read again after an erase.
+string(APPEND VCPKG_CXX_FLAGS " -DOSL_FORCE_BITCODE_PARSE")
+string(APPEND VCPKG_C_FLAGS " -DOSL_FORCE_BITCODE_PARSE")
+
 # OSL's PTX library is compiled by nvcc, from the CUDA toolkit the build that asks for the
 # feature names in V3D_CUDA_PATH, passed through VCPKG_KEEP_ENV_VARS and not tracked by vcpkg.
-# OSL compiles its operations to bitcode for OptiX, and does that only with USE_LLVM_BITCODE.
-set(optix_options -DOSL_USE_OPTIX=OFF -DUSE_LLVM_BITCODE=OFF)
+set(optix_options -DOSL_USE_OPTIX=OFF)
 if("optix" IN_LIST FEATURES)
     if("$ENV{V3D_CUDA_PATH}" STREQUAL "")
         message(FATAL_ERROR "openshadinglanguage[optix] compiles OSL's PTX with the CUDA toolkit the V3D_CUDA_PATH environment variable names, and it is not set")
@@ -51,7 +74,6 @@ if("optix" IN_LIST FEATURES)
     # nvcc's front end rejects fmt's headers unless fmt is told the source is not UTF-8
     set(optix_options
         -DOSL_USE_OPTIX=ON
-        -DUSE_LLVM_BITCODE=ON
         "-DCUDAToolkit_ROOT=${cuda}"
         "-DOPTIX_INCLUDE_DIR=${CURRENT_INSTALLED_DIR}/include/optix"
         -DOSL_EXTRA_NVCC_ARGS=-DFMT_UNICODE=0
@@ -71,6 +93,7 @@ vcpkg_cmake_configure(
         -DBUILD_MISSING_ROBINMAP=OFF
         -DCMAKE_DISABLE_FIND_PACKAGE_partio=ON
         "-DUSE_BATCHED=${batched}"
+        ${bitcode_options}
         ${optix_options}
         "-DFLEX_EXECUTABLE=${FLEX}"
         "-DBISON_EXECUTABLE=${BISON}"
