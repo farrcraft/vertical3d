@@ -75,6 +75,15 @@ std::expected<ShadingSystem, v3d::type::Failure> ShadingSystem::make(const Libra
     return ShadingSystem(&module, shading);
 }
 
+std::expected<ShadingSystem, v3d::type::Failure> ShadingSystem::makeOptix(const Library & loaded) {
+    const library::Module & module = loaded.module();
+    library::internal::Shading * shading = module.createOptix();
+    if (shading == nullptr) {
+        return v3d::type::fail("OSL could not make a shading system for OptiX, which OSL built without OptiX cannot");
+    }
+    return ShadingSystem(&module, shading);
+}
+
 std::expected<boost::shared_ptr<ShadingSystem>, v3d::type::Failure> ShadingSystem::installed() {
     static std::mutex guard;  // process-wide: moya_osl is loaded once, and every material's groups share its one shading system
     static boost::weak_ptr<ShadingSystem> shared;  // process-wide: as guard, held only while a group or a caller holds the system
@@ -163,6 +172,17 @@ std::expected<std::string, v3d::type::Failure> ShadingSystem::loaded(const std::
     }
     loaded_->names.emplace(oso, as);
     return as;
+}
+
+std::expected<std::string, v3d::type::Failure> ShadingSystem::operations() const {
+    std::string out;
+    const library::Text ptx = [](void * context, const char * text, std::size_t size) noexcept {
+        static_cast<std::string *>(context)->assign(text, size);
+    };
+    if (module_->operations(shading_, &out, ptx) == 0U) {
+        return v3d::type::fail("the shading system is not for OptiX, and holds no operations compiled to PTX");
+    }
+    return out;
 }
 
 std::expected<Group, v3d::type::Failure> ShadingSystem::group(const std::string & shader, const std::vector<std::string> & outputs) {

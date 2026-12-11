@@ -66,8 +66,14 @@ class Renderer final : public OSL::RendererServices {
         Hit last{};
     };
 
-    /** @param textures the texture system OSL is given, which outlives this **/
-    explicit Renderer(OIIO::TextureSystem * textures);
+    /**
+     * @param textures the texture system OSL is given, which outlives this
+     * @param optix whether the services support OptiX, so that OSL compiles each group to PTX
+     **/
+    explicit Renderer(OIIO::TextureSystem * textures, bool optix = false);
+
+    /** Gives 1 for OptiX when the services were made to support it, and 0 for anything else. **/
+    int supports(OSL::string_view feature) const override;
 
     using OSL::RendererServices::get_inverse_matrix;
     using OSL::RendererServices::get_matrix;
@@ -139,6 +145,8 @@ class Renderer final : public OSL::RendererServices {
 
     /** Writes what gettextureinfo() asks of a shape, or false for what it does not give. **/
     static bool info(bool held, const Shape & shape, OSL::ustringhash dataname, OSL::TypeDesc datatype, void * data);
+
+    bool optix_ { false };
 };
 
 };  // namespace v3d::moya::osl::library::internal

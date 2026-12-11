@@ -93,7 +93,11 @@ Wrap wrapOf(OIIO::Tex::Wrap wrap) {
 
 };  // namespace
 
-Renderer::Renderer(OIIO::TextureSystem * textures) : OSL::RendererServices(textures) {
+Renderer::Renderer(OIIO::TextureSystem * textures, bool optix) : OSL::RendererServices(textures), optix_(optix) {
+}
+
+int Renderer::supports(OSL::string_view feature) const {
+    return optix_ && feature == "OptiX" ? 1 : 0;
 }
 
 Renderer::State * Renderer::stateOf(const OSL::ShaderGlobals * sg) {

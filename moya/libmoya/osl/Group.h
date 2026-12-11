@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/osl/Program.h>
 #include <moya/libmoya/osl/library/Module.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
@@ -112,6 +113,13 @@ class Group final {
      *         are not as many as inputs() gives, or out holds fewer floats than size() gives
      **/
     bool run(const library::Point & point, const library::Services & services, std::span<const float> inputs, std::span<float> out) const noexcept;
+
+    /**
+     * What the group compiled to, when a shading system for OptiX made it.
+     *
+     * @return the program, or why there is none: a shading system for the CPU made the group
+     **/
+    [[nodiscard]] std::expected<Program, v3d::type::Failure> program() const;
 
     /** Keeps what the group needs alive for as long as the group lives. **/
     void keep(boost::shared_ptr<const void> held);

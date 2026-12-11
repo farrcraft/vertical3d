@@ -18,6 +18,7 @@
 #include <moya/libmoya/osl/library/internal/Renderer.h>
 #include <moya/libmoya/osl/library/Description.h>
 #include <moya/libmoya/osl/library/Making.h>
+#include <moya/libmoya/osl/library/Module.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
 
@@ -66,12 +67,16 @@ bool mirrors(const float * matrix) {
 
 };  // namespace
 
-Shading::Shading()
+Shading::Shading(bool optix)
     : textures_(OIIO::TextureSystem::create()),
-      services_(std::make_unique<Renderer>(textures_.get())),
-      system_(std::make_unique<OSL::ShadingSystem>(services_.get(), textures_.get(), &errors_)) {
+      services_(std::make_unique<Renderer>(textures_.get(), optix)),
+      system_(std::make_unique<OSL::ShadingSystem>(services_.get(), textures_.get(), &errors_)),
+      optix_(optix) {
     // the JIT fuses no multiply and add, so every instruction set gives the same bits
     system_->attribute("llvm_jit_fma", 0);
+    if (optix_) {
+        system_->attribute("max_optix_groupdata_alloc", static_cast<int>(kOptixGroupData));
+    }
     std::vector<OSL::ustring> names;
     for (const char * name : kRayTypes) {
         names.emplace_back(name);
@@ -105,7 +110,8 @@ std::expected<std::unique_ptr<Group>, std::string> Shading::group(const Descript
     auto out = std::make_unique<Group>();
     out->closures = description.closures != 0U;
     out->displaces = description.displaces != 0U;
-    out->group = system_->ShaderGroupBegin(layers.back().name);
+    // a group for OptiX is named apart from every other, since its name names its direct callable
+    out->group = system_->ShaderGroupBegin(optix_ ? "group" + std::to_string(made_++) : std::string(layers.back().name));
     if (!out->group) {
         return std::unexpected(failure(std::string("OSL begins no group for ") + layers.back().name));
     }
@@ -199,9 +205,10 @@ std::optional<std::string> Shading::outputsOf(Group & out, const Description & d
         system_->attribute(out.group.get(), "renderer_outputs", OSL::TypeDesc(OSL::TypeDesc::STRING, static_cast<int>(names.size())), names.data());
     }
     {
-        // a gettextureinfo() of constant names is answered through making while it is optimised
+        // a gettextureinfo() of constant names is answered through making while it is optimised.
+        // A group for OptiX is compiled once its outputs are placed.
         const Renderer::Optimising answered(making);
-        system_->optimize_group(out.group.get(), nullptr);
+        system_->optimize_group(out.group.get(), nullptr, !optix_);
     }
     for (std::size_t i = 0; i < outputs.size(); ++i) {
         const Description::Output & output = outputs[i];
@@ -215,7 +222,41 @@ std::optional<std::string> Shading::outputsOf(Group & out, const Description & d
         out.floats.push_back(static_cast<std::uint32_t>(type.numelements() * type.aggregate));
         making.floats[i] = out.floats.back();
     }
+    return optix_ ? compiled(out, description) : std::nullopt;
+}
+
+std::optional<std::string> Shading::compiled(Group & out, const Description & description) {
+    const std::span<const Description::Layer> layers(description.layers, description.layerCount);
+    const std::span<const Description::Output> outputs(description.outputs, description.outputCount);
+    std::vector<OSL::SymLocationDesc> placed;
+    std::int64_t offset = 0;
+    for (std::size_t i = 0; i < outputs.size(); ++i) {
+        const OSL::TypeDesc type = system_->symbol_typedesc(out.symbols[i]);
+        placed.emplace_back(std::string(layers[outputs[i].layer].name) + "." + outputs[i].parameter, type, false, OSL::SymArena::Outputs, offset);
+        offset += static_cast<std::int64_t>(type.size());
+    }
+    system_->add_symlocs(out.group.get(), placed);
+    system_->optimize_group(out.group.get(), nullptr, true);
+    OSL::ustring entry;
+    int groupdata = 0;
+    if (!system_->getattribute(out.group.get(), "ptx_compiled_version", OSL::TypeDesc::PTR, &out.ptx) || out.ptx.empty() ||
+        !system_->getattribute(out.group.get(), "group_fused_name", OSL::TypeString, &entry) ||
+        !system_->getattribute(out.group.get(), "llvm_groupdata_size", OSL::TypeInt, &groupdata)) {
+        return failure(std::string("the group of ") + layers.back().name + " is not compiled to PTX");
+    }
+    out.entry = entry.string();
+    out.groupdata = static_cast<std::uint32_t>(std::max(groupdata, 0));
     return std::nullopt;
+}
+
+std::string Shading::operations() const {
+    const char * ptx = nullptr;
+    int size = 0;
+    if (!optix_ || !system_->getattribute("shadeops_cuda_ptx", OSL::TypeDesc::PTR, static_cast<void *>(&ptx)) ||
+        !system_->getattribute("shadeops_cuda_ptx_size", OSL::TypeInt, &size) || ptx == nullptr || size <= 0) {
+        return {};
+    }
+    return { ptx, static_cast<std::size_t>(size) };
 }
 
 std::optional<std::string> Shading::unregistered(OSL::ShaderGroup & group) {
@@ -316,6 +357,9 @@ OSL::ShadingContext & Shading::context() {
 
 bool Shading::execute(const Group & group, const Point & point, const Services & services, const float * inputs, std::size_t count, float * out,
     std::size_t size) {
+    if (optix_) {
+        return false;
+    }
     std::size_t needed = 0;
     for (const std::uint32_t floats : group.floats) {
         needed += floats;

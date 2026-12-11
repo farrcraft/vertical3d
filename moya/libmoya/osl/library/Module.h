@@ -73,8 +73,23 @@ using EndGroup = void (*)(internal::Shading * shading, internal::Group * group);
 using Execute = std::uint32_t (*)(internal::Shading * shading, const internal::Group * group, const Point * point, const Services * services,
     const float * inputs, std::size_t count, float * out, std::size_t size);
 
+/**
+ * The type of the entry point that gives what a group for OptiX compiled to. That is its PTX, the
+ * name of the direct callable it gives, and the bytes of its group data. It gives the two texts to
+ * the functions given, writes the bytes to groupdata, and returns 1 when the group was compiled
+ * for OptiX.
+ **/
+using Program = std::uint32_t (*)(internal::Shading * shading, const internal::Group * group, void * context, Text ptx, Text entry,
+    std::uint32_t * groupdata);
+
+/**
+ * The type of the entry point that gives OSL's own operations, compiled to PTX, which every group's
+ * PTX calls. It gives the PTX to the function given, and returns 1 when OSL was built with them.
+ **/
+using Operations = std::uint32_t (*)(internal::Shading * shading, void * context, Text ptx);
+
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 11;
+inline constexpr std::uint32_t kModuleVersion = 12;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";
@@ -133,7 +148,30 @@ struct Module {
      * one shading system at once.
      **/
     Execute execute { nullptr };
+
+    /**
+     * Makes a shading system whose services support OptiX, with its own texture system, or returns
+     * null when OSL cannot, as where OSL was built without OptiX. Each group it makes is compiled
+     * to PTX, never for the CPU, and execute() refuses it. destroy() ends it.
+     *
+     * A group's direct callable takes the shading point's globals, its group data, the inputs'
+     * values as user data laid out as Input says, the outputs' values, an index of 0 and no
+     * interactive parameters. It writes each output's values to the outputs, one output after
+     * another, each of as many four-byte values as Making::floats gives it: floats, or integers
+     * for an output of integers. A group whose group data takes more than kOptixGroupData bytes
+     * reads it from the pointer it is given, and any other group from its own stack.
+     **/
+    Create createOptix { nullptr };
+
+    /** Gives what a group of a shading system createOptix() made compiled to. **/
+    Program program { nullptr };
+
+    /** Gives OSL's own operations, compiled to PTX. **/
+    Operations operations { nullptr };
 };
+
+/** The most bytes of group data a group for OptiX holds on its own stack. **/
+inline constexpr std::uint32_t kOptixGroupData = 1024;
 
 /** The type of the function moya_osl exports. **/
 using ModuleEntry = const Module * (*)();

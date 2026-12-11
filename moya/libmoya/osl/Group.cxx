@@ -6,6 +6,7 @@
 #include <moya/libmoya/osl/Group.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/osl/Program.h>
 #include <moya/libmoya/osl/library/Module.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
@@ -88,6 +89,20 @@ bool Group::run(const library::Point & point, const library::Services & services
         return false;
     }
     return module_->execute(shading_, group_, &point, &services, inputs.data(), inputs.size(), out.data(), out.size()) != 0U;
+}
+
+std::expected<Program, v3d::type::Failure> Group::program() const {
+    Program out;
+    const library::Text ptx = [](void * context, const char * text, std::size_t size) noexcept {
+        static_cast<Program *>(context)->ptx.assign(text, size);
+    };
+    const library::Text entry = [](void * context, const char * text, std::size_t size) noexcept {
+        static_cast<Program *>(context)->entry.assign(text, size);
+    };
+    if (group_ == nullptr || module_->program(shading_, group_, &out, ptx, entry, &out.groupdata) == 0U) {
+        return v3d::type::fail("the group was not compiled for OptiX");
+    }
+    return out;
 }
 
 void Group::keep(boost::shared_ptr<const void> held) {

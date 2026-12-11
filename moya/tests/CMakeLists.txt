@@ -341,4 +341,11 @@ if(V3D_MOYA_OSL)
 		target_sources(v3dtest_moya_osl PRIVATE "osl/HipTest.cxx")
 		v3d_moya_hip_libraries(v3dtest_moya_osl)
 	endif()
+	# with the CUDA back end on too, OSL is built with OptiX, and cases compile groups to PTX and
+	# assemble it with the toolkit's ptxas, which needs no GPU
+	if(V3D_MOYA_CUDA)
+		target_sources(v3dtest_moya_osl PRIVATE "osl/OptixTest.cxx")
+		get_filename_component(ptxas_directory "${V3D_CUDA_NVCC}" DIRECTORY)
+		target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_PTXAS="${ptxas_directory}/ptxas${CMAKE_EXECUTABLE_SUFFIX}")
+	endif()
 endif()

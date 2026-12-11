@@ -47,6 +47,24 @@ class ShadingSystem final {
     [[nodiscard]] static std::expected<ShadingSystem, v3d::type::Failure> make(const Library & loaded);
 
     /**
+     * Makes a shading system for OptiX through the library given. Each group it makes is compiled
+     * to PTX, which Group::program() gives, and never runs on the CPU.
+     *
+     * A group's PTX gives one direct callable. It takes the shading point's globals, a pointer to
+     * its group data, and the values of its inputs laid out as library::Description::Input says.
+     * Then it takes a pointer it writes its outputs to, an index of 0 and no interactive
+     * parameters.
+     * It writes each output named, one after another, each as many four-byte values as
+     * Group::floats() gives it: floats, or integers for an output of integers. It writes no
+     * closures there: a group of closures leaves them in the globals' Ci.
+     *
+     * @param loaded the library moya_osl, which outlives the shading system
+     * @return the shading system, or why OSL could not make one, as where it was built without
+     *         OptiX
+     **/
+    [[nodiscard]] static std::expected<ShadingSystem, v3d::type::Failure> makeOptix(const Library & loaded);
+
+    /**
      * The shading system made through Library::installed(), which every material's groups share.
      * It is made the first time it is asked for after no one holds it, and ends when the last
      * holder lets it go.
@@ -109,6 +127,14 @@ class ShadingSystem final {
      * @return the group, which this shading system outlives, or why OSL did not make it
      **/
     [[nodiscard]] std::expected<Group, v3d::type::Failure> group(const Description & description, const Shaper & shaper = {});
+
+    /**
+     * OSL's own operations, compiled to PTX, which each group a shading system for OptiX makes
+     * calls.
+     *
+     * @return the PTX, or why there is none: the shading system is not for OptiX
+     **/
+    [[nodiscard]] std::expected<std::string, v3d::type::Failure> operations() const;
 
  private:
     /** The names texts were loaded as, each text once. Many threads may load at once. **/

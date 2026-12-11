@@ -210,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
-| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled |
+| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
@@ -1517,11 +1517,41 @@ amends ADR-0284:
   made by `E:\v3d-osl\optix-probe.cmd`, which removes the package first, since classic mode keeps
   a package whose port changed. `E:\v3d-osl\build` is rebuilt against the port with bitcode.
 
+**A shading system for OptiX, done on 2026-12-10:**
+
+* **`osl::ShadingSystem::makeOptix()` makes a shading system whose services support OptiX.**
+  `moya_osl`'s table is of version 12, with `createOptix`, `program` and `operations`.
+  `createOptix` gives null where OSL holds no operations as PTX, as where it was built without
+  OptiX. Each group it makes is optimised, its outputs are placed, and then it is compiled to PTX
+  on the host through LLVM's NVPTX back end, with no GPU. `osl::Group::program()` gives the PTX,
+  the fused direct callable's name and the bytes of its group data, and
+  `ShadingSystem::operations()` gives OSL's own operations as PTX.
+* **The callable's arguments are OSL's**: the globals, the group data, the inputs as user data,
+  the outputs, an index and interactive parameters. The outputs are placed by `SymArena::Outputs`
+  one after another, each output's own bytes, as the inputs are by `SymArena::UserData`. A
+  group's data lies on the callable's stack up to `library::kOptixGroupData`, 1024 bytes. Each
+  group is named `group<n>`, so callables never share a name.
+* **A group's PTX rounds as OSL compiles it for OptiX**, as the owner chose: OSL's NVPTX target
+  fuses multiply and add, its operations are compiled with `-ffast-math`, and no option turns
+  either off. The port does not patch them. Materials.md states the rule.
+* **OSL reads user data and writes outputs a byte at a time** in the PTX, since OSL takes a placed
+  symbol's pointer to have no alignment. [Step 24](#step-24--speed) measures what it costs.
+* **The tests:** the OSL suite's new `OptixTest.cxx`, built when CUDA is on too, compiles a
+  group of `ramp` feeding `tint`, with `tint`'s `by` as an input. Its PTX names its callable,
+  which reads its outputs' pointer, and the toolkit's `ptxas` assembles it for `sm_75` with
+  `--compile-only`, as it does OSL's operations. Two groups of one shape name their callables
+  apart. A group for OptiX does not run on the CPU, and a group for the CPU gives no PTX.
+* **failsfirst.ts** has no OSL, so the cases were shown failing by hand in `E:\v3d-osl\cuda`:
+  with groups named by their last layer, with no shading system for OptiX, and with the outputs
+  not placed. `execute()`'s own refusal of a group for OptiX is not seen alone, since OSL's
+  `execute` refuses one too.
+* **The tree:** `E:\v3d-osl\cuda` is moya with OSL and CUDA, with its own vcpkg install of the
+  manifest's `moya`, `cuda`, `osl` and `osl-cuda` features, made by
+  `E:\v3d-osl\configure-cuda.cmd`. LLVM and OpenImageIO came from the binary cache. OSL with
+  OptiX was built.
+
 **What remains of the step:**
 
-* **A tree with OSL and CUDA**, which builds `moya_osl` and the CUDA device together.
-* **A second shading system for the GPU**, whose services report that they support OptiX, so
-  that a group compiles to PTX, with OSL's `shadeops_cuda_ptx` beside it.
 * **moya's services for CUDA**, the `rs_*` functions, compiled to bitcode by LLVM's Clang and given
   to the shading system as `lib_bitcode`, as OSL's `testrender` gives `rend_lib`.
 * **The CUDA device's texture access runs a group** as a direct callable, from an `Osl`

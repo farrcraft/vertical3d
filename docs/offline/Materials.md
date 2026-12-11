@@ -501,6 +501,32 @@ Background: [ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-tim
 [ADR-0290](../adr/offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md),
 [ADR-0291](../adr/offline/0291-offline-osl-reads-only-textures-made-before-the-render.md)
 
+### A group compiled for OptiX
+
+`osl::ShadingSystem::makeOptix()` makes a shading system whose services tell OSL they support
+OptiX. Each group it makes is compiled to PTX for an NVIDIA GPU, which `osl::Group::program()`
+gives, and none runs on the CPU. OSL itself does the compiling, through LLVM, so it needs no GPU.
+A build with `V3D_MOYA_OSL` and `V3D_MOYA_CUDA` both on has OSL built with OptiX. Any other build
+makes no such shading system, and says so.
+
+- **A group's PTX gives one direct callable**, named in `osl::Program::entry`. Each group's name
+  differs from every other's, so two groups in one pipeline never share a callable's name.
+- **The callable takes six arguments**: the shading point's globals, a pointer to the group's
+  data, the inputs' values, a pointer to the outputs, an index of 0, and no interactive
+  parameters. The inputs lie one after another, as a group on the CPU reads them.
+- **The callable writes each output named to the outputs**, one after another, each as many
+  four-byte values as `Group::floats()` gives it. An output of integers is written as integers.
+  A group of closures leaves its closures in the globals' `Ci`, and writes none to the outputs.
+- **A group's data lies on the callable's stack** when it holds at most
+  `library::kOptixGroupData` bytes, 1024. A larger group reads it from the pointer it is given,
+  of `osl::Program::groupdata` bytes.
+- **OSL's own operations are PTX too**, which `osl::ShadingSystem::operations()` gives. Every
+  group's PTX calls them.
+- **A group's PTX rounds as OSL compiles it for OptiX**, unlike kernel code: it fuses multiply and
+  add, and OSL's operations are compiled with fast math. OSL offers no option for either, and
+  moya's port does not patch them. A render of an OSL material on an NVIDIA GPU agrees with the
+  CPU's within the tolerance `film/Compare.h` measures, not to the bit.
+
 ### Compiling a displacement
 
 `material::compileDisplacement()` compiles a material's `displacement` terminal whose node is

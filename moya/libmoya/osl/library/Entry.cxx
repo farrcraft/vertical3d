@@ -40,6 +40,16 @@ internal::Shading * create() noexcept {
     }
 }
 
+internal::Shading * createOptix() noexcept {
+    try {
+        // OSL built without OptiX holds no operations as PTX, and compiles no group to it
+        auto shading = std::make_unique<internal::Shading>(true);
+        return shading->operations().empty() ? nullptr : shading.release();
+    } catch (const std::exception &) {
+        return nullptr;
+    }
+}
+
 void destroy(internal::Shading * shading) noexcept {
     delete shading;  // NOLINT(cppcoreguidelines-owning-memory)
 }
@@ -97,6 +107,34 @@ std::uint32_t execute(internal::Shading * shading, const internal::Group * group
     }
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the PTX, then the callable's name
+std::uint32_t program(internal::Shading * shading, const internal::Group * group, void * context, Text ptx, Text entry, std::uint32_t * groupdata) noexcept {
+    try {
+        if (!shading->optix() || group->ptx.empty()) {
+            return 0U;
+        }
+        ptx(context, group->ptx.c_str(), group->ptx.size());
+        entry(context, group->entry.c_str(), group->entry.size());
+        *groupdata = group->groupdata;
+        return 1U;
+    } catch (const std::exception &) {
+        return 0U;
+    }
+}
+
+std::uint32_t operations(internal::Shading * shading, void * context, Text ptx) noexcept {
+    try {
+        const std::string text = shading->operations();
+        if (text.empty()) {
+            return 0U;
+        }
+        ptx(context, text.c_str(), text.size());
+        return 1U;
+    } catch (const std::exception &) {
+        return 0U;
+    }
+}
+
 };  // namespace
 
 };  // namespace v3d::moya::osl::library
@@ -111,6 +149,9 @@ MOYA_OSL_EXPORT const v3d::moya::osl::library::Module * moya_osl_module() {
         .query = &v3d::moya::osl::library::query,
         .group = &v3d::moya::osl::library::group,
         .endGroup = &v3d::moya::osl::library::endGroup,
-        .execute = &v3d::moya::osl::library::execute };
+        .execute = &v3d::moya::osl::library::execute,
+        .createOptix = &v3d::moya::osl::library::createOptix,
+        .program = &v3d::moya::osl::library::program,
+        .operations = &v3d::moya::osl::library::operations };
     return &module;
 }

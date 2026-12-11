@@ -17,6 +17,7 @@
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -38,10 +39,14 @@ namespace v3d::moya::osl::library::internal {
  * Closures::registerAll() names, and its JIT fuses no multiply and add. Each thread that runs a
  * group holds a thread's information and a shading context of its own, made the first time it
  * runs one and ended with the shading system.
+ *
+ * A shading system for OptiX compiles each group to PTX, as Module::createOptix says, and runs
+ * none on the CPU.
  **/
 class Shading final {
  public:
-    Shading();
+    /** @param optix whether the shading system compiles groups for OptiX rather than the CPU **/
+    explicit Shading(bool optix = false);
     ~Shading();
     Shading(const Shading &) = delete;
     Shading & operator=(const Shading &) = delete;
@@ -76,6 +81,18 @@ class Shading final {
      *         or its outputs need more than size floats
      **/
     bool execute(const Group & group, const Point & point, const Services & services, const float * inputs, std::size_t count, float * out, std::size_t size);
+
+    /** Whether the shading system compiles groups for OptiX. **/
+    bool optix() const {
+        return optix_;
+    }
+
+    /**
+     * OSL's own operations compiled to PTX, which every group's PTX calls.
+     *
+     * @return the PTX, or empty when OSL was built without them
+     **/
+    std::string operations() const;
 
  private:
     /** A thread's information and shading context, made the first time the thread runs a group. **/
@@ -134,6 +151,14 @@ class Shading final {
     /** Gives making the names of the textures an optimised group reads. **/
     void textures(OSL::ShaderGroup & group, Making & making);
 
+    /**
+     * Places each output of an optimised group for OptiX in the outputs a direct callable writes,
+     * one after another, and compiles the group to PTX.
+     *
+     * @return why OSL gives no PTX, or nothing
+     **/
+    std::optional<std::string> compiled(Group & out, const Description & description);
+
     Errors errors_;
     std::shared_ptr<OIIO::TextureSystem> textures_;
     std::unique_ptr<Renderer> services_;
@@ -142,6 +167,11 @@ class Shading final {
 
     /** Why the last call failed, kept for the pointer load() returns. **/
     std::string failure_;
+
+    bool optix_ { false };
+
+    /** The groups for OptiX made so far, which names each apart. Many threads may make groups. **/
+    std::atomic<std::uint64_t> made_ { 0 };
 };
 
 };  // namespace v3d::moya::osl::library::internal
