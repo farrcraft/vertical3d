@@ -6,6 +6,7 @@
 #include <moya/libmoya/osl/Callables.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/kernel/osl/Group.h>
 #include <moya/libmoya/kernel/osl/Groups.h>
 #include <moya/libmoya/osl/Group.h>
@@ -23,6 +24,24 @@
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::osl {
+
+namespace {
+
+/** The services' callables that make a shading point's globals and flatten its closures. **/
+constexpr const char * kGlobals = "__direct_callable__moya_globals";
+constexpr const char * kFlatten = "__direct_callable__moya_flatten";
+
+/** The callable OSL's operations define to be kept in a pipeline, which does nothing. **/
+constexpr const char * kOperations = "__direct_callable__dummy_shadeops";
+
+/** Where the services' module and the operations' lie among the modules, before the groups'. **/
+constexpr std::uint32_t kServicesModule = 0;
+constexpr std::uint32_t kOperationsModule = 1;
+
+static_assert(kernel::osl::kGlobalsCallable == 0U && kernel::osl::kFlattenCallable == 1U && kernel::osl::kFirstGroupCallable == 2U,
+    "input() gives the services' two callables first, then the groups'");
+
+};  // namespace
 
 std::expected<Callables, v3d::type::Failure> Callables::make(const boost::shared_ptr<ShadingSystem> & system,
     const std::vector<boost::shared_ptr<const Group>> & groups, const Callables * earlier) {
@@ -44,6 +63,21 @@ std::expected<Callables, v3d::type::Failure> Callables::make(const boost::shared
         out.twins_.push_back(out.twinOf(groups[i], kept));
         out.add(static_cast<std::uint32_t>(i), out.twins_.back());
     }
+    return out;
+}
+
+device::cuda::CallablesInput Callables::input() const {
+    device::cuda::CallablesInput out;
+    out.modules.reserve(programs_.size() + 2U);
+    out.modules.push_back(services_);
+    out.modules.push_back(operations_);
+    out.callables.push_back({ .module = kServicesModule, .function = kGlobals });
+    out.callables.push_back({ .module = kServicesModule, .function = kFlatten });
+    for (const Program & program : programs_) {
+        out.callables.push_back({ .module = static_cast<std::uint32_t>(out.modules.size()), .function = program.entry });
+        out.modules.push_back(program.ptx);
+    }
+    out.callables.push_back({ .module = kOperationsModule, .function = kOperations });
     return out;
 }
 

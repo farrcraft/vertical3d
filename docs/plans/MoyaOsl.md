@@ -1712,14 +1712,37 @@ amends ADR-0284:
   `E:\v3d-osl\cuda`, the hash's case fails with moya_osl's hash moved by one, and the placing
   case fails with labels left unplaced.
 
+**The host gives the CUDA device its groups, done on 2026-12-11:**
+
+* **`osl::GpuGroups`** keeps a render's groups for a CUDA GPU from build to build. Each build
+  makes them again through one shading system for OptiX, keeping what the build before made.
+  It links them through a function it is given, and places them through `osl::DeviceGroups`.
+  A link that fails places nothing, and a build of no groups takes the callables away.
+  `osl::Callables::input()` lays out the modules: the services', the operations' and each
+  group's. The callables are the services' two, the groups', then the operations'
+  `__direct_callable__dummy_shadeops`.
+* **The builder keeps one on the CUDA device**, linked through `CudaDevice::callables()`.
+  `Work::paths()` now takes a `Work::OslGroups` of the CPU's groups and the GPU's, which
+  `Builder::oslGroups()` gives. `GpuWork` points the access at the GPU's, which HIP never has.
+* **The log names each material with a group the GPU does not run**, with the group and why, and
+  `Built::withoutOsl` names it. HIP's message is as before. Materials.md states both.
+* **The tests:** `OptixTest.cxx` builds a scene's groups through `GpuGroups` on the CPU device,
+  with a link that keeps what it is given. It checks the modules and callables in order, that
+  the operations' module defines the callable named, the group not made, the tables placed and
+  labelled, and a second build keeping the first one's group. A link that fails places nothing,
+  and a build of no groups links an empty input. The builder's path on CUDA has not run, since no
+  NVIDIA GPU is here.
+* **failsfirst.ts** does not see `OptixTest.cxx`, whose tree builds without OSL. By hand in
+  `E:\v3d-osl\cuda`, the case fails with the build before ignored, and with a failed link
+  ignored.
+
 **What remains of the step:**
 
 * **Textures read the pool of pages**, and a miss marks the path.
-* **The host gives the CUDA device's access its groups.** The builder makes `osl::Callables` on
-  the CUDA device and keeps it from build to build. It gives the pipeline the services', the
-  groups' and the operations' modules through `CudaDevice::callables()`, the services' two
-  callables first. `osl::DeviceGroups` places the tables and the scene in the GPU's memory, and
-  the access points at them. The log names the material of each group the GPU does not run.
+* **A material of OSL closures makes a light on the CUDA device.** The host shades a mesh light
+  only through the CPU's groups, which the builder makes only on the CPU device, so a GPU still
+  makes no light of a material that emits through OSL. The host makes the CPU's groups for the
+  lights on the CUDA device too, through the host's own surfaces.
 
 ### Step 22 — OSL against MaterialX
 

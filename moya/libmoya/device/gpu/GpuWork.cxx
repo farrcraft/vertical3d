@@ -163,7 +163,7 @@ void GpuWork::run(const char * entry, std::uint32_t items) {
 }
 
 bool GpuWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
-    const osl::Groups * /* groups */, const std::function<bool()> & stop) {
+    const OslGroups & groups, const std::function<bool()> & stop) {
     tracing(traversal);
     if (size.x * size.y == 0U || inputs.count == 0U) {
         return true;
@@ -175,6 +175,7 @@ bool GpuWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & input
                           : std::nullopt;
     inputs_ = &inputs;
     access_ = held(textures);
+    access_.groups = groups.gpu;
     if (!counting_) {
         const bool ran = waves(pixels, stop);
         inputs_ = nullptr;

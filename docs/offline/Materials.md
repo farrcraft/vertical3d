@@ -310,11 +310,13 @@ connection can carry, each of the type it carries, and each output's default is 
 - **A displacement's groups run on the host while the surface is diced**, with the scene's
   spaces and camera. A trace they make there meets nothing, since the scene's surfaces are not
   built yet.
-- **A device that is not its own host runs no OSL.** Each group gives its outputs' defaults there,
-  and the rest of each program runs. A displacement's groups still move the surface, since the
-  host dices it. A build on such a device names each material that needs OSL in
-  `integrate::Built::withoutOsl`: one whose surface is an OSL node, and one whose program or
-  medium's program runs a group. The log names each such material once in a session, as
+- **A GPU other than CUDA runs no OSL.** The CUDA device runs groups as
+  [A group compiled for OptiX](#a-group-compiled-for-optix) says, and the HIP device runs none.
+  Where a device does not run a group, the group gives its outputs' defaults, and the rest of each
+  program runs. A displacement's groups still move the surface, since the host dices it. A build
+  names each material with a group the device does not run in `integrate::Built::withoutOsl`. A
+  material runs its surface's group, when its surface is an OSL node, and each group its program
+  or medium's program runs. The log names each such material once in a session. On HIP it reads
   `material <name> renders without its OSL, because the device runs no OSL`. A scene cannot ask
   for anything else. A user who needs the OSL renders on the CPU.
 
@@ -556,6 +558,18 @@ makes no such shading system, and says so.
   instance's name by its index in the scene, each primvar's by its number, and the render's
   labels. Each name is held as the hash `osl::Library::hash()` gives, which is OSL's own, and
   an empty name's hash is 0. Labels given again replace those placed before.
+- **Each build gives the CUDA device its groups.** The builder keeps an `osl::GpuGroups`, which
+  makes the groups again through one shading system for OptiX and keeps those the build before
+  made. It links them into every pipeline through `CudaDevice::callables()`, and
+  `osl::DeviceGroups` places them, for each pass's texture access to run. The modules are the
+  services', OSL's operations' and each group's. The callables are the services' two, then the
+  groups', then the operations' `__direct_callable__dummy_shadeops`, which keeps their module in
+  the pipeline. A build of no groups takes the callables away.
+- **The log names each material with a group the CUDA device does not run**, once in a session,
+  as `material <name> renders without its OSL, because the device does not run its group <n>:
+  <why>`, and `integrate::Built::withoutOsl` names it. Where OSL holds no OptiX, or the callables
+  are not linked, the device runs no group, and the log gives that reason for every material
+  that needs OSL.
 - **A group the device does not run gives its outputs' defaults**, and a closured surface's is
   diffuse. The device does not run a number the groups do not hold, a group whose callable is
   below `kFirstGroupCallable`, nor a group of another count of inputs. Nor does it run one whose

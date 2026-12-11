@@ -179,7 +179,7 @@ std::expected<bool, v3d::type::Failure> Sampling::sample(const structures::Build
     }
     const auto launch = [&](const kernel::film::Pixels & pixels) {
         return work_->paths(window_.size, paths(structures, pixels, first_, samples, run), structures.tracing().traversal(), structures.textures(),
-            structures.groups(), during);
+            structures.oslGroups(), during);
     };
     const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
     // a pass that cannot stop keeps no copy of the film to go back to

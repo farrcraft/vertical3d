@@ -5,6 +5,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/camera/Camera.h>
+#include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/kernel/osl/Group.h>
 #include <moya/libmoya/kernel/osl/Groups.h>
@@ -13,6 +14,7 @@
 #include <moya/libmoya/osl/Callables.h>
 #include <moya/libmoya/osl/Description.h>
 #include <moya/libmoya/osl/DeviceGroups.h>
+#include <moya/libmoya/osl/GpuGroups.h>
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Library.h>
 #include <moya/libmoya/osl/Program.h>
@@ -495,6 +497,73 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_device_groups_test) {
     BOOST_TEST(placed.groups()->scene.label(library->hash("a")) == 0U);
     placed.label({});
     BOOST_TEST(placed.groups()->scene.labels.size == 0U);
+}
+
+// a render's groups are made again, linked as the services' modules, the groups' and the
+// operations' in that order, with the services' two callables first, and placed. A build keeps
+// the groups the build before made again. A link that fails places nothing, and a build of no
+// groups takes the callables away
+BOOST_AUTO_TEST_CASE(moya_osl_optix_gpu_groups_test) {
+    const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
+    BOOST_TEST_REQUIRE(library.has_value());
+    const boost::shared_ptr<osl::ShadingSystem> cpu = cpuSystem({ { "ramp", V3D_MOYA_OSL_RAMP }, { "tint", V3D_MOYA_OSL_TINT } });
+    const std::vector<boost::shared_ptr<const osl::Group>> groups { nullptr, groupOf(cpu, fed()) };
+    scene::Scene scene(scene::kinds());
+    placedScene(scene);
+    v3d::moya::device::CpuDevice device;
+    std::vector<v3d::moya::device::cuda::CallablesInput> linked;
+    bool fails = false;
+    osl::GpuGroups gpu(device, *library, boost::make_shared<osl::ShadingSystem>(optixSystem()),
+        [&](const v3d::moya::device::cuda::CallablesInput & input) -> std::expected<void, v3d::type::Failure> {
+            linked.push_back(input);
+            if (fails) {
+                return std::unexpected(v3d::type::Failure { .reason = "refused" });
+            }
+            return {};
+        });
+    BOOST_TEST(gpu.groups() == nullptr);
+    const std::expected<void, v3d::type::Failure> built = gpu.build(groups, scene, kernel::surface::Surfaces {}, {});
+    BOOST_TEST_REQUIRE(built.has_value(), (built.has_value() ? std::string() : built.error().reason));
+    BOOST_TEST_REQUIRE(linked.size() == 1U);
+    const v3d::moya::device::cuda::CallablesInput input = linked[0];
+    BOOST_TEST_REQUIRE(input.modules.size() == 3U);
+    BOOST_TEST_REQUIRE(input.callables.size() == 4U);
+    BOOST_TEST(input.callables[kernel::osl::kGlobalsCallable].module == 0U);
+    BOOST_TEST(input.callables[kernel::osl::kGlobalsCallable].function == "__direct_callable__moya_globals");
+    BOOST_TEST(input.callables[kernel::osl::kFlattenCallable].module == 0U);
+    BOOST_TEST(input.callables[kernel::osl::kFlattenCallable].function == "__direct_callable__moya_flatten");
+    BOOST_TEST(functions(input.modules[0], ".visible .func").contains("__direct_callable__moya_globals"));
+    const v3d::moya::device::cuda::CallablesInput::Callable group = input.callables[kernel::osl::kFirstGroupCallable];
+    BOOST_TEST_REQUIRE(group.module == 2U);
+    BOOST_TEST(input.modules[2].find(group.function) != std::string::npos);
+    BOOST_TEST(input.callables[3].module == 1U);
+    BOOST_TEST(functions(input.modules[1], ".visible .entry").contains(input.callables[3].function));
+    BOOST_TEST_REQUIRE(gpu.unrun().size() == 1U);
+    BOOST_TEST(gpu.unrun()[0].group == 0U);
+    BOOST_TEST_REQUIRE(gpu.groups() != nullptr);
+    BOOST_TEST(gpu.groups()->groups[1].callable == kernel::osl::kFirstGroupCallable);
+    gpu.label({ "a" });
+    BOOST_TEST(gpu.groups()->scene.label(library->hash("a")) == 1U);
+
+    gpu.release();
+    BOOST_TEST(gpu.groups() == nullptr);
+    const std::expected<void, v3d::type::Failure> kept = gpu.build(groups, scene, kernel::surface::Surfaces {}, {});
+    BOOST_TEST_REQUIRE(kept.has_value());
+    BOOST_TEST_REQUIRE(linked.size() == 2U);
+    BOOST_TEST(linked[1].callables[kernel::osl::kFirstGroupCallable].function == group.function);
+    BOOST_TEST(linked[1].modules[2] == input.modules[2]);
+
+    fails = true;
+    BOOST_TEST(!gpu.build(groups, scene, kernel::surface::Surfaces {}, {}).has_value());
+    BOOST_TEST(gpu.groups() == nullptr);
+    fails = false;
+    const std::expected<void, v3d::type::Failure> none = gpu.build({}, scene, kernel::surface::Surfaces {}, {});
+    BOOST_TEST_REQUIRE(none.has_value());
+    BOOST_TEST_REQUIRE(linked.size() == 4U);
+    BOOST_TEST(linked[3].modules.empty());
+    BOOST_TEST(linked[3].callables.empty());
+    BOOST_TEST(gpu.groups() == nullptr);
+    BOOST_TEST(gpu.unrun().empty());
 }
 
 // a group for OptiX does not run on the CPU, and a group for the CPU has no PTX, nor its shading

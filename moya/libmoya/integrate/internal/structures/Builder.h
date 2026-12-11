@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/integrate/internal/structures/Tables.h>
 #include <moya/libmoya/film/Filter.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -14,6 +15,8 @@
 #include <moya/libmoya/integrate/Built.h>
 #include <moya/libmoya/integrate/internal/structures/Source.h>
 #include <moya/libmoya/light/Lights.h>
+#include <moya/libmoya/osl/Callables.h>
+#include <moya/libmoya/osl/GpuGroups.h>
 #include <moya/libmoya/osl/Groups.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/texture/Textures.h>
@@ -21,6 +24,7 @@
 #include <moya/libmoya/volume/Volumes.h>
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -97,6 +101,13 @@ class Builder final {
      **/
     const osl::Groups * groups() const;
 
+    /**
+     * The scene's groups of OSL shaders as the device runs them. On a CPU they are groups(). On a
+     * CUDA GPU they are those placed in its memory, made again for OptiX and linked into its
+     * pipelines. A GPU's are null where it runs no OSL, as on HIP.
+     **/
+    device::Work::OslGroups oslGroups() const;
+
     /** The tables kernel code reads, which no build changes. **/
     const Tables & tables() const {
         return tables_;
@@ -110,12 +121,27 @@ class Builder final {
     void hostCopies(const geometry::Prototypes & made, bool madeSurfaces);
 
     /**
-     * Makes the groups of OSL shaders groups() gives, after the surfaces, the traversal and the
-     * textures. On a device that runs no OSL it makes none, and records each material that needs
-     * OSL in the record's withoutOsl. The log names each such material the first time a build of
-     * this builder records it.
+     * Makes the groups of OSL shaders oslGroups() gives, after the surfaces, the traversal and the
+     * textures. On a device that runs no OSL it makes none. Each material with a group the device
+     * does not run is recorded in the record's withoutOsl, and the log names it, with why, the
+     * first time a build of this builder records it.
      **/
     void groupsOf(const scene::Scene & scene, const geometry::Prototypes & made, Built & record);
+
+    /**
+     * Makes the groups a CUDA GPU runs, keeping what the build before made again for OptiX.
+     *
+     * @return each group the GPU does not run, by its number, and why, or why it runs none
+     **/
+    std::expected<std::vector<osl::Callables::Unrun>, std::string> gpuGroupsOf(const scene::Scene & scene, const geometry::Prototypes & made);
+
+    /**
+     * Records in the record's withoutOsl each material that runs a group the device does not run,
+     * or any group where it runs none. The log names each, with why, the first time this builder
+     * records it.
+     **/
+    void without(const scene::Scene & scene, const geometry::Prototypes & made, const std::expected<std::vector<osl::Callables::Unrun>, std::string> & unrun,
+        Built & record);
 
     /**
      * Gathers the labels labels() gives from the names of the lights' groups, and gives them to
@@ -138,6 +164,7 @@ class Builder final {
     std::optional<light::Lights> lights_;
     std::optional<film::Filter> filter_;
     std::optional<osl::Groups> groups_;
+    std::optional<osl::GpuGroups> gpuGroups_;
     std::vector<std::string> labels_;
     std::set<std::string> warnedOsl_;
 };

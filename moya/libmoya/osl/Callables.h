@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/kernel/osl/Group.h>
 #include <moya/libmoya/kernel/osl/Groups.h>
 #include <moya/libmoya/osl/Group.h>
@@ -81,6 +82,14 @@ class Callables final {
     const std::vector<kernel::osl::Groups::Output> & outputs() const {
         return outputs_;
     }
+
+    /**
+     * The callables a CUDA GPU's pipelines link to run the groups. The modules are the services',
+     * the operations' and each program's, in that order. The callables are the services' globals
+     * and flattening callables, at kernel::osl::kGlobalsCallable and kFlattenCallable, then each
+     * program's, then one of the operations', which keeps their module in the pipeline.
+     **/
+    device::cuda::CallablesInput input() const;
 
     /** Each group a GPU does not run, but for a displacement's, in the order of their numbers. **/
     const std::vector<Unrun> & unrun() const {
