@@ -1832,7 +1832,9 @@ the OSL reference renders held to the CPU's. They run once
     `smoothstep()` tests the low first. The case gives a low below its high, and range's output
     range too, since range clamps to it.
 * **The tests:** the OSL suite's `NodeTest.cxx`, and `ProgramTest.cxx`'s new case of the
-  functions outside their domains. Patterns.md says how the nodes are checked.
+  functions outside their domains. Patterns.md says how the nodes are checked. On the commit,
+  failsfirst.ts reports that ProgramTest's case fails on the base. Run with `--build` naming the
+  OSL tree, it reports that NodeTest's case fails there too.
 
 ### Step 23 — CI, the Flatpak and the install
 
