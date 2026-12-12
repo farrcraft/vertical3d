@@ -581,14 +581,17 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_device_groups_textures_test) {
 }
 
 // a render's groups are made again, linked as the services' modules, the groups' and the
-// operations' in that order, with the services' two callables first, and placed. A build keeps
-// the groups the build before made again. A link that fails places nothing, and a build of no
-// groups takes the callables away
+// operations' in that order, with the services' two callables first, and placed. The host runs
+// only the groups the GPU runs, as the CPU made them. A build keeps the groups the build before
+// made again. A link that fails places nothing, and a build of no groups takes the callables away
 BOOST_AUTO_TEST_CASE(moya_osl_optix_gpu_groups_test) {
     const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
     BOOST_TEST_REQUIRE(library.has_value());
-    const boost::shared_ptr<osl::ShadingSystem> cpu = cpuSystem({ { "ramp", V3D_MOYA_OSL_RAMP }, { "tint", V3D_MOYA_OSL_TINT } });
-    const std::vector<boost::shared_ptr<const osl::Group>> groups { nullptr, groupOf(cpu, fed()) };
+    const boost::shared_ptr<osl::ShadingSystem> cpu =
+        cpuSystem({ { "ramp", V3D_MOYA_OSL_RAMP }, { "tint", V3D_MOYA_OSL_TINT }, { "swell", V3D_MOYA_OSL_SWELL } });
+    osl::Description swell = oneLayer("swell", {}, {});
+    swell.displaces = true;
+    const std::vector<boost::shared_ptr<const osl::Group>> groups { nullptr, groupOf(cpu, fed()), groupOf(cpu, swell) };
     scene::Scene scene(scene::kinds());
     placedScene(scene);
     v3d::moya::device::CpuDevice device;
@@ -603,6 +606,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_gpu_groups_test) {
             return {};
         });
     BOOST_TEST(gpu.groups() == nullptr);
+    BOOST_TEST(gpu.runs().empty());
     const std::expected<void, v3d::type::Failure> built = gpu.build(groups, scene, kernel::surface::Surfaces {}, {});
     BOOST_TEST_REQUIRE(built.has_value(), (built.has_value() ? std::string() : built.error().reason));
     BOOST_TEST_REQUIRE(linked.size() == 1U);
@@ -625,18 +629,26 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_gpu_groups_test) {
     BOOST_TEST(gpu.groups()->groups[1].callable == kernel::osl::kFirstGroupCallable);
     gpu.label({ "a" });
     BOOST_TEST(gpu.groups()->scene.label(library->hash("a")) == 1U);
+    const std::vector<boost::shared_ptr<const osl::Group>> runs = gpu.runs();
+    BOOST_TEST_REQUIRE(runs.size() == groups.size());
+    BOOST_TEST(runs[0] == nullptr);
+    BOOST_TEST(runs[1] == groups[1]);
+    BOOST_TEST(runs[2] == nullptr);
 
     gpu.release();
     BOOST_TEST(gpu.groups() == nullptr);
+    BOOST_TEST(gpu.runs().empty());
     const std::expected<void, v3d::type::Failure> kept = gpu.build(groups, scene, kernel::surface::Surfaces {}, {});
     BOOST_TEST_REQUIRE(kept.has_value());
     BOOST_TEST_REQUIRE(linked.size() == 2U);
     BOOST_TEST(linked[1].callables[kernel::osl::kFirstGroupCallable].function == group.function);
     BOOST_TEST(linked[1].modules[2] == input.modules[2]);
 
+    BOOST_TEST(gpu.runs().size() == groups.size());
     fails = true;
     BOOST_TEST(!gpu.build(groups, scene, kernel::surface::Surfaces {}, {}).has_value());
     BOOST_TEST(gpu.groups() == nullptr);
+    BOOST_TEST(gpu.runs().empty());
     fails = false;
     const std::expected<void, v3d::type::Failure> none = gpu.build({}, scene, kernel::surface::Surfaces {}, {});
     BOOST_TEST_REQUIRE(none.has_value());
@@ -645,6 +657,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_gpu_groups_test) {
     BOOST_TEST(linked[3].callables.empty());
     BOOST_TEST(gpu.groups() == nullptr);
     BOOST_TEST(gpu.unrun().empty());
+    BOOST_TEST(gpu.runs().empty());
 }
 
 // a group for OptiX does not run on the CPU, and a group for the CPU has no PTX, nor its shading

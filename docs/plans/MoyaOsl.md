@@ -210,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--usd-names-osl-shaders) | USD names OSL shaders | `moya/hydra`, `ports/usd` | 0284 | done |
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
-| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | build settled, shading system for OptiX, services, closures flattened, the device's access runs a group, groups made again for OptiX, pipeline links callables, groups placed in a device's memory |
+| [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | done, compiled; its runs wait for an NVIDIA GPU |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
@@ -1768,12 +1768,26 @@ amends ADR-0284:
   the files left unplaced. The services' case failed on the undefined float overloads of `fmax`,
   `fmin` and `log2` before `Float.h` gave the kernel's own.
 
-**What remains of the step:**
+**A material of OSL closures makes a light on the CUDA device, done on 2026-12-11:**
 
-* **A material of OSL closures makes a light on the CUDA device.** The host shades a mesh light
-  only through the CPU's groups, which the builder makes only on the CPU device, so a GPU still
-  makes no light of a material that emits through OSL. The host makes the CPU's groups for the
-  lights on the CUDA device too, through the host's own surfaces.
+* **The host shades the lights through the groups the GPU runs.** `osl::GpuGroups::runs()`
+  gives each group of the last build as the CPU made it, with null for each the GPU's tables
+  give no callable, a displacement's among them. On a device that is not its own host, the
+  builder makes an `osl::Groups` of these over the host's own surfaces, and the lights' shading
+  runs it. A trace there meets nothing, as on the GPU. The labels reach it as they reach the
+  others. HIP has no `GpuGroups`, so it makes none and its lights are as before. Lights.md and
+  Materials.md state the rule.
+* **The tests:** `OptixTest.cxx`'s case of `GpuGroups` adds a displacement's group. It checks
+  that `runs()` holds the group the GPU runs, and null for the one not made and the
+  displacement's. It holds none before a build, after a release and after a failed link. The
+  builder's path on CUDA has not run, since no NVIDIA GPU is here.
+* **failsfirst.ts** has no case to find: the commit adds checks to a case of `OptixTest.cxx`,
+  which is not in its tree. By hand in `E:\v3d-osl\cuda`, the case fails with `runs()` keeping
+  every group the CPU made.
+
+**What waits for an NVIDIA GPU:** every case of the CUDA suite, the builder's path on CUDA, and
+the OSL reference renders held to the CPU's. They run once
+[MoyaOptix's step 1](MoyaOptix.md#step-1--the-toolchain-and-a-gpu-to-run-on) chooses a GPU.
 
 ### Step 22 — OSL against MaterialX
 

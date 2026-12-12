@@ -136,6 +136,13 @@ class Builder final {
     std::expected<std::vector<osl::Callables::Unrun>, std::string> gpuGroupsOf(const scene::Scene & scene, const geometry::Prototypes & made);
 
     /**
+     * Makes the groups the host shades lights through on a device that is not its own host. They
+     * are the groups the GPU runs, over the host's own surfaces. A trace meets nothing there, as
+     * it meets nothing on the GPU. It makes none where the GPU runs no group.
+     **/
+    void hostGroupsOf(const scene::Scene & scene, const geometry::Prototypes & made);
+
+    /**
      * Records in the record's withoutOsl each material that runs a group the device does not run,
      * or any group where it runs none. The log names each, with why, the first time this builder
      * records it.
@@ -164,6 +171,7 @@ class Builder final {
     std::optional<light::Lights> lights_;
     std::optional<film::Filter> filter_;
     std::optional<osl::Groups> groups_;
+    std::optional<osl::Groups> hostGroups_;
     std::optional<osl::GpuGroups> gpuGroups_;
     std::vector<std::string> labels_;
     std::set<std::string> warnedOsl_;

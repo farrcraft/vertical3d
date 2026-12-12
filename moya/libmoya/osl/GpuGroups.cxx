@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/Device.h>
+#include <moya/libmoya/kernel/osl/Group.h>
 #include <moya/libmoya/kernel/osl/Groups.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/osl/Callables.h>
@@ -18,6 +19,7 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/texture/Request.h>
 
+#include <cstddef>
 #include <expected>
 #include <optional>
 #include <string>
@@ -36,6 +38,7 @@ std::expected<void, v3d::type::Failure> GpuGroups::build(const std::vector<boost
     const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames, const texture::Textures * textures,
     const std::vector<texture::Request> & images) {
     placed_.reset();
+    groups_.clear();
     if (groups.empty()) {
         callables_.reset();
         if (linked_) {
@@ -54,6 +57,7 @@ std::expected<void, v3d::type::Failure> GpuGroups::build(const std::vector<boost
     }
     linked_ = true;
     placed_.emplace(device_, library_, *callables_, scene, surfaces, primvarNames, textures, images);
+    groups_ = groups;
     return {};
 }
 
@@ -73,6 +77,20 @@ const kernel::osl::Groups * GpuGroups::groups() const {
 
 std::vector<Callables::Unrun> GpuGroups::unrun() const {
     return callables_ ? callables_->unrun() : std::vector<Callables::Unrun> {};
+}
+
+std::vector<boost::shared_ptr<const Group>> GpuGroups::runs() const {
+    if (!placed_ || !callables_) {
+        return {};
+    }
+    std::vector<boost::shared_ptr<const Group>> out = groups_;
+    const std::vector<kernel::osl::Group> & tables = callables_->groups();
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        if (i >= tables.size() || tables[i].callable < kernel::osl::kFirstGroupCallable) {
+            out[i].reset();
+        }
+    }
+    return out;
 }
 
 };  // namespace v3d::moya::osl

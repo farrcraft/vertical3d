@@ -86,11 +86,19 @@ class GpuGroups final {
     /** Each group the GPU does not run, but for a displacement's, as the last build made them. **/
     std::vector<Callables::Unrun> unrun() const;
 
+    /**
+     * Each group of the last build as the CPU made it, by its number, with null in place of each
+     * the GPU does not run, a displacement's among them, or none while groups() is null. The host
+     * shades a light through these, so that what it finds a light emits is what the GPU shades.
+     **/
+    std::vector<boost::shared_ptr<const Group>> runs() const;
+
  private:
     device::Device & device_;
     const Library & library_;
     boost::shared_ptr<ShadingSystem> system_;
     Link link_;
+    std::vector<boost::shared_ptr<const Group>> groups_;
     std::optional<Callables> callables_;
     bool linked_ { false };
     std::optional<DeviceGroups> placed_;

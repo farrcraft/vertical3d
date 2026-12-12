@@ -35,8 +35,10 @@
 #include <moya/libmoya/lpe/Expression.h>
 #include <moya/libmoya/osl/Callables.h>
 #include <moya/libmoya/osl/GpuGroups.h>
+#include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Groups.h>
 #include <moya/libmoya/osl/Library.h>
+#include <moya/libmoya/osl/Services.h>
 #include <moya/libmoya/osl/ShadingSystem.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Kinds.h>
@@ -138,6 +140,7 @@ Builder::Builder(device::Device & device, const colour::Config & config, const b
 void Builder::build(const scene::Scene & scene, bool built, std::uint64_t version, Built & record, const std::function<double()> & lap) {
     // the groups read the surfaces and the traversal, which may be made again below
     groups_.reset();
+    hostGroups_.reset();
     if (gpuGroups_) {
         gpuGroups_->release();
     }
@@ -188,8 +191,11 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
     // a shader's texture() reads the textures, so the groups are made after them
     groupsOf(scene, made, record);
     record.textures = lap();
+    // a device that is its own host shades lights through its own groups, and any other through
+    // the host's copy of those the device runs
+    const std::optional<osl::Groups> & lighting = groups_ ? groups_ : hostGroups_;
     const light::Shading shading { .surfaces = (hostSurfaces_ ? *hostSurfaces_ : *surfaces_).view(),
-        .textures = device::cpuTextures(*textures_, groups()),
+        .textures = device::cpuTextures(*textures_, lighting ? &*lighting : nullptr),
         .volumes = (hostVolumes_ ? *hostVolumes_ : *volumes_).view() };
     if (!lights_) {
         lights_.emplace(device_, config_, logger_);
@@ -209,10 +215,12 @@ void Builder::build(const scene::Scene & scene, bool built, std::uint64_t versio
 
 void Builder::groupsOf(const scene::Scene & scene, const geometry::Prototypes & made, Built & record) {
     groups_.reset();
+    hostGroups_.reset();
     record.withoutOsl.clear();
     device::CpuDevice & host = device_.host();
     if (static_cast<device::Device *>(&host) != &device_) {
         without(scene, made, gpuGroupsOf(scene, made), record);
+        hostGroupsOf(scene, made);
         return;
     }
     if (made.oslGroups.empty() || !tracing_ || !surfaces_) {
@@ -254,6 +262,16 @@ std::expected<std::vector<osl::Callables::Unrun>, std::string> Builder::gpuGroup
     return gpuGroups_->unrun();
 }
 
+void Builder::hostGroupsOf(const scene::Scene & scene, const geometry::Prototypes & made) {
+    std::vector<boost::shared_ptr<const osl::Group>> runs = gpuGroups_ ? gpuGroups_->runs() : std::vector<boost::shared_ptr<const osl::Group>> {};
+    const auto present = [](const boost::shared_ptr<const osl::Group> & each) { return each != nullptr; };
+    if (!hostSurfaces_ || std::ranges::none_of(runs, present)) {
+        return;
+    }
+    // a trace meets nothing here, as it meets nothing on the GPU
+    hostGroups_.emplace(std::move(runs), scene, hostSurfaces_->view(), made.primvarNames, osl::Tracer(), &*textures_, made.images);
+}
+
 void Builder::without(const scene::Scene & scene, const geometry::Prototypes & made, const std::expected<std::vector<osl::Callables::Unrun>, std::string> & unrun,
     Built & record) {
     for (std::size_t i = 0; i < made.materials.size(); ++i) {
@@ -288,6 +306,9 @@ void Builder::labelled(const scene::Scene & scene, const std::vector<std::string
     labels_ = lpe::labelsOf(expressions, groups);
     if (groups_) {
         groups_->label(labels_);
+    }
+    if (hostGroups_) {
+        hostGroups_->label(labels_);
     }
     if (gpuGroups_) {
         gpuGroups_->label(labels_);

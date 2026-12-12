@@ -413,7 +413,8 @@ no OSL gives an empty medium there.
 **An OSL surface emits when its group may give an emission closure.** moya_osl asks OSL which
 closures the group needs, and a group that needs `emission` or `uniform_edf` may emit. Its
 material makes a mesh light whose emission is shaded where it is met, as
-[Lights.md](Lights.md#mesh-lights) says. A device that runs no OSL makes no light of it.
+[Lights.md](Lights.md#mesh-lights) says. The host shades it through the groups the device runs,
+so a device that runs no OSL makes no light of it.
 
 The keywords `label`, `energy_compensation`, `thinfilm_thickness` and
 `thinfilm_ior` are taken where MaterialX names them. Each older closure takes `label` too, but
@@ -567,6 +568,10 @@ makes no such shading system, and says so.
   services', OSL's operations' and each group's. The callables are the services' two, then the
   groups', then the operations' `__direct_callable__dummy_shadeops`, which keeps their module in
   the pipeline. A build of no groups takes the callables away.
+- **The host shades the CUDA device's lights through the groups the GPU runs.**
+  `osl::GpuGroups::runs()` gives each group the GPU runs as the CPU made it, and null for the
+  rest, a displacement's among them. The builder runs these over the host's own surfaces, with a
+  trace that meets nothing, to find what a light of OSL closures emits.
 - **The log names each material with a group the CUDA device does not run**, once in a session,
   as `material <name> renders without its OSL, because the device does not run its group <n>:
   <why>`, and `integrate::Built::withoutOsl` names it. Where OSL holds no OptiX, or the callables

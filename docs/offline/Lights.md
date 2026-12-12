@@ -167,8 +167,11 @@ constant, and its light is drawn and met as above.
   shaded is still drawn. Every triangle is drawn by area when the mean is zero.
 - **Its power is the sum over its triangles of each one's area times its estimate**, times pi,
   and twice that for a two-sided light.
-- **A device that runs no OSL makes no light of a material of OSL closures.** The host shades it
-  only through the texture access's groups, which only the CPU device makes.
+- **The host shades a light of OSL closures through the groups the device runs.** The CPU
+  device's groups are its own. On the CUDA device the host runs, over its own copy of the
+  surfaces, those of the CPU's groups the GPU runs, with a trace that meets nothing, as on the
+  GPU. A device that runs no OSL makes no light of the material. Where the GPU does not run the
+  material's group, the host finds that the light emits nothing.
 
 `kernel::light::Lights::emitting()` gives a mesh light whose geometry a hit's chain places, from
 `meshes`, which holds the first mesh light each instance in the world places. Given the place of
