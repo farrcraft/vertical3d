@@ -1,0 +1,7 @@
+// A rough conductor of gold's complex index of refraction, which the osl-surfaces scene makes a
+// sphere's surface.
+surface gilded(float roughness = 0.3)
+{
+    float alpha = roughness * roughness;
+    Ci = conductor_bsdf(N, normalize(dPdu), alpha, alpha, color(0.18, 0.42, 1.37), color(3.42, 2.35, 1.77), "ggx");
+}

@@ -75,6 +75,18 @@ using Known = std::map<std::string, std::string>;
  **/
 void pathsAsCommitted(device::Device & device, const Known & known = {});
 
+/** Each of the scenes given renders on the device as committed, as a path scene does. **/
+void pathsAsCommitted(device::Device & device, const std::vector<std::string> & scenes, const Known & known = {});
+
+/**
+ * Where a render lies further than kAllowed standard errors from a path scene's committed render,
+ * at a pixel or in the picture's mean, or empty.
+ **/
+std::string pathDiffers(const film::Snapshot & picture, const film::Snapshot & reference);
+
+/** Writes a render to data_out/ under a name, as the EXR to commit and a PNG to look at. **/
+void keepPaths(const std::string & name, const film::Snapshot & picture);
+
 /**
  * Each compositing scene renders on the device as committed. Its beauty and every channel lie
  * within kAllowed of the beauty's errors, and each Cryptomatte ID and manifest is exact. Each

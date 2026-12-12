@@ -1,0 +1,8 @@
+// Rings about the vertical axis through a position it is given, which a MaterialX node feeds in
+// the osl-patterns scene, as a float that a MaterialX node reads.
+shader ringed(point position = 0,
+              float frequency = 6.0,
+              output float ring = 0)
+{
+    ring = mod(hypot(position[0], position[2]) * frequency, 1.0);
+}

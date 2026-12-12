@@ -1,0 +1,10 @@
+// A rough generalized Schlick reflection over a weighted Burley diffuse, which the osl-surfaces
+// scene makes a sphere's surface.
+surface schlick(color f0 = color(0.9, 0.5, 0.3),
+                color albedo = color(0.3, 0.05, 0.05),
+                float roughness = 0.4)
+{
+    float alpha = roughness * roughness;
+    Ci = generalized_schlick_bsdf(N, normalize(dPdu), color(1), color(0), alpha, alpha, f0, color(1), 5.0, "ggx")
+         + 0.5 * burley_diffuse_bsdf(N, albedo, 0.0);
+}

@@ -1,0 +1,48 @@
+##RenderMan RIB-Structure 1.1
+##Scene The twin of osl-surfaces in MaterialX: each surface of BSDF nodes, in osl-surfaces-twin.mtlx
+version 3.03
+Format 96 64 1
+PixelSamples 8 8
+Projection "perspective" "fov" [40]
+Clipping 0.01 100
+Translate 0 0 5
+Rotate -20 1 0 0
+WorldBegin
+Light "PxrDomeLight" "sky" "float intensity" [0.25]
+# the rect light faces its +z, turned to face down onto the floor from above and in front
+TransformBegin
+Translate 0 1.5 -1
+Rotate 70 1 0 0
+Scale 1.5 1 1
+Light "PxrRectLight" "rect" "float intensity" [6]
+TransformEnd
+AttributeBegin
+Bxdf "materialx" "floor" "string file" ["data/osl-surfaces-twin.mtlx"] "string material" ["floor"]
+Polygon "P" [-3 -1 -2  3 -1 -2  3 -1 2  -3 -1 2]
+AttributeEnd
+AttributeBegin
+Translate -1.6 -0.6 0
+Bxdf "materialx" "gold" "string file" ["data/osl-surfaces-twin.mtlx"] "string material" ["gold"]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate -0.8 -0.6 0
+Bxdf "materialx" "glass" "string file" ["data/osl-surfaces-twin.mtlx"] "string material" ["glass"]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate 0 -0.6 0
+Bxdf "materialx" "glazed" "string file" ["data/osl-surfaces-twin.mtlx"] "string material" ["glazed"]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate 0.8 -0.6 0
+Bxdf "materialx" "sheened" "string file" ["data/osl-surfaces-twin.mtlx"] "string material" ["sheened"]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate 1.6 -0.6 0
+Bxdf "materialx" "schlick" "string file" ["data/osl-surfaces-twin.mtlx"] "string material" ["schlick"]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+WorldEnd

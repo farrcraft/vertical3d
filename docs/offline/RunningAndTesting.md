@@ -14,7 +14,7 @@ moya is five CMake targets, and it is built on one api library:
 | `moya/libmoya/osl/library` | `v3dlib_moya_osl`, `moya_osl` | The table of entry points `moya_osl` exports, and with `V3D_MOYA_OSL` on, `moya_osl` itself, which links OSL's shading system, compiler and query, holds moya's renderer services, compiles groups to PTX where OSL is built with OptiX, and is loaded from moya's run-time directory. Namespace `v3d::moya::osl::library` |
 | `moya` | `moya` | The command-line driver, `moya.cxx`, and its demo scenes in `moya/data/` |
 | `moya/tests` | `v3dtest_moya` | The test suite, run by ctest as the parts named `moya_<part>`, labelled `moya` |
-| `moya/tests/osl` | `v3dtest_moya_osl` | The cases that run OSL through `moya_osl`, among them a shader's globals, spaces, attributes and traces, those of a material's OSL nodes that need a shader read, OSL patterns rendered against their twins in MaterialX, OSL's texture reads against the image node's, OSL's closures against moya's own models, and with `V3D_MOYA_CUDA` on too, groups and moya's services compiled to PTX for OptiX, which the toolkit's `ptxas` assembles, built with `V3D_MOYA_OSL` on and run by ctest as `moya_osl` |
+| `moya/tests/osl` | `v3dtest_moya_osl` | The cases that run OSL through `moya_osl`, among them a shader's globals, spaces, attributes and traces, those of a material's OSL nodes that need a shader read, OSL patterns rendered against their twins in MaterialX, the reference scenes of OSL shaders, OSL's texture reads against the image node's, OSL's closures against moya's own models, and with `V3D_MOYA_CUDA` on too, groups and moya's services compiled to PTX for OptiX, which the toolkit's `ptxas` assembles, built with `V3D_MOYA_OSL` on and run by ctest as `moya_osl` |
 | `moya/hydra` | `hdMoya` | The Hydra render delegate, a module Plug loads, as [Hydra.md](Hydra.md) says. Namespace `v3d::moya::hydra` |
 | `moya/hydra/tests` | `v3dtest_moya_hydra` | The delegate's suite, run by ctest as `moya_hydra`, which loads the delegate through Plug |
 | `moya/hydra/blender` | `hdMoya_blender`, `moya_blender` | moya's add-on for Blender and the files its module is built with, built against Blender's libraries, as [Hydra.md](Hydra.md#blender) says |
@@ -81,6 +81,13 @@ threads do not meet.
   tracer's render of the `.rib` beside it, compared within five standard errors. The cases that
   compare them are in `moya/tests/References.h`, and each takes the device it renders on, so the
   `moya_hip` suite holds the GPU to the same files.
+- **The scenes of OSL shaders are held by the `moya_osl` suite**, since only a build with OSL
+  renders them. `osl-patterns` feeds OpenPBR from OSL patterns, and `osl-surfaces` makes
+  surfaces of OSL closures. Each renders on the CPU as its committed EXR, by the comparison the
+  path scenes are held to, and fails it with its OSL shaders left out. Each has a twin,
+  `<scene>-twin.rib`, that writes every OSL shader in MaterialX. The twin draws the same samples,
+  and every pixel's red, green and blue lie within 10⁻⁴ of the scene's, times the larger of 1 and
+  the scene's value.
 - **`foundation-chart.png` is moya's chart**: 24 colours with no geometry, sampled
   through the filter, the sampler and the spectrum table, and shown through the sRGB display. It
   has no `.rib`, since the chart has no geometry for a RIB file to describe. An RGB build draws

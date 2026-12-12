@@ -285,6 +285,7 @@ if(V3D_MOYA_OSL)
 		"osl/EditTest.cxx"
 		"osl/NodeTest.cxx"
 		"osl/PatternTest.cxx"
+		"osl/ReferenceTest.cxx"
 		"osl/Pictures.h" "osl/Pictures.cxx"
 		"osl/RibTest.cxx"
 		"osl/ServicesTest.cxx"
@@ -292,6 +293,7 @@ if(V3D_MOYA_OSL)
 		"osl/ShadingSystemTest.cxx"
 		"osl/StageTest.cxx"
 		"osl/TextureTest.cxx"
+		"References.h" "References.cxx"
 		"Runs.h" "Runs.cxx")
 	v3d_moya_osl_compile(v3dtest_moya_osl_constant "${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl" constant)
 	v3d_moya_osl_compile(v3dtest_moya_osl_kinds "${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl" kinds)

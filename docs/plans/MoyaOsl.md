@@ -1836,6 +1836,30 @@ the OSL reference renders held to the CPU's. They run once
   failsfirst.ts reports that ProgramTest's case fails on the base. Run with `--build` naming the
   OSL tree, it reports that NodeTest's case fails there too.
 
+**The reference renders, done on 2026-12-11:**
+
+* **Two scenes of OSL shaders, each with a committed EXR.** `osl-patterns` feeds OpenPBR from
+  OSL patterns: a checkered floor, bands of a sine, a noise that gives a colour and a roughness,
+  and rings fed by MaterialX's `position` that feed MaterialX's `mix`. `osl-surfaces` makes
+  surfaces of OSL closures: a conductor, a glass, a dielectric layered over Oren-Nayar, a sheen
+  layered over Oren-Nayar, and a sum of a generalized Schlick and a Burley diffuse, on a Burley
+  floor. The shaders are in `moya/tests/data/osl/`.
+* **The OSL suite holds them.** Only a build with OSL renders them, so they are not path scenes.
+  The new `osl/ReferenceTest.cxx` holds each to its committed render by the path scenes'
+  comparison, which `References.h` now gives for any list of scenes, and holds that each fails
+  it with its OSL shaders left out.
+* **Each twin draws the same samples, so the comparison is tight.** `<scene>-twin.rib` writes
+  each pattern in MaterialX's nodes, and each surface in `osl-surfaces-twin.mtlx` as the BSDF
+  nodes whose OSL in MaterialX calls the same closures. Every pixel's red, green and blue lie
+  within 10⁻⁴ of the scene's render, times the larger of 1 and its value. The two lie about
+  10⁻⁵ apart. The comparison of luminance alone missed a twin's glaze of another hue, and this
+  one fails it.
+* **Each scene is written in USD**, and `StagesTest.cxx` holds it to its RIB file among the
+  materials stages.
+* **What is left of the step** is a whole MaterialX surface written in OSL.
+* **The tests:** `osl/ReferenceTest.cxx`'s three cases, and the stages case's two new stages.
+  RunningAndTesting.md, Patterns.md and Materials.md say how the scenes are held.
+
 ### Step 23 — CI, the Flatpak and the install
 
 * **CI builds OSL** on Windows and Linux, in a job the cache can hold, as

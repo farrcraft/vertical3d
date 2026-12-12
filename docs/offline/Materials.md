@@ -421,6 +421,12 @@ The keywords `label`, `energy_compensation`, `thinfilm_thickness` and
 `emission`, `background` and `holdout`. A closure's label is its event's in a light path
 expression, as [Compositing.md](Compositing.md#closure-labels) says.
 
+The `osl-surfaces` reference scene makes surfaces of a conductor, a glass, a dielectric layered
+over Oren-Nayar, a sheen layered over Oren-Nayar, and a sum of a generalized Schlick and a Burley
+diffuse. Its twin makes each of the BSDF nodes whose OSL in MaterialX calls the same closures,
+and renders every pixel within 10⁻⁴ of the scene, as
+[RunningAndTesting.md](RunningAndTesting.md#building-and-testing) says.
+
 Background: [ADR-0287](../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)
 
 ### What an OSL shader reads

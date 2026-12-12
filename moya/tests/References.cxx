@@ -431,28 +431,36 @@ std::string compositingDiffers(const film::Snapshot & snapshot, const film::Snap
     return differs(picture(snapshot), picture(reference));
 }
 
-void pathsAsCommitted(device::Device & device, const Known & known) {
-    eachScene(device, pathScenes(), known, [&](const std::string & name) -> std::string {
+std::string pathDiffers(const film::Snapshot & picture, const film::Snapshot & reference) {
+    const film::Furthest furthest = film::furthest(picture, reference);
+    if (!(furthest.sigmas < kAllowed) || furthest.unmeasured != 0U) {
+        return "pixel " + std::to_string(furthest.pixel.x) + ", " + std::to_string(furthest.pixel.y) + " lies " + std::to_string(furthest.sigmas) + " errors away";
+    }
+    if (!(apart(picture, reference) < kAllowed)) {
+        return "the mean lies " + std::to_string(apart(picture, reference)) + " errors away";
+    }
+    return {};
+}
+
+void keepPaths(const std::string & name, const film::Snapshot & picture) {
+    boost::filesystem::create_directories("data_out");
+    writePaths("data_out/" + name + ".exr", picture);
+    keepPng(name, picture);
+}
+
+void pathsAsCommitted(device::Device & device, const std::vector<std::string> & scenes, const Known & known) {
+    eachScene(device, scenes, known, [&](const std::string & name) -> std::string {
         const film::Snapshot picture = rendered(device, name);
-        std::string where;
-        if (!boost::filesystem::exists("data/" + name + ".exr")) {
-            where = "no committed render; data_out/ holds this one";
-        } else {
-            const film::Snapshot reference = committed(name);
-            const film::Furthest furthest = film::furthest(picture, reference);
-            if (!(furthest.sigmas < kAllowed) || furthest.unmeasured != 0U) {
-                where = "pixel " + std::to_string(furthest.pixel.x) + ", " + std::to_string(furthest.pixel.y) + " lies " + std::to_string(furthest.sigmas) + " errors away";
-            } else if (!(apart(picture, reference) < kAllowed)) {
-                where = "the mean lies " + std::to_string(apart(picture, reference)) + " errors away";
-            }
-        }
+        const std::string where = boost::filesystem::exists("data/" + name + ".exr") ? pathDiffers(picture, committed(name)) : "no committed render; data_out/ holds this one";
         if (!where.empty()) {
-            boost::filesystem::create_directories("data_out");
-            writePaths("data_out/" + keptName(device, name) + ".exr", picture);
-            keepPng(keptName(device, name), picture);
+            keepPaths(keptName(device, name), picture);
         }
         return where;
     });
+}
+
+void pathsAsCommitted(device::Device & device, const Known & known) {
+    pathsAsCommitted(device, pathScenes(), known);
 }
 
 void compositingAsCommitted(device::Device & device, const Known & known) {

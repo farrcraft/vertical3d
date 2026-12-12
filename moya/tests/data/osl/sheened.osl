@@ -1,0 +1,8 @@
+// A sheen layered over Oren-Nayar's diffuse, which the osl-surfaces scene makes a sphere's
+// surface.
+surface sheened(color base_color = color(0.1, 0.2, 0.6),
+                color sheen_color = color(0.9, 0.9, 1.0),
+                float sheen_roughness = 0.5)
+{
+    Ci = layer(sheen_bsdf(N, sheen_color, sheen_roughness), oren_nayar_diffuse_bsdf(N, base_color, 0.0));
+}

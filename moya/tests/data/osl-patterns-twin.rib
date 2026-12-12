@@ -1,0 +1,70 @@
+##RenderMan RIB-Structure 1.1
+##Scene The twin of osl-patterns in MaterialX: each OSL pattern written as MaterialX's nodes
+version 3.03
+Format 96 64 1
+PixelSamples 8 8
+Projection "perspective" "fov" [40]
+Clipping 0.01 100
+Translate 0 0 5
+Rotate -20 1 0 0
+WorldBegin
+Light "PxrDomeLight" "sky" "float intensity" [0.25]
+# the rect light faces its +z, turned to face down onto the floor from above and in front
+TransformBegin
+Translate 0 1.5 -1
+Rotate 70 1 0 0
+Scale 1.5 1 1
+Light "PxrRectLight" "rect" "float intensity" [6]
+TransformEnd
+# checkered: the parity of the sum of the floors of x and z times the scale
+AttributeBegin
+Pattern "ND_position_vector3" "where" "string space" ["world"]
+Pattern "ND_multiply_vector3FA" "scaled" "reference vector in1" ["where"] "float in2" [2]
+Pattern "ND_floor_vector3" "cells" "reference vector in" ["scaled"]
+Pattern "ND_separate3_vector3" "split" "reference vector in" ["cells"]
+Pattern "ND_add_float" "summed" "reference float in1" ["split:outx"] "reference float in2" ["split:outz"]
+Pattern "ND_modulo_float" "parity" "reference float in1" ["summed"] "float in2" [2]
+Pattern "ND_mix_color3" "squares" "color bg" [0.6 0.6 0.6] "color fg" [0.2 0.2 0.2] "reference float mix" ["parity"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "floor" "reference color base_color" ["squares"] "float specular_roughness" [0.6]
+Polygon "P" [-3 -1 -2  3 -1 -2  3 -1 2  -3 -1 2]
+AttributeEnd
+# banded: a half plus a half the sine of the height times the scale and pi, from the tint to white
+AttributeBegin
+Translate -1.2 -0.5 0
+Pattern "ND_position_vector3" "where" "string space" ["world"]
+Pattern "ND_extract_vector3" "height" "reference vector in" ["where"] "integer index" [1]
+Pattern "ND_multiply_float" "angle" "reference float in1" ["height"] "float in2" [12.566370614]
+Pattern "ND_sin_float" "wave" "reference float in" ["angle"]
+Pattern "ND_multiply_float" "halved" "reference float in1" ["wave"] "float in2" [0.5]
+Pattern "ND_add_float" "band" "reference float in1" ["halved"] "float in2" [0.5]
+Pattern "ND_mix_color3" "bands" "color bg" [0.2 0.4 0.8] "color fg" [1 1 1] "reference float mix" ["band"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "banded" "reference color base_color" ["bands"] "float specular_roughness" [0.3]
+Sphere 0.5 -0.5 0.5 360
+AttributeEnd
+# mottled: noise of the position times the frequency, a half about a half, mixes the colours and
+# the roughness
+AttributeBegin
+Translate 0 -0.5 0
+Pattern "ND_position_vector3" "where" "string space" ["world"]
+Pattern "ND_multiply_vector3FA" "finer" "reference vector in1" ["where"] "float in2" [4]
+Pattern "ND_noise3d_float" "amount" "reference vector position" ["finer"] "float amplitude" [0.5] "float pivot" [0.5]
+Pattern "ND_mix_color3" "mottle" "color bg" [0.1 0.3 0.1] "color fg" [0.8 0.7 0.2] "reference float mix" ["amount"]
+Pattern "ND_multiply_float" "spread" "reference float in1" ["amount"] "float in2" [0.4]
+Pattern "ND_add_float" "rough" "reference float in1" ["spread"] "float in2" [0.2]
+Bxdf "ND_open_pbr_surface_surfaceshader" "mottled" "reference color base_color" ["mottle"] "reference float specular_roughness" ["rough"]
+Sphere 0.5 -0.5 0.5 360
+AttributeEnd
+# ringed: the distance from the vertical axis times the frequency, modulo one
+AttributeBegin
+Translate 1.2 -0.5 0
+Pattern "ND_position_vector3" "where"
+Pattern "ND_separate3_vector3" "split" "reference vector in" ["where"]
+Pattern "ND_combine2_vector2" "across" "reference float in1" ["split:outx"] "reference float in2" ["split:outz"]
+Pattern "ND_magnitude_vector2" "distance" "reference float in" ["across"]
+Pattern "ND_multiply_float" "scaled" "reference float in1" ["distance"] "float in2" [6]
+Pattern "ND_modulo_float" "rings" "reference float in1" ["scaled"] "float in2" [1]
+Pattern "ND_mix_color3" "paint" "color bg" [0.8 0.2 0.1] "color fg" [0.9 0.9 0.8] "reference float mix" ["rings"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "ringed" "reference color base_color" ["paint"] "float specular_roughness" [0.4]
+Sphere 0.5 -0.5 0.5 360
+AttributeEnd
+WorldEnd

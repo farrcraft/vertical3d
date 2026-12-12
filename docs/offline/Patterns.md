@@ -163,3 +163,8 @@ logarithm. blackbody agrees within 10⁻³, since OSL reads it from a table, and
 5 × 10⁻⁴, since it raises a value to its gamma through that power. The case lists the nodes it
 leaves out and why, and the one node definition whose MaterialX OSL differs from MaterialX's
 other implementations.
+
+The `osl-patterns` reference scene renders OSL patterns that feed OpenPBR: a checker, bands of a
+sine, a noise and rings fed by MaterialX's `position`. Its twin writes each pattern in MaterialX's
+nodes, and `moya_osl_references_each_twin_in_materialx_renders_as_its_scene_test` holds every
+pixel of the twin's render to the scene's within 10⁻⁴.

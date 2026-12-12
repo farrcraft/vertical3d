@@ -1,0 +1,98 @@
+<?xml version="1.0"?>
+<!-- the twin of osl-surfaces: each surface the BSDF nodes whose OSL in MaterialX calls the closures
+     the scene's shaders call, with the same values. The document names no colour space, so its
+     colours are in ACEScg, as a shader's are -->
+<materialx version="1.39">
+  <burley_diffuse_bsdf name="floor_bsdf" type="BSDF">
+    <input name="color" type="color3" value="0.5, 0.5, 0.5" />
+    <input name="roughness" type="float" value="0.5" />
+  </burley_diffuse_bsdf>
+  <surface name="floor_surface" type="surfaceshader">
+    <input name="bsdf" type="BSDF" nodename="floor_bsdf" />
+  </surface>
+  <surfacematerial name="floor" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="floor_surface" />
+  </surfacematerial>
+
+  <conductor_bsdf name="gold_bsdf" type="BSDF">
+    <input name="ior" type="color3" value="0.18, 0.42, 1.37" />
+    <input name="extinction" type="color3" value="3.42, 2.35, 1.77" />
+    <input name="roughness" type="vector2" value="0.09, 0.09" />
+  </conductor_bsdf>
+  <surface name="gold_surface" type="surfaceshader">
+    <input name="bsdf" type="BSDF" nodename="gold_bsdf" />
+  </surface>
+  <surfacematerial name="gold" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="gold_surface" />
+  </surfacematerial>
+
+  <dielectric_bsdf name="glass_bsdf" type="BSDF">
+    <input name="ior" type="float" value="1.5" />
+    <input name="roughness" type="vector2" value="0, 0" />
+    <input name="scatter_mode" type="string" value="RT" />
+  </dielectric_bsdf>
+  <surface name="glass_surface" type="surfaceshader">
+    <input name="bsdf" type="BSDF" nodename="glass_bsdf" />
+  </surface>
+  <surfacematerial name="glass" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="glass_surface" />
+  </surfacematerial>
+
+  <dielectric_bsdf name="glaze_top" type="BSDF">
+    <input name="ior" type="float" value="1.5" />
+    <input name="roughness" type="vector2" value="0.04, 0.04" />
+  </dielectric_bsdf>
+  <oren_nayar_diffuse_bsdf name="glaze_base" type="BSDF">
+    <input name="color" type="color3" value="0.2, 0.5, 0.3" />
+    <input name="energy_compensation" type="boolean" value="true" />
+  </oren_nayar_diffuse_bsdf>
+  <layer name="glaze_bsdf" type="BSDF">
+    <input name="top" type="BSDF" nodename="glaze_top" />
+    <input name="base" type="BSDF" nodename="glaze_base" />
+  </layer>
+  <surface name="glazed_surface" type="surfaceshader">
+    <input name="bsdf" type="BSDF" nodename="glaze_bsdf" />
+  </surface>
+  <surfacematerial name="glazed" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="glazed_surface" />
+  </surfacematerial>
+
+  <sheen_bsdf name="sheen_top" type="BSDF">
+    <input name="color" type="color3" value="0.9, 0.9, 1" />
+    <input name="roughness" type="float" value="0.5" />
+  </sheen_bsdf>
+  <oren_nayar_diffuse_bsdf name="sheen_base" type="BSDF">
+    <input name="color" type="color3" value="0.1, 0.2, 0.6" />
+  </oren_nayar_diffuse_bsdf>
+  <layer name="sheen_bsdf" type="BSDF">
+    <input name="top" type="BSDF" nodename="sheen_top" />
+    <input name="base" type="BSDF" nodename="sheen_base" />
+  </layer>
+  <surface name="sheened_surface" type="surfaceshader">
+    <input name="bsdf" type="BSDF" nodename="sheen_bsdf" />
+  </surface>
+  <surfacematerial name="sheened" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="sheened_surface" />
+  </surfacematerial>
+
+  <generalized_schlick_bsdf name="schlick_gloss" type="BSDF">
+    <input name="color0" type="color3" value="0.9, 0.5, 0.3" />
+    <input name="color90" type="color3" value="1, 1, 1" />
+    <input name="exponent" type="float" value="5" />
+    <input name="roughness" type="vector2" value="0.16, 0.16" />
+  </generalized_schlick_bsdf>
+  <burley_diffuse_bsdf name="schlick_diffuse" type="BSDF">
+    <input name="weight" type="float" value="0.5" />
+    <input name="color" type="color3" value="0.3, 0.05, 0.05" />
+  </burley_diffuse_bsdf>
+  <add name="schlick_bsdf" type="BSDF">
+    <input name="in1" type="BSDF" nodename="schlick_gloss" />
+    <input name="in2" type="BSDF" nodename="schlick_diffuse" />
+  </add>
+  <surface name="schlick_surface" type="surfaceshader">
+    <input name="bsdf" type="BSDF" nodename="schlick_bsdf" />
+  </surface>
+  <surfacematerial name="schlick" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="schlick_surface" />
+  </surfacematerial>
+</materialx>
