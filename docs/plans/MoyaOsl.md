@@ -1858,7 +1858,10 @@ the OSL reference renders held to the CPU's. They run once
   materials stages.
 * **What is left of the step** is a whole MaterialX surface written in OSL.
 * **The tests:** `osl/ReferenceTest.cxx`'s three cases, and the stages case's two new stages.
-  RunningAndTesting.md, Patterns.md and Materials.md say how the scenes are held.
+  RunningAndTesting.md, Patterns.md and Materials.md say how the scenes are held. The change
+  adds no code, so the cases pass on the base. Scaling the albedo moya_osl gives MaterialX's
+  diffuse and sheen closures fails the first two, and swapping its red and blue fails the twin's
+  alone. The third holds the scenes themselves, as its reason says.
 
 ### Step 23 — CI, the Flatpak and the install
 

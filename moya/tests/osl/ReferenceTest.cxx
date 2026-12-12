@@ -79,17 +79,28 @@ void leftOut(scene::Scene & scene) {
     }
 }
 
-// each scene of OSL shaders renders on the CPU as its committed render, every pixel and the
-// picture's mean within kAllowed of it. A scene with no committed render yet, or one whose pixels
-// differ, leaves what it rendered in data_out/
+/**
+ * Each scene of OSL shaders renders on the CPU as its committed render, every pixel and the
+ * picture's mean within kAllowed of it. A scene with no committed render yet, or one whose pixels
+ * differ, leaves what it rendered in data_out/.
+ *
+ * Covers the base: 83e3b6f9 made OSL's closures moya's BSDF. Checked by scaling the albedo moya_osl
+ * flattens MaterialX's diffuse and sheen closures with by 0.8, which fails osl-surfaces.
+ **/
 BOOST_AUTO_TEST_CASE(moya_osl_references_every_scene_renders_as_committed_test) {
     v3d::moya::device::CpuDevice device;
     references::pathsAsCommitted(device, oslScenes());
 }
 
-// each scene's twin in MaterialX renders as the scene does: the two draw the same samples, and
-// every pixel's red, green and blue agree within kTwinApart. A twin that differs leaves what it
-// rendered in data_out/
+/**
+ * Each scene's twin in MaterialX renders as the scene does: the two draw the same samples, and
+ * every pixel's red, green and blue agree within kTwinApart. A twin that differs leaves what it
+ * rendered in data_out/.
+ *
+ * Covers the base: 83e3b6f9 made OSL's closures moya's BSDF. Checked by swapping the red and blue
+ * of the albedo moya_osl flattens MaterialX's diffuse and sheen closures with, which fails
+ * osl-surfaces where the comparison of the first case does not.
+ **/
 BOOST_AUTO_TEST_CASE(moya_osl_references_each_twin_in_materialx_renders_as_its_scene_test) {
     for (const std::string & name : oslScenes()) {
         BOOST_TEST_CONTEXT(name) {
@@ -104,8 +115,13 @@ BOOST_AUTO_TEST_CASE(moya_osl_references_each_twin_in_materialx_renders_as_its_s
     }
 }
 
-// a scene whose OSL shaders are left out fails the comparison, so that each scene's picture
-// depends on what its shaders compute
+/**
+ * A scene whose OSL shaders are left out fails the comparison, so that each scene's picture
+ * depends on what its shaders compute.
+ *
+ * Passes before the change: the scenes and their committed renders are part of the change, and the
+ * case holds that each depends on its shaders.
+ **/
 BOOST_AUTO_TEST_CASE(moya_osl_references_a_scene_without_its_shaders_fails_the_comparison_test) {
     for (const std::string & name : oslScenes()) {
         BOOST_TEST_CONTEXT(name) {
