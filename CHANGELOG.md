@@ -166,6 +166,12 @@ that section to its version, and the section becomes the release's notes.
   outside, so a surface under water reflects as much as it should.
 - A dome light in moya scaled differently along each axis, or sheared, lights the scene alike
   by every sampling strategy.
+- A MaterialX node in moya given a value outside its function's domain gives what MaterialX's
+  OSL gives, where it gave an infinity or a NaN that spoiled the pixel. A division by zero gives
+  zero, the square root of a negative gives zero, and arc sine and arc cosine hold their value
+  to [-1, 1].
+- An OSL shader's `blackbody()`, `luminance()` and `transformc()` in moya give and read colours
+  in ACEScg, the space moya renders in, where they took them as Rec. 709.
 - A click in the editor picks the nearer of a mesh and a light, camera or group glyph under it,
   where a glyph in front of a mesh could lose to it.
 - A view of the editor picks nothing it does not draw: a kind it hides, a curve's handles or the

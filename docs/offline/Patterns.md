@@ -151,3 +151,15 @@ implementations turn clockwise, and so does every renderer built on them, so moy
 compares every noise with the values Open Shading Language gives for MaterialX's OSL
 implementation, at eight points. The points lie near the origin, far from it, below zero and on a
 lattice point. Each value agrees within 10⁻⁵.
+
+In a build with OSL, `moya_osl_nodes_give_what_materialx_gives_in_osl_test` in
+`moya/tests/osl/NodeTest.cxx` holds every node the program compiles to MaterialX's own OSL for
+it, the patterns among them. MaterialX's OSL generator writes a shader of each node definition,
+as MaterialX's `LibsToOso` writes it, and moya compiles it and runs it as a group. The program and
+the group are given the same inputs at six points: three of values from 0.1 to 0.9, two of either
+sign, and one of zeros. Each float agrees within 10⁻⁴ of the larger of 1 and OSL's value, since OSL
+is built with its fast math, which approximates its trigonometric functions, power, exponent and
+logarithm. blackbody agrees within 10⁻³, since OSL reads it from a table, and range within
+5 × 10⁻⁴, since it raises a value to its gamma through that power. The case lists the nodes it
+leaves out and why, and the one node definition whose MaterialX OSL differs from MaterialX's
+other implementations.

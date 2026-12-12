@@ -68,9 +68,49 @@ inline constexpr float kSobelScale = 1.0F / 16.0F;
 /** The least squared length heighttonormal's normal has before it is flat: M_FLOAT_EPS squared. **/
 inline constexpr float kLeastHeightNormal = 1.0e-16F;
 
+/** The least normal float, which a logarithm takes in place of anything smaller. **/
+inline constexpr float kLeastNormal = 1.17549435e-38F;
+
+/** The largest float, which a logarithm and a power take in place of anything larger. **/
+inline constexpr float kLargest = 3.40282347e+38F;
+
 /** A boolean as a program holds it: one for true, and zero for false. **/
 MOYA_KERNEL inline float truth(bool held) {
     return held ? 1.0F : 0.0F;
+}
+
+/*
+ * The functions below give what OSL's give outside their domains, where the true function gives an
+ * infinity or a NaN, so that a program gives what MaterialX's OSL gives.
+ */
+
+/** A quotient, or zero where the divisor is zero. **/
+MOYA_KERNEL inline float quotientOf(float dividend, float divisor) {
+    return divisor != 0.0F ? dividend / divisor : 0.0F;
+}
+
+/**
+ * A power: one to an exponent of zero, zero of a base of zero, zero of a negative base to an
+ * exponent that is not whole, and never more than the largest float in size.
+ **/
+MOYA_KERNEL inline float powerOf(float base, float exponent) {
+    if (exponent == 0.0F) {
+        return 1.0F;
+    }
+    if (base == 0.0F || (base < 0.0F && exponent != std::floor(exponent))) {
+        return 0.0F;
+    }
+    return std::fmin(std::fmax(std::pow(base, exponent), -kLargest), kLargest);
+}
+
+/** A natural logarithm, of the value held to the least normal float and the largest. **/
+MOYA_KERNEL inline float logarithmOf(float value) {
+    return std::log(std::fmin(std::fmax(value, kLeastNormal), kLargest));
+}
+
+/** A square root, or zero of a value below zero. **/
+MOYA_KERNEL inline float rootOf(float value) {
+    return value >= 0.0F ? std::sqrt(value) : 0.0F;
 }
 
 /** An operation taken one component at a time, from that component of each of its operands. **/
@@ -90,9 +130,9 @@ MOYA_KERNEL inline float componentOf(Op op, const float * operands) {
         case Op::Multiply:
             return first * second;
         case Op::Divide:
-            return first / second;
+            return quotientOf(first, second);
         case Op::Modulo:
-            return first - (second * std::floor(first / second));
+            return first - (second * std::floor(quotientOf(first, second)));
         case Op::Fract:
             return first - std::floor(first);
         case Op::Abs:
@@ -104,7 +144,7 @@ MOYA_KERNEL inline float componentOf(Op op, const float * operands) {
         case Op::Round:
             return std::round(first);
         case Op::Power:
-            return std::pow(first, second);
+            return powerOf(first, second);
         case Op::Sin:
             return std::sin(first);
         case Op::Cos:
@@ -112,15 +152,15 @@ MOYA_KERNEL inline float componentOf(Op op, const float * operands) {
         case Op::Tan:
             return std::tan(first);
         case Op::Asin:
-            return std::asin(first);
+            return std::asin(std::fmin(std::fmax(first, -1.0F), 1.0F));
         case Op::Acos:
-            return std::acos(first);
+            return std::acos(std::fmin(std::fmax(first, -1.0F), 1.0F));
         case Op::Atan2:
             return std::atan2(first, second);
         case Op::Sqrt:
-            return std::sqrt(first);
+            return rootOf(first);
         case Op::Ln:
-            return std::log(first);
+            return logarithmOf(first);
         case Op::Exp:
             return std::exp(first);
         case Op::Sign:
@@ -132,7 +172,7 @@ MOYA_KERNEL inline float componentOf(Op op, const float * operands) {
         case Op::Max:
             return std::fmax(first, second);
         case Op::Remap:
-            return fourth + ((first - second) * (operands[4] - fourth) / (third - second));
+            return fourth + quotientOf((first - second) * (operands[4] - fourth), third - second);
         case Op::Smoothstep: {
             if (first >= third) {
                 return 1.0F;
@@ -366,7 +406,7 @@ MOYA_KERNEL inline void compositeOf(const Instruction & instruction, const float
         case Op::Premult:
         case Op::Unpremult:
             for (std::uint32_t component = 0; component < 3U; ++component) {
-                out[component] = instruction.op == Op::Premult ? fg[component] * fg[3] : fg[component] / fg[3];
+                out[component] = instruction.op == Op::Premult ? fg[component] * fg[3] : quotientOf(fg[component], fg[3]);
             }
             out[3] = fg[3];
             return;

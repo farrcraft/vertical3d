@@ -1802,6 +1802,38 @@ the OSL reference renders held to the CPU's. They run once
 
 **Tests:** the node comparison and the references, with `failsfirst.ts` run on them.
 
+**MaterialX's OSL of each node, done on 2026-12-11:**
+
+* **The suite writes MaterialX's OSL itself, as `LibsToOso` writes it.** vcpkg's port of
+  MaterialX cannot build `LibsToOso`: only MaterialX's `MATERIALX_BUILD_OSOS` builds it, and an
+  overlay port of MaterialX would build MaterialX and USD again in every tree. As the owner chose,
+  the manifest's `osl` feature turns on MaterialX's `osl-generator`, and the OSL suite writes a
+  shader of each node definition through `OslShaderGenerator`, with `LibsToOso`'s options. moya
+  compiles each in memory, as it compiles any `.osl`. Nothing ships.
+* **Every node the program compiles agrees with MaterialX's OSL.** The new
+  `osl/NodeTest.cxx` compares every definition that MaterialX implements in OSL and moya's program
+  compiles with no report: 628 of them, each at six points of inputs, positive, of either sign and
+  zero. The nodes of MaterialX's geometric group, and those of a file name or a closure, are left
+  out. Each float agrees within 1e-4 of the larger of 1 and OSL's value, since OSL is built with
+  its fast math, which OptiX needs. blackbody agrees within 1e-3, since OSL reads it from a table,
+  and range within 5e-4.
+* **`transformmatrix` of a `vector3` by a `matrix44` is the one difference kept.** MaterialX's OSL
+  transforms the vector as a direction, and its GLSL and MDL as a point, as moya's program does.
+  The case checks that it still differs.
+* **What the comparison found, and moya now does:**
+  * **A shader's colours are in ACEScg.** moya set no `colorspace`, so OSL's `blackbody()`,
+    `luminance()` and `transformc()` worked in Rec. 709. blackbody lay 30% from the program.
+  * **The program's functions give what OSL's give outside their domains**, where they gave an
+    infinity or a NaN. A division by zero gives zero, in modulo, remap and unpremult too. A power,
+    a logarithm, a square root, an arc sine and an arc cosine are OIIO's safe forms, which OSL
+    calls. Materials.md states both rules.
+  * **clamp and smoothstep differ only where the low is above the high**, which MaterialX does not
+    define. OSL's `clamp()` gives the low there and the program the high, and OSL's
+    `smoothstep()` tests the low first. The case gives a low below its high, and range's output
+    range too, since range clamps to it.
+* **The tests:** the OSL suite's `NodeTest.cxx`, and `ProgramTest.cxx`'s new case of the
+  functions outside their domains. Patterns.md says how the nodes are checked.
+
 ### Step 23 — CI, the Flatpak and the install
 
 * **CI builds OSL** on Windows and Linux, in a job the cache can hold, as

@@ -58,6 +58,9 @@ Shading::Shading(bool optix)
       optix_(optix) {
     // the JIT fuses no multiply and add, so every instruction set gives the same bits
     system_->attribute("llvm_jit_fma", 0);
+    // a shader's colours are in ACEScg, the space moya renders in, so that blackbody(),
+    // luminance() and transformc() give and read colours there
+    system_->attribute("colorspace", OSL::ustring("ACEScg"));
     if (optix_) {
         system_->attribute("max_optix_groupdata_alloc", static_cast<int>(kOptixGroupData));
         // each group links moya's services to OSL on the CUDA device in, and inlines them

@@ -390,6 +390,30 @@ BOOST_AUTO_TEST_CASE(moya_program_math_nodes_give_what_materialx_defines_test) {
     });
 }
 
+// a function outside its domain gives what OSL's gives, which MaterialX's OSL implementations
+// call, and never an infinity or a NaN
+BOOST_AUTO_TEST_CASE(moya_program_functions_outside_their_domains_give_what_osl_gives_test) {
+    const auto pair = [](float in1, float in2) {
+        return std::vector<Given> { { "in1", number(in1) }, { "in2", number(in2) } };
+    };
+    check({
+        { "ND_divide_float", "float", pair(1.5F, 0.0F), { 0.0F } },
+        { "ND_modulo_float", "float", pair(1.5F, 0.0F), { 1.5F } },
+        { "ND_remap_float", "float",
+            { { "in", number(0.3F) }, { "inlow", number(0.5F) }, { "inhigh", number(0.5F) }, { "outlow", number(0.2F) }, { "outhigh", number(0.8F) } }, { 0.2F } },
+        { "ND_unpremult_color4", "color4", { { "in", scene::Value::floats({ 0.4F, 0.2F, 0.1F, 0.0F }) } }, { 0.0F, 0.0F, 0.0F, 0.0F } },
+        { "ND_power_float", "float", pair(0.0F, 0.0F), { 1.0F } },
+        { "ND_power_float", "float", pair(0.0F, 2.0F), { 0.0F } },
+        { "ND_power_float", "float", pair(-2.0F, 0.5F), { 0.0F } },
+        { "ND_power_float", "float", pair(-2.0F, 3.0F), { -8.0F } },
+        { "ND_sqrt_float", "float", { { "in", number(-1.0F) } }, { 0.0F } },
+        { "ND_ln_float", "float", { { "in", number(0.0F) } }, { -87.3365448F } },
+        { "ND_ln_float", "float", { { "in", number(-1.0F) } }, { -87.3365448F } },
+        { "ND_asin_float", "float", { { "in", number(1.5F) } }, { kPi / 2.0F } },
+        { "ND_acos_float", "float", { { "in", number(-2.0F) } }, { kPi } },
+    });
+}
+
 BOOST_AUTO_TEST_CASE(moya_program_colour_nodes_give_what_materialx_defines_test) {
     check({
         { "ND_remap_float", "float", { { "in", number(0.5F) }, { "outlow", number(2.0F) }, { "outhigh", number(4.0F) } }, { 3.0F } },

@@ -28,6 +28,8 @@ const PACKAGE_HEADERS: Array<[string, RegExp]> = [
     ['OpenColorIO::OpenColorIO', /^OpenColorIO\//],
     ['MaterialXCore', /^MaterialXCore\//],
     ['MaterialXFormat', /^MaterialXFormat\//],
+    ['MaterialXGenShader', /^MaterialXGenShader\//],
+    ['MaterialXGenOsl', /^MaterialXGenOsl\//],
     ['OpenImageDenoise', /^OpenImageDenoise\//],
     ['OpenVDB::openvdb', /^openvdb\//],
     ['OpenVDB::nanovdb', /^nanovdb\//],

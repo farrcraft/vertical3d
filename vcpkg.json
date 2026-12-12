@@ -82,7 +82,7 @@
       ]
     },
     "osl": {
-      "description": "What moya's support for Open Shading Language alone uses: OSL, from the tree's overlay port, with LLVM, which compiles shaders while running and whose Clang preprocesses them, built with x86 and NVPTX and none of its default features, and OpenImageIO with none of its features, whose texture system OSL is made with. V3D_MOYA_OSL asks for it",
+      "description": "What moya's support for Open Shading Language alone uses: OSL, from the tree's overlay port, with LLVM, which compiles shaders while running and whose Clang preprocesses them, built with x86 and NVPTX and none of its default features, and OpenImageIO with none of its features, whose texture system OSL is made with. MaterialX gains its OSL generator, through which moya's OSL suite writes MaterialX's own OSL for each node definition. V3D_MOYA_OSL asks for it",
       "dependencies": [
         {
           "name": "llvm",
@@ -92,6 +92,12 @@
             "target-nvptx",
             "target-x86",
             "tools"
+          ]
+        },
+        {
+          "name": "materialx",
+          "features": [
+            "osl-generator"
           ]
         },
         {

@@ -472,6 +472,9 @@ runs a group.
   mode, `"black"` and `"default"` among them, reads zero outside the texture. A UDIM image's
   tile is the one `s` and `t`'s whole parts name, with `t` running down within it. `blur` is not
   read, and the result has no derivatives.
+- **A shader's colours are in ACEScg**, the space moya renders in. The shading system's
+  `colorspace` is `ACEScg`, so `blackbody()` gives its colour there, `luminance()` weighs ACEScg's
+  primaries, and `transformc()` converts from and into ACEScg as `"rgb"`.
 - **OSL reads a texture as a colour, in its own colour space converted into ACEScg**, as an image
   node with no colour space reads one. Every constant name a group reads is an image of its
   material, made as any other. The channels past those the texture holds read as `"fill"`, and
@@ -758,9 +761,13 @@ The gather appends each material's instructions and values after the one before.
   clamp, min, max, normalize, magnitude, dotproduct and crossproduct. It is remap, smoothstep,
   luminance, rgbtohsv and hsvtorgb. It is mix, plus, minus, difference, burn, dodge, screen,
   inside and outside, and on colours with alpha it is premult, unpremult, over, in, mask, matte,
-  out and disjointover, each as MaterialX's OSL implementations compute it. unpremult divides by
-  the alpha whatever it is. It is ifgreater, ifgreatereq, ifequal, and, or and not, and it is
-  constant, dot, convert, extract and combine.
+  out and disjointover, each as MaterialX's OSL implementations compute it. It is ifgreater,
+  ifgreatereq, ifequal, and, or and not, and it is constant, dot, convert, extract and combine.
+- **A function outside its domain gives what OSL's gives**, never an infinity or a NaN. A
+  division by zero gives zero, in divide, modulo, remap and unpremult too. A power gives one of
+  an exponent of zero, zero of a base of zero, and zero of a negative base to an exponent that is
+  not whole. sqrt gives zero below zero. ln takes the least normal float in place of anything
+  smaller, so ln of zero is about -87.3. asin and acos hold their value to [-1, 1].
 - **blackbody gives a Planckian radiator's colour at its temperature**, at a luminance of one, as
   MaterialX's OSL implementation gives it. Planck's law is summed through the observer every
   `kBlackbodyStep` nanometres, from a temperature held to 800 to 25000 kelvin as MaterialX holds
