@@ -14,6 +14,10 @@
 // nvcc with MSVC's standard library builds those for the host, and a kernel that reaches one
 // fails its device compile. CUDA's own functions of the same names in the global namespace are
 // built for the device. Every other function of <cmath> that kernel code calls is built for both.
+//
+// Kernel code that LLVM's Clang compiles into moya's services to OSL calls largerOf(), smallerOf()
+// and log2Of() in place of std::fmax, std::fmin and std::log2. Clang's CUDA headers give the float
+// overloads of those as functions the services' module then calls and never defines.
 
 namespace v3d::moya::kernel {
 
@@ -50,6 +54,33 @@ MOYA_KERNEL inline float copySign(float magnitude, float sign) {
     return ::copysignf(magnitude, sign);
 #else
     return std::copysign(magnitude, sign);
+#endif
+}
+
+/** The larger of two values, or the one that is a number where the other is not. **/
+MOYA_KERNEL inline float largerOf(float one, float other) {
+#ifdef __CUDACC__
+    return ::fmaxf(one, other);
+#else
+    return std::fmax(one, other);
+#endif
+}
+
+/** The smaller of two values, or the one that is a number where the other is not. **/
+MOYA_KERNEL inline float smallerOf(float one, float other) {
+#ifdef __CUDACC__
+    return ::fminf(one, other);
+#else
+    return std::fmin(one, other);
+#endif
+}
+
+/** The base 2 logarithm of a value. **/
+MOYA_KERNEL inline float log2Of(float value) {
+#ifdef __CUDACC__
+    return ::log2f(value);
+#else
+    return std::log2(value);
 #endif
 }
 

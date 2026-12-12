@@ -8,6 +8,7 @@
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
+#include <moya/libmoya/kernel/osl/File.h>
 #include <moya/libmoya/kernel/osl/Space.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
@@ -38,6 +39,12 @@ struct Scene {
 
     /** The hash of each of the render's labels, which a closure's label is numbered among. **/
     Array<std::uint64_t> labels;
+
+    /** Each file a shader's texture() reads, as a colour in its own space. **/
+    Array<File> files;
+
+    /** How many channels each texture of the catalog holds, by its number. **/
+    Array<std::uint32_t> channels;
 
     /** The surfaces primvars are read from. **/
     const surface::Surfaces * surfaces { nullptr };
@@ -74,6 +81,22 @@ struct Scene {
             }
         }
         return false;
+    }
+
+    /** Writes the image of the file of a name to out, or returns false where none is held. **/
+    MOYA_KERNEL bool image(std::uint64_t name, std::uint32_t & out) const {
+        for (std::uint32_t i = 0; i < files.size; ++i) {
+            if (files[i].name == name) {
+                out = files[i].image;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** How many channels a texture holds, or 0 for one the channels do not hold. **/
+    MOYA_KERNEL std::uint32_t channelsOf(std::uint32_t texture) const {
+        return texture < channels.size ? channels[texture] : 0U;
     }
 
     /** The hash of an instance's name by its index, or 0 for an instance with none. **/

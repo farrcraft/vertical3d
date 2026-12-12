@@ -16,15 +16,10 @@
 #include <moya/libmoya/kernel/osl/Attributes.h>
 #include <moya/libmoya/kernel/osl/Primvar.h>
 #include <moya/libmoya/kernel/osl/Spaces.h>
+#include <moya/libmoya/kernel/osl/Texture.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
-#include <moya/libmoya/kernel/surface/TextureFootprint.h>
-#include <moya/libmoya/kernel/texture/Address.h>
 #include <moya/libmoya/kernel/texture/Catalog.h>
-#include <moya/libmoya/kernel/texture/Filtering.h>
-#include <moya/libmoya/kernel/texture/Image.h>
-#include <moya/libmoya/kernel/texture/Lookup.h>
-#include <moya/libmoya/kernel/texture/Sampling.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/osl/library/Hit.h>
 #include <moya/libmoya/osl/library/Point.h>
@@ -40,13 +35,11 @@
 #include <moya/libmoya/texture/Textures.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <exception>
 #include <iterator>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -55,7 +48,6 @@
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
-#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -282,70 +274,14 @@ bool Services::trace(const library::Point & point, const float * origin, const f
     return true;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the coordinate, s then t
-bool Services::tileOf(std::uint32_t image, float & s, float & t, std::uint32_t & texture) const {
-    const kernel::texture::Catalog & catalog = texels_.catalog;
-    if (image >= catalog.images.size || !std::isfinite(s) || !std::isfinite(t)) {
-        return false;
-    }
-    const kernel::texture::Image & grid = catalog.images[image];
-    std::uint32_t tile = 0;
-    if (grid.columns > 1U || grid.rows > 1U) {
-        // a tile's row is t's whole part, and t runs down each tile from its top
-        const float column = std::floor(s);
-        const float row = std::floor(t);
-        if (column < 0.0F || row < 0.0F || column >= static_cast<float>(grid.columns) || row >= static_cast<float>(grid.rows)) {
-            return false;
-        }
-        // checked: both lie within the grid
-        tile = (static_cast<std::uint32_t>(row) * grid.columns) + static_cast<std::uint32_t>(column);
-        s -= column;
-        t -= row;
-    }
-    texture = catalog.tiles[grid.first + tile];
-    return texture != kernel::texture::kNoTexture;
-}
-
 bool Services::textureAt(std::string_view name, const library::Lookup & lookup, float * out, std::uint32_t & channels) const {
     const auto found = images_.find(name);
-    float s = lookup.s;
-    float t = lookup.t;
+    glm::vec4 texel { 0.0F };
     std::uint32_t texture = 0;
-    if (found == images_.end() || !tileOf(found->second, s, t, texture)) {
+    if (found == images_.end() || !kernel::osl::textureAt(texels_, found->second, lookup, texel, texture)) {
         return false;
     }
-    const auto address = [](library::Wrap wrap) {
-        switch (wrap) {
-            case library::Wrap::Clamp:
-                return kernel::texture::Address::Clamp;
-            case library::Wrap::Periodic:
-                return kernel::texture::Address::Periodic;
-            case library::Wrap::Mirror:
-                return kernel::texture::Address::Mirror;
-            case library::Wrap::Black:
-                break;
-        }
-        return kernel::texture::Address::Constant;
-    };
-    const kernel::texture::Sampling sampling { .s = address(lookup.swrap),
-        .t = address(lookup.twrap),
-        .filtering = lookup.closest != 0U ? kernel::texture::Filtering::Closest : kernel::texture::Filtering::Linear };
     channels = textures_->cache().channels(texture);
-    glm::vec4 texel { 0.0F };
-    const bool outsideS = s < 0.0F || s > 1.0F;
-    const bool outsideT = t < 0.0F || t > 1.0F;
-    const kernel::texture::Texture & held = texels_.catalog.textures[texture];
-    if ((sampling.s == kernel::texture::Address::Constant && outsideS) || (sampling.t == kernel::texture::Address::Constant && outsideT)) {
-        texel = glm::vec4 { 0.0F };
-    } else if (sampling.filtering == kernel::texture::Filtering::Closest) {
-        const std::int64_t column = kernel::texture::indexOf(std::floor(s * static_cast<float>(held.width)));
-        const std::int64_t row = kernel::texture::indexOf(std::floor(t * static_cast<float>(held.height)));
-        texel = texels_.texel(texture, 0U, kernel::texture::addressed(column, held.width, sampling.s), kernel::texture::addressed(row, held.height, sampling.t));
-    } else {
-        // a footprint's change in v runs up the texture, and t runs down it
-        const kernel::surface::TextureFootprint footprint { .major = glm::vec2 { lookup.dsdx, -lookup.dtdx }, .minor = glm::vec2 { lookup.dsdy, -lookup.dtdy } };
-        texel = kernel::texture::filtered(texels_, texture, glm::vec2 { s, t }, footprint, sampling);
-    }
     out[0] = texel.x;
     out[1] = texel.y;
     out[2] = texel.z;
@@ -356,19 +292,17 @@ bool Services::textureAt(std::string_view name, const library::Lookup & lookup, 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the coordinate, s then t
 bool Services::shapeOf(std::string_view name, bool placed, float s, float t, library::Shape & out) const {
     const auto found = images_.find(name);
-    if (found == images_.end() || found->second >= texels_.catalog.images.size) {
+    if (found == images_.end()) {
         return false;
-    }
-    const kernel::texture::Image & grid = texels_.catalog.images[found->second];
-    if (!placed && (grid.columns > 1U || grid.rows > 1U)) {
-        // a UDIM image has no one size, and is held while any of its tiles is
-        const std::span<const std::uint32_t> tiles(&texels_.catalog.tiles[grid.first], static_cast<std::size_t>(grid.columns) * grid.rows);
-        out = library::Shape { .width = 0, .height = 0, .channels = 0, .udim = 1 };
-        return std::ranges::any_of(tiles, [](std::uint32_t tile) { return tile != kernel::texture::kNoTexture; });
     }
     std::uint32_t texture = 0;
-    if (!tileOf(found->second, s, t, texture)) {
+    if (!kernel::osl::infoTexture(texels_.catalog, found->second, placed, s, t, texture)) {
         return false;
+    }
+    if (texture == kernel::texture::kNoTexture) {
+        // a UDIM image has no one size
+        out = library::Shape { .width = 0, .height = 0, .channels = 0, .udim = 1 };
+        return true;
     }
     const kernel::texture::Texture & held = texels_.catalog.textures[texture];
     out = library::Shape { .width = held.width, .height = held.height, .channels = textures_->cache().channels(texture), .udim = 0 };

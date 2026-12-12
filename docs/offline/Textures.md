@@ -203,7 +203,10 @@ Background: [ADR-0225](../adr/offline/0225-offline-textures-are-tiled-exr-cached
 
 A GPU holds the pages its lookups read in a pool in device memory, and filters them with moya's
 own code, so its texels are the CPU's. `device::gpu::GpuTextures` holds a GPU's pool, and
-`device::gpu::stages::Textures` is the access its kernels read through.
+`kernel::texture::Pages` reads a texel of it. `device::gpu::stages::Textures`, the access a
+GPU's kernels read through, is the pages with the groups of OSL shaders a CUDA GPU runs. A
+group's `texture()` reads the same pages, as [Materials.md](Materials.md#moyas-services-on-the-gpu)
+says.
 
 - **The pool holds pages, not the files' tiles.** A page is 64 texels square, counted from its
   level's top left, and cut short at the level's right and bottom edges. Every texture is paged

@@ -1736,9 +1736,34 @@ amends ADR-0284:
   `E:\v3d-osl\cuda`, the case fails with the build before ignored, and with a failed link
   ignored.
 
+**Textures read the pool of pages, done on 2026-12-11:**
+
+* **The pool's reader is the kernel's.** `kernel::texture::Pages` holds the catalog, the page
+  table, the pool, the requests and the missed flag, and reads a texel, as
+  `gpu::stages::Textures` did. The access derives from it and adds the groups. The owner chose
+  this over handing the services an untyped pointer or a callable of the stages' module.
+* **One lookup on both devices.** `kernel/osl/Texture.h` holds `kernel::osl::Lookup`, which
+  `library::Lookup` now names, and `textureAt()`, `tileOf()` and `infoTexture()`. The CPU's
+  `osl::Services` calls them through the cache, and the CUDA services' `rs_texture()` and
+  `rs_get_texture_info()` through the point's pages, which `kernel::osl::State::textures` names
+  and `shade()` sets. moya_osl's `internal/Lookups.h` turns OSL's options into a lookup, writes
+  its result and answers `gettextureinfo()` by hash, for the CPU's renderer and the services
+  alike. A page missing marks the item missed, as any lookup's does.
+* **The scene holds the files.** `kernel::osl::Scene` holds each file by its name's hash with its
+  image, the first that reads it as a colour in its own space, and each texture's channels.
+  `DeviceGroups` and `GpuGroups::build()` take the textures and images, which the builder gives.
+* **Clang leaves some of `<cmath>` undefined.** The float overloads of `std::fmax`, `std::fmin`
+  and `std::log2` that the lookup called are functions the services' PTX calls and never defines,
+  so `kernel/Float.h` gives `largerOf()`, `smallerOf()` and `log2Of()`, which `Lookup.h` calls.
+* **The tests:** `OslStateTest.cxx` finds files and channels in a scene, and reads a resident
+  texture through `textureAt()`: the closest texel, each wrap, a UDIM tile found and not, and
+  `infoTexture()` with and without a coordinate. `OptixTest.cxx` places the files of four images,
+  one a data image and one a file named twice, and every texture's channels, and none without
+  textures. The services' case checks the new calls resolve. The OSL suite's texture cases hold
+  the CPU's reads, now through the kernel. No lookup has run on an NVIDIA GPU.
+
 **What remains of the step:**
 
-* **Textures read the pool of pages**, and a miss marks the path.
 * **A material of OSL closures makes a light on the CUDA device.** The host shades a mesh light
   only through the CPU's groups, which the builder makes only on the CPU device, so a GPU still
   makes no light of a material that emits through OSL. The host makes the CPU's groups for the

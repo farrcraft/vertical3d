@@ -9,6 +9,7 @@
 #include <moya/libmoya/kernel/osl/Scene.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
 
 #include <cstdint>
 
@@ -16,12 +17,15 @@ namespace v3d::moya::kernel::osl {
 
 /**
  * What a GPU's services to OSL hold for one point while a group runs there. The shader globals
- * hold it as their render state. It holds the scene, the point, the closures the group allocates
- * and the messages its layers pass.
+ * hold it as their render state. It holds the scene, the point, the textures, the closures the
+ * group allocates and the messages its layers pass.
  **/
 struct State {
     const Scene * scene { nullptr };
     const surface::ShadingPoint * point { nullptr };
+
+    /** The pages a texture() reads, whose missed flag is the point's item's, or null for none. **/
+    const texture::Pages * textures { nullptr };
 
     /** The memory the group's closures are allocated from, of capacity bytes, used bytes of it. **/
     std::uint8_t * closures { nullptr };

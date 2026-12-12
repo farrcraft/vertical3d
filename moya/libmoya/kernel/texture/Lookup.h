@@ -35,8 +35,8 @@ inline constexpr float kFarthestIndex = 1099511627776.0F;
 
 /** A whole number of texels as an index, held within kFarthestIndex of zero. **/
 MOYA_KERNEL inline std::int64_t indexOf(float whole) {
-    const float held = std::fmin(std::fmax(whole, -kFarthestIndex), kFarthestIndex);
-    return static_cast<std::int64_t>(held);  // checked: held within kFarthestIndex, which fmax gives a NaN
+    const float held = smallerOf(largerOf(whole, -kFarthestIndex), kFarthestIndex);
+    return static_cast<std::int64_t>(held);  // checked: held within kFarthestIndex, which largerOf() gives a NaN
 }
 
 /** The texel an index along an axis of a size reads by an address mode. Constant clamps. **/
@@ -93,7 +93,7 @@ template <Texels X>
 MOYA_KERNEL glm::vec4 trilinear(const X & texels, std::uint32_t texture, float level, const glm::vec2 & place, const Sampling & sampling) {
     const Texture & held = texels.catalog.textures[texture];
     const float last = static_cast<float>(held.levels - 1U);
-    const float clamped = std::fmin(std::fmax(level, 0.0F), last);
+    const float clamped = smallerOf(largerOf(level, 0.0F), last);
     const float lower = std::floor(clamped);
     const float fraction = clamped - lower;
     const auto first = static_cast<std::uint32_t>(lower);  // checked: held within the texture's levels
@@ -129,11 +129,11 @@ MOYA_KERNEL glm::vec4 filtered(const X & texels, std::uint32_t texture, const gl
     if (!(minorLength * static_cast<float>(kMostProbes) >= majorLength)) {
         minorLength = majorLength / static_cast<float>(kMostProbes);
     }
-    const float level = minorLength > 1.0F ? std::log2(minorLength) : 0.0F;
+    const float level = minorLength > 1.0F ? log2Of(minorLength) : 0.0F;
     std::uint32_t probes = 1U;
     if (minorLength > 0.0F) {
         // the major axis is never the shorter, so the ratio is at least one
-        const float ratio = std::fmin(majorLength / minorLength, static_cast<float>(kMostProbes));
+        const float ratio = smallerOf(majorLength / minorLength, static_cast<float>(kMostProbes));
         probes = static_cast<std::uint32_t>(std::ceil(ratio));  // checked: from one to kMostProbes
     }
     glm::vec4 sum { 0.0F };

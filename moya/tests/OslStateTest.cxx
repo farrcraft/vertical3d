@@ -10,6 +10,7 @@
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/osl/Attributes.h>
+#include <moya/libmoya/kernel/osl/File.h>
 #include <moya/libmoya/kernel/osl/Group.h>
 #include <moya/libmoya/kernel/osl/Groups.h>
 #include <moya/libmoya/kernel/osl/Messages.h>
@@ -18,8 +19,13 @@
 #include <moya/libmoya/kernel/osl/Space.h>
 #include <moya/libmoya/kernel/osl/Spaces.h>
 #include <moya/libmoya/kernel/osl/State.h>
+#include <moya/libmoya/kernel/osl/Texture.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
+#include <moya/libmoya/kernel/texture/Catalog.h>
+#include <moya/libmoya/kernel/texture/Image.h>
+#include <moya/libmoya/kernel/texture/Resident.h>
+#include <moya/libmoya/kernel/texture/Texture.h>
 
 #include <cstdint>
 #include <cstring>
@@ -44,6 +50,29 @@ constexpr std::uint64_t kFloatType = 11;
 /** The type of a message of another kind. **/
 constexpr std::uint64_t kOtherType = 12;
 
+/**
+ * Three images over one texture of 2 by 2 texels and one level. Its texels' reds are 1, 2, 3 and
+ * 4, row after row from the top. The images are the texture alone, a UDIM grid of two columns
+ * whose second tile is missing, and a UDIM grid of two columns with no tile found.
+ **/
+struct Held {
+    std::vector<kernel::texture::Image> images { { .first = 0, .columns = 1, .rows = 1 }, { .first = 1, .columns = 2, .rows = 1 },
+        { .first = 3, .columns = 2, .rows = 1 } };
+    std::vector<std::uint32_t> tiles { 0U, 0U, kernel::texture::kNoTexture, kernel::texture::kNoTexture, kernel::texture::kNoTexture };
+    std::vector<kernel::texture::Texture> textures { { .width = 2, .height = 2, .levels = 1 } };
+    std::vector<glm::vec4> texels { { 1.0F, 0.0F, 0.0F, 1.0F }, { 2.0F, 0.0F, 0.0F, 1.0F }, { 3.0F, 0.0F, 0.0F, 1.0F }, { 4.0F, 0.0F, 0.0F, 1.0F } };
+    std::vector<std::uint32_t> starts { 0U };
+
+    kernel::texture::Resident view() {
+        const auto count = [](const auto & values) { return static_cast<std::uint32_t>(values.size()); };
+        return kernel::texture::Resident { .catalog = kernel::texture::Catalog { .images = { images.data(), count(images) },
+                                               .tiles = { tiles.data(), count(tiles) },
+                                               .textures = { textures.data(), count(textures) } },
+            .texels = { texels.data(), count(texels) },
+            .starts = { starts.data(), count(starts) } };
+    }
+};
+
 /** A camera of 64 by 48 pixels at (1, 2, 3), looking down +z, with 90 degrees across. **/
 kernel::camera::Camera camera() {
     kernel::camera::Camera out;
@@ -58,6 +87,15 @@ kernel::camera::Camera camera() {
     out.open = 0.25F;
     out.close = 0.75F;
     return out;
+}
+
+/** The red a lookup of the closest texel reads at s and t, or -1 where it reads nothing. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the image, then the coordinate, s then t
+float closest(const kernel::texture::Resident & texels, std::uint32_t image, float s, float t, osl::Wrap wrap = osl::Wrap::Periodic) {
+    const osl::Lookup lookup { .s = s, .t = t, .swrap = wrap, .twrap = wrap, .closest = 1U };
+    glm::vec4 out { -1.0F };
+    std::uint32_t texture = 99U;
+    return osl::textureAt(texels, image, lookup, out, texture) ? out.x : -1.0F;
 }
 
 /** A point transformed by a matrix, divided by its w. **/
@@ -162,6 +200,83 @@ BOOST_AUTO_TEST_CASE(moya_oslstate_labels_test) {
     BOOST_TEST(scene.label(31U) == 1U);
     BOOST_TEST(scene.label(32U) == 2U);
     BOOST_TEST(scene.label(33U) == 0U);
+}
+
+// a scene finds a file's image by the hash of its name, and how many channels a texture holds
+BOOST_AUTO_TEST_CASE(moya_oslstate_files_test) {
+    std::vector<osl::File> files { { .name = 41U, .image = 3U }, { .name = 42U, .image = 0U } };
+    std::vector<std::uint32_t> channels { 3U, 1U };
+    osl::Scene scene;
+    std::uint32_t image = 99U;
+    BOOST_TEST(!scene.image(41U, image));
+    BOOST_TEST(scene.channelsOf(0U) == 0U);
+    scene.files = kernel::Array<osl::File> { files.data(), 2U };
+    scene.channels = kernel::Array<std::uint32_t> { channels.data(), 2U };
+    BOOST_TEST(scene.image(41U, image));
+    BOOST_TEST(image == 3U);
+    BOOST_TEST(scene.image(42U, image));
+    BOOST_TEST(image == 0U);
+    BOOST_TEST(!scene.image(43U, image));
+    BOOST_TEST(scene.channelsOf(1U) == 1U);
+    BOOST_TEST(scene.channelsOf(2U) == 0U);
+}
+
+// a shader's lookup reads the texel its coordinate names, with t running down the texture, wraps
+// as it asks, and reads zero outside the texture where it wraps to black
+BOOST_AUTO_TEST_CASE(moya_oslstate_texture_test) {
+    Held held;
+    const kernel::texture::Resident texels = held.view();
+    BOOST_TEST(closest(texels, 0U, 0.25F, 0.25F) == 1.0F);
+    BOOST_TEST(closest(texels, 0U, 0.75F, 0.25F) == 2.0F);
+    BOOST_TEST(closest(texels, 0U, 0.25F, 0.75F) == 3.0F);
+    BOOST_TEST(closest(texels, 0U, 1.75F, 0.75F) == 4.0F);
+    BOOST_TEST(closest(texels, 0U, 1.75F, 0.75F, osl::Wrap::Black) == 0.0F);
+    BOOST_TEST(closest(texels, 0U, 1.75F, 0.75F, osl::Wrap::Clamp) == 4.0F);
+    BOOST_TEST(closest(texels, 0U, -0.25F, 0.25F, osl::Wrap::Mirror) == 1.0F);
+    BOOST_TEST(closest(texels, 3U, 0.25F, 0.25F) == -1.0F);
+    BOOST_TEST(closest(texels, 0U, std::numeric_limits<float>::quiet_NaN(), 0.25F) == -1.0F);
+
+    // a filtered lookup with no footprint reads the first level, bilinearly
+    const osl::Lookup middle { .s = 0.5F, .t = 0.5F };
+    glm::vec4 out { -1.0F };
+    std::uint32_t texture = 99U;
+    BOOST_TEST(osl::textureAt(texels, 0U, middle, out, texture));
+    BOOST_TEST(out.x == 2.5F);
+    BOOST_TEST(texture == 0U);
+}
+
+// a UDIM image reads the tile its coordinate's whole parts name, at the coordinate's fractions,
+// and nothing of a tile not found or outside its grid
+BOOST_AUTO_TEST_CASE(moya_oslstate_texture_udim_test) {
+    Held held;
+    const kernel::texture::Resident texels = held.view();
+    BOOST_TEST(closest(texels, 1U, 0.75F, 0.25F) == 2.0F);
+    BOOST_TEST(closest(texels, 1U, 1.25F, 0.25F) == -1.0F);
+    BOOST_TEST(closest(texels, 1U, 2.25F, 0.25F) == -1.0F);
+    BOOST_TEST(closest(texels, 1U, 0.25F, 1.25F) == -1.0F);
+    BOOST_TEST(closest(texels, 1U, -0.25F, 0.25F) == -1.0F);
+    float s = 0.75F;
+    float t = 0.25F;
+    std::uint32_t texture = 99U;
+    BOOST_TEST(osl::tileOf(texels.catalog, 1U, s, t, texture));
+    BOOST_TEST(texture == 0U);
+}
+
+// gettextureinfo() reads an image's texture, or of a UDIM image asked of with no coordinate, none
+// while any of its tiles is found
+BOOST_AUTO_TEST_CASE(moya_oslstate_texture_info_test) {
+    Held held;
+    const kernel::texture::Catalog catalog = held.view().catalog;
+    std::uint32_t texture = 99U;
+    BOOST_TEST(osl::infoTexture(catalog, 0U, false, 0.0F, 0.0F, texture));
+    BOOST_TEST(texture == 0U);
+    BOOST_TEST(osl::infoTexture(catalog, 1U, false, 0.0F, 0.0F, texture));
+    BOOST_TEST(texture == kernel::texture::kNoTexture);
+    BOOST_TEST(!osl::infoTexture(catalog, 2U, false, 0.0F, 0.0F, texture));
+    BOOST_TEST(osl::infoTexture(catalog, 1U, true, 0.5F, 0.5F, texture));
+    BOOST_TEST(texture == 0U);
+    BOOST_TEST(!osl::infoTexture(catalog, 1U, true, 1.5F, 0.5F, texture));
+    BOOST_TEST(!osl::infoTexture(catalog, 3U, false, 0.0F, 0.0F, texture));
 }
 
 // a message is set once, and read back by a later layer as the type it was set with

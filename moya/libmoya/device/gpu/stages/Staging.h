@@ -12,7 +12,6 @@
 #include <moya/libmoya/device/gpu/stages/Vendor.h>
 
 #include <moya/libmoya/device/gpu/stages/Entry.h>
-#include <moya/libmoya/device/gpu/stages/Pages.h>
 #include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/device/gpu/stages/Params.h>
 #include <moya/libmoya/device/gpu/stages/Path.h>
@@ -35,6 +34,7 @@
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
 
 #include <cstdint>
 #include <limits>

@@ -3,12 +3,15 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/camera/Camera.h>
+#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/kernel/osl/Group.h>
 #include <moya/libmoya/kernel/osl/Groups.h>
+#include <moya/libmoya/kernel/osl/Scene.h>
 #include <moya/libmoya/kernel/osl/Space.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/osl/Callables.h>
@@ -18,6 +21,7 @@
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/osl/Library.h>
 #include <moya/libmoya/osl/Program.h>
+#include <moya/libmoya/osl/Services.h>
 #include <moya/libmoya/osl/ShadingSystem.h>
 #include <moya/libmoya/osl/library/Point.h>
 #include <moya/libmoya/osl/library/Services.h>
@@ -26,6 +30,15 @@
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/texture/Cache.h>
+#include <moya/libmoya/texture/Options.h>
+#include <moya/libmoya/texture/Request.h>
+#include <moya/libmoya/texture/Textures.h>
+#include <OpenEXR/ImfChannelList.h>
+#include <OpenEXR/ImfFrameBuffer.h>
+#include <OpenEXR/ImfHeader.h>
+#include <OpenEXR/ImfOutputFile.h>
+#include <OpenEXR/ImfPixelType.h>
 
 #include <algorithm>
 #include <cctype>
@@ -61,6 +74,7 @@ namespace {
 namespace kernel = v3d::moya::kernel;
 namespace osl = v3d::moya::osl;
 namespace scene = v3d::moya::scene;
+namespace texture = v3d::moya::texture;
 
 /** What ptxas printed of a PTX, and whether it assembled it. **/
 struct Assembled {
@@ -497,6 +511,73 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_device_groups_test) {
     BOOST_TEST(placed.groups()->scene.label(library->hash("a")) == 0U);
     placed.label({});
     BOOST_TEST(placed.groups()->scene.labels.size == 0U);
+}
+
+/** Writes a scanline EXR of 4 by 4 texels of the channels named, each holding 0.5. **/
+void writeFlat(const std::string & path, const std::vector<std::string> & names) {
+    constexpr int kSide = 4;
+    std::vector<float> values(static_cast<std::size_t>(kSide * kSide) * names.size(), 0.5F);
+    Imf::Header header(kSide, kSide);
+    Imf::FrameBuffer buffer;
+    const std::size_t stride = sizeof(float) * names.size();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        header.channels().insert(names[i], Imf::Channel(Imf::FLOAT));
+        buffer.insert(names[i], Imf::Slice(Imf::FLOAT, reinterpret_cast<char *>(values.data() + i), stride, stride * kSide));
+    }
+    Imf::OutputFile file(path.c_str(), header);
+    file.setFrameBuffer(buffer);
+    file.writePixels(kSide);
+}
+
+// the groups placed hold each file a shader's texture() reads, by its name's hash, as the first
+// image that reads it as a colour in its own space, and how many channels each texture holds.
+// Groups placed without textures hold neither
+BOOST_AUTO_TEST_CASE(moya_osl_optix_device_groups_textures_test) {
+    const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
+    BOOST_TEST_REQUIRE(library.has_value());
+    const boost::shared_ptr<osl::ShadingSystem> cpu = cpuSystem({ { "ramp", V3D_MOYA_OSL_RAMP }, { "tint", V3D_MOYA_OSL_TINT } });
+    const boost::shared_ptr<osl::ShadingSystem> optix = boost::make_shared<osl::ShadingSystem>(optixSystem());
+    const std::expected<osl::Callables, v3d::type::Failure> made = osl::Callables::make(optix, { groupOf(cpu, fed()) });
+    BOOST_TEST_REQUIRE(made.has_value(), (made.has_value() ? std::string() : made.error().reason));
+
+    const boost::filesystem::path folder = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_optix_files_%%%%%%%%");
+    boost::filesystem::create_directories(folder);
+    const std::string rgb = (folder / "rgb.exr").string();
+    const std::string grey = (folder / "grey.exr").string();
+    writeFlat(rgb, { "R", "G", "B" });
+    writeFlat(grey, { "A", "Y" });
+    // a node that reads the file as data is not what a shader reads, and a file is held once
+    const std::vector<texture::Request> images { texture::Request { .file = rgb, .colourSpace = {}, .colour = false }, osl::imageOf(rgb),
+        osl::imageOf(grey), osl::imageOf(rgb) };
+    v3d::moya::device::CpuDevice device;
+    texture::Options options;
+    options.directory = (folder / "made").string();
+    std::optional<texture::Textures> textures;
+    textures.emplace(device, images, options, v3d::moya::colour::Config(), boost::make_shared<v3d::log::Logger>());
+    scene::Scene scene(scene::kinds());
+    placedScene(scene);
+    {
+        const osl::DeviceGroups placed(device, *library, *made, scene, kernel::surface::Surfaces {}, {}, &*textures, images);
+        const kernel::osl::Scene & held = placed.groups()->scene;
+        BOOST_TEST(held.files.size == 2U);
+        std::uint32_t image = 99U;
+        BOOST_TEST(held.image(library->hash(rgb), image));
+        BOOST_TEST(image == 1U);
+        BOOST_TEST(held.image(library->hash(grey), image));
+        BOOST_TEST(image == 2U);
+        BOOST_TEST(!held.image(library->hash((folder / "nowhere.exr").string()), image));
+        BOOST_TEST_REQUIRE(held.channels.size == textures->cache().textures().size());
+        for (std::uint32_t i = 0; i < held.channels.size; ++i) {
+            BOOST_TEST(held.channelsOf(i) == textures->cache().channels(i), "texture " << i);
+            BOOST_TEST(held.channelsOf(i) != 0U, "texture " << i);
+        }
+    }
+    const osl::DeviceGroups untextured(device, *library, *made, scene, kernel::surface::Surfaces {}, {});
+    BOOST_TEST(untextured.groups()->scene.files.size == 0U);
+    BOOST_TEST(untextured.groups()->scene.channels.size == 0U);
+    textures.reset();
+    boost::system::error_code ignored;
+    boost::filesystem::remove_all(folder, ignored);
 }
 
 // a render's groups are made again, linked as the services' modules, the groups' and the

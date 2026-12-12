@@ -23,9 +23,15 @@
 #include <moya/libmoya/kernel/osl/Space.h>
 #include <moya/libmoya/kernel/osl/Spaces.h>
 #include <moya/libmoya/kernel/osl/State.h>
+#include <moya/libmoya/kernel/osl/Texture.h>
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
+#include <moya/libmoya/kernel/texture/Catalog.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
+#include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/osl/library/internal/Flattener.h>
 #include <moya/libmoya/osl/library/internal/Globals.h>
+#include <moya/libmoya/osl/library/internal/Lookups.h>
+#include <moya/libmoya/osl/library/Shape.h>
 
 #include <bit>
 #include <cstddef>
@@ -33,6 +39,7 @@
 #include <new>
 
 #include <glm/mat4x4.hpp>
+#include <glm/vec4.hpp>
 
 namespace v3d::moya::osl::library::cuda {
 
@@ -50,7 +57,6 @@ constexpr std::uint64_t kNdc = OSL::strhash("NDC");
 constexpr std::uint64_t kRaster = OSL::strhash("raster");
 constexpr std::uint64_t kTrace = OSL::strhash("trace");
 constexpr std::uint64_t kHit = OSL::strhash("hit");
-constexpr std::uint64_t kExists = OSL::strhash("exists");
 constexpr std::uint64_t kGeomName = OSL::strhash("geom:name");
 constexpr std::uint64_t kIdentifierName = OSL::strhash("identifier:name");
 constexpr std::uint64_t kLocation = OSL::strhash("object:location");
@@ -349,26 +355,32 @@ __device__ bool pointAttribute(OSL::OpaqueExecContextPtr oec, std::uint64_t name
     return true;
 }
 
-/** Writes a lookup that read nothing: the missing colour where there is one, and the fill. **/
-__device__ bool missing(const OSL::TextureOpt & options, int nchannels, float * result, float * dresultds, float * dresultdt) {
-    for (int i = 0; i < nchannels; ++i) {
-        result[i] = options.missingcolor != nullptr ? options.missingcolor[i] : options.fill;
-        if (dresultds != nullptr) {
-            dresultds[i] = 0.0F;
-            dresultdt[i] = 0.0F;
-        }
-    }
-    return options.missingcolor != nullptr;
+/**
+ * The image of a file a texture() names, among the scene's files, and the pages it is read
+ * through. A point whose state holds no scene or no pages reads no texture.
+ **/
+__device__ bool imageOf(const State & state, OSL::ustringhash filename, std::uint32_t & out) {
+    return state.scene != nullptr && state.textures != nullptr && state.scene->image(filename.hash(), out);
 }
 
-/** What gettextureinfo() gives of a texture the services do not hold: that it does not exist. **/
-__device__ bool unheld(OSL::ustringhash dataname, const OSL::TypeDesc & datatype, void * data) {
-    if (dataname.hash() == kExists && datatype == OSL::TypeInt) {
-        const int none = 0;
-        copied(data, &none, sizeof(none));
+/**
+ * A texture's shape, as the CPU's services give it: of the tile a coordinate names when placed,
+ * and of a UDIM image asked of with no coordinate, none.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the coordinate, s then t
+__device__ bool shapeOf(const State & state, OSL::ustringhash filename, bool placed, float s, float t, Shape & out) {
+    std::uint32_t image = 0;
+    std::uint32_t texture = 0;
+    if (!imageOf(state, filename, image) || !kernel::osl::infoTexture(state.textures->catalog, image, placed, s, t, texture)) {
+        return false;
+    }
+    if (texture == kernel::texture::kNoTexture) {
+        out = Shape { .width = 0, .height = 0, .channels = 0, .udim = 1 };
         return true;
     }
-    return false;
+    const kernel::texture::Texture & held = state.textures->catalog.textures[texture];
+    out = Shape { .width = held.width, .height = held.height, .channels = state.scene->channelsOf(texture), .udim = 0 };
+    return true;
 }
 
 /** The options of a lookup, which OSL passes as an untyped pointer. **/
@@ -667,11 +679,26 @@ __device__ void __direct_callable__moya_flatten(const void * sg, float * out) {
 
 };  // extern "C"
 
-/** A lookup reads no texture on the GPU, and gives the missing colour, or the fill without one. **/
-OSL_RSOP OSL_HOSTDEVICE bool rs_texture(OSL::OpaqueExecContextPtr /*oec*/, OSL::ustringhash /*filename*/, OSL::TextureSystem::TextureHandle * /*texture_handle*/,
-    OSL::TextureSystem::Perthread * /*texture_thread_info*/, OSL::TextureOpt & options, float /*s*/, float /*t*/, float /*dsdx*/, float /*dtdx*/,
-    float /*dsdy*/, float /*dtdy*/, int nchannels, float * result, float * dresultds, float * dresultdt, OSL::ustringhash * /*errormessage*/) {
-    return missing(options, nchannels, result, dresultds, dresultdt);
+/**
+ * A lookup reads the point's pages, as the CPU's services read the cache. A page the pool does not
+ * hold reads zero and marks the point's item missed, so the item runs again once it is loaded. A
+ * texture not held gives the missing colour, or the fill without one.
+ **/
+OSL_RSOP OSL_HOSTDEVICE bool rs_texture(OSL::OpaqueExecContextPtr oec, OSL::ustringhash filename, OSL::TextureSystem::TextureHandle * /*texture_handle*/,
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - OSL fixes the parameters
+    OSL::TextureSystem::Perthread * /*texture_thread_info*/, OSL::TextureOpt & options, float s, float t, float dsdx, float dtdx, float dsdy, float dtdy,
+    int nchannels, float * result, float * dresultds, float * dresultdt, OSL::ustringhash * /*errormessage*/) {
+    const State & state = stateOf(oec);
+    std::uint32_t image = 0;
+    glm::vec4 read { 0.0F };
+    std::uint32_t texture = 0;
+    if (!imageOf(state, filename, image) ||
+        !kernel::osl::textureAt(*state.textures, image, internal::lookupOf(options, s, t, dsdx, dtdx, dsdy, dtdy), read, texture)) {
+        return internal::missing(options, nchannels, result, dresultds, dresultdt);
+    }
+    const float texel[internal::kTexelChannels] { read.x, read.y, read.z, read.w };
+    internal::written(options, texel, state.scene->channelsOf(texture), nchannels, result, dresultds, dresultdt);
+    return true;
 }
 
 OSL_RSOP OSL_HOSTDEVICE bool rs_texture3d(OSL::OpaqueExecContextPtr /*oec*/, OSL::ustringhash /*filename*/, OSL::TextureSystem::TextureHandle * /*texture_handle*/,
@@ -683,25 +710,32 @@ OSL_RSOP OSL_HOSTDEVICE bool rs_texture3d(OSL::OpaqueExecContextPtr /*oec*/, OSL
             dresultdr[i] = 0.0F;
         }
     }
-    return missing(options, nchannels, result, dresultds, dresultdt);
+    return internal::missing(options, nchannels, result, dresultds, dresultdt);
 }
 
 OSL_RSOP OSL_HOSTDEVICE bool rs_environment(OSL::OpaqueExecContextPtr /*oec*/, OSL::ustringhash /*filename*/, OSL::TextureSystem::TextureHandle * /*texture_handle*/,
     OSL::TextureSystem::Perthread * /*texture_thread_info*/, OSL::TextureOpt & options, const OSL::Vec3 & /*R*/, const OSL::Vec3 & /*dRdx*/,
     const OSL::Vec3 & /*dRdy*/, int nchannels, float * result, float * dresultds, float * dresultdt, OSL::ustringhash * /*errormessage*/) {
-    return missing(options, nchannels, result, dresultds, dresultdt);
+    return internal::missing(options, nchannels, result, dresultds, dresultdt);
 }
 
-OSL_RSOP OSL_HOSTDEVICE bool rs_get_texture_info(OSL::OpaqueExecContextPtr /*oec*/, OSL::ustringhash /*filename*/,
+/** gettextureinfo() of a name the group made while it runs, as the CPU's services answer it. **/
+OSL_RSOP OSL_HOSTDEVICE bool rs_get_texture_info(OSL::OpaqueExecContextPtr oec, OSL::ustringhash filename,
     OSL::TextureSystem::TextureHandle * /*texture_handle*/, OSL::TextureSystem::Perthread * /*texture_thread_info*/, int /*subimage*/,
     OSL::ustringhash dataname, OSL::TypeDesc datatype, void * data, OSL::ustringhash * /*errormessage*/) {
-    return unheld(dataname, datatype, data);
+    Shape shape;
+    const bool held = shapeOf(stateOf(oec), filename, false, 0.0F, 0.0F, shape);
+    return internal::info(held, shape, dataname.hash(), datatype, data);
 }
 
-OSL_RSOP OSL_HOSTDEVICE bool rs_get_texture_info_st(OSL::OpaqueExecContextPtr /*oec*/, OSL::ustringhash /*filename*/,
-    OSL::TextureSystem::TextureHandle * /*texture_handle*/, float /*s*/, float /*t*/, OSL::TextureSystem::Perthread * /*texture_thread_info*/,
+/** gettextureinfo() of the UDIM tile at s and t, as the CPU's services answer it. **/
+OSL_RSOP OSL_HOSTDEVICE bool rs_get_texture_info_st(OSL::OpaqueExecContextPtr oec, OSL::ustringhash filename,
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the coordinate, s then t
+    OSL::TextureSystem::TextureHandle * /*texture_handle*/, float s, float t, OSL::TextureSystem::Perthread * /*texture_thread_info*/,
     int /*subimage*/, OSL::ustringhash dataname, OSL::TypeDesc datatype, void * data, OSL::ustringhash * /*errormessage*/) {
-    return unheld(dataname, datatype, data);
+    Shape shape;
+    const bool held = shapeOf(stateOf(oec), filename, true, s, t, shape);
+    return internal::info(held, shape, dataname.hash(), datatype, data);
 }
 
 // there is no point cloud on the GPU

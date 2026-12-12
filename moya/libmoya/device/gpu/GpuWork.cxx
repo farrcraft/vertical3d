@@ -20,6 +20,7 @@
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/integrate/shadow/State.h>
 #include <moya/libmoya/kernel/texture/Catalog.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
 #include <moya/libmoya/texture/Textures.h>
 
 #include <algorithm>
@@ -326,7 +327,7 @@ stages::Textures GpuWork::held(const texture::Textures & textures) {
     const kernel::texture::Catalog catalog = textures.catalog();
     if (catalog.textures.size == 0U) {
         pool_.reset();
-        return stages::Textures { .catalog = catalog };
+        return stages::Textures { kernel::texture::Pages { .catalog = catalog } };
     }
     if (!pool_ || stamp_ != textures.stamp()) {
         pool_.reset();

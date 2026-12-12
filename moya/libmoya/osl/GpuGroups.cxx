@@ -16,6 +16,7 @@
 #include <moya/libmoya/osl/Library.h>
 #include <moya/libmoya/osl/ShadingSystem.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/texture/Request.h>
 
 #include <expected>
 #include <optional>
@@ -32,7 +33,8 @@ GpuGroups::GpuGroups(device::Device & device, const Library & library, const boo
 }
 
 std::expected<void, v3d::type::Failure> GpuGroups::build(const std::vector<boost::shared_ptr<const Group>> & groups, const scene::Scene & scene,
-    const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames) {
+    const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames, const texture::Textures * textures,
+    const std::vector<texture::Request> & images) {
     placed_.reset();
     if (groups.empty()) {
         callables_.reset();
@@ -51,7 +53,7 @@ std::expected<void, v3d::type::Failure> GpuGroups::build(const std::vector<boost
         return std::unexpected(linked.error());
     }
     linked_ = true;
-    placed_.emplace(device_, library_, *callables_, scene, surfaces, primvarNames);
+    placed_.emplace(device_, library_, *callables_, scene, surfaces, primvarNames, textures, images);
     return {};
 }
 

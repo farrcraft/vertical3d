@@ -29,7 +29,9 @@ namespace v3d::moya::device::gpu::stages {
  * A group runs in three direct calls. The services' first callable makes OSL's globals of the
  * point, the group's callable runs it, and the services' second flattens a group of closures' Ci.
  * The closures are allocated from kernel::osl::kClosureBytes on the stack, and a closure past
- * their end is dropped. The group's data lies on its callable's own stack, so it is given none.
+ * their end is dropped. The group's data lies on its callable's own stack, so it is given none. A
+ * texture() reads this access's pages, and a page missing marks the item missed, as any lookup's
+ * does.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the inputs, then the outputs
 MOYA_KERNEL inline bool Textures::shade([[maybe_unused]] std::uint32_t group, [[maybe_unused]] const kernel::surface::Surfaces & surfaces,
@@ -51,6 +53,7 @@ MOYA_KERNEL inline bool Textures::shade([[maybe_unused]] std::uint32_t group, [[
     kernel::osl::State state;
     state.scene = &groups->scene;
     state.point = &point;
+    state.textures = this;
     state.closures = closures;
     state.capacity = kernel::osl::kClosureBytes;
     const kernel::osl::Point at = kernel::osl::pointOf(surfaces, point);

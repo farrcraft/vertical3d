@@ -247,7 +247,8 @@ std::expected<std::vector<osl::Callables::Unrun>, std::string> Builder::gpuGroup
     if (!surfaces_) {
         return std::unexpected(std::string(kUnbuilt));
     }
-    if (const std::expected<void, v3d::type::Failure> built = gpuGroups_->build(made.oslGroups, scene, surfaces_->view(), made.primvarNames); !built) {
+    const std::expected<void, v3d::type::Failure> built = gpuGroups_->build(made.oslGroups, scene, surfaces_->view(), made.primvarNames, &*textures_, made.images);
+    if (!built) {
         return std::unexpected("the device runs none of the scene's OSL: " + built.error().reason);
     }
     return gpuGroups_->unrun();

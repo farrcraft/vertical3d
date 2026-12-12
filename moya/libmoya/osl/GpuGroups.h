@@ -16,6 +16,7 @@
 #include <moya/libmoya/osl/Library.h>
 #include <moya/libmoya/osl/ShadingSystem.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/texture/Request.h>
 
 #include <expected>
 #include <functional>
@@ -64,11 +65,14 @@ class GpuGroups final {
      * @param scene the scene the services read, as DeviceGroups reads it
      * @param surfaces the surfaces in the device's memory, which outlive the groups placed
      * @param primvarNames the name of each primvar the surfaces hold, by its number
+     * @param textures the textures a lookup reads, or null for none
+     * @param images every image the textures hold, by its number in their catalog
      * @return nothing, or why the GPU runs none of the groups: OSL holds no operations or
      *         services compiled to PTX, or the callables were not linked. groups() is then null.
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> build(const std::vector<boost::shared_ptr<const Group>> & groups, const scene::Scene & scene,
-        const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames);
+        const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames, const texture::Textures * textures = nullptr,
+        const std::vector<texture::Request> & images = {});
 
     /** Lets the groups placed go, before the surfaces they read are. groups() is then null. **/
     void release();

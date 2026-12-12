@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/gpu/stages/Textures.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 
 #include <cstddef>
@@ -90,7 +91,7 @@ class GpuTextures final {
     /** The host's copy of the page table. **/
     std::vector<std::uint32_t> pages_;
 
-    /** The page each slot holds, or stages::kNotHeld. **/
+    /** The page each slot holds, or kernel::texture::kNotHeld. **/
     std::vector<std::uint32_t> held_;
 
     std::uint32_t run_ { 1 };

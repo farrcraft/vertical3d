@@ -121,6 +121,7 @@
 #include <moya/libmoya/kernel/light/spherical/SphericalTriangle.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/light/Tree.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Attributes.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/osl/File.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Group.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Groups.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Messages.h>  // IWYU pragma: keep
@@ -130,6 +131,7 @@
 #include <moya/libmoya/kernel/osl/Space.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/Spaces.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/osl/State.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/osl/Texture.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/program/Displacement.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/program/Fields.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/program/Hair.h>  // IWYU pragma: keep
@@ -178,6 +180,7 @@
 #include <moya/libmoya/kernel/texture/Filtering.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/texture/Image.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/texture/Lookup.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/texture/Pages.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/texture/Resident.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/texture/Sampling.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/texture/Texels.h>  // IWYU pragma: keep

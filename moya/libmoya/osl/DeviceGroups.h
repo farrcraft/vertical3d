@@ -12,11 +12,16 @@
 #include <moya/libmoya/osl/Callables.h>
 #include <moya/libmoya/osl/Library.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/texture/Request.h>
 
 #include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
+
+namespace v3d::moya::texture {
+class Textures;
+};  // namespace v3d::moya::texture
 
 namespace v3d::moya::osl {
 
@@ -28,6 +33,10 @@ namespace v3d::moya::osl {
  * the scene names. It holds the name of each instance by its index, the name of each primvar by
  * its number, and the render's labels. Each name is held as the hash OSL gives it, and an instance
  * with no name holds 0. The surfaces are those the GPU shades.
+ *
+ * It holds each file a shader's texture() reads as the CPU's services read it, by its name's hash:
+ * the first of the images that reads the file as a colour in its own space. It holds how many
+ * channels each texture of the catalog holds.
  **/
 class DeviceGroups final {
  public:
@@ -39,9 +48,12 @@ class DeviceGroups final {
      *        names are read from
      * @param surfaces the surfaces in the device's memory, which outlive this
      * @param primvarNames the name of each primvar the surfaces hold, by its number
+     * @param textures the textures a lookup reads, or null for none
+     * @param images every image the textures hold, by its number in their catalog
      **/
     DeviceGroups(device::Device & device, const Library & library, const Callables & callables, const scene::Scene & scene,
-        const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames);
+        const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames, const texture::Textures * textures = nullptr,
+        const std::vector<texture::Request> & images = {});
 
     ~DeviceGroups() = default;
     DeviceGroups(const DeviceGroups &) = delete;

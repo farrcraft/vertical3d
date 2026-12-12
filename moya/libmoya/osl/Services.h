@@ -138,14 +138,6 @@ class Services final {
     /** A texture's shape, of the tile a coordinate names when placed. **/
     bool shapeOf(std::string_view name, bool placed, float s, float t, library::Shape & out) const;
 
-    /**
-     * The texture of the tile a coordinate names in an image's grid, and the coordinate moved to
-     * the tile. An image of one file is its texture wherever the coordinate lies.
-     *
-     * @return false for a coordinate outside a UDIM image's grid, or a tile not found
-     **/
-    bool tileOf(std::uint32_t image, float & s, float & t, std::uint32_t & texture) const;
-
     /** The name of an instance by its index in the scene, or null. **/
     const char * instanceName(std::uint32_t instance) const;
 

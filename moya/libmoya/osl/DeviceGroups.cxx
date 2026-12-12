@@ -11,19 +11,26 @@
 #include <moya/libmoya/geometry/Motion.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
+#include <moya/libmoya/kernel/osl/File.h>
 #include <moya/libmoya/kernel/osl/Groups.h>
 #include <moya/libmoya/kernel/osl/Scene.h>
 #include <moya/libmoya/kernel/osl/Space.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/osl/Callables.h>
 #include <moya/libmoya/osl/Library.h>
+#include <moya/libmoya/osl/Services.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Samples.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/texture/Cache.h>
+#include <moya/libmoya/texture/Request.h>
+#include <moya/libmoya/texture/Textures.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -32,7 +39,8 @@
 namespace v3d::moya::osl {
 
 DeviceGroups::DeviceGroups(device::Device & device, const Library & library, const Callables & callables, const scene::Scene & scene,
-    const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames)
+    const kernel::surface::Surfaces & surfaces, const std::vector<std::string> & primvarNames, const texture::Textures * textures,
+    const std::vector<texture::Request> & images)
     : device_(device), library_(library) {
     placed_.groups = held(callables.groups());
     placed_.integerInputs = held(callables.integerInputs());
@@ -73,6 +81,22 @@ DeviceGroups::DeviceGroups(device::Device & device, const Library & library, con
         primvars.push_back(library_.hash(name));
     }
     out.primvars = held(primvars);
+    if (textures != nullptr) {
+        // the first image of a file read as a shader reads it is the file's texture
+        std::vector<kernel::osl::File> files;
+        std::set<std::string, std::less<>> seen;
+        for (std::size_t i = 0; i < images.size(); ++i) {
+            if (images[i] == imageOf(images[i].file) && seen.insert(images[i].file).second) {
+                files.push_back(kernel::osl::File { .name = library_.hash(images[i].file), .image = static_cast<std::uint32_t>(i) });
+            }
+        }
+        out.files = held(files);
+        std::vector<std::uint32_t> channels(textures->cache().textures().size());
+        for (std::size_t i = 0; i < channels.size(); ++i) {
+            channels[i] = textures->cache().channels(static_cast<std::uint32_t>(i));
+        }
+        out.channels = held(channels);
+    }
     surfaces_ = device::uploaded(device_, std::vector<kernel::surface::Surfaces> { surfaces });
     out.surfaces = static_cast<const kernel::surface::Surfaces *>(surfaces_->address());
     place();

@@ -137,14 +137,9 @@ class Renderer final : public OSL::RendererServices {
     /** Writes floats of a type, with zero derivatives after them when asked for. **/
     static bool floats(const float * values, std::uint32_t count, OSL::TypeDesc type, void * val, bool derivatives);
 
-    /** Writes a lookup that read nothing: the missing colour where there is one, and the fill. **/
-    static bool missing(const OSL::TextureOpt & options, int nchannels, float * result, float * dresultds, float * dresultdt);
-
     /** A texture's shape, from the services at a point or the optimiser's Making, or false. **/
     static bool shapeOf(const OSL::ShaderGlobals * sg, OSL::ustringhash filename, bool placed, float s, float t, Shape & out);
 
-    /** Writes what gettextureinfo() asks of a shape, or false for what it does not give. **/
-    static bool info(bool held, const Shape & shape, OSL::ustringhash dataname, OSL::TypeDesc datatype, void * data);
 
     bool optix_ { false };
 };

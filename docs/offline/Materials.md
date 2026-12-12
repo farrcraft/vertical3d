@@ -554,10 +554,12 @@ makes no such shading system, and says so.
   `kGroupDataBytes`, has callable 0, and `osl::Callables::unrun()` says why.
 - **`osl::DeviceGroups` places a render's groups in a device's memory**: the tables
   `osl::Callables` gives, and the scene the services read. The scene holds the camera, the pixel
-  aspect, each coordinate system the scene names and the surfaces the device shades. It holds each
-  instance's name by its index in the scene, each primvar's by its number, and the render's
-  labels. Each name is held as the hash `osl::Library::hash()` gives, which is OSL's own, and
-  an empty name's hash is 0. Labels given again replace those placed before.
+  aspect, each coordinate system the scene names and the surfaces the device shades. It holds
+  how many channels each texture holds, and each file a shader's `texture()` reads. A file's
+  image is the first that reads it as a colour in its own space, as the CPU's services find it.
+  It holds each instance's name by its index in the scene, each primvar's by its number, and
+  the render's labels. Each name is held as the hash `osl::Library::hash()` gives, which is
+  OSL's own, and an empty name's hash is 0. Labels given again replace those placed before.
 - **Each build gives the CUDA device its groups.** The builder keeps an `osl::GpuGroups`, which
   makes the groups again through one shading system for OptiX and keeps those the build before
   made. It links them into every pipeline through `CudaDevice::callables()`, and
@@ -586,10 +588,11 @@ shading system for OptiX links it into each group, which may inline it. As PTX,
 and each group still call.
 
 The services read a `kernel::osl::State`, which the globals hold as their render state: the
-scene's `kernel::osl::Scene`, the shading point, the memory closures are allocated from, and the
-point's messages. A name arrives as its hash, as OSL hashes a string, so the scene holds the hash
-of each coordinate system's name, each instance's, each primvar's and each of the render's
-labels. They give what the CPU's services give, but where this list says otherwise.
+scene's `kernel::osl::Scene`, the shading point, the pages of the device's textures, the memory
+closures are allocated from, and the point's messages. A name arrives as its hash, as OSL hashes
+a string. The scene holds the hash of each coordinate system's name, each instance's, each
+primvar's, each file's and each of the render's labels. They give what the CPU's services give,
+but where this list says otherwise.
 
 - **The spaces and the attributes are the CPU's**, from the same kernel functions in
   `kernel/osl/Spaces.h` and `kernel/osl/Attributes.h`. A primvar's changes across the footprint
@@ -612,8 +615,12 @@ labels. They give what the CPU's services give, but where this list says otherwi
   `kPending` of them, 32, and so recurses nowhere, as OptiX asks. Where a tree's sums and layers
   nest deeper, the walk lets go of the closures it would visit last, on every device. A label is
   numbered among the hashes of the render's labels that the scene holds.
-- **A texture lookup reads nothing yet**, and gives the missing colour, or the fill without one.
-  `gettextureinfo()` gives `exists` as 0.
+- **`texture()` reads the GPU's pool of pages**, through the kernel function the CPU's services
+  read the cache through, `kernel::osl::textureAt()`, so a lookup reads the CPU's texels. A page
+  the pool does not hold reads zero and marks the point's path missed, as any lookup's does, and
+  the path runs again once the host has loaded the page. A file is found by the hash of its name
+  among the files the scene holds. `gettextureinfo()` gives what the CPU's services give, of a
+  texture's size from the catalog and its channels from the scene.
 - **`printf()`, `warning()`, `error()` and `fprintf()` print nothing**, no dictionary is read, and
   there is no point cloud.
 

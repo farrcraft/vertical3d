@@ -31,6 +31,15 @@ for [CUDA](Devices.md#the-cuda-back-end).
 
 A deleted function, `= delete`, is not an allocation, and the gate does not report one.
 
+Kernel code that LLVM's Clang compiles into moya's services to OSL calls `largerOf`, `smallerOf`
+and `log2Of` from `kernel/Float.h` in place of `std::fmax`, `std::fmin` and `std::log2`. Clang's
+CUDA headers give the float overloads of those as functions the services' module calls and never
+defines. The services' case of the OSL suite finds such a call.
+
+A function only a GPU compiler builds, as `kernel::texture::Pages::texel()` is, may call the
+GPU's atomics. A HIP source includes HIP's runtime before the kernel header, and nvcc and Clang
+declare the atomics for CUDA themselves.
+
 Vectors, matrices and quaternions are glm's, with glm's SIMD intrinsics left off. glm marks each
 of its functions as host and device code under HIP and nvcc. Sampled spectra and the lanes of a
 SIMD traversal are moya's own types.

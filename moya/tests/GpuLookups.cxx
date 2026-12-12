@@ -18,6 +18,7 @@
 #include <moya/libmoya/kernel/texture/Address.h>
 #include <moya/libmoya/kernel/texture/Filtering.h>
 #include <moya/libmoya/kernel/texture/Lookup.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
 #include <moya/libmoya/kernel/texture/Sampling.h>
 #include <moya/libmoya/texture/Options.h>
 #include <moya/libmoya/texture/Request.h>
@@ -252,7 +253,7 @@ void texturesReadWhatTheCpuReads(const Opening & opening, const std::vector<std:
 
 void aSmallPoolReadsWhatTheCpuReads(const Opening & opening, const std::vector<std::string> & program) {
     constexpr std::uint32_t kSlots = 24;
-    Made made(opening, "v3d_gpu_textures_small", { { 576, 576 } }, std::size_t { kSlots } * device::gpu::stages::kPageTexels * sizeof(glm::vec4));
+    Made made(opening, "v3d_gpu_textures_small", { { 576, 576 } }, std::size_t { kSlots } * kt::kPageTexels * sizeof(glm::vec4));
     const boost::shared_ptr<const device::gpu::Code> code = made.gpu().load(program).value();
     device::gpu::GpuTextures held(made.gpu(), made.onGpu());
     BOOST_TEST(held.slots() == kSlots);

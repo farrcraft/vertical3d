@@ -8,11 +8,11 @@
 
 #include <moya/libmoya/device/cuda/Program.h>
 #include <moya/libmoya/device/gpu/stages/Entry.h>
-#include <moya/libmoya/device/gpu/stages/Pages.h>
 #include <moya/libmoya/device/gpu/stages/Textures.h>
 #include <moya/libmoya/device/gpu/stages/Vendor.h>
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/libmoya/kernel/texture/Lookup.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
 #include <moya/tests/Lookups.h>
 
 #include <cstdint>
