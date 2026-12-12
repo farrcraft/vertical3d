@@ -1760,7 +1760,13 @@ amends ADR-0284:
   `infoTexture()` with and without a coordinate. `OptixTest.cxx` places the files of four images,
   one a data image and one a file named twice, and every texture's channels, and none without
   textures. The services' case checks the new calls resolve. The OSL suite's texture cases hold
-  the CPU's reads, now through the kernel. No lookup has run on an NVIDIA GPU.
+  the CPU's reads, now through the kernel. No lookup has run on an NVIDIA GPU. The HIP suite,
+  which runs on this machine's GPU, reads its lookups through the moved `Pages` and passes.
+* **failsfirst.ts** on the commit: the four new cases of `OslStateTest.cxx` fail to build on the
+  base, which has no `kernel/osl/Texture.h` and no files in its scene. `OptixTest.cxx` is not in
+  its tree, which builds without OSL. By hand in `E:\v3d-osl\cuda`, the placing case fails with
+  the files left unplaced. The services' case failed on the undefined float overloads of `fmax`,
+  `fmin` and `log2` before `Float.h` gave the kernel's own.
 
 **What remains of the step:**
 
