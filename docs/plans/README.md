@@ -24,6 +24,7 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 |---|---|---|
 | [CiWorkflows](CiWorkflows.md) | CI, testing, security | Workflows that fit their time limits and tell a pull request of a failure within an hour: the cache within its size, moya's suite made cheaper and split, jobs split across runners, checks chosen by event, required checks, and the workflows audited by a security linter |
 | [MeshAttributesAndExport](MeshAttributesAndExport.md) | Editor, brep, interchange | Production milestone 1: UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD by commands a script can run |
+| [MoyaGuiding](MoyaGuiding.md) | Offline rendering, build | Path guiding on surfaces and in volumes, caustics through glass by manifold next event estimation from every kind of light, and dispersion from an index that varies with wavelength, each named in RIB and USD and held to one picture on every run |
 | [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
 
 ## Completed plans

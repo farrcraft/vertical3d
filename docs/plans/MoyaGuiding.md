@@ -1,0 +1,587 @@
+# Moya Guiding — Path Guiding, Caustics and Dispersion
+
+Drafted 2026-12-13 against `3b21e096`. This plan takes up section 14 of
+[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, moya learns where light
+comes from while it renders, and samples directions from what it learned on surfaces and in
+volumes. A caustic cast through glass onto a diffuse surface is found by manifold next event
+estimation, from every kind of light, a point light included. A dielectric's index of refraction
+may vary with wavelength, so glass splits white light into colours. RIB and USD name each of
+these, the session takes edits to them, and every device gives one picture on every run.
+
+The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
+ADR-0296, all accepted. This plan follows six of them:
+
+* [ADR-0187](../adr/offline/0187-offline-moya-owns-its-algorithms-libraries-own-formats.md):
+  moya implements its own algorithms, and uses reference libraries for formats, OpenSubdiv and
+  OIDN. The roadmap names Open PGL, which is an algorithm, so whose guiding moya runs is a record.
+* [ADR-0189](../adr/offline/0189-offline-light-is-carried-as-sampled-spectra.md): light is
+  carried as four sampled wavelengths. A surface that refracts each wavelength its own way cannot
+  send four wavelengths in one direction.
+* [ADR-0191](../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md) and
+  [ADR-0192](../adr/offline/0192-offline-path-stages-run-fused-on-the-cpu-queued-on-the-gpu.md):
+  one kernel source for every device, its stages fused on the CPU and queued on a GPU. MNEE and
+  dispersion are kernel code. Open PGL runs only on the CPU.
+* [ADR-0194](../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): samples
+  are stateless, and each device gives one picture on every run. A field trained from earlier
+  samples is state, so this record is the one guiding must meet.
+* [ADR-0244](../adr/offline/0244-offline-media-are-tracked-by-null-scattering-with-spectral-mis.md):
+  media are tracked by null scattering with spectral MIS over the four wavelengths. A path whose
+  wavelengths a dispersive surface splits changes what that MIS weighs.
+
+The plan keeps the roadmap's three items, with five changes:
+
+* **Open PGL has no port and no GPU device.** vcpkg has no `openpgl` port, and Open PGL's only
+  devices are the CPU's. Its README says GPU back ends are planned, and a work-in-progress branch
+  ports it to CUDA, but nothing is released. Cycles, Karma and V-Ray guide on the CPU alone. What
+  builds here, and whether its field is the same on every run, is measured first.
+  [Step 1](#step-1--open-pgl-built-and-run-here).
+* **A trained field is state that ADR-0194 rules out.** moya promises the same picture on any
+  thread count, however samples are split into passes, after a checkpoint is resumed, and after a
+  session is edited. A field updated between passes breaks each promise unless a record says how
+  it holds. [Step 3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run).
+* **MNEE needs a surface's derivatives, which the shading point does not hold.** Hanika's method
+  walks a seed path across the glass by Newton's method, which needs how the position and the
+  normal change across the surface. The shading point holds neither.
+  [Step 15](#step-15--a-surfaces-derivatives).
+* **Point lights and zero-angle distant lights cast no caustic today.** A path finds a light by
+  sampling it or by hitting it. Glass is opaque to a shadow ray, and a delta light cannot be hit,
+  so a caustic from one is missing, not noisy. MNEE is the first way moya has to render one.
+* **Dispersion is read and refused today.** `transmission_dispersion_scale` and
+  `transmission_dispersion_abbe_number` reach OpenPBR's parameters, and compiling a material
+  reports a scale other than zero as not rendered. [Step 9](#step-9--dispersion) renders it.
+
+## What the survey found
+
+The tree was read at `3b21e096`. The facts about Open PGL and other renderers were read from
+their own sources on 2026-12-13.
+
+**The tree:**
+
+* **The integrator's stages are one source on every device.** `kernel/integrate/Paths.h` fuses
+  them on the CPU: `trace()` switches over the stages, and `bounce()` builds the BSDF, adds
+  emission, runs NEE through `direct()` and scatters through `scatter()`. A GPU runs the same
+  functions as the stages of `device/gpu/stages/Stages.h`, over the path state laid out one array
+  for each field.
+* **The path state keeps no history.** `MOYA_PATH_FIELDS` holds the ray, throughput, radiance,
+  wavelengths, bounce counts, the last scatter's density for MIS and the stack of media. Nothing
+  keeps the vertices a path passed through, which a training sample needs.
+* **BSDF sampling is one-sample MIS over closures.** `Bsdf::sample()` picks a closure by its
+  albedo and returns that closure's value and density. `Bsdf::evaluate()` and `Bsdf::density()`
+  over the whole list exist, and `scatter()` does not use them. NEE weighs each closure's density
+  against the light's in `lit()`, and a BSDF sample that meets a light is weighed in `metShare()`.
+* **Each bounce takes seven draws** of ZSobol, `kBounceDraws` in `sample/Dimensions.h`. Adding a
+  draw moves every later dimension and changes every picture.
+* **No state crosses a pass.** Adaptive sampling stops a pixel by comparing two halves of its
+  samples between passes, and the light tree is built from the scene alone. A pass is 16 samples.
+  An interactive session renders coarse passes it throws away, then passes of 1, 1, 2, 4 and 8
+  samples, then 16. A checkpoint resumes to the same bytes, and an edited session ends with the
+  bytes a fresh render of the scene gives.
+* **A volume scatters in `scatterAt()`** in `media/Tracking.h`, through a mixture of up to two
+  Henyey-Greenstein lobes in `volume/Coefficients.h`. NEE in a medium weighs the phase function's
+  density in `directInMedium()`.
+* **Glass blocks every shadow ray.** `passing()` lets a shadow ray through a cut-out of
+  `geometry_opacity` and through the boundaries of nested media, and stops at any other surface.
+  A caustic comes only from a BSDF sample that meets a light with area, at full weight after a
+  singular bounce. Nothing in the kernel names a caustic, a manifold or guiding.
+* **The shading point has no derivatives of position or normal.** It holds the position, the
+  geometric and shading normals, a frame, the barycentric weights and the primitive.
+  `Surfaces::textureDerivatives()` gives the position's derivatives in texture space, and
+  `Surfaces::curvature()` a mean curvature from the corner normals for ray cones. A subdivision
+  surface is diced into triangles on the host, with the limit surface's normals at its vertices,
+  so the kernel sees triangles with interpolated normals. Curves have their Bézier derivatives.
+* **The index of refraction is one `float` per closure**, `Closure::ior`, shared by the four
+  wavelengths. OpenPBR's specular index, the medium's outside index and OSL's `dielectric_bsdf`
+  all give one value. Nothing zeroes a secondary wavelength.
+* **Thin film already varies by wavelength.** `reflectance/ThinFilm.h` computes Airy's phase for
+  each of the four wavelengths, and for three fixed wavelengths in the RGB build, `MOYA_RGB`,
+  which carries no wavelengths. Spectra.md says kernel code never reads a wavelength itself.
+* **Kernel code cannot include a library.** `scripts/kernel.ts` allows only kernel headers, glm,
+  NanoVDB and a few standard headers. The CPU's libraries, `moya_cpu_sse42`, `moya_cpu_avx2` and
+  `moya_cpu_avx512`, reach the host through functions given by address, as `cpu::Textures` reaches
+  the texture cache and OSL. A GPU has no such path.
+* **Options are declared once**, in `scene/Kinds.cxx`, and mapped into `kernel::integrate::Settings`
+  by `settingsOf()`. RIB reads an allow-list of `Option "trace"` and `Option "moya"`, and RIB has
+  no `Integrator` request. The Hydra delegate reads any option as `moya:<name>` on the render
+  settings prim.
+* **One reference holds a caustic moya cannot render.** `volumes-glass.rib` is a glass ball of
+  water lit by a dome and a zero-angle distant light. The benchmark's mixed room has a rough
+  glass ball and a caustic expression, `C.*<TG>.*L`.
+* **vcpkg's baseline has `embree` 4.4.1 and `tbb`, and no `openpgl`.** `ports/` holds no
+  `openpgl` either. TBB is in moya's manifest already.
+* **The next record is ADR-0297.** The newest is ADR-0296, in `adr/scene`.
+
+**Open PGL, as of 2026-12-13:**
+
+* **The release is 0.7.1**, of 2025-07-31, under Apache 2.0. Its `devel` branch is 0.8.0, still
+  committed to, which adds guiding of the chance to scatter in a volume and an image-space
+  guiding buffer. The README calls it pre-1.0 and its API still in flux.
+* **It needs TBB**, and OIDN only for the image-space buffer. It dropped Embree in 0.4.0 and
+  OpenMP in 0.5.0. It builds with CMake under MSVC, Clang and GCC, for SSE, AVX, AVX2, AVX-512 and
+  NEON, and is found by `find_package(openpgl)`.
+* **The API** is a `Device`, a `Field` updated from a `SampleStorage` once each iteration, and a
+  `SurfaceSamplingDistribution` and `VolumeSamplingDistribution` made at a point, which sample a
+  direction and give its density. A `SampleStorage` takes samples from many threads at once.
+* **The field is a kd-tree over space**, with a parallax-aware von Mises-Fisher mixture, a plain
+  one or a quadtree over directions in each leaf. On a surface it may sample the product with the
+  cosine, and in a volume with one Henyey-Greenstein lobe.
+* **`FieldConfig::Init(..., deterministic = true)`** makes an update of the field the same on
+  every run. 0.7.1 fixes integer robustness in that mode.
+* **A training sample's weight is one float**, and its radiance caches are RGB. Open PGL has no
+  spectra.
+* **Guided Russian roulette is experimental** in 0.7.0, through radiance caches and the
+  image-space buffer.
+
+**Other renderers:**
+
+* **Cycles guides through Open PGL on the CPU alone**, surfaces since 3.4 and glossy surfaces
+  since 4.0. Guiding is off by default, and deterministic guiding on. Its other options choose
+  the directional distribution, and sample the guided direction by MIS, RIS or roughness. A
+  probability for surfaces and one for volumes are each 0.5. The field trains on 128 samples and
+  is then frozen. While training, it adds at most 4 samples to an update, and updates
+  once 1024 samples are stored. A reset of the render resets the field. It converts its spectrum
+  to RGB before recording a sample.
+* **Karma guides indirect light on the CPU alone. V-Ray guides on the CPU alone**, trained from
+  its light cache, and leaves learning while a progressive render runs to later work.
+  **RenderMan's RIS** has its own practical path guiding, after Müller and others, not Open PGL.
+  Arnold documents none.
+* **Cycles' MNEE renders shadow caustics alone**: light refracted through glass onto a surface,
+  not light reflected. It needs a light, a caster and a receiver each marked, smooth normals on
+  the caster, and ignores bump and normal maps. It walks through up to 6 casters and 64 Newton
+  iterations. **RenderMan's PxrUnified** has a manifold walk with the same three marks and a
+  global switch. **Karma** renders a caustic only from a light and an object each marked. USD has
+  no schema for any of the marks.
+* **Hanika and others' MNEE (2015)** seeds a path on the straight line from the point to a light
+  sample, and walks it across the glass by Newton's method in half-vector space. It finds at most
+  one solution, so it is weighed against other strategies by MIS. The normal's derivatives enter
+  the walk, so the caster's normals must vary smoothly. Zeltner and others' specular manifold
+  sampling (2020) seeds on the glass at random to find every solution, and estimates the
+  probability of a solution by further walks.
+* **OpenPBR defines dispersion by Cauchy's formula**, n(λ) = A + B/λ². The Abbe number divided
+  by the scale gives V_d. With the specular index as n at 587.6 nm, V_d fixes A and B through the
+  lines F at 486.1 nm and C at 656.3 nm. A scale of 0 is no dispersion. Standard Surface's
+  `transmission_dispersion` is an Abbe number, 0 for none. MaterialX's `pbrlib` has no dispersion,
+  so OpenPBR's graph in MaterialX cannot carry it.
+* **pbrt-v4 terminates the secondary wavelengths** at a surface whose index varies: their
+  densities go to zero and the hero's is divided by their count. Cycles, which is RGB, picks one
+  wavelength at the first dispersive hit and weighs its throughput by that wavelength's RGB.
+  Cycles turns dispersion off with MNEE on one device only, for a compiler's bug.
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0297 | Whose guiding moya runs, how it is built, and whether it is on by default | [2](#step-2--the-record-whose-guiding-and-the-build) |
+| 0298 | How a field trained from earlier samples keeps one picture on every run | [3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run) |
+| 0299 | How a guided direction joins the BSDF's sampling and MIS, and the draws it takes | [4](#step-4--the-record-a-guided-direction-beside-the-bsdfs) |
+| 0300 | What a GPU does when a render asks for guiding | [5](#step-5--the-record-guiding-on-a-gpu) |
+| 0301 | Which caustics MNEE finds, how they are marked, and how they join MIS | [6](#step-6--the-record-which-caustics-mnee-finds) |
+| 0302 | What happens to the four wavelengths at a dispersive surface | [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) |
+
+Each record step researches how production renderers make the choice, and the owner chooses
+among the options before the record is drafted. A record that a later step shows is not needed is
+listed as a number with no record, as the ADR index requires.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--open-pgl-built-and-run-here) | Open PGL built and run here | this plan | — | open |
+| [2](#step-2--the-record-whose-guiding-and-the-build) | The record: whose guiding, and the build | `docs/adr` | **0297** | open |
+| [3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run) | The record: a trained field and one picture on every run | `docs/adr` | **0298** | open |
+| [4](#step-4--the-record-a-guided-direction-beside-the-bsdfs) | The record: a guided direction beside the BSDF's | `docs/adr` | **0299** | open |
+| [5](#step-5--the-record-guiding-on-a-gpu) | The record: guiding on a GPU | `docs/adr` | **0300** | open |
+| [6](#step-6--the-record-which-caustics-mnee-finds) | The record: which caustics MNEE finds | `docs/adr` | **0301** | open |
+| [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | open |
+| [8](#step-8--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0297 | open |
+| [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | open |
+| [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | open |
+| [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | open |
+| [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299 | open |
+| [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | open |
+| [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | open |
+| [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | open |
+| [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | open |
+| [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | open |
+| [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | open |
+| [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | open |
+| [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | open |
+| [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | open |
+| [22](#step-22--speed) | Speed | `moya/bench` | — | open |
+| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0297 | open |
+| [24](#step-24--the-documents) | The documents | `docs` | — | open |
+
+## What blocks what
+
+```
+1 Open PGL here ──> 2 ADR whose guiding ──> 8 Port ──> 10 Training samples ──> 11 Field ──> 12 Surfaces ──> 13 Volumes
+                    3 ADR trained field ──────────────────────────────────────────┘           │
+                    4 ADR guided direction ───────────────────────────────────────────────────┘
+                    5 ADR GPU (after 2) ──> 14 Guiding on the GPUs (after 12, 13)
+6 ADR MNEE ──> 15 Derivatives ──> 16 MNEE ──> 17 MNEE on the GPUs
+7 ADR wavelengths ──> 9 Dispersion
+(9, 13, 16) ──> 18 Outputs ──> 19 RIB and USD ──> 20 Edits ──> 21 References ──> 22 Speed ──> 24 Documents
+8 ──> 23 CI, Flatpak, install
+```
+
+Step 1 comes first, because what builds here and whether a field is the same on every run bound
+records 2 to 5. Records 3 and 4 need only the survey and step 1, and can run beside record 2.
+Record 5 needs record 2, since a guiding moya owns could run in kernel code. Records 6 and 7 need
+only the survey, and their halves of the plan run beside guiding: dispersion from step 9, and MNEE
+from step 15. Step 10 records what a path passes through, step 11 trains a field from it as
+record 3 decides, and steps 12 and 13 sample from the field. Step 14 brings whatever record 5
+decides to the GPUs. Step 15 gives MNEE the derivatives its walk needs, and step 17 runs the walk
+in the GPUs' stages. Step 18 names the new paths in the outputs, step 19 lets the clients name
+the settings, and step 20 checks them against edits. Step 21 holds the whole of it to references,
+step 22 measures, and step 24 checks that the documents read as a whole. Step 23 can start once
+the port builds. Each step updates its own section of the reference documents as it lands.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. Kernel code passes `kernel.ts`. The verify preset
+  builds on each step.
+* **No picture changes with each of them off.** Every committed reference render in
+  `moya/tests/data/` gives the same bytes after every step, on the CPU and on the HIP device, with
+  guiding and MNEE off and every dispersion scale 0. The editor's render of a scene gives the bytes
+  it gave. Record 4 says where a guided draw goes so that this holds.
+* **The suites.** The offline suite, moya's suite, the HIP suite, the delegate's suite, the OSL
+  suite and the editor's suite pass. Each step with code adds cases, and `failsfirst.ts` is run on
+  the change to show that each new case fails without it.
+* **One picture on every run.** A render with guiding, MNEE or dispersion on gives the same
+  bytes in every channel when run again. It does so on every instruction set, on 1 thread and on
+  many, split into passes of any size, resumed from a checkpoint, and after a session's edits.
+* **No bias.** Guiding and MNEE change only how a direction or a light path is found. A render
+  with each on agrees with the same render with each off, within the tolerance `film/Compare.h`
+  measures, where the render with it off can find the light at all. Dispersion is held to
+  Cauchy's formula at known angles.
+* **A GPU agrees with the CPU.** The HIP device's renders agree with the CPU's within the same
+  tolerance. The CUDA device's are compiled, and their cases wait for the NVIDIA GPU MoyaOptix
+  chooses.
+* **A build without Open PGL says so.** A case that needs Open PGL is not built in a tree without
+  it, and none passes without running.
+
+---
+
+### Step 1 — Open PGL built and run here
+
+The facts the records rest on, measured and written into this step.
+
+* **What builds.** Build Open PGL 0.7.1 and `devel`'s 0.8.0 with MSVC 14.52 under Ninja, against
+  vcpkg's TBB, by a probe overlay port, and with Clang on Linux. Say which ISA options it needs,
+  and whether one library serves the CPU device's three instruction sets.
+* **What it costs.** The time of a cold install, Debug and Release, and the size of the installed
+  tree.
+* **One field on every run.** Train a field in deterministic mode from the same samples twice, on
+  1 thread and on 16, added from many threads in a different order each time. Say whether the
+  fields sample the same directions with the same densities, bit for bit. Say the same for samples
+  added in passes of different sizes, which is the split an interactive session makes.
+* **The cost of determinism.** Time an update with deterministic mode on and off, at Cycles'
+  limit of 4 samples a pixel for each update and without it.
+* **Reached from a CPU library.** A function of one of the CPU's libraries, given the host's
+  functions by address, makes a surface distribution at a point and samples it, as a texture
+  lookup reaches the cache. Say what that costs a sample, beside a BSDF sample.
+* **A field saved and read.** Say whether a field can be written to bytes and read again, for a
+  checkpoint, and whether the read field samples the same directions.
+* **The field's form.** Say whether a trained field's kd-tree and mixtures can be read out of
+  Open PGL as plain arrays, so that code of moya's own could sample them on a GPU.
+* **The GPU branch.** Read `wip/gpu-port` and say what it runs, on which GPU, and whether it is on
+  a release's path.
+
+**Tests:** the step is a probe. Its host and port stay in the scratchpad, and the plan records
+what they found.
+
+### Step 2 — The record: whose guiding, and the build
+
+**The question.** Who implements the field moya trains and samples, and how it reaches the tree.
+
+**The options:**
+
+* **Open PGL on the CPU**, as Cycles, Karma and V-Ray guide. The field and its distributions are
+  Open PGL's, reached by address from the CPU's libraries. A GPU follows record 5.
+* **A field of moya's own**, in kernel code, after Müller and others' practical path guiding or
+  a mixture of von Mises-Fisher lobes, as RenderMan's RIS owns its guiding. ADR-0187's rule for
+  algorithms holds, and the same code samples on every device.
+* **Open PGL trains, and moya samples.** The field is trained on the host by Open PGL, read out as
+  arrays, and sampled by kernel code of moya's own on every device. This needs the form step 1
+  finds.
+
+**The record also settles:**
+
+* Which Open PGL version, and whether moya waits for none: 0.7.1, or 0.8.0 once released.
+* An overlay port, `ports/openpgl`, as moya's other overlays, or Open PGL built by moya's CMake.
+* The build option, and whether it is on by default for moya, as `V3D_MOYA_OSL` is off.
+* Whether guiding is on by default in a render, as Cycles' is off.
+* Where the field lives: in libmoya, or a library loaded at run time as `moya_osl` is.
+* Whether ADR-0187 is amended for it.
+
+### Step 3 — The record: a trained field and one picture on every run
+
+**The question.** How a field trained from the render's own samples keeps ADR-0194's promises.
+
+**The options:**
+
+* **Training on a fixed schedule of samples.** The field is updated after fixed sample counts,
+  such as 1, 2, 4 and on to a limit, from the samples of those counts alone, added in index order,
+  and then frozen. The schedule is in samples, not passes, so any split of passes trains the same
+  field. A pass that crosses an update is split at it. Cycles trains to 128 samples and freezes.
+* **A training pass before the render**, whose samples train the field and are thrown away, as
+  V-Ray trains from its light cache. The picture is made from a field fixed before its first
+  sample.
+* **Training throughout, with the picture made from a stated schedule of fields**, each sample
+  weighed by the field it was drawn from, as Müller and others weigh their iterations.
+
+**The record also settles:**
+
+* Whether training samples are kept in the picture, and how they are weighed against later ones.
+* What a checkpoint holds: the field, or the samples that rebuild it.
+* What an edit does: the field reset, or kept when the edit cannot change light.
+* How adaptive sampling's stopped pixels and an interactive session's coarse passes feed the
+  field.
+* How a spectral sample becomes Open PGL's one float: luminance, the hero's value, or the four
+  wavelengths' mean.
+* Whether ADR-0194 is amended, and how.
+
+### Step 4 — The record: a guided direction beside the BSDF's
+
+**The question.** How a bounce chooses between the field and the BSDF, and how MIS weighs the
+direction it takes.
+
+**The options:**
+
+* **A one-sample mixture.** A draw picks the field with a probability, 0.5 in Cycles, and the
+  direction's density is the mixture of the field's and the whole BSDF's. The one-sample MIS over
+  closures moves to `Bsdf::density()` over the whole list.
+* **Resampled importance sampling**, Cycles' default: a direction from the BSDF and one from the
+  field, one kept by the product of their values.
+* **The product of the field with the cosine or the BSDF**, as Open PGL's distributions give it.
+
+**The record also settles:**
+
+* Which closures are guided: diffuse alone, or glossy too below a roughness, as Cycles' 0.05.
+* Where the guided draws go in ZSobol's dimensions, so that a render with guiding off keeps its
+  bytes. `kBounceDraws` is 7, and adding a draw in the block changes every picture.
+* Whether NEE's MIS weights in `lit()` and a BSDF hit's in `metShare()` use the mixture's density.
+* Whether Russian roulette is guided, through Open PGL's experimental roulette or a field's
+  estimate of incoming light.
+
+### Step 5 — The record: guiding on a GPU
+
+**The question.** What the HIP and CUDA devices do when a render asks for guiding.
+
+**The options:**
+
+* **A GPU renders unguided**, and the log says so, as Cycles and Karma do. Its picture agrees
+  with the CPU's within the tolerance, since guiding adds no bias.
+* **The host trains, and the GPU samples** a field read out as arrays, by kernel code. This
+  follows record 2's third option, or its second.
+* **The GPU trains and samples**, through a field of moya's own in kernel code.
+
+**The record also settles:**
+
+* How the GPU's queued stages record training samples, if they do.
+* Whether the field is uploaded once frozen, or after each update.
+
+### Step 6 — The record: which caustics MNEE finds
+
+**The question.** Which light paths MNEE renders, and how it joins the strategies moya has.
+
+**The options:**
+
+* **Hanika and others' MNEE**, one solution from a seed on the line to a light sample, as Cycles
+  and RenderMan run it.
+* **Specular manifold sampling**, with seeds on the glass at random and the probability of a
+  solution estimated, to find every solution.
+
+**The record also settles:**
+
+* Which paths: refraction through glass alone, as Cycles, or reflection too. How many interfaces,
+  as Cycles' 6.
+* How a light, a caster and a receiver are marked, as Cycles, RenderMan and Karma mark them, and
+  whether a scene with no marks renders any.
+* How MNEE's light joins the light a BSDF sample finds through the same glass, so no path is
+  counted twice. A delta light's caustic has no other strategy.
+* What the walk needs of the surface: smooth normals, the normal's derivatives, and what a
+  displacement or a normal map does to it.
+* How MNEE meets the nested media inside glass, and a path's absorption through it.
+
+### Step 7 — The record: wavelengths at a dispersive surface
+
+**The question.** What a path's four wavelengths do when a surface refracts each of them its own
+way.
+
+**The options:**
+
+* **The secondary wavelengths terminate**, as pbrt-v4 does. Their densities go to zero and the
+  hero's is divided by their count, and the path goes on with the hero alone.
+* **One wavelength is chosen** by a draw at the first dispersive surface, and the others end.
+* **Each wavelength samples its own direction**, as four paths. A path state holds one ray.
+
+**The record also settles:**
+
+* Whether a singular and a rough dielectric differ: a rough surface's lobes overlap, so its
+  wavelengths could stay together, weighed by each one's density.
+* What the RGB build does, which carries no wavelengths: three fixed wavelengths as thin film
+  uses, or a choice of one, as Cycles makes.
+* How spectral MIS in a medium weighs a path whose secondaries ended.
+* Which materials disperse: OpenPBR, Standard Surface's Abbe number, OSL's `dielectric_bsdf`,
+  which has no dispersion parameter, and RI's built-in surfaces.
+
+---
+
+### Step 8 — The port and the build
+
+* **Open PGL reaches the tree** as record 2 decided, with the manifest feature and the build
+  option it named.
+* **A build without it is unchanged**, on Windows and on Linux.
+* **Dependencies.md and Build.md** say what it adds.
+
+**Tests:** the tree configures, builds and tests with the option on and off. A case that needs
+Open PGL makes a device and a field.
+
+### Step 9 — Dispersion
+
+* **A closure carries a dispersion** beside its index, and the BSDF library computes the index at
+  each wavelength by OpenPBR's Cauchy formula.
+* **The four wavelengths are treated as record 7 decided**, on the singular and the rough
+  dielectric, and in the RGB build.
+* **Compiling a material no longer reports a dispersion as not rendered.** OpenPBR's two inputs
+  reach the closure, Standard Surface's Abbe number is translated, and the materials record 7
+  names read theirs.
+
+**Tests:** a ray through a prism leaves at the angle Snell's law gives for each wavelength. A
+glass furnace keeps its energy with dispersion on. A material of scale 0 renders the same bytes
+as before. A dispersive glass ball renders the same bytes twice and on every instruction set.
+
+### Step 10 — Training samples from a path
+
+* **A path records the vertices it passes through**, as Open PGL's samples need them: position,
+  direction, the light that reached it, and its densities. Where they are held follows record 3.
+* **The contribution of each vertex** becomes a training sample as record 3 decided.
+* **A render with guiding off records nothing**, and costs no more.
+
+**Tests:** the samples a path of known vertices records match the light along it. A render with
+guiding off gives its bytes and its rate.
+
+### Step 11 — The field across passes
+
+* **The field is trained** on the schedule record 3 decided, frozen when it says, and held by the
+  render.
+* **A checkpoint holds** what record 3 named, and a resumed render gives the bytes of one that ran
+  through.
+
+**Tests:** a field trained with passes split two ways is the same. A render guided on 1 thread and
+on 16 gives the same bytes. A checkpoint resumes to the same bytes.
+
+### Step 12 — Guided surfaces on the CPU
+
+* **`scatter()` samples a guided direction** as record 4 decided, from a distribution made at the
+  shading point, on each instruction set's library.
+* **NEE and a BSDF hit** weigh by the densities record 4 named.
+
+**Tests:** a guided render agrees with an unguided one within the tolerance. A room lit through a
+gap, where most paths miss the light, renders with less error at the same sample count guided.
+Every instruction set gives the same bytes.
+
+### Step 13 — Guided volumes on the CPU
+
+* **`scatterAt()` samples a guided direction** in a medium, beside the phase function, and
+  `directInMedium()` weighs by the mixture's density.
+* **A medium's training samples** are recorded at its scattering events.
+
+**Tests:** a guided fog agrees with an unguided one within the tolerance, and has less error at
+the same sample count when lit through a gap.
+
+### Step 14 — Guiding on the GPUs
+
+* **The HIP device does what record 5 decided**, and the CUDA device is compiled to the same.
+
+**Tests:** a guided render on the HIP device agrees with the CPU's within the tolerance, and gives
+the same bytes twice. A case for the CUDA device waits for MoyaOptix's GPU.
+
+### Step 15 — A surface's derivatives
+
+* **The kernel gives a point's derivatives** of position and normal across its triangle, from the
+  corners and the interpolated normals, as record 6's walk needs them.
+* **A subdivision surface's triangles** give derivatives that vary smoothly, or the record's
+  limits say what they do not.
+
+**Tests:** each derivative matches a finite difference on a sphere and a smoothed mesh.
+
+### Step 16 — Manifold next event estimation
+
+* **NEE walks a seed path across the marked glass** to a light, as record 6 decided, and adds its
+  light weighed against the strategies the record named.
+* **A point light and a zero-angle distant light cast a caustic.**
+* **The walk's limits** are settings: its interfaces and its iterations.
+
+**Tests:** the caustic of a glass sphere from an area light agrees with the BSDF's caustic within
+the tolerance. A point light's caustic agrees with a small sphere light's at the limit.
+`volumes-glass.rib` renders its distant light's caustic. A scene with no marks gives its bytes.
+
+### Step 17 — MNEE on the GPUs
+
+* **The walk runs in the GPUs' shadow stage**, or a stage of its own, over the same kernel code.
+
+**Tests:** MNEE's caustics on the HIP device agree with the CPU's within the tolerance, and give
+the same bytes twice. A case for the CUDA device waits for MoyaOptix's GPU.
+
+### Step 18 — Light path expressions and outputs
+
+* **A path MNEE finds reports its events**, so `C.*<TG>.*L` collects its light, and light groups
+  and the other outputs hold it.
+* **A dispersive path's events** report as transmission.
+
+**Tests:** an MNEE caustic reaches a caustic expression and not a diffuse one. Its light group
+holds it.
+
+### Step 19 — RIB and USD name the settings
+
+* **The options** are declared in `scene/Kinds.cxx`, RIB reads them under the request record 2 and
+  record 6 named, and the delegate reads them as `moya:<name>`.
+* **The marks MNEE needs** are named on a light and an object in RIB and in USD.
+
+**Tests:** a RIB file and its USD twin with guiding, MNEE and dispersion make the same scene.
+
+### Step 20 — Edits while rendering
+
+* **An edit resets or keeps the field** as record 3 decided, and an edit to a mark or a setting
+  restarts the render.
+
+**Tests:** an edited session ends with the bytes of a fresh render, with guiding, MNEE and
+dispersion each on.
+
+### Step 21 — Reference renders
+
+* **New references**: a glass ball on a floor lit by a point, an area and a distant light; a pool
+  under a sun; a dispersive prism; and a room lit through a gap, guided.
+* **Each is written in RIB and USD**, as the other references are.
+
+**Tests:** each reference holds to its expected value, and the guided room to its unguided twin
+within the tolerance.
+
+### Step 22 — Speed
+
+* **`moya_bench` times a guided room** beside its unguided twin, and gives the error of each against
+  a converged picture at the same time. It times MNEE's caustics beside the BSDF's.
+* **Baseline.md** records the figures and the run.
+
+**Tests:** the bench's suite checks the new rows.
+
+### Step 23 — CI, the Flatpak and the install
+
+* **CI builds Open PGL** in the jobs record 2 named, within the cache CiWorkflows keeps.
+* **The Flatpak and the install** ship it, if record 2 has moya ship it.
+
+**Tests:** the jobs run green, and an install renders a guided scene.
+
+### Step 24 — The documents
+
+* **Integrator.md, Lights.md, Materials.md, Spectra.md, Volumes.md and Devices.md** read as a
+  whole with guiding, MNEE and dispersion in them, and a new page says how guiding runs, if
+  Integrator.md cannot hold it.
+* **The moya manual** says how to turn each on from RIB and USD, and how to mark a caustic.
+* **The roadmap's section 14** is done, or says what waits for an NVIDIA GPU.
+
+**Tests:** the change is documents alone, and adds no case.

@@ -253,6 +253,8 @@ with section 11's cases.
 
 ### 14. Path guiding and caustics
 
+[MoyaGuiding](../plans/MoyaGuiding.md) is its plan.
+
 - **Path guiding** through OpenPGL, on surfaces and in volumes.
 - **Manifold next event estimation**, for caustics seen through glass.
 - **Dispersion**, from an index of refraction that varies with wavelength.

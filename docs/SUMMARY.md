@@ -434,6 +434,7 @@
 - [Plans](plans/README.md)
   - [CI Workflows](plans/CiWorkflows.md)
   - [Mesh Attributes and Export](plans/MeshAttributesAndExport.md)
+  - [Moya Guiding](plans/MoyaGuiding.md)
   - [Moya OptiX](plans/MoyaOptix.md)
 - [Roadmaps](roadmap/README.md)
   - [Moya Rebuild](roadmap/MoyaRebuild.md)
