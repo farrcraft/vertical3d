@@ -92,12 +92,34 @@ export function namedCommit(covers: string): string | null {
     return covers.match(COMMIT)?.[0] ?? null;
 }
 
+// A line that opens, continues or closes a preprocessor conditional block.
+const DIRECTIVE = /^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|elifdef|elifndef|else|endif)\b.*$/gm;
+
+// The preprocessor line of the innermost conditional block open at a place in a text, or null
+// when no block is open there. Within an #else or #elif, it is that line.
+export function conditionAt(text: string, index: number): string | null {
+    const open: string[] = [];
+    for (const match of text.slice(0, index).matchAll(DIRECTIVE)) {
+        const directive = match[1] ?? '';
+        const line = match[0].trim();
+        if (directive.startsWith('if')) {
+            open.push(line);
+        } else if (directive === 'endif') {
+            open.pop();
+        } else if (open.length > 0) {
+            open[open.length - 1] = line;
+        }
+    }
+    return open.at(-1) ?? null;
+}
+
 // The --run_test path of every case in a test source, with what its doc comment says about
-// passing without the change.
+// passing without the change, and the conditional block that holds it.
 export function casesIn(text: string): Found[] {
     const found: Found[] = [];
     const suites: string[] = [];
-    for (const match of blankComments(text).matchAll(TOKEN)) {
+    const blanked = blankComments(text);
+    for (const match of blanked.matchAll(TOKEN)) {
         const macro = match[1] ?? '';
         if (macro === 'BOOST_AUTO_TEST_SUITE_END') {
             suites.pop();
@@ -116,6 +138,7 @@ export function casesIn(text: string): Found[] {
                 path: [...suites, name].join('/'),
                 stated: markedText(text, match.index, STATED),
                 covers: markedText(text, match.index, COVERS),
+                condition: conditionAt(blanked, match.index),
             });
         }
     }
@@ -177,6 +200,7 @@ export function findNewCases(base: string, head: string, changes: Change[]): { c
                     stated: found.stated,
                     claim,
                     covers: claim === null ? null : inBase(claim, base),
+                    condition: found.condition,
                     result: null,
                     note: '',
                 });

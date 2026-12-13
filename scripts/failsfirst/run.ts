@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import * as path from 'node:path';
 
 import { MAX_BUFFER } from './environment.ts';
-import { type Case, type Env, FAILS, NOT_RUN, PASSES, PASSES_COVERS, PASSES_STATED, SKIPPED } from './types.ts';
+import { type Case, type Env, FAILS, NOT_BUILT, NOT_RUN, PASSES, PASSES_COVERS, PASSES_STATED, SKIPPED } from './types.ts';
 
 // A Boost.Test executable that found no usable device, or no window, before starting. Only these
 // suites return it.
@@ -67,8 +67,9 @@ export function classify(c: Case, done: Outcome, timeout: number): void {
     } else if (done.status === SKIP_RETURN_CODE && SKIPPING_SUITES.has(c.suite)) {
         c.result = SKIPPED;
     } else if (/no test cases matching filter|test setup error/i.test(output)) {
-        c.result = NOT_RUN;
-        c.note = 'the binary has no such case';
+        // a case a conditional block holds is compiled only in a build that meets its condition
+        c.result = c.condition === null ? NOT_RUN : NOT_BUILT;
+        c.note = c.condition === null ? 'the binary has no such case' : `the binary has no such case, and it is inside ${c.condition}`;
     } else if (BOOST_FAILURE.test(output)) {
         c.result = FAILS;
     } else {

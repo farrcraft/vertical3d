@@ -246,7 +246,10 @@ its base version, and runs each new case there. Each case should fail or fail to
 fails only when Boost.Test reports a failed check. A binary that cannot start, or that exits
 with an error and reports no failure, is "not run". A case that passes is a weak test, and the
 script exits with 1. A case that was not run, or was skipped, leaves it unchecked, and the script
-exits with 2.
+exits with 2. A case the binary does not hold, inside a preprocessor conditional block such as
+`#if defined(V3D_MOYA_BLENDER)`, is "not built here": the build leaves it out by design. It is not
+checked, and does not change the exit status. Run the script on a build that meets the condition
+to check it.
 
 A case can guard against a defect that only the change itself makes possible, such as a double
 release under a release rule the same change adds. That case passes on the base by design. Its

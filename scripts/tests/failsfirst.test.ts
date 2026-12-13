@@ -32,7 +32,7 @@ import {
 import { classify, describeExit, type Outcome } from '../failsfirst/run.ts';
 import { lockScratch } from '../failsfirst/scratch.ts';
 import { zPaths } from '../failsfirst/worktree.ts';
-import { type Case, FAILS, NOT_RUN, PASSES, PASSES_COVERS, PASSES_STATED, SKIPPED } from '../failsfirst/types.ts';
+import { type Case, FAILS, NOT_BUILT, NOT_RUN, PASSES, PASSES_COVERS, PASSES_STATED, SKIPPED } from '../failsfirst/types.ts';
 import { ROOT } from '../lib/tree.ts';
 
 test('failsfirst finds a case after a CRLF-continued string and after a raw string', () => {
@@ -115,6 +115,52 @@ test('failsfirst accepts a covered commit only when the base contains it', () =>
     assert.equal(inBase('48412a1c brought it', '957a7434'), null);
     assert.equal(inBase('deadbeefdeadbeef brought it', '48412a1c'), null);
     assert.equal(inBase('no commit at all', '48412a1c'), null);
+});
+
+test('failsfirst names the innermost conditional block that holds each case', () => {
+    const text = [
+        'BOOST_AUTO_TEST_CASE(always) {}',
+        '#if defined(V3D_MOYA_BLENDER) && !defined(MOYA_RGB)',
+        'BOOST_AUTO_TEST_CASE(blender) {}',
+        '#  ifdef _WIN32',
+        'BOOST_AUTO_TEST_CASE(windows) {}',
+        '#  else',
+        'BOOST_AUTO_TEST_CASE(elsewhere) {}',
+        '#  endif',
+        'BOOST_AUTO_TEST_CASE(blender_again) {}',
+        '#endif',
+        '// #if commented',
+        '/* #ifdef blocked */',
+        'BOOST_AUTO_TEST_CASE(after) {}',
+        '',
+    ].join('\n');
+    assert.deepEqual(
+        casesIn(text).map((c) => [c.path, c.condition]),
+        [
+            ['always', null],
+            ['blender', '#if defined(V3D_MOYA_BLENDER) && !defined(MOYA_RGB)'],
+            ['windows', '#  ifdef _WIN32'],
+            ['elsewhere', '#  else'],
+            ['blender_again', '#if defined(V3D_MOYA_BLENDER) && !defined(MOYA_RGB)'],
+            ['after', null],
+        ],
+    );
+});
+
+test('failsfirst reports a case its build leaves out by a conditional block as not built here', () => {
+    const missing = 'Test setup error: no test cases matching filter or all test cases were disabled';
+    assert.equal(
+        classified({ status: 1, output: missing }, plainCase('moya', { condition: '#ifdef V3D_MOYA_BLENDER' })),
+        `${NOT_BUILT} (the binary has no such case, and it is inside #ifdef V3D_MOYA_BLENDER)`,
+    );
+    // a held case that runs is classified by its run, as any other
+    assert.equal(
+        classified(
+            { output: '*** 1 failure is detected in the test module "moya"' },
+            plainCase('moya', { condition: '#ifdef V3D_MOYA_BLENDER' }),
+        ),
+        FAILS,
+    );
 });
 
 test('failsfirst skips a case inside a comment', () => {
@@ -409,7 +455,18 @@ test('failsfirst says why a suite that lost sources may not build', () => {
 
 /** A case with nothing said about passing without the change, in the given suite. */
 function plainCase(suite = 'ui', extra: Partial<Case> = {}): Case {
-    return { path: 'suite/case', suite, file: 'f.cpp', stated: null, claim: null, covers: null, result: null, note: '', ...extra };
+    return {
+        path: 'suite/case',
+        suite,
+        file: 'f.cpp',
+        stated: null,
+        claim: null,
+        covers: null,
+        condition: null,
+        result: null,
+        note: '',
+        ...extra,
+    };
 }
 
 /** The result and note a run's ending gives a case. */
