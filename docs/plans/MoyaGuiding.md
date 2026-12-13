@@ -187,7 +187,7 @@ listed as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--open-pgl-built-and-run-here) | Open PGL built and run here | this plan | — | open |
+| [1](#step-1--open-pgl-built-and-run-here) | Open PGL built and run here | this plan | — | done |
 | [2](#step-2--the-record-whose-guiding-and-the-build) | The record: whose guiding, and the build | `docs/adr` | **0297** | open |
 | [3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run) | The record: a trained field and one picture on every run | `docs/adr` | **0298** | open |
 | [4](#step-4--the-record-a-guided-direction-beside-the-bsdfs) | The record: a guided direction beside the BSDF's | `docs/adr` | **0299** | open |
@@ -291,6 +291,99 @@ The facts the records rest on, measured and written into this step.
 
 **Tests:** the step is a probe. Its host and port stay in the scratchpad, and the plan records
 what they found.
+
+**Found, on 2026-12-13**, with Visual Studio 18, MSVC 14.52 (cl 19.52.37029), vcpkg's CMake 4.4.4
+and TBB 2023.2.0, a Ryzen 7 5800X of 16 threads with AVX2 and no AVX-512, and the vcpkg baseline
+`b58529e3`. 0.7.1 is the tag `v0.7.1`, and `devel` is `c0adbba` of 2026-12-12. The probe port, its
+manifest and three small hosts are not kept in the tree.
+
+**What builds:**
+
+* **0.7.1 builds as an overlay port** over vcpkg's `tbb` alone, with one fix. Open PGL's own
+  `cmake/FindTBB.cmake` finds vcpkg's TBB and then rejects it, reporting "Cannot find required
+  components: ;tbb". With that file removed, `find_package(TBB)` takes TBB's own config.
+* **Its package config does not find TBB.** `openpglConfig.cmake` gives the imported target a
+  dependency on `TBB::tbb` and never calls `find_dependency(TBB)`, so a consumer has to find TBB
+  first. A port would patch the config.
+* **One library holds every instruction set.** `OPENPGL_ISA_SSE4`, `OPENPGL_ISA_AVX2` and
+  `OPENPGL_ISA_AVX512` each compile a device into the one `openpgl.dll`. The caller names the
+  device, `PGL_DEVICE_TYPE_CPU_4`, `_8` or `_16`, when it makes one, and Open PGL does not look at
+  the processor. AVX-512 is off by default, and builds here with it on.
+* **devel's 0.8.0 builds the same way**, with the same fix and its tools.
+* **A host at `/W4 /WX` builds against both with no warning.** devel's `config.h` warns C4267 in
+  the inline constructor of `PGLVMMFactoryArguments`, which only Open PGL's own build compiles.
+* **Clang 20 in the portable image builds 0.7.1** in 14 seconds, against Ubuntu's `libtbb-dev`,
+  with two warnings for unused variables in Open PGL's sources. The host builds at
+  `-Wall -Wextra -Werror`.
+
+**What it costs:**
+
+* **A cold install takes 27 seconds**, Debug and Release with all three devices, with TBB already
+  in the binary cache. devel takes 36 seconds for both configurations, its tools included.
+* **`openpgl.dll` is 1.0 MB in Release and 5.4 MB in Debug**, with PDBs of 12.8 MB and 25.9 MB.
+  vcpkg's archive is 8.8 MB. Its only dependency at run time is TBB, which moya already ships.
+
+**One field on every run.** The probe trains a field in four updates of 50,000, 100,000, 200,000
+and 400,000 samples in a box lit from two places. Each sample is a function of its index alone,
+computed with no function of the C runtime but `sqrt`. After each update the probe makes a surface
+distribution at 4096 fixed points with fixed draws, and hashes the bits of each direction sampled,
+its density, and the density asked for again. Each of Open PGL's three directional distributions
+was trained: the parallax-aware von Mises-Fisher mixture, the quadtree and the plain mixture.
+
+* **In deterministic mode, one device and build give the same field however samples arrive.**
+  The bits were the same after every update with samples added from 16 threads and from 1, in
+  three shuffled orders, and one at a time or 64 at a time. They were the same with Open PGL on 1
+  thread and on 16.
+  They were the same with each update's samples split into 1 to 13 storages merged before the
+  update, as passes of different sizes would add them.
+* **With deterministic mode off, every run differs**, for every distribution.
+* **The device's width changes the field.** CPU_4's mixtures differ from CPU_8's, for both kinds
+  of mixture. The quadtree is the same on both. A field trained on CPU_8, stored and read on CPU_4,
+  samples differently from both. moya's pictures are the same on every instruction set, so moya
+  would have to make its Open PGL device of one width whichever of its libraries runs. CPU_4 is
+  the width every processor that runs moya has.
+* **The build changes the field.** CPU_8's field differs between Debug and Release Open PGL, and
+  CPU_4's is the same in both. Clang's build on Linux differs from MSVC's on every device and for
+  every distribution, the quadtree included, since Open PGL's fitting and sampling call the C
+  runtime's `exp`, `log`, `sin` and `cos`.
+* **The version changes the field.** devel's mixtures differ from 0.7.1's on the same samples, and
+  its quadtree does not. Moving to a new Open PGL would change every guided reference.
+
+**The cost of determinism.** Deterministic mode sorts each region's samples before it fits them.
+32 updates of 16,384 samples, 4 samples a pixel of a 64 by 64 picture, took 80 ms with it and 68 ms
+without. 4 updates of 2 million took 880 ms and 780 ms. An update costs 13 to 17 percent more.
+Debug Open PGL is about 50 times slower: four updates that take 0.2 seconds in Release took 10.
+
+**Reached from a CPU library:**
+
+* **A DLL compiled with `/arch:AVX2`, which does not link Open PGL**, is given three of the host's
+  functions by address: make the distribution at a point, sample a direction, and give a density.
+  Through them it samples at 400 ns a point, the cost of calling Open PGL directly on CPU_4.
+* **A guided sample costs 290 to 410 ns on one thread**, to make the distribution at the point,
+  sample a direction with its density, and ask one more density. CPU_8 takes 290 to 300 ns and
+  CPU_4 380 to 410. The product with the cosine adds 60 to 220 ns. moya's lit room renders 1.7
+  million samples a second on 16 threads, about 9.4 µs a sample on each thread. At 400 ns, a
+  guided direction adds about 4 percent of that for each bounce that takes one, before training.
+* **A distribution is an object Open PGL allocates.** It is made once and initialised at each
+  point, so each thread holds its own.
+* **Making the distribution at a point takes a draw.** By default `Init` chooses one of the regions
+  nearest the point at random with the draw, then rescales the draw so the caller can use it again.
+
+**A field saved and read.** `Field::Store` writes the field to a file, 51 KB for this one, and the
+field read back samples the same bits on the same device. The file is Open PGL's own format, and
+the API offers no way to hold it in memory: both directions take a file name. A `SampleStorage`
+can be written and read the same way.
+
+**The field's form.** Neither 0.7.1's API nor devel's gives the kd-tree or the mixtures. A mixture
+is held as arrays of `embree::vfloat` of the device's width: weights, concentrations, mean
+directions, normalisations and distances. The stored file is that layout. Code of moya's own could
+sample a field only by reading a private format that changes with the version and the width.
+
+**The GPU branch.** `wip/gpu-port` adds 4,500 lines in 46 commits, from 2025-06-18 to 2026-09-22,
+and `wip/gpu-port-pbrt-working` adds three more, to 2026-09-29. Neither is merged into devel. The
+field is trained on the CPU, and `pglFieldFillFieldGPU` copies it into a flat form that code of
+headers alone samples under CUDA, SYCL or a CPU back end. There is no HIP back end. devel's README
+says only that GPU back ends are planned, and its changelog for 0.8.0 names none.
 
 ### Step 2 — The record: whose guiding, and the build
 
