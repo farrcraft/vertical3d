@@ -128,6 +128,7 @@ std::expected<std::unique_ptr<Group>, std::string> Shading::group(const Descript
     needs(*out->group, making);
     making.emits = out->closures && needsAny(*out->group, { "emission", "uniform_edf" }) ? 1U : 0U;
     making.encloses = out->closures && needsAny(*out->group, { "medium_vdf", "anisotropic_vdf" }) ? 1U : 0U;
+    making.subsurfaces = out->closures && needsAny(*out->group, { "subsurface_bssrdf" }) ? 1U : 0U;
     return out;
 }
 

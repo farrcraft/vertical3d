@@ -128,6 +128,9 @@ program and adds the tree through `bsdf::Flattened::add()`, on every device.
   says. A medium that varies over the surface is shaded where a path crosses into it, as
   [Volumes.md](Volumes.md#nested-media) says. Only the first `layer` over a VDF bounds a medium,
   and each after it is reported.
+- **A `subsurface_bsdf` lets a path walk below the surface.** A flattened material whose tree
+  holds one subsurfaces, and encloses the medium below it unless it is thin walled, as
+  [The medium below a subsurface](#the-medium-below-a-subsurface) says.
 - **A program that needs more registers than a shading point holds is reported**, and the
   material is layered with OpenPBR's defaults.
 - **The distribution, `retroreflective`, `energy_compensation`, sheen's `mode` and
@@ -138,7 +141,7 @@ program and adds the tree through `bsdf::Flattened::add()`, on every device.
 |---|---|
 | `oren_nayar_diffuse_bsdf`, `burley_diffuse_bsdf`, `sheen_bsdf` | `OrenNayar`, `Burley` and `Sheen`, of its `color` and `roughness` |
 | `translucent_bsdf` | `Translucent`, of its `color` |
-| `subsurface_bsdf` | `Diffuse`, of its `color` |
+| `subsurface_bsdf` | `Subsurface`, of its `color`, its `radius` as the mean free path in each channel, and its `anisotropy` |
 | `dielectric_bsdf` | `Specular` of its `tint` when its scatter mode is `R`, otherwise `Dielectric`, transmitting its `tint` and reflecting it but for `T`; its roughness is GGX's alphas, and it reads its thin film |
 | `conductor_bsdf` | `Conductor` of its `ior` and `extinction`, which are not colours, so no colour space changes them; it reads its thin film |
 | `generalized_schlick_bsdf` | `Schlick` of its `color0`, `color90` and `exponent` when its scatter mode is `R`, otherwise `Dielectric` of the index whose reflectance at normal incidence is `color0`'s mean, transmitting white and reflecting white but for `T` |
@@ -345,6 +348,8 @@ definition is a `surfaceshader` whose inputs are the shader's inputs a connectio
   weighted by every weight above it.
 - **`layer(top, base)` scales its base by one less its top's albedo** at outgoing's cosine, each
   wavelength held to [0, 1]. The albedo is what a white closure of the top's parameters reflects.
+  A specular reflection under a thin film lets through what a layered material's does: one less
+  its albedo, scaled by the film's reflectance over the bare Fresnel factor.
 - **`emission` and `uniform_edf` are the point's emission.** Each is a node of the tree that
   scatters nothing. `emission()` sends out its weight as radiance, and `uniform_edf` its weight
   times its emittance. `bsdf::Flattened::add()` sums them, each colour an illuminant in ACEScg,
@@ -379,7 +384,7 @@ moya_osl registers MaterialX's closures and OSL's older standard ones, each as m
 | `reflection` | `Mirror` of no index, otherwise a smooth `Specular` |
 | `refraction` | a smooth `Dielectric` that reflects nothing |
 | `transparent_bsdf`, `transparent` | a thin `Dielectric` of index one, which passes light straight through |
-| `subsurface_bssrdf` | `Diffuse`, of its albedo |
+| `subsurface_bssrdf` | a walk below the surface, of its albedo, its radius as the mean free path in each channel, and its anisotropy |
 | `chiang_hair_bsdf` | `Hair`, each lobe's roughness its longitudinal one then its azimuthal one; its normal and curve direction are not read |
 | `layer` | its top over its base, as above |
 | `holdout` | a holdout, cutting its share from the pixel's colour and alpha, as above |
@@ -410,6 +415,10 @@ medium sums them:
 A group that encloses a medium runs where a path crosses into its surface, and a device that runs
 no OSL gives an empty medium there.
 
+**A path may walk below an OSL surface when its group may give `subsurface_bssrdf`.** moya_osl
+asks OSL whether the group needs it, and the material then subsurfaces and encloses the medium
+below the closure, as [The medium below a subsurface](#the-medium-below-a-subsurface) says.
+
 **An OSL surface emits when its group may give an emission closure.** moya_osl asks OSL which
 closures the group needs, and a group that needs `emission` or `uniform_edf` may emit. Its
 material makes a mesh light whose emission is shaded where it is met, as
@@ -426,6 +435,16 @@ over Oren-Nayar, a sheen layered over Oren-Nayar, and a sum of a generalized Sch
 diffuse. Its twin makes each of the BSDF nodes whose OSL in MaterialX calls the same closures,
 and renders every pixel within 10⁻⁴ of the scene, as
 [RunningAndTesting.md](RunningAndTesting.md#building-and-testing) says.
+
+In a build with OSL, `moya_osl_openpbr_written_in_osl_renders_as_its_document_test` in
+`moya/tests/osl/SurfaceTest.cxx` renders a sphere of OpenPBR as MaterialX's OSL generator writes
+it, a whole surface of closures, beside OpenPBR's document. Each channel's mean agrees within 0.5%
+but where MaterialX's graph differs from moya's OpenPBR, which the case bounds or checks still
+differs. Under a coat, the graph
+darkens the base by an albedo it estimates from the base colour. Its subsurface has no surface of
+its own, so the walk enters by a diffuse lobe rather than OpenPBR's dielectric. Its glass is
+darker, since MaterialX's `dielectric_bsdf` that transmits alone takes its own Fresnel factor
+from what it transmits, and the reflection layered over it takes its albedo too.
 
 Background: [ADR-0287](../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md)
 
@@ -731,6 +750,14 @@ says.
   the colour plus 17.7126 times its square. A colour of zero gives zero and a colour of one gives
   one. The colour is held to [0, 1].
 - **A weight of zero, or a thin wall, holds no such medium.**
+
+A subsurface node of a flattened tree or of an OSL surface's closures gives its medium where a
+path enters through it. `volume::openpbr::walkedOf()` maps the node's colour, its mean free path
+in each channel and its anisotropy by the rules above, and `bsdf::Flattened::walked()` gives the
+medium below the tree's first subsurface node. The node is a white `Diffuse` lobe through the
+surface, of the node's weight, which walks, and a denoiser takes its albedo as the node's colour.
+On a thin wall it is a `Diffuse` reflection of its colour, with no walk. The path holds the
+medium it took while it walks, so the medium may vary over the surface.
 
 Each material the scene gathers holds the medium it encloses, as `surface::Material::medium`: its
 volume's, compiled from its volume terminal, when it has one, and otherwise the one `interior()`

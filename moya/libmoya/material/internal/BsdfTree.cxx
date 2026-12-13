@@ -137,11 +137,20 @@ void BsdfTree::leaf(const mx::NodePtr & node, const Weight & weight, std::uint32
         }
         return;
     }
-    if (definition == "ND_translucent_bsdf" || definition == "ND_subsurface_bsdf") {
-        const bsdf::Node kind = definition == "ND_translucent_bsdf" ? bsdf::Node::Translucent : bsdf::Node::Diffuse;
-        if (const std::optional<std::uint32_t> at = added(kind, group, own)) {
+    if (definition == "ND_translucent_bsdf") {
+        if (const std::optional<std::uint32_t> at = added(bsdf::Node::Translucent, group, own)) {
             filled(*at + bsdf::kNodeNormal, node, "normal", "vector3");
             filled(*at + bsdf::kNodeFirst, node, "color", "color3");
+        }
+        return;
+    }
+    if (definition == "ND_subsurface_bsdf") {
+        if (const std::optional<std::uint32_t> at = added(bsdf::Node::Subsurface, group, own)) {
+            subsurfaces_ = true;
+            filled(*at + bsdf::kNodeNormal, node, "normal", "vector3");
+            filled(*at + bsdf::kNodeFirst, node, "color", "color3");
+            filled(*at + bsdf::kNodeSecond, node, "radius", "color3");
+            filled(*at + bsdf::kNodeRoughness, node, "anisotropy", "float");
         }
         return;
     }

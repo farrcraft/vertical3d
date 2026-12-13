@@ -355,6 +355,7 @@ std::expected<Group, v3d::type::Failure> ShadingSystem::group(const Description 
     out.describe(textOf(description));
     out.mayEmit(making.emits != 0U);
     out.mayEnclose(making.encloses != 0U);
+    out.maySubsurface(making.subsurfaces != 0U);
     return out;
 }
 

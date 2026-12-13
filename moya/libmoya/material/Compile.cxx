@@ -653,6 +653,7 @@ internal::TreeParts partsOf(Network & held, const internal::BsdfTree & tree, ker
     const mx::ValuePtr thin = surface->getInputValue("thin_walled");
     material.surface.thinWalled = thin && thin->isA<bool>() && thin->asA<bool>() ? 1U : 0U;
     material.transmits = tree.transmits() ? 1U : 0U;
+    material.subsurfaces = tree.subsurfaces() ? 1U : 0U;
     return out;
 }
 
@@ -726,7 +727,9 @@ void compileClosures(Network & held, const scene::Scene & scene, const scene::Ha
     programInto(out, emitter);
     out.material.closured = 1;
     out.material.emissive = 1;
-    out.material.shadedMedium = closed->group < out.groups.size() && out.groups[closed->group] && out.groups[closed->group]->encloses() ? 1U : 0U;
+    const bool made = closed->group < out.groups.size() && out.groups[closed->group];
+    out.material.shadedMedium = made && out.groups[closed->group]->encloses() ? 1U : 0U;
+    out.material.subsurfaces = made && out.groups[closed->group]->subsurfaces() ? 1U : 0U;
     out.material.closureGroup = closed->group;
     out.material.closureInputs = closed->inputs;
     out.material.closureInputCount = closed->count;

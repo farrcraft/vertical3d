@@ -20,7 +20,8 @@ namespace v3d::moya::kernel::integrate::media {
  * sample covers.
  *
  * shaded is one when the surface's material shades its medium, which medium then holds as the
- * path took it where it crossed into the surface.
+ * path took it where it crossed into the surface. A path that walks the subsurface of a material
+ * that is not layered holds the medium below the subsurface there.
  **/
 struct Enclosure {
     std::uint32_t key { 0 };

@@ -21,6 +21,8 @@
 #include <vector>
 
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/ext/scalar_constants.hpp>
+#include <glm/gtc/constants.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
@@ -70,6 +72,36 @@ inline std::vector<glm::vec3> slivers(std::size_t count, float height) {
         points.emplace_back(100.0F, 100.0F - offset, height);
     }
     return points;
+}
+
+/**
+ * A unit sphere of triangles about the origin, three points each, of 48 steps around and 24 from
+ * pole to pole, each wound so that its normal points out.
+ **/
+inline std::vector<glm::vec3> sphere() {
+    constexpr std::size_t kAround = 48;
+    constexpr std::size_t kUp = 24;
+    const auto at = [](std::size_t around, std::size_t up) {
+        const float theta = glm::pi<float>() * static_cast<float>(up) / static_cast<float>(kUp);
+        const float phi = glm::two_pi<float>() * static_cast<float>(around) / static_cast<float>(kAround);
+        return glm::vec3 { std::sin(theta) * std::cos(phi), std::sin(theta) * std::sin(phi), std::cos(theta) };
+    };
+    std::vector<glm::vec3> out;
+    for (std::size_t up = 0; up < kUp; ++up) {
+        for (std::size_t around = 0; around < kAround; ++around) {
+            const glm::vec3 low = at(around, up);
+            const glm::vec3 lowNext = at(around + 1U, up);
+            const glm::vec3 highNext = at(around + 1U, up + 1U);
+            const glm::vec3 high = at(around, up + 1U);
+            if (up > 0U) {
+                out.insert(out.end(), { low, high, lowNext });
+            }
+            if (up + 1U < kUp) {
+                out.insert(out.end(), { lowNext, high, highNext });
+            }
+        }
+    }
+    return out;
 }
 
 inline glm::mat4 moved(float x, float y, float z) {  // NOLINT(bugprone-easily-swappable-parameters)

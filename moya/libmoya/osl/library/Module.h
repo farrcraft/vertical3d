@@ -93,7 +93,7 @@ using Operations = std::uint32_t (*)(internal::Shading * shading, void * context
 using Hash = std::uint64_t (*)(const char * text, std::size_t size);
 
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 15;
+inline constexpr std::uint32_t kModuleVersion = 16;
 
 /** The name of the function moya_osl exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_osl_module";

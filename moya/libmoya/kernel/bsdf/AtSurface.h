@@ -79,7 +79,8 @@ MOYA_KERNEL bool ranGroup([[maybe_unused]] const surface::Surfaces & surfaces, [
 /**
  * Adds the closures a closured material's group gives at a shading point to a BSDF, and its
  * emission closures to its emission. A material whose medium is shaded gives the BSDF the medium
- * of its medium closures. Gives whether the group ran, as ranGroup() runs it.
+ * of its medium closures, and one that subsurfaces the medium below its first subsurface closure.
+ * Gives whether the group ran, as ranGroup() runs it.
  **/
 template <texture::Texels X>
 MOYA_KERNEL bool closed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const surface::Material & material,
@@ -91,6 +92,9 @@ MOYA_KERNEL bool closed(Bsdf & out, const surface::Surfaces & surfaces, const X 
     Flattened::add(out, flat, kFlattenedFloats, table, wavelengths, placeOf(surfaces, point, outgoing));
     if (material.shadedMedium != 0U) {
         out.enclosed = Flattened::enclosed(flat, kFlattenedFloats);
+    }
+    if (material.subsurfaces != 0U) {
+        out.enclosed.walked = Flattened::walked(flat, kFlattenedFloats);
     }
     return true;
 }
@@ -115,7 +119,8 @@ MOYA_KERNEL inline volume::Enclosed treeEnclosed(const float * registers, const 
  * Adds the closures a flattened material's program gives at a shading point to a BSDF: the tree
  * its registers hold from the first after it runs. A thin-walled material's dielectrics are thin.
  * A material whose emission is shaded adds the emission its program gives to the BSDF's, and one
- * whose medium is shaded gives the BSDF the medium its program gives.
+ * whose medium is shaded gives the BSDF the medium its program gives. One that subsurfaces gives
+ * the BSDF the medium below its tree's first subsurface node.
  **/
 template <texture::Texels X>
 MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point,
@@ -132,6 +137,9 @@ MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, cons
     }
     if (material.shadedMedium != 0U && material.treeMedium != 0U) {
         out.enclosed = treeEnclosed(registers, material);
+    }
+    if (material.subsurfaces != 0U) {
+        out.enclosed.walked = Flattened::walked(registers, program::kRegisters);
     }
 }
 
@@ -158,11 +166,17 @@ MOYA_KERNEL void haired(Bsdf & out, const surface::Surfaces & surfaces, const X 
 
 /**
  * Adds the closures of a closured material's group where it runs, or of a flattened material's
- * program, to a BSDF, and gives whether either did.
+ * program, to a BSDF, and gives whether either did. A path walking the subsurface of either meets
+ * the surface from inside, as Flattened::walk() gives it.
  **/
 template <texture::Texels X>
 MOYA_KERNEL bool treed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const surface::Material & material,
-    const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths, const glm::vec3 & outgoing) {
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the direction, then whether walking
+    const spectrum::RgbTable & table, const spectrum::SampledWavelengths & wavelengths, const glm::vec3 & outgoing, bool walking) {
+    if (walking && (material.flattened != 0U || material.closured != 0U)) {
+        Flattened::walk(out, wavelengths);
+        return true;
+    }
     if (closed(out, surfaces, textures, point, material, table, wavelengths, outgoing)) {
         return true;
     }
@@ -187,7 +201,8 @@ MOYA_KERNEL bool treed(Bsdf & out, const surface::Surfaces & surfaces, const X &
  *
  * outside is the index of refraction of the medium on the side the surface's normal faces. A
  * dielectric's index is taken relative to it. A path walking the subsurface of a layered
- * material meets the surface from inside, as Layering::walk() gives it.
+ * material meets the surface from inside, as Layering::walk() gives it, and of a flattened or
+ * closured material as Flattened::walk() gives it.
  *
  * A layered material's closures are OpenPBR's, as Layering adds them for light leaving along
  * outgoing, of the parameters its program gives. The geometry's `Cs` primvar overrides its base
@@ -216,7 +231,8 @@ MOYA_KERNEL bool treed(Bsdf & out, const surface::Surfaces & surfaces, const X &
  * emission luminance in its emission colour, or a surface node's emission at a luminance of one.
  *
  * The BSDF's enclosed medium is set for a material whose medium is shaded: the sum of a closured
- * material's medium closures, or the medium a flattened material's program gives.
+ * material's medium closures, or the medium a flattened material's program gives. Its walked
+ * medium is set for a flattened or closured material that subsurfaces.
  **/
 template <texture::Texels X>
 MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point, const spectrum::RgbTable & table,
@@ -243,7 +259,7 @@ MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & texture
         haired(out, surfaces, textures, point, material, table, wavelengths);
         return out;
     }
-    if (treed(out, surfaces, textures, point, material, table, wavelengths, outgoing)) {
+    if (treed(out, surfaces, textures, point, material, table, wavelengths, outgoing, walking)) {
         return out;
     }
     if (material.layered != 0U) {

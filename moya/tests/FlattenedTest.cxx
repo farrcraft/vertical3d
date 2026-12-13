@@ -7,10 +7,12 @@
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
 #include <moya/libmoya/kernel/bsdf/Flattened.h>
+#include <moya/libmoya/kernel/bsdf/Layering.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/bsdf/Nodes.h>
 #include <moya/libmoya/kernel/bsdf/Sample.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/ThinFilm.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
 #include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
@@ -21,6 +23,7 @@
 #include <moya/libmoya/kernel/surface/Hair.h>
 #include <moya/libmoya/kernel/volume/Enclosed.h>
 #include <moya/libmoya/kernel/volume/Medium.h>
+#include <moya/libmoya/kernel/volume/openpbr/Subsurface.h>
 #include <moya/libmoya/material/Albedos.h>
 
 #include <array>
@@ -429,6 +432,104 @@ BOOST_AUTO_TEST_CASE(moya_flattened_one_fibre_and_no_more_floats_than_given_test
         bsdf::Flattened::Place { .tangents = kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F }),
             .fibre = kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F }), .offset = 0.0F, .outgoing = outgoing });
     BOOST_TEST(two.count == 2U);
+}
+
+/** Writes a subsurface node of a colour, a mean free path and an anisotropy, of a weight. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - each in a node's order
+void subsurfaced(Tree & tree, float weight, const glm::vec3 & colour, const glm::vec3 & path, float anisotropy) {
+    float * node = added(tree, bsdf::Node::Subsurface, 0, weight);
+    for (std::uint32_t i = 0; i < 3U; ++i) {
+        node[bsdf::kNodeFirst + i] = colour[static_cast<glm::length_t>(i)];
+        node[bsdf::kNodeSecond + i] = path[static_cast<glm::length_t>(i)];
+    }
+    node[bsdf::kNodeRoughness] = anisotropy;
+}
+
+// a subsurface node is a white diffuse closure of its weight through the surface, which walks, its
+// walk seen as its colour. The tree gives the medium below it that OpenPBR's mapping gives its
+// colour, mean free path and anisotropy. On a thin wall it reflects its colour and does not walk
+BOOST_AUTO_TEST_CASE(moya_flattened_subsurface_node_walks_the_medium_below_it_test) {
+    const glm::vec3 colour { 0.9F, 0.6F, 0.4F };
+    const glm::vec3 path { 0.5F, 0.25F, 0.125F };
+    Tree tree {};
+    subsurfaced(tree, 0.75F, colour, path, 0.3F);
+    const glm::vec3 outgoing = towards(0.7F, 0.4F);
+    const bsdf::Bsdf made = flattened(tree, outgoing);
+    BOOST_TEST_REQUIRE(made.count == 1U);
+    const bsdf::Closure & walk = made.closures[0];
+    BOOST_TEST((walk.model == bsdf::Model::Diffuse));
+    BOOST_TEST(walk.through);
+    BOOST_TEST(walk.walks);
+    const spectrum::SampledSpectrum seen = reflectance(colour);
+    const spectrum::SampledSpectrum weight = weighed(0.75F);
+    for (int i = 0; i < spectrum::kSamples; ++i) {
+        BOOST_TEST(walk.seen[i] == seen[i], boost::test_tools::tolerance(1.0e-6F));
+        BOOST_TEST(walk.weight[i] == weight[i], boost::test_tools::tolerance(1.0e-6F));
+    }
+    BOOST_TEST(furnace(made, outgoing, 100000, 4127, 0.0F) == 0.0F, boost::test_tools::tolerance(1.0e-6F));
+
+    const v3d::moya::kernel::volume::Medium below = bsdf::Flattened::walked(tree.data(), bsdf::kFlattenedFloats);
+    const v3d::moya::kernel::volume::Medium expected = v3d::moya::kernel::volume::openpbr::walkedOf(colour, path, 0.3F);
+    for (glm::length_t i = 0; i < 3; ++i) {
+        BOOST_TEST(below.absorption[i] == expected.absorption[i], boost::test_tools::tolerance(1.0e-6F));
+        BOOST_TEST(below.lobes[0].scattering[i] == expected.lobes[0].scattering[i], boost::test_tools::tolerance(1.0e-6F));
+        BOOST_TEST(below.absorption[i] + below.lobes[0].scattering[i] == 1.0F / path[i], boost::test_tools::tolerance(1.0e-5F));
+    }
+    BOOST_TEST(below.lobes[0].anisotropy == 0.3F);
+
+    Tree none {};
+    added(none, bsdf::Node::Diffuse, 0, 1.0F);
+    BOOST_TEST(v3d::moya::kernel::volume::empty(bsdf::Flattened::walked(none.data(), bsdf::kFlattenedFloats)));
+
+    bsdf::Bsdf thin = shaded();
+    const kernel::surface::Frame up = kernel::surface::Frame::around(glm::vec3 { 0.0F, 0.0F, 1.0F });
+    bsdf::Flattened::add(thin, tree.data(), bsdf::kFlattenedFloats, colour::acescgTable(), wavelengths(),
+        bsdf::Flattened::Place { .tangents = up, .fibre = up, .offset = 0.0F, .outgoing = outgoing, .thin = true });
+    BOOST_TEST_REQUIRE(thin.count == 1U);
+    BOOST_TEST(!thin.closures[0].through);
+    BOOST_TEST(!thin.closures[0].walks);
+    const spectrum::SampledSpectrum reflected = seen * weight;
+    for (int i = 0; i < spectrum::kSamples; ++i) {
+        BOOST_TEST(thin.closures[0].weight[i] == reflected[i], boost::test_tools::tolerance(1.0e-5F));
+    }
+}
+
+// a path that walks a subsurface leaves it by one white diffuse closure through the surface, of
+// weight one, which sends all a furnace's light through and none back
+BOOST_AUTO_TEST_CASE(moya_flattened_walk_leaves_by_a_white_lambertian_lobe_test) {
+    bsdf::Bsdf left = shaded();
+    bsdf::Flattened::walk(left, wavelengths());
+    BOOST_TEST_REQUIRE(left.count == 1U);
+    BOOST_TEST((left.closures[0].model == bsdf::Model::Diffuse));
+    BOOST_TEST(left.closures[0].through);
+    BOOST_TEST(!left.closures[0].walks);
+    const glm::vec3 outgoing = towards(-0.6F, 1.1F);
+    BOOST_TEST(furnace(left, outgoing, 100000, 5113, 1.0F) == 1.0F, boost::test_tools::tolerance(0.01F));
+    BOOST_TEST(furnace(left, outgoing, 100000, 5114, 0.0F) == 0.0F, boost::test_tools::tolerance(1.0e-6F));
+}
+
+// a specular reflection under a thin film covers what lies below it by the film's reflectance, as
+// OpenPBR's layering lets through what the film does not reflect, and a bare one by its albedo
+BOOST_AUTO_TEST_CASE(moya_flattened_a_filmed_reflection_covers_by_its_film_test) {
+    const auto albedos = v3d::moya::material::ggxAlbedos();
+    bsdf::Closure specular;
+    specular.model = bsdf::Model::Specular;
+    specular.alpha = glm::vec2 { 0.2F };
+    specular.ior = 1.5F;
+    const float cosine = 0.6F;
+    const float reflected = bsdf::scattering::Specular::albedo(albedos, cosine, 0.2F, 1.5F);
+    const spectrum::SampledSpectrum bare = bsdf::Flattened::covers(specular, albedos, wavelengths(), cosine);
+    specular.film = bsdf::reflectance::ThinFilm { .thickness = 500.0F, .ior = 1.4F };
+    specular.filmWeight = 1.0F;
+    const spectrum::SampledSpectrum filmed = bsdf::Flattened::covers(specular, albedos, wavelengths(), cosine);
+    const spectrum::SampledSpectrum through = bsdf::Layering::filmed(specular, reflected, cosine, wavelengths());
+    bool differs = false;
+    for (int i = 0; i < spectrum::kSamples; ++i) {
+        BOOST_TEST(bare[i] == reflected);
+        BOOST_TEST(filmed[i] == 1.0F - through[i], boost::test_tools::tolerance(1.0e-6F));
+        differs = differs || std::fabs(filmed[i] - reflected) > 1.0e-3F;
+    }
+    BOOST_TEST(differs);
 }
 
 };  // namespace

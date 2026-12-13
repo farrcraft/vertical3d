@@ -222,7 +222,9 @@ MOYA_KERNEL inline bool walksInto(const surface::Material & material) {
 /**
  * A closed surface a hit met, of the material at a place among the surfaces' materials, and
  * whether the path walks its subsurface. A material that shades its medium encloses the one
- * shaded gives, at its index when that is above zero, or an empty medium when none is given.
+ * shaded gives, at its index when that is above zero, or an empty medium when none is given. A
+ * path that walks the subsurface of a material that is not layered walks the medium shaded gives
+ * below the subsurface, or an empty medium when none is given.
  **/
 MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, const geometry::Hit & hit, std::uint32_t material, bool walk,
     const volume::Enclosed * shaded = nullptr) {
@@ -234,6 +236,13 @@ MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, con
         .walk = walk ? 1U : 0U,
         .object = innermost,
         .asset = hit.instances[0] };
+    if (walk && surfaces.materials[material].layered == 0U) {
+        out.shaded = 1U;
+        if (shaded != nullptr) {
+            out.medium = shaded->walked;
+        }
+        return out;
+    }
     if (surfaces.materials[material].shadedMedium != 0U) {
         out.shaded = 1U;
         if (shaded != nullptr) {
@@ -251,7 +260,8 @@ MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, con
 
 /**
  * The homogeneous medium the path is in, or nullptr in the air. It is the subsurface's of the
- * closed surface it walks. Otherwise it is the one its winning surface holds, when that surface's
+ * closed surface it walks: the one it took where it entered, when it took one, or else the one its
+ * material holds. Otherwise it is the one its winning surface holds, when that surface's
  * material shades its medium, or else the medium the material encloses.
  **/
 MOYA_KERNEL inline const volume::Medium * mediumOf(const surface::Surfaces & surfaces, const Media & media) {
@@ -260,7 +270,7 @@ MOYA_KERNEL inline const volume::Medium * mediumOf(const surface::Surfaces & sur
         return nullptr;
     }
     if (inside->walk != 0U) {
-        return &surfaces.materials[inside->material].walked;
+        return inside->shaded != 0U ? &inside->medium : &surfaces.materials[inside->material].walked;
     }
     return inside->shaded != 0U ? &inside->medium : &surfaces.materials[inside->material].medium;
 }

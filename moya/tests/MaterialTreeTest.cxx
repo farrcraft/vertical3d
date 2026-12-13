@@ -19,6 +19,7 @@
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
 #include <moya/libmoya/kernel/volume/Medium.h>
+#include <moya/libmoya/kernel/volume/openpbr/Subsurface.h>
 #include <moya/libmoya/material/Albedos.h>
 #include <moya/libmoya/material/Compile.h>
 #include <moya/libmoya/material/Fold.h>
@@ -226,6 +227,34 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_each_node_is_its_model_test) {
             same(flattened(treeOf(compileOf(scene, held)), outgoing), alone(expected), outgoing);
         }
     }
+}
+
+// a surface node over subsurface_bsdf is flattened into a subsurface node of its colour, radius and
+// anisotropy, and the material subsurfaces and encloses the medium below it, which the tree gives
+BOOST_AUTO_TEST_CASE(moya_material_tree_a_subsurface_is_a_subsurface_node_test) {
+    const glm::vec3 colour { 0.9F, 0.6F, 0.4F };
+    const glm::vec3 radius { 0.5F, 0.25F, 0.125F };
+    scene::Scene scene(scene::kinds());
+    const scene::Handle held = surfaceOver(scene,
+        node(scene, "subsurface", "ND_subsurface_bsdf",
+            { { "color", scene::Value::colour(colour, "ACEScg") }, { "radius", scene::Value::colour(radius, "ACEScg") },
+                { "anisotropy", scene::Value::number(0.3F) } }));
+    const material::Compiled compiled = compileOf(scene, held);
+    BOOST_TEST(compiled.reports.empty(), (compiled.reports.empty() ? std::string() : compiled.reports.front()));
+    BOOST_TEST(compiled.material.subsurfaces == 1U);
+    BOOST_TEST(compiled.material.encloses());
+    const std::vector<float> tree = treeOf(compiled);
+    BOOST_TEST(tree[nodeAt(0) + bsdf::kNodeKind] == static_cast<float>(bsdf::Node::Subsurface));
+    const v3d::moya::kernel::volume::Medium below = bsdf::Flattened::walked(tree.data(), static_cast<std::uint32_t>(tree.size()));
+    const v3d::moya::kernel::volume::Medium expected = v3d::moya::kernel::volume::openpbr::walkedOf(colour, radius, 0.3F);
+    for (glm::length_t i = 0; i < 3; ++i) {
+        BOOST_TEST(below.absorption[i] == expected.absorption[i], boost::test_tools::tolerance(1.0e-5F));
+        BOOST_TEST(below.lobes[0].scattering[i] == expected.lobes[0].scattering[i], boost::test_tools::tolerance(1.0e-5F));
+    }
+    BOOST_TEST(below.lobes[0].anisotropy == 0.3F);
+    const bsdf::Bsdf made = flattened(tree, towards(0.7F, 0.3F));
+    BOOST_TEST_REQUIRE(made.count == 1U);
+    BOOST_TEST(made.closures[0].walks);
 }
 
 // a generalized_schlick_bsdf that transmits is a dielectric whose index is the one whose
@@ -581,6 +610,51 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_a_varying_emission_renders_as_its_consta
                 BOOST_TEST(shaded[i] == folded[i], boost::test_tools::tolerance(0.02F));
             }
         }
+    }
+}
+
+/**
+ * A scene of a unit sphere under a dome, of a material, which fills most of the picture of a camera
+ * along +z.
+ **/
+void sphered(scene::Scene & scene, const scene::Handle & held) {
+    const scene::Handle options = scene.create("options", "options");
+    const scene::Handle camera = scene.create("camera", "camera");
+    scene.set(options, "camera", scene::Value::handle(camera));
+    scene.set(options, "resolution", scene::Value::integers({ kSide, kSide }));
+    scene.set(options, "samples", scene::Value::integer(256));
+    scene.set(camera, "screen", scene::Value::floats({ -1.1F, 1.1F, -1.1F, 1.1F }));
+    scene.set(camera, "transform", scene::Value::matrix(moved(0.0F, 0.0F, -5.0F)));
+    scene.create("domeLight", "sky");
+    scene.set(instanced(scene, "placed", mesh(scene, "ball", sphere()), {}, glm::mat4(1.0F)), "material", scene::Value::handle(held));
+    scene.commit();
+    scene.apply();
+}
+
+// a sphere of a dielectric's reflection layered over subsurface_bsdf renders as its twin, OpenPBR's
+// subsurface of the same parameters, does, each channel's mean within 5%. The walk below the tree's
+// subsurface enters by a diffuse lobe, and below OpenPBR's by its rough dielectric, whose
+// refraction sends light deeper, where more of it is absorbed
+BOOST_AUTO_TEST_CASE(moya_material_tree_a_subsurface_renders_as_its_openpbr_twin_test) {
+    const glm::vec3 colour { 0.9F, 0.6F, 0.4F };
+    scene::Scene written(scene::kinds());
+    const scene::Handle top = node(written, "top", "ND_dielectric_bsdf", { { "roughness", scene::Value::floats({ 0.09F, 0.09F }) } });
+    const scene::Handle base = node(written, "base", "ND_subsurface_bsdf",
+        { { "color", scene::Value::colour(colour) }, { "radius", scene::Value::colour(glm::vec3 { 1.0F, 0.5F, 0.25F }, "ACEScg") } });
+    const scene::Handle layer = node(written, "layer", "ND_layer_bsdf");
+    connect(written, top, layer, "top");
+    connect(written, base, layer, "base");
+    sphered(written, surfaceOver(written, layer));
+    scene::Scene twin(scene::kinds());
+    sphered(twin, surfacedBy(twin, node(twin, "skin", "ND_open_pbr_surface_surfaceshader",
+                                        { { "subsurface_weight", scene::Value::number(1.0F) }, { "subsurface_color", scene::Value::colour(colour) },
+                                            { "specular_roughness", scene::Value::number(0.3F) } })));
+
+    const glm::vec3 one = meanOf(written);
+    const glm::vec3 other = meanOf(twin);
+    BOOST_TEST(other.x > 0.1F);
+    for (int i = 0; i < 3; ++i) {
+        BOOST_TEST(one[i] == other[i], boost::test_tools::tolerance(0.05F));
     }
 }
 

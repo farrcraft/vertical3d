@@ -32,8 +32,9 @@ inline constexpr std::uint32_t kMostTreeNodes = std::min((kernel::program::kRegi
  * implementation of it:
  *
  * - **oren_nayar_diffuse_bsdf, burley_diffuse_bsdf and sheen_bsdf** become the node of their
- *   model, of their colour and roughness. **translucent_bsdf** is a translucent node and
- *   **subsurface_bsdf** a diffuse one, each of its colour.
+ *   model, of their colour and roughness. **translucent_bsdf** is a translucent node of its
+ *   colour. **subsurface_bsdf** is a subsurface node of its colour, its radius as the mean free
+ *   path in each channel, and its anisotropy.
  * - **dielectric_bsdf** reflects by its tint, and transmits by it, as its scatter mode says. One
  *   that reflects alone is a specular reflection, and any other a dielectric. **conductor_bsdf**
  *   is a conductor of its index and extinction, which are not colours, so a colour space does not
@@ -85,6 +86,11 @@ class BsdfTree final {
      **/
     std::optional<std::uint32_t> transmits() const {
         return transmits_;
+    }
+
+    /** Whether the tree holds a subsurface node, whose walk a path may take below the surface. **/
+    bool subsurfaces() const {
+        return subsurfaces_;
     }
 
     /**
@@ -144,6 +150,7 @@ class BsdfTree final {
     std::uint32_t nodes_ { 0 };
     std::uint32_t groups_ { 0 };
     std::optional<std::uint32_t> transmits_;
+    bool subsurfaces_ { false };
     MaterialX::NodePtr bounded_;
 };
 

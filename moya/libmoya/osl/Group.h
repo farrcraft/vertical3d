@@ -119,6 +119,14 @@ class Group final {
     }
 
     /**
+     * Whether the group reads closures and needs a subsurface closure, so a path may walk the
+     * medium below its surface.
+     **/
+    bool subsurfaces() const {
+        return subsurfaces_;
+    }
+
+    /**
      * Runs the group at a point, which reaches the services while it runs, from the values of its
      * inputs there. Many threads may run one group at once.
      *
@@ -161,6 +169,9 @@ class Group final {
     /** Takes whether the group may give a medium. **/
     void mayEnclose(bool encloses);
 
+    /** Takes whether a path may walk the medium below the group's surface. **/
+    void maySubsurface(bool subsurfaces);
+
     /** Takes which of its outputs and which floats of its inputs hold integers. **/
     void holdsIntegers(std::vector<std::uint32_t> integers, std::vector<std::uint32_t> inputs);
 
@@ -183,6 +194,7 @@ class Group final {
     std::string text_;
     bool emits_ { false };
     bool encloses_ { false };
+    bool subsurfaces_ { false };
     std::vector<std::uint32_t> integers_;
     std::vector<std::uint32_t> integerInputs_;
     boost::shared_ptr<const Origin> origin_;

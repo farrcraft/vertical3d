@@ -8,6 +8,7 @@
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/Layering.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/bsdf/Nodes.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
@@ -31,6 +32,7 @@
 #include <moya/libmoya/kernel/surface/Normal.h>
 #include <moya/libmoya/kernel/volume/Enclosed.h>
 #include <moya/libmoya/kernel/volume/Medium.h>
+#include <moya/libmoya/kernel/volume/openpbr/Subsurface.h>
 
 #include <cmath>
 #include <cstddef>
@@ -74,6 +76,10 @@ inline constexpr float kSameFrame = 0.9999F;
  *   its group's scale, adds to the BSDF's emission, and it covers nothing.
  * - **A medium makes no closure** and covers nothing. enclosed() gives the medium of a tree's
  *   medium nodes.
+ * - **A subsurface makes a white diffuse closure through the surface, which walks.** A path it
+ *   carries into the surface walks the medium walked() gives, and meets the surface from inside as
+ *   walk() gives it. The denoiser sees the subsurface's colour. On a thin wall it is a diffuse
+ *   reflection of its colour, which does not walk. It covers all, as a diffuse closure does.
  * - **Each colour becomes a reflectance through the table**, and each weight an unbounded
  *   spectrum. A conductor's complex index becomes OpenPBR's F82 factor: its reflectance at normal
  *   incidence, and the tint that meets its exact Fresnel factor at the tint's cosine. An index is
@@ -132,7 +138,7 @@ struct Flattened {
             }
             made[i].label = labelOf(node);
             const surface::Frame & own = made[i].coated ? out.coatFrame : out.frame;
-            covered[i] = covers(made[i], out.albedos, std::fabs(glm::dot(place.outgoing, own.normal)));
+            covered[i] = covers(made[i], out.albedos, out.wavelengths, std::fabs(glm::dot(place.outgoing, own.normal)));
         }
         spectrum::SampledSpectrum albedo[kMostGroups];
         for (std::uint32_t i = count; i > 0U; --i) {
@@ -255,17 +261,56 @@ struct Flattened {
     }
 
     /**
-     * The albedo a closure covers what lies below it with, at each wavelength, at outgoing's
-     * cosine to its frame's normal, as a white one reflects it.
+     * The medium below a flattened tree's first subsurface node, as
+     * volume::openpbr::walkedOf() gives it the node's colour, mean free path and anisotropy, or an
+     * empty medium for a tree of none. A medium of a surface emits nothing.
      **/
-    MOYA_KERNEL static spectrum::SampledSpectrum covers(const Closure & closure, const Albedos & albedos, float cosine) {
+    MOYA_KERNEL static volume::Medium walked(const float * flat, std::uint32_t floats) {
+        const std::uint32_t count = countOf(flat, floats);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const float * node = nodeAt(flat, i);
+            if (kindOf(node) == Node::Subsurface) {
+                return volume::openpbr::walkedOf(vectorAt(node, kNodeFirst), vectorAt(node, kNodeSecond), node[kNodeRoughness]);
+            }
+        }
+        return volume::Medium {};
+    }
+
+    /**
+     * Makes a BSDF the surface a path walking a subsurface meets from inside: one white diffuse
+     * closure through the surface, of weight one. The walk entered by a diffuse closure, which
+     * bends no light, so no index scales what leaves.
+     **/
+    MOYA_KERNEL static void walk(Bsdf & bsdf, const spectrum::SampledWavelengths & wavelengths) {
+        bsdf.wavelengths = wavelengths;
+        Closure out;
+        out.model = Model::Diffuse;
+        out.weight = spectrum::SampledSpectrum(1.0F);
+        out.colour = spectrum::SampledSpectrum(1.0F);
+        out.through = true;
+        bsdf.add(out);
+    }
+
+    /**
+     * The albedo a closure covers what lies below it with, at each wavelength, at outgoing's
+     * cosine to its frame's normal, as a white one reflects it. A specular reflection under a thin
+     * film covers what Layering::filmed() does not let through.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the albedos, then the wavelengths
+    MOYA_KERNEL static spectrum::SampledSpectrum covers(const Closure & closure, const Albedos & albedos, const spectrum::SampledWavelengths & wavelengths,
+        float cosine) {
         const float alpha = scattering::Compensation::alphaOf(closure.alpha);
         switch (closure.model) {
             case Model::Fuzz:
                 return spectrum::SampledSpectrum(scattering::Fuzz::albedo(cosine, closure.roughness));
             case Model::Specular:
-            case Model::Dielectric:
-                return spectrum::SampledSpectrum(scattering::Specular::albedo(albedos, cosine, alpha, std::fmax(closure.ior, 1.0F / closure.ior)));
+            case Model::Dielectric: {
+                const float reflected = scattering::Specular::albedo(albedos, cosine, alpha, std::fmax(closure.ior, 1.0F / closure.ior));
+                if (closure.model == Model::Specular && closure.filmed()) {
+                    return spectrum::SampledSpectrum(1.0F) - Layering::filmed(closure, reflected, cosine, wavelengths);
+                }
+                return spectrum::SampledSpectrum(reflected);
+            }
             case Model::Conductor:
                 return glossy(albedos, cosine, alpha, closure.fresnel(cosine), closure.fresnel.average());
             case Model::Schlick:
@@ -354,6 +399,11 @@ struct Flattened {
         }
         made = closureOf(kind, node, table, out.wavelengths, out.outside);
         made.thin = made.thin || (place.thin && made.model == Model::Dielectric);
+        if (made.walks && place.thin) {
+            made.weight = made.seen;
+            made.through = false;
+            made.walks = false;
+        }
         const surface::Frame named = surface::frameAbout(place.tangents, vectorAt(node, kNodeNormal), vectorAt(node, kNodeTangent), out.geometric, place.outgoing);
         // an isotropic closure reads no tangent, so any frame of its normal is its own
         frames.place(out, made, named, !(made.alpha.x != made.alpha.y));
@@ -524,6 +574,12 @@ struct Flattened {
                 out.ior = 1.0F;
                 out.thin = true;
                 out.alpha = glm::vec2 { 0.0F };
+                break;
+            case Node::Subsurface:
+                out.model = Model::Diffuse;
+                out.through = true;
+                out.walks = true;
+                out.seen = first;
                 break;
             case Node::Hair:
             case Node::Holdout:

@@ -60,6 +60,12 @@ struct Making {
      * the medium its surface encloses.
      **/
     std::uint32_t encloses { 0 };
+
+    /**
+     * Set to 1 when the group gives closures and needs subsurface_bssrdf: a path may walk the
+     * medium below its surface.
+     **/
+    std::uint32_t subsurfaces { 0 };
 };
 
 };  // namespace v3d::moya::osl::library

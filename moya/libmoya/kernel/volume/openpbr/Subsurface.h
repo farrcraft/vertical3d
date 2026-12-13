@@ -36,27 +36,36 @@ MOYA_KERNEL inline float singleAlbedo(float colour, float anisotropy) {
 }
 
 /**
- * The medium below an OpenPBR surface whose subsurface weight is above zero, which a path walks
- * between entering and leaving the surface. Its mean free path in each ACEScg channel is the
- * radius times the radius scale, and its extinction one over that. Its scattering is the
- * extinction times the single-scattering albedo singleAlbedo() gives the subsurface colour, and
- * its absorption the rest. The one lobe scatters by the subsurface's anisotropy. A surface of no
- * subsurface weight, or a thin wall, holds no such medium.
+ * The medium below a subsurface of a colour, a mean free path in each ACEScg channel and an
+ * anisotropy, which a path walks between entering and leaving the surface. Its extinction is one
+ * over the mean free path, which is held to at least kLeastFreePath. Its scattering is the
+ * extinction times the single-scattering albedo singleAlbedo() gives the colour, and its
+ * absorption the rest. The one lobe scatters by the anisotropy.
  **/
-MOYA_KERNEL inline Medium walked(const surface::OpenPbr & surface) {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the colour, then the mean free path
+MOYA_KERNEL inline Medium walkedOf(const glm::vec3 & colour, const glm::vec3 & path, float anisotropy) {
     Medium out;
-    if (surface.thinWalled != 0U || !(surface.subsurfaceWeight > 0.0F)) {
-        return out;
-    }
-    const glm::vec3 path = glm::max(glm::vec3(std::fmax(surface.subsurfaceRadius, 0.0F)) * surface.subsurfaceRadiusScale, glm::vec3(kLeastFreePath));
-    const glm::vec3 extinct = glm::vec3(1.0F) / path;
-    const float forwards = glm::clamp(surface.subsurfaceScatterAnisotropy, -1.0F, 1.0F);
-    const glm::vec3 albedo { singleAlbedo(surface.subsurfaceColour.x, forwards), singleAlbedo(surface.subsurfaceColour.y, forwards),
-        singleAlbedo(surface.subsurfaceColour.z, forwards) };
+    const glm::vec3 extinct = glm::vec3(1.0F) / glm::max(path, glm::vec3(kLeastFreePath));
+    const float forwards = glm::clamp(anisotropy, -1.0F, 1.0F);
+    const glm::vec3 albedo { singleAlbedo(colour.x, forwards), singleAlbedo(colour.y, forwards), singleAlbedo(colour.z, forwards) };
     const glm::vec3 scattering = extinct * albedo;
     out.absorption = extinct - scattering;
     out.lobes[0] = Lobe { .scattering = scattering, .anisotropy = forwards };
     return out;
+}
+
+/**
+ * The medium below an OpenPBR surface whose subsurface weight is above zero, which walkedOf()
+ * gives its subsurface colour, a mean free path of its radius times its radius scale, and its
+ * anisotropy. A negative radius is taken as zero. A surface of no subsurface weight, or a thin
+ * wall, holds no such medium.
+ **/
+MOYA_KERNEL inline Medium walked(const surface::OpenPbr & surface) {
+    if (surface.thinWalled != 0U || !(surface.subsurfaceWeight > 0.0F)) {
+        return Medium {};
+    }
+    return walkedOf(surface.subsurfaceColour, glm::vec3(std::fmax(surface.subsurfaceRadius, 0.0F)) * surface.subsurfaceRadiusScale,
+        surface.subsurfaceScatterAnisotropy);
 }
 
 };  // namespace v3d::moya::kernel::volume::openpbr

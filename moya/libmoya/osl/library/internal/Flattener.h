@@ -40,7 +40,9 @@ namespace v3d::moya::osl::library::internal {
  *   through. A thin film's keywords are read by a specular reflection and a conductor.
  *   chiang_hair_bsdf is a hair, each lobe's roughness its longitudinal one then its azimuthal one,
  *   and its normal and curve direction are not read, since a hair runs along its curve.
- * - **subsurface_bssrdf** is Lambert's reflection of its albedo.
+ * - **subsurface_bssrdf** is a subsurface node of its albedo, its radius as the mean free path in
+ *   each channel, and its anisotropy. A path it carries into the surface walks the medium below
+ *   it.
  * - **OSL's older closures**: diffuse is Lambert's reflection, oren_nayar an Oren-Nayar lobe of its
  *   sigma as its roughness, and translucent Lambert's through the surface, each white.
  *   microfacet's alphas are GGX's whatever its distribution, and it is a specular reflection, a
@@ -224,6 +226,16 @@ class Flattener final : private ClosureParameters {
         }
     }
 
+    /** A subsurface node of a subsurface_bssrdf: its albedo, its radius and its anisotropy. **/
+    OSL_HOSTDEVICE void subsurfaced(const Subsurface & subsurface, const OSL::Color3 & weight, std::uint32_t group) {
+        float * const made = oriented(Node::Subsurface, group, weight, subsurface.N, OSL::Vec3(0.0F));
+        if (made != nullptr) {
+            written(made, kernel::bsdf::kNodeFirst, subsurface.albedo);
+            written(made, kernel::bsdf::kNodeSecond, subsurface.radius);
+            made[kernel::bsdf::kNodeRoughness] = subsurface.anisotropy;
+        }
+    }
+
     /**
      * A microfacet node of a kind: its alphas and its index, its first colour and second, and a
      * thin film.
@@ -303,7 +315,7 @@ class Flattener final : private ClosureParameters {
                 albedoed(Node::Translucent, group, weight, component->as<Albedo>()->N, component->as<Albedo>()->albedo);
                 return;
             case kMxSubsurface:
-                albedoed(Node::Diffuse, group, weight, component->as<Subsurface>()->N, component->as<Subsurface>()->albedo);
+                subsurfaced(*component->as<Subsurface>(), weight, group);
                 return;
             case kMxHair:
                 haired(*component->as<Fibre>(), weight, group);

@@ -22,7 +22,9 @@ dielectric bends light by the media on its two sides and overlapping surfaces gi
 
 - **A material encloses a medium** when a path may cross its surface into it. A layered material
   does when it is not thin-walled and its transmission's or its subsurface's weight may be more
-  than zero. A closured material does when its OSL group may give a medium closure. Any other
+  than zero. A flattened material does when it is not thin-walled and a node of its tree
+  transmits or subsurfaces. A closured material does when its OSL group may give a medium or a
+  subsurface closure. Any other
   does when it names a dielectric closure that is not thin. A material with a volume terminal and
   no surface terminal is a boundary, which encloses its volume and has no BSDF.
 - **A path enters a surface it crosses from the side its normal faces, and leaves one it crosses
@@ -30,8 +32,8 @@ dielectric bends light by the media on its two sides and overlapping surfaces gi
   index of refraction of the medium inside. A layered material's index is its specular index,
   scaled by its specular weight. A boundary's is one. It records too whether it walks the
   surface's subsurface, which it does when it entered by the subsurface's closure. A path that
-  enters a surface any other way walks it when its material's subsurface weight may be more than
-  zero and its transmission's may not.
+  enters a surface any other way walks it when its material is layered, and its subsurface weight
+  may be more than zero and its transmission's may not.
 - **The medium a path is in** is that of the surface of highest priority it is inside, and of
   those the one it entered last. An instance's `priority` is 0 unless a client sets it. A hit
   takes the priority of the innermost instance in its chain whose priority is not zero. A scene

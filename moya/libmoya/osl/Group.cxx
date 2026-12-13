@@ -37,8 +37,8 @@ Group::Group(Group && other) noexcept
     : module_(std::exchange(other.module_, nullptr)), shading_(std::exchange(other.shading_, nullptr)), group_(std::exchange(other.group_, nullptr)),
       floats_(std::move(other.floats_)), inputs_(other.inputs_), attributes_(std::move(other.attributes_)), unknown_(other.unknown_),
       textures_(std::move(other.textures_)), unknownTextures_(other.unknownTextures_), text_(std::move(other.text_)), emits_(other.emits_),
-      encloses_(other.encloses_), integers_(std::move(other.integers_)), integerInputs_(std::move(other.integerInputs_)), origin_(std::move(other.origin_)),
-      held_(std::move(other.held_)) {
+      encloses_(other.encloses_), subsurfaces_(other.subsurfaces_), integers_(std::move(other.integers_)), integerInputs_(std::move(other.integerInputs_)),
+      origin_(std::move(other.origin_)), held_(std::move(other.held_)) {
 }
 
 Group & Group::operator=(Group && other) noexcept {
@@ -56,6 +56,7 @@ Group & Group::operator=(Group && other) noexcept {
         text_ = std::move(other.text_);
         emits_ = other.emits_;
         encloses_ = other.encloses_;
+        subsurfaces_ = other.subsurfaces_;
         integers_ = std::move(other.integers_);
         integerInputs_ = std::move(other.integerInputs_);
         origin_ = std::move(other.origin_);
@@ -124,6 +125,10 @@ void Group::mayEmit(bool emits) {
 
 void Group::mayEnclose(bool encloses) {
     encloses_ = encloses;
+}
+
+void Group::maySubsurface(bool subsurfaces) {
+    subsurfaces_ = subsurfaces;
 }
 
 void Group::holdsIntegers(std::vector<std::uint32_t> integers, std::vector<std::uint32_t> inputs) {

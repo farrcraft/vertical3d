@@ -50,8 +50,9 @@ inline constexpr std::uint32_t kMostMaterialClosures = 8;
  *
  * A material encloses a medium when a path may cross its surface into it. A layered material
  * does when it is not thin-walled and its transmission's or its subsurface's weight may be more
- * than zero. A flattened one does when it is not thin-walled and a node of its tree transmits.
- * Any other does when it names a dielectric closure that is not thin. A boundary is a
+ * than zero. A flattened one does when it is not thin-walled and a node of its tree transmits or
+ * subsurfaces. A closured one does when its group may give a medium or a subsurface closure. Any
+ * other does when it names a dielectric closure that is not thin. A boundary is a
  * material with a volume and no surface: it encloses its volume and has no BSDF, so a path passes
  * its surface by.
  * A traversal asks about a boundary's hits as it does a cut-out surface's.
@@ -126,7 +127,11 @@ struct Material {
     /** One when the transmission's weight may be more than zero, from its value or a node. **/
     std::uint32_t transmits { 0 };
 
-    /** One when the subsurface's weight may be more than zero, from its value or a node. **/
+    /**
+     * One when the material may walk a subsurface. A layered material may when the subsurface's
+     * weight may be more than zero, from its value or a node. A flattened one may when its tree
+     * holds a subsurface node, and a closured one when its group may give a subsurface closure.
+     **/
     std::uint32_t subsurfaces { 0 };
 
     /** One when the material has a volume and no surface. **/
@@ -140,7 +145,8 @@ struct Material {
 
     /**
      * The medium a layered material's subsurface gives, which a path walks once it enters the
-     * surface through the subsurface's closure.
+     * surface through the subsurface's closure. A flattened or closured material gives the medium
+     * where the path enters, so it holds none here.
      **/
     volume::Medium walked;
 
@@ -173,9 +179,9 @@ struct Material {
             return (transmits != 0U || subsurfaces != 0U) && surface.thinWalled == 0U;
         }
         if (flattened != 0U) {
-            return transmits != 0U && surface.thinWalled == 0U;
+            return (transmits != 0U || subsurfaces != 0U) && surface.thinWalled == 0U;
         }
-        if (closured != 0U && shadedMedium != 0U) {
+        if (closured != 0U && (shadedMedium != 0U || subsurfaces != 0U)) {
             return true;
         }
         for (std::uint32_t i = 0; i < count && i < kMostMaterialClosures; ++i) {

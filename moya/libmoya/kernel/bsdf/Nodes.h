@@ -59,6 +59,10 @@ inline constexpr std::uint32_t kMostGroups = 1 + (2 * kMostNodes);
  *   weight times its first colour is the medium's absorption, and its weight times its second its
  *   scattering, each over a unit of length. The first float of its roughness holds the
  *   scattering's anisotropy, and its index the medium's index of refraction, or zero for none.
+ * - **Subsurface** is a walk below the surface. Light enters through Lambert's lobe and walks the
+ *   medium these give: its first colour, the subsurface's colour, its second, the mean free path in
+ *   each channel, and the first float of its roughness, the anisotropy. On a thin wall it is
+ *   Lambert's reflection of its first colour.
  * - **Layer** lies over the nodes of its base, as kNodeTop names it.
  **/
 enum class Node : std::uint8_t {
@@ -77,6 +81,7 @@ enum class Node : std::uint8_t {
     Holdout,
     Emission,
     Medium,
+    Subsurface,
     Layer
 };
 

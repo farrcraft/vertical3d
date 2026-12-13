@@ -211,7 +211,7 @@ listed as a number with no record, as the ADR index requires.
 | [19](#step-19--edits-while-rendering) | Edits while rendering | `moya/libmoya` | 0253 | done |
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
 | [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | done, compiled; its runs wait for an NVIDIA GPU |
-| [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | |
+| [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | done |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
 | [25](#step-25--the-documents) | The documents | `docs` | — | |
@@ -1862,6 +1862,44 @@ the OSL reference renders held to the CPU's. They run once
   adds no code, so the cases pass on the base. Scaling the albedo moya_osl gives MaterialX's
   diffuse and sheen closures fails the first two, and swapping its red and blue fails the twin's
   alone. The third holds the scenes themselves, as its reason says.
+
+**A whole MaterialX surface written in OSL, done on 2026-12-12:**
+
+* **OpenPBR from MaterialX's OSL generator renders as its document does.** The OSL suite's new
+  `osl/SurfaceTest.cxx` writes `open_pbr_surface` through `OslShaderGenerator` with
+  `oslConnectCiWrapper` on, so the shader sets `Ci`, and renders a sphere of it under a dome
+  beside OpenPBR's document, for sixteen sets of inputs. NodeTest's generator moved to
+  `osl/Generated.h`, which both use. The sphere is a mesh, which `Tracing.h` now gives, so that
+  its emission makes a light.
+* **Most lobes draw the same samples.** Eleven sets agree within 0.5% in each channel's mean,
+  most within 10⁻⁵. They are the defaults, a coloured base, a rough diffuse base, a metal,
+  anisotropy, fuzz, a thin film, emission, half opacity, a coat that does not darken and a
+  transmission that reflects nothing.
+* **Three differences are MaterialX's graph's, and the case states each.** A coat agrees within
+  2%, since the graph darkens the base by an albedo it estimates from the base colour. A
+  subsurface agrees within 5%, since MaterialX's `subsurface_bsdf` has no surface of its own, so
+  its walk enters by a diffuse lobe, where OpenPBR's enters by its rough dielectric and goes
+  deeper. Glass is more than 5% darker, and the case checks that it still is. MaterialX's
+  specification weighs what a `dielectric_bsdf` that transmits alone transmits by one less its
+  Fresnel factor, as OSL's BSDL does. OpenPBR's graph lays a reflection over it that takes its
+  albedo too. moya follows the specification, which MaterialX's GLSL does not.
+* **What the comparison found, and moya now does, as the owner chose:**
+  * **OSL's `subsurface_bssrdf` and a document's `subsurface_bsdf` walk.** Each is a new
+    `Subsurface` node, of its colour, its radius as the mean free path in each channel and its
+    anisotropy. It is a white diffuse lobe through the surface that walks the medium
+    `volume::openpbr::walkedOf()` gives those, as OpenPBR's subsurface walks, and the path holds
+    the medium it took where it entered. The walk leaves by `Flattened::walk()`, a white diffuse
+    lobe of weight one. On a thin wall the node reflects its colour. A flattened or closured
+    material that may give one subsurfaces and encloses, and moya_osl asks OSL whether a group
+    needs `subsurface_bssrdf`. moya_osl's table is of version 16. Before, the closure was a
+    diffuse reflection, 12% from the document.
+  * **A specular reflection under a thin film covers by its film**, as OpenPBR's layering lets
+    through what the film does not reflect. It covered by the bare reflection, 1% from the
+    document.
+* **The tests:** `osl/SurfaceTest.cxx`'s case. `FlattenedTest.cxx` gains three cases, of the
+  subsurface node, the walk's lobe and a filmed reflection's cover. `MaterialTreeTest.cxx` gains
+  two, of a document's subsurface node and a sphere of it against
+  OpenPBR's subsurface. Materials.md, Integrator.md and Volumes.md state the rules.
 
 ### Step 23 — CI, the Flatpak and the install
 

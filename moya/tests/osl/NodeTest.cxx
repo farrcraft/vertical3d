@@ -4,7 +4,6 @@
  */
 
 #include <api/type/Failure.h>
-#include <moya/libmoya/Executable.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/program/Instruction.h>
 #include <moya/libmoya/kernel/program/Run.h>
@@ -27,31 +26,23 @@
 #include <moya/libmoya/scene/Value.h>
 
 #include <MaterialXCore/Definition.h>
-#include <MaterialXCore/Document.h>
-#include <MaterialXFormat/File.h>
-#include <MaterialXFormat/Util.h>
 #include <MaterialXGenOsl/OslShaderGenerator.h>
-#include <MaterialXGenShader/GenContext.h>
-#include <MaterialXGenShader/Shader.h>
-#include <MaterialXGenShader/ShaderGraph.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <fstream>
-#include <ios>
 #include <map>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/vec3.hpp>
+
+#include "Generated.h"
 
 namespace {
 
@@ -61,6 +52,7 @@ namespace mx = MaterialX;
 namespace osl = v3d::moya::osl;
 namespace program = v3d::moya::kernel::program;
 namespace scene = v3d::moya::scene;
+namespace tracing = v3d::moya::tracing;
 
 using kernel::surface::OpenPbr;
 
@@ -87,19 +79,6 @@ constexpr const char * kCompared[] = { "ND_add_float", "ND_mix_color4_color4", "
 "ND_invertmatrix_matrix44", "ND_blackbody", "ND_hsvtorgb_color3", "ND_extract_vector4", "ND_ifgreater_vector3", "ND_range_color3FA", "ND_checkerboard_color3",
 "ND_transformmatrix_vector3M4" };
 
-/**
- * MaterialX's OSL for one node definition, as LibsToOso writes it: a shader of one node of the
- * definition, through MaterialX's OSL generator, with no surface wrapped around it.
- **/
-struct Written {
-    /** The .osl file, in data_out/ beside the suite. **/
-    boost::filesystem::path file;
-
-    /** The name of the shader's parameter for each input of the definition, and for its output. **/
-    std::map<std::string, std::string> parameters;
-    std::string output;
-};
-
 /** An input of a definition given a value at the points: its name, its type and its floats. **/
 struct Given {
     std::string name;
@@ -119,56 +98,6 @@ std::size_t floatsOf(const std::string & type) {
         { "vector3", 3 }, { "color4", 4 }, { "vector4", 4 }, { "matrix33", 9 }, { "matrix44", 16 } };
     const auto found = floats.find(type);
     return found == floats.end() ? 0U : found->second;
-}
-
-/**
- * MaterialX's libraries as installed: the definitions, their graphs and each generator's
- * implementations.
- **/
-const mx::DocumentPtr & libraries() {
-    static const mx::DocumentPtr out = [] {
-        const mx::FilePath directory(V3D_MOYA_MATERIALX_LIBRARIES);
-        mx::DocumentPtr read = mx::createDocument();
-        mx::loadLibraries({ "libraries" }, mx::FileSearchPath(directory.getParentPath()), read);
-        return read;
-    }();
-    return out;
-}
-
-/** Writes MaterialX's OSL for a node definition to its file. **/
-Written written(const mx::NodeDefPtr & definition) {
-    const mx::FilePath directory(V3D_MOYA_MATERIALX_LIBRARIES);
-    static const mx::ShaderGeneratorPtr generator = [] {
-        mx::ShaderGeneratorPtr made = mx::OslShaderGenerator::create();
-        made->registerTypeDefs(libraries());
-        return made;
-    }();
-    mx::GenContext context(generator);
-    context.registerSourceCodeSearchPath(mx::FileSearchPath(directory.getParentPath()));
-    context.registerSourceCodeSearchPath(mx::FileSearchPath(directory / "stdlib" / "genosl" / "include"));
-    context.getOptions().addUpstreamDependencies = false;
-    context.getOptions().fileTextureVerticalFlip = false;
-    context.getOptions().oslImplicitSurfaceShaderConversion = false;
-
-    const mx::DocumentPtr document = mx::createDocument();
-    document->importLibrary(libraries());
-    const mx::NodePtr node = document->addNodeGraph("tested")->addNodeInstance(definition, definition->getName() + "_node");
-    const mx::ShaderPtr shader = generator->generate(node->getName(), node, context);
-
-    Written out;
-    const boost::filesystem::path directoryOut = v3d::moya::runtimeDirectory() / "data_out" / "materialx_osl";
-    boost::filesystem::create_directories(directoryOut);
-    out.file = directoryOut / (node->getName() + ".osl");
-    std::ofstream(out.file.string(), std::ios::binary) << shader->getSourceCode();
-
-    const mx::ShaderGraph & graph = shader->getGraph();
-    for (const mx::ShaderGraphInputSocket * socket : graph.getInputSockets()) {
-        out.parameters[socket->getName()] = socket->getVariable();
-    }
-    if (graph.getOutputSockets().size() == 1U) {
-        out.output = graph.getOutputSockets().front()->getVariable();
-    }
-    return out;
 }
 
 /**
@@ -412,7 +341,7 @@ std::vector<float> widened(const std::vector<float> & nine) {
 /** What MaterialX's OSL gives of a node at each point, or why it was not run. **/
 std::expected<std::vector<std::vector<float>>, std::string> shaded(osl::ShadingSystem & system, const osl::Services & services,
     const mx::NodeDefPtr & definition, const std::vector<Given> & given) {
-    const Written source = written(definition);
+    const tracing::osl::Generated source = tracing::osl::generated(definition);
     const std::expected<osl::Library, v3d::type::Failure> & library = osl::Library::installed();
     const std::expected<osl::Shader, v3d::type::Failure> read = osl::read(*library, source.file);
     if (!read.has_value()) {
@@ -504,7 +433,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_nodes_give_what_materialx_gives_in_osl_test) {
     const osl::Services services(empty, kernel::surface::Surfaces {}, {}, osl::Tracer());
 
     std::set<std::string> compared;
-    for (const mx::NodeDefPtr & definition : libraries()->getNodeDefs()) {
+    for (const mx::NodeDefPtr & definition : tracing::osl::libraries()->getNodeDefs()) {
         if (definition->getActiveOutputs().size() != 1U || floatsOf(definition->getActiveOutputs().front()->getType()) == 0U ||
             definition->getImplementation(mx::OslShaderGenerator::TARGET) == nullptr || definition->getNodeGroup() == "geometric") {
             continue;

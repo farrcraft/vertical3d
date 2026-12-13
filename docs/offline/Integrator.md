@@ -313,7 +313,9 @@ says, with these differences.
   so the lobe gives it back, and a white walk keeps a furnace's light. Its light sample is taken
   as at any diffuse bounce, and its sample leaves the surface as a transmission, which counts
   against the depth limits as any bounce does. The light that enters still passes the
-  subsurface's dielectric, so the walk is not reciprocal.
+  subsurface's dielectric, so the walk is not reciprocal. Below a flattened or closured
+  material's subsurface node, `bsdf::Flattened::walk()` gives the lobe a weight of one, since
+  that walk entered by a diffuse lobe, which bends no light.
 - **Each scattering event of the walk counts against `subsurfaceDepth`**, and against no other
   limit. A walk at its limit is absorbed.
 

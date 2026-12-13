@@ -1,0 +1,347 @@
+camera "camera"
+    far float = 100
+    focalDistance float = 0
+    focalLength float = 0
+    fov float = 40
+    fstop float = inf
+    near float = 0.01
+    projection string = "perspective"
+    screen float[0] =
+    shutter float[2] = 0 0
+    transform matrix = [1 0 0 0 0 0.939693 0.34202 0 0 -0.34202 0.939693 0 0 1.7101 -4.69846 1]
+connection "floor_bsdf to bsdf of floor_surface"
+    from handle = shader "floor_bsdf"
+    input string = "bsdf"
+    output string = "out"
+    to handle = shader "floor_surface"
+connection "glass_bsdf to bsdf of glass_surface"
+    from handle = shader "glass_bsdf"
+    input string = "bsdf"
+    output string = "out"
+    to handle = shader "glass_surface"
+connection "glaze_base to base of glaze_bsdf"
+    from handle = shader "glaze_base"
+    input string = "base"
+    output string = "out"
+    to handle = shader "glaze_bsdf"
+connection "glaze_bsdf to bsdf of glazed_surface"
+    from handle = shader "glaze_bsdf"
+    input string = "bsdf"
+    output string = "out"
+    to handle = shader "glazed_surface"
+connection "glaze_top to top of glaze_bsdf"
+    from handle = shader "glaze_top"
+    input string = "top"
+    output string = "out"
+    to handle = shader "glaze_bsdf"
+connection "gold_bsdf to bsdf of gold_surface"
+    from handle = shader "gold_bsdf"
+    input string = "bsdf"
+    output string = "out"
+    to handle = shader "gold_surface"
+connection "schlick_bsdf to bsdf of schlick_surface"
+    from handle = shader "schlick_bsdf"
+    input string = "bsdf"
+    output string = "out"
+    to handle = shader "schlick_surface"
+connection "schlick_diffuse to in2 of schlick_bsdf"
+    from handle = shader "schlick_diffuse"
+    input string = "in2"
+    output string = "out"
+    to handle = shader "schlick_bsdf"
+connection "schlick_gloss to in1 of schlick_bsdf"
+    from handle = shader "schlick_gloss"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "schlick_bsdf"
+connection "sheen_base to base of sheen_bsdf"
+    from handle = shader "sheen_base"
+    input string = "base"
+    output string = "out"
+    to handle = shader "sheen_bsdf"
+connection "sheen_bsdf to bsdf of sheened_surface"
+    from handle = shader "sheen_bsdf"
+    input string = "bsdf"
+    output string = "out"
+    to handle = shader "sheened_surface"
+connection "sheen_top to top of sheen_bsdf"
+    from handle = shader "sheen_top"
+    input string = "top"
+    output string = "out"
+    to handle = shader "sheen_bsdf"
+domeLight "light sky"
+    camera integer = 1
+    colorTemperature float = 6500
+    colour colour = (1, 1, 1)
+    enableColorTemperature integer = 0
+    exposure float = 0
+    format string = "automatic"
+    includeRoot integer = 1
+    instances handle[0] =
+    intensity float = 0.25
+    lightGroup string = ""
+    normalize integer = 0
+    shadowIncludeRoot integer = 1
+    shadowInstances handle[0] =
+    texture string = ""
+    transform matrix = [0 -1 0 0 0 0 1 0 -1 0 0 0 0 0 0 1]
+instance "Polygon 1"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material"
+    priority integer = 0
+    prototype handle = mesh "Polygon 1"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
+instance "Sphere 1"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 2"
+    priority integer = 0
+    prototype handle = sphere "Sphere 1"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 -1.6 -0.6 0 1]
+instance "Sphere 2"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 3"
+    priority integer = 0
+    prototype handle = sphere "Sphere 2"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 -0.8 -0.6 0 1]
+instance "Sphere 3"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 4"
+    priority integer = 0
+    prototype handle = sphere "Sphere 3"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 -0.6 0 1]
+instance "Sphere 4"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 5"
+    priority integer = 0
+    prototype handle = sphere "Sphere 4"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0.8 -0.6 0 1]
+instance "Sphere 5"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 6"
+    priority integer = 0
+    prototype handle = sphere "Sphere 5"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1.6 -0.6 0 1]
+material "material"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "floor_surface"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 2"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "gold_surface"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 3"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "glass_surface"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 4"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "glazed_surface"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 5"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "sheened_surface"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 6"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "schlick_surface"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+mesh "Polygon 1"
+    P point[4] = (-3, -1, -2) (3, -1, -2) (3, -1, 2) (-3, -1, 2)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
+options "options"
+    background colour[0] =
+    camera handle = camera "camera"
+    crop float[4] = 0 1 0 1
+    deepTolerance float = 0.001
+    denoise integer = 0
+    device string = "cpu"
+    dicingCamera handle = none
+    diffuseDepth integer = 4
+    edgeLength float = 1
+    filter string = "gaussian"
+    filterWidth float[2] = 2 2
+    frame integer = 0
+    frameAspect float = 0
+    glossyDepth integer = 4
+    lightPicking string = "tree"
+    lightSampling string = "mis"
+    maxDepth integer = 12
+    minSamples integer = 16
+    noiseThreshold float = 0
+    pixelAspect float = 1
+    resolution integer[2] = 96 64
+    rouletteDepth integer = 3
+    samples integer = 64
+    shaderSearchPath string = ""
+    specularDepth integer = 12
+    subsurfaceDepth integer = 256
+    textureDirectory string = ""
+    textureMemory integer = 1048576
+    textureSearchPath string = ""
+    transmissionDepth integer = 12
+    volumeDepth integer = 4
+rectLight "light rect"
+    camera integer = 0
+    colorTemperature float = 6500
+    colour colour = (1, 1, 1)
+    coneAngle float = 90
+    coneSoftness float = 0
+    enableColorTemperature integer = 0
+    exposure float = 0
+    height float = 1
+    iesAngleScale float = 0
+    iesFile string = ""
+    iesNormalize integer = 0
+    includeRoot integer = 1
+    instances handle[0] =
+    intensity float = 6
+    lightGroup string = ""
+    normalize integer = 0
+    shadowIncludeRoot integer = 1
+    shadowInstances handle[0] =
+    texture string = ""
+    transform matrix = [-1.5 0 0 0 0 -0.34202 -0.939693 0 0 0.939693 -0.34202 0 0 1.5 -1 1]
+    width float = 1
+shader "floor_bsdf"
+    color colour = (0.5, 0.5, 0.5)
+    language string = "materialx"
+    roughness float = 0.5
+    shader string = "ND_burley_diffuse_bsdf"
+shader "floor_surface"
+    language string = "materialx"
+    shader string = "ND_surface"
+shader "glass_bsdf"
+    ior float = 1.5
+    language string = "materialx"
+    roughness float2 = 0 0
+    scatter_mode string = "RT"
+    shader string = "ND_dielectric_bsdf"
+shader "glass_surface"
+    language string = "materialx"
+    shader string = "ND_surface"
+shader "glaze_base"
+    color colour = (0.2, 0.5, 0.3)
+    energy_compensation integer = 1
+    language string = "materialx"
+    shader string = "ND_oren_nayar_diffuse_bsdf"
+shader "glaze_bsdf"
+    language string = "materialx"
+    shader string = "ND_layer_bsdf"
+shader "glaze_top"
+    ior float = 1.5
+    language string = "materialx"
+    roughness float2 = 0.04 0.04
+    shader string = "ND_dielectric_bsdf"
+shader "glazed_surface"
+    language string = "materialx"
+    shader string = "ND_surface"
+shader "gold_bsdf"
+    extinction colour = (3.42, 2.35, 1.77)
+    ior colour = (0.18, 0.42, 1.37)
+    language string = "materialx"
+    roughness float2 = 0.09 0.09
+    shader string = "ND_conductor_bsdf"
+shader "gold_surface"
+    language string = "materialx"
+    shader string = "ND_surface"
+shader "schlick_bsdf"
+    language string = "materialx"
+    shader string = "ND_add_bsdf"
+shader "schlick_diffuse"
+    color colour = (0.3, 0.05, 0.05)
+    language string = "materialx"
+    shader string = "ND_burley_diffuse_bsdf"
+    weight float = 0.5
+shader "schlick_gloss"
+    color0 colour = (0.9, 0.5, 0.3)
+    color90 colour = (1, 1, 1)
+    exponent float = 5
+    language string = "materialx"
+    roughness float2 = 0.16 0.16
+    shader string = "ND_generalized_schlick_bsdf"
+shader "schlick_surface"
+    language string = "materialx"
+    shader string = "ND_surface"
+shader "sheen_base"
+    color colour = (0.1, 0.2, 0.6)
+    language string = "materialx"
+    shader string = "ND_oren_nayar_diffuse_bsdf"
+shader "sheen_bsdf"
+    language string = "materialx"
+    shader string = "ND_layer_bsdf"
+shader "sheen_top"
+    color colour = (0.9, 0.9, 1)
+    language string = "materialx"
+    roughness float = 0.5
+    shader string = "ND_sheen_bsdf"
+shader "sheened_surface"
+    language string = "materialx"
+    shader string = "ND_surface"
+sphere "Sphere 1"
+    radius float = 0.4
+    thetamax float = 360
+    zmax float = 0.4
+    zmin float = -0.4
+sphere "Sphere 2"
+    radius float = 0.4
+    thetamax float = 360
+    zmax float = 0.4
+    zmin float = -0.4
+sphere "Sphere 3"
+    radius float = 0.4
+    thetamax float = 360
+    zmax float = 0.4
+    zmin float = -0.4
+sphere "Sphere 4"
+    radius float = 0.4
+    thetamax float = 360
+    zmax float = 0.4
+    zmin float = -0.4
+sphere "Sphere 5"
+    radius float = 0.4
+    thetamax float = 360
+    zmax float = 0.4
+    zmin float = -0.4

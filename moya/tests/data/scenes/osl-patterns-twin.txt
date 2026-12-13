@@ -1,0 +1,438 @@
+camera "camera"
+    far float = 100
+    focalDistance float = 0
+    focalLength float = 0
+    fov float = 40
+    fstop float = inf
+    near float = 0.01
+    projection string = "perspective"
+    screen float[0] =
+    shutter float[2] = 0 0
+    transform matrix = [1 0 0 0 0 0.939693 0.34202 0 0 -0.34202 0.939693 0 0 1.7101 -4.69846 1]
+connection "across to in of distance"
+    from handle = shader "across"
+    input string = "in"
+    output string = "out"
+    to handle = shader "distance"
+connection "amount to in1 of spread"
+    from handle = shader "amount"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "spread"
+connection "amount to mix of mottle"
+    from handle = shader "amount"
+    input string = "mix"
+    output string = "out"
+    to handle = shader "mottle"
+connection "angle to in of wave"
+    from handle = shader "angle"
+    input string = "in"
+    output string = "out"
+    to handle = shader "wave"
+connection "band to mix of bands"
+    from handle = shader "band"
+    input string = "mix"
+    output string = "out"
+    to handle = shader "bands"
+connection "bands to base_color of banded"
+    from handle = shader "bands"
+    input string = "base_color"
+    output string = "out"
+    to handle = shader "banded"
+connection "cells to in of split"
+    from handle = shader "cells"
+    input string = "in"
+    output string = "out"
+    to handle = shader "split"
+connection "distance to in1 of scaled 2"
+    from handle = shader "distance"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "scaled 2"
+connection "finer to position of amount"
+    from handle = shader "finer"
+    input string = "position"
+    output string = "out"
+    to handle = shader "amount"
+connection "halved to in1 of band"
+    from handle = shader "halved"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "band"
+connection "height to in1 of angle"
+    from handle = shader "height"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "angle"
+connection "mottle to base_color of mottled"
+    from handle = shader "mottle"
+    input string = "base_color"
+    output string = "out"
+    to handle = shader "mottled"
+connection "paint to base_color of ringed"
+    from handle = shader "paint"
+    input string = "base_color"
+    output string = "out"
+    to handle = shader "ringed"
+connection "parity to mix of squares"
+    from handle = shader "parity"
+    input string = "mix"
+    output string = "out"
+    to handle = shader "squares"
+connection "rings to mix of paint"
+    from handle = shader "rings"
+    input string = "mix"
+    output string = "out"
+    to handle = shader "paint"
+connection "rough to specular_roughness of mottled"
+    from handle = shader "rough"
+    input string = "specular_roughness"
+    output string = "out"
+    to handle = shader "mottled"
+connection "scaled to in of cells"
+    from handle = shader "scaled"
+    input string = "in"
+    output string = "out"
+    to handle = shader "cells"
+connection "scaled to in1 of rings"
+    from handle = shader "scaled 2"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "rings"
+connection "split to in1 of across"
+    from handle = shader "split 2"
+    input string = "in1"
+    output string = "outx"
+    to handle = shader "across"
+connection "split to in1 of summed"
+    from handle = shader "split"
+    input string = "in1"
+    output string = "outx"
+    to handle = shader "summed"
+connection "split to in2 of across"
+    from handle = shader "split 2"
+    input string = "in2"
+    output string = "outz"
+    to handle = shader "across"
+connection "split to in2 of summed"
+    from handle = shader "split"
+    input string = "in2"
+    output string = "outz"
+    to handle = shader "summed"
+connection "spread to in1 of rough"
+    from handle = shader "spread"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "rough"
+connection "squares to base_color of floor"
+    from handle = shader "squares"
+    input string = "base_color"
+    output string = "out"
+    to handle = shader "floor"
+connection "summed to in1 of parity"
+    from handle = shader "summed"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "parity"
+connection "wave to in1 of halved"
+    from handle = shader "wave"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "halved"
+connection "where to in of height"
+    from handle = shader "where 2"
+    input string = "in"
+    output string = "out"
+    to handle = shader "height"
+connection "where to in of split 2"
+    from handle = shader "where 4"
+    input string = "in"
+    output string = "out"
+    to handle = shader "split 2"
+connection "where to in1 of finer"
+    from handle = shader "where 3"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "finer"
+connection "where to in1 of scaled"
+    from handle = shader "where"
+    input string = "in1"
+    output string = "out"
+    to handle = shader "scaled"
+domeLight "light sky"
+    camera integer = 1
+    colorTemperature float = 6500
+    colour colour = (1, 1, 1)
+    enableColorTemperature integer = 0
+    exposure float = 0
+    format string = "automatic"
+    includeRoot integer = 1
+    instances handle[0] =
+    intensity float = 0.25
+    lightGroup string = ""
+    normalize integer = 0
+    shadowIncludeRoot integer = 1
+    shadowInstances handle[0] =
+    texture string = ""
+    transform matrix = [0 -1 0 0 0 0 1 0 -1 0 0 0 0 0 0 1]
+instance "Polygon 1"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material"
+    priority integer = 0
+    prototype handle = mesh "Polygon 1"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
+instance "Sphere 1"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 2"
+    priority integer = 0
+    prototype handle = sphere "Sphere 1"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 -1.2 -0.5 0 1]
+instance "Sphere 2"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 3"
+    priority integer = 0
+    prototype handle = sphere "Sphere 2"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 -0.5 0 1]
+instance "Sphere 3"
+    camera integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 4"
+    priority integer = 0
+    prototype handle = sphere "Sphere 3"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1.2 -0.5 0 1]
+material "material"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "floor"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 2"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "banded"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 3"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "mottled"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 4"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "ringed"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+mesh "Polygon 1"
+    P point[4] = (-3, -1, -2) (3, -1, -2) (3, -1, 2) (-3, -1, 2)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
+options "options"
+    background colour[0] =
+    camera handle = camera "camera"
+    crop float[4] = 0 1 0 1
+    deepTolerance float = 0.001
+    denoise integer = 0
+    device string = "cpu"
+    dicingCamera handle = none
+    diffuseDepth integer = 4
+    edgeLength float = 1
+    filter string = "gaussian"
+    filterWidth float[2] = 2 2
+    frame integer = 0
+    frameAspect float = 0
+    glossyDepth integer = 4
+    lightPicking string = "tree"
+    lightSampling string = "mis"
+    maxDepth integer = 12
+    minSamples integer = 16
+    noiseThreshold float = 0
+    pixelAspect float = 1
+    resolution integer[2] = 96 64
+    rouletteDepth integer = 3
+    samples integer = 64
+    shaderSearchPath string = ""
+    specularDepth integer = 12
+    subsurfaceDepth integer = 256
+    textureDirectory string = ""
+    textureMemory integer = 1048576
+    textureSearchPath string = ""
+    transmissionDepth integer = 12
+    volumeDepth integer = 4
+rectLight "light rect"
+    camera integer = 0
+    colorTemperature float = 6500
+    colour colour = (1, 1, 1)
+    coneAngle float = 90
+    coneSoftness float = 0
+    enableColorTemperature integer = 0
+    exposure float = 0
+    height float = 1
+    iesAngleScale float = 0
+    iesFile string = ""
+    iesNormalize integer = 0
+    includeRoot integer = 1
+    instances handle[0] =
+    intensity float = 6
+    lightGroup string = ""
+    normalize integer = 0
+    shadowIncludeRoot integer = 1
+    shadowInstances handle[0] =
+    texture string = ""
+    transform matrix = [-1.5 0 0 0 0 -0.34202 -0.939693 0 0 0.939693 -0.34202 0 0 1.5 -1 1]
+    width float = 1
+shader "across"
+    language string = "materialx"
+    shader string = "ND_combine2_vector2"
+shader "amount"
+    amplitude float = 0.5
+    language string = "materialx"
+    pivot float = 0.5
+    shader string = "ND_noise3d_float"
+shader "angle"
+    in2 float = 12.5664
+    language string = "materialx"
+    shader string = "ND_multiply_float"
+shader "band"
+    in2 float = 0.5
+    language string = "materialx"
+    shader string = "ND_add_float"
+shader "banded"
+    language string = "materialx"
+    shader string = "ND_open_pbr_surface_surfaceshader"
+    specular_roughness float = 0.3
+shader "bands"
+    bg colour = (0.2, 0.4, 0.8)
+    fg colour = (1, 1, 1)
+    language string = "materialx"
+    shader string = "ND_mix_color3"
+shader "cells"
+    language string = "materialx"
+    shader string = "ND_floor_vector3"
+shader "distance"
+    language string = "materialx"
+    shader string = "ND_magnitude_vector2"
+shader "finer"
+    in2 float = 4
+    language string = "materialx"
+    shader string = "ND_multiply_vector3FA"
+shader "floor"
+    language string = "materialx"
+    shader string = "ND_open_pbr_surface_surfaceshader"
+    specular_roughness float = 0.6
+shader "halved"
+    in2 float = 0.5
+    language string = "materialx"
+    shader string = "ND_multiply_float"
+shader "height"
+    index integer = 1
+    language string = "materialx"
+    shader string = "ND_extract_vector3"
+shader "mottle"
+    bg colour = (0.1, 0.3, 0.1)
+    fg colour = (0.8, 0.7, 0.2)
+    language string = "materialx"
+    shader string = "ND_mix_color3"
+shader "mottled"
+    language string = "materialx"
+    shader string = "ND_open_pbr_surface_surfaceshader"
+shader "paint"
+    bg colour = (0.8, 0.2, 0.1)
+    fg colour = (0.9, 0.9, 0.8)
+    language string = "materialx"
+    shader string = "ND_mix_color3"
+shader "parity"
+    in2 float = 2
+    language string = "materialx"
+    shader string = "ND_modulo_float"
+shader "ringed"
+    language string = "materialx"
+    shader string = "ND_open_pbr_surface_surfaceshader"
+    specular_roughness float = 0.4
+shader "rings"
+    in2 float = 1
+    language string = "materialx"
+    shader string = "ND_modulo_float"
+shader "rough"
+    in2 float = 0.2
+    language string = "materialx"
+    shader string = "ND_add_float"
+shader "scaled"
+    in2 float = 2
+    language string = "materialx"
+    shader string = "ND_multiply_vector3FA"
+shader "scaled 2"
+    in2 float = 6
+    language string = "materialx"
+    shader string = "ND_multiply_float"
+shader "split"
+    language string = "materialx"
+    shader string = "ND_separate3_vector3"
+shader "split 2"
+    language string = "materialx"
+    shader string = "ND_separate3_vector3"
+shader "spread"
+    in2 float = 0.4
+    language string = "materialx"
+    shader string = "ND_multiply_float"
+shader "squares"
+    bg colour = (0.6, 0.6, 0.6)
+    fg colour = (0.2, 0.2, 0.2)
+    language string = "materialx"
+    shader string = "ND_mix_color3"
+shader "summed"
+    language string = "materialx"
+    shader string = "ND_add_float"
+shader "wave"
+    language string = "materialx"
+    shader string = "ND_sin_float"
+shader "where"
+    language string = "materialx"
+    shader string = "ND_position_vector3"
+    space string = "world"
+shader "where 2"
+    language string = "materialx"
+    shader string = "ND_position_vector3"
+    space string = "world"
+shader "where 3"
+    language string = "materialx"
+    shader string = "ND_position_vector3"
+    space string = "world"
+shader "where 4"
+    language string = "materialx"
+    shader string = "ND_position_vector3"
+sphere "Sphere 1"
+    radius float = 0.5
+    thetamax float = 360
+    zmax float = 0.5
+    zmin float = -0.5
+sphere "Sphere 2"
+    radius float = 0.5
+    thetamax float = 360
+    zmax float = 0.5
+    zmin float = -0.5
+sphere "Sphere 3"
+    radius float = 0.5
+    thetamax float = 360
+    zmax float = 0.5
+    zmin float = -0.5

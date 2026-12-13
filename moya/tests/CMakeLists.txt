@@ -283,6 +283,7 @@ if(V3D_MOYA_OSL)
 		"osl/TestMain.cxx"
 		"osl/ClosureTest.cxx"
 		"osl/EditTest.cxx"
+		"osl/Generated.h" "osl/Generated.cxx"
 		"osl/NodeTest.cxx"
 		"osl/PatternTest.cxx"
 		"osl/ReferenceTest.cxx"
@@ -292,6 +293,7 @@ if(V3D_MOYA_OSL)
 		"osl/ShaderReadTest.cxx"
 		"osl/ShadingSystemTest.cxx"
 		"osl/StageTest.cxx"
+		"osl/SurfaceTest.cxx"
 		"osl/TextureTest.cxx"
 		"References.h" "References.cxx"
 		"Runs.h" "Runs.cxx")
