@@ -1,0 +1,446 @@
+# Mesh Attributes and Export — A Mesh With a Look, and Ways Out
+
+Drafted 2026-12-12 against `30f6d3b7`. This plan takes up
+[milestone 1](../roadmap/production/m01-MeshAttributesAndExport.md) of
+[the production suite roadmap](../roadmap/ProductionSuite.md). When it closes, a mesh holds UVs,
+normals and vertex colours on its corners, and creases on its edges and vertices. Every modelling
+operation keeps them, undo restores them, and the scene document saves them. glTF and USD import
+read them. The views draw the normals and colours a mesh holds, and moya renders them. The editor
+exports a scene as glTF and as USD: meshes with their attributes, cameras, lights, the hierarchy
+and keys. A command runs each export, so a script and a headless run can export.
+
+The plan follows four accepted records:
+
+* [ADR-0097](../adr/editor/0097-editor-faces-wind-clockwise-seen-from-outside.md): faces wind
+  clockwise, seen from outside. A writer
+  winds them as its format requires.
+* [ADR-0098](../adr/editor/0098-editor-topology-changes-undone-from-snapshots.md): a topology
+  change is undone from snapshots, so attributes held in the snapshot are undone with it.
+* [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral-scene.md): file readers
+  fill a neutral scene. The writers read one.
+* [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md):
+  geometry is a record that mesh items refer to. Its attributes are saved once, with it.
+
+The plan keeps the milestone's item, with six changes:
+
+* **glTF has no creases.** The milestone's round trip through Blender keeps creases. glTF cannot
+  carry them, so creases go through USD only, and the glTF writer notes each one it drops.
+  [Step 17](#step-17--the-milestones-checks).
+* **Creases reach moya in M4.** moya reads creases only on a subdivision surface. The editor's
+  meshes stay polygons until [M4](../roadmap/production/m04-UvsAndSubdivision.md) brings
+  subdivision. This plan sends normals, UVs and colours, and saves and exports creases.
+  [Step 11](#step-11--moya-receives-them).
+* **A mesh needs commands that set its attributes.** The milestone names attributes that
+  operations keep, but nothing in the editor sets a normal, a crease or a colour. The robot needs
+  all three, so the plan adds commands for them, and the views draw them.
+  [Steps 7](#step-7--commands-that-set-attributes) and [8](#step-8--the-views-draw-them).
+* **The primitives give UVs.** M1 has no unwrap; that comes in M4. A cube, plane, cylinder or
+  cone is made with UVs, and the operations carry them, so the robot has UVs to export.
+  [Step 4](#step-4--attributes-on-the-mesh).
+* **RIB export becomes a command a script can run**, with a file to write, beside the two new
+  exports. [Step 15](#step-15--the-export-commands).
+* **The robot is a script.** The milestone's check names a robot modelled in the editor. Nothing
+  in the tree holds one, so an example script builds it, and a test runs the script.
+  [Step 16](#step-16--the-robot).
+
+## What the survey found
+
+The tree was read at `30f6d3b7`.
+
+**The mesh:**
+
+* **A mesh holds points and topology, and one normal on each face.** `brep::Vertex` holds a point
+  and an edge no operation sets. `brep::Face` holds a normal and its first half edge.
+  `brep::HalfEdge` holds its end vertex, its face, its pair and its next. There is no corner
+  record, and no UV, vertex colour or crease ([BRep.h](../../api/brep/BRep.h)).
+* **`BRep` owns three vectors.** It changes through `addVertex()`, `addEdge()` and `addFace()`, or
+  in place followed by `touch()`. `Snapshot` copies the three vectors, and `restore()` puts them
+  back.
+* **`brep::build()` welds a file's split points into one vertex.** `Polygons` holds points,
+  counts and indices. Its comment says a file splits points for its normals or texture
+  coordinates, and `build()` joins them again, dropping whatever split them.
+* **The operations are `splitEdge()`, `splitFace()`, `extrudeFaces()`, `insetFaces()` and
+  `mergeVertices()`** ([Operations.h](../../api/brep/Operations.h)). Each appends new parts, but
+  merge, which compacts the vectors and renumbers them.
+* **The primitives are built from `Polygons`.** The cylinder and the cone have no caps.
+* **`brep::triangulate()` gives normals per face or per vertex**, computed from the faces. The
+  shaded view draws from it.
+
+**The editor:**
+
+* **The modelling commands call `api/brep`** (`src/command/Modelling.cxx`). The editor picks the
+  selected parts and reselects. `command::Topology` holds the snapshots before and after, and
+  undo restores them.
+* **A component move edits points and face normals in place** (`src/command/Vertex.cxx`).
+* **A geometry record stores three blobs** in `geometry_buffers`, by role: `vertices`, `edges`
+  and `faces` (`src/store/MeshCodec.*`). The table keys a blob by its role, so a new blob needs a
+  new role and no new table. The schema is at version 6, geometry at version 1 and the mesh
+  payload at version 2. `MeshCodec::decode()` requires exactly the three blobs.
+* **Import builds each file mesh once** (`src/scene/Importer.cxx`), with counter-clockwise
+  winding, and every node that names it shares the `BRep`.
+* **RIB export is a menu command only.** `project::export::rib` writes `export.rib` in the
+  project from the active view. `project::import_scene` is the one file command a script can run.
+* **A key is a point on a scalar curve**: step, linear or Bezier, in frames, on paths such as
+  `rotation.x`. Rotations are Euler angles in degrees, in one of the six orders. Cameras key
+  `lens.*` and lights `emission.*`. A camera looks along +z, and the importer turns a file's
+  camera half a turn.
+
+**Files and renderers:**
+
+* **`interchange::Mesh` holds points, face counts and indices.** The glTF reader, on cgltf,
+  drops normals, texture coordinates, colours and materials without a note. The USD reader drops
+  normals, primvars, the subdivision scheme and creases without a note.
+* **There is no writer.** cgltf's `cgltf_write.h` is installed with the port and unused. The USD
+  reader's library links OpenUSD's `usd`, `usdGeom`, `usdLux` and `usdShade`, which also write.
+* **moya takes primvars already.** Its `mesh` and `subdivision` kinds declare primvars of any
+  interpolation, face-varying included, and shading reads `N`, `st`, `Cs` and `tangent`. RIB's
+  `PointsPolygons` passes every parameter but `P` through as a primvar. The Hydra delegate reads
+  every primvar and the subdivision tags. `build::Mesh` takes creases and corners only with a
+  subdivision scheme.
+* **The editor sends points alone.** `render::Triangles::of()` gives points and indices,
+  `SceneTranslator` declares no primvar, and the RIB export writes `P` alone.
+* **moya.exe renders a USD stage** through the Hydra delegate, and diorama loads `.glb` models
+  through `api/asset`'s glTF loader, which reads positions, normals, texture coordinates, joints
+  and weights.
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0294 | How a mesh stores its attributes, which parts hold them, and how normals are kept | [1](#step-1--the-record-mesh-attributes) |
+| 0295 | What the suite writes for glTF | [2](#step-2--the-record-gltf) |
+| 0296 | What the suite writes for USD | [3](#step-3--the-record-usd) |
+
+Each record step researches how established tools make the choice, and the owner chooses among
+the options before the record is drafted. A record that a later step shows is not needed is listed
+as a number with no record, as the ADR index requires.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--the-record-mesh-attributes) | The record: mesh attributes | `docs/adr` | **0294** | open |
+| [2](#step-2--the-record-gltf) | The record: glTF | `docs/adr` | **0295** | open |
+| [3](#step-3--the-record-usd) | The record: USD | `docs/adr` | **0296** | open |
+| [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | open |
+| [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | open |
+| [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | open |
+| [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | open |
+| [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | open |
+| [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | open |
+| [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | open |
+| [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | open |
+| [12](#step-12--the-editors-scene-as-a-neutral-scene) | The editor's scene as a neutral scene | `api/interchange`, `src/scene` | 0295, 0296 | open |
+| [13](#step-13--the-gltf-writer) | The glTF writer | `api/interchange` | 0295 | open |
+| [14](#step-14--the-usd-writer) | The USD writer | `api/interchange/usd` | 0296 | open |
+| [15](#step-15--the-export-commands) | The export commands | `src/app`, `src/document` | 0295, 0296 | open |
+| [16](#step-16--the-robot) | The robot | `data/scripts/examples`, `tests` | — | open |
+| [17](#step-17--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `moya/tests` | — | open |
+| [18](#step-18--the-documents) | The documents | `docs` | — | open |
+
+Paths without a root are under `vertical3d/`.
+
+## What blocks what
+
+```
+1 ADR ──> 4 On the mesh ──> 5 Operations ──┬──> 6 Document
+                                           ├──> 7 Commands ──> 8 Views
+                                           ├──> 9 Readers ──> 10 Import
+                                           └──> 11 moya
+2 ADR ──┐
+3 ADR ──┴──> 12 Neutral scene (after 4) ──┬──> 13 glTF writer ──┐
+                                          └──> 14 USD writer ───┴──> 15 Commands
+
+(6, 7, 10, 11, 15) ──> 16 Robot ──> 17 Checks ──> 18 Documents
+```
+
+Steps 1 to 3 depend on nothing. Step 4 needs its record, and step 5 keeps what step 4 adds through
+every operation, so each later step finds attributes that survive an edit. Steps 6, 7, 9 and 11
+each need meshes that keep their attributes, and step 8 draws what step 7 sets. Step 10 needs the
+readers of step 9. Step 12 needs both interchange records and the mesh of step 4, and each writer
+needs step 12. Step 15 runs both writers. Step 16 builds the robot with everything before it, step
+17 holds the robot to the milestone's check, and step 18 reads the documents as a whole.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. Each step builds the `verify` preset.
+* **The suites.** `v3dtest_brep`, `v3dtest_interchange`, `v3dtest_interchange_usd` and the
+  editor's suites pass. A step that touches `src/render/` runs moya's suites as well. Each step
+  with code adds cases, and `failsfirst.ts` is run on the change to show that each new case fails
+  without it.
+* **Old documents.** A document of every earlier schema version reads, and its meshes keep their
+  points and topology, with the attributes the record gives a mesh that stored none.
+* **No picture changes that the record does not name.** A mesh whose corners hold its faces'
+  normals renders as before. Every committed reference render in `moya/tests/data/` still compares
+  within five standard errors. A translator description or RIB file a test commits changes only
+  where a step adds attributes, and the step says which.
+* **A script and a menu agree.** Each new command is run from a script and from the command
+  table, and both give the same scene and the same history.
+
+---
+
+## Working beside the open plans
+
+[MoyaOsl](MoyaOsl.md), [MoyaOptix](MoyaOptix.md) and [CiWorkflows](CiWorkflows.md) are open.
+None of them changes `api/brep`, `api/interchange` or the editor's source.
+
+* **This plan changes nothing in `moya/`.** moya already takes primvars from the scene interface,
+  from RIB and from Hydra. Step 17 adds a test case in moya's suite and a committed render.
+* **The new suites' cases run in the jobs that run their suites now.** A case that needs OpenUSD
+  goes in `v3dtest_interchange_usd`, which CiWorkflows places with the other OpenUSD suites.
+* **This plan takes ADR-0294 to ADR-0296.** A plan drafted after it numbers from 0297.
+* **This plan takes geometry version 2** of the scene document, and a schema version only if
+  step 6 needs a table.
+* **Each commit names its paths.** The roadmap's documents are often staged while in progress, so
+  a commit of this plan's work is made with `git commit -- <paths>` and takes nothing else.
+
+---
+
+### Step 1 — The record: mesh attributes
+
+**Open.** The record answers five questions.
+
+* **Fixed fields or named layers.** A mesh can hold a fixed set: one UV set, one normal and one
+  colour on each corner, and a sharpness on each edge and vertex. Or it can hold named layers of
+  any type on any part, as Blender's attributes and Houdini's point, vertex and primitive
+  attributes do, with OpenMesh's and pmp's properties as the library form. Maya holds named UV
+  and colour sets beside fixed normals. The record weighs what M4's UV sets and seams, M6's
+  deformers and M7's skin weights will need of the same storage.
+* **Which part holds each.** A UV and a colour can live on a corner, so a seam splits them, or on
+  a vertex with the corner only where they differ. USD's primvars name five interpolations for
+  the same choice. The record says where each attribute lives, and how a writer finds which
+  corners agree.
+* **How normals are kept.** A normal can be stored on every corner, as glTF and USD write it. It
+  can be derived from hard edges and a smoothing angle, as Blender has since 4.1 and Maya does,
+  with custom normals stored only where set. The record says which, what becomes of the normal
+  each face stores now, and what a move of a point does to a stored normal.
+* **The conventions.** Which way v runs in a UV, since glTF puts the origin at the top left and
+  USD and Blender at the bottom left. Whether a colour is linear. What range a crease takes, since
+  OpenSubdiv's and USD's sharpness runs from 0 to 10 and Blender's crease from 0 to 1.
+* **A mesh with no attributes.** What an old document's mesh, a primitive and an imported mesh
+  without normals hold.
+
+### Step 2 — The record: glTF
+
+**Open.** The record fixes what the suite writes as glTF, and what it drops.
+
+* **Axes, units and names.** glTF is y up in metres. The record says how the editor's unit of
+  length becomes metres, and how names that collide or are empty are written.
+* **Meshes.** glTF holds triangles, with every attribute on a vertex, so corners that differ split
+  a vertex. The record says how faces are triangulated and wound, which UV sets and colours are
+  written, and that creases are dropped with a note. It says whether a shared geometry is one
+  glTF mesh that several nodes name, as import reads it.
+* **Keys.** glTF animates translation, rotation as a quaternion, and scale. Its cubic spline is
+  Hermite, with tangents scaled by the interval. The record says whether a Bezier curve is
+  written as a cubic spline or sampled at the frame rate, and how three Euler curves in an item's
+  order become one quaternion channel. It says what becomes of keys on `lens.*` and `emission.*`:
+  `KHR_animation_pointer`, or dropped with a note.
+* **Cameras and lights.** A camera's field of view and aspect, turned half a turn as import turns
+  it. A light through `KHR_lights_punctual`, whose intensity is in candela and lux where the
+  editor's is in watts per steradian. The record says how one becomes the other.
+* **The library and the forms.** cgltf's writer, which the tree has, or another. Whether `.gltf`
+  and `.glb` are both written, chosen by the file's extension.
+
+### Step 3 — The record: USD
+
+**Open.** The record fixes what the suite writes as USD.
+
+* **Stage metadata.** `upAxis`, y as the editor is or z as Blender writes, and `metersPerUnit`.
+  `timeCodesPerSecond` and the start and end codes from the timeline.
+* **Prims.** How an item's name becomes a valid prim name, and the hierarchy prim paths. Whether
+  a shared geometry is written once, as an instanceable reference or a prototype, or under each
+  item. Whether a curve item is written as `BasisCurves`.
+* **Meshes.** Normals as `normals` or as `primvars:normals`. The UV primvar's name, `st` as
+  Blender and UsdPreviewSurface name it, and the names of further sets. Colours as `displayColor`
+  or a named primvar. The subdivision scheme of a polygon mesh that holds creases, since USD reads
+  creases only on a subdivided mesh: `none`, or `catmullClark` as M4 would write it.
+* **Transforms and keys.** An item's order as `xformOp:rotateXYZ` and its kin. Keys as time
+  samples at every frame, at keys only, or as OpenUSD's splines where the tree's OpenUSD has them.
+  `lens.*` and `emission.*` keys on the camera's and the light's attributes.
+* **Cameras and lights.** A camera's field of view as a focal length over an aperture, in the
+  tenths of a scene unit USD uses. A light as `SphereLight`, `DistantLight`, or a sphere with
+  `ShapingAPI` for a spot, with intensity and exposure from the editor's watts per steradian.
+* **The forms.** `.usda`, `.usdc` and `.usdz`, chosen by the file's extension.
+
+### Step 4 — Attributes on the mesh
+
+**Open.** `api/brep` holds the attributes as record 0294 decides.
+
+* **Storage.** `BRep` holds them beside its vectors. `Snapshot` and `restore()` copy them, so
+  every topology command's undo restores them with no change of its own. `validate()` checks that
+  every attribute has a value for each part it lives on.
+* **Building.** `Polygons` carries values on corners. `build()` still welds points into one
+  vertex, and keeps each corner's values, so a split for a normal or a UV becomes a corner value.
+* **Primitives.** The cube, plane, cylinder and cone are made with UVs, laid out as Blender's
+  primitives lay theirs, and with the normals the record gives them.
+* **Triangulation.** `triangulate()` gives the stored normals, UVs and colours, so the views and
+  the translator read what the mesh holds.
+
+Cases: a build of split corners keeps their values; a snapshot restores attributes; validation
+fails a mesh with a missing value; each primitive's UVs cover the unit square without overlap.
+
+### Step 5 — Operations keep them
+
+**Open.** Every operation gives new corners, edges and vertices values from their neighbours.
+
+* **Split edge** interpolates a new vertex's corners along the edge, on each side.
+* **Split face** gives the new edge's corners the values of the corners it starts and ends at.
+* **Extrude** gives the cap the faces' own values. Its side faces take the values of the edge
+  each grows from, stretched along the extrusion, as Blender's extrude does.
+* **Inset** interpolates the inner corners towards the face's centre.
+* **Merge** keeps the values of the merged corners, and averages a vertex attribute.
+* **A component move** keeps UVs and colours, and updates normals as the record says.
+
+Each rule is written in [editor/Scene.md](../editor/Scene.md#modelling-operations). Cases in
+`v3dtest_brep` for each operation, and in the editor's `ModellingTest` that undo and redo restore
+the attributes.
+
+### Step 6 — The scene document
+
+**Open.** A geometry record saves its attributes as further blobs in `geometry_buffers`, each with
+a role of its own, at geometry version 2. `MeshCodec::decode()` takes the three blobs it requires
+and any attribute blob. A geometry of version 1 reads with the attributes record 0294 gives a mesh
+that stored none. The schema stays at 6 unless the record's layers need a table of their own.
+
+Cases: a mesh with every attribute saves and reads back equal; a project saved before this step
+opens and saves at geometry version 2; a shared geometry saves its attributes once.
+
+### Step 7 — Commands that set attributes
+
+**Open.** The editor sets what step 4 stores, each command with undo and a script name.
+
+* **Normals.** Smooth or flat shading of the selected faces, or hard and soft edges, as the record
+  keeps normals.
+* **Creases.** A sharpness on the selected edges and vertices.
+* **Colours.** A colour on the selected vertices or faces.
+
+Each appears in the Mesh menu and the command search, and in the manual's
+[Modelling.md](../manual/editor/Modelling.md). Cases: each command from a script and from the
+table gives the same mesh and the same history, and undo restores the mesh.
+
+### Step 8 — The views draw them
+
+**Open.** The shaded view draws the normals and the colours a mesh stores, through
+`brep::triangulate()`. Creased edges are drawn in a colour of their own in edge selection.
+
+Cases: the shaded pass's triangles carry the stored normals and colours. A picture of a
+flat-shaded and a smooth-shaded cylinder is checked by running the editor and reading the log.
+
+### Step 9 — The readers read them
+
+**Open.** `interchange::Mesh` gains normals, UV sets, colours and creases on the parts record
+0294 names.
+
+* **glTF** reads `NORMAL`, every `TEXCOORD_n` and `COLOR_0`, turning v as the record says.
+* **USD** reads `normals` and `primvars:normals`, `texCoord2f` primvars, `displayColor` and colour
+  primvars, `creaseIndices`, `creaseLengths`, `creaseSharpnesses`, `cornerIndices` and
+  `cornerSharpnesses`, at each interpolation.
+* **Both note what they still drop**, among them glTF's materials, tangents and further colour
+  sets, and USD's subdivision scheme and holes, which M4 reads.
+
+Fixtures are written by Blender 5.3's exporters, by the generator in
+`api/interchange/tests/data`: a mesh with two UV sets, hard and soft edges, a colour and creases.
+Cases read each fixture and compare every attribute; each note is checked.
+
+### Step 10 — Import keeps them
+
+**Open.** `scene::Importer::mesh()` passes the attributes through `brep::build()`, and shared
+meshes stay shared. Cases in `ImportTest`: each fixture of step 9 imports with its attributes on
+the right corners after welding and winding.
+
+### Step 11 — moya receives them
+
+**Open.** `render::Triangles::of()` gives normals, UVs and colours beside the points.
+`SceneTranslator::meshOf()` declares them as `N`, `st` and `Cs` at the interpolation where their
+values agree: vertex where every corner of a vertex agrees, face-varying otherwise. The RIB
+export writes the same parameters on `PointsPolygons`. Creases are not sent: moya reads them only
+on a subdivision surface, which M4 brings.
+
+Cases: the translator's description and the RIB file of a smooth cylinder carry its normals;
+a mesh with no stored attribute other than its faces' normals gives the description and RIB file
+it gave before. A smooth cylinder renders smooth in the render view.
+
+### Step 12 — The editor's scene as a neutral scene
+
+**Open.** A writer reads `interchange::Scene`, so the editor fills one, as import reads one.
+
+* **The neutral scene gains** what records 0295 and 0296 need of it: a node's rotation order, a
+  camera's lens in the form both writers take, and channels on lens and emission paths.
+* **`scene::Exporter`**, beside the importer, fills it: the hierarchy and placements, each shared
+  geometry once with its attributes, cameras turned half a turn, lights, and each item's curves
+  converted as the records say.
+
+Cases: a scene exported to the neutral scene and imported back gives equal items, placements,
+attributes and keys within the records' tolerances.
+
+### Step 13 — The glTF writer
+
+**Open.** `interchange::writeGltf(scene, path)` writes `.gltf` or `.glb` as record 0295 decides,
+and returns the notes of what it dropped.
+
+Cases: every fixture and the round-trip scene of step 12 written and read back equal; creases
+and lens keys noted. Every file a case writes passes the Khronos glTF validator, run through its
+npm package by a TypeScript test.
+
+### Step 14 — The USD writer
+
+**Open.** `usd::write(scene, path)` in `v3dlib_interchange_usd` writes a stage as record 0296
+decides, and returns its notes.
+
+Cases: every fixture and the round-trip scene written and read back equal. Each stage a case
+writes is checked by OpenUSD's C++ validators if the tree's OpenUSD builds them; the step finds
+out first, and says in its record which ran.
+
+### Step 15 — The export commands
+
+**Open.** `project::export::gltf`, `project::export::usd` and `project::export::rib` each take a
+`file`, relative to the project, and are commands a script can run. The File menu's Export entries
+ask for the file. A headless run exports. Notes are logged and counted in the outcome, as import's
+are. A RIB export with no view to take a camera from, and no camera in the scene, is refused as a
+batch is.
+
+Cases in `DocumentTest` and `HeadlessTest`: each export from a script writes its file, and the
+RIB export with no view and no camera is refused. The command table's test of commands with no
+views covers all three.
+
+### Step 16 — The robot
+
+**Open.** `data/scripts/examples/robot.ts` builds the hovering service robot's body from the
+primitives, with extrude, inset and split: a body, a head, an antenna and two arms. It sets hard
+edges, creases on the body's edges, and a colour on the antenna's tip. It keys the robot rising
+and falling over two seconds, turning its head, and a camera's field of view. It adds a camera and
+a light, saves, and exports `robot.glb` and `robot.usda`. The examples' test runs it headless.
+
+### Step 17 — The milestone's checks
+
+**Open.** The robot is held to [the milestone's check](../roadmap/production/m01-MeshAttributesAndExport.md#done-when).
+
+* **A demo loads its glTF.** A case in diorama's suite loads `robot.glb` through `api/asset`'s
+  glTF loader, and checks its normals and UVs against the editor's mesh.
+* **moya renders its USD.** moya.exe renders `robot.usda` through the Hydra delegate. A case in
+  moya's suite holds that render to the editor's RIB export of the same frame, by the comparison
+  the path scenes use, and commits the reference.
+* **A round trip through Blender keeps its attributes.** A Blender fixture generator imports
+  `robot.glb` and `robot.usda` into Blender 5.3 and exports each again. The results are committed,
+  and a case in the editor's suite imports them and compares them with the robot: UVs, normals
+  and keys through both, creases through USD.
+
+### Step 18 — The documents
+
+**Open.** The documents state the new rules in full.
+
+* [api/Interchange.md](../api/Interchange.md): the attributes each reader reads, what it notes,
+  and the two writers.
+* [editor/Files.md](../editor/Files.md): geometry version 2's blobs, the exports and their
+  commands.
+* [editor/Scene.md](../editor/Scene.md): attributes on a mesh and what each operation does to
+  them.
+* [editor/Scripting.md](../editor/Scripting.md) and the manual's
+  [Commands.md](../manual/editor/Commands.md), [Modelling.md](../manual/editor/Modelling.md) and
+  [Projects.md](../manual/editor/Projects.md): the new commands.
+* `api/brep/README.md`, the changelog, the milestone's document and the roadmap's table.

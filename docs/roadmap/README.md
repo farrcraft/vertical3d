@@ -25,6 +25,11 @@ roadmap has none of these. It is not a schedule and it has no dates.
   A completed roadmap is a frozen record, and is never updated.
 - **A roadmap does not record decisions.** It may say that a decision is needed and what depends
   on it. The decision itself goes in an ADR in [adr/](../adr/).
+- **A roadmap large enough to need it keeps each milestone in a document of its own**, in a
+  directory named for the roadmap, and indexes them. Each milestone document says what exists,
+  what it builds, the decisions that gate it, what it needs, and when it is done.
+- **A survey beside a roadmap describes outside tools, not the tree.** Its facts are dated, and
+  it is not updated when the code changes. It moves to [completed/](completed/) with its roadmap.
 - **A roadmap is not [TODO.md](../TODO.md).** TODO.md lists independent loose ends. A roadmap
   exists because the order of its items matters.
 
@@ -35,7 +40,7 @@ roadmap has none of these. It is not a schedule and it has no dates.
 | Roadmap | What it covers |
 |---|---|
 | [MoyaRebuild.md](MoyaRebuild.md) | moya rebuilt as a spectral path tracer: a kernel source for every device, a retained scene interface, its own BVH, a BSDF library fed by MaterialX, physically based lights, compositing output, volumes, HIP and OptiX back ends, Hydra and OSL |
-| [ProductionSuite.md](ProductionSuite.md) | Vertical3D from storyboard to master: the editor's gaps, what established tools do, the tools and outside tools of the suite, the libraries they share, and the order to build them in |
+| [ProductionSuite.md](ProductionSuite.md) | Vertical3D from storyboard to master: the editor's gaps, the tools of the suite, the libraries they share, the decisions it needs, and twenty milestones in order, each a document in `production/`. [ProductionSuiteSurvey.md](ProductionSuiteSurvey.md) holds the survey of established tools it is drawn from |
 
 ## Completed roadmaps
 
