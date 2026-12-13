@@ -9,13 +9,15 @@ if(NOT V3D_MOYA_OSL)
 	return()
 endif()
 
-# OSL, from the manifest's osl feature. Its package finds OpenImageIO, which OSL's shading system
-# needs a texture system of.
+# OSL, from the manifest's osl feature, or from the prefix a build without vcpkg installs it in, as
+# the Flatpak does. Its package finds OpenImageIO, which OSL's shading system needs a texture
+# system of.
 find_package(OSL CONFIG REQUIRED)
 find_package(TBB CONFIG REQUIRED)
 
-# The vcpkg install OSL's package lies in.
-get_filename_component(V3D_OSL_PREFIX "${OSL_DIR}/../.." ABSOLUTE)
+# The prefix OSL is installed in, which holds its headers. vcpkg and OSL's own install put its
+# package in different directories below the prefix, so the prefix is found from the headers.
+get_filename_component(V3D_OSL_PREFIX "${OSL_INCLUDE_DIR}/.." ABSOLUTE)
 
 # The library that holds OSL's shading system. libmoya loads it from moya's run-time directory, as
 # it loads the CPU's libraries, and reaches it through the table it exports alone. It links OSL and
@@ -89,12 +91,24 @@ endif()
 set_source_files_properties("${services}" PROPERTIES SKIP_LINTING ON)
 target_sources("moya_osl" PRIVATE "cuda/Embedded.h" "${services}")
 
-# What OSL installs beside its package: oslc and oslinfo, which vcpkg keeps among its tools, and the
-# standard headers a shader includes, such as stdosl.h. The tools are built in Release alone.
-set(V3D_OSL_TOOLS "${V3D_OSL_PREFIX}/tools/openshadinglanguage" CACHE INTERNAL "OSL's oslc and oslinfo, with the libraries they load")
-set(V3D_OSL_HEADERS "${OSL_DIR}/shaders" CACHE INTERNAL "OSL's standard headers for shaders, such as stdosl.h")
-if(NOT EXISTS "${V3D_OSL_TOOLS}/oslc${CMAKE_EXECUTABLE_SUFFIX}" OR NOT EXISTS "${V3D_OSL_HEADERS}/stdosl.h")
-	message(FATAL_ERROR "V3D_MOYA_OSL needs oslc in ${V3D_OSL_TOOLS} and stdosl.h in ${V3D_OSL_HEADERS}, which the openshadinglanguage port installs")
+# What OSL installs beside its libraries: oslc and oslinfo, which its package names as executables,
+# and the standard headers a shader includes, such as stdosl.h, in share/OSL/shaders below the
+# prefix. The tools run in Release, which vcpkg builds alone and names for every configuration, so
+# a package's Release tool is taken when it gives one.
+foreach(tool oslc oslinfo)
+	get_target_property(location "OSL::${tool}" IMPORTED_LOCATION_RELEASE)
+	if(NOT location)
+		get_target_property(location "OSL::${tool}" LOCATION)
+	endif()
+	if(NOT location OR NOT EXISTS "${location}")
+		message(FATAL_ERROR "V3D_MOYA_OSL needs OSL's ${tool}, and OSL's package at ${OSL_DIR} names none that exists")
+	endif()
+	string(TOUPPER "${tool}" upper)
+	set(V3D_OSL_${upper} "${location}" CACHE INTERNAL "OSL's ${tool}")
+endforeach()
+set(V3D_OSL_HEADERS "${V3D_OSL_PREFIX}/share/OSL/shaders" CACHE INTERNAL "OSL's standard headers for shaders, such as stdosl.h")
+if(NOT EXISTS "${V3D_OSL_HEADERS}/stdosl.h")
+	message(FATAL_ERROR "V3D_MOYA_OSL needs stdosl.h in ${V3D_OSL_HEADERS}, where OSL installs its standard headers")
 endif()
 
 # Builds moya_osl before an executable that loads it, and copies it beside the executable with the
@@ -123,7 +137,7 @@ function(v3d_moya_osl_compile name source out)
 	set(oso "${CMAKE_CURRENT_BINARY_DIR}/osl/${stem}.oso")
 	add_custom_command(OUTPUT "${oso}"
 		COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/osl"
-		COMMAND "${V3D_OSL_TOOLS}/oslc${CMAKE_EXECUTABLE_SUFFIX}" -q "-I${V3D_OSL_HEADERS}" -o "${oso}" "${source}"
+		COMMAND "${V3D_OSL_OSLC}" -q "-I${V3D_OSL_HEADERS}" -o "${oso}" "${source}"
 		MAIN_DEPENDENCY "${source}"
 		COMMENT "oslc ${stem}"
 		VERBATIM)
@@ -136,7 +150,6 @@ endfunction()
 # Release builds, so a Debug install leaves them out.
 function(v3d_install_moya_osl)
 	install(TARGETS "moya_osl" RUNTIME DESTINATION "${V3D_INSTALL_APP_DIR}" LIBRARY DESTINATION "${V3D_INSTALL_APP_DIR}")
-	install(PROGRAMS "${V3D_OSL_TOOLS}/oslc${CMAKE_EXECUTABLE_SUFFIX}" "${V3D_OSL_TOOLS}/oslinfo${CMAKE_EXECUTABLE_SUFFIX}"
-		DESTINATION "${V3D_INSTALL_APP_DIR}" CONFIGURATIONS Release)
+	install(PROGRAMS "${V3D_OSL_OSLC}" "${V3D_OSL_OSLINFO}" DESTINATION "${V3D_INSTALL_APP_DIR}" CONFIGURATIONS Release)
 	install(DIRECTORY "${V3D_OSL_HEADERS}/" DESTINATION "${V3D_INSTALL_APP_DIR}/osl" FILES_MATCHING PATTERN "*.h")
 endfunction()

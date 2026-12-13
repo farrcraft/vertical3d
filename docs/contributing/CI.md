@@ -103,6 +103,9 @@ wait in the same way for a `linux-packages` job of their own, and osl's `windows
   tree's configure does, so the archives are the ones that configure looks for. The Release build
   then renders a scene of OSL shaders from the install. A pull request's Release build has no OSL,
   and osl.yml checks OSL there.
+- **The Flatpak ships moya with OSL on every run.** It builds OpenImageIO and OSL as modules
+  against the LLVM of the SDK's `llvm23` extension, which takes no LLVM build, and renders a scene
+  of OSL shaders from its build.
 
 ## The caches
 
@@ -149,7 +152,8 @@ read only by runs on its own branch and on `main`.
   `x64-windows-release` triplet, and vcpkg hashes the triplet into every package's ABI, so no
   other entry holds any of them. `vcpkgdelta.ts`, given no base, stages every archive the install
   used. LLVM's archive in Release alone is about 1.9 GB, where Debug and Release together are
-  3.9 GB, and the cache holds 10 GB. Only the Windows job builds OSL.
+  3.9 GB, and the cache holds 10 GB. Only osl's jobs and ctest's `release-packages` job build
+  OSL through vcpkg. The Flatpak's module cache holds its own OSL.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
 - **Blender and its libraries are not cached.** The blender job fetches the libraries the build

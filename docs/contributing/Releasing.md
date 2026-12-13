@@ -190,14 +190,21 @@ Its app ID is `com.farrcraft.Vertical3D`.
 - **The runtime supplies the libraries it has**, where its version is one the tree accepts. The
   manifest's first comment lists them.
 - **Each other dependency is a module**, pinned by URL and SHA-256 to the version vcpkg's
-  baseline builds. thorvg and OpenUSD apply the patches of their overlay ports in `ports/`. When
-  the baseline moves a package, its module moves with it, in the same change.
+  baseline builds. thorvg, OpenUSD and OSL apply the patches of their overlay ports in `ports/`.
+  When the baseline moves a package, its module moves with it, in the same change.
+- **LLVM comes from the SDK's `llvm23` extension**, of the major version vcpkg's baseline builds,
+  and is not built. OSL links its shared `libLLVM` and `libclang-cpp`, which the runtime does not
+  have, so a module copies them into `/app/lib` with LLVM's licence. A baseline that moves LLVM to
+  another major version moves the manifest to that version's extension.
 - **The runtime is the newest Freedesktop branch.** Flathub's linter warns when a newer one is out,
   and the manifest moves to it.
 - **The apps are installed in `/app/lib/vertical3d`**, with `data/` beside them, and each has a
   link in `/app/bin`. [Build.md](Build.md#on-linux) gives the layout.
 - **The editor is the Flatpak's command**, and the editor and each demo have a desktop entry and
   an icon. moya and imagetool run with `flatpak run --command=moya` or `--command=imagetool`.
+- **moya renders OSL shaders.** `moya_osl`, `oslc`, `oslinfo` and the standard headers in `osl/`
+  are beside moya in `/app/lib/vertical3d`, as on Windows, and `oslc` runs with
+  `flatpak run --command=/app/lib/vertical3d/oslc`.
 - **The sandbox gets** a Wayland or X11 window, the GPU, PulseAudio, and the user's documents
   folder, where the editor keeps its projects.
 

@@ -420,8 +420,8 @@ app.
 The install tree follows the install prefix's own layout. The Flatpak installs it into `/app`. It
 holds:
 
-- every app's executable in `lib/vertical3d/`, with `data/` and `hdMoya/` beside it, laid out
-  as on Windows;
+- every app's executable in `lib/vertical3d/`, with `data/` and `hdMoya/` beside it, and with
+  `V3D_MOYA_OSL` on, `moya_osl`, `oslc`, `oslinfo` and `osl/`, laid out as on Windows;
 - a relative link to each executable in `bin/`, so the apps are on the `PATH`.
 
 An app run through its link resolves it to the executable, so it reads `data/` from

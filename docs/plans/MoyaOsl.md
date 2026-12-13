@@ -212,7 +212,7 @@ listed as a number with no record, as the ADR index requires.
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
 | [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | done, compiled; its runs wait for an NVIDIA GPU |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | done |
-| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | in progress: Windows done; the Flatpak left |
+| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | done, built here; its Windows jobs' figures wait for a run in CI |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
 | [25](#step-25--the-documents) | The documents | `docs` | — | |
 
@@ -1937,13 +1937,44 @@ the OSL reference renders held to the CPU's. They run once
   every package the install holds into `NOTICES.txt`, LLVM's, OSL's and OpenImageIO's among them.
 * **What a run must show:** the free space each packages job prints before its install, against
   LLVM's build tree, and each job's time, recorded here and in CI.md.
-* **What is left of the step** is the Flatpak. It builds OSL, OpenImageIO and pugixml against
-  the Freedesktop SDK's `llvm23` extension, which is LLVM 23 as vcpkg's baseline builds, and
-  copies `libLLVM` and `libclang-cpp` into `/app/lib`, as the owner chose. The Platform ships no
-  LLVM. moya's CMake finds `oslc` and the standard headers where vcpkg puts them, and OSL has not
-  yet been built on Linux.
 * **The tests:** the `ci-osl` configuration, built here, and its 23 suites, which pass, OSL's
   among them, in its first Release build. The change adds no case. CI.md says what runs.
+
+**The Flatpak, done on 2026-12-13, built here and not yet run in CI:**
+
+* **The Flatpak builds OSL against the SDK's `llvm23` extension**, as the owner chose. Flathub
+  has it for the 26.08 runtime, and it held LLVM 23.1.7 on 2026-12-13, where vcpkg's baseline
+  builds 23.1.5. The extension's LLVM is shared. A module copies `libLLVM.so.23.1` and
+  `libclang-cpp.so.23.1` into `/app/lib`, since the runtime has no LLVM, and installs LLVM's
+  licence, which flatpak-builder installs only from a module's sources. A glob of `libLLVM*`
+  also took `libLLVMTableGen`, so the copy names the two.
+* **OpenImageIO, OSL, pugixml and robin-map are modules**, at the archives vcpkg's ports take,
+  whose SHA-512s match theirs. OpenImageIO uses every optional package it finds, so each one the
+  runtime or a module holds is turned off by name. Its configure found the runtime's libtiff,
+  libjpeg-turbo and libpng, and the modules' OpenEXR, OpenColorIO, openjph and libdeflate, as
+  vcpkg's build does. OSL takes the port's options and patch, and the SDK's flex, bison and Python.
+* **moya's CMake finds OSL's tools and headers by OSL's package**, not by vcpkg's layout. It runs
+  the `OSL::oslc` and `OSL::oslinfo` executables the package names, in Release where the package
+  gives one, and finds the standard headers in `share/OSL/shaders` below the prefix that holds
+  OSL's headers. vcpkg puts OSL's package in `share/OSL` and its tools in `tools/`, where OSL's
+  own install puts them in `lib/cmake/OSL` and `bin/`. Both OSL trees here configure to the same
+  paths they had.
+* **The Flatpak's copies of `oslc`, `oslinfo` and the headers are moya's**, beside it in
+  `/app/lib/vertical3d` as on Windows. The OSL module's own in `/app/bin` and `/app/share/OSL` are
+  removed.
+* **flatpak.yml checks OSL on every pull request.** Its job checks that the build holds
+  `moya_osl.so`, `oslc`, `oslinfo` and `osl/stdosl.h`, and renders `osl-surfaces.rib` from the
+  tree's suite through the build. Its module cache's key includes the OSL port, whose patch the
+  module applies.
+* **Built here** cold in Flathub's image under Docker, as Releasing.md shows, with eight jobs:
+  with sixteen, OpenUSD's compiler ran out of the VM's 31 GB. The tree configured with
+  `V3D_MOYA_OSL` on. `osl-surfaces.rib` rendered through the build to within 3.6e-7 in every
+  channel of the committed EXR, which its reference case holds fails without its shaders. The
+  Flatpak's `oslc` compiled `matte.osl` against its own headers.
+* **What a run must show:** flatpak.yml's time with its cache missed and hit, against its 240
+  minutes, recorded here and in CI.md.
+* **The tests:** the Flatpak's build and its renders, above, and moya's OSL suite in the Debug
+  OSL tree, which passes with the change. The change adds no case.
 
 ### Step 24 — Speed
 

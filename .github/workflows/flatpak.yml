@@ -60,13 +60,25 @@ jobs:
         with:
           bundle: vertical3d.flatpak
           manifest-path: flatpak/com.farrcraft.Vertical3D.yml
-          cache-key: flatpak-builder-${{ hashFiles('flatpak/com.farrcraft.Vertical3D.yml', 'ports/thorvg/**', 'ports/usd/**') }}
+          cache-key: flatpak-builder-${{ hashFiles('flatpak/com.farrcraft.Vertical3D.yml', 'ports/thorvg/**', 'ports/usd/**', 'ports/openshadinglanguage/**') }}
 
       # moya renders a USD file from the build, through the hdMoya the Flatpak ships beside it.
       # flatpak-builder leaves the build in flatpak_app, and flatpak build runs a command in it.
       - name: moya renders a USD file from the Flatpak
         shell: bash
         run: flatpak build flatpak_app moya --file /app/lib/vertical3d/data/moya/raytrace-scene.usda --output /tmp/moya-usd.png --silent
+
+      # The Flatpak carries OSL. moya renders a scene of OSL closures from the tree's suite, and
+      # compiles its .osl files with the standard headers the Flatpak holds, through the LLVM it
+      # carries. The checkout is shared with the build's sandbox, which starts in moya/tests.
+      - name: OSL runs from the Flatpak
+        shell: bash
+        run: |
+          for file in moya_osl.so oslc oslinfo osl/stdosl.h; do
+            test -e "flatpak_app/files/lib/vertical3d/$file" || { echo "the Flatpak holds no $file"; exit 1; }
+          done
+          flatpak build --filesystem="$PWD" --build-dir="$PWD/moya/tests" flatpak_app moya --file data/osl-surfaces.rib --output "$PWD/osl-surfaces.exr" --silent
+          test -s osl-surfaces.exr || { echo "moya, given OSL shaders, wrote no picture"; exit 1; }
 
       - name: Name the bundle for the release
         if: startsWith(github.ref, 'refs/tags/v')
