@@ -13,17 +13,20 @@
  * materials' programs and in texture lookups. A third times the lit room with a compositor's
  * outputs. A fourth times the room filled with fog, the room with a statue that scatters below its
  * surface, and a lock of hair. It gives the shares of the time in tracking through media, in grid
- * lookups and in the hair model. A fifth times a render session over the painted room. It times the
- * build of each structure from nothing, and after a camera move, an instance move, a material
- * change and a light change. It gives what each build rebuilt and the time from the edit to its
- * first picture. A camera move that rebuilds anything but the film fails the run. Two more time
- * hdMoya, the Hydra render delegate, over each scene written as a USD stage. One gives the
- * delegate's sync of each stage. The other gives its interactive render of the painted room's
- * stage after the same edits, made through USD. Beside each it gives the first picture of a render
- * session over the room, as the editor renders one. Built with a GPU back end, it times the first
- * GPU of each back end over the same scenes, in tables of its own. The GPU's table of the
- * integrator gives the shares of the time in each of its stages. A last table times the painted
- * room and a room of many materials, their paths shaded unsorted and then sorted by material.
+ * lookups and in the hair model. Built with OSL, it times the lit room in OSL beside the same room
+ * written in MaterialX's nodes. It gives the time each room's materials take to compile, which for
+ * an OSL material holds the time OSL takes to build its group. A fifth times a render session over
+ * the painted room. It times the build of each structure from nothing, and after a camera move, an
+ * instance move, a material change and a light change. It gives what each build rebuilt and the
+ * time from the edit to its first picture. A camera move that rebuilds anything but the film fails
+ * the run. Two more time hdMoya, the Hydra render delegate, over each scene written as a USD
+ * stage. One gives the delegate's sync of each stage. The other gives its interactive render of
+ * the painted room's stage after the same edits, made through USD. Beside each it gives the first
+ * picture of a render session over the room, as the editor renders one. Built with a GPU back end,
+ * it times the first GPU of each back end over the same scenes, in tables of its own. The GPU's
+ * table of the integrator gives the shares of the time in each of its stages. A last table times
+ * the painted room and a room of many materials, their paths shaded unsorted and then sorted by
+ * material.
  */
 
 #include <api/log/Logger.h>
@@ -63,6 +66,11 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
+#ifdef V3D_MOYA_BENCH_OSL
+#include <moya/bench/Compiled.h>
+#include <moya/bench/OslShaders.h>
+#include <moya/libmoya/material/Library.h>
+#endif
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -408,6 +416,48 @@ void outputs(device::Device & device, const std::string & label, const scene::Sc
               << fixed(100.0 * fastestPlain.seconds / fastest.seconds, 1) << " | " << fixed(100.0 * fastest.coverage / fastest.seconds, 1) << " | "
               << fixed(100.0 * fastest.deep / fastest.seconds, 1) << " |\n";
 }
+
+#ifdef V3D_MOYA_BENCH_OSL
+/**
+ * Prints the OSL tables. The first times the integrator over the OSL room and its twin in
+ * MaterialX at each instruction set, as lit() does. A program's share holds the OSL groups it
+ * runs. The second gives the milliseconds each room's materials take to compile, and for the OSL
+ * room the milliseconds its material's shader takes to compile from its source, each the fastest
+ * of some. The OSL room's shaders are written where the system keeps temporary files, and the room
+ * reads them compiled.
+ *
+ * @throws std::runtime_error when moya_osl or MaterialX's libraries cannot be loaded, a shader
+ *         does not compile, or a material compiles with a report
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, side, samples, then repeats
+void oslRooms(const std::vector<cpu::Isa> & isas, float scale, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
+    const OslShaders sources = oslSources((boost::filesystem::temp_directory_path() / "moya_bench_osl").string());
+    const auto [patternSeconds, pattern] = compiledSource(sources.pattern, repeats);
+    const auto [surfaceSeconds, surface] = compiledSource(sources.surface, repeats);
+    const boost::shared_ptr<scene::Scene> written = oslRoom(scale, pixels, samples, OslShaders { .pattern = pattern, .surface = surface });
+    const boost::shared_ptr<scene::Scene> twin = oslTwinRoom(scale, pixels, samples);
+    std::cout << "\n| osl scene | isa | primitives | pixels | samples per pixel | Msamples/s | Mrays/s | rays per sample | traversal % | program % | "
+                 "texture % |\n";
+    std::cout << "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
+    lit("OSL room", *written, isas, pixels, samples, repeats);
+    lit("OSL room in MaterialX", *twin, isas, pixels, samples, repeats);
+
+    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
+    if (!library) {
+        throw std::runtime_error(library.error().describe());
+    }
+    std::cout << "\n| compiled | material | shader ms | material ms |\n";
+    std::cout << "|---|---|---:|---:|\n";
+    const auto row = [&](const char * room, const scene::Scene & scene, const char * name, const std::string & shader) {
+        std::cout << "| " << room << " | " << name << " | " << shader << " | " << fixed(compiledMaterial(*library, scene, name, repeats) * kMilliseconds, 2)
+                  << " |\n";
+    };
+    row("OSL room", *written, "floor", fixed(patternSeconds * kMilliseconds, 2));
+    row("OSL room", *written, "walls", fixed(surfaceSeconds * kMilliseconds, 2));
+    row("OSL room in MaterialX", *twin, "floor", "-");
+    row("OSL room in MaterialX", *twin, "walls", "-");
+}
+#endif
 
 /** The painted room's edits, each of one kind: its name in the table, and what it changes. **/
 std::vector<std::pair<const char *, std::function<void(scene::Scene &)>>> edits() {
@@ -892,6 +942,11 @@ int run(int argc, char * argv[]) {
     media("fog room", *fogRoom(scale, pixels, samples, grid), isas, pixels, samples, repeats);
     media("subsurface room", *subsurfaceRoom(scale, pixels, samples), isas, pixels, samples, repeats);
     media("hair lock", *hairLock(scale, pixels, samples), isas, pixels, samples, repeats);
+#ifdef V3D_MOYA_BENCH_OSL
+    oslRooms(isas, scale, pixels, samples, repeats);
+#else
+    std::cout << "\nThis build has no OSL, so no OSL room is timed.\n";
+#endif
     std::cout << "\n| interactive | isa | edit | geometry ms | surfaces ms | volumes ms | textures ms | lights ms | filter ms | film ms | rebuilt | "
                  "first picture ms |\n";
     std::cout << "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|\n";

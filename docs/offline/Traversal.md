@@ -710,6 +710,21 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
     OpenPBR surface walks a subsurface below it.
   - The hair lock is 16384 round cubic b-spline strands hanging from a band, under a distant key
     light from above and a dim dome, seen from the side.
+- **Built with OSL, two tables time the lit room in OSL beside its twin in MaterialX.** A build
+  without OSL says that it times no OSL room.
+  - The OSL room's floor is OpenPBR. One OSL pattern gives its base colour, two colours mixed by
+    a noise of the position, and its specular roughness, which follows the same noise. Its walls
+    are an OSL surface of closures, a rough dielectric's reflection layered over Oren-Nayar's
+    diffuse. The twin computes the same in MaterialX's nodes: the noise, the mix and the
+    roughness in standard nodes, and the walls as MaterialX's `surface` over a `layer` of the
+    same two BSDFs. The benchmark writes the two shaders' sources where the system keeps
+    temporary files, compiles each to an `.oso` beside it, and the room reads the `.oso` files.
+  - The first table times the integrator over each room as the second table does, at each
+    instruction set. A program's share holds the OSL groups it runs.
+  - The second gives the milliseconds each room's two materials take to compile, the fastest of
+    three, each let go outside its time. An OSL material's compilation builds its group and has
+    LLVM compile it. For the OSL room it also gives the milliseconds each shader takes to compile
+    from its source, as `oslc` compiles it.
 - **Two tables time hdMoya, the Hydra render delegate**, over the scenes written as USD stages in
   memory. The benchmark is a Hydra host of the delegate, which it loads through Plug from
   `hdMoya/` beside itself, as moya.exe does. A stage makes the scene the benchmark makes, object

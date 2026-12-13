@@ -1,7 +1,7 @@
 # moya_bench times the new core's hierarchies over fixed scenes, and hdMoya over the same scenes
 # written as USD stages. Its numbers mean something only in a Release build. moya's suite runs one
 # short pass in every build, which keeps it working.
-add_executable(moya_bench "Bench.cxx" "Host.h" "Host.cxx" "Measured.h" "Rays.h" "Rays.cxx" "Scenes.h" "Scenes.cxx" "Stages.h" "Stages.cxx")
+add_executable(moya_bench "Bench.cxx" "Compiled.h" "Compiled.cxx" "Host.h" "Host.cxx" "Measured.h" "OslShaders.h" "Rays.h" "Rays.cxx" "Scenes.h" "Scenes.cxx" "Stages.h" "Stages.cxx")
 
 # It reads the CPU device's node and instance records, and the kernel's rays and hits, to count
 # the hierarchies' bytes and the rays that met something. It logs what its renders report, and
@@ -26,6 +26,13 @@ v3d_moya_materialx_libraries(moya_bench)
 # It loads hdMoya from hdMoya/ beside itself, and OpenUSD's plugins from beside itself too.
 v3d_moya_hydra_plugin(moya_bench)
 v3d_copy_usd_plugins(moya_bench)
+
+# Built with OSL, it times the lit room in OSL beside the same room in MaterialX, through moya_osl
+# beside it, which also compiles the room's shaders from their sources.
+if(V3D_MOYA_OSL)
+	target_compile_definitions(moya_bench PRIVATE V3D_MOYA_BENCH_OSL)
+	v3d_moya_osl_library(moya_bench)
+endif()
 
 # Built with a GPU back end, it times the GPU too, over the same scenes, through the back end's
 # library beside it. A build with both times the first GPU of each.

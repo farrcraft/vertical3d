@@ -205,7 +205,9 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   [Integrator.md](Integrator.md#adaptive-sampling)
 - **`moya_bench` times the hierarchies** over fixed scenes, against a committed baseline. It
   times the integrator over a lit room, a textured one, one with outputs, one of fog, one with a
-  statue of subsurface and a lock of hair. It times a session's builds after each kind of edit.
+  statue of subsurface and a lock of hair. Built with OSL, it times the lit room in OSL beside the
+  same room in MaterialX, and the time each room's materials take to compile. It times a
+  session's builds after each kind of edit.
   It times the Hydra delegate's sync of each scene written as a USD stage, and the time from an
   edit to a picture through the delegate beside a session's. A build with a GPU back end times
   each on the GPU too. [Traversal.md](Traversal.md#speed)

@@ -281,6 +281,7 @@ endif()
 if(V3D_MOYA_OSL)
 	v3d_add_test(moya_osl
 		"osl/TestMain.cxx"
+		"osl/BenchTest.cxx"
 		"osl/ClosureTest.cxx"
 		"osl/EditTest.cxx"
 		"osl/Generated.h" "osl/Generated.cxx"
@@ -295,6 +296,7 @@ if(V3D_MOYA_OSL)
 		"osl/StageTest.cxx"
 		"osl/SurfaceTest.cxx"
 		"osl/TextureTest.cxx"
+		"Benched.h" "Benched.cxx"
 		"References.h" "References.cxx"
 		"Runs.h" "Runs.cxx")
 	v3d_moya_osl_compile(v3dtest_moya_osl_constant "${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl" constant)
@@ -346,6 +348,9 @@ if(V3D_MOYA_OSL)
 	# of the fixtures moya's suite copies into that directory too
 	add_dependencies(v3dtest_moya_osl moya v3dtest_moya_fixtures_data)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>")
+	# the benchmark's case runs moya_bench, which times the OSL room in a build with OSL
+	add_dependencies(v3dtest_moya_osl moya_bench)
+	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
 	# the node cases write MaterialX's own OSL for each node definition through MaterialX's OSL
 	# generator, from the libraries as installed, which hold each generator's implementations
 	target_link_libraries(v3dtest_moya_osl PRIVATE MaterialXCore MaterialXFormat MaterialXGenShader MaterialXGenOsl)

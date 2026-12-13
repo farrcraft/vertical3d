@@ -209,3 +209,41 @@ under a millisecond, and its sync of the whole room a tenth of a second. Its fir
 within a fifth of the session's after each edit, and about a tenth after nothing. Most of either
 is the session's build, which the delegate's render runs too, and most of that is the geometry's lap
 that the table of edits above gives.
+
+## OSL
+
+The lit room in OSL and the same room written in MaterialX's nodes, run with step 24 of the moya
+OSL plan, on top of `5ab3534a`. They ran in a Release build with OSL, on vcpkg's
+`x64-windows-release` triplet, on the same machine. Other programs held about two fifths of the
+processor through both runs, so the rates here are not comparable with the tables above. The lit
+room ran at 1.250 Msamples/s at sse42 and 1.463 at avx2 in the first run, and at 0.786 and 0.962
+in the second. Each rate is of the fastest of three timed renders, and the shares are of a fourth,
+counted, as the lit and textured rooms' are. A program's share holds the OSL groups it runs. The
+table is of the first run, and its last column gives the OSL room's rate as a share of its twin's
+in each run.
+
+| osl scene | isa | primitives | pixels | samples per pixel | Msamples/s | Mrays/s | rays per sample | traversal % | program % | rate of the twin %, two runs |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| OSL room | sse42 | 1048364 | 65536 | 16 | 0.872 | 3.397 | 3.90 | 23.0 | 6.2 | 81.6, 102.9 |
+| OSL room | avx2 | 1048364 | 65536 | 16 | 1.031 | 4.015 | 3.90 | 21.2 | 6.5 | 102.8, 83.8 |
+| OSL room in MaterialX | sse42 | 1048364 | 65536 | 16 | 1.069 | 4.163 | 3.89 | 24.2 | 6.6 | |
+| OSL room in MaterialX | avx2 | 1048364 | 65536 | 16 | 1.003 | 3.906 | 3.89 | 22.4 | 7.1 | |
+
+The OSL room's rate lies within a fifth of its twin's at each instruction set, faster in some runs
+and slower in others, so the difference is within what the load on the machine moves. Its
+programs take the same share of its time as its twin's, about a fifteenth, and it traces the same
+rays a sample.
+
+Each room's materials compiled, the fastest of three, with each shader's compilation from its
+source for the OSL room. The first run's milliseconds are given, then the second's.
+
+| compiled | material | shader ms | material ms |
+|---|---|---:|---:|
+| OSL room | floor | 5.61, 5.59 | 14.45, 23.41 |
+| OSL room | walls | 5.58, 5.83 | 17.21, 26.38 |
+| OSL room in MaterialX | floor | - | 0.53, 0.55 |
+| OSL room in MaterialX | walls | - | 0.33, 0.32 |
+
+An OSL material compiles in 14 to 27 milliseconds, most of it in building its group and having
+LLVM compile it, where its twin compiles in under a millisecond. Each shader takes about 6
+milliseconds more to compile from its source, once for each material that reads it.

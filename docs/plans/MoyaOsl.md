@@ -213,7 +213,7 @@ listed as a number with no record, as the ADR index requires.
 | [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | done, compiled; its runs wait for an NVIDIA GPU |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | done |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | done, built here; its Windows jobs' figures wait for a run in CI |
-| [24](#step-24--speed) | Speed | `moya/bench` | — | |
+| [24](#step-24--speed) | Speed | `moya/bench` | — | done |
 | [25](#step-25--the-documents) | The documents | `docs` | — | |
 
 ## What blocks what
@@ -1981,6 +1981,32 @@ the OSL reference renders held to the CPU's. They run once
 * **`moya_bench` times an OSL room** beside the same room in MaterialX, on each instruction set,
   and the time to build each group.
 * **Baseline.md** records the figures and the run.
+
+**Done on 2026-12-13:**
+
+* **The OSL room is the lit room in OSL.** Its floor is OpenPBR, fed by one OSL pattern that gives
+  its base colour, two colours mixed by a noise of the position, and its specular roughness from
+  the same noise. Its walls are an OSL surface of closures, a rough dielectric's reflection
+  layered over Oren-Nayar's diffuse. These are `mottled` and `glazed`, which step 22's twins hold
+  to MaterialX within 10⁻⁴. Its twin writes the same in MaterialX's nodes, as those twins do. The
+  benchmark writes the sources, compiles each to an `.oso`, and the room reads the `.oso` files.
+  moya reads an `.oso` beside a source only when the `.oso` is newer by a whole second.
+* **A first table times the integrator over both rooms** at each instruction set, as the lit
+  room's table does. **A second gives each material's compile time**, which for an OSL material
+  holds building its group and LLVM's compile, and each OSL shader's compile from its source.
+  Both are printed only in a build with OSL, and a build without OSL says that it times no OSL
+  room.
+* **What the run found.** The OSL room renders within a fifth of its twin's rate, faster in one run
+  and slower in another, so no difference shows through the load on the machine. Its programs
+  take the same share, about a fifteenth. An OSL material compiles in 14 to 27 ms and its twin in
+  under 1 ms, and each shader takes about 6 ms more from its source.
+* **The run was not on an idle machine.** Other programs held about two fifths of the processor.
+  Baseline.md gives the OSL room's rate as a share of its twin's in two runs, and the lit room of
+  each run, rather than rates to compare with its other tables.
+* **The tests:** the OSL suite's new `osl/BenchTest.cxx` runs the short pass and checks both
+  rooms' rows and every material's compile time. With the bench's OSL tables left out, it fails.
+  Traversal.md, Testing.md, RunningAndTesting.md and the offline README say what the benchmark
+  times.
 
 ### Step 25 — The documents
 
