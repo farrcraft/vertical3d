@@ -198,10 +198,11 @@ jobs:
   # portable.yml's packages job does for its jobs. This job builds them when the cache lacks them
   # and saves them, and the linux job waits for it and only restores. A build of the packages from
   # source then happens in a job whose limit has room for it, and a job cancelled at its limit
-  # never holds packages it could lose.
+  # never holds packages it could lose. With no base, Clang builds every package from source in
+  # more than two hours, OpenUSD alone in an hour and a half, and the limit has room for that.
   linux-packages:
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 240
 
     # actions: write lets a save delete the cache entries it replaced
     permissions:
@@ -232,6 +233,11 @@ jobs:
       # They hold all of moya's but those the hip feature adds. This job's own entry holds only
       # what the base lacks, as scripts/vcpkgdelta.ts describes, so the cache keeps one copy of
       # the base.
+      #
+      # When no entry matches the key, each restore falls back to the newest entry under its
+      # prefix, whatever its ports. vcpkg names each archive by its own package's ABI, so after a
+      # change to one port the archives of the others still serve. The delta staged after the
+      # install holds only archives the install used, whatever was restored.
       - name: Restore the base's vcpkg binaries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -239,6 +245,7 @@ jobs:
           key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
           restore-keys: |
             vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
+            vcpkg-${{ runner.os }}-
 
       - name: Restore this job's vcpkg binaries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -247,6 +254,7 @@ jobs:
           key: vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
           restore-keys: |
             vcpkg-hip-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
+            vcpkg-hip-${{ runner.os }}-
 
       - name: Merge the vcpkg binaries
         run: |

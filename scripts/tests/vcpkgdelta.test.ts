@@ -111,8 +111,28 @@ test('vcpkgdelta refuses a status file that names no installed package', () => {
     assert.notEqual(run(root, ['stage', '--cache', cache, '--delta', own, '--list', list, '--status', status]).status, 0);
 });
 
+test('vcpkgdelta keeps only the archives the install used', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vcpkgdelta-'));
+    // dd44 is named by the status file but not installed, and ee55 is not named at all
+    const cache = cacheOf(root, 'cache', ['aa11', 'bb22', 'cc33', 'dd44', 'ee55']);
+    const status = path.join(root, 'status');
+    fs.writeFileSync(status, STATUS);
+    assert.equal(run(root, ['keep', '--cache', cache, '--status', status]).status, 0);
+    assert.deepEqual([...archives(cache).keys()].toSorted(), ['aa11', 'bb22', 'cc33']);
+});
+
+test('vcpkgdelta keeps every archive when the status file names no installed package', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vcpkgdelta-'));
+    const cache = cacheOf(root, 'cache', ['aa11', 'dd44']);
+    const status = path.join(root, 'status');
+    fs.writeFileSync(status, 'Package: gone\nAbi: dd44\nStatus: purge ok not-installed');
+    assert.notEqual(run(root, ['keep', '--cache', cache, '--status', status]).status, 0);
+    assert.deepEqual([...archives(cache).keys()].toSorted(), ['aa11', 'dd44']);
+});
+
 test('vcpkgdelta ends with its usage and status 2 when a command lacks an option', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vcpkgdelta-'));
     assert.equal(run(root, ['stage', '--cache', root]).status, 2);
+    assert.equal(run(root, ['keep', '--cache', root]).status, 2);
     assert.equal(run(root, ['clear']).status, 2);
 });

@@ -1,5 +1,6 @@
 /**
- * Keep a cache entry of vcpkg archives that holds only what one job adds to another job's entry.
+ * Keep a cache entry of vcpkg archives that holds only what one job adds to another job's entry,
+ * or only what one install used.
  *
  * The jobs that build a GPU back end install the packages of a broader job, and a few more that
  * their feature adds. Each such job restores the broader job's entry, the base, and an entry of
@@ -12,6 +13,7 @@
  *
  * Usage: node scripts/vcpkgdelta.ts merge --cache <dir> --delta <dir> [--list <file>]
  *        node scripts/vcpkgdelta.ts stage --cache <dir> --delta <dir> --list <file> --status <file>
+ *        node scripts/vcpkgdelta.ts keep --cache <dir> --status <file>
  *
  *   merge   run after both restores. Writes the ABI of each archive the base brought to --list,
  *           one to a line, then copies the delta's archives into the binary cache. It makes the
@@ -22,6 +24,10 @@
  *           status file, --status. When the set differs from what the delta held, it writes
  *           changed=true to GITHUB_OUTPUT, and changed=false otherwise, so the job saves the delta
  *           only when it changed.
+ *   keep    run after an install that succeeded. Deletes each archive in the binary cache that
+ *           the install did not use, as read from vcpkg's status file, --status. A job that
+ *           restores an entry saved for other ports or another image then saves only the
+ *           archives its own packages use.
  *
  * With no base, every archive the install used goes into the delta. The next run that restores
  * a base stages a smaller delta and saves it.
@@ -35,7 +41,8 @@ import { isEntryPoint } from './lib/entry.ts';
 
 const USAGE =
     'usage: node scripts/vcpkgdelta.ts merge --cache <dir> --delta <dir> [--list <file>]\n' +
-    '       node scripts/vcpkgdelta.ts stage --cache <dir> --delta <dir> --list <file> --status <file>';
+    '       node scripts/vcpkgdelta.ts stage --cache <dir> --delta <dir> --list <file> --status <file>\n' +
+    '       node scripts/vcpkgdelta.ts keep --cache <dir> --status <file>';
 
 /** The ABI of each archive under a binary cache directory, by ABI, with the archive's path. */
 export function archives(directory: string): Map<string, string> {
@@ -126,6 +133,21 @@ function stage(cache: string, deltaDirectory: string, list: string, status: stri
     }
 }
 
+function keep(cache: string, status: string): void {
+    const used = installed(fs.readFileSync(status, 'utf8'));
+    if (used.size === 0) {
+        throw new Error(`${status} names no installed package`);
+    }
+    let removed = 0;
+    for (const [abi, file] of archives(cache)) {
+        if (!used.has(abi)) {
+            fs.rmSync(file);
+            removed += 1;
+        }
+    }
+    console.log(`${used.size} packages installed, ${removed} archives they do not use deleted`);
+}
+
 function main(): number {
     const { values, positionals } = options(
         USAGE,
@@ -139,6 +161,10 @@ function main(): number {
     }
     if (command === 'stage' && values.cache && values.delta && values.list && values.status && positionals.length === 1) {
         stage(values.cache, values.delta, values.list, values.status);
+        return 0;
+    }
+    if (command === 'keep' && values.cache && values.status && positionals.length === 1) {
+        keep(values.cache, values.status);
         return 0;
     }
     console.error(USAGE);

@@ -61,7 +61,7 @@ wait in the same way for a `linux-packages` job of their own, and osl's `windows
 | ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
 | ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
 | ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 45 |
-| portable `packages (clang)`, `packages (gcc)` | Ubuntu | vcpkg's packages for each compiler, built from source when the cache lacks them | — | 120 |
+| portable `packages (clang)`, `packages (gcc)` | Ubuntu | vcpkg's packages for each compiler, built from source when the cache lacks them | — | 240 |
 | portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 9 min | 45 |
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
@@ -69,7 +69,7 @@ wait in the same way for a `linux-packages` job of their own, and osl's `windows
 | portable `whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 58 min | 90 |
 | portable `whole (clang)` | Ubuntu | The whole tree with Clang, and every suite | 72 min | 90 |
 | hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
-| hip `linux-packages` | Ubuntu | ROCm, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
+| hip `linux-packages` | Ubuntu | ROCm, and the packages of the `linux` job, built from source when the cache lacks them | — | 240 |
 | hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
 | blender `windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
 | cuda `windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
@@ -136,7 +136,16 @@ read only by runs on its own branch and on `main`.
   `main` saved. The closing run's own ref is `main` once the pull request is merged. Without it, the
   entries would stay until the cache evicted them a week later, while `main` saved its own.
 - **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
-  only what that build needs.
+  only what that build needs. portable's packages job does the same after an install that
+  succeeded, through `vcpkgdelta.ts keep`.
+- **A Linux packages job falls back to any entry for its compiler.** When no entry matches the
+  manifest, ports and image, portable's packages job and hip's `linux-packages` job restore the
+  newest entry under their prefix, as ctest's job restores the newest for its toolset. vcpkg
+  names each archive by its own package's ABI, so after a change to one port only that package
+  and those that depend on it are built again. The archives no package uses are not saved.
+- **Clang's packages take more than two hours from source.** OpenUSD alone took an hour and a
+  half under Clang, where GCC built every package in 72 minutes. portable's packages job and hip's
+  `linux-packages` job therefore have a limit of 240 minutes.
 - **A hip or cuda job saves only what it adds to a base.** Its base is the packages of another
   job: on Windows ctest's, and on Linux Clang's from portable's packages job. The base holds all
   of moya's packages but those the back end's feature adds: HIP RT and OIDN's HIP device for hip,

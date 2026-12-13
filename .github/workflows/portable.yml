@@ -41,9 +41,18 @@ jobs:
   # so the key ends in the run id and a restore takes the newest archive under the prefix. Clang's
   # prefix is the one hip.yml's Linux job restores from. Every job keeps the cache at the same
   # path, since an entry restores only to the path it was saved from.
+  #
+  # When no entry matches the key, the restore falls back to the newest entry for the compiler,
+  # whatever its ports. vcpkg names each archive by its own package's ABI, so a change to one
+  # port rebuilds that package and those that depend on it, and the others restore. After an
+  # install that succeeded, the archives it did not use are deleted, so the entry saved holds one
+  # set of packages.
+  #
+  # Clang builds the packages from source in more than two hours, OpenUSD alone in an hour and a
+  # half, and GCC in about 70 minutes. The limit has room for Clang's.
   packages:
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 240
 
     # actions: write lets a save delete the cache entries it replaced
     permissions:
@@ -80,6 +89,7 @@ jobs:
           key: ${{ matrix.prefix }}${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
           restore-keys: |
             ${{ matrix.prefix }}${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
+            ${{ matrix.prefix }}${{ runner.os }}-
 
       - name: Make the vcpkg cache directory
         run: |
@@ -95,9 +105,15 @@ jobs:
           read -ra environment <<< "$ENVIRONMENT"
           docker run --rm "${environment[@]}" -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-whole packages
 
-      # Saved only when the run built an archive the restore did not bring, so a run that built
-      # nothing does not store another copy of the same packages. A run whose install failed
-      # still saves what it built.
+      # The archives an entry for other ports or another image brought that this install did not
+      # use. Only an install that succeeded names every package it needs, so a failed one deletes
+      # nothing. whole.sh's build directory is named for the compiler, and is the only one here.
+      - name: Keep only the vcpkg binaries this install used
+        run: node scripts/vcpkgdelta.ts keep --cache "$VCPKG_CACHE" --status "$(echo "$WORK_DIR"/whole-*/vcpkg_installed/vcpkg/status)"
+
+      # Saved only when the archives differ from those the restore brought, because the run built
+      # one or deleted one, so a run that changed nothing does not store another copy of the same
+      # packages. A run whose install failed still saves what it built.
       - name: Check for new vcpkg binaries
         id: vcpkg-new
         if: ${{ !cancelled() }}
