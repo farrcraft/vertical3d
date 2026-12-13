@@ -149,6 +149,9 @@ that section to its version, and the section becomes the release's notes.
 
 ### Fixed
 
+- Processes that write one `v3d.log` at once, such as the moya renders of the editor's batch, no
+  longer overwrite each other's lines. A `debug` line is written as it is logged too, so a process
+  that is ended keeps it.
 - The API reference describes each namespace, where it showed the copyright notice.
 - diorama no longer ends when its window is restored from minimised, or when vsync is toggled.
 - A lit scene's object added in a frame that wrote no scene is refused, rather than added to an

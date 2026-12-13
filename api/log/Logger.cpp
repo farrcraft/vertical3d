@@ -5,12 +5,13 @@
 
 #include "Logger.h"
 
-#include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/stdout_sinks.h>
 
 #include <memory>
 #include <mutex>
 #include <string>
+
+#include "internal/AppendSink.h"
 
 namespace v3d::log {
 
@@ -61,7 +62,8 @@ std::shared_ptr<spdlog::logger> Logger::create(const std::string& path, bool* op
     std::shared_ptr<spdlog::logger> logger;
     std::string why;
     try {
-        logger = spdlog::basic_logger_mt(NAME, path);
+        logger = std::make_shared<spdlog::logger>(NAME, std::make_shared<internal::AppendSink>(path));
+        spdlog::register_logger(logger);
     } catch (const spdlog::spdlog_ex& error) {
         why = error.what();
         logger = spdlog::stderr_logger_mt(NAME);
@@ -71,9 +73,8 @@ std::shared_ptr<spdlog::logger> Logger::create(const std::string& path, bool* op
         logger->warn("the log cannot be written to {}, so it goes to stderr: {}", path, why);
     }
     logger->set_level(spdlog::level::debug);
-    // flush at info and above. A graphics app that fails often hangs instead of returning
-    // from main, and a buffered sink would lose its last lines. Nothing logs at info every
-    // frame, so the flush costs only a few writes at startup
+    // the file sink writes each line as it is logged. stderr's sink flushes at info and above, so
+    // that an app that hangs rather than returning from main keeps its last lines there too
     logger->flush_on(spdlog::level::info);
     return logger;
 }

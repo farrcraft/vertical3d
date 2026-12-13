@@ -1,5 +1,5 @@
 v3d_add_api_library(log
-	"Logger.h" "Logger.cpp"
+	"Logger.h" "Logger.cpp" "internal/AppendSink.h" "internal/AppendSink.cpp"
 )
 
 # spdlog is a PUBLIC dependency because Logger.h exposes spdlog types. The spdlog::spdlog
