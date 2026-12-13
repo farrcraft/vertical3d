@@ -913,7 +913,6 @@ film::Snapshot underFannedSquare(const char * strategy, bool twin) {
     }
     const glm::vec3 lowLeft { -0.5F, -0.5F, 0.0F };
     const glm::vec3 lowRight { 0.5F, -0.5F, 0.0F };
-    const glm::vec3 highRight { 0.5F, 0.5F, 0.0F };
     const glm::vec3 highLeft { -0.5F, 0.5F, 0.0F };
     const glm::vec3 fanned { -0.3F, 0.5F, 0.0F };
     const scene::Handle white = mesh(scene, "white", { lowLeft, lowRight, fanned });

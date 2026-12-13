@@ -635,7 +635,11 @@ int main(int argc, char *argv[]) {
     // exception leaving main aborts with no message. The catch blocks write through stdio,
     // not std::cout, because a last-resort handler must not throw
     try {
-        return run(argc, argv);
+        const int status = run(argc, argv);
+        // what the run printed is flushed before main returns. Windows may end the process
+        // during its teardown without flushing a redirected stdout, and the output is lost
+        std::cout << std::flush;
+        return status;
     } catch (const std::exception& error) {
         std::fputs("error: ", stderr);
         std::fputs(error.what(), stderr);
