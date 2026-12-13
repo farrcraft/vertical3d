@@ -3,8 +3,8 @@
 moya is an offline renderer. It reads a scene file in the RenderMan format or a USD file, renders
 it by path tracing, and writes the picture to an image file. Blender renders through it too, with
 moya's add-on. It opens no window and needs no graphics card. It shades each surface with a
-MaterialX material. RI's standard surfaces, such as `matte` and `plastic`, are materials moya
-defines.
+MaterialX material, or with shaders written in OSL. RI's standard surfaces, such as `matte` and
+`plastic`, are materials moya defines.
 
 This manual is for someone who renders with moya. You write or export scene files, run moya, and
 look at the image it writes. The manual does not describe the source code.
@@ -21,6 +21,8 @@ look at the image it writes. The manual does not describe the source code.
   part of OpenUSD that hands a stage to a renderer.
 - **MaterialX**: an open file format for materials. A MaterialX document is an XML file, usually
   ending in `.mtlx`, that holds nodes and the graphs that join them.
+- **OSL** (Open Shading Language): a language for shaders. An OSL shader is a text file ending in
+  `.osl`, which compiles into a `.oso` file.
 
 [HowMoyaRenders.md](HowMoyaRenders.md) defines the rest of the words this manual uses.
 
@@ -42,6 +44,7 @@ Start with the tutorial if you have not used moya before.
 |---|---|---|
 | [Tutorial.md](Tutorial.md) | Tutorial | Render a first scene, from the RIB file to the image |
 | [Materials.md](Materials.md) | How-to | Give a surface a material: RI's surfaces, a surface of your own in MaterialX, and RenderMan's `Bxdf` |
+| [Osl.md](Osl.md) | How-to | Write a shader in OSL, compile it, and use it from RIB and USD |
 | [Lights.md](Lights.md) | How-to | Light a scene with RI's lights, area lights and RenderMan's lights |
 | [Displacement.md](Displacement.md) | How-to | Displace a subdivision surface with a MaterialX graph |
 | [Camera.md](Camera.md) | How-to | Place the camera, and add depth of field and motion blur |

@@ -60,11 +60,12 @@ inside each one, behind these calls beside memory.
   runs it, which is the device itself when the CPU renders. Host work that runs kernel code reads
   textures through `device::cpuTextures()`, the CPU's texture access.
 - **`paths()` takes the scene's groups of OSL shaders**, which the CPU's texture access runs. A
-  render gives them only when the device is its own host, and a GPU's work runs none, as
-  [Materials.md](Materials.md#osl-patterns) says, so a GPU renders a material whose surface is an
-  OSL shader diffuse. Each build on a GPU names the materials whose OSL it left out, in its
-  `withoutOsl` and in the log. The groups read textures through the CPU's access, so a render
-  makes them after the textures.
+  render gives them only when the device is its own host, and a GPU's work runs none of them. The
+  CUDA device runs groups compiled for OptiX instead, and the HIP device runs none, so it renders
+  a material whose surface is an OSL shader diffuse, as
+  [Osl.md](Osl.md#making-and-running-a-group) says. Each build on a GPU names the materials whose
+  OSL it left out, in its `withoutOsl` and in the log. The groups read textures through the CPU's
+  access, so a render makes them after the textures.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
 
@@ -490,7 +491,7 @@ library, and a CUDA device never opens there.
   module whose text the GPU already holds is not compiled again. A module that does not compile,
   or a callable no module defines, is refused with the reason and leaves the callables as they
   were. OSL's groups are the callables the device's own programs call, as
-  [A group compiled for OptiX](Materials.md#a-group-compiled-for-optix) says.
+  [A group compiled for OptiX](Osl.md#a-group-compiled-for-optix) says.
 - **A launch runs in blocks**, as on HIP: 256 by 256 pixels, row by row, each one OptiX launch
   of the block's size, which the host waits for. Its region is copied to the GPU's one launch
   variable before it starts, so launches take a lock and run one at a time. With a stop, a launch

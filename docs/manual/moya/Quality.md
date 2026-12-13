@@ -126,6 +126,8 @@ moya.exe --file scene.rib --device gpu
 - On a machine of several GPUs, `--gpu` or the environment variable `MOYA_GPU` chooses one, such
   as `hip` or `cuda:1`. The scene names only the GPU, so it renders on any machine's.
 - Where no GPU opens, the CPU renders, and the log says why.
+- An AMD GPU runs no shader written in OSL, and renders its material without it
+  ([Osl.md](Osl.md#where-osl-runs)).
 - A GPU gains most on scenes of triangles and textures. Geometry that moves traces far more
   slowly on it, and subsurface scattering renders more slowly, so a scene of either may render
   faster on the CPU.

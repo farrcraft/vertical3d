@@ -174,7 +174,7 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 |---|---|
 | `Surface "name" params` | The material of the objects that follow. Default `matte`. See [Materials.md](Materials.md) |
 | `Displacement "name" params` | The displacement of the subdivision surfaces that follow. See [Displacement.md](Displacement.md) |
-| `Pattern "type" handle params` | A MaterialX node of the material, such as `ND_constant_color3`, or an OSL shader on the shader search path, such as `marble` for `marble.oso`. See [Materials.md](Materials.md#an-osl-shader-in-a-network) |
+| `Pattern "type" handle params` | A MaterialX node of the material, such as `ND_constant_color3`, or an OSL shader on the shader search path, such as `marble` for `marble.oso`. See [Osl.md](Osl.md#3-use-it-from-rib) |
 | `Bxdf "type" handle params` | The surface node of the material, such as `ND_open_pbr_surface_surfaceshader` or a hair's `ND_chiang_hair_bsdf`, or `materialx` with a `file` and a `material` to read one from a document, or an OSL surface on the shader search path. A volume's node, such as `ND_anisotropic_vdf` or `ND_volume`, is the medium inside the object instead, and a surface's and a volume's `Bxdf` together give one material both. See [Materials.md](Materials.md#rendermans-bxdf-and-pattern) |
 | `LightSource "name" handle params` | Creates one of RI's lights and switches it on. See [Lights.md](Lights.md) |
 | `AreaLightSource "arealight" handle params` | Makes the polygons, meshes and subdivision surfaces after it in the same block glow |

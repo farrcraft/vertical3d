@@ -186,8 +186,8 @@ needs step 12. Step 15 runs both writers. Step 16 builds the robot with everythi
 
 ## Working beside the open plans
 
-[MoyaOsl](MoyaOsl.md), [MoyaOptix](MoyaOptix.md) and [CiWorkflows](CiWorkflows.md) are open.
-None of them changes `api/brep`, `api/interchange` or the editor's source.
+[MoyaOptix](MoyaOptix.md) and [CiWorkflows](CiWorkflows.md) are open.
+Neither changes `api/brep`, `api/interchange` or the editor's source.
 
 * **This plan changes nothing in `moya/`.** moya already takes primvars from the scene interface,
   from RIB and from Hydra. Step 17 adds a test case in moya's suite and a committed render.

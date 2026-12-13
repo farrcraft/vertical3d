@@ -76,7 +76,7 @@ wait in the same way for a `linux-packages` job of their own, and osl's `windows
 | cuda `linux-packages` | Ubuntu | The CUDA toolkit, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
 | cuda `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
 | osl `windows-packages` | Windows | The packages of the `windows` job, LLVM among them, in Release alone, built from source when the cache lacks them | — | 330 |
-| osl `windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | — | 120 |
+| osl `windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 25 min | 120 |
 | flatpak `build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
@@ -154,6 +154,12 @@ read only by runs on its own branch and on `main`.
   used. LLVM's archive in Release alone is about 1.9 GB, where Debug and Release together are
   3.9 GB, and the cache holds 10 GB. Only osl's jobs and ctest's `release-packages` job build
   OSL through vcpkg. The Flatpak's module cache holds its own OSL.
+- **osl's packages job takes nearly four hours cold.** On its first run it built every package in
+  3 hours 46 minutes, LLVM in 1.9 hours of them, and the drive vcpkg builds on had 147 GB free
+  before it started. With the cache it restores them in 3 minutes.
+- **The Flatpak takes about two hours when its module cache misses**, as it does when a module or
+  the OSL port changes. Its first run with OSL took 1 hour 55 minutes, and a run with the cache
+  takes 13.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
 - **Blender and its libraries are not cached.** The blender job fetches the libraries the build

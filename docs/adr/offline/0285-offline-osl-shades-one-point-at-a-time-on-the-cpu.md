@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-12-07
 **Tags**: offline, build
-**Documented in**: [offline/Devices.md](../../offline/Devices.md)
+**Documented in**: [offline/Osl.md](../../offline/Osl.md#making-and-running-a-group)
 
 ## Context
 

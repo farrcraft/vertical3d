@@ -77,7 +77,7 @@ then derived as RI derives it.
   relative path is looked for in, and
   `shaderSearchPath` those an RI shader's document and an OSL shader are looked for in, as
   [Materials.md](Materials.md#ris-built-in-surfaces) and
-  [Materials.md](Materials.md#osl-nodes) say.
+  [Osl.md](Osl.md#finding-and-reading-a-shader) say.
   `textureMemory` is the most kilobytes the texture tiles held take, 1 GiB until a client sets
   it. `textureDirectory` is where an image that is not a texture is made into one, as
   [Textures.md](Textures.md#finding-a-texture) says.

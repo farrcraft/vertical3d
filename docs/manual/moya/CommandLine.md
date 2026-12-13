@@ -191,7 +191,7 @@ its settings prim, its geometry, its materials and its lights.
   [Materials.md](Materials.md) says, is read from its document on the settings prim's
   `string moya:shaderSearchPath`, as RIB's `Surface` reads it.
 - **A shader whose `info:osl:sourceAsset` names a `.osl` or `.oso` file is written in OSL**, in a
-  build of moya with OSL, as [Materials.md](Materials.md#an-osl-shader-in-a-network) shows.
+  build of moya with OSL, as [Osl.md](Osl.md#4-use-it-from-usd) shows.
 - **A texture's file is found as USD resolves it**, beside the layer that names it, and
   UsdUVTexture's `sourceColorSpace` is its image's colour space.
 - **A subdivision surface displaces** by its material's displacement, within the distance its

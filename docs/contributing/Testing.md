@@ -59,6 +59,11 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   the delegate through Plug, as a host does, and needs neither a window nor a GPU.
   [Hydra.md](../offline/Hydra.md#testing) describes its cases, and the case of moya's suite that
   renders through Blender with moya's add-on.
+- **One more for each of moya's optional parts**, built only with its option on: `moya_hip` with
+  `V3D_MOYA_HIP`, `moya_cuda` with `V3D_MOYA_CUDA`, and `moya_osl`, from `moya/tests/osl/`, with
+  `V3D_MOYA_OSL`. A GPU suite skips where no GPU of its kind is present. `moya_osl` needs no GPU,
+  but its cases of groups compiled for OptiX are built only with `V3D_MOYA_CUDA` on too.
+  [RunningAndTesting.md](../offline/RunningAndTesting.md) says what each holds.
 - **One more for the ui on a real device**, `ui_device`, from `api/ui/tests/device/`. It draws
   text through the text renderer and its glyph pages with the render device suite's headless
   device, whose `Headless.cpp` it compiles, from the faces in the shared data. It skips where

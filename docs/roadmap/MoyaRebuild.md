@@ -7,7 +7,8 @@ plugs into other pipelines through RIB and USD. It is written for whoever starts
 Before the rebuild, moya implemented RenderMan as it was before 2016: a reyes hider, a Whitted ray
 hider and an interpreted RenderMan Shading Language. Every current production renderer is a path
 tracer in which the integrator gathers light. The rebuild replaced moya's core with one, and kept
-the name, the executable and the editor's two ways of rendering. Sections 1 to 10 and 12 are done.
+the name, the executable and the editor's two ways of rendering. Sections 1 to 10 and 12 are
+done, and section 13 is done on the CPU.
 [The offline renderer](../offline/README.md) describes the code as it stands.
 
 ## Glossary
@@ -240,10 +241,15 @@ Done. [MoyaHydra](../plans/completed/MoyaHydra.md) was its plan, and
 
 ### 13. OSL patterns
 
-[MoyaOsl](../plans/MoyaOsl.md) is its plan.
+Done on the CPU, and compiled for OptiX but not yet run on an NVIDIA GPU.
+[MoyaOsl](../plans/completed/MoyaOsl.md) was its plan, and [Osl.md](../offline/Osl.md) describes
+what it built. [MoyaOptix](../plans/MoyaOptix.md) holds the OSL reference renders on the GPU,
+with section 11's cases.
 
-OSL shaders as a second way to write patterns, on the CPU and through OptiX. Their closures map
-onto the BSDF library.
+- OSL shaders as a second way to write patterns, beside MaterialX nodes in one network.
+- Their closures map onto the BSDF library, and give light and media too.
+- RIB and USD name OSL shaders, and the session takes edits to them.
+- A HIP GPU renders a material without its OSL, and the log names it.
 
 ### 14. Path guiding and caustics
 

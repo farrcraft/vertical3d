@@ -1,7 +1,7 @@
 # Moya OSL — Patterns and Closures Written in OSL
 
 Drafted 2026-12-07 against `ab05918b`. This plan takes up section 13 of
-[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, a material's network may
+[the moya rebuild roadmap](../../roadmap/MoyaRebuild.md). When it closes, a material's network may
 hold nodes written in Open Shading Language beside its MaterialX nodes. An OSL node may feed a
 MaterialX node's input, and a MaterialX node an OSL node's. A shader that returns closures may be
 a material's surface, and its closures become moya's BSDF. OSL reads textures through moya's
@@ -14,24 +14,24 @@ pictures that agree within a statistical tolerance.
 The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
 ADR-0283, all accepted. This plan follows seven of them:
 
-* [ADR-0190](../adr/offline/0190-offline-materials-are-a-bsdf-library-and-materialx-graphs.md):
+* [ADR-0190](../../adr/offline/0190-offline-materials-are-a-bsdf-library-and-materialx-graphs.md):
   materials are moya's BSDF library fed by MaterialX graphs, and OSL is a second way to write
   patterns, on the devices OSL supports. Its "Revisit when" is not met: OSL still has no back end
   for AMD GPUs.
-* [ADR-0187](../adr/offline/0187-offline-moya-owns-its-algorithms-libraries-own-formats.md):
+* [ADR-0187](../../adr/offline/0187-offline-moya-owns-its-algorithms-libraries-own-formats.md):
   moya implements its own algorithms, and uses libraries for formats. OSL is a language moya
   reads, and its texture system is not moya's.
-* [ADR-0202](../adr/offline/0202-offline-a-material-is-a-network-of-shading-nodes.md): a material
+* [ADR-0202](../../adr/offline/0202-offline-a-material-is-a-network-of-shading-nodes.md): a material
   is a network of `shader` and `connection` nodes, each node of a language. `osl` is one of the
   scene's languages already.
-* [ADR-0222](../adr/offline/0222-offline-a-bsdf-is-a-list-of-weighted-closures.md): a BSDF is a
+* [ADR-0222](../../adr/offline/0222-offline-a-bsdf-is-a-list-of-weighted-closures.md): a BSDF is a
   list of weighted closures, so that any OSL closure tree renders as authored.
-* [ADR-0194](../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): each device
+* [ADR-0194](../../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): each device
   gives one picture on every run. Code OSL compiles at run time is held to it too.
-* [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md): HIP's
+* [ADR-0265](../../adr/offline/0265-offline-hip-kernels-are-compiled-ahead-of-time.md): HIP's
   kernels are compiled ahead of time. Its "Revisit when" names shaders compiled for each scene,
   which this plan brings.
-* [ADR-0279](../adr/offline/0279-offline-every-gpu-stage-is-an-optix-program.md): every GPU stage
+* [ADR-0279](../../adr/offline/0279-offline-every-gpu-stage-is-an-optix-program.md): every GPU stage
   is an OptiX program, so an OSL group can be a program of the same pipeline.
 
 The plan keeps the roadmap's item, with five changes:
@@ -53,7 +53,7 @@ The plan keeps the roadmap's item, with five changes:
   published. What an OSL material does on the HIP device is a record of its own.
   [Step 6](#step-6--the-record-a-device-without-osl).
 * **The OptiX half is compiled, not run.** This machine has no NVIDIA GPU, and
-  [MoyaOptix](MoyaOptix.md) has not chosen one yet. Its steps here are done to the point the CUDA
+  [MoyaOptix](../MoyaOptix.md) has not chosen one yet. Its steps here are done to the point the CUDA
   back end's are: compiled here and in CI, with cases that wait for the GPU MoyaOptix's step 1
   chooses. [Step 21](#step-21--osl-through-optix).
 
@@ -93,7 +93,7 @@ sources on 2026-12-07.
 * **vcpkg's baseline has `llvm` 23.1.5, with Clang a default feature, and `openimageio`
   3.2.1.2.** It has no `openshadinglanguage` port. The tree builds neither LLVM nor OpenImageIO
   now. MaterialX is 1.39 from vcpkg.
-* **The CI cache is near its size.** [CiWorkflows](CiWorkflows.md) is bringing it within its
+* **The CI cache is near its size.** [CiWorkflows](../CiWorkflows.md) is bringing it within its
   10 GB. LLVM is one of the largest ports vcpkg builds.
 
 **OSL, as of 2026-12-07:**
@@ -212,9 +212,9 @@ listed as a number with no record, as the ADR index requires.
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
 | [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | done, compiled; its runs wait for an NVIDIA GPU |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | done |
-| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | done, built here; its Windows jobs' figures wait for a run in CI |
+| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | done |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | done |
-| [25](#step-25--the-documents) | The documents | `docs` | — | |
+| [25](#step-25--the-documents) | The documents | `docs` | — | done |
 
 ## What blocks what
 
@@ -491,7 +491,7 @@ without OSL lose.
   formats to libraries.
 
 **Decided, on 2026-12-07**, in
-[ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md):
+[ADR-0284](../../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md):
 
 * **An overlay port, `ports/openshadinglanguage`**, over vcpkg's LLVM and OpenImageIO. Arnold
   and RenderMan ship OSL built into their own trees, and Cycles takes it from Blender's prebuilt
@@ -541,7 +541,7 @@ without OSL lose.
 * How a group's state is held per thread.
 
 **Decided, on 2026-12-07**, in
-[ADR-0285](../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md):
+[ADR-0285](../../adr/offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md):
 
 * **One point at a time**, through `ShadingSystem::execute`, as Cycles shades. The shade stage
   calls a function its library is given by address, as a texture lookup reaches the cache.
@@ -591,7 +591,7 @@ runs.
   constant.
 
 **Decided, on 2026-12-07**, in
-[ADR-0286](../adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md), which
+[ADR-0286](../../adr/offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md), which
 amends ADR-0223:
 
 * **Each set of OSL nodes joined without a MaterialX node between them is one group**, and the
@@ -609,7 +609,7 @@ amends ADR-0223:
   names and `node:output` references. A parameter the shader does not have is reported.
 * **`fold()` runs a group on the host** when its inputs are all constant and OSL reports that it
   reads no globals and no user data. Otherwise the instruction stays, and OSL's optimiser holds
-  its constant parameters constant. [ADR-0289](../adr/offline/0289-offline-an-osl-group-is-never-folded.md)
+  its constant parameters constant. [ADR-0289](../../adr/offline/0289-offline-an-osl-group-is-never-folded.md)
   amends this: no group is folded, as step 10 found.
 * **The MaterialX part of a material runs on every device.** Only the group's instruction needs
   OSL, which [step 6](#step-6--the-record-a-device-without-osl) takes up.
@@ -642,7 +642,7 @@ takes.
 * Whether RI's built-in surfaces become OSL shaders, as ADR-0236's "Revisit when" asks.
 
 **Decided, on 2026-12-07**, in
-[ADR-0287](../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md):
+[ADR-0287](../../adr/offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md):
 
 * **Each leaf becomes a closure of moya's list**, weighted by the products above it, as Cycles and
   OSL's `testrender` flatten a tree. A `layer` scales its base by one less its top's albedo, the
@@ -688,7 +688,7 @@ with a material that needs OSL.
 * How a picture of an OSL material on that device is checked, given ADR-0194.
 
 **Decided, on 2026-12-07**, in
-[ADR-0288](../adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md):
+[ADR-0288](../../adr/offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md):
 
 * **Each group's instruction writes its outputs' defaults** on a device that cannot run OSL, and
   the rest of the program runs, as Cycles renders its own nodes on such a device. An OSL surface
@@ -894,7 +894,7 @@ bytes, and a render run twice gives the same bytes.
   its defaults there. A displacement's groups run on the host while it is diced, where a trace
   meets nothing.
 * **`fold()` runs no group on the host**, unlike the rule step 4 records, as
-  [ADR-0289](../adr/offline/0289-offline-an-osl-group-is-never-folded.md) records. OSL reports the
+  [ADR-0289](../../adr/offline/0289-offline-an-osl-group-is-never-folded.md) records. OSL reports the
   globals and attributes a group reads, but not a trace, a named space or a message. Each of those
   reads the point while the group runs, so a group OSL reports reads nothing may still vary. An
   `Osl` instruction varies, and OSL's optimiser holds the group's constant parameters constant.
@@ -934,13 +934,13 @@ UDIM image; a missing file giving its default.
 * **OSL reads an image as a colour in its own colour space**, the request
   `osl::imageOf(file)`. OSL drops the `"colorspace"` option before the services see it, so a
   shader cannot name another, as
-  [ADR-0290](../adr/offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md)
+  [ADR-0290](../../adr/offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md)
   records. Each constant name a group reads, which OSL reports as `textures_needed`, joins its
   material's images, so the image is made into a texture as any other is.
 * **A name made while the group runs reads only an image a material names otherwise.** It reads
   the first the scene's programs hold as OSL's kind of request. A group that OSL reports reads
   unknown textures is reported when it is compiled. No texture is made while a thread shades, as
-  [ADR-0291](../adr/offline/0291-offline-osl-reads-only-textures-made-before-the-render.md)
+  [ADR-0291](../../adr/offline/0291-offline-osl-reads-only-textures-made-before-the-render.md)
   records.
 * **A texture moya does not hold is missing**: a file not found, a tile not found, or a name no
   material holds. It gives `"missingcolor"` and `"missingalpha"`, or the fill.
@@ -1003,7 +1003,7 @@ against moya's model of the same parameters; a layered tree; a Cycles closure re
   of version 6, and `osl::Description` gains `closures`. `bsdf::Flattened::add()` makes the
   closures, a layer scaling its base by one less its top's albedo at outgoing's cosine. The
   BSDF's two frames go to the first two normals, an isotropic closure naming a frame by its normal
-  alone. Materials.md's [OSL surfaces](../offline/Materials.md#osl-surfaces) holds the table of
+  alone. Materials.md's [OSL surfaces](../../offline/Materials.md#osl-surfaces) holds the table of
   closures and the models they become.
 * **A group that needs a closure moya does not register is refused**, naming it, since OSL makes
   such a group and fails only when it compiles the closure. Its material is reported and diffuse.
@@ -1112,7 +1112,7 @@ closure labels, which this step first held, are steps 14 to 16.
 
 * **The two records disagree.** The closure record makes a material's light on the host from a
   constant emission, and a varying one gives its default.
-  [ADR-0289](../adr/offline/0289-offline-an-osl-group-is-never-folded.md) never folds an OSL
+  [ADR-0289](../../adr/offline/0289-offline-an-osl-group-is-never-folded.md) never folds an OSL
   group, so every group's emission varies and no OSL surface could give light.
 * **The record settles which rule gives way**: an OSL group's emission folded when it is
   constant, a light that samples a varying emission, or another choice the research finds. It
@@ -1123,7 +1123,7 @@ closure labels, which this step first held, are steps 14 to 16.
 The owner chooses among the options before the record is drafted, as for steps 2 to 6.
 
 **Done, on 2026-12-09.**
-[ADR-0292](../adr/offline/0292-offline-emission-and-media-are-shaded-where-met.md) amends
+[ADR-0292](../../adr/offline/0292-offline-emission-and-media-are-shaded-where-met.md) amends
 ADR-0287, and ADR-0289 stands.
 
 * **The research.**
@@ -1338,7 +1338,7 @@ matching nothing.
   it reads nothing, and is logged as any reference to a missing handle is.
 * **The manual's RIB page** names OSL shaders in the `Pattern` and `Bxdf` rows and the shader
   search path's, and Materials.md gains an example, [An OSL shader in a
-  network](../manual/moya/Materials.md#an-osl-shader-in-a-network). Rib.md states the rule.
+  network](../../manual/moya/Materials.md#an-osl-shader-in-a-network). Rib.md states the rule.
 * **The tests:** `SceneMaterialsTest.cxx` reads OSL patterns by name, joined to each other and
   to a MaterialX node, and an OSL `Bxdf` by path as the surface. A type MaterialX defines stays
   MaterialX's though a shader of its name is on the path, and a type with no shader stays
@@ -1487,10 +1487,10 @@ OSL, held to a reference render with the defaults; the report given once.
 
 **Tests:** compiled here and in CI. Each OSL reference render on an NVIDIA GPU is held to the
 CPU's. Those cases wait for the GPU
-[MoyaOptix's step 1](MoyaOptix.md#step-1--the-toolchain-and-a-gpu-to-run-on) chooses.
+[MoyaOptix's step 1](../MoyaOptix.md#step-1--the-toolchain-and-a-gpu-to-run-on) chooses.
 
 **The build, settled on 2026-12-10**, in
-[ADR-0293](../adr/offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md), which
+[ADR-0293](../../adr/offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md), which
 amends ADR-0284:
 
 * **OSL's OptiX support needs `USE_LLVM_BITCODE`, and bitcode now runs on the CPU here.** With
@@ -1787,7 +1787,7 @@ amends ADR-0284:
 
 **What waits for an NVIDIA GPU:** every case of the CUDA suite, the builder's path on CUDA, and
 the OSL reference renders held to the CPU's. They run once
-[MoyaOptix's step 1](MoyaOptix.md#step-1--the-toolchain-and-a-gpu-to-run-on) chooses a GPU.
+[MoyaOptix's step 1](../MoyaOptix.md#step-1--the-toolchain-and-a-gpu-to-run-on) chooses a GPU.
 
 ### Step 22 — OSL against MaterialX
 
@@ -1904,7 +1904,7 @@ the OSL reference renders held to the CPU's. They run once
 ### Step 23 — CI, the Flatpak and the install
 
 * **CI builds OSL** on Windows and Linux, in a job the cache can hold, as
-  [CiWorkflows](CiWorkflows.md) sizes it.
+  [CiWorkflows](../CiWorkflows.md) sizes it.
 * **The Flatpak and the installer** ship OSL's libraries, LLVM's and OpenImageIO's, and `oslc`
   if the build record ships it.
 * **The licences** of OSL, LLVM and OpenImageIO are installed with them.
@@ -1976,6 +1976,22 @@ the OSL reference renders held to the CPU's. They run once
 * **The tests:** the Flatpak's build and its renders, above, and moya's OSL suite in the Debug
   OSL tree, which passes with the change. The change adds no case.
 
+**What the runs showed, read on 2026-12-13:**
+
+* **osl.yml's first run, on `30f6d3b7`, passed cold.** Its `windows-packages` job built every
+  package in 3 hours 46 minutes of its 330, LLVM in 1.9 hours of them. Before its install the
+  drive vcpkg builds on, D:, had 146.9 GB free, and C: had 29.7 GB. Its `windows` job took 27
+  minutes. The next run, on `5ab3534a`, restored the packages in 3 minutes, and its `windows` job
+  took 25.
+* **flatpak.yml's first run with OSL, on `5ab3534a`, built and then failed its check.** Its module
+  cache missed, since its key holds the OSL port, and its job took 1 hour 55 minutes of its 240.
+  The Flatpak held every OSL file, and moya rendered `osl-surfaces.rib`, but could not write the
+  picture into the checkout: "Permission denied". The container runs as root, and the checkout
+  is the runner's user's. Root inside flatpak's sandbox cannot write a directory it does not own.
+  The step now has moya write to a directory it makes and opens to every user. The build here
+  under Docker wrote its picture with no such failure. The change runs at the next pull
+  request's run.
+
 ### Step 24 — Speed
 
 * **`moya_bench` times an OSL room** beside the same room in MaterialX, on each instruction set,
@@ -2015,3 +2031,49 @@ the OSL reference renders held to the CPU's. They run once
 * **The moya manual** says how to write, compile and use an OSL shader from RIB and USD.
 * **Build.md, Dependencies.md, Testing.md and CI.md** say what OSL adds.
 * **The roadmap's section 13** is done, or says what waits for an NVIDIA GPU.
+
+**Done on 2026-12-13:**
+
+* **How OSL runs has a page of its own.** A third of Materials.md was OSL, so the new
+  `offline/Osl.md` holds `moya_osl`, how a shader is found and read, how a group is made and run,
+  what a shader reads, and a group compiled for OptiX with moya's services on the GPU.
+  Materials.md keeps how an OSL node joins a network and how closures become the BSDF. Devices.md,
+  Textures.md, Scene.md, the offline README and ADR-0285, ADR-0288, ADR-0290 and ADR-0291 point
+  at the new page. The README's list of what is not built named OSL shaders as left out, and now
+  names what OSL still does not do.
+* **The manual's new `Osl.md` says how to write, compile and use a shader**: a pattern and a
+  surface, the closures moya renders, what a shader reads, `oslc` from an install with `-I` to
+  its headers, RIB and USD, and where OSL runs. Its RIB and USD examples render with the OSL
+  build here, with no warning, and differ from a render without their shaders. An `oslc` beside
+  the shaders found its headers through vcpkg's layout, which an install does not have, so the
+  page gives `-I`. The page replaces the section of Materials.md that said only the CPU runs OSL.
+* **Testing.md lists moya's optional suites**, `moya_osl` among them. Build.md, Dependencies.md
+  and CI.md said what OSL adds already. CI.md gains the OSL jobs' times from their runs.
+* **The roadmap's section 13 is done on the CPU.** The OSL reference renders on an NVIDIA GPU
+  join [MoyaOptix's step 15](../MoyaOptix.md#step-15--the-gpu-against-the-cpu), which holds the
+  CUDA device's renders against the CPU's.
+* **The tests:** the change is documents alone, and adds no case.
+
+## Outcome
+
+Closed on 2026-12-13. A material's network may hold nodes written in Open Shading Language beside
+its MaterialX nodes, and each may feed the other. OSL is built from an overlay port, off by
+default, and moya loads it at run time through `moya_osl`. OSL nodes run as groups inside the
+node program, one point at a time on the CPU. A shader's closures flatten into moya's closure
+list, and give light, media and a walk below the surface. Its labels name events in a light path
+expression. OSL reads textures through moya's cache, and the scene through moya's services. RIB
+and USD name OSL shaders, and a session takes edits to them. The HIP device renders a material
+without its OSL and says so. The CUDA device's groups are compiled for OptiX. Every OSL reference
+scene renders within 10⁻⁴ of its twin in MaterialX. A release ships OSL on Windows and in the
+Flatpak.
+
+* **What turned out differently.** OSL's operations are LLVM bitcode in every build, since its
+  OptiX support needs them, and ADR-0293 amends ADR-0284 for it. Four records the draft did not
+  foresee were made: a group is never folded, a texture is read as colour in its file's space, OSL
+  reads only textures made before the render, and the bitcode. CI builds OSL in Release alone, since vcpkg's LLVM of both configurations does not fit
+  the cache beside the rest. The Flatpak builds OSL against the SDK's LLVM rather than its own.
+  How OSL runs needed a page of its own, `offline/Osl.md`.
+* **What was left open.** The OSL reference renders on an NVIDIA GPU are cases still to write, in
+  [MoyaOptix's step 15](../MoyaOptix.md#step-15--the-gpu-against-the-cpu), and nothing OSL compiles
+  for OptiX has run on a GPU. TODO.md holds a glass of OSL closures with no medium closure, which
+  encloses no medium. What OSL leaves out by design is in Osl.md and the manual's Osl.md.

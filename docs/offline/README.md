@@ -25,6 +25,7 @@ opens no window. Its test suites therefore run in CI on machines with no GPU.
 | [Materials.md](Materials.md) | Change how moya compiles a material into a program, and the BSDF library it feeds |
 | [Patterns.md](Patterns.md) | Change the noises, ramps, splits and rotations a material's program runs |
 | [Textures.md](Textures.md) | Change the texture files moya reads, and the maker that writes them from images |
+| [Osl.md](Osl.md) | Change how moya finds, reads and runs shaders written in OSL, what they read of the scene, and their groups compiled for OptiX |
 | [Integrator.md](Integrator.md) | Change how moya builds paths, samples lights, stops a pixel and resumes a render |
 | [Interactive.md](Interactive.md) | Change the render session: edits between passes, what a build keeps, pictures while sampling and denoising them |
 | [Lights.md](Lights.md) | Change moya's lights, how a path meets and samples them, the light tree and linking |
@@ -97,8 +98,8 @@ scene.rib -> rib::Reader -> ri::SceneClient -> scene::Scene
 3. At `WorldEnd` the client commits the frame and calls the function its `frame()` was given.
    The scene's owner applies the batch there and renders.
 4. `integrate::render()` gathers the prototypes the world's instances reach, and builds a
-   hierarchy over each and one over the world. It compiles each material into a program and
-   builds the lights.
+   hierarchy over each and one over the world. It compiles each material into a program, and
+   each material's OSL shaders into groups the program runs, and builds the lights.
 5. The integrator runs on the device the render asks for, in passes. For each sample, the
    sampler draws its numbers, the pixel filter places it, and the camera gives its ray. The
    path's light, and the channels the outputs name, are added to the sample's own pixel in the
@@ -233,8 +234,8 @@ built:
   coordinate.
 - Displacement of any geometry but a subdivision surface, and shaders written in RenderMan's
   shading language. A surface shader moya cannot find shades as `matte`.
-- Shaders written in Open Shading Language. moya finds and reads one, and leaves it out of its
-  material, as [Materials.md](Materials.md#osl-nodes) says.
+- An OSL shader as a material's volume, OSL's `texture3d()` and `environment()`, and OSL on the
+  HIP device, which renders a material without its OSL, as [Osl.md](Osl.md) says.
 - Any request the reader does not recognise, such as `Orientation`, `ReadArchive`,
   `Patch` and `NuPatch`.
 - Binary and gzipped RIB.

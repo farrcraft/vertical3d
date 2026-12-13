@@ -6,7 +6,7 @@ transmission. A scene names a material in one of three ways:
 
 - `Surface` with one of RI's surfaces, such as `matte` or `plastic`. moya defines these.
 - `Surface` with a name of your own, defined in a MaterialX document on the shader search path.
-- RenderMan's `Bxdf` and `Pattern`, which name MaterialX nodes directly.
+- RenderMan's `Bxdf` and `Pattern`, which name MaterialX nodes or OSL shaders directly.
 
 A material belongs to the geometry that follows it, until the attribute block ends or another
 material is named. A surface with no material is `matte`, in white unless `Color` gives another
@@ -247,59 +247,5 @@ Bxdf "materialx" "painted" "string file" ["C:/renders/painted.mtlx"] "string mat
 ### An OSL shader in a network
 
 A `Pattern` or a `Bxdf` can name a shader written in Open Shading Language in place of a MaterialX
-node, when moya is built with OSL. Put the shader's folder on the shader search path, and give its
-name as the type:
-
-```
-Option "searchpath" "shader" ["C:/renders/shaders"]
-WorldBegin
-Pattern "marble" "m1" "float scale" [4]
-Bxdf "ND_open_pbr_surface_surfaceshader" "stone" "reference color base_color" ["m1:Cout"]
-Sphere 1 -1 1 360
-WorldEnd
-```
-
-- **The type is the shader's name.** moya reads `marble.osl` or `marble.oso` from the first folder
-  on the path that holds either. moya compiles a `.osl` itself, unless a newer `.oso` is beside
-  it. A type ending in `.osl` or `.oso` is a file, found as an image is.
-- **A name MaterialX defines is MaterialX's node**, even when a shader of that name is on the path.
-- **`reference` names the shader's outputs and inputs** by their names in the shader, as
-  `"m1:Cout"` does. An OSL shader can feed a MaterialX node, and a MaterialX node an OSL shader.
-- **A `Bxdf` written in OSL is the surface**, and its closures, such as `dielectric_bsdf` and
-  `oren_nayar_diffuse_bsdf`, become the surface's layers.
-- **A parameter the shader does not take, or a shader moya cannot find or compile**, is reported
-  in the log and left out of the material.
-- **RenderMan's older `PxrOSL` is not read.** The log says so, and its node is left out. Name the
-  shader as the type instead.
-- **Only the CPU runs OSL.** On the GPU, with `--device gpu`, each OSL shader gives its outputs'
-  defaults, and a surface written in OSL is diffuse. The rest of the material renders as on the
-  CPU. The log names each material that lost its OSL. Render with `--device cpu` to render the OSL.
-
-In a USD file, a shader names its OSL file as its source, and its file is found beside the layer
-as a texture's is:
-
-```
-def Material "stone"
-{
-    token outputs:mtlx:surface.connect = </stone/surface.outputs:out>
-    def Shader "m1"
-    {
-        uniform token info:implementationSource = "sourceAsset"
-        uniform asset info:osl:sourceAsset = @shaders/marble.osl@
-        float inputs:scale = 4
-        color3f outputs:Cout
-    }
-    def Shader "surface"
-    {
-        uniform token info:id = "ND_open_pbr_surface_surfaceshader"
-        color3f inputs:base_color.connect = </stone/m1.outputs:Cout>
-        token outputs:out
-    }
-}
-```
-
-- **The source is `info:osl:sourceAsset`**, or `info:sourceAsset` when its file ends in `.osl` or
-  `.oso`, with `info:implementationSource` of `sourceAsset`. OSL written into the file as
-  `info:osl:sourceCode` is not read: the log says so, and its node is left out.
-- **Outputs and inputs keep the shader's names**, as `outputs:Cout` does.
-- **A surface written in OSL is the material's surface**, connected to `outputs:surface`.
+node, as in `Pattern "mottled" "m1"`, and a USD material can hold one too.
+[Osl.md](Osl.md) says how to write, compile and use one.

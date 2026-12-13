@@ -188,9 +188,9 @@ textures and each texture's size, and gives one texel of a texture's level. The 
 - **The CPU's access also runs groups of OSL shaders.** Given a scene's `osl::Groups`, its
   `shade()` runs an `Osl` instruction's group through the host function `osl::Groups::run()`, by
   its address. Given none, and on every other access, the instruction writes its outputs'
-  defaults. [Materials.md](Materials.md#osl-patterns) says how a group runs. An OSL shader's
+  defaults. [Osl.md](Osl.md#making-and-running-a-group) says how a group runs. An OSL shader's
   `texture()` reads through the same access, as
-  [Materials.md](Materials.md#what-an-osl-shader-reads) says.
+  [Osl.md](Osl.md#what-a-shader-reads) says.
 - **`kernel::texture::Resident` holds every level of every texture in device memory.** It is the
   oracle every device's access is checked against.
 - **`kernel::texture::Untextured` holds no image**, so every lookup gives its default. A caller
@@ -205,7 +205,7 @@ A GPU holds the pages its lookups read in a pool in device memory, and filters t
 own code, so its texels are the CPU's. `device::gpu::GpuTextures` holds a GPU's pool, and
 `kernel::texture::Pages` reads a texel of it. `device::gpu::stages::Textures`, the access a
 GPU's kernels read through, is the pages with the groups of OSL shaders a CUDA GPU runs. A
-group's `texture()` reads the same pages, as [Materials.md](Materials.md#moyas-services-on-the-gpu)
+group's `texture()` reads the same pages, as [Osl.md](Osl.md#moyas-services-on-the-gpu)
 says.
 
 - **The pool holds pages, not the files' tiles.** A page is 64 texels square, counted from its

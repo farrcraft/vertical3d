@@ -186,7 +186,7 @@ listed as a number with no record, as the ADR index requires.
 | [12](#step-12--records-adaptive-sampling-and-sorting) | Records, adaptive sampling and sorting | `moya/libmoya/device` | 0267, 0279 | compiled; cases need a GPU |
 | [13](#step-13--the-session-and-choosing-the-gpu) | The session, and choosing the GPU | `moya/`, `api/rib`, `vertical3d/src/render` | 0253, 0276 | compiled; cases need a GPU |
 | [14](#step-14--denoising-on-the-device) | Denoising on the device | `moya/libmoya/denoise`, `ports/` | 0274 | compiled; cases need a GPU |
-| [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | cases in place; need a GPU |
+| [15](#step-15--the-gpu-against-the-cpu) | The GPU against the CPU | `moya/tests` | 0194 | cases in place but OSL's; need a GPU |
 | [16](#step-16--ci-compiles-the-back-end) | CI compiles the back end | `.github/workflows` | 0274 | done here; first run on a pull request |
 | [17](#step-17--speed) | Speed | `moya/bench` | — | compiled; figures need a GPU |
 | [18](#step-18--the-documents) | The documents | `docs` | — | done; the roadmap waits for a GPU |
@@ -856,8 +856,12 @@ was the device itself. [Devices.md](../offline/Devices.md#the-cuda-device) and
 * **Every reference render** of the path tracer, compositing, volumes and the session is rendered
   on the NVIDIA GPU, and held to the CPU's committed EXR within the tolerance.
 * **One picture on every run**, in every channel, with and without a stop.
+* **The OSL reference renders**, `osl-patterns` and `osl-surfaces`, are rendered on the GPU in a
+  build with OSL, and held to the CPU's committed EXR within the tolerance. MoyaOsl's step 21
+  compiled their groups for OptiX and left these cases to this step. None is written yet.
 
-**Tests:** the CUDA suite's reference cases pass on the GPU step 1 chose.
+**Tests:** the CUDA suite's reference cases pass on the GPU step 1 chose, and the OSL suite's
+cases of the OSL reference renders on the GPU.
 
 **No code is left, on 2026-12-04; the cases wait for a GPU.** Steps 11 to 13 put every case this
 step names in the CUDA suite. `moya_cuda_paths_every_scene_renders_as_committed_test` holds
@@ -866,6 +870,9 @@ every path scene to its committed render, the volume scenes among them, and
 The session cases, shared with the HIP suite, end where a fresh render does, with and without a
 stop. The paths and records cases give the same bytes on two runs, in every channel. None has
 run on an NVIDIA GPU, since step 1 has chosen none.
+
+**The OSL reference renders joined this step on 2026-12-13**, when MoyaOsl closed. Their cases
+are code still to write, in the OSL suite, built with `V3D_MOYA_CUDA` on too.
 
 ### Step 16 — CI compiles the back end
 

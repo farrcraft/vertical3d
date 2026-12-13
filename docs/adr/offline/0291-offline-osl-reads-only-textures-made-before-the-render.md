@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-12-09
 **Tags**: offline, textures
-**Documented in**: [offline/Materials.md](../../offline/Materials.md#what-an-osl-shader-reads)
+**Documented in**: [offline/Osl.md](../../offline/Osl.md#what-a-shader-reads)
 
 ## Context
 
