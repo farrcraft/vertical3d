@@ -46,8 +46,8 @@ options turn it on.
 - **Against**: Its expectation-maximisation fitting depends on the order of its samples unless
   they are sorted first, and its lobes have to be re-fitted rather than refined when the tree
   splits.
-- **Rejected because**: A quadtree is built by counting, so it is the same from any order of
-  samples, and it is sampled exactly by the same code on every device.
+- **Rejected because**: A quadtree is built from sums alone, which exact sums keep the same from
+  any order of samples, and it is sampled exactly by the same code on every device.
 
 ### Guiding on by default
 - **For**: A scene lit through a gap improves without the user asking.

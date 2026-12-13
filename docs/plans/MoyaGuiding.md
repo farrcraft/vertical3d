@@ -189,8 +189,8 @@ listed as a number with no record, as the ADR index requires.
 |---|---|---|---|---|
 | [1](#step-1--open-pgl-built-and-run-here) | Open PGL built and run here | this plan | — | done |
 | [2](#step-2--the-record-whose-guiding-and-the-build) | The record: whose guiding, and the build | `docs/adr` | **0297** | done |
-| [3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run) | The record: a trained field and one picture on every run | `docs/adr` | **0298** | open |
-| [4](#step-4--the-record-a-guided-direction-beside-the-bsdfs) | The record: a guided direction beside the BSDF's | `docs/adr` | **0299** | open |
+| [3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run) | The record: a trained field and one picture on every run | `docs/adr` | **0298** | done |
+| [4](#step-4--the-record-a-guided-direction-beside-the-bsdfs) | The record: a guided direction beside the BSDF's | `docs/adr` | **0299** | done |
 | [5](#step-5--the-record-guiding-on-a-gpu) | The record: guiding on a GPU | `docs/adr` | **0300** | open |
 | [6](#step-6--the-record-which-caustics-mnee-finds) | The record: which caustics MNEE finds | `docs/adr` | **0301** | open |
 | [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | open |
@@ -414,9 +414,9 @@ says only that GPU back ends are planned, and its changelog for 0.8.0 names none
   API gives it. Neither option that uses it can hold ADR-0194's promise on every device.
   ADR-0187 holds as written.
 * **An SD-tree**, after Müller and others: a binary tree over space with a quadtree over
-  directions in each leaf, for surfaces and media. A quadtree is built by counting, so the same
-  samples in any order give the same tree, and the same code samples it on every device. Step 1
-  found Open PGL's quadtree the one form the same at both widths.
+  directions in each leaf, for surfaces and media. A quadtree is built from sums alone, so exact
+  sums give the same tree from the same samples in any order, and the same code samples it on
+  every device. Step 1 found Open PGL's quadtree the one form the same at both widths.
 * **Off by default**, as Cycles has it, and turned on by a render's option, which step 19 names.
 * **No port and no build option.** Step 8 builds the SD-tree in place of a port, and step 23 is
   not needed. The version, the port and the library loaded at run time this step listed do not
@@ -449,6 +449,23 @@ says only that GPU back ends are planned, and its changelog for 0.8.0 names none
   four wavelengths' mean.
 * Whether ADR-0194 is amended, and how.
 
+**Decided, on 2026-12-13**, as
+[ADR-0298](../adr/offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md),
+which amends ADR-0194:
+
+* **Doubling iterations, then a freeze.** The field is updated when a pixel's sample count reaches
+  each power of two, from that iteration's samples alone, and freezes at a limit, 128 by default.
+  A pass that crosses an update is split at it. Every sample stays in the picture at full weight.
+  A pass thrown away wastes samples drawn without bias, and training to the end weighs iterations
+  by an estimated variance, which adds bias and keeps every sample stateful.
+* **Luminance, in 64-bit fixed point.** A sample's weight is the luminance of its light, and the
+  tree adds it as an integer. Any order of samples then gives the same tree, on the CPU and under
+  a GPU's atomics, with no sort.
+* **A checkpoint holds the tree, and an edit resets it.** A field kept across an edit would end
+  the session with other bytes than a fresh render.
+* **Stopped pixels and coarse passes train nothing.** Adaptive sampling stops the same pixels on
+  every run, and a coarse pass never reaches the film.
+
 ### Step 4 — The record: a guided direction beside the BSDF's
 
 **The question.** How a bounce chooses between the field and the BSDF, and how MIS weighs the
@@ -471,6 +488,22 @@ direction it takes.
   bytes. `kBounceDraws` is 7, and adding a draw in the block changes every picture.
 * Whether NEE's MIS weights in `lit()` and a BSDF hit's in `metShare()` use the mixture's density.
 * Whether Russian roulette is guided, through the field's estimate of incoming light.
+
+**Decided, on 2026-12-13**, as
+[ADR-0299](../adr/offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md):
+
+* **A one-sample mixture at one half.** A bounce takes the field's direction with half the share
+  its guided closures hold of the BSDF's albedo. The density is the mixture of the field's and the
+  whole BSDF's, so `scatter()` uses `Bsdf::density()` over the list, and `lit()` and
+  `metShare()` weigh by the mixture. A chance learned for each region needs a batch fit to stay
+  exact, and resampling gives a density MIS can only estimate.
+* **Diffuse closures, glossy ones rougher than 0.05, and the phase function** are guided, as
+  Cycles guides them.
+* **No new draw.** `kScatterChoice` chooses the field or the BSDF and is rescaled to pick the
+  closure, and `kScatter` gives the direction either way. A render with guiding off keeps its
+  bytes.
+* **Roulette stays by throughput.** Guided roulette needs a pixel's estimate while the field
+  trains.
 
 ### Step 5 — The record: guiding on a GPU
 
@@ -544,7 +577,7 @@ way.
   its energy.
 * **The tree is flattened** into arrays that kernel code reads on every device, and kernel code
   finds a point's leaf, samples a direction from its quadtree and gives a direction's density.
-* **An update gives the same tree** from the same samples in any order, by counting alone.
+* **An update gives the same tree** from the same samples in any order, by exact integer sums.
 
 **Tests:** a quadtree trained from a known distribution samples it within a tolerance, and its
 density integrates to one over the sphere. A tree trained from shuffled samples, and from samples
@@ -657,7 +690,7 @@ holds it.
 
 ### Step 20 — Edits while rendering
 
-* **An edit resets or keeps the field** as record 3 decided, and an edit to a mark or a setting
+* **An edit resets the field** as record 3 decided, and an edit to a mark or a setting
   restarts the render.
 
 **Tests:** an edited session ends with the bytes of a fresh render, with guiding, MNEE and

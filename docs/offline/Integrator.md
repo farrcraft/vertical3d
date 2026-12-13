@@ -305,8 +305,39 @@ what it learned. It is off by default, and a render's options turn it on.
 - **The field is an SD-tree.** A binary tree over space holds, in each leaf, a quadtree over the
   sphere of directions. The same field serves surfaces and media.
 - **A render with guiding off** builds no field and records no training samples.
+- **The field trains in iterations that double.** It is updated when a pixel's sample count
+  reaches each power of two, 1, 2, 4 and on, from the samples of the iteration just ended alone.
+  It freezes at the training limit, 128 samples by default, and the render's later samples all
+  use the frozen field. A pixel's first sample is unguided.
+- **A pass that crosses an update is split at it**, so every pixel's samples before the update
+  train the field before any sample after it is drawn. The same field results on any thread count
+  and however the samples are split into passes.
+- **Every sample stays in the picture**, at full weight, those drawn while training included.
+- **A training sample's weight is the luminance of its light**, Y of its four wavelengths, or of
+  its colour in the RGB build. The tree adds each weight as a 64-bit fixed-point integer, so the
+  same samples in any order give the same tree.
+- **A pixel that adaptive sampling stopped** adds no more training samples. The same pixels stop
+  on every run, so the field is the same.
+- **A coarse pass trains nothing**, since its samples never reach the film.
+- **A checkpoint holds the tree** as it stands after the checkpoint's last pass, and a resumed
+  render continues from it with the bytes of a render that never stopped.
+- **An edit that restarts a session resets the field**, which then trains again from nothing, so
+  the session ends with the bytes of a fresh render.
+- **A guided bounce mixes the field and the BSDF.** It takes the field's direction with half the
+  share of the BSDF's albedo its guided closures hold, and the BSDF's otherwise. A BSDF with no
+  guided closure is not guided.
+- **The guided closures** are the diffuse ones and the glossy ones rougher than 0.05. Singular
+  closures, and glossy ones smoother than that, are never guided. In a medium the phase function is
+  guided, with the field's chance one half.
+- **The direction's density is the mixture's**, the field's density and the whole BSDF's density
+  weighed by their chances. Next event estimation and a BSDF sample that meets a light weigh by
+  it in MIS.
+- **A guided bounce takes no draw of its own.** The closure's draw first chooses the field or the
+  BSDF, and is rescaled to pick the closure. The direction's draw serves whichever is chosen.
+- **Russian roulette is unchanged**, by throughput, as
+  [Depth limits and Russian roulette](#depth-limits-and-russian-roulette) states.
 
-Background: ADR-0297
+Background: ADR-0297, ADR-0298, ADR-0299
 
 ## Walking a subsurface
 

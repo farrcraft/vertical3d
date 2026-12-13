@@ -364,6 +364,7 @@ reported, so the table lists only tags in use.
 | [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
 | [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
+| [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
 
 ### lit
 
@@ -525,6 +526,8 @@ reported, so the table lists only tags in use.
 | [0293](offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md) | Offline: OSL is built with its operations as bitcode |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
+| [0298](offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md) | Offline: a guiding field trains in doubling iterations, then freezes |
+| [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
 
 ### particles
 
@@ -646,6 +649,7 @@ reported, so the table lists only tags in use.
 | [0234](offline/0234-offline-denoised-channels-sit-beside-noisy-ones.md) | Offline: denoised channels sit beside noisy ones |
 | [0257](project/0257-ci-every-check-runs-on-every-pull-request.md) | CI: every check runs on every pull request |
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
+| [0298](offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md) | Offline: a guiding field trains in doubling iterations, then freezes |
 
 ### text
 
@@ -723,6 +727,7 @@ reported, so the table lists only tags in use.
 | [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 | [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
 | [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
+| [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
 
 ### vulkan
 

@@ -299,6 +299,8 @@
     - [ADR-0292: Offline: emission and media are shaded where met](adr/offline/0292-offline-emission-and-media-are-shaded-where-met.md)
     - [ADR-0293: Offline: OSL is built with its operations as bitcode](adr/offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md)
     - [ADR-0297: Offline: moya trains and samples its own guiding field](adr/offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md)
+    - [ADR-0298: Offline: a guiding field trains in doubling iterations, then freezes](adr/offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md)
+    - [ADR-0299: Offline: a guided bounce mixes field and BSDF evenly](adr/offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)
