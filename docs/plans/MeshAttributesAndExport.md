@@ -123,9 +123,9 @@ as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-record-mesh-attributes) | The record: mesh attributes | `docs/adr` | **0294** | open |
-| [2](#step-2--the-record-gltf) | The record: glTF | `docs/adr` | **0295** | open |
-| [3](#step-3--the-record-usd) | The record: USD | `docs/adr` | **0296** | open |
+| [1](#step-1--the-record-mesh-attributes) | The record: mesh attributes | `docs/adr` | **0294** | done |
+| [2](#step-2--the-record-gltf) | The record: glTF | `docs/adr` | **0295** | done |
+| [3](#step-3--the-record-usd) | The record: USD | `docs/adr` | **0296** | done |
 | [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | open |
 | [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | open |
 | [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | open |
@@ -203,7 +203,7 @@ None of them changes `api/brep`, `api/interchange` or the editor's source.
 
 ### Step 1 — The record: mesh attributes
 
-**Open.** The record answers five questions.
+**Done.** The record answers five questions.
 
 * **Fixed fields or named layers.** A mesh can hold a fixed set: one UV set, one normal and one
   colour on each corner, and a sharpness on each edge and vertex. Or it can hold named layers of
@@ -225,9 +225,34 @@ None of them changes `api/brep`, `api/interchange` or the editor's source.
 * **A mesh with no attributes.** What an old document's mesh, a primitive and an imported mesh
   without normals hold.
 
+**Decided, on 2026-12-12**, in
+[ADR-0294](../adr/editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md):
+
+* **Named, typed layers on points, edges, faces and corners**, as Blender, Houdini, OpenMesh and
+  pmp hold them. A corner is a half edge. The types are bool, int, float and vectors of two,
+  three and four floats. Selection, seams and a face's material can be layers in turn.
+* **Edges are numbered**, so a layer on an edge has one value whether the edge has one half edge
+  or two, as geometry-central and CGAL number theirs.
+* **A layer lives on the part it is made on.** UVs are always on corners, as Blender's are. A
+  colour is on a point or a corner, as its source has it. Creases are on edges and points.
+  Values are not shared by index: a writer finds which corners agree by comparing values, as
+  Blender's glTF exporter does.
+* **Normals are derived.** A `sharp` flag on edges and a `flat` flag on faces are what is
+  stored, as Blender has since 4.1. A custom normal is an optional corner layer, held relative to
+  its corner's fan, as Blender's tangent-space normals are, so it follows a move and a deformer.
+  The normal each face stores stays its geometric normal, recomputed from its points, and is no
+  longer what the mesh is shaded with.
+* **The conventions.** A UV's origin is the bottom left, as in USD, Blender and Maya; glTF's
+  reader and writer flip v. A colour is linear float. A crease is a sharpness from 0 to 10, as
+  OpenSubdiv, USD, Maya and Houdini hold it, clamped, with 10 infinitely sharp.
+* **No attributes means flat.** An old document's mesh, and an imported mesh without normals,
+  read with every face flat. That is glTF's rule for a mesh without normals and USD's for a
+  faceted polygon mesh, and it is how the views draw a mesh now. A primitive is made with a UV
+  layer and flat faces.
+
 ### Step 2 — The record: glTF
 
-**Open.** The record fixes what the suite writes as glTF, and what it drops.
+**Done.** The record fixes what the suite writes as glTF, and what it drops.
 
 * **Axes, units and names.** glTF is y up in metres. The record says how the editor's unit of
   length becomes metres, and how names that collide or are empty are written.
@@ -246,9 +271,36 @@ None of them changes `api/brep`, `api/interchange` or the editor's source.
 * **The library and the forms.** cgltf's writer, which the tree has, or another. Whether `.gltf`
   and `.glb` are both written, chosen by the file's extension.
 
+**Decided, on 2026-12-12**, in
+[ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md). The writer
+reverses the reader, so a file it writes reads back as the scene it was given:
+
+* **Axes, units and names.** No axes change, since both are y up. Every length is scaled into
+  metres, the reverse of import's `rescale()`. A name is written as it is, and an empty one is
+  left out; glTF does not require names to be unique.
+* **Meshes.** Triangulated by `brep::triangulate()` and wound counter-clockwise. Each distinct
+  set of a position and its corner's values is one glTF vertex. Normals are always written.
+  Every UV layer is a `TEXCOORD_n`, with v flipped, and every colour layer a `COLOR_n`. Other
+  numeric layers are written as `_NAME` attributes. Creases are dropped with a note. A shared
+  geometry is one glTF mesh that each of its nodes names.
+* **Keys.** A translation or a scale is written as it is keyed when glTF holds it exactly. That
+  needs its x, y and z keyed at the same frames by the same interpolation. Step is written as
+  `STEP` and linear as `LINEAR`. Bezier is written as `CUBICSPLINE` when every handle is at a
+  third of its interval, with tangents in units a second. Otherwise it is sampled at every frame
+  as `LINEAR`. A rotation is always sampled at every frame as a quaternion, since Euler curves do
+  not interpolate as one.
+  Keys on `lens.*` and `emission.*` are written through `KHR_animation_pointer`.
+* **Cameras and lights.** A camera's `yfov` is its vertical field of view and its
+  `aspectRatio` the render's, turned half a turn as import turns it. A point or spot light's
+  candela are its watts per steradian times 683, and a distant light's lux its watts per square
+  metre times 683.
+* **The library and the forms.** cgltf writes the file, unless `KHR_animation_pointer` needs
+  more of a library than it has, which step 13 finds out. `.glb` and `.gltf` are chosen by the
+  file's extension, and a `.gltf` has its buffer in a `.bin` beside it.
+
 ### Step 3 — The record: USD
 
-**Open.** The record fixes what the suite writes as USD.
+**Done.** The record fixes what the suite writes as USD.
 
 * **Stage metadata.** `upAxis`, y as the editor is or z as Blender writes, and `metersPerUnit`.
   `timeCodesPerSecond` and the start and end codes from the timeline.
@@ -267,10 +319,43 @@ None of them changes `api/brep`, `api/interchange` or the editor's source.
   `ShapingAPI` for a spot, with intensity and exposure from the editor's watts per steradian.
 * **The forms.** `.usda`, `.usdc` and `.usdz`, chosen by the file's extension.
 
+**Decided, on 2026-12-12**, in
+[ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md). The writer
+reverses the reader, so a stage it writes reads back as the scene it was given:
+
+* **Stage metadata.** `upAxis` is y, as Maya and Houdini write it, and `metersPerUnit` is the
+  project's unit of length, with lengths written unscaled. `timeCodesPerSecond` and
+  `framesPerSecond` are the timeline's rate, a time code is a frame, and the start and end codes
+  are the timeline's.
+* **Prims.** A name is kept where `SdfPath::IsValidIdentifier` takes it, UTF-8 included. A
+  character it refuses becomes `_`, a leading digit gains a `_`, and siblings whose names
+  collide gain `_1`, `_2` and so on. One root `Xform` is the `defaultPrim`. A shared
+  geometry is written once as a prototype, and each item that names it is an instanceable
+  reference to it. A curve item is `BasisCurves`.
+* **Meshes.** Normals are the `normals` attribute, at vertex interpolation where every corner of
+  a vertex agrees and face-varying otherwise. The first UV layer is `st` and the others keep
+  their names, each a face-varying, indexed `texCoord2f` primvar. The first colour layer is
+  `displayColor` and the others are primvars of their names. A polygon mesh is written with
+  `subdivisionScheme` `none` and keeps its creases, as Blender writes them. Each face is reversed
+  to USD's right-handed order, its corners' values with it.
+* **Transforms and keys.** `translate`, the rotate operation of the item's own order, then
+  `scale`. Keys are time samples at every frame of the timeline. Splines are left until they
+  leave development and Blender reads them. `lens.*` and `emission.*` keys are samples on the
+  camera's and the light's attributes.
+* **Cameras and lights.** A camera's focal length and apertures are in tenths of a scene unit,
+  and it is turned half a turn. A point light is a `SphereLight` of radius 0 with
+  `treatAsPoint`, its intensity four times its watts per steradian, the reverse of the reader;
+  a spot adds `ShapingAPI`. A distant light is a `DistantLight` whose intensity is its watts per
+  square metre.
+* **The forms.** `.usda` and `.usdc` are written as named. `.usdz` is packaged by
+  `UsdUtilsCreateNewUsdzPackage`.
+
 ### Step 4 — Attributes on the mesh
 
 **Open.** `api/brep` holds the attributes as record 0294 decides.
 
+* **Edges.** Each half edge names its edge, and every operation keeps the numbering, so a layer
+  on an edge has one value for its one or two half edges.
 * **Storage.** `BRep` holds them beside its vectors. `Snapshot` and `restore()` copy them, so
   every topology command's undo restores them with no change of its own. `validate()` checks that
   every attribute has a value for each part it lives on.
@@ -393,8 +478,8 @@ npm package by a TypeScript test.
 decides, and returns its notes.
 
 Cases: every fixture and the round-trip scene written and read back equal. Each stage a case
-writes is checked by OpenUSD's C++ validators if the tree's OpenUSD builds them; the step finds
-out first, and says in its record which ran.
+writes is checked by OpenUSD's C++ validators, which the tree's OpenUSD 26.08 builds:
+`usdValidation` with the geometry, light and utility validators.
 
 ### Step 15 — The export commands
 
