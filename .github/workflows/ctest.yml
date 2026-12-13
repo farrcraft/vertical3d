@@ -36,7 +36,96 @@ permissions:
   contents: read
 
 jobs:
+  # A cold run's Release build ships moya with OSL, which brings LLVM. LLVM built cold takes most
+  # of a hosted job's limit, so this job builds the Release build's packages alone. It hands their
+  # archives to that build as an artifact, since a cold run never reads the cache. The Release
+  # build's configure then builds nothing. The install here asks for what the full tree's
+  # configure asks for: the manifest's default features and osl, on the same triplets, so every
+  # archive's ABI is the one that configure computes. A runner of another toolset computes others,
+  # and the Release build then builds every package itself.
+  release-packages:
+    if: inputs.cold
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 360
+
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\out\build\vcpkg-cache
+
+    outputs:
+      toolset: ${{ steps.msvc.outputs.toolset }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Keep Defender out of the build directories
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:GITHUB_WORKSPACE, $env:RUNNER_TEMP)) {
+            try {
+              Add-MpPreference -ExclusionPath $path -ErrorAction Stop
+              Write-Host "excluded $path"
+            } catch {
+              Write-Warning "Defender refused an exclusion for ${path}: $($_.Exception.Message)"
+            }
+          }
+
+      - name: Locate the MSVC toolchain
+        id: msvc
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "no MSVC toolchain on this image" }
+          $line = 'call "' + $install + '\VC\Auxiliary\Build\vcvars64.bat"'
+          Set-Content -Path "$env:RUNNER_TEMP\vcvars.bat" -Value $line -Encoding ascii
+          $toolset = (Get-Content "$install\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
+          if (-not $toolset) { throw "the toolchain at $install names no default tools version" }
+          "toolset=$toolset" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Check vcpkg out at the baseline
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          $root = Join-Path $env:RUNNER_TEMP "vcpkg"
+          git init --quiet $root
+          git -C $root fetch --quiet --depth 1 https://github.com/microsoft/vcpkg.git $baseline
+          if ($LASTEXITCODE -ne 0) { throw "could not fetch the vcpkg baseline $baseline" }
+          git -C $root checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "could not check out the vcpkg baseline $baseline" }
+          & (Join-Path $root "bootstrap-vcpkg.bat") -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg did not bootstrap" }
+          Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_INSTALLATION_ROOT=$root"
+          New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
+
+      # The free space of each drive before the install, so that a run that fills the disk shows
+      # what it had.
+      - name: The disk before the install
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free GB'; e={[math]::Round($_.Free / 1GB, 1)}}, @{n='Used GB'; e={[math]::Round($_.Used / 1GB, 1)}}
+
+      # LLVM's build tree is the largest on the runner's disk, so each package's tree is deleted
+      # once it is built.
+      - name: Install the Release build's packages
+        # vcvars is a batch file, and each command checks its own exit
+        shell: cmd  # zizmor: ignore[misfeature]
+        run: |
+          call "%RUNNER_TEMP%\vcvars.bat" >nul
+          "%VCPKG_INSTALLATION_ROOT%\vcpkg.exe" install --triplet x64-windows-release --host-triplet x64-windows-release --x-feature=osl --x-install-root="%RUNNER_TEMP%\vcpkg_installed" --clean-buildtrees-after-build || exit /b 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-packages
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          retention-days: 1
+          if-no-files-found: error
+
   test:
+    # The Release build of a cold run waits for its packages. Any other run skips that job, and a
+    # skipped job holds nothing up.
+    needs: release-packages
+    if: ${{ !cancelled() && needs.release-packages.result != 'failure' }}
     runs-on: windows-2025-vs2026
     # A cold run restores nothing and builds every package from source, so it has the longest a
     # hosted job may run
@@ -324,6 +413,24 @@ jobs:
           $restored = @(Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip | ForEach-Object { $_.BaseName })
           Set-Content -Path "$env:RUNNER_TEMP\vcpkg-restored.txt" -Value $restored -Encoding ascii
 
+      # A cold run's Release build takes the packages the release-packages job built, into the
+      # binary cache, before the configure reads it. They were built for the toolset that job's
+      # runner had, and the warning says when this runner's differs.
+      - name: Take the Release build's packages
+        if: inputs.cold && matrix.preset == 'ci-release'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+
+      - name: The packages were built by this toolset
+        if: inputs.cold && matrix.preset == 'ci-release' && needs.release-packages.outputs.toolset != steps.msvc.outputs.toolset
+        shell: pwsh
+        env:
+          BUILT: ${{ needs.release-packages.outputs.toolset }}
+          HERE: ${{ steps.msvc.outputs.toolset }}
+        run: Write-Warning "the packages were built by MSVC $env:BUILT and this runner has $env:HERE, so the configure builds every package"
+
       # The baseline in vcpkg.json is resolved against the vcpkg checkout that runs the install,
       # and the image's checkout can be older than the baseline. The baseline commit alone is
       # checked out instead and bootstrapped, and every later step uses it through
@@ -356,16 +463,20 @@ jobs:
       # deployment runs in the same edge, reopening the binary just linked and copying dlls out
       # of the installed bin directory the other link edges are reading. Only linking is pooled,
       # so compilation still uses the whole machine.
+      #
+      # A cold run's Release build is the one a release ships, so it builds moya with OSL. Every
+      # package is built in Release alone, as the release-packages job built them.
       - name: Configure
         # vcvars is a batch file, and each command checks its own exit
         shell: cmd  # zizmor: ignore[misfeature]
         env:
           RELEASE_OPTIONS: ${{ steps.tag.outputs.options }}
+          OSL_OPTIONS: ${{ inputs.cold && matrix.preset == 'ci-release' && '-DV3D_MOYA_OSL=ON -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_HOST_TRIPLET=x64-windows-release' || '' }}
         run: |
           call "%RUNNER_TEMP%\vcvars.bat" >nul
           cmake --version || exit /b 1
           ninja --version || exit /b 1
-          cmake --preset %PRESET% %RELEASE_OPTIONS% || exit /b 1
+          cmake --preset %PRESET% %RELEASE_OPTIONS% %OSL_OPTIONS% || exit /b 1
 
       # An archive is named by its package's ABI hash, and the install's status file lists the
       # hash of every package installed. An archive no installed package names is one the
@@ -605,6 +716,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $failed += "imagetool exited $LASTEXITCODE" }
           Pop-Location
           if ($failed) { throw "from the install: $($failed -join '; ')" }
+
+      # A cold run's install carries OSL. moya renders a scene of OSL closures from the tree's
+      # suite, and compiles its .osl files with the standard headers the install holds.
+      - name: OSL runs from the install
+        if: inputs.cold && matrix.preset == 'ci-release'
+        shell: pwsh
+        env:
+          INSTALL_DIR: ${{ runner.temp }}\install
+        run: |
+          foreach ($file in 'moya_osl.dll', 'oslc.exe', 'oslinfo.exe', 'osl\stdosl.h') {
+            if (-not (Test-Path "$env:INSTALL_DIR\$file")) { throw "the install holds no $file" }
+          }
+          $picture = "$env:RUNNER_TEMP\from-install\osl-surfaces.exr"
+          Push-Location moya\tests
+          & "$env:INSTALL_DIR\moya.exe" --file "data\osl-surfaces.rib" --output $picture --silent
+          $exit = $LASTEXITCODE
+          Pop-Location
+          if ($exit -ne 0 -or -not (Test-Path $picture)) { throw "moya, given OSL shaders, exited $exit" }
 
       - name: Restore NSIS
         id: nsis-cache

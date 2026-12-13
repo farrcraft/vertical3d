@@ -23,6 +23,7 @@ moved off pull requests, so a pull request that passes has passed everything CI 
 | [portable.yml](../../.github/workflows/portable.yml) | yes | yes | | | |
 | [hip.yml](../../.github/workflows/hip.yml) | yes | yes | | | |
 | [cuda.yml](../../.github/workflows/cuda.yml) | yes | yes | | | |
+| [osl.yml](../../.github/workflows/osl.yml) | yes | yes | | | |
 | [blender.yml](../../.github/workflows/blender.yml) | yes | yes | | | |
 | [flatpak.yml](../../.github/workflows/flatpak.yml) | yes | yes | through release.yml | through scheduled.yml | |
 | [cpplint.yml](../../.github/workflows/cpplint.yml) | yes | yes | | | |
@@ -39,7 +40,7 @@ moved off pull requests, so a pull request that passes has passed everything CI 
   both a push and a pull request, so each workflow filters pushes to `main`. Open a pull request
   to run CI on a branch.
 - **A push that supersedes an earlier one cancels its run** in the long workflows: ctest,
-  portable, hip, cuda, blender, flatpak and codeql. A run called by another workflow is grouped
+  portable, hip, cuda, osl, blender, flatpak and codeql. A run called by another workflow is grouped
   under its caller's name, so a push to `main` never cancels the scheduled run. A release and a
   scheduled run are never cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
@@ -52,7 +53,8 @@ from source takes longer, and each limit leaves room for one. A job that runs ou
 cancelled and saves nothing, so a limit with no room for that build would fail every run after a
 change to the cache's key. portable's packages job builds the packages for the rest of that
 workflow, which wait for it, so only its limit needs that room. The Linux jobs of hip and cuda
-wait in the same way for a `linux-packages` job of their own.
+wait in the same way for a `linux-packages` job of their own, and osl's `windows` job for its
+`windows-packages` job.
 
 | Job | Runner | What it does | Time | Limit |
 |---|---|---|---|---|
@@ -73,6 +75,8 @@ wait in the same way for a `linux-packages` job of their own.
 | cuda `windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
 | cuda `linux-packages` | Ubuntu | The CUDA toolkit, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
 | cuda `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
+| osl `windows-packages` | Windows | The packages of the `windows` job, LLVM among them, in Release alone, built from source when the cache lacks them | — | 330 |
+| osl `windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | — | 120 |
 | flatpak `build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
@@ -91,6 +95,14 @@ wait in the same way for a `linux-packages` job of their own.
   and moya's suite runs in parts at once.
 - **A release's or a scheduled run's Windows job has six hours**, the longest a hosted job may
   run, since it builds every package from source.
+- **A release's or a scheduled run's Release build ships moya with OSL.** Every package is built
+  in Release alone, through vcpkg's `x64-windows-release` triplet, and moya with `V3D_MOYA_OSL`.
+  LLVM takes most of a job's six hours, so ctest's `release-packages` job, which runs only then,
+  installs the Release build's packages and hands their archives to it as an artifact. ctest's
+  jobs wait for it. Its install asks for the manifest's default features and `osl`, as the full
+  tree's configure does, so the archives are the ones that configure looks for. The Release build
+  then renders a scene of OSL shaders from the install. A pull request's Release build has no OSL,
+  and osl.yml checks OSL there.
 
 ## The caches
 
@@ -103,6 +115,7 @@ read only by runs on its own branch and on `main`.
 | vcpkg's packages for portable's jobs | the packages job, for each compiler, when it built a package | compiler, manifest, ports, image, run |
 | The packages the hip jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset or image, manifest, ports, run |
 | The packages the cuda jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset or image, manifest, ports, run |
+| vcpkg's packages for osl's jobs, in Release alone | the `windows-packages` job, when they changed | toolset, manifest, ports, run |
 | The Vulkan SDK, lavapipe and NSIS | ctest's job, after the first run that installs each | the version of each |
 | The Flatpak's modules | flatpak-builder | the manifest and the ports it builds |
 | The fuzz corpus | the scheduled run's `fuzz` job | run |
@@ -132,6 +145,11 @@ read only by runs on its own branch and on `main`.
   entry. When neither entry restores, as on a branch's first run, the merge makes the empty
   binary cache directory, which vcpkg requires to exist. Each workflow saves under its own
   prefix, `vcpkg-hip-` or `vcpkg-cuda-`, which no other workflow prunes.
+- **osl's entry has no base.** Its packages are built in Release alone, through vcpkg's
+  `x64-windows-release` triplet, and vcpkg hashes the triplet into every package's ABI, so no
+  other entry holds any of them. `vcpkgdelta.ts`, given no base, stages every archive the install
+  used. LLVM's archive in Release alone is about 1.9 GB, where Debug and Release together are
+  3.9 GB, and the cache holds 10 GB. Only the Windows job builds OSL.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
 - **Blender and its libraries are not cached.** The blender job fetches the libraries the build

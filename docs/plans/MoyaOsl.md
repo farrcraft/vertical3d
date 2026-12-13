@@ -212,7 +212,7 @@ listed as a number with no record, as the ADR index requires.
 | [20](#step-20--the-hip-device) | The HIP device | `moya/libmoya/device` | 0288 | done |
 | [21](#step-21--osl-through-optix) | OSL through OptiX | `moya/libmoya/device` | 0279, 0285, **0293** | done, compiled; its runs wait for an NVIDIA GPU |
 | [22](#step-22--osl-against-materialx) | OSL against MaterialX | `moya/tests` | 0194 | done |
-| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | |
+| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0284 | in progress: Windows done; the Flatpak left |
 | [24](#step-24--speed) | Speed | `moya/bench` | — | |
 | [25](#step-25--the-documents) | The documents | `docs` | — | |
 
@@ -1908,6 +1908,42 @@ the OSL reference renders held to the CPU's. They run once
 * **The Flatpak and the installer** ship OSL's libraries, LLVM's and OpenImageIO's, and `oslc`
   if the build record ships it.
 * **The licences** of OSL, LLVM and OpenImageIO are installed with them.
+
+**Windows CI and the release's OSL, done on 2026-12-12, not yet run in CI:**
+
+* **The cache holds OSL for one Windows job, in Release alone, as the owner chose.** vcpkg's
+  LLVM archive is 3.93 GB of Debug and Release: 1.86 GB of Debug libraries, 1.23 GB of Release
+  ones and 0.63 GB of its tools. The cache held 6.64 GB of its 10 on 2026-12-12, and a user's
+  repository on the Free plan cannot buy more. The new preset `ci-osl` builds moya alone in
+  Release, with `V3D_MOYA_OSL`, on vcpkg's `x64-windows-release` triplet for target and host.
+  Built so here, LLVM took 45 minutes and its archive is 1.93 GB, and every archive the install
+  uses is 2.53 GB. The cache then holds about 9.2 GB.
+* **`osl.yml` runs on every pull request.** Its `windows-packages` job builds the packages when
+  the cache lacks them, in up to 330 minutes, and saves them under `vcpkg-osl-`. The triplet is
+  hashed into every package's ABI, so the entry has no base. Its `windows` job restores them,
+  builds moya and runs every suite the tree builds, and fails if OSL's suite was not built.
+  OSL's own CI, Cycles and appleseed take a prebuilt LLVM instead. That would test another LLVM
+  than the release ships.
+* **A release's Release build ships OSL.** A release restores no cache, and LLVM built cold
+  takes most of a hosted job's six hours. ctest's new `release-packages` job, which runs only on
+  a cold run, installs the Release build's packages: the manifest's default features and `osl`,
+  on `x64-windows-release`, as the full tree's configure asks for them. It hands their archives
+  to the Release build as an artifact, and that build configures with OSL on the same triplet.
+  It then checks that the install holds `moya_osl`, `oslc`, `oslinfo` and `stdosl.h`, and that
+  the installed moya renders `osl-surfaces.rib`. A pull request's Release build has no OSL.
+  GitHub's `needs` holds the whole matrix, so on a cold run ctest's other jobs wait too. A runner
+  of another toolset than the packages job's builds every package itself, and says so.
+* **The licences on Windows needed nothing.** `scripts/notices.ts` writes the copyright file of
+  every package the install holds into `NOTICES.txt`, LLVM's, OSL's and OpenImageIO's among them.
+* **What a run must show:** the free space each packages job prints before its install, against
+  LLVM's build tree, and each job's time, recorded here and in CI.md.
+* **What is left of the step** is the Flatpak. It builds OSL, OpenImageIO and pugixml against
+  the Freedesktop SDK's `llvm23` extension, which is LLVM 23 as vcpkg's baseline builds, and
+  copies `libLLVM` and `libclang-cpp` into `/app/lib`, as the owner chose. The Platform ships no
+  LLVM. moya's CMake finds `oslc` and the standard headers where vcpkg puts them, and OSL has not
+  yet been built on Linux.
+* **The tests:** the `ci-osl` configuration, built here, and its 23 suites, which pass, OSL's
+  among them, in its first Release build. The change adds no case. CI.md says what runs.
 
 ### Step 24 — Speed
 

@@ -41,6 +41,8 @@ that section to its version, and the section becomes the release's notes.
   sets it for one run. A batch on the GPU renders one frame at a time.
 - `moya --threads <count>` renders on at most that many threads, and gives the same picture on
   any count. Without it moya takes every thread oneTBB gives it.
+- The Windows release's moya is built with OSL. It renders OSL shaders on the CPU, compiling a
+  `.osl` file itself, and ships `oslc` and `oslinfo` beside it with OSL's standard headers.
 - `moya --checkpoint <file>` writes a checkpoint after each pass, or at most once in the
   seconds `--checkpoint-interval` gives. `--resume` continues a stopped render from it, and gives
   the same picture as a render that never stopped.
