@@ -316,6 +316,10 @@ what it learned. It is off by default, and a render's options turn it on.
 - **A training sample's weight is the luminance of its light**, Y of its four wavelengths, or of
   its colour in the RGB build. The tree adds each weight as a 64-bit fixed-point integer, so the
   same samples in any order give the same tree.
+- **Every device trains by the same kernel code.** A training sample is added to the current
+  tree's cells by 64-bit integer atomics, on the CPU and on each GPU. Between iterations the host
+  reads the sums back, splits and refines the tree from them, and gives each device the flattened
+  tree for the next iteration. A GPU samples a guided direction as the CPU does.
 - **A pixel that adaptive sampling stopped** adds no more training samples. The same pixels stop
   on every run, so the field is the same.
 - **A coarse pass trains nothing**, since its samples never reach the film.
@@ -337,7 +341,7 @@ what it learned. It is off by default, and a render's options turn it on.
 - **Russian roulette is unchanged**, by throughput, as
   [Depth limits and Russian roulette](#depth-limits-and-russian-roulette) states.
 
-Background: ADR-0297, ADR-0298, ADR-0299
+Background: ADR-0297, ADR-0298, ADR-0299, ADR-0300
 
 ## Walking a subsurface
 

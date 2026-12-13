@@ -191,7 +191,7 @@ listed as a number with no record, as the ADR index requires.
 | [2](#step-2--the-record-whose-guiding-and-the-build) | The record: whose guiding, and the build | `docs/adr` | **0297** | done |
 | [3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run) | The record: a trained field and one picture on every run | `docs/adr` | **0298** | done |
 | [4](#step-4--the-record-a-guided-direction-beside-the-bsdfs) | The record: a guided direction beside the BSDF's | `docs/adr` | **0299** | done |
-| [5](#step-5--the-record-guiding-on-a-gpu) | The record: guiding on a GPU | `docs/adr` | **0300** | open |
+| [5](#step-5--the-record-guiding-on-a-gpu) | The record: guiding on a GPU | `docs/adr` | **0300** | done |
 | [6](#step-6--the-record-which-caustics-mnee-finds) | The record: which caustics MNEE finds | `docs/adr` | **0301** | open |
 | [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | open |
 | [8](#step-8--the-sd-tree) | The SD-tree | `moya/libmoya/guide`, `kernel/guide` | 0297 | open |
@@ -522,6 +522,17 @@ direction it takes.
 * How the GPU's queued stages record training samples, if they do.
 * Whether the field is uploaded once frozen, or after each update.
 
+**Decided, on 2026-12-13**, as
+[ADR-0300](../adr/offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md):
+
+* **Every device trains in kernel code.** A training sample is added to the current tree's cells
+  by 64-bit integer atomics, on the CPU and on each GPU, by one source. Copying samples back would
+  move every sample of an iteration across the bus, and add them by other code than the CPU's.
+* **The host changes the tree's shape** between iterations, from the sums it reads back, and
+  uploads the flattened tree after each update. A GPU splits a tree poorly, and a tree is small.
+* **A GPU's paths record their vertices** in their state until they end, and the stage that ends
+  a path adds its training samples.
+
 ### Step 6 — The record: which caustics MNEE finds
 
 **The question.** Which light paths MNEE renders, and how it joins the strategies moya has.
@@ -572,9 +583,9 @@ way.
 ### Step 8 — The SD-tree
 
 * **The host holds an SD-tree**, as record 2 decided: a binary tree over the scene's bounds whose
-  leaves each hold a quadtree over the sphere of directions. Samples are added to it, and an
-  update splits a leaf that holds too many and refines a quadtree whose cells hold too much of
-  its energy.
+  leaves each hold a quadtree over the sphere of directions. Kernel code adds samples to its
+  cells by integer atomics, as record 5 decided. The host's update splits a leaf that holds too
+  many, and refines a quadtree whose cells hold too much of its energy.
 * **The tree is flattened** into arrays that kernel code reads on every device, and kernel code
   finds a point's leaf, samples a direction from its quadtree and gives a direction's density.
 * **An update gives the same tree** from the same samples in any order, by exact integer sums.
@@ -639,7 +650,9 @@ the same sample count when lit through a gap.
 
 ### Step 14 — Guiding on the GPUs
 
-* **The HIP device does what record 5 decided**, and the CUDA device is compiled to the same.
+* **The HIP device trains and samples the field in kernel code**, as record 5 decided: its
+  stages add training samples by atomics, and the host's update uploads the tree. The CUDA device
+  is compiled to the same.
 
 **Tests:** a guided render on the HIP device agrees with the CPU's within the tolerance, and gives
 the same bytes twice. A case for the CUDA device waits for MoyaOptix's GPU.
