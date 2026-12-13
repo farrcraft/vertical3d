@@ -120,9 +120,33 @@ type.
   `kIlluminantAAcescg`. Both builds' suites check those colours against the tables.
 
 Kernel code uses the functions above and never reads a wavelength itself, so it builds both ways.
+Dispersion is the one exception, and [Dispersion](#dispersion) says what the RGB build does there.
 portable.yml's clang job builds moya both ways, on a runner each, and runs moya's suite in each.
 
 Background: [ADR-0189](../adr/offline/0189-offline-light-is-carried-as-sampled-spectra.md)
+
+## Dispersion
+
+A dispersive dielectric refracts each wavelength by its own index. It is the one place where
+kernel code reads a wavelength.
+
+- **The index follows OpenPBR's Cauchy formula**, n(λ) = A + B/λ². The specular index is n at
+  587.6 nm, and the Abbe number divided by the dispersion scale fixes A and B through the lines at
+  486.1 nm and 656.3 nm. A scale of zero is no dispersion, and the closure then refracts as
+  before. OpenPBR's `transmission_dispersion_scale` and `transmission_dispersion_abbe_number`
+  reach the closure, and Standard Surface's `transmission_dispersion` is an Abbe number at scale
+  one. OSL's `dielectric_bsdf` has no dispersion.
+- **A smooth dispersive surface ends the secondary wavelengths.** Their densities become zero, and
+  the hero goes on alone, so its contribution is no longer shared with three others.
+- **A rough dispersive surface keeps all four.** The hero draws the direction, and each
+  wavelength is weighed by MIS over the four lobes' densities for that direction.
+- **Spectral MIS in a medium** after a smooth dispersive surface weighs the hero alone, since the
+  others' densities are zero.
+- **The RGB build picks one channel** by a draw at the first dispersive surface a path meets. The
+  path goes on in that channel alone, at three times its weight. The channel's index is taken at
+  the fixed wavelength thin film uses for it.
+
+Background: [ADR-0302](../adr/offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md)
 
 ## The CIE's tables
 

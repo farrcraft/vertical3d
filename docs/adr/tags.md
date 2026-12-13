@@ -189,6 +189,7 @@ reported, so the table lists only tags in use.
 | [0198](offline/0198-offline-the-working-space-is-opencolorios-scene-linear-role.md) | Offline: the working space is OpenColorIO's scene-linear role |
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
+| [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 
 ### compositing
 
@@ -365,6 +366,7 @@ reported, so the table lists only tags in use.
 | [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
+| [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
 
 ### lit
 
@@ -529,6 +531,8 @@ reported, so the table lists only tags in use.
 | [0298](offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md) | Offline: a guiding field trains in doubling iterations, then freezes |
 | [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
 | [0300](offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md) | Offline: every device trains the guiding field in kernel code |
+| [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
+| [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 
 ### particles
 
@@ -730,6 +734,8 @@ reported, so the table lists only tags in use.
 | [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
 | [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
 | [0300](offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md) | Offline: every device trains the guiding field in kernel code |
+| [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
+| [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 
 ### vulkan
 

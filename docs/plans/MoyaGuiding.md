@@ -192,8 +192,8 @@ listed as a number with no record, as the ADR index requires.
 | [3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run) | The record: a trained field and one picture on every run | `docs/adr` | **0298** | done |
 | [4](#step-4--the-record-a-guided-direction-beside-the-bsdfs) | The record: a guided direction beside the BSDF's | `docs/adr` | **0299** | done |
 | [5](#step-5--the-record-guiding-on-a-gpu) | The record: guiding on a GPU | `docs/adr` | **0300** | done |
-| [6](#step-6--the-record-which-caustics-mnee-finds) | The record: which caustics MNEE finds | `docs/adr` | **0301** | open |
-| [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | open |
+| [6](#step-6--the-record-which-caustics-mnee-finds) | The record: which caustics MNEE finds | `docs/adr` | **0301** | done |
+| [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | done |
 | [8](#step-8--the-sd-tree) | The SD-tree | `moya/libmoya/guide`, `kernel/guide` | 0297 | open |
 | [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | open |
 | [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | open |
@@ -556,6 +556,25 @@ direction it takes.
   displacement or a normal map does to it.
 * How MNEE meets the nested media inside glass, and a path's absorption through it.
 
+**Decided, on 2026-12-13**, as
+[ADR-0301](../adr/offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md):
+
+* **Hanika and others' MNEE**, one walk seeded on the line to NEE's light sample. Specular
+  manifold sampling costs several walks a sample for solutions MIS with the BSDF already finds.
+* **MIS with the BSDF, checked by a walk.** A BSDF path through a caster that meets a light runs
+  the walk from that light point, and MNEE's density counts only where the walk reaches the same
+  chain, so the sum is unbiased. Cycles' MNEE drops those paths, and loses what its walk misses.
+* **The caster alone is marked**, with a render's option to turn MNEE on. Every light and every
+  surface that is not singular takes part. A walk runs only where a caster stops a shadow ray.
+* **Refraction alone, through at most four interfaces** by default. A seed on the line to the
+  light passes by no reflector.
+* **Rough casters walked as smooth**, weighed by their BSDF, for lights no path can meet. An area
+  light's caustic through rough glass stays with BSDF sampling, since a smooth walk has no
+  density to weigh against it.
+* **Interpolated normals alone.** The walk ignores normal and bump maps, as Cycles' does.
+* **Media inside the glass** weigh the chain by each segment's transmittance, as a shadow ray is
+  tracked.
+
 ### Step 7 — The record: wavelengths at a dispersive surface
 
 **The question.** What a path's four wavelengths do when a surface refracts each of them its own
@@ -577,6 +596,20 @@ way.
 * How spectral MIS in a medium weighs a path whose secondaries ended.
 * Which materials disperse: OpenPBR, Standard Surface's Abbe number, OSL's `dielectric_bsdf`,
   which has no dispersion parameter, and RI's built-in surfaces.
+
+**Decided, on 2026-12-13**, as
+[ADR-0302](../adr/offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md):
+
+* **A smooth dispersive surface ends the secondary wavelengths**, as pbrt-v4 does, since each
+  wavelength leaves along its own single direction.
+* **A rough one keeps all four**, each weighed by MIS over the four lobes' densities for the
+  hero's direction. Ending them there would throw away wavelengths whose lobes all have a density.
+* **The RGB build picks one channel** by a draw at the first dispersive surface, as Cycles does,
+  at the wavelength thin film uses for it and three times its weight.
+* **OpenPBR's two inputs and Standard Surface's Abbe number** disperse. OSL's `dielectric_bsdf`
+  has no dispersion parameter, so an OSL surface does not, and none of RI's built-in surfaces is
+  a dielectric.
+* **Spectral MIS in a medium** weighs the hero alone once the others have ended.
 
 ---
 
@@ -669,7 +702,8 @@ the same bytes twice. A case for the CUDA device waits for MoyaOptix's GPU.
 ### Step 16 — Manifold next event estimation
 
 * **NEE walks a seed path across the marked glass** to a light, as record 6 decided, and adds its
-  light weighed against the strategies the record named.
+  light weighed by MIS against the BSDF's. A BSDF path through a caster to a light runs the walk
+  for its weight. A rough caster is walked for point and zero-angle distant lights alone.
 * **A point light and a zero-angle distant light cast a caustic.**
 * **The walk's limits** are settings: its interfaces and its iterations.
 

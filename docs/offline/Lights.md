@@ -497,3 +497,33 @@ sends to the shading point from the point drawn.
   distance squared from the shading point. That is a density by solid angle and by length along
   the direction, the measure in which a path that tracks through the medium finds the same point.
   `media::glowingEmission()` gives the medium's emission there.
+
+## Caustics through glass
+
+A shadow ray stops at glass, so a light seen through it reaches a surface only by a BSDF sample
+that meets the light. Manifold next event estimation (MNEE) finds that light from the light
+sample instead. It is off by default, and a render's option turns it on.
+
+- **A surface marked as a caustic caster** is the only one MNEE walks through. A scene with no
+  marked caster renders as it would with MNEE off. Every light and every surface that is not
+  singular takes part.
+- **A shadow ray stopped by a caster starts a walk.** The walk seeds a chain of refractions on
+  the straight line from the shading point to the light sample. It moves the chain's points
+  across the casters by Newton's method until each refracts the light toward the next, through
+  at most four interfaces by default, a setting. The light it finds is weighed by the chain's
+  Fresnel transmission and its geometry.
+- **Only refraction is walked.** A reflected caustic is found by BSDF sampling alone.
+- **The walk reads interpolated normals and their derivatives.** It ignores normal and bump
+  maps, so they are absent from the caustic, and a coarse caster's facets show in it.
+- **A path through media inside the glass** is weighed by the transmittance of each segment of
+  the chain, tracked as a shadow ray is tracked.
+- **MNEE and BSDF sampling are weighed by MIS** for a light that can be hit. A BSDF path through
+  a caster that meets a light runs the walk from that light point. MNEE's density counts in its
+  weight only where that walk reaches the same chain, so the sum is unbiased.
+- **A point light and a zero-angle distant light** get their caustic from MNEE alone, since no
+  path can meet them.
+- **A rough caster is walked as if smooth**, and each interface's BSDF is evaluated at the
+  solution, for lights that cannot be hit alone. Its caustic is an approximation. An area light's
+  caustic through a rough caster comes from BSDF sampling alone.
+
+Background: ADR-0301
