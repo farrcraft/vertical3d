@@ -188,13 +188,13 @@ listed as a number with no record, as the ADR index requires.
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--open-pgl-built-and-run-here) | Open PGL built and run here | this plan | — | done |
-| [2](#step-2--the-record-whose-guiding-and-the-build) | The record: whose guiding, and the build | `docs/adr` | **0297** | open |
+| [2](#step-2--the-record-whose-guiding-and-the-build) | The record: whose guiding, and the build | `docs/adr` | **0297** | done |
 | [3](#step-3--the-record-a-trained-field-and-one-picture-on-every-run) | The record: a trained field and one picture on every run | `docs/adr` | **0298** | open |
 | [4](#step-4--the-record-a-guided-direction-beside-the-bsdfs) | The record: a guided direction beside the BSDF's | `docs/adr` | **0299** | open |
 | [5](#step-5--the-record-guiding-on-a-gpu) | The record: guiding on a GPU | `docs/adr` | **0300** | open |
 | [6](#step-6--the-record-which-caustics-mnee-finds) | The record: which caustics MNEE finds | `docs/adr` | **0301** | open |
 | [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | open |
-| [8](#step-8--the-port-and-the-build) | The port and the build | `ports/`, `vcpkg.json`, `cmake/` | 0297 | open |
+| [8](#step-8--the-sd-tree) | The SD-tree | `moya/libmoya/guide`, `kernel/guide` | 0297 | open |
 | [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | open |
 | [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | open |
 | [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | open |
@@ -209,20 +209,19 @@ listed as a number with no record, as the ADR index requires.
 | [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | open |
 | [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | open |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | open |
-| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | `.github/workflows`, `flatpak/`, `cmake/` | 0297 | open |
+| [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | — | 0297 | not needed |
 | [24](#step-24--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
 
 ```
-1 Open PGL here ──> 2 ADR whose guiding ──> 8 Port ──> 10 Training samples ──> 11 Field ──> 12 Surfaces ──> 13 Volumes
+1 Open PGL here ──> 2 ADR whose guiding ──> 8 SD-tree ──> 10 Training samples ──> 11 Field ──> 12 Surfaces ──> 13 Volumes
                     3 ADR trained field ──────────────────────────────────────────┘           │
                     4 ADR guided direction ───────────────────────────────────────────────────┘
                     5 ADR GPU (after 2) ──> 14 Guiding on the GPUs (after 12, 13)
 6 ADR MNEE ──> 15 Derivatives ──> 16 MNEE ──> 17 MNEE on the GPUs
 7 ADR wavelengths ──> 9 Dispersion
 (9, 13, 16) ──> 18 Outputs ──> 19 RIB and USD ──> 20 Edits ──> 21 References ──> 22 Speed ──> 24 Documents
-8 ──> 23 CI, Flatpak, install
 ```
 
 Step 1 comes first, because what builds here and whether a field is the same on every run bound
@@ -234,8 +233,8 @@ record 3 decides, and steps 12 and 13 sample from the field. Step 14 brings what
 decides to the GPUs. Step 15 gives MNEE the derivatives its walk needs, and step 17 runs the walk
 in the GPUs' stages. Step 18 names the new paths in the outputs, step 19 lets the clients name
 the settings, and step 20 checks them against edits. Step 21 holds the whole of it to references,
-step 22 measures, and step 24 checks that the documents read as a whole. Step 23 can start once
-the port builds. Each step updates its own section of the reference documents as it lands.
+step 22 measures, and step 24 checks that the documents read as a whole. Step 23 is not needed.
+Each step updates its own section of the reference documents as it lands.
 
 ## How every step is verified
 
@@ -259,8 +258,6 @@ the port builds. Each step updates its own section of the reference documents as
 * **A GPU agrees with the CPU.** The HIP device's renders agree with the CPU's within the same
   tolerance. The CUDA device's are compiled, and their cases wait for the NVIDIA GPU MoyaOptix
   chooses.
-* **A build without Open PGL says so.** A case that needs Open PGL is not built in a tree without
-  it, and none passes without running.
 
 ---
 
@@ -409,6 +406,22 @@ says only that GPU back ends are planned, and its changelog for 0.8.0 names none
 * Where the field lives: in libmoya, or a library loaded at run time as `moya_osl` is.
 * Whether ADR-0187 is amended for it.
 
+**Decided, on 2026-12-13**, as
+[ADR-0297](../adr/offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md):
+
+* **A field of moya's own**, trained on the host and sampled by kernel code on every device. Open
+  PGL's field is the same on every run only for one width, build, compiler and version, and no
+  API gives it. Neither option that uses it can hold ADR-0194's promise on every device.
+  ADR-0187 holds as written.
+* **An SD-tree**, after Müller and others: a binary tree over space with a quadtree over
+  directions in each leaf, for surfaces and media. A quadtree is built by counting, so the same
+  samples in any order give the same tree, and the same code samples it on every device. Step 1
+  found Open PGL's quadtree the one form the same at both widths.
+* **Off by default**, as Cycles has it, and turned on by a render's option, which step 19 names.
+* **No port and no build option.** Step 8 builds the SD-tree in place of a port, and step 23 is
+  not needed. The version, the port and the library loaded at run time this step listed do not
+  arise.
+
 ### Step 3 — The record: a trained field and one picture on every run
 
 **The question.** How a field trained from the render's own samples keeps ADR-0194's promises.
@@ -432,8 +445,8 @@ says only that GPU back ends are planned, and its changelog for 0.8.0 names none
 * What an edit does: the field reset, or kept when the edit cannot change light.
 * How adaptive sampling's stopped pixels and an interactive session's coarse passes feed the
   field.
-* How a spectral sample becomes Open PGL's one float: luminance, the hero's value, or the four
-  wavelengths' mean.
+* How a spectral sample becomes the weight a quadtree counts: luminance, the hero's value, or the
+  four wavelengths' mean.
 * Whether ADR-0194 is amended, and how.
 
 ### Step 4 — The record: a guided direction beside the BSDF's
@@ -449,6 +462,7 @@ direction it takes.
 * **Resampled importance sampling**, Cycles' default: a direction from the BSDF and one from the
   field, one kept by the product of their values.
 * **The product of the field with the cosine or the BSDF**, as Open PGL's distributions give it.
+  A quadtree gives no exact product, so this samples a product built at the point.
 
 **The record also settles:**
 
@@ -456,8 +470,7 @@ direction it takes.
 * Where the guided draws go in ZSobol's dimensions, so that a render with guiding off keeps its
   bytes. `kBounceDraws` is 7, and adding a draw in the block changes every picture.
 * Whether NEE's MIS weights in `lit()` and a BSDF hit's in `metShare()` use the mixture's density.
-* Whether Russian roulette is guided, through Open PGL's experimental roulette or a field's
-  estimate of incoming light.
+* Whether Russian roulette is guided, through the field's estimate of incoming light.
 
 ### Step 5 — The record: guiding on a GPU
 
@@ -467,9 +480,9 @@ direction it takes.
 
 * **A GPU renders unguided**, and the log says so, as Cycles and Karma do. Its picture agrees
   with the CPU's within the tolerance, since guiding adds no bias.
-* **The host trains, and the GPU samples** a field read out as arrays, by kernel code. This
-  follows record 2's third option, or its second.
-* **The GPU trains and samples**, through a field of moya's own in kernel code.
+* **The host trains, and the GPU samples** the flattened SD-tree in kernel code, from training
+  samples the GPU records and copies back.
+* **The GPU trains and samples**, with the SD-tree's update run on the GPU.
 
 **The record also settles:**
 
@@ -523,15 +536,20 @@ way.
 
 ---
 
-### Step 8 — The port and the build
+### Step 8 — The SD-tree
 
-* **Open PGL reaches the tree** as record 2 decided, with the manifest feature and the build
-  option it named.
-* **A build without it is unchanged**, on Windows and on Linux.
-* **Dependencies.md and Build.md** say what it adds.
+* **The host holds an SD-tree**, as record 2 decided: a binary tree over the scene's bounds whose
+  leaves each hold a quadtree over the sphere of directions. Samples are added to it, and an
+  update splits a leaf that holds too many and refines a quadtree whose cells hold too much of
+  its energy.
+* **The tree is flattened** into arrays that kernel code reads on every device, and kernel code
+  finds a point's leaf, samples a direction from its quadtree and gives a direction's density.
+* **An update gives the same tree** from the same samples in any order, by counting alone.
 
-**Tests:** the tree configures, builds and tests with the option on and off. A case that needs
-Open PGL makes a device and a field.
+**Tests:** a quadtree trained from a known distribution samples it within a tolerance, and its
+density integrates to one over the sphere. A tree trained from shuffled samples, and from samples
+split into parts, is the same bytes. Kernel code samples the flattened tree with the densities
+the host's tree gives.
 
 ### Step 9 — Dispersion
 
@@ -549,7 +567,7 @@ as before. A dispersive glass ball renders the same bytes twice and on every ins
 
 ### Step 10 — Training samples from a path
 
-* **A path records the vertices it passes through**, as Open PGL's samples need them: position,
+* **A path records the vertices it passes through**, as the field's training needs them: position,
   direction, the light that reached it, and its densities. Where they are held follows record 3.
 * **The contribution of each vertex** becomes a training sample as record 3 decided.
 * **A render with guiding off records nothing**, and costs no more.
@@ -664,10 +682,8 @@ within the tolerance.
 
 ### Step 23 — CI, the Flatpak and the install
 
-* **CI builds Open PGL** in the jobs record 2 named, within the cache CiWorkflows keeps.
-* **The Flatpak and the install** ship it, if record 2 has moya ship it.
-
-**Tests:** the jobs run green, and an install renders a guided scene.
+Not needed. Record 2 adds no dependency, so CI, the Flatpak and the install are unchanged, and
+step 21's references run in the jobs that run moya's suite now.
 
 ### Step 24 — The documents
 

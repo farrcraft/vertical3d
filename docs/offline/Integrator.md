@@ -295,6 +295,19 @@ wavelengths. It may scatter or be absorbed there, and gathers what they emit.
 nest, and how the path is tracked through a medium and through volumes. It says how a grid is
 read, and how emission and a volume's light are sampled.
 
+## Path guiding
+
+Path guiding learns where light arrives from while a render runs, and samples directions from
+what it learned. It is off by default, and a render's options turn it on.
+
+- **The field is moya's own.** The host trains it, and kernel code samples it on every device,
+  from the same source. No library takes part.
+- **The field is an SD-tree.** A binary tree over space holds, in each leaf, a quadtree over the
+  sphere of directions. The same field serves surfaces and media.
+- **A render with guiding off** builds no field and records no training samples.
+
+Background: ADR-0297
+
 ## Walking a subsurface
 
 A path that enters a surface through its subsurface's closure walks the medium below it, as

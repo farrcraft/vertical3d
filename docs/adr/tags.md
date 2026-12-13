@@ -145,6 +145,7 @@ reported, so the table lists only tags in use.
 | [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
 | [0285](offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md) | Offline: OSL shades one point at a time on the CPU |
 | [0293](offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md) | Offline: OSL is built with its operations as bitcode |
+| [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
 
 ### camera
 
@@ -523,6 +524,7 @@ reported, so the table lists only tags in use.
 | [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
 | [0293](offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md) | Offline: OSL is built with its operations as bitcode |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
+| [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
 
 ### particles
 
@@ -720,6 +722,7 @@ reported, so the table lists only tags in use.
 | [0252](offline/0252-offline-a-walk-leaves-its-surface-by-a-lambertian-lobe.md) | Offline: a walk leaves its surface by a Lambertian lobe |
 | [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 | [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
+| [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
 
 ### vulkan
 
