@@ -25,12 +25,14 @@ namespace v3d::moya::output {
  * is moya.stopped, of unsigned integers. The header's moya/passes holds the count of passes, and
  * moya/fingerprint the fingerprint given, as sixteen hexadecimal digits.
  *
- * A state that holds Cryptomatte coverage or deep lists is written as several parts. The film's
- * floats are the scanline part moya.film. The coverage is the deep part moya.coverage, each of a
- * pixel's entries a sample of unsigned channels: layer, id, and weight.high and weight.low, the
- * halves of its weight's 64 bits. The deep lists are the deep part moya.deep, each entry's depth's
- * bits as depth, then object, material, and the halves of its weight, red, green and blue, then
- * its back's bits as back and volume. Every value is kept exactly.
+ * A state that holds Cryptomatte coverage, deep lists or a guiding field is written as several
+ * parts. The film's floats are the scanline part moya.film. The coverage is the deep part
+ * moya.coverage, each of a pixel's entries a sample of unsigned channels: layer, id, and
+ * weight.high and weight.low, the halves of its weight's 64 bits. The deep lists are the deep part
+ * moya.deep, each entry's depth's bits as depth, then object, material, and the halves of its
+ * weight, red, green and blue, then its back's bits as back and volume. The guiding field is the
+ * last part, moya.guide, its words the unsigned channel word, 1024 to a row and the last row
+ * filled by zeros, and their count the header's moya/guideWords. Every value is kept exactly.
  *
  * The file is written beside the path, with .partial added to its name, and then renamed over
  * the path, so a render stopped while it writes leaves the checkpoint before.
@@ -44,7 +46,7 @@ namespace v3d::moya::output {
 
 /**
  * Reads a checkpoint writeCheckpoint() wrote, for a film of the channels given, with its
- * Cryptomatte coverage and deep lists when it holds them.
+ * Cryptomatte coverage, deep lists and guiding field when it holds them.
  *
  * @param path the file, as UTF-8
  * @return the state, or why it cannot be resumed from. The file may not be a checkpoint, or

@@ -197,7 +197,7 @@ listed as a number with no record, as the ADR index requires.
 | [8](#step-8--the-sd-tree) | The SD-tree | `moya/libmoya/guide`, `kernel/guide` | 0297 | done |
 | [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | done |
 | [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | done |
-| [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | open |
+| [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | done |
 | [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299 | open |
 | [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | open |
 | [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | open |
@@ -739,6 +739,36 @@ keeps a point, and the CPU's `paths()` trains the field from them once the path 
 **Tests:** a field trained with passes split two ways is the same. A render guided on 1 thread and
 on 16 gives the same bytes. A checkpoint resumes to the same bytes.
 
+**Done, on 2026-12-13.** The options `guiding` and `guidingLimit`, 128 by default, are declared,
+and `integrate::internal::Guiding` holds a render's field and its schedule. Nothing samples the
+field until step 12, so a picture's bytes do not show it, and the cases read the field from the
+checkpoint.
+
+* **The field is over the world's bounds** over the shutter, which `Builder::bounds()` gives, and
+  is made again at each build, so an edit trains it from nothing.
+* **A pass ends at each update**: `Sampling::before()` caps the samples a pass takes, and
+  `sample()` updates the field when the film reaches 1, 2, 4 and on to the limit. Past 16 the
+  updates fall where whole passes end, so a guided render adds four passes. A render's snapshot
+  now counts whole passes, as its checkpoint does, however its samples were split.
+* **A frozen field takes no training samples.** `Field::freeze()` drops its training arrays, and
+  kernel code keeps and trains points only while `trains()`. The field freezes after the last
+  update at or below the limit, or at once for a limit of zero.
+* **A dropped pass trains nothing.** A pass that can stop keeps what the field had taken, and puts
+  it back when it is dropped.
+* **A checkpoint holds the whole field** as `Field::words()` gives it, what it took since its last
+  update included, in the scanline part `moya.guide`, which shares the film's display window as
+  every part must. A guided resume from a checkpoint that holds none is refused. `Field::read()`
+  refuses words that would read outside the field.
+* **A GPU is given no field.** Only a device that is its own host gets one.
+* **The cases** are `moya_guiding_*` in `GuidingTest.cxx`, in the paths part, and three more
+  `moya_guide_*` and one `moya_checkpoint_*`. One thread and every thread train the same field,
+  one that has learned light to guide by. A pass ends at 1, 2, 4, 8 and 16 samples. A field
+  frozen at 64 is the same whether the render ends there or goes on, and differs from one frozen
+  at 128. A render stopped at 48 samples holds a field part way through an iteration, and resumed
+  on one thread ends with the field and picture of one that never stopped. A pass dropped part
+  way leaves the field of a render stopped before it. A session that shows pictures, coarse ones
+  first, trains the field a batch render does. An unguided render's checkpoint holds no field.
+
 ### Step 12 — Guided surfaces on the CPU
 
 * **`scatter()` samples a guided direction** as record 4 decided, from a distribution made at the
@@ -810,8 +840,8 @@ holds it.
 
 ### Step 19 — RIB and USD name the settings
 
-* **The options** are declared in `scene/Kinds.cxx`, RIB reads them under the request record 2 and
-  record 6 named, and the delegate reads them as `moya:<name>`.
+* **The options** are declared in `scene/Kinds.cxx`, guiding's two by step 11. RIB reads them
+  under the request record 2 and record 6 named, and the delegate reads them as `moya:<name>`.
 * **The marks MNEE needs** are named on a light and an object in RIB and in USD.
 
 **Tests:** a RIB file and its USD twin with guiding, MNEE and dispersion make the same scene.

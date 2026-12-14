@@ -35,6 +35,9 @@ namespace v3d::moya::kernel::guide {
  * - sums holds four integers for each node of training, one for each quadrant, which training
  *   samples that fall in the quadrant add their weight to. Only a leaf quadrant's is added to.
  * - counts holds, for each node of space, the training samples a leaf took.
+ *
+ * A frozen field takes no more training samples: training, sums and counts are empty, and the
+ * field is drawn from alone.
  **/
 struct Field {
     glm::vec3 lower { 0.0F };
@@ -63,6 +66,11 @@ struct Field {
             }
         }
         return at;
+    }
+
+    /** Whether paths train the field: false for a frozen field, and for a render not guided. **/
+    MOYA_KERNEL bool trains() const {
+        return counts.size != 0U;
     }
 
     /** Whether a leaf has learned light to draw directions from. **/

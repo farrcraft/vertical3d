@@ -20,8 +20,12 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <random>
+#include <span>
+#include <stdexcept>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -111,6 +115,15 @@ Field splitField() {
     train(field, spread(31000U, 3U));
     field.update(1U);
     return field;
+}
+
+/** The field words hold, which the case expects them to. **/
+Field readBack(const std::vector<std::uint32_t> & words) {
+    std::optional<Field> out = Field::read(words);
+    if (!out) {
+        throw std::runtime_error("words that hold no field");
+    }
+    return std::move(*out);
 }
 
 /** One sample's luminance of a spectrum of one value at every wavelength. **/
@@ -363,6 +376,77 @@ BOOST_AUTO_TEST_CASE(moya_guide_a_path_keeps_its_first_points_and_counts_the_dar
         other.train(leaf, up, luminanceOf(0.5F, wavelengths));
     }
     BOOST_TEST(trainedOf(kept) == trainedOf(direct));
+}
+
+
+// a field gives its words, what it took since its last update included. It reads back from them to
+// the same field. Words cut short, run long or with a child before its parent read as none
+BOOST_AUTO_TEST_CASE(moya_guide_a_field_reads_back_from_its_words_test) {
+    Field field = splitField();
+    train(field, spread(5000U, 7U));
+    const std::vector<std::uint32_t> words = field.words();
+    Field read = readBack(words);
+    BOOST_TEST(read.words() == words, boost::test_tools::per_element());
+    BOOST_TEST(bytesOf(read) == bytesOf(field));
+    BOOST_TEST(trainedOf(read) == trainedOf(field));
+    BOOST_TEST(!read.frozen());
+    field.freeze();
+    Field frozen = readBack(field.words());
+    BOOST_TEST(frozen.frozen());
+    BOOST_TEST(bytesOf(frozen) == bytesOf(field));
+    BOOST_TEST(!Field::read(std::span<const std::uint32_t>(words).first(words.size() - 1U)).has_value());
+    std::vector<std::uint32_t> longer = words;
+    longer.push_back(0U);
+    BOOST_TEST(!Field::read(longer).has_value());
+    // a field of one leaf holds its sampling quadtree after the leaf's node, axis and count: a root
+    // whose first child is itself
+    Field leaf { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    train(leaf, spread(2000U, 5U));
+    leaf.update(kNoSplit);
+    std::vector<std::uint32_t> looped = leaf.words();
+    const std::size_t root = 6U + 4U;
+    BOOST_TEST_REQUIRE(Field::read(looped).has_value());
+    BOOST_TEST_REQUIRE(looped[root] != 0U);
+    looped[root + 1U] = 0U;
+    BOOST_TEST(!Field::read(looped).has_value());
+}
+
+// a frozen field still guides as it did, and takes no training samples: its view trains() false,
+// and has no training arrays
+BOOST_AUTO_TEST_CASE(moya_guide_a_frozen_field_takes_no_training_test) {
+    Field field = splitField();
+    const glm::vec3 point { 0.3F, 0.7F, 0.4F };
+    const glm::vec3 up { 0.0F, 0.0F, 1.0F };
+    const kernel::guide::Field learning = field.view();
+    const std::uint32_t leaf = learning.leafAt(point);
+    BOOST_TEST(learning.trains());
+    BOOST_TEST_REQUIRE(learning.guides(leaf));
+    const float density = learning.density(leaf, up);
+    field.freeze();
+    const kernel::guide::Field frozen = field.view();
+    BOOST_TEST(!frozen.trains());
+    BOOST_TEST(frozen.training.size == 0U);
+    BOOST_TEST(frozen.sums.size == 0U);
+    BOOST_TEST(frozen.counts.size == 0U);
+    BOOST_TEST(frozen.leafAt(point) == leaf);
+    BOOST_TEST(frozen.density(leaf, up) == density);
+}
+
+// a field restored to what it had taken drops the samples added since, and is then the same as one
+// that never took them
+BOOST_AUTO_TEST_CASE(moya_guide_a_restored_field_drops_what_it_took_since_test) {
+    Field field = splitField();
+    Field kept = splitField();
+    train(field, spread(4000U, 11U));
+    train(kept, spread(4000U, 11U));
+    const Field::Taken taken = field.taken();
+    train(field, spread(4000U, 13U));
+    BOOST_TEST(trainedOf(field) != trainedOf(kept));
+    field.restore(taken);
+    BOOST_TEST(trainedOf(field) == trainedOf(kept));
+    field.update(1U);
+    kept.update(1U);
+    BOOST_TEST(bytesOf(field) == bytesOf(kept));
 }
 
 };  // namespace

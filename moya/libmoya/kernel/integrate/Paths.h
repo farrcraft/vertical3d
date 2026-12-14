@@ -89,7 +89,7 @@ MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, s
  * ends. A bounce within its depth limit records its event, whether or not Russian roulette ends
  * the path after it.
  *
- * In a guided render, the path keeps the point for the field to train on, unless the sample is
+ * While the field trains, the path keeps the point for it to train on, unless the sample is
  * specular or enters a subsurface's medium. It keeps the light it has gathered, and its
  * throughput times the density before Russian roulette.
  *
@@ -125,7 +125,7 @@ MOYA_KERNEL bool scatter(const Paths<T, X> & paths, const surface::ShadingPoint 
     }
     walks = scattering.closures[drawn.closure].walks;
     advance(paths, state, scatteredBy(drawn));
-    if (paths.guide.space.size != 0U && !drawn.specular && !walks) {
+    if (paths.guide.trains() && !drawn.specular && !walks) {
         verticesOf(state).keep(paths.guide, point.position, drawn.incoming, MOYA_PATH(state, radiance), MOYA_PATH(state, throughput) * drawn.projected);
     }
     MOYA_PATH(state, throughput) *= drawn.projected / drawn.density;
@@ -523,8 +523,8 @@ MOYA_KERNEL void trace(const Paths<T, X> & paths, S & state) {
  * first half of each run of samples, which is stratified as a whole run is, goes to the half
  * beauty too. A pixel that has stopped takes none, and its records of what samples cover are
  * empty. Each sample's record starts as one that met nothing, of its weight, so a path that ends
- * before its camera ray meets anything still holds its weight there. In a guided render, each
- * path trains the field once it ends.
+ * before its camera ray meets anything still holds its weight there. While the guiding field
+ * trains, each path trains it once it ends.
  **/
 template <geometry::Traversal T, texture::Texels X>
 MOYA_KERNEL void paths(const Paths<T, X> & params, Item item) {
@@ -543,7 +543,7 @@ MOYA_KERNEL void paths(const Paths<T, X> & params, Item item) {
                 Covered { .weight = MOYA_PATH(state, weight), .depth = std::numeric_limits<float>::infinity() };
         }
         trace(params, state);
-        if (params.guide.space.size != 0U) {
+        if (params.guide.trains()) {
             verticesOf(state).train(params.guide, MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths));
         }
         if (params.covered.size != 0U) {

@@ -175,10 +175,10 @@ std::expected<bool, v3d::type::Failure> Session::advance() {
     }
 
     // a session that makes pictures doubles the samples the film holds with each pass, until it
-    // holds a whole pass
+    // holds a whole pass. A pass ends at the guiding field's next update
     const std::uint32_t run = sampling.run();
     const std::uint32_t first = sampling.first();
-    const std::uint32_t samples = std::min(picturing.showing() && first < run ? std::max(first, 1U) : run, sampling.total() - first);
+    const std::uint32_t samples = sampling.before(std::min(picturing.showing() && first < run ? std::max(first, 1U) : run, sampling.total() - first));
     const std::expected<bool, v3d::type::Failure> ran = sampling.sample(state_->builder, samples, run, during);
     if (!ran) {
         return std::unexpected(ran.error());

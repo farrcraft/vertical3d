@@ -57,6 +57,8 @@ options "options"
     frame integer = 0
     frameAspect float = 0
     glossyDepth integer = 4
+    guiding integer = 0
+    guidingLimit integer = 128
     lightPicking string = "tree"
     lightSampling string = "mis"
     maxDepth integer = 12

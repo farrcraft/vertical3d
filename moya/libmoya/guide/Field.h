@@ -12,6 +12,8 @@
 #include <moya/libmoya/kernel/guide/Square.h>
 
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -31,6 +33,9 @@ namespace v3d::moya::guide {
  *
  * A field is the same, byte for byte, after the same training samples, whatever order they came
  * in: its sums are integers, and update() reads nothing else.
+ *
+ * A frozen field takes no more training samples, and is not updated. words() gives the whole
+ * field, what it has taken since its last update included, and read() gives it back.
  **/
 class Field {
  public:
@@ -62,7 +67,45 @@ class Field {
      **/
     void update(std::uint32_t samples);
 
+    /**
+     * Stops the field training: it drops its training quadtrees and what they took, and view()
+     * gives a field that trains() false. A frozen field stays frozen.
+     **/
+    void freeze();
+
+    /** Whether the field is frozen. **/
+    bool frozen() const {
+        return frozen_;
+    }
+
+    /** What kernel code has added to the field since its last update: its sums and counts. **/
+    struct Taken {
+        std::vector<std::uint64_t> sums;
+        std::vector<std::uint64_t> counts;
+    };
+
+    /** What the field has taken since its last update. **/
+    Taken taken() const;
+
+    /**
+     * Puts back what the field had taken at an earlier point of the same iteration, as taken()
+     * gave it, dropping the samples added since.
+     **/
+    void restore(const Taken & taken);
+
+    /**
+     * The whole field as 32-bit words, in the order read() reads. They hold its cube, whether it
+     * is frozen, each node of its tree over space with its quadtrees, and what it has taken since
+     * its last update.
+     **/
+    std::vector<std::uint32_t> words() const;
+
+    /** The field words() gave, or none for words that do not hold one. **/
+    static std::optional<Field> read(std::span<const std::uint32_t> words);
+
  private:
+    Field() = default;
+
     /**
      * A node of the tree over space as the host holds it, with its leaf's two quadtrees. axis is
      * the one it splits across: x at the root, and each half the axis after its parent's.
@@ -76,7 +119,10 @@ class Field {
         std::uint32_t trainingAt { 0 };
     };
 
-    /** Rebuilds the arrays view() points at from the regions, with every sum and count zero. **/
+    /**
+     * Rebuilds the arrays view() points at from the regions, with every sum and count zero. A
+     * frozen field has no training arrays.
+     **/
     void flatten();
 
     glm::vec3 lower_ { 0.0F };
@@ -87,6 +133,7 @@ class Field {
     std::vector<glm::uvec4> training_;
     std::vector<std::uint64_t> sums_;
     std::vector<std::uint64_t> counts_;
+    bool frozen_ { false };
 };
 
 };  // namespace v3d::moya::guide

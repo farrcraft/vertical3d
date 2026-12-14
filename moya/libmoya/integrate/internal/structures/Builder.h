@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/accel/Assembly.h>
+#include <moya/libmoya/accel/Box.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/integrate/internal/structures/Tables.h>
@@ -84,6 +85,14 @@ class Builder final {
     const texture::Textures & textures() const;
     const light::Lights & lights() const;
     const film::Filter & filter() const;
+
+    /**
+     * The box that bounds the world over the shutter, as the last build left it: empty for a world
+     * of nothing.
+     *
+     * @throws std::logic_error before the first build
+     **/
+    accel::Box bounds() const;
 
     /**
      * The render's labels, which its light path expressions are read under and its OSL groups'

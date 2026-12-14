@@ -304,7 +304,7 @@ read, and how emission and a volume's light are sampled.
 ## Path guiding
 
 Path guiding learns where light arrives from while a render runs, and samples directions from
-what it learned. It is off by default, and a render's options turn it on.
+what it learned. It is off by default, and the options' `guiding` turns it on.
 
 - **The field is moya's own.** The host trains it, and kernel code samples it on every device,
   from the same source. No library takes part.
@@ -332,8 +332,10 @@ what it learned. It is off by default, and a render's options turn it on.
 - **A render with guiding off** builds no field and records no training samples.
 - **The field trains in iterations that double.** It is updated when a pixel's sample count
   reaches each power of two, 1, 2, 4 and on, from the samples of the iteration just ended alone.
-  It freezes at the training limit, 128 samples by default, and the render's later samples all
-  use the frozen field. A pixel's first sample is unguided.
+  It freezes after the last update at or below the options' `guidingLimit`, 128 samples by
+  default, and the render's later samples all use the frozen field. A limit of zero freezes it
+  before it learns anything. A pixel's first sample is unguided.
+- **A frozen field takes no training samples**, and the paths keep no points for it.
 - **A pass that crosses an update is split at it**, so every pixel's samples before the update
   train the field before any sample after it is drawn. The same field results on any thread count
   and however the samples are split into passes.
@@ -357,11 +359,13 @@ what it learned. It is off by default, and a render's options turn it on.
   tree's cells by 64-bit integer atomics, on the CPU and on each GPU. Between iterations the host
   reads the sums back, splits and refines the tree from them, and gives each device the flattened
   tree for the next iteration. A GPU samples a guided direction as the CPU does.
+- **On a GPU, a render is not guided.** Its paths keep no points, so it builds no field.
 - **A pixel that adaptive sampling stopped** adds no more training samples. The same pixels stop
   on every run, so the field is the same.
 - **A coarse pass trains nothing**, since its samples never reach the film.
-- **A checkpoint holds the tree** as it stands after the checkpoint's last pass, and a resumed
-  render continues from it with the bytes of a render that never stopped.
+- **A checkpoint holds the tree** as it stands after the checkpoint's last pass, with what it has
+  taken since its last update. A resumed render continues from it with the bytes of a render that
+  never stopped. A pass that a stop drops part way leaves the tree as it was before the pass.
 - **An edit that restarts a session resets the field**, which then trains again from nothing, so
   the session ends with the bytes of a fresh render.
 - **A guided bounce mixes the field and the BSDF.** It takes the field's direction with half the

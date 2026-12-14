@@ -59,6 +59,9 @@ constexpr int kColourComponents = 3;
 /** How far apart two depths lie, as a share of the first, and still join in a deep file. **/
 constexpr float kDeepTolerance = 0.001F;
 
+/** The samples a pixel holds when a guided render's field stops learning. **/
+constexpr int kGuidingLimit = 128;
+
 /** The ranks a Cryptomatte layer keeps unless its channel asks for more. **/
 constexpr int kCryptomatteRanks = 6;
 
@@ -141,6 +144,8 @@ Kind options() {
             Declaration { .name = "denoise", .type = Type::Integer, .fallback = Value::integer(0) },
             Declaration { .name = "device", .type = Type::String, .fallback = Value::string("cpu"), .choices = { "cpu", "gpu" } },
             Declaration { .name = "lightPicking", .type = Type::String, .fallback = Value::string("tree"), .choices = { "tree", "power" } },
+            Declaration { .name = "guiding", .type = Type::Integer, .fallback = Value::integer(0) },
+            Declaration { .name = "guidingLimit", .type = Type::Integer, .fallback = Value::integer(kGuidingLimit) },
             Declaration { .name = "textureSearchPath", .type = Type::String, .fallback = Value::string("") },
             Declaration { .name = "shaderSearchPath", .type = Type::String, .fallback = Value::string("") },
             Declaration { .name = "background", .type = Type::Colour, .count = Declaration::kAny, .fallback = Value::colours({}) },

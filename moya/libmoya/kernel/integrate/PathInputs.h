@@ -44,8 +44,9 @@ namespace v3d::moya::kernel::integrate {
  * each path's slot. It is empty on a device that adds each sample as its path ends, whose paths
  * record into the film itself.
  *
- * guide is the field that guides the pass's paths, which they train as they end. Its tree over
- * space is empty when the render is not guided, and then the paths keep nothing for it.
+ * guide is the field that guides the pass's paths, which they train as they end while it
+ * trains(). Its tree over space is empty when the render is not guided. Once it is frozen, or
+ * when the render is not guided, the paths keep nothing for it.
  **/
 struct PathInputs {
     film::Pixels pixels;

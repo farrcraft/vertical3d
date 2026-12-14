@@ -105,6 +105,28 @@ BOOST_AUTO_TEST_CASE(moya_checkpoint_holds_the_films_state_exactly_test) {
     BOOST_TEST(read.stopped == written.stopped, boost::test_tools::per_element());
 }
 
+// a checkpoint holds a guiding field's words exactly, over more than one row of its part with the
+// last row part filled, and one without a field reads back none
+BOOST_AUTO_TEST_CASE(moya_checkpoint_holds_a_guiding_field_exactly_test) {
+    const Sandbox sandbox("guide");
+    const std::string path = sandbox.file("render.checkpoint.exr");
+    film::State written = stateOf();
+    for (std::uint32_t i = 0; i < 2500U; ++i) {
+        written.guide.push_back((i * 2654435761U) ^ 0xFFFF0000U);
+    }
+    const std::expected<void, v3d::type::Failure> wrote = output::writeCheckpoint(path, written, kFingerprint);
+    BOOST_TEST_REQUIRE(wrote.has_value(), (wrote ? std::string() : wrote.error().reason));
+    const std::expected<film::State, v3d::type::Failure> read = output::readCheckpoint(path, channels(), kFingerprint);
+    BOOST_TEST_REQUIRE(read.has_value(), (read ? std::string() : read.error().reason));
+    BOOST_TEST(read->guide == written.guide, boost::test_tools::per_element());
+    BOOST_TEST(read->stopped == written.stopped, boost::test_tools::per_element());
+    BOOST_TEST(std::memcmp(read->sums.data(), written.sums.data(), written.sums.size() * sizeof(float)) == 0);
+    BOOST_TEST_REQUIRE(output::writeCheckpoint(path, stateOf(), kFingerprint).has_value());
+    const std::expected<film::State, v3d::type::Failure> none = output::readCheckpoint(path, channels(), kFingerprint);
+    BOOST_TEST_REQUIRE(none.has_value());
+    BOOST_TEST(none->guide.empty());
+}
+
 // any EXR reader opens a checkpoint, and sees the beauty's weighted sums as R, G and B
 BOOST_AUTO_TEST_CASE(moya_checkpoint_opens_as_a_picture_test) {
     const Sandbox sandbox("picture");

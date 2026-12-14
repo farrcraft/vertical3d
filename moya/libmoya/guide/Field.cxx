@@ -6,15 +6,19 @@
 #include <moya/libmoya/guide/Field.h>
 
 #include <moya/libmoya/guide/Quadtree.h>
+#include <moya/libmoya/guide/internal/Words.h>
 #include <moya/libmoya/kernel/guide/Field.h>
 #include <moya/libmoya/kernel/guide/SpaceNode.h>
 #include <moya/libmoya/kernel/guide/Square.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -22,7 +26,38 @@
 
 namespace v3d::moya::guide {
 
+using internal::kHalfBits;
+using internal::Words;
 using kernel::guide::kNoNode;
+
+namespace {
+
+/** Appends a 64-bit integer to words, its low half first. **/
+void push(std::vector<std::uint32_t> & words, std::uint64_t value) {
+    words.push_back(static_cast<std::uint32_t>(value));
+    words.push_back(static_cast<std::uint32_t>(value >> kHalfBits));
+}
+
+/** Appends a count of 64-bit integers, then each. **/
+void push(std::vector<std::uint32_t> & words, const std::vector<std::uint64_t> & values) {
+    words.push_back(static_cast<std::uint32_t>(values.size()));
+    for (const std::uint64_t value : values) {
+        push(words, value);
+    }
+}
+
+/** Appends a quadtree: its count of nodes, then each node's four children and four sums. **/
+void push(std::vector<std::uint32_t> & words, const Quadtree & tree) {
+    words.push_back(static_cast<std::uint32_t>(tree.size()));
+    for (const QuadNode & node : tree) {
+        words.insert(words.end(), node.children.begin(), node.children.end());
+        for (const std::uint64_t sum : node.sums) {
+            push(words, sum);
+        }
+    }
+}
+
+};  // namespace
 
 Field::Field(const glm::vec3 & lower, const glm::vec3 & upper) {
     const glm::vec3 extent = upper - lower;
@@ -93,14 +128,91 @@ void Field::flatten() {
                 node.sampling = static_cast<std::uint32_t>(sampling_.size());
                 appendSampling(region.sampling, sampling_);
             }
-            region.trainingAt = static_cast<std::uint32_t>(training_.size());
-            node.training = region.trainingAt;
-            appendTraining(region.training, training_);
+            if (!frozen_) {
+                region.trainingAt = static_cast<std::uint32_t>(training_.size());
+                node.training = region.trainingAt;
+                appendTraining(region.training, training_);
+            }
         }
         space_.push_back(node);
     }
     sums_.assign(4U * training_.size(), 0U);
-    counts_.assign(regions_.size(), 0U);
+    counts_.assign(frozen_ ? 0U : regions_.size(), 0U);
+}
+
+void Field::freeze() {
+    frozen_ = true;
+    for (Region & region : regions_) {
+        region.training.clear();
+        region.trainingAt = 0U;
+    }
+    flatten();
+}
+
+Field::Taken Field::taken() const {
+    return Taken { .sums = sums_, .counts = counts_ };
+}
+
+void Field::restore(const Taken & taken) {
+    if (taken.sums.size() != sums_.size() || taken.counts.size() != counts_.size()) {
+        throw std::invalid_argument("a guiding field restored to what another iteration took");
+    }
+    sums_ = taken.sums;
+    counts_ = taken.counts;
+}
+
+std::vector<std::uint32_t> Field::words() const {
+    std::vector<std::uint32_t> out { std::bit_cast<std::uint32_t>(lower_.x), std::bit_cast<std::uint32_t>(lower_.y), std::bit_cast<std::uint32_t>(lower_.z),
+        std::bit_cast<std::uint32_t>(side_), frozen_ ? 1U : 0U, static_cast<std::uint32_t>(regions_.size()) };
+    for (const Region & region : regions_) {
+        out.push_back(region.left);
+        out.push_back(region.axis);
+        push(out, region.count);
+        push(out, region.sampling);
+        push(out, region.training);
+    }
+    push(out, sums_);
+    push(out, counts_);
+    return out;
+}
+
+std::optional<Field> Field::read(std::span<const std::uint32_t> words) {
+    Words in(words);
+    Field out;
+    out.lower_ = glm::vec3 { std::bit_cast<float>(in.next()), std::bit_cast<float>(in.next()), std::bit_cast<float>(in.next()) };
+    out.side_ = std::bit_cast<float>(in.next());
+    out.frozen_ = in.next() != 0U;
+    const std::uint32_t regions = in.next();
+    if (!(out.side_ > 0.0F) || regions == 0U) {
+        in.refuse();
+    }
+    for (std::uint32_t i = 0; in.ok() && i < regions; ++i) {
+        Region region { .left = in.next(), .axis = in.next() };
+        region.count = in.wide();
+        region.sampling = in.tree();
+        region.training = in.tree();
+        // a node's halves come after it, an inner node holds no quadtree, and a leaf holds a
+        // training quadtree unless the field is frozen
+        const bool inner = region.left != kNoNode;
+        const bool placed = !inner || (region.left > i && region.left + 1U < regions && region.sampling.empty());
+        const bool trains = !inner && !out.frozen_;
+        if (region.axis > 2U || !placed || region.training.empty() == trains) {
+            in.refuse();
+        }
+        out.regions_.push_back(std::move(region));
+    }
+    const std::vector<std::uint64_t> sums = in.wides();
+    const std::vector<std::uint64_t> counts = in.wides();
+    if (!in.whole()) {
+        return std::nullopt;
+    }
+    out.flatten();
+    if (sums.size() != out.sums_.size() || counts.size() != out.counts_.size()) {
+        return std::nullopt;
+    }
+    out.sums_ = sums;
+    out.counts_ = counts;
+    return out;
 }
 
 };  // namespace v3d::moya::guide

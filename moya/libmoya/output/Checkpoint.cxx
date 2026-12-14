@@ -24,6 +24,7 @@
 #include <OpenEXR/ImfFrameBuffer.h>
 #include <OpenEXR/ImfHeader.h>
 #include <OpenEXR/ImfInputFile.h>
+#include <OpenEXR/ImfInputPart.h>
 #include <OpenEXR/ImfIntAttribute.h>
 #include <OpenEXR/ImfMultiPartInputFile.h>
 #include <OpenEXR/ImfMultiPartOutputFile.h>
@@ -33,6 +34,7 @@
 #include <OpenEXR/ImfPixelType.h>
 #include <OpenEXR/ImfStringAttribute.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -69,6 +71,15 @@ constexpr const char * const kStopped = "moya.stopped";
 constexpr const char * const kFilmPart = "moya.film";
 constexpr const char * const kCoveragePart = "moya.coverage";
 constexpr const char * const kDeepPart = "moya.deep";
+
+/**
+ * The part that holds a guided render's field, its channel of words, the header attribute that
+ * holds their count, and the words each of its rows holds.
+ **/
+constexpr const char * const kGuidePart = "moya.guide";
+constexpr const char * const kGuideWord = "word";
+constexpr const char * const kGuideWords = "moya/guideWords";
+constexpr std::uint32_t kGuideWidth = 1024;
 
 /** Where the halves of a deep entry's weight, red, green and blue begin among its fields. **/
 constexpr std::size_t kDeepWeight = 3;
@@ -294,6 +305,55 @@ std::expected<std::vector<std::vector<film::DeepPoint>>, v3d::type::Failure> dee
     return out;
 }
 
+/**
+ * The guide part's header, for its words, as rows of kGuideWidth with the last filled by zeros. It
+ * shares the film's display window, as every part of a file does, and its data window holds the
+ * rows.
+ **/
+Imf::Header guideHeaderOf(const std::vector<std::uint32_t> & words, const glm::uvec2 & resolution) {
+    const auto rows = static_cast<int>((words.size() + kGuideWidth - 1U) / kGuideWidth);
+    Imf::Header out(static_cast<int>(resolution.x), static_cast<int>(resolution.y));
+    out.dataWindow() = Imath::Box2i(Imath::V2i(0, 0), Imath::V2i(static_cast<int>(kGuideWidth) - 1, rows - 1));
+    out.setName(kGuidePart);
+    out.setType(Imf::SCANLINEIMAGE);
+    out.compression() = Imf::ZIP_COMPRESSION;
+    out.channels().insert(kGuideWord, Imf::Channel(Imf::UINT));
+    out.insert(kGuideWords, Imf::IntAttribute(static_cast<int>(words.size())));
+    return out;
+}
+
+/** A guided render's field from a checkpoint's guide part, or none without one. **/
+std::expected<std::vector<std::uint32_t>, v3d::type::Failure> guideOf(const std::string & path) {
+    Imf::MultiPartInputFile file(path.c_str());
+    for (int index = 0; index < file.parts(); ++index) {
+        const Imf::Header & header = file.header(index);
+        if (!header.hasName() || header.name() != kGuidePart) {
+            continue;
+        }
+        const auto * const count = header.findTypedAttribute<Imf::IntAttribute>(kGuideWords);
+        const Imf::Channel * const channel = header.channels().findChannel(kGuideWord);
+        const Imath::Box2i & window = header.dataWindow();
+        const int wide = window.max.x - window.min.x + 1;
+        const int tall = window.max.y - window.min.y + 1;
+        const auto across = static_cast<std::size_t>(std::max(wide, 0));
+        const auto down = static_cast<std::size_t>(std::max(tall, 0));
+        if (header.type() != Imf::SCANLINEIMAGE || count == nullptr || count->value() < 0 || channel == nullptr || channel->type != Imf::UINT ||
+            down == 0U || across != kGuideWidth || static_cast<std::size_t>(count->value()) > across * down) {
+            return v3d::type::fail(path + "'s part " + std::string(kGuidePart) + " holds no guiding field");
+        }
+        std::vector<std::uint32_t> out(across * down, 0U);
+        Imf::FrameBuffer frame;
+        char * const base = exr::based(reinterpret_cast<char *>(out.data()), window, sizeof(std::uint32_t), sizeof(std::uint32_t) * across);
+        frame.insert(kGuideWord, Imf::Slice(Imf::UINT, base, sizeof(std::uint32_t), sizeof(std::uint32_t) * across));
+        Imf::InputPart part(file, index);
+        part.setFrameBuffer(frame);
+        part.readPixels(window.min.y, window.max.y);
+        out.resize(static_cast<std::size_t>(count->value()));
+        return out;
+    }
+    return std::vector<std::uint32_t>();
+}
+
 std::string hexOf(std::uint64_t value) {
     std::ostringstream out;
     out << std::hex << std::setw(16) << std::setfill('0') << value;
@@ -338,7 +398,7 @@ std::expected<void, v3d::type::Failure> writeCheckpoint(const std::string & path
     }
     const std::string partial = path + ".partial";
     try {
-        if (state.coverage.empty() && state.deep.empty()) {
+        if (state.coverage.empty() && state.deep.empty() && state.guide.empty()) {
             Imf::OutputFile file(partial.c_str(), header);
             file.setFrameBuffer(frame);
             file.writePixels(static_cast<int>(state.resolution.y));
@@ -355,6 +415,12 @@ std::expected<void, v3d::type::Failure> writeCheckpoint(const std::string & path
                 headers.push_back(deepHeaderOf(kDeepPart, deepChannels(), state.resolution));
                 parts.push_back(entriesOf(state.deep));
             }
+            // the guide part is the last, past the deep parts
+            std::vector<std::uint32_t> words = state.guide;
+            if (!words.empty()) {
+                headers.push_back(guideHeaderOf(words, state.resolution));
+                words.resize(((words.size() + kGuideWidth - 1U) / kGuideWidth) * kGuideWidth, 0U);
+            }
             Imf::MultiPartOutputFile file(partial.c_str(), headers.data(), static_cast<int>(headers.size()));
             Imf::OutputPart film(file, 0);
             film.setFrameBuffer(frame);
@@ -364,6 +430,13 @@ std::expected<void, v3d::type::Failure> writeCheckpoint(const std::string & path
                 const Imath::Box2i whole(Imath::V2i(0, 0), Imath::V2i(static_cast<int>(state.resolution.x) - 1, static_cast<int>(state.resolution.y) - 1));
                 deep.setFrameBuffer(parts[i].frame(whole, state.resolution.x));
                 deep.writePixels(static_cast<int>(state.resolution.y));
+            }
+            if (!words.empty()) {
+                Imf::OutputPart guide(file, static_cast<int>(parts.size() + 1U));
+                Imf::FrameBuffer guideFrame;
+                guideFrame.insert(kGuideWord, Imf::Slice(Imf::UINT, reinterpret_cast<char *>(words.data()), sizeof(std::uint32_t), sizeof(std::uint32_t) * kGuideWidth));
+                guide.setFrameBuffer(guideFrame);
+                guide.writePixels(static_cast<int>(words.size() / kGuideWidth));
             }
         }
         boost::filesystem::rename(partial, path);
@@ -433,8 +506,13 @@ std::expected<film::State, v3d::type::Failure> readCheckpoint(const std::string 
         if (!deep) {
             return std::unexpected(deep.error());
         }
+        std::expected<std::vector<std::uint32_t>, v3d::type::Failure> guide = guideOf(path);
+        if (!guide) {
+            return std::unexpected(guide.error());
+        }
         out.coverage = std::move(*coverage);
         out.deep = std::move(*deep);
+        out.guide = std::move(*guide);
         return out;
     } catch (const std::exception & error) {
         return v3d::type::fail("cannot read the checkpoint " + path + ": " + error.what());

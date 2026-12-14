@@ -91,6 +91,9 @@ std::uint64_t fingerprint(const scene::Scene & scene, const std::vector<film::Ch
  * The pixel filter and its width, the frame that seeds the sampler, and the camera are the
  * options'. The picture is the same on any thread count and whatever the passes hold.
  *
+ * A render whose options turn guiding on trains a guiding field on the CPU, and a pass ends at
+ * each of the field's updates. Its checkpoint holds the field.
+ *
  * A render that resumes reads the checkpoint, and continues at the pass after the last it holds.
  * Its picture is the same, byte for byte, as that of a render that never stopped.
  *

@@ -137,6 +137,8 @@ BOOST_AUTO_TEST_CASE(moya_scene_an_output_names_its_channels_test) {
         "    frame integer = 0\n"
         "    frameAspect float = 0\n"
         "    glossyDepth integer = 4\n"
+        "    guiding integer = 0\n"
+        "    guidingLimit integer = 128\n"
         "    lightPicking string = \"tree\"\n"
         "    lightSampling string = \"mis\"\n"
         "    maxDepth integer = 12\n"

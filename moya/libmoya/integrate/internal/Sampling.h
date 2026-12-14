@@ -16,6 +16,7 @@
 #include <moya/libmoya/integrate/Trails.h>
 #include <moya/libmoya/integrate/internal/Crop.h>
 #include <moya/libmoya/integrate/internal/FirstHits.h>
+#include <moya/libmoya/integrate/internal/Guiding.h>
 #include <moya/libmoya/integrate/internal/Kept.h>
 #include <moya/libmoya/integrate/internal/LightPaths.h>
 #include <moya/libmoya/integrate/internal/Records.h>
@@ -58,7 +59,8 @@ class Sampling final {
 
     /**
      * Makes the camera, the sampler and the film of the scene's version, or empties the film it
-     * has. A film made when resuming is restored from the checkpoint.
+     * has. A film made when resuming is restored from the checkpoint. A guided render on a device
+     * that is its own host gets a field that has learned nothing, or the checkpoint's.
      *
      * @return the whole passes the film holds, or why the checkpoint cannot be resumed from
      **/
@@ -66,7 +68,9 @@ class Sampling final {
 
     /**
      * Runs one pass of a number of samples into the film, from the first the film lacks, and
-     * counts them once the pass ends.
+     * counts them once the pass ends. The paths train the guiding field while it trains, and it
+     * is updated when the samples the film holds reach an update's. A pass that is dropped leaves
+     * the field as it was before the pass.
      *
      * @return whether the pass ran to its end, which a pass that cannot stop always does, or why
      *         the device cannot run it
@@ -76,11 +80,18 @@ class Sampling final {
 
     /**
      * The integrator's parameters for a pass into pixels: the structures, the camera, the sampler
-     * and the records, and the samples from first, count of them, in runs of run.
+     * and the records, and the samples from first, count of them, in runs of run. They give no
+     * guiding field.
      **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the first sample, its count, the run
     kernel::integrate::PathInputs paths(const structures::Builder & structures, const kernel::film::Pixels & pixels, std::uint32_t first, std::uint32_t count,
         std::uint32_t run) const;
+
+    /**
+     * The most samples of count the next pass may take, so that it ends at the guiding field's
+     * next update, or count when the field is not updated within them.
+     **/
+    std::uint32_t before(std::uint32_t count) const;
 
     /** Whether the film holds every sample the version takes. **/
     bool full() const;
@@ -108,7 +119,10 @@ class Sampling final {
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> written();
 
-    /** The film, with each Cryptomatte layer's ranks and manifest and its deep samples. **/
+    /**
+     * The film, with each Cryptomatte layer's ranks and manifest and its deep samples. Its passes
+     * are the whole passes it holds.
+     **/
     film::Snapshot snapshot() const;
 
     /** Fills the profile and the trails, the trails' events by the render's labels. **/
@@ -181,6 +195,7 @@ class Sampling final {
     std::optional<Kept> kept_{};
     std::optional<Records> records_{};
     std::optional<TrailSteps> trail_{};
+    std::optional<Guiding> guiding_{};
 
     std::uint32_t first_ { 0 };
     std::uint32_t written_ { 0 };

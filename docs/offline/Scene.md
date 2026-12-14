@@ -66,6 +66,9 @@ then derived as RI derives it.
   how a path finds the lights: `mis`, the fallback, `light` or `bsdf`, as
   [Integrator.md](Integrator.md#lights) says. `lightPicking` is how a light sample draws its
   light: `tree`, the fallback, or `power`, as [Lights.md](Lights.md#drawing-a-light) says.
+  `guiding` is 1 to guide a render's paths, and 0, the fallback, for none. `guidingLimit`, 128
+  by default, is the samples a pixel holds when the field stops learning, as
+  [Integrator.md](Integrator.md#path-guiding) says.
   `deepTolerance`, 0.001 by default, is how far apart two samples' depths may lie, as a share of
   the first, and still join in a deep file, as [Compositing.md](Compositing.md#deep-lists) says.
   `denoise` is 1 to write the beauty denoised beside it, as

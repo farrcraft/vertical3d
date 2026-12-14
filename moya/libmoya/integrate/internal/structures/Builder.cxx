@@ -74,10 +74,16 @@ namespace {
 /** What a render throws when it reads a structure it has not built. **/
 constexpr const char * kUnbuilt = "a render session read a structure before it built one";
 
+/** The box that bounds the world over the shutter. **/
+accel::Box whole(const accel::LinearBox & bounds) {
+    accel::Box out = bounds.start;
+    out.grow(bounds.end);
+    return out;
+}
+
 /** The radius of a sphere about the box that bounds the world over the shutter, or zero. **/
 float reach(const accel::LinearBox & bounds) {
-    accel::Box all = bounds.start;
-    all.grow(bounds.end);
+    const accel::Box all = whole(bounds);
     return all.empty() ? 0.0F : 0.5F * glm::length(all.upper - all.lower);
 }
 
@@ -367,6 +373,13 @@ const texture::Textures & Builder::textures() const {
 
 const light::Lights & Builder::lights() const {
     return built(lights_);
+}
+
+accel::Box Builder::bounds() const {
+    if (!tracing_) {
+        throw std::logic_error(kUnbuilt);
+    }
+    return whole(source_->assembly().bounds);
 }
 
 const std::vector<std::string> & Builder::labels() const {

@@ -15,6 +15,7 @@
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/guide/Field.h>
 #include <moya/libmoya/integrate/Profile.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/integrate/Trails.h>
@@ -22,6 +23,7 @@
 #include <moya/libmoya/integrate/internal/Crop.h>
 #include <moya/libmoya/integrate/internal/Deep.h>
 #include <moya/libmoya/integrate/internal/FirstHits.h>
+#include <moya/libmoya/integrate/internal/Guiding.h>
 #include <moya/libmoya/integrate/internal/Kept.h>
 #include <moya/libmoya/integrate/internal/LightPaths.h>
 #include <moya/libmoya/integrate/internal/Options.h>
@@ -44,6 +46,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -65,11 +68,11 @@ bool deepened(const scene::Scene & scene) {
 
 /**
  * Restores a film and what it keeps from a checkpoint, and gives the passes it held, or why the
- * checkpoint cannot be resumed from.
+ * checkpoint cannot be resumed from. guide is given the guiding field's words the checkpoint held.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path, then the fingerprint
 std::expected<std::uint32_t, v3d::type::Failure> resumed(const std::string & path, const std::vector<film::Channel> & channels, std::uint64_t print,
-    film::Film & picture, Kept & kept) {
+    film::Film & picture, Kept & kept, std::vector<std::uint32_t> & guide) {
     const std::expected<film::State, v3d::type::Failure> read = output::readCheckpoint(path, channels, print);
     if (!read) {
         return std::unexpected(read.error());
@@ -81,6 +84,7 @@ std::expected<std::uint32_t, v3d::type::Failure> resumed(const std::string & pat
         }
     }
     picture.restore(state);
+    guide = state.guide;
     return state.passes;
 }
 
@@ -128,11 +132,19 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     }
     trail_.reset();
     trail_.emplace(device_, resolution, trails_ != nullptr);
+    // a GPU's paths keep no points to train a field with
+    guiding_.reset();
+    const bool guided = count(scene, "guiding") != 0U && static_cast<device::Device *>(&device_.host()) == &device_;
+    const std::uint32_t limit = count(scene, "guidingLimit");
+    if (guided) {
+        guiding_.emplace(structures.bounds(), limit);
+    }
 
     print_ = checkpoints_.path.empty() ? 0U : fingerprint(scene, channels);
     std::uint32_t held = 0U;
+    std::vector<std::uint32_t> guide;
     if (resuming && checkpoints_.resume) {
-        const std::expected<std::uint32_t, v3d::type::Failure> restored = resumed(checkpoints_.path, channels, print_, *film_, *kept_);
+        const std::expected<std::uint32_t, v3d::type::Failure> restored = resumed(checkpoints_.path, channels, print_, *film_, *kept_, guide);
         if (!restored) {
             return std::unexpected(restored.error());
         }
@@ -141,6 +153,14 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     written_ = held;
     last_ = std::chrono::steady_clock::now();
     first_ = static_cast<std::uint32_t>(std::min<std::uint64_t>(std::uint64_t { held } * kSamplesPerPass, sampler_->samplesPerPixel()));
+    // a checkpoint of no samples holds the field that has learned nothing
+    if (guiding_ && held != 0U) {
+        std::optional<Guiding> read = Guiding::read(guide, limit, first_);
+        if (!read) {
+            return v3d::type::fail("cannot resume from " + checkpoints_.path + ": it holds no guiding field");
+        }
+        guiding_ = std::move(read);
+    }
     return held;
 }
 
@@ -178,20 +198,39 @@ std::expected<bool, v3d::type::Failure> Sampling::sample(const structures::Build
         return std::unexpected(ready.error());
     }
     const auto launch = [&](const kernel::film::Pixels & pixels) {
-        return work_->paths(window_.size, paths(structures, pixels, first_, samples, run), structures.tracing().traversal(), structures.textures(),
-            structures.oslGroups(), during);
+        kernel::integrate::PathInputs inputs = paths(structures, pixels, first_, samples, run);
+        if (guiding_) {
+            inputs.guide = guiding_->view();
+        }
+        return work_->paths(window_.size, inputs, structures.tracing().traversal(), structures.textures(), structures.oslGroups(), during);
     };
     const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
-    // a pass that cannot stop keeps no copy of the film to go back to
+    // a pass that cannot stop keeps no copy of the film, or of what the field took, to go back to
     if (!during) {
         film_->pass([&](const kernel::film::Pixels & pixels) { launch(pixels); });
-    } else if (!film_->attempt(launch)) {
-        return false;
+    } else {
+        std::optional<guide::Field::Taken> taken;
+        if (guiding_ && guiding_->trains()) {
+            taken = guiding_->taken();
+        }
+        if (!film_->attempt(launch)) {
+            if (taken && guiding_) {
+                guiding_->restore(*taken);
+            }
+            return false;
+        }
     }
     kept_->add(records_->taken(samples), samples);
     first_ += samples;
+    if (guiding_) {
+        guiding_->sampled(first_);
+    }
     passing_ += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
     return true;
+}
+
+std::uint32_t Sampling::before(std::uint32_t count) const {
+    return guiding_ ? guiding_->before(first_, count) : count;
 }
 
 bool Sampling::full() const {
@@ -232,6 +271,9 @@ film::State Sampling::stateOf() const {
     out.passes = passes();
     kept_->coverage.into(out);
     kept_->deep.into(out);
+    if (guiding_) {
+        out.guide = guiding_->words();
+    }
     return out;
 }
 
@@ -240,6 +282,8 @@ film::Snapshot Sampling::snapshot() const {
         throw std::logic_error(kUnmade);
     }
     film::Snapshot out = film_->snapshot();
+    // the whole passes, as a checkpoint counts them, however the samples were split into passes
+    out.passes = passes();
     kept_->coverage.into(out);
     kept_->deep.into(out);
     out.origin = window_.origin;
