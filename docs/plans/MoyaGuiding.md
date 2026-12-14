@@ -201,7 +201,7 @@ listed as a number with no record, as the ADR index requires.
 | [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299, **0303** | done |
 | [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | done |
 | [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | done |
-| [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | open |
+| [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | done |
 | [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | open |
 | [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | open |
 | [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | open |
@@ -884,6 +884,26 @@ stages sample and train by the CPU's kernel code.
   limits say what they do not.
 
 **Tests:** each derivative matches a finite difference on a sphere and a smoothed mesh.
+
+**Done, on 2026-12-14.** `Surfaces::derivatives()` gives how a point's position and shading
+normal change across its surface, along two directions at right angles in the plane its geometric
+normal faces.
+
+* **A triangle's normal turns** as its corners' normals are interpolated, through the step's sum
+  of the triangle's edges. A triangle without a normal at each corner is flat.
+* **Every quadric and a round point** turn as their shape's normal does.
+  `quadricNormalChange()` gives how each quadric's unnormalised normal changes with the point.
+  A curve and a flat point have no derivatives.
+* **A subdivision surface's derivatives are its triangles'.** Its normal is continuous across an
+  edge, and its change jumps there by under a twentieth of its size on a diced cube. Surfaces.md
+  states this limit.
+* **The cases** are `moya_surfaces_a_spheres_normal_turns_by_one_over_its_radius_test`,
+  `moya_surfaces_derivatives_agree_with_a_finite_difference_test` and
+  `moya_surfaces_a_subdivision_surfaces_derivatives_vary_smoothly_test`. The second takes a
+  difference across each point on every quadric, a round point and a smoothed octahedron, each
+  turned and stretched, where the surface curves no tighter than a ball of radius a quarter.
+* **A quadric met from far away is found imprecisely**, which the finite difference showed. It
+  is in [TODO.md](../TODO.md), since MNEE's walk will read the normal at such a hit.
 
 ### Step 16 — Manifold next event estimation
 

@@ -21,6 +21,8 @@
 #include <cstdint>
 
 #include <glm/geometric.hpp>
+#include <glm/mat3x3.hpp>
+#include <glm/matrix.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -527,6 +529,41 @@ MOYA_KERNEL inline glm::vec3 quadricNormal(const Quadric & quadric, const glm::v
     return glm::vec3 { 0.0F, 0.0F, 1.0F };
 }
 
+/**
+ * How quadricNormal() changes as its point moves, in the quadric's own space: the matrix that
+ * takes a small step of the point to the change of the normal it gives.
+ **/
+MOYA_KERNEL inline glm::mat3 quadricNormalChange(const Quadric & quadric, const glm::vec3 & point) {
+    switch (quadric.shape) {
+        case Shape::Sphere:
+            return glm::mat3(1.0F);
+        case Shape::Cylinder:
+        case Shape::Paraboloid:
+            return glm::mat3(glm::vec3 { 1.0F, 0.0F, 0.0F }, glm::vec3 { 0.0F, 1.0F, 0.0F }, glm::vec3 { 0.0F });
+        case Shape::Cone: {
+            const float taper = (quadric.radius / quadric.height) * (quadric.radius / quadric.height);
+            return glm::mat3(glm::vec3 { 1.0F, 0.0F, 0.0F }, glm::vec3 { 0.0F, 1.0F, 0.0F }, glm::vec3 { 0.0F, 0.0F, -taper });
+        }
+        case Shape::Hyperboloid: {
+            const glm::vec3 along = quadric.point2 - quadric.point1;
+            if (along.z == 0.0F) {
+                return glm::mat3(0.0F);
+            }
+            // the slope's own rate of change with z
+            const float bend = ((along.x * along.x) + (along.y * along.y)) / (along.z * along.z);
+            return glm::mat3(glm::vec3 { 1.0F, 0.0F, 0.0F }, glm::vec3 { 0.0F, 1.0F, 0.0F }, glm::vec3 { 0.0F, 0.0F, -bend });
+        }
+        case Shape::Disk:
+            return glm::mat3(0.0F);
+        case Shape::Torus: {
+            const float sum = glm::dot(point, point) + (quadric.radius * quadric.radius) - (quadric.minorRadius * quadric.minorRadius);
+            const float major = quadric.radius * quadric.radius;
+            const glm::mat3 flat(glm::vec3 { 1.0F, 0.0F, 0.0F }, glm::vec3 { 0.0F, 1.0F, 0.0F }, glm::vec3 { 0.0F });
+            return (glm::mat3(1.0F) * sum) - (flat * (2.0F * major)) + (glm::outerProduct(point, point) * 2.0F);
+        }
+    }
+    return glm::mat3(0.0F);
+}
 
 /** Whether a ray meets a primitive of a form at one place at most: a triangle or a flat point. **/
 MOYA_KERNEL inline bool metOnce(Form form) {

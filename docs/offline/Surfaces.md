@@ -104,6 +104,27 @@ which a program's height differences read.
   and below where it is concave. A triangle without normals at its corners is flat, and so is
   any other primitive.
 
+### Derivatives
+
+`Surfaces::derivatives(point, out)` gives how a shading point's position and shading normal
+change as it moves across its surface. It is false at a point that found nothing, and on a curve
+or a flat point, which have no surface to move on.
+
+- **The point moves along two directions**, `alongU` and `alongV`, of unit length and at right
+  angles, in the plane the geometric normal faces. They are the frame around the geometric
+  normal, not the shading frame.
+- **`normalU` and `normalV` are how the shading normal changes** for a step of unit length along
+  each. Each lies in the plane the shading normal faces, since the normal keeps its length.
+- **A triangle's normal turns as its corners' normals are interpolated.** The step moves the
+  corners' weights by its nearest sum of the triangle's edges, as `shifted()` moves them. A
+  triangle without a normal at each corner, or with a constant or uniform `N`, is flat.
+- **A quadric's and a round point's normal turns as its shape's does**, from the change of the
+  shape's unnormalised normal with the point, `quadricNormalChange()` for a quadric.
+- **Neither sees a material's normal**, so a normal map or a bump is absent from them.
+- **A subdivision surface's derivatives are its triangles'.** Its normals are continuous across an
+  edge, since its triangles hold the limit normals at their corners, but their change jumps a
+  little at each edge. The finer the surface is diced, the smaller the jump.
+
 ## Leaving a smooth surface
 
 A coarse mesh with smooth normals shows its triangles' facets along a shadow's edge, since a ray

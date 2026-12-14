@@ -13,6 +13,7 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Placed.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
+#include <moya/libmoya/kernel/surface/Derivatives.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/Primvar.h>
@@ -39,6 +40,7 @@
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 #include "Tracing.h"
@@ -413,6 +415,180 @@ BOOST_AUTO_TEST_CASE(moya_surfaces_a_subdivision_surface_shades_with_its_limit_n
     }
     BOOST_TEST(geometricStep > 1.0e-4F);
     BOOST_TEST(shadingStep < geometricStep / 10.0F);
+}
+
+// a sphere's normal turns along its surface by one over its radius, in two directions at right
+// angles across the plane it faces
+BOOST_AUTO_TEST_CASE(moya_surfaces_a_spheres_normal_turns_by_one_over_its_radius_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle ball = scene.create("sphere", "ball");
+    scene.set(ball, "radius", scene::Value::number(2.0F));
+    instanced(scene, "ball", ball, {}, moved(3.0F, -1.0F, 2.0F));
+    scene.commit();
+    scene.apply();
+    std::uint32_t seed = 5;
+    std::vector<kernel::geometry::Ray> rays = inwards(200, 2.0F, seed);
+    for (kernel::geometry::Ray & ray : rays) {
+        ray.origin += glm::vec3 { 3.0F, -1.0F, 2.0F };
+    }
+    const geometry::Prototypes prototypes = geometry::gather(scene, {});
+    CpuDevice device;
+    const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy).value();
+    const geometry::Surfaces surfaces(device, prototypes, colour::Config());
+    const kernel::surface::Surfaces held = surfaces.view();
+    std::size_t met = 0;
+    for (std::size_t i = 0; i < rays.size(); ++i) {
+        const kernel::surface::ShadingPoint point = held.at(traced.nearest[i], rays[i]);
+        kernel::surface::Derivatives derivatives;
+        if (!held.derivatives(point, derivatives)) {
+            continue;
+        }
+        ++met;
+        BOOST_TEST(glm::length(derivatives.alongU) == 1.0F, boost::test_tools::tolerance(1.0e-5F));
+        BOOST_TEST(glm::length(derivatives.alongV) == 1.0F, boost::test_tools::tolerance(1.0e-5F));
+        BOOST_TEST(std::fabs(glm::dot(derivatives.alongU, derivatives.alongV)) <= 1.0e-5F);
+        BOOST_TEST(std::fabs(glm::dot(derivatives.alongU, point.geometric)) <= 1.0e-5F);
+        BOOST_TEST(std::fabs(glm::dot(derivatives.alongV, point.geometric)) <= 1.0e-5F);
+        BOOST_TEST(glm::distance(derivatives.normalU, derivatives.alongU * 0.5F) <= 1.0e-4F);
+        BOOST_TEST(glm::distance(derivatives.normalV, derivatives.alongV * 0.5F) <= 1.0e-4F);
+    }
+    BOOST_TEST(met > 100U);
+}
+
+/**
+ * How far a shading point's derivatives miss the turn of its normal between its two neighbours,
+ * at most, as a share of how far apart the neighbours lie. Each ray has a neighbour a small step
+ * to either side, and counts only where all three met the same primitive of a scene. A difference
+ * taken across the point leaves no error of the surface's bending to first order. A point is left
+ * out where the surface curves more tightly than a ball of radius kTightest, since the step is not
+ * small there. The points counted are added to met.
+ **/
+float derivativeError(const scene::Scene & scene, std::size_t & met) {
+    constexpr float kStep = 3.0e-3F;
+    constexpr float kTightest = 0.25F;
+    std::uint32_t seed = 17;
+    std::vector<kernel::geometry::Ray> rays = inwards(600, 1.0F, seed);
+    // each starts near the shape, since a quadric met from far away is found less precisely
+    for (kernel::geometry::Ray & ray : rays) {
+        ray.origin += ray.direction * (-glm::dot(ray.origin, ray.direction) - 3.0F);
+    }
+    const std::size_t count = rays.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        // a step across the ray, so each neighbour meets the surface a step away
+        const glm::vec3 aside = glm::normalize(glm::cross(rays[i].direction, glm::normalize(glm::vec3 { next(seed), next(seed), next(seed) } - 0.5F)));
+        for (const float side : { 1.0F, -1.0F }) {
+            kernel::geometry::Ray neighbour = rays[i];
+            neighbour.origin += aside * (side * kStep);
+            rays.push_back(neighbour);
+        }
+    }
+    const geometry::Prototypes prototypes = geometry::gather(scene, {});
+    CpuDevice device;
+    const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy).value();
+    const geometry::Surfaces surfaces(device, prototypes, colour::Config());
+    const kernel::surface::Surfaces held = surfaces.view();
+    float most = 0.0F;
+    for (std::size_t i = 0; i < count; ++i) {
+        const kernel::surface::ShadingPoint point = held.at(traced.nearest[i], rays[i]);
+        const kernel::surface::ShadingPoint ahead = held.at(traced.nearest[count + (2 * i)], rays[count + (2 * i)]);
+        const kernel::surface::ShadingPoint behind = held.at(traced.nearest[count + (2 * i) + 1], rays[count + (2 * i) + 1]);
+        kernel::surface::Derivatives derivatives;
+        if (!held.derivatives(point, derivatives)) {
+            continue;
+        }
+        BOOST_TEST(std::fabs(glm::dot(derivatives.normalU, point.shading)) <= 1.0e-4F);
+        BOOST_TEST(std::fabs(glm::dot(derivatives.normalV, point.shading)) <= 1.0e-4F);
+        const bool same = ahead.found() && behind.found() && ahead.primitive == point.primitive && behind.primitive == point.primitive &&
+            ahead.instance == point.instance && behind.instance == point.instance;
+        const glm::vec3 step = ahead.position - behind.position;
+        // a ray that grazes the surface meets it far along, where the step is no longer small
+        const float bending = glm::length(glm::vec2 { glm::length(derivatives.normalU), glm::length(derivatives.normalV) });
+        if (!same || glm::length(step) > 8.0F * kStep || bending > 1.0F / kTightest) {
+            continue;
+        }
+        ++met;
+        const glm::vec3 said = (derivatives.normalU * glm::dot(step, derivatives.alongU)) + (derivatives.normalV * glm::dot(step, derivatives.alongV));
+        most = std::max(most, glm::distance(ahead.shading - behind.shading, said) / glm::length(step));
+    }
+    return most;
+}
+
+// how a shading point's normal turns along its surface agrees with the normals of hits a small
+// step away. The shapes are every quadric, a round point and a coarse sphere of smooth normals,
+// each placed turned and stretched. A curve has no derivatives
+BOOST_AUTO_TEST_CASE(moya_surfaces_derivatives_agree_with_a_finite_difference_test) {
+    const glm::mat4 placing = glm::scale(glm::rotate(glm::mat4(1.0F), 0.7F, glm::normalize(glm::vec3 { 1.0F, 2.0F, 0.5F })), glm::vec3 { 1.0F, 1.5F, 0.7F });
+    for (const std::string kind : { "sphere", "cone", "cylinder", "hyperboloid", "paraboloid", "disk", "torus", "points", "octahedron" }) {
+        scene::Scene scene(scene::kinds());
+        scene::Handle shape;
+        if (kind == "octahedron") {
+            shape = octahedron(scene, true);
+        } else if (kind == "points") {
+            shape = scene.create("points", "cloud");
+            scene.set(shape, "P", scene::Value::points({ { 0.0F, 0.0F, 0.0F } }));
+            scene.set(shape, "constantWidth", scene::Value::floats({ 1.6F }));
+        } else {
+            shape = scene.create(kind, kind);
+        }
+        if (kind == "hyperboloid") {
+            scene.set(shape, "point1", scene::Value::point(glm::vec3 { 1.0F, 0.0F, -1.0F }));
+            scene.set(shape, "point2", scene::Value::point(glm::vec3 { 0.0F, 1.0F, 1.0F }));
+        }
+        instanced(scene, kind, shape, {}, placing);
+        scene.commit();
+        scene.apply();
+        std::size_t met = 0;
+        BOOST_TEST_CONTEXT(kind) {
+            BOOST_TEST(derivativeError(scene, met) <= 0.02F);
+            BOOST_TEST(met > 50U);
+        }
+    }
+}
+
+// a subdivision surface's normal turns by nearly the same amount on either side of an edge
+// between the triangles it is cut into
+BOOST_AUTO_TEST_CASE(moya_surfaces_a_subdivision_surfaces_derivatives_vary_smoothly_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle cube = scene.create("subdivision", "cube");
+    scene.set(cube, "P", scene::Value::points({ { -1.0F, -1.0F, -1.0F }, { 1.0F, -1.0F, -1.0F }, { 1.0F, 1.0F, -1.0F }, { -1.0F, 1.0F, -1.0F },
+        { -1.0F, -1.0F, 1.0F }, { 1.0F, -1.0F, 1.0F }, { 1.0F, 1.0F, 1.0F }, { -1.0F, 1.0F, 1.0F } }));
+    scene.set(cube, "vertices", scene::Value::integers(std::vector<std::int32_t>(6, 4)));
+    scene.set(cube, "indices",
+        scene::Value::integers({ 0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 2, 3, 7, 6, 1, 2, 6, 5, 3, 0, 4, 7 }));
+    instanced(scene, "cube", cube, {}, glm::mat4(1.0F));
+    scene.commit();
+    scene.apply();
+    std::vector<kernel::geometry::Ray> rays;
+    for (int i = 0; i < 400; ++i) {
+        const float x = -0.6F + (1.2F * static_cast<float>(i) / 400.0F);
+        rays.push_back(towards({ x, 0.13F, 5.0F }, { x, 0.13F, 0.0F }));
+    }
+    const geometry::Prototypes prototypes = geometry::gather(scene, {});
+    CpuDevice device;
+    const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy).value();
+    const geometry::Surfaces surfaces(device, prototypes, colour::Config());
+    const kernel::surface::Surfaces held = surfaces.view();
+    // how the normal turns along x at each ray
+    std::vector<glm::vec3> turning;
+    std::size_t edges = 0;
+    float most = 0.0F;
+    float largest = 0.0F;
+    std::uint32_t last = kernel::geometry::kNoPrimitive;
+    for (std::size_t i = 0; i < rays.size(); ++i) {
+        const kernel::surface::ShadingPoint point = held.at(traced.nearest[i], rays[i]);
+        kernel::surface::Derivatives derivatives;
+        BOOST_TEST_REQUIRE(held.derivatives(point, derivatives));
+        const glm::vec3 x { 1.0F, 0.0F, 0.0F };
+        turning.push_back((derivatives.normalU * glm::dot(x, derivatives.alongU)) + (derivatives.normalV * glm::dot(x, derivatives.alongV)));
+        largest = std::max(largest, glm::length(turning.back()));
+        if (i > 0 && point.primitive != last) {
+            ++edges;
+            most = std::max(most, glm::distance(turning[i], turning[i - 1]));
+        }
+        last = point.primitive;
+    }
+    BOOST_TEST(edges > 4U);
+    BOOST_TEST(most < largest / 20.0F);
 }
 
 // a primvar a geometry cannot hold is reported and left out, and the rest are held

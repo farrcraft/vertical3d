@@ -210,6 +210,15 @@ textured sphere renders in its plain colour. A quadric hit needs to give its `st
 angle and height it was hit at, as RI defines them for each quadric.
 [Surfaces.md](offline/Surfaces.md) states the rule as it stands.
 
+[] **A quadric met from far away is found imprecisely.** A cone, a cylinder, a paraboloid and a
+hyperboloid are met by a quadratic in the distance along the ray. Its constant term is the ray's
+origin squared less the shape's radius squared, which cancels in float when the origin is far
+from the shape. A ray from 10 units away met a cone 5e-4 off its surface near its apex, where the
+radius is 0.025, so the normal there was 2% wrong. From 3 units away the same hits were within
+1e-5. MNEE's walk will read the normal and its derivatives at such a hit. Moving the ray's origin
+near the shape before the quadratic is solved, and refining the root once, would keep the error
+near float's own.
+
 [] **A render product's file is read at the first frame alone.** moya.exe renders a range of
 frames through one delegate, and the delegate does not read a settings prim's products again when
 the frame moves. A `productName` with a time sample for each frame writes every frame to the

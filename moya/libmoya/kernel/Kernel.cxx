@@ -172,6 +172,7 @@
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/spectrum/Visible.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/spectrum/Wavelengths.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/surface/Derivatives.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/surface/Footprint.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/surface/Frame.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/surface/Geometry.h>  // IWYU pragma: keep
