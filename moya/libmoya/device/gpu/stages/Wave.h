@@ -78,7 +78,10 @@ inline constexpr std::uint32_t kListRow = 256;
  * - shading names the list the surface stage reads: the surface list, or the sorted one.
  *
  * - vertices holds the points each path scattered from that the guiding field trains on, by its
- *   index. It is empty when the render is not guided.
+ *   index, and kept how many points its path had kept when each of shadows was cast. A shadow
+ *   ray's light reaches its path after the stage that cast it. It is added to the light each
+ *   point the path kept after the cast had gathered, as it is on the CPU. Both are empty when the
+ *   field does not train.
  **/
 struct Wave {
     kernel::Array<std::uint32_t> live;
@@ -92,6 +95,7 @@ struct Wave {
     kernel::Array<std::uint32_t> buckets;
     kernel::Array<std::uint32_t> offsets;
     kernel::Array<kernel::guide::Vertices> vertices;
+    kernel::Array<std::uint32_t> kept;
     std::uint32_t materials { 0 };
     std::uint32_t shading { kSurfaceList };
     std::uint32_t capacity { 0 };
@@ -102,7 +106,7 @@ struct Wave {
 
 /**
  * The points a path scattered from that the guiding field trains on: its element of the wave's
- * vertices. A wave holds none when its render is not guided, and its paths then keep none.
+ * vertices. A wave holds none when its field does not train, and its paths then keep none.
  **/
 MOYA_KERNEL inline kernel::guide::Vertices & verticesOf(Path & state) {
     return state.wave->vertices[state.index];

@@ -15,8 +15,10 @@
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/film/State.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/integrate/Trails.h>
+#include <moya/libmoya/output/Checkpoint.h>
 #include <moya/libmoya/output/Png.h>
 #include <moya/libmoya/ri/SceneClient.h>
 #include <moya/libmoya/scene/Kinds.h>
@@ -42,6 +44,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -325,6 +328,30 @@ film::Snapshot rendered(device::Device & on, const std::string & name, const std
             scene.apply();
         }
         out = integrate::render(on, scene, logger, colour::Config(), {}, nullptr, trails).value();
+    });
+    v3d::rib::Reader reader(logger);
+    const std::expected<void, v3d::type::Failure> read = reader.read("data/" + name + ".rib", &client);
+    BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
+    return out;
+}
+
+film::State checkpointed(device::Device & on, const std::string & name, const integrate::Checkpoints & checkpoints,
+    const std::function<void(scene::Scene &)> & change) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    scene::Scene scene(scene::kinds());
+    ri::SceneClient client(scene, logger);
+    film::State out;
+    client.frame([&]() {
+        scene.apply();
+        if (change) {
+            change(scene);
+            scene.commit();
+            scene.apply();
+        }
+        std::ignore = integrate::render(on, scene, logger, colour::Config(), checkpoints).value();
+        const std::expected<film::State, v3d::type::Failure> held = output::readCheckpoint(checkpoints.path, {}, integrate::fingerprint(scene, {}));
+        BOOST_REQUIRE_MESSAGE(held.has_value(), (held ? std::string() : held.error().describe()));
+        out = *held;
     });
     v3d::rib::Reader reader(logger);
     const std::expected<void, v3d::type::Failure> read = reader.read("data/" + name + ".rib", &client);

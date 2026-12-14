@@ -200,7 +200,7 @@ listed as a number with no record, as the ADR index requires.
 | [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | done |
 | [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299, **0303** | done |
 | [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | done |
-| [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | open |
+| [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | done |
 | [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | open |
 | [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | open |
 | [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | open |
@@ -851,6 +851,30 @@ has learned light, as `guide::Guidance::at()` finds it.
 
 **Tests:** a guided render on the HIP device agrees with the CPU's within the tolerance, and gives
 the same bytes twice. A case for the CUDA device waits for MoyaOptix's GPU.
+
+**Done, on 2026-12-14.** A GPU's render is guided, from its own copy of the field, which its
+stages sample and train by the CPU's kernel code.
+
+* **The host uploads the field's arrays** before a pass when its field changed since: after an
+  update, at a freeze, and when a dropped pass puts back what it had taken.
+  `integrate::internal::Guiding` holds the copy. After each pass, while the field trains,
+  `pulled()` reads the copy's sums and counts back into the host's field before it is updated, so
+  a checkpoint holds what a GPU's passes took.
+* **A wave allocates `vertices`, and `kept` beside its shadow rays, only while the field
+  trains**, and counts them in the memory a path takes. Generate empties a path's points.
+* **The light sample's light is set apart from the point's** by `kept`. `cast()` records how
+  many points the path had kept when it took the sample. The shadow stage adds the ray's light to
+  what each point kept after that had gathered. On the CPU, that light reached the path before
+  those points were kept. Without it, a GPU's field took ten times the CPU's in `paths-room`.
+* **Accumulate trains the field** from each path's points, once every shadow ray of the wave has
+  added its light.
+* **The cases** are `moya_hip_paths_a_guided_render_agrees_with_the_cpus_test` and
+  `moya_hip_paths_a_guided_render_trains_the_cpus_field_test`, from `GpuPaths.cxx`, and their
+  CUDA twins, which are compiled and wait for MoyaOptix's GPU. Guided, `paths-room` on the HIP
+  device differs from its unguided render, agrees with the CPU's guided render within
+  `kAllowed`, and gives the same bytes twice. Stopped after three passes, its field has taken
+  what the CPU's takes within a tenth of a percent, 4 parts in 10^8 here.
+  `references::checkpointed()` renders a reference scene with checkpoints and gives the last one.
 
 ### Step 15 — A surface's derivatives
 

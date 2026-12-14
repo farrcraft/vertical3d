@@ -5,14 +5,25 @@
 
 #include "GpuPaths.h"
 
+#include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/film/State.h>
+#include <moya/libmoya/guide/Field.h>
+#include <moya/libmoya/integrate/Render.h>
+#include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 
+#include <cmath>
 #include <cstdint>
+#include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <vector>
 
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include "References.h"
@@ -22,6 +33,8 @@ namespace v3d::moya::tracing::cases {
 namespace {
 
 namespace film = v3d::moya::film;
+namespace guide = v3d::moya::guide;
+namespace integrate = v3d::moya::integrate;
 namespace scene = v3d::moya::scene;
 
 /**
@@ -30,6 +43,34 @@ namespace scene = v3d::moya::scene;
  * than three, and no one sample of it reads more than three.
  **/
 constexpr std::int32_t kSmallPool = 192;
+
+/**
+ * How far apart the CPU's and a GPU's sums of what a field took may lie, as a share of the CPU's.
+ * Both draw the same samples, and differ where a triangle's hardware test rounds a ray to the
+ * other side of an edge.
+ **/
+constexpr double kTakenApart = 0.001;
+
+/** A change that guides a render. **/
+void guiding(scene::Scene & scene) {
+    references::option("guiding", scene::Value::integer(1))(scene);
+}
+
+/** The sum of what a checkpoint's field took since its last update. **/
+double takenIn(const film::State & state) {
+    const std::optional<guide::Field> field = guide::Field::read(state.guide);
+    BOOST_TEST_REQUIRE(field.has_value());
+    const std::vector<std::uint64_t> sums = field->taken().sums;
+    return static_cast<double>(std::accumulate(sums.begin(), sums.end(), std::uint64_t { 0 }));
+}
+
+/** A checkpoint's path in the temporary directory, with no file there. **/
+std::string checkpointNamed(const std::string & name) {
+    const boost::filesystem::path path = boost::filesystem::temp_directory_path() / ("v3d_gpu_guiding_" + name + ".exr");
+    boost::system::error_code ignored;
+    boost::filesystem::remove(path, ignored);
+    return path.string();
+}
 
 };  // namespace
 
@@ -71,5 +112,33 @@ void aSampleWhosePagesDoNotFitIsRefused(GpuDevice & gpu) {
     BOOST_CHECK_EXCEPTION(std::ignore = references::rendered(gpu, "materials-surfaces", small), std::runtime_error,
         [](const std::runtime_error & refused) { return std::string(refused.what()).find("pages of texture") != std::string::npos; });
 }
+
+#ifndef MOYA_RGB
+
+void aGuidedRenderAgreesWithTheCpus(GpuDevice & gpu) {
+    device::CpuDevice host;
+    const film::Snapshot guided = references::rendered(gpu, "paths-room", guiding);
+    const film::Snapshot plain = references::rendered(gpu, "paths-room");
+    BOOST_TEST(guided.values != plain.values);
+    BOOST_TEST(references::pathDiffers(guided, references::rendered(host, "paths-room", guiding)) == "");
+    const film::Snapshot again = references::rendered(gpu, "paths-room", guiding);
+    BOOST_TEST(again.values == guided.values);
+    BOOST_TEST(again.errors == guided.errors);
+}
+
+void aGuidedRenderTrainsTheCpusField(GpuDevice & gpu) {
+    // stopped after three passes of 16 samples, the field has been updated at each power of two up
+    // to 32, and holds what the samples since took
+    const integrate::Checkpoints checkpoints { .path = checkpointNamed("trains"), .stop = [](std::uint32_t passes) { return passes == 3U; } };
+    device::CpuDevice host;
+    const double onCpu = takenIn(references::checkpointed(host, "paths-room", checkpoints, guiding));
+    const double onGpu = takenIn(references::checkpointed(gpu, "paths-room", checkpoints, guiding));
+    boost::system::error_code ignored;
+    boost::filesystem::remove(checkpoints.path, ignored);
+    BOOST_TEST(onCpu > 0.0);
+    BOOST_TEST(std::abs(onGpu - onCpu) < kTakenApart * onCpu, "the GPU's field took " << onGpu << " where the CPU's took " << onCpu);
+}
+
+#endif
 
 };  // namespace v3d::moya::tracing::cases

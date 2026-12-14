@@ -19,9 +19,9 @@ A path's state is what one stage hands the next. Its fields are declared once, i
   stage reads either layout.
 - **A field is added to the list**, and every layout gains it.
 - **The points a guided path keeps are outside the list.** The CPU's `PathState` holds them as a
-  member, and a GPU's wave holds them in an array by path, which is empty when the render is not
-  guided. Stage code reaches them through `verticesOf(state)`, which each layout defines, so a
-  render that is not guided gives a GPU's paths no larger state.
+  member, and a GPU's wave holds them in an array by path, which is empty while the field does not
+  train. Stage code reaches them through `verticesOf(state)`, which each layout defines, so a
+  render whose field does not train gives a GPU's paths no larger state.
 - **A shadow ray has a state of its own**, declared the same way as `MOYA_SHADOW_FIELDS` in
   `kernel/integrate/shadow/State.h`, and reached through the same `MOYA_PATH`. A light sample makes
   it, as [Lights](#lights) says. It holds the shadow ray and the media it starts in. It holds
@@ -119,7 +119,8 @@ and a ray generation program of OptiX's pipeline on CUDA. Both run the GPU layer
 
 - **A pass runs in waves.** A wave is a block of the pixels still sampling, in the order the film's
   pixels run, times the pass's samples. A pixel adaptive sampling has stopped has no path in any
-  wave. The number of paths in flight is sized from the device's free memory, and capped.
+  wave. The number of paths in flight is sized from the device's free memory, and capped. While
+  the guiding field trains, the points each path keeps count in its size.
 - **Each path writes what it adds into a slot of its own**, with its records. Accumulate is a
   final kernel that adds each pixel's slots to the film in index order. The film's sums are then
   taken in the CPU's order, and the picture is the same on every run. A path's state is its
@@ -149,6 +150,13 @@ and a ray generation program of OptiX's pipeline on CUDA. Both run the GPU layer
 - **A path that records its pixel's trail traces its shadow rays at once**, as the CPU does, so the
   light a light sample gathers is recorded before the bounce the path goes on by. Only a pixel's
   sample zero records a trail.
+- **A guided path keeps the light its shadow rays gather in the points it kept after them.** While
+  the field trains, the wave holds, beside each shadow ray, how many points its path had kept when
+  it took the light sample. The shadow stage adds the ray's light to what each point kept after
+  that had gathered, since on the CPU the light reached the path before those points were kept.
+  A path generated again keeps its points from none.
+- **Accumulate trains the field** from each path's points, while the field trains, once every
+  shadow ray of the wave has added its light.
 - **A queue is a count and a list of paths**, which a stage appends to by an atomic. The order of a
   queue never reaches the picture, since each path writes only its own slot.
 - **Paths waiting to be shaded are sorted by material**, so that neighbouring threads shade the
@@ -360,7 +368,14 @@ what it learned. It is off by default, and the options' `guiding` turns it on.
   tree's cells by 64-bit integer atomics, on the CPU and on each GPU. Between iterations the host
   reads the sums back, splits and refines the tree from them, and gives each device the flattened
   tree for the next iteration. A GPU samples a guided direction as the CPU does.
-- **On a GPU, a render is not guided.** Its paths keep no points, so it builds no field.
+- **The host holds the field.** A GPU renders from its own copy of the field's arrays. The host
+  uploads it before a pass when its field has changed since: after an update, at a freeze, and
+  when a dropped pass puts back what the field had taken. After each pass, while the field
+  trains, the host reads the copy's sums and counts back into its own, before it updates the
+  field. A checkpoint therefore holds what a GPU's passes took.
+- **A GPU's guided picture agrees with the CPU's** within the tolerance of the reference renders,
+  and its field takes what the CPU's takes. They differ only where a triangle's hardware test
+  rounds a ray to the other side of an edge.
 - **A pixel that adaptive sampling stopped** adds no more training samples. The same pixels stop
   on every run, so the field is the same.
 - **A coarse pass trains nothing**, since its samples never reach the film.

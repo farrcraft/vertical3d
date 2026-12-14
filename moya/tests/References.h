@@ -7,6 +7,8 @@
 
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Snapshot.h>
+#include <moya/libmoya/film/State.h>
+#include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/integrate/Trails.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -29,6 +31,13 @@ namespace v3d::moya::tracing::references {
  * given, is made to the scene before it renders. Trails, when given, are filled.
  **/
 film::Snapshot rendered(device::Device & on, const std::string & name, const std::function<void(scene::Scene &)> & change = {}, integrate::Trails * trails = nullptr);
+
+/**
+ * A RIB file of data/ rendered as rendered() renders it, with checkpoints, and what the last
+ * checkpoint holds once the render ends.
+ **/
+film::State checkpointed(device::Device & on, const std::string & name, const integrate::Checkpoints & checkpoints,
+    const std::function<void(scene::Scene &)> & change = {});
 
 /** A change that sets one of the scene's options to a value. **/
 std::function<void(scene::Scene &)> option(const std::string & name, const scene::Value & value);

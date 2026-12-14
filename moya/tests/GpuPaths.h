@@ -39,4 +39,23 @@ void aSmallPoolRendersAsOneThatHoldsEveryPage(GpuDevice & gpu);
  **/
 void aSampleWhosePagesDoNotFitIsRefused(GpuDevice & gpu);
 
+// an RGB build carries no wavelengths, and compiles none of what compares pictures
+#ifndef MOYA_RGB
+
+/**
+ * A guided render on the GPU draws from a field it trains, so it differs from the render that is
+ * not guided. It agrees with the CPU's guided render within kAllowed, and gives the same bytes on
+ * every run.
+ **/
+void aGuidedRenderAgreesWithTheCpus(GpuDevice & gpu);
+
+/**
+ * The field a guided render trains on the GPU takes what the CPU's takes. A light sample's light
+ * reaches a GPU's path after the stage that took it, and is still not counted as light that
+ * arrived along the direction the path left that point by.
+ **/
+void aGuidedRenderTrainsTheCpusField(GpuDevice & gpu);
+
+#endif
+
 };  // namespace v3d::moya::tracing::cases

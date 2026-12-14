@@ -130,12 +130,16 @@ class GpuWork : public Work {
  private:
     /**
      * Makes the wave's memory, the first time a pass of a number of samples runs, and the slots
-     * of so many floats for each path, when none as large are made.
+     * of so many floats for each path, when none as large are made. A pass whose field trains
+     * makes it again the first time, with room for the points each path keeps.
      **/
-    void reserve(std::uint32_t samples, std::uint32_t floats);
+    void reserve(std::uint32_t samples, std::uint32_t floats, bool trains);
 
-    /** Makes the wave's memory for a number of samples, its size made room for slots of floats. **/
-    void made(std::uint32_t samples, std::uint32_t floats);
+    /**
+     * Makes the wave's memory for a number of samples, its size made room for slots of floats,
+     * and for the points each path keeps when the field trains.
+     **/
+    void made(std::uint32_t samples, std::uint32_t floats, bool trains);
 
     /**
      * Lists the film's pixels that take more samples for the waves, from the film's flags of
@@ -209,6 +213,8 @@ class GpuWork : public Work {
     boost::shared_ptr<Buffer> offsets_;
     boost::shared_ptr<Buffer> slotBuffer_;
     boost::shared_ptr<Buffer> live_;
+    boost::shared_ptr<Buffer> vertices_;
+    boost::shared_ptr<Buffer> kept_;
 
     /** The live pixels live_ holds. **/
     std::vector<std::uint32_t> listed_;

@@ -55,5 +55,19 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_a_sample_whose_pages_do_not_fit_is_refused_t
     cases::aSampleWhosePagesDoNotFitIsRefused(*opened(host));
 }
 
+#ifndef MOYA_RGB
+
+BOOST_AUTO_TEST_CASE(moya_hip_paths_a_guided_render_agrees_with_the_cpus_test) {
+    device::CpuDevice host;
+    cases::aGuidedRenderAgreesWithTheCpus(*opened(host));
+}
+
+BOOST_AUTO_TEST_CASE(moya_hip_paths_a_guided_render_trains_the_cpus_field_test) {
+    device::CpuDevice host;
+    cases::aGuidedRenderTrainsTheCpusField(*opened(host));
+}
+
+#endif
+
 };  // namespace
 };  // namespace v3d::moya::tracing::hip

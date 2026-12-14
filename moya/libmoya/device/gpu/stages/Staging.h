@@ -120,6 +120,9 @@ MOYA_KERNEL void cast(const kernel::integrate::Paths<T, X> & paths, Path & state
     const Wave & wave = *state.wave;
     const std::uint32_t at = atomicAdd(&wave.counts[kShadowCount], 1U);
     wave.shadows[at] = shadow;
+    if (wave.kept.size != 0U) {
+        wave.kept[at] = verticesOf(state).count;
+    }
 }
 
 /**
@@ -198,9 +201,10 @@ MOYA_KERNEL void uncovering(const kernel::integrate::Paths<T, Textures> & paths,
 
 /**
  * The generate stage of a wave's path. Every field of its state starts as the CPU's does, its slot
- * is its index, and its missed flag is cleared. Then its records start, its camera sample is
- * drawn, and the path joins the list to intersect. A path generated again after it missed draws
- * the same samples, so it gives what it would have given had it not missed.
+ * is its index, it keeps no points for the guiding field, and its missed flag is cleared. Then its
+ * records start, its camera sample is drawn, and the path joins the list to intersect. A path
+ * generated again after it missed draws the same samples, so it gives what it would have given had
+ * it not missed.
  **/
 template <kernel::geometry::Traversal T>
 __device__ void generated(const Params<T> & stages, std::uint32_t index) {
@@ -210,6 +214,9 @@ __device__ void generated(const Params<T> & stages, std::uint32_t index) {
     MOYA_PATH_FIELDS(MOYA_GPU_PATH_CLEAR)
 #undef MOYA_GPU_PATH_CLEAR
     MOYA_PATH(state, slot) = index;
+    if (wave.vertices.size != 0U) {
+        wave.vertices[index].count = 0U;
+    }
     wave.missed[index] = 0U;
     const kernel::Item pixel = pixelOf(stages, index / stages.paths.count);
     std::uint32_t missed = 0;
@@ -278,6 +285,9 @@ __device__ void sorted(const Params<T> & stages, std::uint32_t at) {
  * The shadow stage of a wave's shadow ray: the ray is traced, and what lit() gives of what passes
  * is added to its path's light. It is multiplied by the throughput the path had when it made the
  * ray, as the CPU adds it. A ray that missed a page of texture marks its path missed instead.
+ *
+ * While the field trains, the light is also added to what each point the path kept after it cast
+ * the ray had gathered. On the CPU, the light reached the path before those points were kept.
  **/
 template <kernel::geometry::Traversal T>
 __device__ void shadowed(const Params<T> & stages, std::uint32_t at) {
@@ -296,13 +306,22 @@ __device__ void shadowed(const Params<T> & stages, std::uint32_t at) {
         return;
     }
     Path state = pathAt(wave, index);
-    MOYA_PATH(state, radiance) += MOYA_PATH(shadow, throughput) * light;
+    const kernel::spectrum::SampledSpectrum added = MOYA_PATH(shadow, throughput) * light;
+    MOYA_PATH(state, radiance) += added;
+    if (wave.kept.size != 0U) {
+        kernel::guide::Vertices & vertices = verticesOf(state);
+        for (std::uint32_t i = wave.kept[at]; i < vertices.count; ++i) {
+            vertices.at[i].before += added;
+        }
+    }
 }
 
 /**
  * The accumulate stage of a wave's pixel: each of its paths added to the pixel in index order, as
  * the CPU's paths() adds its samples. What each path kept in its slot is merged into the film's
  * channels first, and its record of what its camera sample covers takes the light it gathered.
+ * While the field trains, each path trains it from the points it kept, once every shadow ray it
+ * cast has added its light.
  **/
 template <kernel::geometry::Traversal T>
 __device__ void accumulated(const Params<T> & stages, std::uint32_t pixel) {
@@ -310,7 +329,10 @@ __device__ void accumulated(const Params<T> & stages, std::uint32_t pixel) {
     const kernel::Item item = pixelOf(stages, pixel);
     for (std::uint32_t i = 0; i < paths.count; ++i) {
         const std::uint32_t index = (pixel * paths.count) + i;
-        const Path state = pathAt(stages.wave, index);
+        Path state = pathAt(stages.wave, index);
+        if (paths.guide.trains()) {
+            verticesOf(state).train(paths.guide, MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths));
+        }
         if (paths.slots.values.size != 0U) {
             const float * const kept = paths.slots.at(slotOf(index));
             kernel::integrate::eachKept(paths, [&](std::uint32_t offset, kernel::film::Combine combine, std::uint32_t components) {

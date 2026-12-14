@@ -132,12 +132,10 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     }
     trail_.reset();
     trail_.emplace(device_, resolution, trails_ != nullptr);
-    // a GPU's paths keep no points to train a field with
     guiding_.reset();
-    const bool guided = count(scene, "guiding") != 0U && static_cast<device::Device *>(&device_.host()) == &device_;
     const std::uint32_t limit = count(scene, "guidingLimit");
-    if (guided) {
-        guiding_.emplace(structures.bounds(), limit);
+    if (count(scene, "guiding") != 0U) {
+        guiding_.emplace(device_, structures.bounds(), limit);
     }
 
     print_ = checkpoints_.path.empty() ? 0U : fingerprint(scene, channels);
@@ -155,7 +153,7 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     first_ = static_cast<std::uint32_t>(std::min<std::uint64_t>(std::uint64_t { held } * kSamplesPerPass, sampler_->samplesPerPixel()));
     // a checkpoint of no samples holds the field that has learned nothing
     if (guiding_ && held != 0U) {
-        std::optional<Guiding> read = Guiding::read(guide, limit, first_);
+        std::optional<Guiding> read = Guiding::read(device_, guide, limit, first_);
         if (!read) {
             return v3d::type::fail("cannot resume from " + checkpoints_.path + ": it holds no guiding field");
         }
@@ -223,6 +221,7 @@ std::expected<bool, v3d::type::Failure> Sampling::sample(const structures::Build
     kept_->add(records_->taken(samples), samples);
     first_ += samples;
     if (guiding_) {
+        guiding_->pulled();
         guiding_->sampled(first_);
     }
     passing_ += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
