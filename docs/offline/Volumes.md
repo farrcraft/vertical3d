@@ -103,7 +103,9 @@ medium, or in one of no coefficients, carries its light unchanged from one surfa
   share of the scattering there, `volume::phaseValue()`. A direction is drawn from one lobe, picked
   by its share of the scattering over all four wavelengths together, so its density is the same
   whichever wavelength is tracked. The throughput is multiplied by the phase function over that
-  density.
+  density. In a guided render, the field draws half the directions at a point it guides, and the
+  density is the mixture's, as
+  [Integrator.md](Integrator.md#path-guiding) states.
 - **The ray that leaves a scattering event** starts at the point itself, its cone spread as a lobe
   of roughness one spreads it. The event gives a denoiser nothing past it.
 

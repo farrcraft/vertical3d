@@ -5,8 +5,11 @@
 
 #pragma once
 
+#include <moya/libmoya/guide/Field.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Sample.h>
+#include <moya/libmoya/kernel/guide/Field.h>
+#include <moya/libmoya/kernel/surface/Frame.h>
 
 #include <algorithm>
 #include <cmath>
@@ -25,7 +28,8 @@
 namespace v3d::moya::tracing {
 
 /*
- * What the cases that check a BSDF's lobes share: whether its samples follow its density.
+ * What the cases that check a BSDF's lobes and a medium's phase function share: whether their
+ * samples follow their density, and a guiding field that has learned light from one cone.
  */
 
 /** A chi-squared fit: its statistic and its degrees of freedom. **/
@@ -43,6 +47,35 @@ struct Fit {
         return statistic < mean + (6.0F * std::sqrt(2.0F * mean));
     }
 };
+
+/** The direction the guiding field of trainedToward() learns light from, of length one. **/
+inline constexpr glm::vec3 kLit { 0.6F, 0.0F, 0.8F };
+
+/** The cosine of the cone about kLit that trainedToward()'s field learns light from. **/
+inline constexpr float kLitCone = 0.95F;
+
+/**
+ * A guiding field over the unit cube that has learned, over two iterations, light arriving evenly
+ * from the cone of cosine kLitCone about kLit. Its one leaf guides.
+ **/
+inline v3d::moya::guide::Field trainedToward() {
+    constexpr float kTau = 6.28318531F;
+    v3d::moya::guide::Field out { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    const kernel::surface::Frame around = kernel::surface::Frame::around(kLit);
+    std::uint32_t seed = 61;
+    for (int iteration = 0; iteration < 2; ++iteration) {
+        const kernel::guide::Field view = out.view();
+        for (int i = 0; i < 20000; ++i) {
+            const float z = 1.0F - (next(seed) * (1.0F - kLitCone));
+            const float turn = kTau * next(seed);
+            const float across = std::sqrt(1.0F - (z * z));
+            view.train(0U, around.toWorld(glm::vec3 { across * std::cos(turn), across * std::sin(turn), z }), 1.0F);
+        }
+        // an iteration of so many samples a pixel that the one leaf never splits
+        out.update(1U << 30U);
+    }
+    return out;
+}
 
 /**
  * How well the directions a BSDF samples for outgoing follow its density, by chi-squared. The

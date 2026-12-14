@@ -199,7 +199,7 @@ listed as a number with no record, as the ADR index requires.
 | [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | done |
 | [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | done |
 | [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299, **0303** | done |
-| [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | open |
+| [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | done |
 | [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | open |
 | [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | open |
 | [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | open |
@@ -815,6 +815,29 @@ light, and `Bsdf::sample()`, `part()` and `density()` mix it into each guided cl
 
 **Tests:** a guided fog agrees with an unguided one within the tolerance, and has less error at
 the same sample count when lit through a gap.
+
+**Done, on 2026-12-14.** `scatterAt()` draws its direction by `volume::guidedPhaseSample()`,
+and `directInMedium()` weighs its light sample by `guidedPhaseDensity()`, at a point whose leaf
+has learned light, as `guide::Guidance::at()` finds it.
+
+* **The phase function mixes with the field at one half**, as record 4 decided for media.
+  ADR-0303 changed only how a closure of a BSDF mixes, and a medium has one phase function, so
+  the mixture is over all of it. `kScatterChoice` chooses the field below `guide::kFieldShare`,
+  and is stretched to pick the phase function's lobe otherwise. `kScatter` draws the direction
+  either way. `kFieldShare` moved from `bsdf` to `guide`, which surfaces and media share.
+* **A medium's scattering event keeps a point** for training while the field trains, with its
+  throughput times the phase function's value, which is the throughput along the direction times
+  its density. A walk below a surface is neither guided nor kept, as a scatter that enters a
+  subsurface keeps none.
+* **The cases** are `moya_media_a_guided_phase_function_mixes_the_field_and_its_own_density_test`
+  and `moya_guiding_a_fog_lit_through_a_gap_has_less_error_guided_test`. A guided phase function
+  draws about half its directions from where a field learned light. Its density is the mixture's,
+  its samples follow that density by chi-squared, and its weights average to one at each
+  wavelength. A ball of fog beside the disk the sun lights, which only the disk lights, renders
+  with at least a tenth less error guided, about a third less here. It agrees with the unguided
+  render and gives the same bytes on every instruction set. `phaseFit()` now takes a density over
+  directions, since the mixture is not symmetric about the path, and `trainedToward()` moved to
+  `Scattering.h` for both suites.
 
 ### Step 14 — Guiding on the GPUs
 

@@ -341,7 +341,8 @@ what it learned. It is off by default, and the options' `guiding` turns it on.
   and however the samples are split into passes.
 - **Every sample stays in the picture**, at full weight, those drawn while training included.
 - **A path keeps the points it scatters from**, at each bounce whose sample is not specular and
-  does not enter a subsurface's medium. It keeps the point's leaf and the direction it leaves
+  does not enter a subsurface's medium, and at each scattering event in a medium but a walk's. It
+  keeps the point's leaf and the direction it leaves
   along. It keeps the light it has gathered so far, and its throughput along the direction before
   Russian roulette times the direction's density. It keeps its first 12 points, as many as the
   bounces a path makes by default, and no more.
@@ -375,8 +376,7 @@ what it learned. It is off by default, and the options' `guiding` turns it on.
   share of the BSDF's albedo the guided closures hold. A BSDF with no guided closure is not guided.
 - **The guided closures** are those that are not singular and spread wider than a GGX alpha of
   0.05: the diffuse ones, and the glossy ones rougher than that, a hair's by its roughness. A
-  dispersive dielectric and a dielectric that walks are never guided. In a medium the phase
-  function is guided, with the field's chance one half.
+  dispersive dielectric and a dielectric that walks are never guided.
 - **A guided closure's density is its mixture's**: the mean of the field's density and its own,
   times its chance of being picked. A sample's value, kind of bounce and label are the closure's
   own, whichever drew the direction, and a direction the field draws takes the kind the closure
@@ -387,6 +387,13 @@ what it learned. It is off by default, and the options' `guiding` turns it on.
 - **A guided bounce takes no draw of its own.** The closure's draw picks the closure, and is then
   rescaled to choose the field or the lobe, and rescaled again for the direction. The direction's
   other draw serves whichever is chosen.
+- **In a medium, the phase function is guided** at a point the field guides, but on a walk below
+  a surface. It takes the field's direction half the time, and its own otherwise. The scatter
+  choice's draw chooses, and is rescaled to pick the phase function's lobe. The direction's draw
+  serves either. The density is the mean of the field's and the phase function's, and the value
+  the phase function's. A direction the field draws that the phase function sends no light along
+  is no sample. The light sample at the point weighs by the same mean, and a direction that meets
+  a light after it weighs by its density.
 - **Russian roulette is unchanged**, by throughput, as
   [Depth limits and Russian roulette](#depth-limits-and-russian-roulette) states.
 

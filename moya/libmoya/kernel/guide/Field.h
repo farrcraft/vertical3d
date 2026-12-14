@@ -23,6 +23,12 @@
 namespace v3d::moya::kernel::guide {
 
 /**
+ * The chance that a guided sample takes its direction from the guiding field, rather than from the
+ * lobe or the phase function it mixes the field with.
+ **/
+inline constexpr float kFieldShare = 0.5F;
+
+/**
  * The SD-tree that guides directions, as kernel code reads it: a binary tree over a cube of
  * space, whose leaves each hold a quadtree over the square that squareOf() maps directions to.
  * The host builds it, and rebuilds it between iterations from what kernel code added to it.

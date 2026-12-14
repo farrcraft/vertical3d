@@ -11,6 +11,7 @@
 #include <moya/libmoya/kernel/geometry/Offset.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>
+#include <moya/libmoya/kernel/guide/Guidance.h>
 #include <moya/libmoya/kernel/integrate/Dimensions.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
@@ -708,22 +709,22 @@ MOYA_KERNEL void direct(const Paths<T, X> & paths, const geometry::Hit & hit, co
 
 /**
  * Next event estimation at a point in a medium, as direct() takes it, of the medium's phase
- * function towards where the path came from. A point in a medium has no normal, so a light is
- * picked as for a point that faces every way. The shadow ray starts at the point itself, in the
- * path's media. The light is gathered after the event in the medium. The shadow ray is timed with
- * the tracking that reached the point.
+ * function towards where the path came from. Where the field guides the point, a light sample is
+ * weighed by the density of the mixture the path draws its direction from. A point in a medium has
+ * no normal, so a light is picked as for a point that faces every way. The shadow ray starts at
+ * the point itself, in the path's media. The light is gathered after the event in the medium. The
+ * shadow ray is timed with the tracking that reached the point.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point, then the direction
-MOYA_KERNEL void directInMedium(const Paths<T, X> & paths, const volume::Coefficients & coefficients, const glm::vec3 & at,
-    const glm::vec3 & forward, S & state) {
+MOYA_KERNEL void directInMedium(const Paths<T, X> & paths, const volume::Coefficients & coefficients, const guide::Guidance & guided,
+    const glm::vec3 & at, const glm::vec3 & forward, S & state) {  // NOLINT(bugprone-easily-swappable-parameters) - the point, then the direction
     surface::ShadingPoint point;
     point.position = at;
     point.shading = glm::vec3 { 0.0F };
     const auto toward = [&](const glm::vec3 & incoming, bsdf::Bsdf::Part * parts) {
         const float cosine = glm::dot(forward, incoming);
         parts[0].projected = volume::phaseValue(coefficients, cosine);
-        parts[0].density = volume::phaseDensity(coefficients, cosine);
+        parts[0].density = volume::guidedPhaseDensity(coefficients, guided, forward, incoming);
         return 1U;
     };
     const auto aim = [&](const light::Light & chosen, const light::LightSample & drawn, geometry::Ray & ray, media::Media & media) {

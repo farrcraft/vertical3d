@@ -37,9 +37,6 @@ namespace v3d::moya::kernel::bsdf {
 /** The most closures a BSDF holds. **/
 inline constexpr std::uint32_t kMostClosures = 8;
 
-/** The chance that a guided closure's sample takes its direction from the guiding field. **/
-inline constexpr float kFieldShare = 0.5F;
-
 /**
  * How a shading point scatters light: a list of weighted closures, each one lobe. Directions are
  * in world space and point away from the surface: outgoing towards where the light goes, incoming
@@ -67,12 +64,12 @@ inline constexpr float kFieldShare = 0.5F;
  *   gives each wavelength its own value. Its density is the mean of its wavelengths' densities
  *   weighed by the path's chances, which is the density it draws with over which wavelength
  *   leads. A wavelength of no chance has ended, and gives no value and no density.
- * - **A guided closure** draws its direction from the guiding field with a chance of kFieldShare,
- *   and from its own lobe otherwise. The first random number, stretched over the closure's share,
- *   chooses between them and is stretched again over its choice. Its density, for any direction,
- *   is the mixture of the field's density and its own, by those chances. Its value is its own,
- *   whichever drew the direction. The BSDF is guided while it holds a field, and a closure as
- *   Closure::guided() says.
+ * - **A guided closure** draws its direction from the guiding field with a chance of
+ *   guide::kFieldShare, and from its own lobe otherwise. The first random number, stretched over
+ *   the closure's share, chooses between them and is stretched again over its choice. Its
+ *   density, for any direction, is the mixture of the field's density and its own, by those
+ *   chances. Its value is its own, whichever drew the direction. The BSDF is guided while it
+ *   holds a field, and a closure as Closure::guided() says.
  *
  * A diffuse lobe that goes through is evaluated, given a density and sampled as the lobe it
  * mirrors, with incoming mirrored through the surface.
@@ -373,7 +370,7 @@ struct Bsdf {
         if (field == nullptr || !closure.guided()) {
             return own;
         }
-        return (kFieldShare * fielded) + ((1.0F - kFieldShare) * own);
+        return (guide::kFieldShare * fielded) + ((1.0F - guide::kFieldShare) * own);
     }
 
     /**
@@ -386,8 +383,8 @@ struct Bsdf {
     MOYA_KERNEL void drawGuided(Sample & out, const Closure & closure, float chance, const glm::vec3 & outgoing, const glm::vec3 & local, glm::vec2 u,
         float choice) const {
         const surface::Frame own = frameOf(closure);
-        const bool fielded = u.x < kFieldShare;
-        u.x = fielded ? sample::Pick::stretch(u.x, 0.0F, kFieldShare) : sample::Pick::stretch(u.x, kFieldShare, 1.0F - kFieldShare);
+        const bool fielded = u.x < guide::kFieldShare;
+        u.x = fielded ? sample::Pick::stretch(u.x, 0.0F, guide::kFieldShare) : sample::Pick::stretch(u.x, guide::kFieldShare, 1.0F - guide::kFieldShare);
         glm::vec3 across { 0.0F };
         float fieldDensity = 0.0F;
         if (fielded) {

@@ -76,6 +76,7 @@
 #include <moya/libmoya/kernel/geometry/Traversal.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/guide/DirectionNode.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/guide/Field.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/guide/Guidance.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/guide/SpaceNode.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/guide/Square.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/guide/Vertex.h>  // IWYU pragma: keep

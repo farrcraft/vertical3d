@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>
+#include <moya/libmoya/kernel/guide/Guidance.h>
 #include <moya/libmoya/kernel/integrate/Dimensions.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
@@ -176,9 +177,14 @@ MOYA_KERNEL bool mayScatter(const Settings & settings, const S & state) {
  * spreads as a lobe of roughness one spreads it. Russian roulette treats it as any bounce. A
  * denoiser reads nothing past it.
  *
+ * In a guided render, where the point's leaf has learned light, the direction is drawn from the
+ * mixture of the field and the phase function, and the light sample is weighed by its density.
+ * While the field trains, the path keeps the point for it to train on, as a scatter off a surface
+ * keeps one.
+ *
  * A path that walks a subsurface takes no light sample there and no Russian roulette, and counts
  * the event as one of its walk's. Since no light sample was drawn, the direction counts as
- * specular for the light the path meets next.
+ * specular for the light the path meets next. A walk is neither guided nor kept for training.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point, the direction, the distance
@@ -190,11 +196,12 @@ MOYA_KERNEL Tracked scatterAt(const Paths<T, X> & paths, S & state, const volume
     const bool walking = MOYA_PATH(state, media).walking();
     spectrum::SampledSpectrum & throughput = MOYA_PATH(state, throughput);
     MOYA_PATH(state, linked) = 0U;
+    const guide::Guidance guided = walking ? guide::Guidance {} : guide::Guidance::at(paths.guide, point);
     if (!walking) {
-        directInMedium(paths, coefficients, point, forward, state);
+        directInMedium(paths, coefficients, guided, point, forward, state);
     }
-    const volume::PhaseSample drawn = volume::phaseSample(coefficients, forward, paths.sampler.get2D(pixel, sample, bounceDimension(bounce, kScatter)),
-        paths.sampler.get1D(pixel, sample, bounceDimension(bounce, kScatterChoice)));
+    const volume::PhaseSample drawn = volume::guidedPhaseSample(coefficients, guided, forward,
+        paths.sampler.get2D(pixel, sample, bounceDimension(bounce, kScatter)), paths.sampler.get1D(pixel, sample, bounceDimension(bounce, kScatterChoice)));
     if (!drawn.found()) {
         return Tracked::Ended;
     }
@@ -203,6 +210,9 @@ MOYA_KERNEL Tracked scatterAt(const Paths<T, X> & paths, S & state, const volume
         ++MOYA_PATH(state, subsurfaceBounces);
     } else {
         ++MOYA_PATH(state, volumeBounces);
+    }
+    if (!walking && paths.guide.trains()) {
+        verticesOf(state).keep(paths.guide, point, drawn.incoming, MOYA_PATH(state, radiance), throughput * drawn.value);
     }
     throughput *= drawn.value / drawn.density;
     MOYA_PATH(state, density) = drawn.density;

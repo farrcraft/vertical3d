@@ -11,11 +11,14 @@
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/guide/Field.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Layering.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Sample.h>
+#include <moya/libmoya/kernel/guide/Field.h>
+#include <moya/libmoya/kernel/guide/Guidance.h>
 #include <moya/libmoya/kernel/integrate/media/Enclosure.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
 #include <moya/libmoya/kernel/spectrum/Acescg.h>
@@ -449,16 +452,17 @@ volume::Coefficients coefficientsAt(const glm::vec3 & absorption, const glm::vec
 }
 
 /**
- * How well directions drawn by a draw function follow a density about the direction a path arrives
- * along, by chi-squared over bins even in the cosine to it and the turn about it. Each bin expects
- * the density integrated over it on a finer grid, and bins expected to hold fewer than five are
- * pooled.
+ * How well directions drawn by a draw function follow a density over directions, by chi-squared
+ * over bins even in the cosine to the direction a path arrives along and the turn about it. Each
+ * bin expects the density integrated over it on a finer grid, and bins expected to hold fewer than
+ * five are pooled.
  **/
 template <typename D, typename S>
 Fit phaseFit(const glm::vec3 & forward, D && density, S && draw, std::uint32_t seed) {
     constexpr std::size_t kCosines = 40;
     constexpr std::size_t kTurns = 20;
     constexpr std::size_t kFiner = 64;
+    constexpr std::size_t kFinerTurns = 8;
     constexpr std::size_t kDrawn = 400000;
     constexpr double kTau = 6.283185307179586;
     const v3d::moya::kernel::surface::Frame frame = v3d::moya::kernel::surface::Frame::around(forward);
@@ -472,16 +476,22 @@ Fit phaseFit(const glm::vec3 & forward, D && density, S && draw, std::uint32_t s
         counts[(row * kTurns) + column] += 1.0;
     }
     const double cosineStep = 2.0 / static_cast<double>(kCosines * kFiner);
+    const double turnStep = kTau / static_cast<double>(kTurns * kFinerTurns);
     double pooledCount = 0.0;
     double pooledExpected = 0.0;
     Fit out;
     for (std::size_t row = 0; row < kCosines; ++row) {
-        double integral = 0.0;
-        for (std::size_t finer = 0; finer < kFiner; ++finer) {
-            const double cosine = -1.0 + (cosineStep * (static_cast<double>((row * kFiner) + finer) + 0.5));
-            integral += static_cast<double>(density(static_cast<float>(cosine))) * cosineStep * (kTau / static_cast<double>(kTurns));
-        }
         for (std::size_t column = 0; column < kTurns; ++column) {
+            double integral = 0.0;
+            for (std::size_t finer = 0; finer < kFiner; ++finer) {
+                const double cosine = -1.0 + (cosineStep * (static_cast<double>((row * kFiner) + finer) + 0.5));
+                const auto across = static_cast<float>(std::sqrt(std::fmax(0.0, 1.0 - (cosine * cosine))));
+                for (std::size_t over = 0; over < kFinerTurns; ++over) {
+                    const double turn = -(kTau / 2.0) + (turnStep * (static_cast<double>((column * kFinerTurns) + over) + 0.5));
+                    const glm::vec3 local { across * static_cast<float>(std::cos(turn)), across * static_cast<float>(std::sin(turn)), static_cast<float>(cosine) };
+                    integral += static_cast<double>(density(frame.toWorld(local))) * cosineStep * turnStep;
+                }
+            }
             const double expected = integral * static_cast<double>(kDrawn);
             const double counted = counts[(row * kTurns) + column];
             if (expected < 5.0) {
@@ -517,7 +527,7 @@ BOOST_AUTO_TEST_CASE(moya_media_henyey_greensteins_samples_follow_its_density_te
             }
             BOOST_TEST(integral == 1.0, boost::test_tools::tolerance(2.0e-3));
             const Fit fit = phaseFit(
-                forward, [&](float cosine) { return volume::henyeyGreenstein(cosine, anisotropy); },
+                forward, [&](const glm::vec3 & incoming) { return volume::henyeyGreenstein(glm::dot(forward, incoming), anisotropy); },
                 [&](const glm::vec2 & u, float) { return volume::henyeyGreensteinSample(forward, anisotropy, u); }, 7U);
             BOOST_TEST(fit.passes(), "chi-squared " << fit.statistic << " over " << fit.freedom);
         }
@@ -535,7 +545,7 @@ BOOST_AUTO_TEST_CASE(moya_media_a_phase_function_of_two_lobes_follows_its_densit
     const volume::Coefficients coefficients = volume::coefficientsOf(colour::acescgTable(), medium, wavelengths);
     const glm::vec3 forward = glm::normalize(glm::vec3 { -0.2F, 0.6F, 0.4F });
     const Fit fit = phaseFit(
-        forward, [&](float cosine) { return volume::phaseDensity(coefficients, cosine); },
+        forward, [&](const glm::vec3 & incoming) { return volume::phaseDensity(coefficients, glm::dot(forward, incoming)); },
         [&](const glm::vec2 & u, float choice) {
             const volume::PhaseSample drawn = volume::phaseSample(coefficients, forward, u, choice);
             BOOST_TEST(drawn.density == volume::phaseDensity(coefficients, glm::dot(forward, drawn.incoming)), boost::test_tools::tolerance(1.0e-4F));
@@ -551,6 +561,63 @@ BOOST_AUTO_TEST_CASE(moya_media_a_phase_function_of_two_lobes_follows_its_densit
     }
     for (int i = 0; i < spectrum::kSamples; ++i) {
         BOOST_TEST(integral[i] == 1.0F, boost::test_tools::tolerance(2.0e-3F));
+    }
+}
+
+// a phase function at a point the field guides draws half its directions from the field, so about
+// half of them arrive from where the field learned light, against few unguided. Each sample's
+// density is the mixture's, its directions follow that density, and its weights average to one at
+// each wavelength, as the phase function integrates to one
+BOOST_AUTO_TEST_CASE(moya_media_a_guided_phase_function_mixes_the_field_and_its_own_density_test) {
+    v3d::moya::guide::Field field = trainedToward();
+    const v3d::moya::kernel::guide::Field view = field.view();
+    BOOST_TEST_REQUIRE(view.guides(0U));
+    const auto wavelengths = spectrum::SampledWavelengths::visible(0.37F);
+    const volume::Coefficients coefficients = coefficientsAt(glm::vec3 { 0.1F }, glm::vec3 { 0.9F, 0.5F, 0.2F }, 0.3F, wavelengths);
+    const glm::vec3 forward = glm::normalize(glm::vec3 { -0.2F, 0.6F, 0.4F });
+    const v3d::moya::kernel::guide::Guidance guided { .field = &view, .leaf = 0U };
+    const auto litShare = [&](const v3d::moya::kernel::guide::Guidance & by) {
+        constexpr int kDrawn = 20000;
+        std::uint32_t seed = 13;
+        int lit = 0;
+        for (int i = 0; i < kDrawn; ++i) {
+            const glm::vec2 u { next(seed), next(seed) };
+            const volume::PhaseSample drawn = volume::guidedPhaseSample(coefficients, by, forward, u, next(seed));
+            lit += drawn.found() && glm::dot(drawn.incoming, kLit) > kLitCone ? 1 : 0;
+        }
+        return static_cast<float>(lit) / static_cast<float>(kDrawn);
+    };
+    BOOST_TEST(litShare(v3d::moya::kernel::guide::Guidance {}) < 0.1F);
+    const float share = litShare(guided);
+    BOOST_TEST(share > 0.4F);
+    BOOST_TEST(share < 0.6F);
+    const float own = volume::phaseDensity(coefficients, glm::dot(forward, kLit));
+    BOOST_TEST(view.density(0U, kLit) > 10.0F * own);
+    const float mixed = (0.5F * view.density(0U, kLit)) + (0.5F * own);
+    BOOST_TEST(volume::guidedPhaseDensity(coefficients, guided, forward, kLit) == mixed, boost::test_tools::tolerance(1.0e-5F));
+    const Fit fit = phaseFit(
+        forward, [&](const glm::vec3 & incoming) { return volume::guidedPhaseDensity(coefficients, guided, forward, incoming); },
+        [&](const glm::vec2 & u, float choice) {
+            const volume::PhaseSample drawn = volume::guidedPhaseSample(coefficients, guided, forward, u, choice);
+            BOOST_TEST_REQUIRE(drawn.found());
+            const float density = volume::guidedPhaseDensity(coefficients, guided, forward, drawn.incoming);
+            if (!(std::fabs(drawn.density - density) <= 1.0e-4F * density)) {
+                BOOST_TEST_REQUIRE(drawn.density == density, boost::test_tools::tolerance(1.0e-4F));
+            }
+            return drawn.incoming;
+        },
+        17U);
+    BOOST_TEST(fit.passes(), "chi-squared " << fit.statistic << " over " << fit.freedom);
+    spectrum::SampledSpectrum weights(0.0F);
+    constexpr int kWeighed = 200000;
+    std::uint32_t seed = 19;
+    for (int i = 0; i < kWeighed; ++i) {
+        const glm::vec2 u { next(seed), next(seed) };
+        const volume::PhaseSample drawn = volume::guidedPhaseSample(coefficients, guided, forward, u, next(seed));
+        weights += drawn.value / drawn.density;
+    }
+    for (int i = 0; i < spectrum::kSamples; ++i) {
+        BOOST_TEST(weights[i] / static_cast<float>(kWeighed) == 1.0F, boost::test_tools::tolerance(1.0e-2F));
     }
 }
 

@@ -74,6 +74,13 @@ struct Setup {
     glm::ivec2 resolution { kSide, kSide };
 };
 
+/** How the room is rendered: its samples, whether guided, and whether it holds fog. **/
+struct Room {
+    std::uint32_t samples { 256 };
+    bool guiding { false };
+    bool fog { false };
+};
+
 /** A guided render's picture, and the field its checkpoint held when it ended. **/
 struct Guided {
     film::Snapshot picture;
@@ -118,31 +125,76 @@ void build(scene::Scene & scene, const Setup & setup) {
     scene.apply();
 }
 
+/** A shader node of a definition with inputs. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node's name, then its definition
+scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & definition, const std::vector<std::pair<std::string, scene::Value>> & inputs) {
+    const scene::Handle out = scene.create("shader", name);
+    scene.set(out, "shader", scene::Value::string(definition));
+    for (const auto & [input, value] : inputs) {
+        scene.declare(out, scene::Declaration { .name = input, .type = value.type(), .count = static_cast<std::uint32_t>(value.size()), .fallback = value });
+        scene.set(out, input, value);
+    }
+    return out;
+}
+
+/**
+ * A ball of fog of a radius at a place, which absorbs a little and scatters evenly. Its cuts are
+ * set to its poles, since RI's cut a sphere at one unit from its centre.
+ **/
+void fogged(scene::Scene & scene, float radius, const glm::mat4 & placed) {
+    const scene::Handle vdf = node(scene, "fog vdf", "ND_anisotropic_vdf",
+        { { "absorption", scene::Value::vector(glm::vec3 { 0.1F }) }, { "scattering", scene::Value::vector(glm::vec3 { 2.0F }) },
+            { "anisotropy", scene::Value::number(0.0F) } });
+    const scene::Handle shader = node(scene, "fog", "ND_volume", {});
+    const scene::Handle connection = scene.create("connection", "fog into volume");
+    scene.set(connection, "from", scene::Value::handle(vdf));
+    scene.set(connection, "to", scene::Value::handle(shader));
+    scene.set(connection, "input", scene::Value::string("vdf"));
+    const scene::Handle material = scene.create("material", "fog");
+    scene.set(material, "volume", scene::Value::handle(shader));
+    const scene::Handle sphere = scene.create("sphere", "fog");
+    scene.set(sphere, "radius", scene::Value::number(radius));
+    scene.set(sphere, "zmin", scene::Value::number(-radius));
+    scene.set(sphere, "zmax", scene::Value::number(radius));
+    const scene::Handle instance = instanced(scene, "fog", sphere, {}, placed);
+    scene.set(instance, "material", scene::Value::handle(material));
+}
+
 /**
  * A dark room lit through a gap: the inside of a sphere of radius 2, open where it is cut off at
  * 1.9 along z, seen from its middle. The sun shines along -z through the gap onto a white disk on
- * the far side, which lights the rest of the room. guiding turns guiding on. The scene is committed
- * and applied.
+ * the far side, which lights the rest of the room. A room of fog holds a ball of it beside the
+ * disk, out of the sun's beam and out of its sight, and has black walls, so the disk alone lights
+ * the fog. Its camera looks at the fog from beside it, and does not see the disk. The scene is
+ * committed and applied.
  **/
-void buildRoom(scene::Scene & scene, std::uint32_t samples, bool guiding) {
+void buildRoom(scene::Scene & scene, const Room & room) {
     const scene::Handle options = scene.create("options", "options");
     const scene::Handle camera = scene.create("camera", "camera");
     scene.set(options, "camera", scene::Value::handle(camera));
     scene.set(options, "resolution", scene::Value::integers({ kRoomSide, kRoomSide }));
-    scene.set(options, "samples", scene::Value::integer(static_cast<std::int32_t>(samples)));
-    scene.set(options, "guiding", scene::Value::integer(guiding ? 1 : 0));
+    scene.set(options, "samples", scene::Value::integer(static_cast<std::int32_t>(room.samples)));
+    scene.set(options, "guiding", scene::Value::integer(room.guiding ? 1 : 0));
     scene.set(options, "diffuseDepth", scene::Value::integer(12));
     // a distant light shines along its -z, in through the gap
     const scene::Handle sun = scene.create("distantLight", "sun");
     scene.set(sun, "intensity", scene::Value::number(4.0F));
     scene.set(sun, "normalize", scene::Value::integer(1));
-    scene.set(camera, "fov", scene::Value::number(60.0F));
-    const scene::Handle room = scene.create("sphere", "room");
-    scene.set(room, "radius", scene::Value::number(2.0F));
-    scene.set(room, "zmin", scene::Value::number(-2.0F));
-    scene.set(room, "zmax", scene::Value::number(1.9F));
-    grey(scene, room, 0.25F);
-    instanced(scene, "room", room, {}, glm::mat4(1.0F));
+    scene.set(camera, "fov", scene::Value::number(room.fog ? 40.0F : 60.0F));
+    if (room.fog) {
+        // the camera looks along its +z, so it is turned about x to look along +y, at the fog
+        scene.set(camera, "transform", scene::Value::matrix(glm::rotate(moved(1.1F, -1.3F, -0.9F), glm::radians(-90.0F), glm::vec3 { 1.0F, 0.0F, 0.0F })));
+    }
+    const scene::Handle walls = scene.create("sphere", "room");
+    scene.set(walls, "radius", scene::Value::number(2.0F));
+    scene.set(walls, "zmin", scene::Value::number(-2.0F));
+    scene.set(walls, "zmax", scene::Value::number(1.9F));
+    grey(scene, walls, room.fog ? 0.0F : 0.25F);
+    instanced(scene, "room", walls, {}, glm::mat4(1.0F));
+    if (room.fog) {
+        // its nearest point to the z axis is 0.65 from it, outside the beam the gap's 0.62 lets in
+        fogged(scene, 0.45F, moved(1.1F, 0.0F, -0.9F));
+    }
     // a disk faces +z in its own space, so it lies on the room's floor facing the gap
     const scene::Handle floor = scene.create("disk", "floor");
     scene.set(floor, "radius", scene::Value::number(0.8F));
@@ -152,10 +204,10 @@ void buildRoom(scene::Scene & scene, std::uint32_t samples, bool guiding) {
     scene.apply();
 }
 
-/** The room's picture, guided or not, by an instruction set at most. **/
-film::Snapshot roomOf(std::uint32_t samples, bool guiding, cpu::Isa newest = cpu::Isa::Avx512) {
+/** The room's picture, by an instruction set at most. **/
+film::Snapshot roomOf(const Room & room, cpu::Isa newest = cpu::Isa::Avx512) {
     scene::Scene scene(scene::kinds());
-    buildRoom(scene, samples, guiding);
+    buildRoom(scene, room);
     CpuDevice device(0, newest);
     return integrate::render(device, scene, {}, colour::Config()).value();
 }
@@ -366,12 +418,27 @@ BOOST_AUTO_TEST_CASE(moya_guiding_a_guided_render_agrees_with_an_unguided_one_te
 // Guided, it renders with at least a tenth less error at the same samples, and agrees with the
 // render that is not guided. The guided render gives the same bytes on every instruction set
 BOOST_AUTO_TEST_CASE(moya_guiding_a_room_lit_through_a_gap_has_less_error_guided_test) {
-    const film::Snapshot plain = roomOf(256, false);
-    const film::Snapshot guidedRoom = roomOf(256, true);
+    const film::Snapshot plain = roomOf({});
+    const film::Snapshot guidedRoom = roomOf({ .guiding = true });
     BOOST_TEST(film::furthest(guidedRoom, plain).sigmas < 6.0F);
     BOOST_TEST(meanError(guidedRoom) < 0.9F * meanError(plain), "guided " << meanError(guidedRoom) << " against " << meanError(plain));
     for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2 }) {
-        BOOST_TEST(roomOf(256, true, isa).values == guidedRoom.values, boost::test_tools::per_element());
+        BOOST_TEST(roomOf({ .guiding = true }, isa).values == guidedRoom.values, boost::test_tools::per_element());
+    }
+}
+
+// a ball of fog in a room lit through a gap, of black walls, is lit only by the disk the sun
+// lights, which most directions from the fog miss. Guided, its fog draws directions
+// towards the disk, so it renders with at least a tenth less error at the same samples, and agrees
+// with the render that is not guided. The guided render gives the same bytes on every instruction
+// set
+BOOST_AUTO_TEST_CASE(moya_guiding_a_fog_lit_through_a_gap_has_less_error_guided_test) {
+    const film::Snapshot plain = roomOf({ .fog = true });
+    const film::Snapshot guidedFog = roomOf({ .guiding = true, .fog = true });
+    BOOST_TEST(film::furthest(guidedFog, plain).sigmas < 6.0F);
+    BOOST_TEST(meanError(guidedFog) < 0.9F * meanError(plain), "guided " << meanError(guidedFog) << " against " << meanError(plain));
+    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2 }) {
+        BOOST_TEST(roomOf({ .guiding = true, .fog = true }, isa).values == guidedFog.values, boost::test_tools::per_element());
     }
 }
 

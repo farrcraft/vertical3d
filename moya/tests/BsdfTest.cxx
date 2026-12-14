@@ -63,12 +63,6 @@ typedef v3d::moya::device::CpuDevice CpuDevice;
 
 constexpr float kPi = 3.14159265F;
 
-/** The direction the guiding field of trainedToward() learns light from, of length one. **/
-constexpr glm::vec3 kLit { 0.6F, 0.0F, 0.8F };
-
-/** The cosine of the cone about kLit that trainedToward()'s field learns light from. **/
-constexpr float kLitCone = 0.95F;
-
 /** A BSDF of no closures, shaded and lying about a normal. **/
 bsdf::Bsdf emptyAbout(const glm::vec3 & shading, const glm::vec3 & geometric) {
     bsdf::Bsdf out;
@@ -137,28 +131,6 @@ kernel::spectrum::SampledSpectrum reflectanceOf(const scene::Scene & scene, cons
     }
     BOOST_TEST_REQUIRE(diffuse < scattering.count);
     return scattering.closures[diffuse].weight * scattering.closures[diffuse].colour;
-}
-
-/**
- * A guiding field over the unit cube that has learned, over two iterations, light arriving evenly
- * from the cone of cosine kLitCone about kLit.
- **/
-v3d::moya::guide::Field trainedToward() {
-    v3d::moya::guide::Field out { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
-    const kernel::surface::Frame around = kernel::surface::Frame::around(kLit);
-    std::uint32_t seed = 61;
-    for (int iteration = 0; iteration < 2; ++iteration) {
-        const kernel::guide::Field view = out.view();
-        for (int i = 0; i < 20000; ++i) {
-            const float z = 1.0F - (next(seed) * (1.0F - kLitCone));
-            const float turn = 2.0F * kPi * next(seed);
-            const float across = std::sqrt(1.0F - (z * z));
-            view.train(0U, around.toWorld(glm::vec3 { across * std::cos(turn), across * std::sin(turn), z }), 1.0F);
-        }
-        // an iteration of so many samples a pixel that the one leaf never splits
-        out.update(1U << 30U);
-    }
-    return out;
 }
 
 /** The share of a BSDF's samples for outgoing that arrive from the cone trainedToward() lit. **/
