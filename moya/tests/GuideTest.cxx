@@ -9,7 +9,11 @@
 #include <moya/libmoya/kernel/guide/Field.h>
 #include <moya/libmoya/kernel/guide/SpaceNode.h>
 #include <moya/libmoya/kernel/guide/Square.h>
+#include <moya/libmoya/kernel/guide/Vertices.h>
 #include <moya/libmoya/kernel/guide/Weight.h>
+#include <moya/libmoya/kernel/spectrum/Colorimetry.h>
+#include <moya/libmoya/kernel/spectrum/Spectrum.h>
+#include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 
 #include <cmath>
 #include <cstddef>
@@ -91,6 +95,27 @@ std::vector<Training> spread(std::size_t count, std::uint32_t seed) {
         sample.weight = std::exp2((uniform(random) * 20.0F) - 10.0F);
     }
     return out;
+}
+
+/** What a field's training holds: its training quadtrees' sums, then each leaf's count. **/
+std::vector<std::uint64_t> trainedOf(Field & field) {
+    const kernel::guide::Field view = field.view();
+    std::vector<std::uint64_t> out(view.sums.data, view.sums.data + view.sums.size);
+    out.insert(out.end(), view.counts.data, view.counts.data + view.counts.size);
+    return out;
+}
+
+/** A field over the unit cube that has learned from samples spread through it, and split. **/
+Field splitField() {
+    Field field { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    train(field, spread(31000U, 3U));
+    field.update(1U);
+    return field;
+}
+
+/** One sample's luminance of a spectrum of one value at every wavelength. **/
+float luminanceOf(float value, const kernel::spectrum::SampledWavelengths & wavelengths) {
+    return kernel::spectrum::toXyz(kernel::spectrum::SampledSpectrum(value), wavelengths).y;
 }
 
 // the map from directions to the square keeps them, and each axis's ends land where they belong
@@ -284,6 +309,60 @@ BOOST_AUTO_TEST_CASE(moya_guide_a_quadrant_that_loses_its_light_is_merged_test) 
     const kernel::guide::Field view = field.view();
     BOOST_TEST(!view.guides(0U));
     BOOST_TEST(view.training.size == 85U);
+}
+
+// a path trains each point it kept, in that point's leaf and along its direction, by the luminance
+// of the light it gathered after the point over what it reached there
+BOOST_AUTO_TEST_CASE(moya_guide_a_path_trains_each_point_on_the_light_after_it_test) {
+    using kernel::spectrum::SampledSpectrum;
+    Field kept = splitField();
+    Field direct = splitField();
+    const kernel::spectrum::SampledWavelengths wavelengths = kernel::spectrum::SampledWavelengths::visible(0.37F);
+    const glm::vec3 near { 0.1F };
+    const glm::vec3 far { 0.9F };
+    const glm::vec3 up { 0.0F, 0.0F, 1.0F };
+    const glm::vec3 aside = glm::normalize(glm::vec3 { 1.0F, -1.0F, 0.2F });
+    const kernel::guide::Field view = kept.view();
+    BOOST_TEST(view.leafAt(near) != view.leafAt(far));
+    kernel::guide::Vertices vertices;
+    vertices.keep(view, near, up, SampledSpectrum(0.25F), SampledSpectrum(0.5F));
+    vertices.keep(view, far, aside, SampledSpectrum(0.5F), SampledSpectrum(0.125F));
+    BOOST_TEST(vertices.count == 2U);
+    vertices.train(view, SampledSpectrum(1.0F), wavelengths);
+    const kernel::guide::Field other = direct.view();
+    other.train(other.leafAt(near), up, luminanceOf(1.5F, wavelengths));
+    other.train(other.leafAt(far), aside, luminanceOf(4.0F, wavelengths));
+    BOOST_TEST(luminanceOf(1.5F, wavelengths) > 0.0F);
+    BOOST_TEST(trainedOf(kept) == trainedOf(direct));
+}
+
+// a point after which the path gathered nothing, or that it reached with nothing, counts as a
+// sample of no weight, and a path keeps no more than its first kMostVertices points
+BOOST_AUTO_TEST_CASE(moya_guide_a_path_keeps_its_first_points_and_counts_the_dark_ones_test) {
+    using kernel::spectrum::SampledSpectrum;
+    Field kept = splitField();
+    Field direct = splitField();
+    const kernel::spectrum::SampledWavelengths wavelengths = kernel::spectrum::SampledWavelengths::visible(0.61F);
+    const glm::vec3 point { 0.3F, 0.7F, 0.4F };
+    const glm::vec3 up { 0.0F, 0.0F, 1.0F };
+    const glm::vec3 down { 0.0F, 0.0F, -1.0F };
+    const kernel::guide::Field view = kept.view();
+    kernel::guide::Vertices vertices;
+    vertices.keep(view, point, down, SampledSpectrum(1.0F), SampledSpectrum(0.5F));
+    vertices.keep(view, point, down, SampledSpectrum(0.0F), SampledSpectrum(0.0F));
+    for (std::uint32_t i = 2U; i < kernel::guide::kMostVertices + 3U; ++i) {
+        vertices.keep(view, point, up, SampledSpectrum(0.0F), SampledSpectrum(2.0F));
+    }
+    BOOST_TEST(vertices.count == kernel::guide::kMostVertices);
+    vertices.train(view, SampledSpectrum(1.0F), wavelengths);
+    const kernel::guide::Field other = direct.view();
+    const std::uint32_t leaf = other.leafAt(point);
+    other.train(leaf, down, 0.0F);
+    other.train(leaf, down, 0.0F);
+    for (std::uint32_t i = 2U; i < kernel::guide::kMostVertices; ++i) {
+        other.train(leaf, up, luminanceOf(0.5F, wavelengths));
+    }
+    BOOST_TEST(trainedOf(kept) == trainedOf(direct));
 }
 
 };  // namespace

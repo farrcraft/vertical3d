@@ -9,6 +9,7 @@
 #include <moya/libmoya/kernel/geometry/Cone.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
+#include <moya/libmoya/kernel/guide/Vertices.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -95,12 +96,25 @@
 
 namespace v3d::moya::kernel::integrate {
 
-/** A path's state as the CPU lays it out: one structure, on the thread that runs the path. **/
+/**
+ * A path's state as the CPU lays it out: one structure, on the thread that runs the path. Beside
+ * the fields, it holds the points the path scattered from that the guiding field trains on, which
+ * verticesOf() reaches.
+ **/
 struct PathState {
 #define MOYA_PATH_MEMBER(type, name) type name {};
     MOYA_PATH_FIELDS(MOYA_PATH_MEMBER)
 #undef MOYA_PATH_MEMBER
+    guide::Vertices vertices;
 };
+
+/**
+ * The points a path scattered from that the guiding field trains on. Each device's layout gives
+ * its own, and stage code reaches them through this function, which reads either.
+ **/
+MOYA_KERNEL inline guide::Vertices & verticesOf(PathState & state) {
+    return state.vertices;
+}
 
 };  // namespace v3d::moya::kernel::integrate
 

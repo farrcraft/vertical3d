@@ -196,7 +196,7 @@ listed as a number with no record, as the ADR index requires.
 | [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | done |
 | [8](#step-8--the-sd-tree) | The SD-tree | `moya/libmoya/guide`, `kernel/guide` | 0297 | done |
 | [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | done |
-| [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | open |
+| [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | done |
 | [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | open |
 | [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299 | open |
 | [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | open |
@@ -706,12 +706,35 @@ densities are left alone, so the light a path gathered before a dispersive surfa
 **Tests:** the samples a path of known vertices records match the light along it. A render with
 guiding off gives its bytes and its rate.
 
+**Done, on 2026-12-13.** `kernel::guide::Vertices` holds a path's points, and `PathInputs::guide`
+the field a pass trains, whose empty tree over space means the render is not guided. `scatter()`
+keeps a point, and the CPU's `paths()` trains the field from them once the path ends.
+
+* **A point keeps the light gathered so far**, and the throughput along its direction before
+  Russian roulette times the direction's density. The light that arrived along the direction over
+  its density is then the light gathered after the point over that product, at each wavelength.
+  No stage that adds light changes, since all of it reaches the path's radiance.
+* **The weight is over the density**, as Müller and others' is. Without it, a cell guiding drew
+  often would learn more light than it holds. Integrator.md states it.
+* **Specular samples and those that enter a subsurface's medium keep no point.** A singular
+  direction has no density to guide, and a walk's light arrives from inside the surface.
+* **A path keeps its first 12 points**, as many as the bounces it makes by default.
+* **The points are outside `MOYA_PATH_FIELDS`.** The CPU's `PathState` holds them, and a GPU's
+  wave holds an array by path, empty until step 14 fills it. `verticesOf()` reaches either, so a
+  GPU's paths grow only in a guided render.
+* **The cases are `moya_guide_a_path_*`.** A path's two points, in two leaves, train what
+  `Field::train()` gives for their expected weights. A dark point counts with no weight, and a
+  path keeps its first `kMostVertices` points alone. Nothing hands `paths()` a field until step
+  11, so a render's bytes are unchanged, and step 11's cases cover the call in `scatter()`.
+
 ### Step 11 — The field across passes
 
 * **The field is trained** on the schedule record 3 decided, frozen when it says, and held by the
   render.
 * **A checkpoint holds** what record 3 named, and a resumed render gives the bytes of one that ran
   through.
+
+* **A GPU is given no field** until step 14, since its wave holds no points yet.
 
 **Tests:** a field trained with passes split two ways is the same. A render guided on 1 thread and
 on 16 gives the same bytes. A checkpoint resumes to the same bytes.
@@ -740,6 +763,10 @@ the same sample count when lit through a gap.
 * **The HIP device trains and samples the field in kernel code**, as record 5 decided: its
   stages add training samples by atomics, and the host's update uploads the tree. The CUDA device
   is compiled to the same.
+* **A wave's `vertices` array is allocated** only in a guided render, and the stage that ends a
+  path trains from it. A GPU's shadow stage adds a light sample's light after the scatter stage
+  has run. A point's gathered light is then taken once the shadow ray is resolved, or the light
+  sample's light is set apart from the point's.
 
 **Tests:** a guided render on the HIP device agrees with the CPU's within the tolerance, and gives
 the same bytes twice. A case for the CUDA device waits for MoyaOptix's GPU.

@@ -18,6 +18,10 @@ A path's state is what one stage hands the next. Its fields are declared once, i
   GPU layer's `gpu::stages::Path` holds a reference to a path's element of each array, so the same
   stage reads either layout.
 - **A field is added to the list**, and every layout gains it.
+- **The points a guided path keeps are outside the list.** The CPU's `PathState` holds them as a
+  member, and a GPU's wave holds them in an array by path, which is empty when the render is not
+  guided. Stage code reaches them through `verticesOf(state)`, which each layout defines, so a
+  render that is not guided gives a GPU's paths no larger state.
 - **A shadow ray has a state of its own**, declared the same way as `MOYA_SHADOW_FIELDS` in
   `kernel/integrate/shadow/State.h`, and reached through the same `MOYA_PATH`. A light sample makes
   it, as [Lights](#lights) says. It holds the shadow ray and the media it starts in. It holds
@@ -334,10 +338,21 @@ what it learned. It is off by default, and a render's options turn it on.
   train the field before any sample after it is drawn. The same field results on any thread count
   and however the samples are split into passes.
 - **Every sample stays in the picture**, at full weight, those drawn while training included.
-- **A training sample's weight is the luminance of its light**, Y of its four wavelengths, or of
-  its colour in the RGB build. The tree adds each weight as a 64-bit fixed-point integer, in units
-  of 2^-20 and held to 2^28, so the same samples in any order give the same tree. A weight that is
-  not above zero adds nothing, and still counts as a sample.
+- **A path keeps the points it scatters from**, at each bounce whose sample is not specular and
+  does not enter a subsurface's medium. It keeps the point's leaf and the direction it leaves
+  along. It keeps the light it has gathered so far, and its throughput along the direction before
+  Russian roulette times the direction's density. It keeps its first 12 points, as many as the
+  bounces a path makes by default, and no more.
+- **A path trains the field when it ends**, with one training sample for each point it kept, in
+  that point's leaf and along its direction.
+- **A training sample's weight is the luminance of the light that arrived along its direction,
+  over the density that direction was drawn with.** At each wavelength, that is the light the path
+  gathered after it left the point over the throughput times density the point kept. A wavelength
+  with none of that throughput weighs nothing. The luminance is Y of the four wavelengths, or of
+  the colour in the RGB build. Dividing by the density makes a cell's sum estimate the light
+  arriving through it, however often guiding drew it. The tree adds each weight as a 64-bit
+  fixed-point integer, in units of 2^-20 and held to 2^28, so the same samples in any order give
+  the same tree. A weight that is not above zero adds nothing, and still counts as a sample.
 - **Every device trains by the same kernel code.** A training sample is added to the current
   tree's cells by 64-bit integer atomics, on the CPU and on each GPU. Between iterations the host
   reads the sums back, splits and refines the tree from them, and gives each device the flattened

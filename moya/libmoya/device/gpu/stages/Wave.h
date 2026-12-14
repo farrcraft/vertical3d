@@ -5,9 +5,12 @@
 
 #pragma once
 
+#include <moya/libmoya/device/gpu/stages/Path.h>
 #include <moya/libmoya/device/gpu/stages/PathArrays.h>
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/guide/Vertices.h>
 #include <moya/libmoya/kernel/integrate/shadow/State.h>
+#include <moya/libmoya/kernel/Qualifiers.h>
 
 #include <cstdint>
 
@@ -73,6 +76,9 @@ inline constexpr std::uint32_t kListRow = 256;
  *   summed from the counts, which are then cleared, and each path is placed at its bucket's next
  *   offset.
  * - shading names the list the surface stage reads: the surface list, or the sorted one.
+ *
+ * - vertices holds the points each path scattered from that the guiding field trains on, by its
+ *   index. It is empty when the render is not guided.
  **/
 struct Wave {
     kernel::Array<std::uint32_t> live;
@@ -85,6 +91,7 @@ struct Wave {
     kernel::Array<std::uint32_t> keys;
     kernel::Array<std::uint32_t> buckets;
     kernel::Array<std::uint32_t> offsets;
+    kernel::Array<kernel::guide::Vertices> vertices;
     std::uint32_t materials { 0 };
     std::uint32_t shading { kSurfaceList };
     std::uint32_t capacity { 0 };
@@ -92,5 +99,13 @@ struct Wave {
     std::uint32_t pixels { 0 };
     std::uint32_t intersecting { 0 };
 };
+
+/**
+ * The points a path scattered from that the guiding field trains on: its element of the wave's
+ * vertices. A wave holds none when its render is not guided, and its paths then keep none.
+ **/
+MOYA_KERNEL inline kernel::guide::Vertices & verticesOf(Path & state) {
+    return state.wave->vertices[state.index];
+}
 
 };  // namespace v3d::moya::device::gpu::stages

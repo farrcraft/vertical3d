@@ -78,6 +78,8 @@
 #include <moya/libmoya/kernel/guide/Field.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/guide/SpaceNode.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/guide/Square.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/guide/Vertex.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/guide/Vertices.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/guide/Weight.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Covered.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Dimensions.h>  // IWYU pragma: keep
